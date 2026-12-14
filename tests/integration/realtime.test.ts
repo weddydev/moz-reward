@@ -631,3 +631,20 @@ describe("[P1-10] C-58 programme change notice", () => {
     expect(await listOwnNotifications(mintCustomerScope({ userId: member.id }))).toEqual([]);
   });
 });
+
+describe("[P5-01] SSE open-stream cap per client IP (FOLLOWUPS L84)", () => {
+  it("keys an address by its bucket (IPv6 by /64), gives an unknown address a quarter, and skips local", async () => {
+    const { openStreamCap } = await import("@/server/realtime/route");
+    const { REALTIME_CAPS } = await import("@/server/realtime/process-hub");
+    expect(openStreamCap("local")).toBeNull();
+    expect(openStreamCap("203.0.113.7")).toEqual({
+      key: "sse-open:ip:203.0.113.7",
+      cap: REALTIME_CAPS.perIp,
+    });
+    expect(openStreamCap("unknown")?.cap).toBe(REALTIME_CAPS.perIp / 4);
+    const a = openStreamCap("2001:db8:1:2:aaaa::1");
+    const b = openStreamCap("2001:db8:1:2:bbbb::9");
+    expect(a?.key).toBe(b?.key);
+    expect(openStreamCap("2001:db8:1:3::1")?.key).not.toBe(a?.key);
+  });
+});

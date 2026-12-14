@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { TextField } from "@/components/ui/TextField";
 import { authClient } from "@/lib/auth-client";
+import { signInErrorMessage } from "@/lib/customer-admin";
 import { safeReturnTo } from "@/lib/return-to";
 import { LINK_EXPIRED_PATH } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
@@ -44,10 +45,9 @@ export function CustomerSignInForm({
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(
-    // "google" from our errorCallbackURL, or a library code from onAPIError.errorURL (OAuth state/callback).
-    params.has("error")
-      ? "Google sign-in didn't finish. Please try again, or use an email link."
-      : null,
+    // "google" from our errorCallbackURL, a library code from onAPIError.errorURL (OAuth state/callback), or the
+    // session hook's refusal code (a blocked or deleting account, L123).
+    signInErrorMessage(new URLSearchParams(params.toString())),
   );
   // Synchronous guard: state updates are async, so a fast double submit could otherwise send twice.
   const inFlight = useRef(false);

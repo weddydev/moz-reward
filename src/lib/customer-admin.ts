@@ -12,6 +12,31 @@ export const BLOCKED_SIGN_IN_MESSAGE =
 /** P5-01 (plan §2 [4]): the account's own deletion is under way; it can't be signed in to again. */
 export const DELETING_SIGN_IN_MESSAGE =
   "Your account is being deleted, so you can't sign in to it. This usually takes a few minutes.";
+/** The sign-in page after any other failed Google sign-in (our `errorCallbackURL` or a library OAuth code). */
+export const GOOGLE_SIGN_IN_FAILED_MESSAGE =
+  "Google sign-in didn't finish. Please try again, or use an email link.";
+
+/**
+ * The codes the session-create hook puts on its refusal (FOLLOWUPS L123, P5-01). On a Google sign-in better-auth
+ * appends `error=<code>` to our `errorCallbackURL`, so the sign-in page can say why; the email link compares the
+ * message (`link-confirm.ts`).
+ */
+export const SIGN_IN_REFUSAL_CODES = {
+  blocked: "ACCOUNT_BLOCKED",
+  deleting: "ACCOUNT_DELETING",
+} as const;
+
+/**
+ * The sign-in page's error from its query: our own message per known code, else the generic Google one; null when
+ * there is no `error`. The library's `error_description` is never shown (anyone can put text in a URL).
+ */
+export function signInErrorMessage(params: URLSearchParams): string | null {
+  const codes = params.getAll("error");
+  if (codes.length === 0) return null;
+  if (codes.includes(SIGN_IN_REFUSAL_CODES.deleting)) return DELETING_SIGN_IN_MESSAGE;
+  if (codes.includes(SIGN_IN_REFUSAL_CODES.blocked)) return BLOCKED_SIGN_IN_MESSAGE;
+  return GOOGLE_SIGN_IN_FAILED_MESSAGE;
+}
 
 /** Longest email we accept anywhere (RFC 5321 path limit). */
 const MAX_EMAIL = 254;

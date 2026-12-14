@@ -19,6 +19,11 @@ export const REALTIME_CAPS = {
   perShop: 50,
   /** Process-wide ceiling (security design check M4): past it a new stream gets 503 + Retry-After. */
   total: 2_000,
+  /**
+   * Open streams per client IP (FOLLOWUPS L84, P5-01): sized for a shop's shared Wi-Fi (staff tablets plus the
+   * customers in the shop, each up to `perUser`); an unknown address gets a quarter (`UNKNOWN_IP_DIVISOR`).
+   */
+  perIp: 100,
 } as const;
 
 const state = ((

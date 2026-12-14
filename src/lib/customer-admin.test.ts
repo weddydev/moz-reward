@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  BLOCKED_SIGN_IN_MESSAGE,
+  DELETING_SIGN_IN_MESSAGE,
+  GOOGLE_SIGN_IN_FAILED_MESSAGE,
   RECOVERY_HOLD_MS,
+  SIGN_IN_REFUSAL_CODES,
   customerSearchKind,
   dataRequestDueAt,
   maskEmail,
   recoveryProblem,
+  signInErrorMessage,
   type RecoveryView,
 } from "./customer-admin";
 
@@ -128,5 +133,25 @@ describe("[P2-13] maskEmail", () => {
   it("never echoes something that isn't an address", () => {
     expect(maskEmail("no-at-sign")).toBe("***");
     expect(maskEmail("@example.com")).toBe("***");
+  });
+});
+
+describe("[P5-01] the sign-in page's error after a refused Google sign-in (FOLLOWUPS L123)", () => {
+  const at = (q: string) => signInErrorMessage(new URLSearchParams(q));
+  it("a blocked or deleting account gets its own message, not the generic Google one", () => {
+    // better-auth appends `error=<code>&error_description=…` to our `errorCallbackURL` ("/sign-in?error=google").
+    expect(at(`error=google&error=${SIGN_IN_REFUSAL_CODES.blocked}&error_description=x`)).toBe(
+      BLOCKED_SIGN_IN_MESSAGE,
+    );
+    expect(at(`error=google&error=${SIGN_IN_REFUSAL_CODES.deleting}`)).toBe(
+      DELETING_SIGN_IN_MESSAGE,
+    );
+  });
+  it("any other error is the generic message; the description is never shown; no error → null", () => {
+    expect(at("error=google")).toBe(GOOGLE_SIGN_IN_FAILED_MESSAGE);
+    expect(at("error=state_mismatch&error_description=<b>pwned</b>")).toBe(
+      GOOGLE_SIGN_IN_FAILED_MESSAGE,
+    );
+    expect(at("")).toBeNull();
   });
 });

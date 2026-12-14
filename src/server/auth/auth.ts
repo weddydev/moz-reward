@@ -6,7 +6,11 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, testUtils, twoFactor } from "better-auth/plugins";
-import { BLOCKED_SIGN_IN_MESSAGE, DELETING_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
+import {
+  BLOCKED_SIGN_IN_MESSAGE,
+  DELETING_SIGN_IN_MESSAGE,
+  SIGN_IN_REFUSAL_CODES,
+} from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
@@ -215,7 +219,9 @@ function createAuth() {
             // P2-13: a blocked or erased account gets no session at all (plan §3); P5-01: nor one being deleted.
             const signInBlock = await accountSignInBlock(session.userId);
             if (signInBlock) {
+              // The code reaches the sign-in page after a Google sign-in (L123); the email link reads the message.
               throw new APIError("FORBIDDEN", {
+                code: SIGN_IN_REFUSAL_CODES[signInBlock === "deleting" ? "deleting" : "blocked"],
                 message:
                   signInBlock === "deleting" ? DELETING_SIGN_IN_MESSAGE : BLOCKED_SIGN_IN_MESSAGE,
               });

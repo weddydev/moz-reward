@@ -242,6 +242,30 @@ describe("[P1-10] realtime hub", () => {
     expect(hub.open(userConn("s3", U1))).toEqual({ ok: false, reason: "busy" });
   });
 
+  it("[P5-01] per-IP cap: past the IP's allowance a new stream is refused as busy, other IPs still open (L84)", async () => {
+    const { hub } = makeHub({ caps: { perUser: 5, perShop: 50, total: 2_000, perIp: 2 } });
+    const fromIp = (s: string, u: string, key: string | null) => ({
+      ...userConn(s, u),
+      ip: key === null ? null : { key, cap: key.endsWith("unknown") ? 1 : 2 },
+    });
+    const first = read(openS(hub, fromIp("s1", U1, "sse:ip:203.0.113.7")));
+    read(openS(hub, fromIp("s2", U2, "sse:ip:203.0.113.7")));
+    await flush();
+    // Refused, never evicting someone else's stream on the same shared Wi-Fi.
+    expect(hub.open(fromIp("s3", U1, "sse:ip:203.0.113.7"))).toEqual({ ok: false, reason: "busy" });
+    expect(hub.stats().streams).toBe(2);
+    read(openS(hub, fromIp("s3", U1, "sse:ip:198.51.100.2")));
+    // "local" (no proxy, local/test) has no IP key: only the other caps apply.
+    read(openS(hub, fromIp("s4", U1, null)));
+    // An unknown address shares one stricter allowance.
+    read(openS(hub, fromIp("s5", U2, "sse:ip:unknown")));
+    await flush();
+    expect(hub.open(fromIp("s6", U2, "sse:ip:unknown"))).toEqual({ ok: false, reason: "busy" });
+    // A closed stream frees its IP's place.
+    await first.cancel();
+    expect(hub.open(fromIp("s7", U1, "sse:ip:203.0.113.7")).ok).toBe(true);
+  });
+
   it("session check failing past the 5-minute budget closes streams with recheck_failed", async () => {
     vi.useFakeTimers();
     const { hub } = makeHub({ checkSessions: () => Promise.reject(new Error("db down")) });
