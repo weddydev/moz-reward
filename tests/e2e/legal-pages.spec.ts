@@ -218,8 +218,14 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
   // The start screen's header link (outside the thumb-reach panel): a 44 px target named "Game Rules".
   const rules = page.getByRole("link", { name: "Game Rules" });
   await expect(rules).toBeVisible();
-  const box = await rules.boundingBox();
-  expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+  // From md up the link moves into the title row once the page knows it is wide (after hydration, like the
+  // still stack beside it), so the box is polled: the locator re-resolves to the link that stays.
+  await expect
+    .poll(async () => {
+      const box = await rules.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    })
+    .toBeGreaterThanOrEqual(44);
   await rules.focus();
   await expect(rules).toBeFocused();
   for (const size of [

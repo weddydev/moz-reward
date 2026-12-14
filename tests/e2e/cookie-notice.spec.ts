@@ -56,7 +56,7 @@ test.describe("[P5-05] cookie notice", () => {
     await expect(box).toContainText("strictly necessary cookies");
     await expect(box).toContainText("Umami");
     await expect(box).toContainText("device signals only to prevent fraud");
-    await expect(box).toContainText("no advertising, no tracking across sites");
+    await expect(box).toContainText("no ads, no tracking across sites");
     await expect(box.getByRole("button", { name: "Allow analytics" })).toBeVisible();
     if (test.info().project.name === "chromium")
       for (const size of WIDTHS) {
@@ -164,8 +164,8 @@ test.describe("[P5-05] cookie notice", () => {
     await expect.poll(() => sends).toEqual(["/legal/cookie-notice", "/terms"]);
     await expect(analyticsScript(page)).toHaveCount(1);
 
-    // Withdraw on the same page, without a reload, then navigate client-side again.
-    await page.getByTestId("cookie-settings").click();
+    // Withdraw on the same page, without a reload (the policy nav's Cookie settings), then navigate client-side again.
+    await page.getByTestId("cookie-settings-link").click();
     await notice(page).getByRole("button", { name: "No thanks" }).click();
     await expect(notice(page)).toHaveCount(0);
     await policies.getByRole("link", { name: "Privacy Policy" }).click();
@@ -174,7 +174,7 @@ test.describe("[P5-05] cookie notice", () => {
     expect(sends).toEqual(["/legal/cookie-notice", "/terms"]);
 
     // Allowing again turns the switch back off: the next client-side navigation is counted.
-    await page.getByTestId("cookie-settings").click();
+    await page.getByTestId("cookie-settings-link").click();
     await notice(page).getByRole("button", { name: "Allow analytics" }).click();
     await policies.getByRole("link", { name: "Terms of Use" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Terms of Use" })).toBeVisible();
