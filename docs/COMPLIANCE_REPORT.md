@@ -2,7 +2,7 @@
 
 _Evidence per rule of `docs/COMPLIANCE.md` §1–§8. Not legal advice; the client's solicitor reviews the policies and the compliance drafts (H-23). Plan: `docs/plans/p5-06.md`._
 
-**Rules counted: 120 · Rows: 120** (Met 100 · Deferred 3 · Open 17; status as of step D, 14 Dec 2026)
+**Rules counted: 120 · Rows: 120** (Met 106 · Deferred 6 · Open 8; status as of step E, 14 Dec 2026)
 
 ## How to read it
 
@@ -67,21 +67,21 @@ _Evidence per rule of `docs/COMPLIANCE.md` §1–§8. Not legal advice; the clie
 
 | Id | Rule (COMPLIANCE.md line) | Status | Evidence |
 |---|---|---|---|
-| 2.3-01 | Each processor is listed with: purpose, data categories, location, transfer basis, DPA signed (yes/no), … (L58) | Open — step E | Register columns (purpose, data categories, location, transfer basis, DPA signed, sub-processors) in `docs/compliance/PROCESSOR_REGISTER.md`; no processor live without an entry |
-| 2.3-02 | Hostinger — VPS host for the app, worker, Postgres, Redis, logs and Umami (production and staging) — Server located … (L64) | Open — step E | Register row (Hostinger, UK server, DPA entity) |
-| 2.3-03 | Cloudflare — DNS, CDN, Tunnel, WAF, Turnstile, R2 (uploads and encrypted backups) — Backups are encrypted before … (L65) | Open — step E | Register row; R2 vs Backblaze B2 for backups is C-41 (decided in P5-12) |
-| 2.3-04 | Resend, Brevo — Email (primary, failover) — Transactional and auth mail only; marketing is never emailed (§3) (L66) | Open — step E | Register row (Resend, Brevo) |
-| 2.3-05 | Sentry — Error monitoring — PII scrubbing on; choose the EU data region at sign-up where offered (L67) | Open — step E | Register row (Sentry, PII scrubbing, EU region) |
-| 2.3-06 | UptimeRobot — Uptime monitoring — Receives public URLs and the developers' contact details only; no customer data (L68) | Open — step E | Register row (UptimeRobot) |
-| 2.3-07 | Google — OAuth sign-in; Business Profile API only if that optional feature is enabled — Review help sends nothing to … (L69) | Open — step E | Register row (Google OAuth; review help sends nothing) |
-| 2.3-08 | GitHub — Code and CI only — No production personal data; staging and test data are synthetic (L70) | Open — step E | Register row (GitHub, synthetic data only) |
-| 2.3-09 | Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and … (L72) | Open — step E | Register note (Umami self-hosted; postcodes.io and OSM tiles as third parties) |
+| 2.3-01 | Each processor is listed with: purpose, data categories, location, transfer basis, DPA signed (yes/no), … (L58) | Met | Register columns: `docs/compliance/PROCESSOR_REGISTER.md:11` (purpose, personal data, where, transfer basis, DPA signed, sub-processor list); "no processor live without an entry" is checked: `src/lib/compliance/processor-register.test.ts:85` "[P5-06] every outside host maps to a party named in the register" (red first `src/lib/compliance/processor-register.test.ts:76`), `src/lib/compliance/processor-register.test.ts:92` (providers chosen in config). Every DPA column says No until the client signs them (H-23 step 1a) |
+| 2.3-02 | Hostinger — VPS host for the app, worker, Postgres, Redis, logs and Umami (production and staging) — Server located … (L64) | Deferred | Register row `docs/compliance/PROCESSOR_REGISTER.md:13` (UK server). The contracting entity and support-access locations are confirmed from the signed DPA: client, H-23 (step 1a). DECISIONS "P5-06 Deferred rows" |
+| 2.3-03 | Cloudflare — DNS, CDN, Tunnel, WAF, Turnstile, R2 (uploads and encrypted backups) — Backups are encrypted before … (L65) | Open — P5-12 | Cloudflare rows `docs/compliance/PROCESSOR_REGISTER.md:14`, `docs/compliance/PROCESSOR_REGISTER.md:15` (R2 uploads), `docs/compliance/PROCESSOR_REGISTER.md:17` (Turnstile). Backups are on Backblaze B2, not R2 (DECISIONS 13 Nov; register row `docs/compliance/PROCESSOR_REGISTER.md:16`, ROPA row 39): COMPLIANCE §2.3 says R2, so this row stays Open until P5-12 moves them to R2 or keeps B2 and updates COMPLIANCE §2.3 with the solicitor (C-41, H-23). Encrypted before upload and kept 35 days either way |
+| 2.3-04 | Resend, Brevo — Email (primary, failover) — Transactional and auth mail only; marketing is never emailed (§3) (L66) | Met | Register rows `docs/compliance/PROCESSOR_REGISTER.md:18` (Resend), `docs/compliance/PROCESSOR_REGISTER.md:19` (Brevo); marketing never emailed: `tests/integration/notification-consent.test.ts:310` "[P3-07] marketing never reaches the email channel (class table)" (row 3-01) |
+| 2.3-05 | Sentry — Error monitoring — PII scrubbing on; choose the EU data region at sign-up where offered (L67) | Deferred | Register row `docs/compliance/PROCESSOR_REGISTER.md:20`; PII scrubbing on: `src/lib/sentry-scrub.test.ts:20` "scrubs emails, phone numbers, bearer tokens and token URLs inside free text", `src/lib/sentry-scrub.test.ts:5`. The EU data region is an account setting the code can't show: confirmed with the DPA under H-23 (step 1a). DECISIONS "P5-06 Deferred rows" |
+| 2.3-06 | UptimeRobot — Uptime monitoring — Receives public URLs and the developers' contact details only; no customer data (L68) | Met | Register row `docs/compliance/PROCESSOR_REGISTER.md:41` (public addresses and the developers' contacts only); the monitors watch public health URLs (H-45). No URL in the code reaches it (`src/lib/compliance/processor-register.test.ts:85`) |
+| 2.3-07 | Google — OAuth sign-in; Business Profile API only if that optional feature is enabled — Review help sends nothing to … (L69) | Met | Sign-in with Google `docs/compliance/PROCESSOR_REGISTER.md:29`, scopes `openid email profile` only: `src/server/auth/social.test.ts:44`; Business Profile API off at launch `docs/compliance/PROCESSOR_REGISTER.md:21`; review help sends nothing: `src/server/integrations/ai/draft-writer.test.ts:121` "[P3-02b] answers without any network call and costs nothing" (`docs/compliance/PROCESSOR_REGISTER.md:23`) |
+| 2.3-08 | GitHub — Code and CI only — No production personal data; staging and test data are synthetic (L70) | Met | Register row `docs/compliance/PROCESSOR_REGISTER.md:50` (code and synthetic test data only); staging runs on the seeded demo data (`pnpm db:seed`, DEMO_GUIDE); production secrets are GitHub secrets, never data |
+| 2.3-09 | Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and … (L72) | Met | Umami self-hosted: `infra/compose/production.yml:97` (our own container), register `docs/compliance/PROCESSOR_REGISTER.md:57`; postcodes.io `docs/compliance/PROCESSOR_REGISTER.md:38` and OpenStreetMap tiles `docs/compliance/PROCESSOR_REGISTER.md:39` as third parties, held in step with the code by `src/lib/compliance/processor-register.test.ts:85` |
 
 ## §2.4 DPIA
 
 | Id | Rule (COMPLIANCE.md line) | Status | Evidence |
 |---|---|---|---|
-| 2.4-01 | A DPIA is completed before Phase 1 goes live to real customers. It covers at least: fraud monitoring and device … (L76) | Open — step E | `docs/compliance/DPIA.md` coverage of the five named areas; C-45 line |
+| 2.4-01 | A DPIA is completed before Phase 1 goes live to real customers. It covers at least: fraud monitoring and device … (L76) | Deferred | The DPIA covers the five named areas: fraud monitoring and device signals `docs/compliance/DPIA.md:54`, children and age checks `docs/compliance/DPIA.md:66`, review help `docs/compliance/DPIA.md:79`, marketing notifications `docs/compliance/DPIA.md:88`, marketplace reveal logs `docs/compliance/DPIA.md:97`; the backup restore check is risk G5 (C-45). "Completed" means signed off (`docs/compliance/DPIA.md:169`) by the client with the solicitor before real customers: H-23. DECISIONS "P5-06 Deferred rows" |
 
 ## §2.5 Complaints
 

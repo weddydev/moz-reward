@@ -122,6 +122,7 @@ Likelihood (L) and severity (S) are Low, Medium or High **before** safeguards. "
 | G2 | Personal data leaks into logs, error reports or share images | M | M | Redaction list in the logger; scrubbing before error reports; share cards never take phone, email or member ID; tests for each | P0-05, P0-13, P3-12 | Low |
 | G3 | A deleted person's data survives | M | M | One erasure routine with a test that scans every table; backups age out in 35 days | P2-13 | Low |
 | G4 | Single server: an outage or loss | M | M | Encrypted off-site backups, write-ahead log archiving, monthly restore drill; the client accepted about 2 hours' outage and up to 5 minutes' data loss | P0-15, P5-12 | Low to people; an availability risk for the business |
+| G5 | A backup restore check exposes customer data on a developer's laptop (`pnpm backup:verify --env production`, C-45) | L | H | The dump is decrypted only into a throwaway database container with in-memory storage and no network; no plaintext file is written; the container, downloads and key copy are removed on every exit; it runs only on an encrypted disk (enforced on macOS and Linux, asserted on Windows); the private key lives in the password manager, never on the server; the backups themselves sit encrypted on Backblaze B2 (or R2 after P5-12, C-41, with the solicitor's review under H-23) | P0-15, P5-12 | Low |
 
 ## 6. Legitimate interests assessment: fraud prevention and device signals
 

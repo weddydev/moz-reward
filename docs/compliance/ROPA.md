@@ -17,7 +17,7 @@
 - **Basis** is the draft lawful basis under UK GDPR Art. 6, from COMPLIANCE §2.2. "LI" means legitimate interests.
 - **Controller**: P = platform, S = shop. "S (P delivers)" means the shop decides the purpose and the platform runs the system.
 - **Kept for** points to [RETENTION_SCHEDULE.md](RETENTION_SCHEDULE.md). A row marked ⚠ has no period in the product rules yet; the schedule proposes one.
-- **Recipients** are named in [PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md). Every row also passes through the host (Hostinger), the network edge (Cloudflare) and encrypted backups (Cloudflare R2); those three are not repeated in each row.
+- **Recipients** are named in [PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md). Every row also passes through the host (Hostinger), the network edge (Cloudflare) and encrypted backups (Backblaze B2 today; R2 if P5-12 moves them, C-41); those three are not repeated in each row.
 - No special category data (health, ethnicity, religion and so on) is requested anywhere. Free-text fields (feedback notes, listing descriptions, shop notes) could contain it if a person types it; they are length-limited and never used for segments.
 
 ## Customers
@@ -73,7 +73,8 @@
 | 36 | Audit log | Staff, admins, customers by ID | Who did what to which record, when, hashed IP | LI; legal obligation where it applies | P | — | 2 years (whole months removed) |
 | 37 | Application logs | All users | Request ID, hashed user ID, shop ID, action, timing. Tokens, phones, emails and codes are redacted | LI (security, fault finding) | P | — | 30 days |
 | 38 | Error monitoring | All users | Error reports with personal data scrubbed before sending | LI | P | Sentry | 30 days at the provider |
-| 39 | Backups | All | Encrypted copies of the databases | LI; legal obligation (security of processing) | P | Cloudflare R2 | 35 days |
+| 39 | Backups | All | Encrypted copies of the databases | LI; legal obligation (security of processing) | P | Backblaze B2 (EU Central; R2 if P5-12 moves them, C-41) | 35 days |
+| 39a | Backup restore check (`pnpm backup:verify --env production`, C-45) | All | A developer's laptop downloads the newest encrypted dump and decrypts it into a throwaway database container whose data lives in memory only (tmpfs, no network), runs the restore checks and removes everything on exit; no plaintext file is written and nothing is kept. Run only on an encrypted disk: enforced on macOS (FileVault) and Linux (LUKS), asserted with `--disk-encrypted` on Windows (BitLocker) (SECURITY §11) | LI; legal obligation (security of processing: proof that backups can be restored) | P | — (the developer's own laptop; the private key is in the password manager, never on the server) | Minutes: removed when the check ends |
 | 40 | Complaints about data protection | Complainants | Complaint, correspondence, outcome | Legal obligation | P | Resend / Brevo | ⚠ |
 | 41 | Incident and breach records | Affected people | What happened, who was affected, actions taken | Legal obligation | P | — | ⚠ |
 
@@ -100,7 +101,7 @@ Lines the Privacy Policy (P5-05) must carry, drafted when the feature was built.
 
 ## International transfers
 
-Customer data is stored in the United Kingdom (host) and in Cloudflare R2 with a Europe location hint. Some providers are based in the United States or route through it. The basis for each is in [PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md) and must be confirmed from the signed agreement.
+Customer data is stored in the United Kingdom (host), in Cloudflare R2 with a Europe location hint (uploads) and, encrypted, in Backblaze B2's EU Central region (backups; C-41). Some providers are based in the United States or route through it. The basis for each is in [PROCESSOR_REGISTER.md](PROCESSOR_REGISTER.md) and must be confirmed from the signed agreement.
 
 ## Security measures (summary; detail in SECURITY.md)
 
