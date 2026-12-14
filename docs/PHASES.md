@@ -229,7 +229,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 
 **P5-A · Customer completeness and installable app**
 
-- [ ] P5-01 · Me, privacy and data, help
+- [x] P5-01 · Me, privacy and data, help
 - [ ] P5-02 · PWA: manifest, service worker, offline, updates
 - [ ] P5-03 · Install flows
 - [ ] P5-04 · Android app (Trusted Web Activity) and Play listing

@@ -2856,3 +2856,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Security review: HIGH 1 (profile-less account's text survived erasure) + MEDIUM 2 (complaint vs erasure race) fixed test-first in `5b96fa30`; re-review PASS; LOWs → FOLLOWUPS.
 - Main: claim widened (retention-cascades row, COMPLIANCE_REPORT, Sentry scrub; lane B paused, signals posted), H-23 solicitor question. CI 49282407301 on `51a09394` running.
 
+## 2026-12-14 22:50 IST — lane A — P5-01 landed (merge 761e68df), autopilot on
+- Red CI 49282407301 fixed (`2ed5127c`): grants row `data_complaints`, portal-pages complaint route (test API `data-complaint`), me.spec 60 s (KI-10); KI-104 live resizes Chromium-only (`da60853e`).
+- Step F: complaint/erasure race + moz_worker column tests found table-level SELECT left by default privileges → 0140 `REVOKE ALL` first (KI-261); KI-260 empty select shows placeholder in ink-2 (`64935113`, molten.css lock), axe excludes removed.
+- Evidence: gate:task PASS (unit 5334/0, int 8208/0, E2E P5-01 33/0, sast, bundle); full local 5-project E2E 2767 passed / 1 KI-77 flake (3/3 alone); CI 49333633035 green on `da60853e`.
+- Task security review PASS (LOW 1, 2, 4 → FOLLOWUPS P5-14; LOW 3 already there). CARRIED C-314, C-220, C-55 closed. FOLLOWUPS L84/L123/L303/L396 done.
+- NOT VERIFIED: main CI on the merge; staging look at Me / privacy / complaint after the Deploy; L123 Google refusal message on staging.
