@@ -161,7 +161,7 @@ _Evidence per rule of `docs/COMPLIANCE.md` §1–§8. Not legal advice; the clie
 | 3-08 | Announcement cap: 2 per shop per rolling 7 days. (L148) | Met | `tests/integration/announcements.test.ts:273` "[P3-08] the shop's cap: 2 notices per rolling 7 days"; `tests/integration/offer-notices.test.ts:376`; `src/lib/announcements.test.ts:18` |
 | 3-09 | Quiet hours: no marketing push 21:00–08:00 Europe/London. (L149) | Met | `tests/integration/push-dispatch.test.ts:428` "[P3-07] quiet hours 21:00–08:00 UK time, injected clock (MUST 11)"; `tests/integration/announcements.test.ts:757` |
 | 3-10 | Cross-shop cap: at most 5 marketing pushes per customer per rolling 7 days across all shops. (L150) | Met | `tests/integration/push-dispatch.test.ts:537` "[P3-07] cross-shop marketing cap: 5 per rolling 7 days (MUST 10)" |
-| 3-11 | Cookies: strictly necessary + privacy-friendly first-party analytics with a visible notice and opt-out (no … (L151) | Met | `tests/e2e/cookie-notice.spec.ts:49` "final copy: strictly necessary cookies, Umami, device signals"; `tests/e2e/cookie-notice.spec.ts:94` "opt-out: after 'No thanks' … no request to the Umami path" (`[P5-05]`) |
+| 3-11 | Cookies: strictly necessary + privacy-friendly first-party analytics with a visible notice and opt-out (no … (L151) | Met | `tests/e2e/cookie-notice.spec.ts:49` "final copy: strictly necessary cookies, Umami, device signals"; `tests/e2e/cookie-notice.spec.ts:94` "opt-out: after 'No thanks' … no request to the Umami path"; same visit, no reload: `tests/e2e/cookie-notice.spec.ts:127` "opt-out takes effect in the same visit" (`[P5-05]`, P5-B close) |
 
 ## §4 Marketplace
 
