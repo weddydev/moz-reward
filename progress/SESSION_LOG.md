@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-14 (11:53 IST) — lane B — P5-06 steps D–E, rebased and pushed
+- Step D: static [P5-06] tests (review-incentive, 18+ flag readers, no payments, ledger ref codes) + int (receipt initials after erasure, "[erased]" appeal); report Met 106 · Deferred 6 · Open 8.
+- Step E: processor register vs every outside host (test), Backblaze B2 row (C-41), ROPA 39a + DPIA G5 (C-45); Privacy Policy draft names Backblaze.
+- Rebased onto `c4c6e312`; 17 report citations repointed (KI-364); gate:task int flakes all pass alone (KI-302); remaining gate steps PASS on their own; `d7b3e89a` pushed, CI 49226202922 running.
+
 ## 2026-12-13 18:35 IST — lane A — P4-10 D1 demo Market + game board seed (wip/P4-10 58995057)
 - Security design check (APPROVE WITH CHANGES, conditions in the plan) → built `379a7133`; final review no BLOCK/HIGH, MEDIUM 1 (paused game) + 2 (re-list expired) fixed with int tests, LOW 4 fixed, LOWs 3/5/6 FOLLOWUPS → `58995057`.
 - Unit: mints + forged keys, autoplayer property test (300 seeds: validatePlay ok, no fraud pattern, ratio < 0.5), export/stub guard, id uniqueness; ESLint scope-rule cases 3/3.
