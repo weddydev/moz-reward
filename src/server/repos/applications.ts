@@ -30,7 +30,7 @@ export async function insertApplication(
     submissionId: string;
     payload: ApplicationPayload;
     termsAcceptedAt: Date;
-    /** The Shop Terms version agreed (P5-05, C-132); the web role's INSERT policy refuses a row without one. */
+    /** The Shop Terms version agreed (P5-05, C-132). Required here, not yet by the database: narrowing the web role's INSERT policy to need it is C-313 (P5-14). */
     termsVersion: string;
   },
 ): Promise<void> {

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
+import { cx } from "@/lib/cx";
 import { bestKey, readBest, recordScore } from "@/lib/game/best";
 import {
   dropPending,
@@ -456,19 +457,11 @@ export function GamePage({
         />
       ) : null}
 
-      {phase.kind === "start" ? (
+      {phase.kind === "start" && !wide ? (
         // The rules (C-310; COMPLIANCE §5: free to play, how rewards and the board work) as a quiet header link,
-        // like the bell: top right, beside the title, outside the panel whose controls sit within thumb reach.
-        <Link
-          href={GAME_RULES_PATH}
-          prefetch={false}
-          aria-label="Game Rules"
-          title="Game Rules"
-          className="m-game-rules pressable text-ink hover:bg-surface-2 inline-grid size-11 place-items-center rounded-md"
-          data-testid="game-rules-link"
-        >
-          <Icon icon={ScrollText} />
-        </Link>
+        // like the bell. On phones: top right, level with the title, outside the panel whose controls sit within
+        // thumb reach. From md up (no thumb rule) it sits in the title row (P5-B close design review M2).
+        <GameRulesLink className="m-game-rules" />
       ) : null}
       {phase.kind === "start" ? (
         <div className="m-game-panel" data-testid="game-start">
@@ -479,7 +472,14 @@ export function GamePage({
           ) : null}
           <div className="m-game-side">
             <div className="m-game-intro">
-              <h1 className="text-h1">Stack the Gold</h1>
+              {wide ? (
+                <div className="m-game-title">
+                  <h1 className="text-h1">Stack the Gold</h1>
+                  <GameRulesLink />
+                </div>
+              ) : (
+                <h1 className="text-h1">Stack the Gold</h1>
+              )}
               <p className="text-body text-ink-2">
                 Tap to drop each gold bar onto the stack. Only the part that overlaps stays, and the
                 bars speed up.
@@ -684,5 +684,24 @@ export function GamePage({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The Game Rules header link (P5-05, C-310): a 44 px icon named "Game Rules". */
+function GameRulesLink({ className }: { className?: string }): React.JSX.Element {
+  return (
+    <Link
+      href={GAME_RULES_PATH}
+      prefetch={false}
+      aria-label="Game Rules"
+      title="Game Rules"
+      className={cx(
+        className,
+        "pressable text-ink hover:bg-surface-2 inline-grid size-11 shrink-0 place-items-center rounded-md",
+      )}
+      data-testid="game-rules-link"
+    >
+      <Icon icon={ScrollText} />
+    </Link>
   );
 }

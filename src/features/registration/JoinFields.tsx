@@ -258,7 +258,7 @@ export function TermsField({
   error: string | undefined;
 }): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-2" data-field="termsAccepted">
+    <div className="flex flex-col gap-3" data-field="termsAccepted">
       <Checkbox
         label="I agree to the Moz Rewards Shop Terms and Privacy Policy. *"
         checked={checked}
@@ -272,7 +272,7 @@ export function TermsField({
           href={SHOP_TERMS_PATH}
           target="_blank"
           rel="noopener"
-          className="underline underline-offset-2"
+          className="hit-44 inline-flex min-h-10 items-center underline underline-offset-2"
         >
           Shop Terms
         </a>{" "}
@@ -281,7 +281,7 @@ export function TermsField({
           href={PRIVACY_PATH}
           target="_blank"
           rel="noopener"
-          className="underline underline-offset-2"
+          className="hit-44 inline-flex min-h-10 items-center underline underline-offset-2"
         >
           Privacy Policy
         </a>{" "}
