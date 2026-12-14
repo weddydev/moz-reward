@@ -39,6 +39,26 @@ From code (no P5-05 shots in this checkout). Tokens, type scale, no new motion, 
 - **MED D3** `/join` Shop Terms and Privacy links ~21 px tall. **Fixed:** `hit-44 inline-flex min-h-10`, row gap 3.
 - LOW L1–L3 (focus ring on the reopened panel, icon styling, inline link hit area) → FOLLOWUPS (P5-09).
 
+## qa-engineer (exploratory, on `05fc8b67`, before the batch) — 2 major, 7 minor
+Production build, Chromium (320, 390, 1440) + WebKit (320, 390, 1440); 170 shots in `.artifacts/screens/P5-B-close/`.
+Clean: 7 pages + `/terms`, `/terms/shop`, `/privacy` (200, H1, marker, canonical, axe 0, no sideways scroll), 404s
+(`/legal/unknown`, `%2e%2e%2f`, `/legal/constructor`, 3,000-char slug), keyboard order and rings, opt-out on the next
+full load, slow 3G (CLS 0), JS off renders, `/join` links, Game Rules links 44×44, console/network clean.
+- **Major 1** notice covers the page end until a choice (JS off: forever). **Fixed:** the reserve (D1) plus a fixed
+  fallback height (`h-80 sm:h-48`) in the server HTML, before hydration and without JS.
+- **Major 2** = code-review H1 (fixed).
+- Minor 3 double tap on "No thanks" fell through to Cookie settings: fixed by the reserve. Minor 4 consent buttons
+  fired the coin burst: `celebrate={false}`. Minor 5 focus after a choice: fixed (H1 batch). Minor 6 Esc on the
+  reopened notice: closes it, keeps the choice, focus back (unit). Minor 7 another tab's choice: re-read on `focus` /
+  `visibilitychange` (unit). Minor 8 leaderboard empty state had no Game Rules link: added (E2E). Minor 9 JS-off
+  notice ~60 px of empty space round its line → FOLLOWUPS.
+
+## Staging smoke (14 Dec, H-120 login, staging frozen 95b6907 → open d17438f)
+Deploy 49235013443 green on `7cf843c9` (P5-05 + P5-06); health live/ready 200. Seven `/legal/*` pages, `/terms`,
+`/terms/shop`, `/privacy` 200 with the draft marker; `/legal/unknown` 404; `/join` links `/terms/shop` and `/privacy`
+with `target="_blank"`. No cookie notice on staging by design (Umami is production-only; E2E covers the notice).
+Sentry: the human's glance (NOT VERIFIED until then).
+
 ## Follow-ups closed by this close
 - `devices.spec` [P0-06] iphone14 flake: KI-233's race (the old tab's realtime stream sends it to sign-in while the
   spec `goto`s there). Fixed in the test: the next request comes from a fresh tab.
