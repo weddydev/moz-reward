@@ -49,7 +49,9 @@ CREATE INDEX "data_complaints_closed_idx" ON "data_complaints" USING btree ("clo
 
 -- ── grants and RLS ──────────────────────────────────────────────────────────────────────────────────────────
 REVOKE ALL ON data_complaints FROM PUBLIC, moz_auth, moz_app;--> statement-breakpoint
-REVOKE INSERT, UPDATE, TRUNCATE, REFERENCES, TRIGGER ON data_complaints FROM moz_worker;--> statement-breakpoint
+-- ALL, not only the writes: the default privileges give moz_worker table-level SELECT, which would make the column
+-- grant below moot (found by the column-privilege test, P5-01 step F).
+REVOKE ALL ON data_complaints FROM moz_worker;--> statement-breakpoint
 -- The DSAR export, the due sweep and the retention purge read these; never who handled it (review LOW 3).
 GRANT SELECT (id, user_id, about, details, status, created_at, ack_due_at, acknowledged_at, closed_at), DELETE
   ON data_complaints TO moz_worker;--> statement-breakpoint

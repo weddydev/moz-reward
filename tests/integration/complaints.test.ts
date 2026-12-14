@@ -20,8 +20,10 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, dataComplaints, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
+import { insertOwnComplaint } from "@/server/repos/complaints";
 import { readDsarData } from "@/server/repos/dsar";
+import { lockOwnAccount } from "@/server/repos/memberships";
 import { purgeBatch } from "@/server/repos/retention";
 import type { limitOrThrow } from "@/server/security/rate-limit";
 import { startOwnDeletion } from "@/server/services/account-deletion";
@@ -414,6 +416,60 @@ describe("[P5-01] C-314 erasure, retention and the DSAR export", () => {
     const refused = await appError(() => make(c.scope));
     expect(refused).toMatchObject({ code: "CONFLICT", message: COMPLAINT_MESSAGES.deleting });
     expect(await listMyComplaints(c.scope)).toEqual([]);
+  });
+
+  it("[P5-01] a complaint still being written holds the erasure until it commits; the erasure then removes its text", async () => {
+    const c = await customer();
+    await db()
+      .insert(sessions)
+      .values({
+        userId: c.user.id,
+        token: `cmp_${newId()}`,
+        expiresAt: new Date(Date.now() + DAY),
+      });
+    const started = await startOwnDeletion(c.scope, { sessionCreatedAt: new Date(), ip: IP });
+    let erasing: Promise<unknown> | undefined;
+    const id = newId();
+    // The service's own steps on one connection (lock_own_account, then the insert), left open while the erasure
+    // starts on another: customer_erase's FOR UPDATE on the users row must wait for this KEY SHARE (review MEDIUM 2).
+    await transaction(c.scope, async (tx) => {
+      expect(await lockOwnAccount(c.scope, tx)).toBe(true);
+      await insertOwnComplaint(c.scope, tx, { id, about: "marketing", details: TEXT });
+      erasing = runCustomerEraseJob({ requestId: started.requestId }, c.scope);
+      const deadline = Date.now() + 10_000;
+      for (;;) {
+        const [w] = await db().execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((w?.n ?? 0) > 0) break;
+        if (Date.now() > deadline)
+          throw new Error("the erasure never waited for the complaint's lock");
+        await new Promise((res) => setTimeout(res, 25));
+      }
+    });
+    await erasing;
+    const r = await row(id);
+    expect(r).toMatchObject({ status: "open", details: null, about: "marketing" });
+    expect(r?.detailsErasedAt).not.toBeNull();
+  });
+
+  it("[P5-01] the worker reads only what the export, the sweep and the purge need, never who handled it (review LOW 3)", async () => {
+    const readable = await db().execute<{ col: string }>(sql`
+      SELECT c.column_name AS col FROM information_schema.columns c
+      WHERE c.table_schema = 'public' AND c.table_name = 'data_complaints'
+        AND has_column_privilege('moz_worker', 'public.data_complaints', c.column_name, 'SELECT')
+      ORDER BY 1`);
+    expect([...readable].map((r) => r.col)).toEqual([
+      "about",
+      "ack_due_at",
+      "acknowledged_at",
+      "closed_at",
+      "created_at",
+      "details",
+      "id",
+      "status",
+      "user_id",
+    ]);
   });
 
   it("[P5-01] no shop-scope read, and a customer never reads someone else's complaint (review LOW 5)", async () => {

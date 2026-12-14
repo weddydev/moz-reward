@@ -320,6 +320,8 @@ test("[P5-01] Privacy and data: asking for a copy shows it being prepared, once"
   signInAs,
   shoot,
 }) => {
+  // Four loads, three resizes and full-page shots: a loaded Linux WebKit shard starves frames past 30 s (KI-10).
+  test.setTimeout(60_000);
   await signInAs("customer");
   await page.goto("/me/privacy");
   await expect(page.getByRole("heading", { level: 1, name: "Privacy and data" })).toBeVisible();

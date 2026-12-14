@@ -21,7 +21,7 @@ const NOT_FOUND = "We can't find that page";
 const SETTLE = { timeout: 15_000 };
 
 /** A dynamic route (`/shops/[id]`) opened through a real URL, with the heading that page shows. */
-type Concrete = Record<string, { url: string; heading: string }>;
+type Concrete = Record<string, { url: string; heading: string | RegExp }>;
 
 async function expectPages(
   page: Page,
@@ -142,6 +142,14 @@ test.describe("[P0-12] portal pages", () => {
     });
     expect(decided.ok()).toBe(true);
     const { itemId } = (await decided.json()) as { itemId: string };
+    // P5-01 (C-314): a complaint's page needs a complaint (the heading is "Complaint", its reference and status).
+    const complainant = await createUser("route-complaint-customer");
+    const complaint = await request.post("/api/test/data-complaint", {
+      data: { userId: complainant.userId },
+      headers: testApiHeaders(),
+    });
+    expect(complaint.ok()).toBe(true);
+    const { complaintId } = (await complaint.json()) as { complaintId: string };
     await signInAs("admin_owner");
     await page.goto("/admin/applications");
     const row = page.getByTestId("application-row").filter({ hasText: business });
@@ -161,6 +169,10 @@ test.describe("[P0-12] portal pages", () => {
         heading: "Award far above the shop's average",
       },
       "/admin/moderation/[id]": { url: `/admin/moderation/${itemId}`, heading: lampTitle },
+      "/admin/customers/complaints/[id]": {
+        url: `/admin/customers/complaints/${complaintId}`,
+        heading: /^Complaint\s+[0-9A-F]{8}\s*Received$/,
+      },
     });
   });
 

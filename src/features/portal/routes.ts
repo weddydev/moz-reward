@@ -259,7 +259,7 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     // P5-01 step E (C-314): a data protection complaint, from Privacy and data.
     portal: "customer",
     path: "/me/privacy/complaint",
-    label: "Make a complaint",
+    label: "Make a complaint about my data",
     icon: "CircleUser",
     access: "signed-in",
     nav: "hidden",
