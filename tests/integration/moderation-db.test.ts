@@ -1021,4 +1021,27 @@ describe("[P4-04] records: reads, append-only actions, retention, erasure (D9)",
       await db().select().from(moderationActions).where(eq(moderationActions.itemId, r.item_id!)),
     ).toHaveLength(1);
   });
+
+  it('[P5-06] erasure keeps the seller\'s appeal record but replaces its words with "[erased]" (COMPLIANCE §2.6)', async () => {
+    const seller = await customer();
+    const { item } = await reportedListing(seller);
+    const actionId = newId();
+    expect(
+      (await decide(await adminScope("moderator"), item, "remove", "Prohibited item", 1, actionId))
+        .outcome,
+    ).toBe("ok");
+    expect(await appeal(seller.scope, actionId, "It was my own old phone, not stolen.")).toBe("ok");
+    const opened = await openCustomerDataRequest(await adminScope("support"), {
+      userId: seller.id,
+      kind: "deletion",
+      ip: "203.0.113.42",
+    });
+    expect(
+      await runCustomerEraseJob({ requestId: opened.request.id }, await adminScope("owner")),
+    ).toMatchObject({ erased: true });
+    const kept = (await db().execute(
+      sql`SELECT seller_id, text FROM moderation_appeals WHERE action_id = ${actionId}`,
+    )) as unknown as { seller_id: string | null; text: string }[];
+    expect(kept).toEqual([{ seller_id: null, text: "[erased]" }]);
+  });
 });
