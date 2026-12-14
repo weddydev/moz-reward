@@ -290,11 +290,8 @@ test("[P5-01] Edit profile saves the name and birthday", async ({ page, signInAs
   const name = page.getByLabel("Full name");
   await expect(name).not.toHaveValue("");
   await expect(name).toBeEnabled();
-  // KI-260: an empty Molten select hides its placeholder word (transparent) under the label; fixed in step F (lock).
-  await axeClean(page, [
-    "#join-birthday-day",
-    'select:not(#join-birthday-day)[aria-describedby*="join-birthday"]',
-  ]);
+  // KI-260 (fixed in step F): the empty Day and Month selects are scanned too.
+  await axeClean(page);
   await shootSizes(page, shoot, "me-profile");
   await name.fill("Priya Edited");
   // The test customer has no phone yet; a UK mobile is required (join rules). A fresh sign-in may set it.
@@ -471,8 +468,7 @@ test("[P5-01] C-314: a complaint about my data from Privacy and data is listed, 
   await expect(
     page.getByRole("heading", { level: 1, name: "Make a complaint about my data" }),
   ).toBeVisible();
-  // KI-260: an empty Molten select hides its placeholder word under the label; fixed in step F (lock).
-  await axeClean(page, ['select[data-testid="complaint-about"]']);
+  await axeClean(page);
   await shootSizes(page, shoot, "me-complaint");
 
   // Too short first: the form says so and nothing is sent.
