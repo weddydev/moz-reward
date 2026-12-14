@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { TextField } from "@/components/ui/TextField";
 import { authClient } from "@/lib/auth-client";
+import { signInErrorMessage } from "@/lib/customer-admin";
 import { safeReturnTo } from "@/lib/return-to";
 import { LINK_EXPIRED_PATH } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
@@ -26,11 +27,17 @@ function messageFor(err: { status: number; message?: string | undefined }): stri
 
 export function CustomerSignInForm({
   googleEnabled,
+  returnTo: fixedReturnTo,
+  lockedEmail,
 }: {
   googleEnabled: boolean;
+  /** Where the link returns to, fixed by the page (P5-01 deletion); else `?returnTo=` (checked). */
+  returnTo?: string | undefined;
+  /** P5-01: a fresh sign-in for the signed-in account only: its email, shown and not editable. */
+  lockedEmail?: string | undefined;
 }): React.JSX.Element {
   const params = useSearchParams();
-  const returnTo = safeReturnTo(params.get("returnTo"));
+  const returnTo = safeReturnTo(fixedReturnTo ?? params.get("returnTo"));
   const emailId = useId();
   const errorId = useId();
   const hydrated = useHydrated();
@@ -38,10 +45,9 @@ export function CustomerSignInForm({
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState<string | null>(
-    // "google" from our errorCallbackURL, or a library code from onAPIError.errorURL (OAuth state/callback).
-    params.has("error")
-      ? "Google sign-in didn't finish. Please try again, or use an email link."
-      : null,
+    // "google" from our errorCallbackURL, a library code from onAPIError.errorURL (OAuth state/callback), or the
+    // session hook's refusal code (a blocked or deleting account, L123).
+    signInErrorMessage(new URLSearchParams(params.toString())),
   );
   // Synchronous guard: state updates are async, so a fast double submit could otherwise send twice.
   const inFlight = useRef(false);
@@ -143,6 +149,7 @@ export function CustomerSignInForm({
           required
           name="email"
           maxLength={254}
+          {...(lockedEmail ? { readOnly: true, defaultValue: lockedEmail } : {})}
           aria-describedby={error ? errorId : undefined}
           aria-invalid={error ? true : undefined}
         />

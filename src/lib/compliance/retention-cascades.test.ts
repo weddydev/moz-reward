@@ -134,6 +134,9 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       "shops → referrals",
       "shops → suggestions",
       "users → age_refusals",
+      // P5-01 (C-314): a complaint goes with its account; no production path deletes a user (erasure keeps the row
+      // and nulls the text), so only the seeds' account deletes reach it.
+      "users → data_complaints",
       "users → data_requests",
       "users → device_signals",
       "users → fraud_customer_days",

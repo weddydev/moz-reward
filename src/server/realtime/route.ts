@@ -5,16 +5,25 @@ import { ALL_SHOP_ROLES, requireCustomer, requireShopRole } from "@/server/authz
 import { currentPrincipal } from "@/server/authz/principal";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
-import { ipLimit, limit, tooManyRequests, userKey } from "@/server/security/rate-limit";
+import {
+  LOCAL_IP,
+  UNKNOWN_IP,
+  UNKNOWN_IP_DIVISOR,
+  ipKey,
+  ipLimit,
+  limit,
+  tooManyRequests,
+  userKey,
+} from "@/server/security/rate-limit";
 import { assertReadOrigin, clientIp } from "@/server/security/request";
-import { realtimeHub } from "./process-hub";
+import { REALTIME_CAPS, realtimeHub } from "./process-hub";
 import { REALTIME_OFF_HEADER, realtimeOffForTest } from "./test-switch";
 import type { RealtimeTarget } from "./events";
 
 /**
  * The SSE endpoints' shared logic (P1-10, ARCHITECTURE §7, SECURITY §3/§6):
  *   origin check → per-IP connect limit (before the session lookup) → authorisation → per-user connect limit →
- *   stream deadline from the user's roles → open on the process hub.
+ *   stream deadline from the user's roles → open on the process hub (its per-IP open-stream cap, L84).
  * Connect limits fail **open** (a read-only hint; Redis down already degrades realtime), the in-process caps
  * still apply. Errors before the stream are JSON `{ error: { code, message } }` with the code's status.
  */
@@ -51,6 +60,16 @@ const unavailable = (): Response =>
     }),
   );
 
+/** The IP's open-stream bucket and allowance for the hub (L84); none for "local" (local and test only). */
+export function openStreamCap(address: string): { key: string; cap: number } | null {
+  if (address === LOCAL_IP) return null;
+  const cap =
+    address === UNKNOWN_IP
+      ? Math.max(1, Math.floor(REALTIME_CAPS.perIp / UNKNOWN_IP_DIVISOR))
+      : REALTIME_CAPS.perIp;
+  return { key: ipKey("sse-open", address), cap };
+}
+
 export async function openRealtimeStream(
   request: Request,
   which: StreamRequest,
@@ -59,7 +78,8 @@ export async function openRealtimeStream(
     if (realtimeOffForTest(request.headers.get(REALTIME_OFF_HEADER), env().APP_ENV))
       throw new AppError("FORBIDDEN", "realtime off in this spec");
     assertReadOrigin(request);
-    const ip = ipLimit("sse", clientIp(request.headers), CONNECT_LIMITS.ip);
+    const address = clientIp(request.headers);
+    const ip = ipLimit("sse", address, CONNECT_LIMITS.ip);
     if (ip) {
       const r = await limit({ ...ip, onError: "open" });
       if (!r.ok) return tooManyRequests(r);
@@ -93,6 +113,7 @@ export async function openRealtimeStream(
       deadline,
       channel,
       signal: request.signal,
+      ip: openStreamCap(address),
     });
     if (!opened.ok) return unavailable();
     return new Response(opened.stream, { status: 200, headers: SSE_HEADERS });

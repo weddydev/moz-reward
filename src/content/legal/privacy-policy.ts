@@ -118,7 +118,7 @@ export const PRIVACY_POLICY: LegalPage = {
         {
           kind: "list",
           items: [
-            "A shop can send you offers and news only if you agreed to that shop's marketing. The box is never ticked for you, and you can change your choice at any time in the shop's settings.",
+            "A shop can send you offers and news only if you agreed to that shop's marketing. The box is never ticked for you, and you can change your choice at any time in the app under Me, Notifications and offers.",
             "Marketing comes as push notifications and in your in-app inbox only, never by email.",
             "We keep a record of each choice you make: when, how and the exact wording you were shown.",
             "We limit marketing for every shop: no marketing push between 9pm and 8am, at most 2 announcements a week from each shop, and at most 5 marketing push notifications a week across all shops.",
@@ -187,6 +187,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Market listings: 30 days after they end. Number reveal records: 12 months. Moderation records: 2 years after the decision.",
             "Offer claims and private offers: 24 months after the offer ends. Saved offers: 30 days after the offer ends.",
             "Data requests and account recoveries: 24 months after they finish; an export file is deleted after 7 days.",
+            "Complaints about your data: 3 years after they are closed; if you delete your account, what you wrote is removed straight away.",
             "Audit logs: 2 years. Application logs: 30 days. Backups: 35 days.",
             "Shop invoices and payment records: 6 years (accounting law). A rejected shop application: 12 months.",
             "The record of gold added or taken away keeps only a membership number, no name or contact details, and stays after an account is deleted so each shop's books still add up.",
@@ -226,7 +227,7 @@ export const PRIVACY_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: `If you are unhappy with how we use your data, tell us: email ${OPERATOR.privacyEmail} (no account needed) or ask a shop to pass it to us. We acknowledge your complaint within 30 days, look into it, and tell you the outcome without undue delay.`,
+          text: `If you are unhappy with how we use your data, tell us: in the app under Me, Privacy and data, Make a complaint about my data; by email to ${OPERATOR.privacyEmail} (no account needed); or ask a shop to pass it to us. We acknowledge your complaint within 30 days, look into it, and tell you the outcome without undue delay. We keep a record of each complaint for 3 years after it is closed. If you delete your account, what you wrote is removed straight away; the record that a complaint was made, what it was about and its dates stays, no longer linked to your name.`,
         },
         {
           kind: "p",

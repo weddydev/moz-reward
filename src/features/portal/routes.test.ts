@@ -57,6 +57,9 @@ describe("[P0-12] portal route table", () => {
     // Hidden pages are gated routes but never nav items; their parent item shows as active.
     expect(navFor("customer", null).map((r) => r.path)).not.toContain("/me/security");
     expect(activeRoute("/me/security")?.path).toBe("/me");
+    // P5-01: Me's own pages keep Me current.
+    expect(activeRoute("/me/profile")?.path).toBe("/me");
+    expect(activeRoute("/me/privacy/delete")?.path).toBe("/me");
     // A shop and its vault open from the Wallet: Wallet stays current there (P1-B close design review).
     expect(activeRoute("/shops/3f2a")?.path).toBe("/wallet");
     expect(activeRoute("/vault/3f2a")?.path).toBe("/wallet");
@@ -91,6 +94,10 @@ describe("[P0-12] portal route table", () => {
       "/game",
       "/game/leaderboard",
       "/me/security",
+      "/me/profile",
+      "/me/privacy",
+      "/me/privacy/delete",
+      "/me/privacy/complaint",
     ]);
     expect(CUSTOMER_ROUTES.filter((r) => r.access === "public").map((r) => r.path)).toEqual([
       "/offers",

@@ -120,7 +120,7 @@ export function redisPairProblem(queue: RedisFacts, cache: RedisFacts): string |
  * two-way block check, P4-01), moz_listing (the listing admission and the Market's read definers, P4-01), moz_reveal
  * (the number reveal, P4-03), moz_age (the 18+ confirmation, P4-03) and moz_moderation (reports, decisions,
  * appeals and the queue triggers, P4-04) and moz_file_state (the file screens' "failed for good" read,
- * fix-qa-1212). They
+ * fix-qa-1212) and moz_deletion_start (a customer's own deletion start, P5-01). They
  * must stay NOLOGIN (C-32), and no login may be a member of one.
  * `infra/backup/checks.sql` "definer-functions" pins which function each may own.
  */
@@ -151,6 +151,7 @@ export const DEFINER_OWNERS = [
   "moz_age",
   "moz_moderation",
   "moz_file_state",
+  "moz_deletion_start",
 ] as const;
 export type DefinerOwner = (typeof DEFINER_OWNERS)[number];
 

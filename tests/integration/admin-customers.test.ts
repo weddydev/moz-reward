@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
+import { BLOCKED_SIGN_IN_MESSAGE, SIGN_IN_REFUSAL_CODES } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { type AdminScope, authScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
@@ -137,6 +137,15 @@ describe("[P2-13] block and unblock a customer account", () => {
 
     await expect((await helpers()).login({ userId: c.id })).rejects.toThrow(
       BLOCKED_SIGN_IN_MESSAGE,
+    );
+    // P5-01 (L123): the refusal carries a code, which a Google sign-in's error redirect passes to /sign-in.
+    const refused: unknown = await (
+      await helpers()
+    )
+      .login({ userId: c.id })
+      .catch((e: unknown) => e);
+    expect((refused as { body?: { code?: string } }).body?.code).toBe(
+      SIGN_IN_REFUSAL_CODES.blocked,
     );
     expect(await sessionCount(c.id)).toBe(0);
 

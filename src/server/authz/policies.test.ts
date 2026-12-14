@@ -7,6 +7,7 @@ import {
   ALL_SHOP_ROLES,
   type Principal,
   STAFF_SESSION_MAX_MS,
+  decideAccountDeletion,
   decideAdminRole,
   decideCustomer,
   decideMarketCustomer,
@@ -36,6 +37,39 @@ describe("[P0-07] decideCustomer", () => {
       ok: true,
       value: { userId: "u1" },
     });
+  });
+});
+
+describe("[P5-01] decideAccountDeletion (plan §2 [1])", () => {
+  it("denies anonymous", () => {
+    expect(decideAccountDeletion(null)).toEqual({ ok: false, reason: "unauthenticated" });
+  });
+  it("allows a customer account and hands the session's start and id to the service (fresh sign-in check)", () => {
+    const createdAt = new Date(NOW.getTime() - 5 * 60_000);
+    expect(
+      decideAccountDeletion(
+        principal({ mfaVerified: false, sessionCreatedAt: createdAt, sessionId: "s1" }),
+      ),
+    ).toEqual({ ok: true, value: { userId: "u1", sessionCreatedAt: createdAt, sessionId: "s1" } });
+    expect(decideAccountDeletion(principal())).toMatchObject({
+      ok: true,
+      value: { sessionId: null },
+    });
+  });
+  it("refuses staff of any shop and every admin role: support deletes business accounts", () => {
+    for (const role of ALL_SHOP_ROLES) {
+      expect(
+        decideAccountDeletion(
+          principal({ shopRoles: [{ shopId: SHOP_A, role, perAwardLimit: null }] }),
+        ),
+      ).toEqual({ ok: false, reason: "forbidden" });
+    }
+    for (const role of ALL_ADMIN_ROLES) {
+      expect(decideAccountDeletion(principal({ adminRole: role }))).toEqual({
+        ok: false,
+        reason: "forbidden",
+      });
+    }
   });
 });
 

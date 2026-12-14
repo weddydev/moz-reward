@@ -1,7 +1,7 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { authScope } from "@/server/authz/scope";
-import { users } from "@/server/db/schema";
+import { dataRequests, users } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
 
 /** Runs before any user scope exists, as `moz_auth` (P0-20), like the privileged-role lookups. */
@@ -12,15 +12,33 @@ const IDENTITY = authScope(
 /**
  * P2-13: why an account may not get a session, or null when it may. A blocked account (an open admin block) and an
  * erased one are refused at `session.create.before`, so no session row is ever written for them; a missing user is
- * left to Better Auth (it can't create a session for one anyway).
+ * left to Better Auth (it can't create a session for one anyway). P5-01 (plan §2 [4]): `deleting` while the
+ * customer's own deletion request is pending (moz_auth reads only those rows, migration 0139); an admin's pending
+ * request doesn't lock the person out.
  */
-export async function accountSignInBlock(userId: string): Promise<"blocked" | "erased" | null> {
-  const [row] = await poolFor(IDENTITY)
+export async function accountSignInBlock(
+  userId: string,
+): Promise<"blocked" | "erased" | "deleting" | null> {
+  const pool = poolFor(IDENTITY);
+  const [row] = await pool
     .select({ blockedAt: users.blockedAt, erasedAt: users.erasedAt })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   if (!row) return null;
   if (row.erasedAt) return "erased";
-  return row.blockedAt ? "blocked" : null;
+  if (row.blockedAt) return "blocked";
+  const [deleting] = await pool
+    .select({ userId: dataRequests.userId })
+    .from(dataRequests)
+    .where(
+      and(
+        eq(dataRequests.userId, userId),
+        eq(dataRequests.kind, "deletion"),
+        eq(dataRequests.source, "self"),
+        eq(dataRequests.status, "pending"),
+      ),
+    )
+    .limit(1);
+  return deleting ? "deleting" : null;
 }

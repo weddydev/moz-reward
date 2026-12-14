@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, ne } from "drizzle-orm";
 import type { AuthScope, CustomerScope, SystemScope } from "@/server/authz/scope";
 import { sessions } from "@/server/db/schema";
 import { ownedBy, poolFor, withScope } from "./_base";
@@ -60,6 +60,23 @@ export async function deleteOwnSession(scope: CustomerScope, sessionId: string):
 export async function deleteAllOwnSessions(scope: CustomerScope): Promise<number> {
   const rows = await withScope(scope, (q) =>
     q.delete(sessions).where(ownedBy(sessions.userId, scope)).returning({ id: sessions.id }),
+  );
+  return rows.length;
+}
+
+/**
+ * P5-01 (plan §4 [15]): ends the caller's own sessions except the one named ("sign out everywhere else"). The
+ * service refuses a missing current id first, so this never becomes "end them all". Returns how many ended.
+ */
+export async function deleteOtherOwnSessions(
+  scope: CustomerScope,
+  currentSessionId: string,
+): Promise<number> {
+  const rows = await withScope(scope, (q) =>
+    q
+      .delete(sessions)
+      .where(ownedBy(sessions.userId, scope, ne(sessions.id, currentSessionId)))
+      .returning({ id: sessions.id }),
   );
   return rows.length;
 }

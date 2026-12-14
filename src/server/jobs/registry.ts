@@ -325,6 +325,11 @@ export const JOBS = {
      * P2-13 (plan §6): "your account has been deleted" to the erased account's old address, which waits in
      * `erasure_notices` (never in a payload) until this mail goes.
      */
+    /**
+     * P5-01: "your mobile number changed" to the customer's own address, written by their profile edit. Tenant: the
+     * worker sends it as that customer (no id or number in the payload).
+     */
+    "account-phone-changed": defineJob(z.object({}).strict(), { runAs: "tenant" }),
     "deletion-confirmed": defineJob(z.object({ requestId: z.uuid() }).strict()),
     /**
      * P2-08: the "application received" mail for a `/join` application, written by the anonymous request in the
@@ -455,6 +460,13 @@ export const JOBS = {
     "customer-exports-sweep": defineJob(z.object({}).strict()),
     /** P2-13: hourly, deletes DSAR export files 7 days after ready and fails exports whose job never finished. */
     "dsar-exports-sweep": defineJob(z.object({}).strict()),
+    /**
+     * P5-01: hourly, erases a customer's own deletion request still pending an hour on (its job was lost), as the
+     * system through the same routine; alerts on any deletion request 5 days before its due date.
+     */
+    "deletions-backstop": defineJob(z.object({}).strict()),
+    /** P5-01 (C-314): daily, one ops alert for open complaints within 7 days of (or past) their acknowledgement date. */
+    "complaints-due": defineJob(z.object({}).strict()),
     /**
      * P2-13: every 15 minutes, completes approved account recoveries past their 72 h hold, cancels those whose new
      * address wasn't confirmed in time, and forgets old addresses kept past 7 days.

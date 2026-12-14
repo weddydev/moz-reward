@@ -75,6 +75,20 @@ export const SWEEPS = {
     maxRunSec: 120,
     audit: { entity: "data_requests", changes: ["swept", "timedOut"] },
   },
+  /** P5-01: hourly; a self-service deletion whose job was lost is erased here (rare: normally none). */
+  "deletions-backstop": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 300,
+    audit: { entity: "data_requests", changes: ["erased", "refused", "overdue"] },
+  },
+  /** P5-01 (C-314): daily at 08:20 UK time; alerts on open complaints within 7 days of their acknowledgement date. */
+  "complaints-due": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 60,
+    audit: { entity: "data_complaints", changes: ["due"] },
+  },
   /** P2-13: every 15 minutes; a handful of recoveries a week, each one transaction. */
   "account-recoveries": {
     everySec: 900,

@@ -1,10 +1,10 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { MemberId } from "@/lib/brand";
 import { CodeCollisionError, generateMemberId } from "@/lib/codes";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { customerProfiles } from "@/server/db/schema";
+import { customerProfiles, users } from "@/server/db/schema";
 import { opsAlert } from "@/server/security/alert";
 import { openField, sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
@@ -38,6 +38,67 @@ export async function updateOwnPreferences(
       .returning({ userId: customerProfiles.userId }),
   );
   return rows.length > 0;
+}
+
+/**
+ * P5-01 (plan §4 [6]): saves the caller's own name, phone and birthday (the columns `customer_profiles_guard` lets
+ * a customer change). A new phone is sealed under the current key with its blind index, as at join; `phoneE164`
+ * left out keeps the stored one untouched. Returns false when the account has no customer profile.
+ */
+export async function updateOwnProfileRow(
+  scope: CustomerScope,
+  tx: Transaction,
+  input: {
+    fullName: string;
+    birthday: { day: number; month: number } | null;
+    phoneE164?: string;
+  },
+): Promise<boolean> {
+  const phone =
+    input.phoneE164 === undefined
+      ? {}
+      : (() => {
+          const sealed = sealField(
+            fieldKeyring(),
+            input.phoneE164,
+            profilePhoneContext(scope.userId),
+          );
+          return {
+            phoneEnc: sealed.ciphertext,
+            phoneKeyId: sealed.keyId,
+            phoneHash: phoneBlindIndex(input.phoneE164),
+          };
+        })();
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(customerProfiles)
+        .set({
+          fullName: input.fullName,
+          birthdayDay: input.birthday?.day ?? null,
+          birthdayMonth: input.birthday?.month ?? null,
+          ...phone,
+        })
+        .where(ownedBy(customerProfiles.userId, scope))
+        .returning({ userId: customerProfiles.userId }),
+    tx,
+  );
+  return rows.length > 0;
+}
+
+/** P5-01: the caller's own sign-in address (RLS `users_own`), for a security notice about their account. */
+export async function ownAccountEmail(
+  scope: CustomerScope,
+): Promise<{ email: string; erasedAt: Date | null } | null> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ email: users.email, erasedAt: users.erasedAt })
+      .from(users)
+      .where(eq(users.id, scope.userId))
+      .limit(1),
+  );
+  return row ?? null;
 }
 
 const MEMBER_ID_ATTEMPTS = 5;

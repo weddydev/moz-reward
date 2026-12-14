@@ -1416,15 +1416,10 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-field-select option {
   color: var(--ink);
 }
-/* Empty (its placeholder option chosen) and not focused: the label rests in the field like an empty text field's,
-   and the placeholder text (the same word, for no-CSS and screen readers) hides under it. */
-.m-field-select:has(option[value=""]:checked) select:not(:focus) {
-  color: transparent;
-}
-.m-field-select:has(option[value=""]:checked) select:not(:focus) + label {
-  transform: none;
+/* Empty (its placeholder option chosen): the label stays floated and the placeholder shows in ink-2 below it, like a
+   text field's real placeholder. Never hidden text: transparent text read 1:1 to axe (KI-260, P5-01 step F). */
+.m-field-select:has(option[value=""]:checked) select {
   color: var(--ink-2);
-  font-weight: inherit;
 }
 .m-field-chev {
   position: absolute;

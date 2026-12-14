@@ -3,6 +3,7 @@ import { DSAR_LINK_MAX_DOWNLOADS } from "@/server/db/schema/customer-admin";
 import {
   DSAR_MAX_DOWNLOADS,
   type ExportRow,
+  pendingExportNotice,
   pendingRecoveryNotice,
   type RecoveryRow,
   readyExportNotice,
@@ -25,6 +26,7 @@ const exportRow = (over: Partial<ExportRow> = {}): ExportRow => ({
   id: "e1",
   kind: "export",
   status: "ready",
+  requestedAt: at(-DAY - H),
   finishedAt: at(-DAY),
   sweptAt: null,
   downloadCount: 0,
@@ -91,5 +93,21 @@ describe("[P2-13] Me's export-ready notice", () => {
       exportRow({ id: "used", finishedAt: at(-1), downloadCount: 5 }),
     ];
     expect(readyExportNotice(rows, NOW)?.requestId).toBe("newer");
+  });
+});
+
+describe("[P5-01] Me's export-in-progress notice (plan §3)", () => {
+  it("shows a pending export with the day it was asked for", () => {
+    const row = exportRow({ status: "pending", finishedAt: null, requestedAt: at(-2 * H) });
+    expect(pendingExportNotice([row])).toEqual({ requestId: "e1", requestedAt: at(-2 * H) });
+  });
+
+  it.each([
+    ["a ready export", exportRow()],
+    ["a pending deletion", exportRow({ kind: "deletion", status: "pending", finishedAt: null })],
+    ["a failed export", exportRow({ status: "failed", finishedAt: null })],
+    ["a cancelled export", exportRow({ status: "cancelled", finishedAt: null })],
+  ])("hides %s", (_name, row) => {
+    expect(pendingExportNotice([row])).toBeNull();
   });
 });

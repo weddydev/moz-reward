@@ -316,7 +316,9 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "announcements-send",
       "broadcasts-send",
+      "complaints-due",
       "customer-exports-sweep",
+      "deletions-backstop",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
       "fraud-device",
@@ -343,7 +345,9 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
       "announcements-send": "* * * * *", // P3-08: every minute
       "broadcasts-send": "* * * * *", // P4-09: every minute
+      "complaints-due": "20 8 * * *", // P5-01: daily, 08:20 UK
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
+      "deletions-backstop": "49 * * * *", // P5-01: hourly
       "dsar-exports-sweep": "43 * * * *", // P2-13: hourly
       "failed-jobs-stuck": "29 * * * *", // P2-15: hourly
       "fraud-device": "*/5 * * * *", // P4-08: rules 6 and 6b, every 5 minutes
@@ -378,7 +382,9 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "announcements-send",
       "broadcasts-send",
+      "complaints-due",
       "customer-exports-sweep",
+      "deletions-backstop",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
       "fraud-device",
@@ -409,7 +415,9 @@ describe("[P0-04] scheduler", () => {
       "account-recoveries",
       "announcements-send",
       "broadcasts-send",
+      "complaints-due",
       "customer-exports-sweep",
+      "deletions-backstop",
       "dsar-exports-sweep",
       "failed-jobs-stuck",
       "fraud-device",

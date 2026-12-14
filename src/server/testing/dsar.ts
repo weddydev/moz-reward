@@ -6,7 +6,7 @@ import { dataRequestDueAt } from "@/lib/customer-admin";
 import { DSAR_FILE_DAYS } from "@/lib/dsar";
 import { newId } from "@/lib/id";
 import { testOwnerDb as db } from "@/server/db/client";
-import { dataRequests, users } from "@/server/db/schema";
+import { dataComplaints, dataRequests, users } from "@/server/db/schema";
 import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 
@@ -53,4 +53,17 @@ export async function makeReadyDsarExport(
       linkExpiresAt: new Date(now.getTime() + DSAR_FILE_DAYS * 86_400_000),
     });
   return { requestId: id, token };
+}
+
+/**
+ * Test-only (APP_ENV=test): one open data protection complaint for this account (P5-01, C-314), so an E2E can open
+ * the admin complaint page without filing one through the form. Written as the owner; the guard sets `ack_due_at`.
+ * Returns the complaint's id.
+ */
+export async function seedDataComplaint(userId: string): Promise<{ complaintId: string }> {
+  const id = newId();
+  await db()
+    .insert(dataComplaints)
+    .values({ id, userId, about: "other", details: "Route table complaint (test only)." });
+  return { complaintId: id };
 }

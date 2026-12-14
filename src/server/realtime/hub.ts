@@ -8,7 +8,8 @@ import { parseRealtimeEvent, type RealtimeTarget } from "./events";
  * its first local stream opens and unsubscribing when its last one closes.
  *
  * - Caps: per user and per shop channel; over a cap the **oldest** stream is closed (`closed: replaced`), the
- *   new one is always accepted. Caps are per process (DECISIONS 25 Nov).
+ *   new one is always accepted. Per client IP and process-wide the **new** stream is refused (503 + Retry-After).
+ *   Caps are per process (DECISIONS 25 Nov).
  * - One process-wide heartbeat timer: each tick re-checks every stream's session in one batched query
  *   (revoked or expired → `auth: signed_out` and closed) and its local deadline (role session limits), then
  *   writes a comment so proxies and the client see a live stream.
@@ -39,7 +40,12 @@ export type HubDeps = {
   now: () => number;
   rand: () => number;
   heartbeatMs: number;
-  caps: { perUser: number; perShop: number; total: number };
+  /**
+   * `perIp` (FOLLOWUPS L84, P5-01): open streams per client IP, sized for a shop's shared Wi-Fi. The route passes
+   * each stream's IP key and its allowance (`StreamConn.ip`; a stricter one for an unknown address); this is the
+   * default allowance it reads.
+   */
+  caps: { perUser: number; perShop: number; total: number; perIp?: number };
   /** Longest a stream lives before it is closed with `closed: refresh` so the full authz runs again (± jitter). */
   maxLifetimeMs?: number;
   /** A failing session check keeps streams only while the last good one is younger than this; then they close. */
@@ -58,10 +64,15 @@ export type StreamConn = {
   channel: RealtimeTarget;
   /** The request's signal: a dropped connection is cleaned up even if the body is never cancelled. */
   signal?: AbortSignal;
+  /**
+   * The client IP's bucket (`ipKey`, IPv6 by its /64) and its open-stream allowance; null or absent for "local"
+   * (no trusted proxy: local and test only), where the other caps still apply.
+   */
+  ip?: { key: string; cap: number } | null;
 };
 
 export type Hub = {
-  /** A new SSE stream, or why none was opened (shutting down, or the process-wide cap is reached). */
+  /** A new SSE stream, or why none was opened (shutting down, or the process-wide or the IP's cap is reached). */
   open: (
     conn: StreamConn,
   ) =>
@@ -257,6 +268,10 @@ export function createHub(deps: HubDeps): Hub {
     open(conn) {
       if (stopping) return { ok: false, reason: "stopping" };
       if (streams.size >= deps.caps.total) return { ok: false, reason: "busy" };
+      // Per IP the new stream is refused, never the oldest closed: on a shared Wi-Fi the oldest is someone else's.
+      const ip = conn.ip;
+      if (ip && [...streams.values()].filter((x) => x.ip?.key === ip.key).length >= ip.cap)
+        return { ok: false, reason: "busy" };
       const s = subscriber();
       const name = channelName(conn.channel);
       let st: Stream | undefined;

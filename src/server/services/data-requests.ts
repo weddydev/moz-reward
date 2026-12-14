@@ -14,6 +14,7 @@ import {
   insertDataRequest,
   readOpenDataRequest,
 } from "@/server/repos/data-requests";
+import { ACCOUNT_DELETION_MESSAGES } from "@/server/services/account-deletion";
 import { ADMIN_CUSTOMER_MESSAGES, CUSTOMER_ACTORS } from "@/server/services/admin-customers";
 import { audit } from "@/server/services/audit";
 
@@ -102,6 +103,10 @@ export async function requestOwnDataExport(
 ): Promise<DataRequestOpened> {
   const existing = await readOpenDataRequest(scope, scope.userId, "export");
   if (existing) return { status: "already-open", request: existing };
+  // P5-01 (plan §2 [4]): no new copy while the account's own deletion is under way (the erasure deletes it anyway).
+  if (await readOpenDataRequest(scope, scope.userId, "deletion")) {
+    throw new AppError("CONFLICT", ACCOUNT_DELETION_MESSAGES.exportWhileDeleting);
+  }
   const now = input.now ?? new Date();
   const recent = await countOwnRequestsSince(
     scope,

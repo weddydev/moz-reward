@@ -21,7 +21,7 @@ import { runApplicationJobs, sendPendingApplicationMail } from "@/server/testing
 import { countAuditRows } from "@/server/testing/audit";
 import { deliverE2eBroadcast, dropE2eBroadcasts } from "@/server/testing/broadcasts";
 import { dropE2eChips } from "@/server/testing/content-settings";
-import { makeReadyDsarExport } from "@/server/testing/dsar";
+import { makeReadyDsarExport, seedDataComplaint } from "@/server/testing/dsar";
 import {
   ACTOR_ROLES,
   ageUserSessions,
@@ -376,6 +376,7 @@ const auditCountInput = z
 const applicationJobsInput = z.object({ applicationId: z.uuid() }).strict();
 /** P2-13 step G3: a ready data export for the account with this email (the worker's result, no worker). */
 const dsarReadyInput = z.object({ email: z.email() }).strict();
+const dataComplaintInput = z.object({ userId: z.uuid() }).strict();
 /** P2-13 step G3b: the worker's `account-recovery-*` jobs queued for this customer's recoveries. */
 const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
 /** P2-15: the worker's `email:admin-invite` for the open admin invites to one address (no worker in E2E). */
@@ -689,6 +690,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return made
         ? NextResponse.json(made)
         : NextResponse.json({ error: "no user" }, { status: 404 });
+    }
+    case "data-complaint": {
+      // P5-01 (C-314): one open complaint for the account, for the admin route table (portal-pages).
+      const parsed = dataComplaintInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json(await seedDataComplaint(parsed.data.userId));
     }
     case "account-recovery-jobs": {
       // P2-13 step G3b: the worker's recovery mails and notices for one customer's requests (no worker or system pool).

@@ -4,11 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
 import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
+import { clearAccountDataOnDevice } from "./clear-device";
 import { withNetworkGuard } from "./network";
-import { signOutAllDevices, signOutOtherDevice } from "./session-actions";
+import { signOutAllDevices, signOutOtherDevice, signOutOtherDevices } from "./session-actions";
 
 export type DeviceRow = {
   id: string;
@@ -19,8 +19,8 @@ export type DeviceRow = {
 };
 
 /**
- * Signed-in devices (SECURITY §2): sign one other device out, or sign out everywhere (this device too, after
- * an inline confirm). No motion: a rarely used, functional screen. Every request is guarded against double
+ * Signed-in devices (SECURITY §2): sign one other device out, every other device (P5-01: this one stays), or sign out
+ * everywhere (this device too, after an inline confirm). No motion: a rarely used, functional screen. Every request is guarded against double
  * taps and network failures, and the result is announced in a live region. Focus never falls to <body>:
  * the confirm takes focus when it opens, Cancel/Escape return it to the trigger, and after a device is
  * removed focus moves to the list heading (P0-B QA).
@@ -96,11 +96,29 @@ export function DeviceList({
   async function signOutEverywhere(): Promise<void> {
     const done = await run("all", () => signOutAllDevices({}));
     if (done === null) return;
-    // This phone is signed out too: its offline-queued requests go with it (security review M1, P1-C close).
-    clearQueue(browserQueueStorage());
+    // This phone is signed out too: what the account left on it goes with it (security review M1, P1-C close;
+    // the card and game best scores too, P5-01).
+    await clearAccountDataOnDevice();
     // Full page load: every session is gone, so no client-cached signed-in page may survive.
     window.location.assign(signInPath);
   }
+
+  /** P5-01 (plan §4 [15]): every other device signed out; this one stays signed in. */
+  async function signOutOthers(): Promise<void> {
+    const done = await run("others", () => signOutOtherDevices({}));
+    if (done === null) return;
+    setStatus({
+      tone: "ok",
+      text:
+        done.ended === 1
+          ? "Signed out of 1 other device."
+          : `Signed out of ${String(done.ended)} other devices.`,
+    });
+    setFocusTarget("devices-heading"); // the button goes with the other rows
+    router.refresh();
+  }
+
+  const others = devices.some((d) => !d.current);
 
   return (
     <section
@@ -140,6 +158,19 @@ export function DeviceList({
           </li>
         ))}
       </ul>
+
+      {others ? (
+        <Button
+          id="sign-out-others"
+          variant="orbit"
+          block
+          loading={pending === "others"}
+          disabled={!hydrated || (pending !== null && pending !== "others")}
+          onClick={() => void signOutOthers()}
+        >
+          Sign out everywhere else
+        </Button>
+      ) : null}
 
       {confirming ? (
         <div

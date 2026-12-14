@@ -4,7 +4,12 @@ import { newId } from "@/lib/id";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { sessions } from "@/server/db/schema";
-import { listSignedInDevices, signOutDevice, signOutEverywhere } from "@/server/services/sessions";
+import {
+  listSignedInDevices,
+  signOutDevice,
+  signOutEverywhere,
+  signOutEverywhereElse,
+} from "@/server/services/sessions";
 import { makeUser } from "@/server/testing/factories";
 
 const IPHONE =
@@ -113,5 +118,43 @@ describe("[P0-06] signed-in devices list", () => {
 
     expect(await remaining(user.id)).toEqual([]);
     expect(await remaining(other.id)).toEqual([keep]);
+  });
+});
+
+describe("[P5-01] sign out everywhere else", () => {
+  it("ends every other session of the caller and keeps this one; no one else's", async () => {
+    const user = await makeUser({ password: null });
+    const other = await makeUser({ password: null });
+    const current = await addSession(user.id);
+    await addSession(user.id, { userAgent: IPHONE });
+    await addSession(user.id, { userAgent: WINDOWS });
+    const keep = await addSession(other.id);
+
+    expect(await signOutEverywhereElse(mintCustomerScope({ userId: user.id }), current)).toBe(2);
+
+    expect(await remaining(user.id)).toEqual([current]);
+    expect(await remaining(other.id)).toEqual([keep]);
+    // Again: nothing left to end.
+    expect(await signOutEverywhereElse(mintCustomerScope({ userId: user.id }), current)).toBe(0);
+  });
+
+  it("without a known current session it refuses and ends nothing (never all of them)", async () => {
+    const user = await makeUser({ password: null });
+    const a = await addSession(user.id);
+    const b = await addSession(user.id);
+    await expect(
+      signOutEverywhereElse(mintCustomerScope({ userId: user.id }), null),
+    ).rejects.toMatchObject({ code: "VALIDATION" });
+    expect((await remaining(user.id)).sort()).toEqual([a, b].sort());
+  });
+
+  it("another user's session id as 'this device' still ends only the caller's own other sessions", async () => {
+    const user = await makeUser({ password: null });
+    const other = await makeUser({ password: null });
+    await addSession(user.id);
+    const theirs = await addSession(other.id);
+    expect(await signOutEverywhereElse(mintCustomerScope({ userId: user.id }), theirs)).toBe(1);
+    expect(await remaining(user.id)).toEqual([]);
+    expect(await remaining(other.id)).toEqual([theirs]);
   });
 });

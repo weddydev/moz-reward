@@ -228,6 +228,42 @@ export const CUSTOMER_ROUTES: readonly CustomerRoute[] = [
     access: "signed-in",
     nav: "hidden",
   },
+  {
+    // P5-01: Me → Edit profile (name, phone, birthday).
+    portal: "customer",
+    path: "/me/profile",
+    label: "Edit profile",
+    icon: "CircleUser",
+    access: "signed-in",
+    nav: "hidden",
+  },
+  {
+    // P5-01: Me → Privacy and data (copy of their data, delete the account).
+    portal: "customer",
+    path: "/me/privacy",
+    label: "Privacy and data",
+    icon: "CircleUser",
+    access: "signed-in",
+    nav: "hidden",
+  },
+  {
+    // P5-01: the deletion confirm (`/delete-account` sends a signed-in customer here).
+    portal: "customer",
+    path: "/me/privacy/delete",
+    label: "Delete my account",
+    icon: "CircleUser",
+    access: "signed-in",
+    nav: "hidden",
+  },
+  {
+    // P5-01 step E (C-314): a data protection complaint, from Privacy and data.
+    portal: "customer",
+    path: "/me/privacy/complaint",
+    label: "Make a complaint about my data",
+    icon: "CircleUser",
+    access: "signed-in",
+    nav: "hidden",
+  },
 ];
 
 export const SHOP_ROUTES: readonly ShopRoute[] = [
@@ -437,6 +473,15 @@ export const ADMIN_ROUTES: readonly AdminRoute[] = [
     portal: "admin",
     path: "/admin/customers/requests",
     label: "Data requests",
+    icon: "Users",
+    roles: ["owner", "support"],
+    nav: "hidden",
+  },
+  {
+    // P5-01 step E (C-314): one data protection complaint (text, who, dates), from the requests page.
+    portal: "admin",
+    path: "/admin/customers/complaints/[id]",
+    label: "Complaint",
     icon: "Users",
     roles: ["owner", "support"],
     nav: "hidden",

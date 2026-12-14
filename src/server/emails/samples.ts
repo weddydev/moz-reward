@@ -19,6 +19,7 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
       expiresAt: "2026-12-05T14:30:00Z",
     },
     "account-email-changed": { to: "old", newEmailMasked: "a***@example.com" },
+    "account-phone-changed": { changedOn: "2026-12-14T10:30:00Z" },
     "staff-invite": {
       url: `${appUrl}/staff/invite?token=sample-token`,
       shopName: "The Copper Kettle",

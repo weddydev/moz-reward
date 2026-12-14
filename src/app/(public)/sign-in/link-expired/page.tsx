@@ -26,6 +26,19 @@ export default async function LinkExpiredPage({
       </AuthCard>
     );
   }
+  if (error === "DELETING") {
+    // P5-01 (plan §2 [4]): the account's own deletion is under way (the same "after the link was used" rule).
+    return (
+      <AuthCard
+        title="Your account is being deleted"
+        subtitle="You asked us to delete your account, so you can't sign in to it. This usually takes a few minutes."
+      >
+        <Link href="/" className={primaryButtonClass}>
+          Back to home
+        </Link>
+      </AuthCard>
+    );
+  }
   return (
     <AuthCard
       title={staffOnly ? "Use your staff sign-in" : "This link has expired"}

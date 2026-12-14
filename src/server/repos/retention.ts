@@ -230,6 +230,13 @@ export const PURGE_RULES = {
   broadcasts: (n: number) => sql`DELETE FROM public.broadcasts t USING (
       SELECT id FROM public.broadcasts WHERE show_until < now() - interval '24 months'
        ORDER BY show_until LIMIT ${n}) d WHERE t.id = d.id`,
+  /**
+   * P5-01 (C-314, COMPLAINTS_PROCESS §6): a data protection complaint 3 years after it was closed; open and acknowledged
+   * ones stay (data_complaints_retention_guard repeats the rule).
+   */
+  dataComplaints: (n: number) => sql`DELETE FROM public.data_complaints t USING (
+      SELECT id FROM public.data_complaints WHERE status = 'closed' AND closed_at < now() - interval '3 years'
+       ORDER BY closed_at LIMIT ${n}) d WHERE t.id = d.id`,
 } as const satisfies Record<PurgeRuleKey, (n: number) => SQL>;
 
 export type PurgeRule = PurgeRuleKey;

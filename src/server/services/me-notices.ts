@@ -1,6 +1,8 @@
 import "server-only";
 import {
   type ExportNotice,
+  pendingExportNotice,
+  type PendingExportNotice,
   pendingRecoveryNotice,
   readyExportNotice,
   type RecoveryNotice,
@@ -12,7 +14,12 @@ import { listUserDataRequests } from "@/server/repos/data-requests";
 /** Rows read per kind: far more than a customer ever has live at once (one open request per kind). */
 const READ_LIMIT = 10;
 
-export type MeNotices = { recovery: RecoveryNotice | null; dataExport: ExportNotice | null };
+export type MeNotices = {
+  recovery: RecoveryNotice | null;
+  dataExport: ExportNotice | null;
+  /** P5-01: a copy of their data still being made (one open export at a time). */
+  exportPending: PendingExportNotice | null;
+};
 
 /**
  * The P2-13 notices on the customer's own Me page (plan §4 [8], §5 [10]): a pending move of their login email
@@ -27,5 +34,6 @@ export async function readMeNotices(scope: CustomerScope, now = new Date()): Pro
   return {
     recovery: pendingRecoveryNotice(recoveries, now),
     dataExport: readyExportNotice(requests, now),
+    exportPending: pendingExportNotice(requests),
   };
 }

@@ -42,6 +42,7 @@ describe("[P2-11] sendTemplate applies the budget before anything is rendered or
     ["account-recovery-notice", 10_000, "sent"],
     ["account-recovery-confirm", 10_000, "sent"],
     ["account-email-changed", 10_000, "sent"],
+    ["account-phone-changed", 10_000, "sent"],
     ["ops-alert", 10_000, "sent"],
   ] as const)("%s at %i sent today → %s", async (id, count, expected) => {
     const { sent, deps } = harness(count);

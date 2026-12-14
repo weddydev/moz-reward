@@ -172,6 +172,32 @@ export const accountRecoveryConfirm = defineEmailTemplate({
  * Account recovery done (P2-13 plan §4 "Complete" [17] [24]): to the OLD address (the new one masked) and to the
  * NEW one, once the login email has changed.
  */
+/**
+ * P5-01 (plan §4 [6]): the customer changed the mobile number on their account from Me. A security notice to the
+ * account's own address (the number is a recovery fact); the number itself is never in the mail.
+ */
+export const accountPhoneChanged = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: [],
+  props: z.object({ changedOn: z.coerce.date() }).strict(),
+  subject: () => "The mobile number on your Moz Rewards account has changed",
+  preview: () => "If you changed it yourself, there's nothing to do.",
+  heading: () => "Your mobile number has changed",
+  reason: "This is a security notice about your Moz Rewards account.",
+  Content: (p) => (
+    <>
+      <Para>
+        The mobile number on your Moz Rewards account was changed on {formatDate(p.changedOn)} at{" "}
+        {formatTime(p.changedOn)}. If you changed it yourself, there&apos;s nothing to do.
+      </Para>
+      <Para small>
+        If this wasn&apos;t you, reply to this email straight away so we can lock the account.
+      </Para>
+    </>
+  ),
+});
+
 export const accountEmailChanged = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",

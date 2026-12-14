@@ -198,6 +198,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     moderation_snapshots: "S", // P4-04: admin read; written at a removal, kept 2 years
     broadcasts: "S", // P4-09: admin owner + delivered shops read; INSERT and cancel by column grant (status guard)
     broadcast_shops: "S", // P4-09: admin owner + the shop read; only the send job writes
+    data_complaints: "", // P5-01 (C-314): INSERT/SELECT/UPDATE by column grant only (customer files, own read; admin owner/support handle); no DELETE
   };
 
   it("has exactly the reviewed grants per table, never TRUNCATE", async () => {

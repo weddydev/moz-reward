@@ -88,6 +88,19 @@ export async function runCustomerEraseJob(
     return { requestId, failed: "requester_not_admin" };
   }
 
+  return eraseRequest(requestId, { userId: scope.userId, kind: scope.kind });
+}
+
+/**
+ * The erasure itself, for a request whose requester was checked: the definer, the confirmation mail's outbox row
+ * and the audit row in one transaction, then the stored files. Shared with the backstop sweep (P5-01,
+ * erasure-backstop.ts), which erases as the system for a customer's own request (`by.kind` "system").
+ */
+export async function eraseRequest(
+  requestId: string,
+  by: { userId: string | null; kind: "admin" | "customer" | "system" },
+): Promise<Exclude<ErasureJobResult, { failed: string }>> {
+  const sys = JOB_SCOPE;
   const done = await transaction(sys, async (tx) => {
     const result = await eraseCustomerRow(sys, tx, requestId);
     if (result.outcome === "erased") {
@@ -97,7 +110,7 @@ export async function runCustomerEraseJob(
         action: "customer.erase",
         entity: "user",
         entityId: result.userId,
-        meta: { requestId, by: scope.userId, byKind: scope.kind, counts: result.counts },
+        meta: { requestId, by: by.userId, byKind: by.kind, counts: result.counts },
       });
     }
     return result;

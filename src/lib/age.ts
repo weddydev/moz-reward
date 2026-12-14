@@ -92,6 +92,8 @@ export const ageDoubleCheck = (born: YearMonth): string =>
 /** P5-01 builds both pages (DECISIONS 11 Dec "P4-03 step F"); the paths are fixed here so they stay in step. */
 export const PRIVACY_PATH = "/privacy";
 export const DELETE_ACCOUNT_PATH = "/delete-account";
+/** P5-01: the signed-in deletion confirm (`/delete-account` sends a signed-in customer here). */
+export const DELETE_CONFIRM_PATH = "/me/privacy/delete";
 
 /**
  * Why support cleared an under-18 answer (plan §4, §9 SHOULD 3): a code only, so the audit row holds no free text and

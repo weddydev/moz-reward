@@ -1,10 +1,9 @@
 "use client";
 
-import { clearCardCache } from "@/features/member-card/card-cache";
-import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
 import { authClient } from "@/lib/auth-client";
 import { useHydrated } from "@/lib/use-hydrated";
 import { secondaryButtonClass } from "./AuthCard";
+import { clearAccountDataOnDevice } from "./clear-device";
 
 export function SignOutButton({ to = "/" }: { to?: string }): React.JSX.Element {
   // Disabled until React owns the page: a press before hydration would do nothing (P0-14).
@@ -20,12 +19,10 @@ export function SignOutButton({ to = "/" }: { to?: string }): React.JSX.Element 
         // A full page load (P0-12): nothing of the signed-in pages stays in the router cache. Requests and private
         // feedback queued offline (`clearQueue` empties both, P3-A close) go with the session, once it has really
         // ended: a sign-out that failed (offline) keeps them (security review M1 and its re-check, P1-C close). The
-        // cached member card goes too, awaited before the page unloads (P1-14, design check H1).
+        // cached member card goes too, awaited before the page unloads (P1-14, design check H1), and the game's best
+        // scores (P5-01, FOLLOWUPS L303).
         void authClient.signOut().then(async (res) => {
-          if (!res.error) {
-            clearQueue(browserQueueStorage());
-            await clearCardCache();
-          }
+          if (!res.error) await clearAccountDataOnDevice();
           window.location.assign(to);
         });
       }}

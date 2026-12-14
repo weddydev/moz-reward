@@ -7,6 +7,7 @@ import {
   type DenyReason,
   type Principal,
   type ShopRole,
+  decideAccountDeletion,
   decideAdminRole,
   decideCustomer,
   decideMarketCustomer,
@@ -72,6 +73,17 @@ export async function requireMarketCustomer(principal?: Principal | null): Promi
   return mintCustomerScope(unwrap(decideMarketCustomer(p)));
 }
 
+/** P5-01: deleting one's own account (`decideAccountDeletion`): the scope plus the session facts the service checks. */
+export async function requireAccountDeletion(principal?: Principal | null): Promise<{
+  scope: CustomerScope;
+  sessionCreatedAt: Date;
+  sessionId: string | null;
+}> {
+  const p = principal === undefined ? await currentPrincipal() : principal;
+  const { userId, sessionCreatedAt, sessionId } = unwrap(decideAccountDeletion(p));
+  return { scope: mintCustomerScope({ userId }), sessionCreatedAt, sessionId };
+}
+
 /**
  * Any signed-in user acting on their own account (e.g. signed-in devices), with the current session's id so
  * "this device" can be told apart. Same allow rule as requireCustomer: the user id always comes from the session.
@@ -79,9 +91,15 @@ export async function requireMarketCustomer(principal?: Principal | null): Promi
 export async function requireOwnAccount(principal?: Principal | null): Promise<{
   scope: CustomerScope;
   sessionId: string | null;
+  /** P5-01: when this session signed in (a phone change wants it recent); null without one. */
+  sessionCreatedAt: Date | null;
 }> {
   const p = principal === undefined ? await currentPrincipal() : principal;
-  return { scope: mintCustomerScope(unwrap(decideCustomer(p))), sessionId: p?.sessionId ?? null };
+  return {
+    scope: mintCustomerScope(unwrap(decideCustomer(p))),
+    sessionId: p?.sessionId ?? null,
+    sessionCreatedAt: p?.sessionCreatedAt ?? null,
+  };
 }
 
 export async function requireShopRole(

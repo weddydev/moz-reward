@@ -58,16 +58,19 @@ const MONTHS = [
 
 /**
  * The first-join profile (P1-04): full name, UK mobile, optional birthday (day and month, never the year) and
- * the 13+ confirmation. Controlled by the join sheet, which validates and sends it.
+ * the 13+ confirmation (not on Me → Edit profile, P5-01). Controlled by the join sheet, which validates and sends it.
  */
 export function ProfileFields({
   value,
   onChange,
   errors,
+  askOver13 = true,
 }: {
   value: ProfileDraft;
   onChange: (patch: Partial<ProfileDraft>) => void;
   errors: ProfileErrors;
+  /** P5-01: Me → Edit profile reuses the fields without the first-join 13+ tick. */
+  askOver13?: boolean;
 }): React.JSX.Element {
   const birthdayDescribedBy = errors.birthday ? "join-birthday-error" : "join-birthday-hint";
   return (
@@ -137,16 +140,18 @@ export function ProfileFields({
           for the year here.
         </p>
       </fieldset>
-      <Checkbox
-        id={PROFILE_FIELD_IDS.over13}
-        label="I am 13 or over"
-        checked={value.over13}
-        onCheckedChange={(over13) => {
-          onChange({ over13 });
-        }}
-        error={errors.over13}
-        data-testid="join-over13"
-      />
+      {askOver13 ? (
+        <Checkbox
+          id={PROFILE_FIELD_IDS.over13}
+          label="I am 13 or over"
+          checked={value.over13}
+          onCheckedChange={(over13) => {
+            onChange({ over13 });
+          }}
+          error={errors.over13}
+          data-testid="join-over13"
+        />
+      ) : null}
     </>
   );
 }

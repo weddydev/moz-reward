@@ -23,6 +23,7 @@ import { runPlanStates } from "@/server/services/plan-states-job";
 import { expirePointRequests, remindPointRequests } from "@/server/services/point-request-jobs";
 import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
+import { sendPhoneChangedMail } from "@/server/services/profile";
 import { runRetention } from "@/server/services/retention-job";
 import { sendQueuedInvite } from "@/server/services/staff-invite-mail";
 import {
@@ -42,6 +43,7 @@ import { sendApplicationReceived } from "./application-received";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportAttempt, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
+import { sweepPendingDeletions } from "./erasure-backstop";
 import { runCustomerEraseJob, sendDeletionConfirmedMail } from "./erasure-job";
 import { runFailedJobAction } from "./failed-job-action";
 import { alertLowRating } from "./feedback-alert-job";
@@ -188,6 +190,9 @@ export const HANDLERS: Handlers = {
     "account-recovery-notice": ({ recoveryId }, _job, { scope }) =>
       sendRecoveryNoticeMail(scope, recoveryId),
     "account-email-changed": ({ recoveryId, to }) => sendEmailChangedMail(recoveryId, to),
+    "account-phone-changed": async (_payload, _job, { scope }) => {
+      await sendPhoneChangedMail(scope);
+    },
     "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
@@ -295,6 +300,12 @@ export const HANDLERS: Handlers = {
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "dsar-exports-sweep": () =>
       timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
+    "deletions-backstop": () =>
+      timedSweep("deletions-backstop", () => sweepPendingDeletions(JOBS_SCOPE)),
+    "complaints-due": async () => {
+      const { sweepComplaintsDue } = await import("@/server/services/complaints");
+      return timedSweep("complaints-due", () => sweepComplaintsDue(JOBS_SCOPE));
+    },
     "account-recoveries": () =>
       timedSweep("account-recoveries", () => runAccountRecoveries(JOBS_SCOPE)),
     "staff-invites-sweep": () =>

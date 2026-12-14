@@ -156,6 +156,21 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     expect(event.extra).toMatchObject({ n: 1 });
   });
 
+  it("[P5-01] a complaint's free text under detail or details is dropped from extra data (C-314 [20])", () => {
+    const event = scrubEvent({
+      extra: {
+        input: { about: "marketing", details: "canaryComplaint text" },
+        detail: "canaryDetail",
+        complaintId: "0193f3c2-7d55-7a2b-9c11-0d2c4e6f8a10",
+      },
+    });
+    expect(JSON.stringify(event)).not.toMatch(/canaryComplaint|canaryDetail/);
+    expect(event.extra).toMatchObject({
+      input: { about: "marketing" },
+      complaintId: "0193f3c2-7d55-7a2b-9c11-0d2c4e6f8a10",
+    });
+  });
+
   it("[P4-08] a points request's position (lat, lng, accuracy) is dropped even as numbers (S4)", () => {
     const event = scrubEvent({
       extra: {

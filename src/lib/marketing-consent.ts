@@ -4,7 +4,7 @@
  * Changing the wording means a new version: the server then refuses an answer given to the old one, and the
  * customer sees the new text before answering again. Shared by the join sheet and the server; no zod (client).
  */
-export const MARKETING_CONSENT_VERSION = "2026-11-17";
+export const MARKETING_CONSENT_VERSION = "2026-12-14";
 
 /**
  * The question and its details, shown as the checkbox label and the description under it (P1-A DES-M3).
@@ -14,7 +14,7 @@ export function marketingConsentParts(shopName: string): { question: string; det
   return {
     question: `Get offers and news from ${shopName}?`,
     details:
-      "We'll send them in the app only, never by email. You can change this any time in the shop's settings.",
+      "We'll send them in the app only, never by email. You can change this any time in Me, under Notifications and offers.",
   };
 }
 

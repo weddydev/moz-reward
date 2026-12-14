@@ -445,6 +445,26 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
         FROM public.data_requests d WHERE d.user_id = ${userId}::uuid ORDER BY d.requested_at, d.id`,
   },
   {
+    // P5-01 (C-314): the customer's data protection complaints with their text while it exists (erasure removes it);
+    // never who handled them.
+    category: "complaints",
+    tables: ["data_complaints"],
+    columns: [
+      "reference",
+      "about",
+      "details",
+      "status",
+      "made_at",
+      "ack_due_at",
+      "acknowledged_at",
+      "closed_at",
+    ],
+    query: (userId) => sql`
+      SELECT upper(right(replace(c.id::text, '-', ''), 8)) AS reference, c.about, c.details, c.status,
+             c.created_at AS made_at, c.ack_due_at, c.acknowledged_at, c.closed_at
+        FROM public.data_complaints c WHERE c.user_id = ${userId}::uuid ORDER BY c.created_at, c.id`,
+  },
+  {
     // P2-13 step D: requests to move the account to a new login email (the address masked; who acted as a role).
     category: "account_recoveries",
     tables: ["account_recoveries"],

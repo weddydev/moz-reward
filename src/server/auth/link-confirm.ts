@@ -1,5 +1,5 @@
 import "server-only";
-import { BLOCKED_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
+import { BLOCKED_SIGN_IN_MESSAGE, DELETING_SIGN_IN_MESSAGE } from "@/lib/customer-admin";
 import { safeReturnTo } from "@/lib/return-to";
 import {
   CONFIRM_PAGE_PATH,
@@ -70,7 +70,15 @@ export async function confirmSignInLink(request: Request): Promise<Response> {
   } else if (res.status === 403) {
     // The session.create.before hook refused: a blocked or erased account (P2-13 plan §3; the person proved the
     // inbox, so telling them is safe), else a staff/admin account (link sessions aren't theirs).
-    target = `${LINK_EXPIRED_PATH}?error=${(await refusalMessage(res)) === BLOCKED_SIGN_IN_MESSAGE ? "BLOCKED" : "FORBIDDEN"}`;
+    // P5-01: or one being deleted.
+    const refusal = await refusalMessage(res);
+    const code =
+      refusal === BLOCKED_SIGN_IN_MESSAGE
+        ? "BLOCKED"
+        : refusal === DELETING_SIGN_IN_MESSAGE
+          ? "DELETING"
+          : "FORBIDDEN";
+    target = `${LINK_EXPIRED_PATH}?error=${code}`;
   } else {
     log().warn({ status: res.status }, "sign-in link verify answered unexpectedly");
     target = LINK_EXPIRED_PATH;
