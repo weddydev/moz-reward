@@ -2837,3 +2837,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI 49232020032 (`f769cf14`) red only at `check:bundle`: help chevron `duration-200` registered `--tw-duration` (KI-42 updated); fixed `af2855d1`.
 - Rebased onto main (P5-06 in), no conflicts; `pnpm check` PASS (5322 unit); pushed `81cb3b48`.
 - HUMAN_TASKS: H-72, H-67, H-65, H-79 (decision a, RUNBOOK §46), H-45 done; H-61/H-38 signalled to lane B; local dbg-P3-01-* deleted.
+
+## 2026-12-14 13:52 IST — lane A — P5-01 step E part 1 (L84, L123), C-314 plan + design check
+- CI 49237740746 (`81cb3b48`) green except perf: gilded-gate [PD-09] 90 ms > 75 (KI-70 contention, confirm-flakes 4/5); next push re-runs it.
+- `7c027123`: SSE per-IP open-stream cap (L84; hub 18/18, realtime int); Google sign-in refusal codes → blocked/deleting message (L123; unit + admin-customers int 6/6).
+- C-314: plan §13 + security design check [17]–[28] (no BLOCK/HIGH); `src/lib/complaints.ts` 6/6; migration/schema/repo held in `docs/plans/p5-01-step-e-wip.patch` (check red until service + lane B's retention-cascades row). `pnpm check` PASS 5331; pushed `1871b0f6`.
+- Next: read CI on `1871b0f6`; then plan §13 "Step E part 2" resume steps (apply patch, regenerate snapshot, db:reset, build service onward).
