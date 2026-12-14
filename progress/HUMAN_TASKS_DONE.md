@@ -10,6 +10,11 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-120 | Staging site login file for lane B's Claude (`~/.config/moz/staging-auth` in WSL) | 14 Dec 2026 | — |
+| H-100 | Approval given for the demo listing photos (free Pexels photos, or generated); the work is Claude's | 14 Dec 2026 | — (Claude's work: C-224, P5-14) |
+| H-13 | Real-device demo checks (closed by the human; last round 13–14 Dec) | 14 Dec 2026 | — (P5-14's round rides on `/phase-complete` and C-224) |
+| H-14 | Demo notes to the client (closed by the human; last round 13 Dec) | 14 Dec 2026 | — (P5-14's notes ride on `/phase-complete` and C-224) |
+| H-26b | Backup private key off the Windows laptop's GnuPG keyring (closed by the human) | 14 Dec 2026 | — |
 | H-45 | UptimeRobot staging monitors and alert contacts for both developers | 14 Dec 2026 | — |
 | H-72 | Demo 4 real-device checklist (P3 close; H-13's P3 round) | 14 Dec 2026 | — |
 | H-67 | Real-device push check (P3-07), closed by H-72 steps 2 and 4 | 14 Dec 2026 | — |
@@ -96,6 +101,11 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-120 | Marked done by talha.syed (14 Dec 2026) for lane B's laptop. Lane A (Mac) could not check the file; lane B's Claude is asked to confirm it with `curl -u` (401 → 200, nothing printed) and then run its held staging checks (SIGNALS 2026-12-14 13:25). | Badshah (file) / talha.syed (closed) | 14 Dec 2026 |
+| H-100 | Closed by talha.syed (14 Dec 2026): approval was given ("either generate them, do whichever is free, easy and less token consuming"), so nothing is left for a human. Claude fetches free Pexels photos (or generates them if the download is refused again) under C-224 (P5-14) or as an idle item. | talha.syed (approval) | 14 Dec 2026 |
+| H-13 | Closed by talha.syed (14 Dec 2026). Last round: every listed check on a real Android phone and iPhone against staging, 13 Dec (Badshah), H-72 steps 2 and 4 on 14 Dec (talha.syed). The P5-14 round (the P4 demo rides on it, C-224) is part of `/phase-complete`. | Badshah + talha.syed | 14 Dec 2026 |
+| H-14 | Closed by talha.syed (14 Dec 2026). Last round: Demo 3 (P2) and Demo 4 (P3) notes handed over 13 Dec (Badshah), no client reply recorded (human's choice). P5-14's notes are part of `/phase-complete` (C-224). | Badshah | 14 Dec 2026 |
+| H-26b | Closed by talha.syed (14 Dec 2026; optional task). No record that `gpg -K` was checked on the Windows laptop; the password-manager copy stays the one that restores use (H-26). | talha.syed (closed) | 14 Dec 2026 |
 | H-45 | Monitors (26 Nov, Syed), push on all 4 monitors (1 Dec), Talha's email and phone app as alert contacts (confirmed 14 Dec). The phone-alert test (c), where Claude briefly stops the staging web container, was not run: the human marked the task done on 14 Dec 2026 ("consider H-45 as done; if any problems, I will ping you"). | Syed + talha.syed | 14 Dec 2026 |
 | H-79 | Decision (a), talha.syed (14 Dec 2026): a shop can't end a sent private offer early; an admin ends one on the shop's request from Admin → Moderation → Live offers ("Remove", with a reason). No new shop screen. Recorded in DECISIONS (14 Dec) and RUNBOOK §46. | talha.syed (decision) + Claude (lane A) | 14 Dec 2026 |
 | H-65 | talha.syed confirmed (14 Dec 2026) that review help is on in staging (admin owner, Content settings) and a customer draft came back ("Help me write it"). Production stays off until launch. | talha.syed | 14 Dec 2026 |
@@ -186,6 +196,21 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-120 / H-100 / H-13 / H-14 / H-26b — rows as they stood when closed (14 Dec 2026)
+
+| ID | Priority | Task | Needed by | Why | Est. time |
+|---|---|---|---|---|---|
+| H-120 | 🟢 | **Staging site login file for lane B's Claude (CLAUDE.md §3 "Staging basic auth", human talha.syed 13 Dec).** So Claude can open staging itself and check each module it builds. Your part, in the WSL terminal (never paste the login into chat): `mkdir -p ~/.config/moz && install -m 600 /dev/null ~/.config/moz/staging-auth && nano ~/.config/moz/staging-auth`, type one line `user:password` (the staging site login from the password manager), save (Ctrl+O, Enter, Ctrl+X), then tell Claude "H-120 done". Claude checks it with `curl -u` (401 → 200) without printing it. **Checked by Claude 14 Dec 2026: still open (lane B still marks its staging checks NOT VERIFIED until this is done).** | Any time (staging checks wait for it) | Staging checks by Claude after each task | 2 min |
+| H-100 | 🟠 | **Approved by the human 14 Dec 2026 (talha.syed): "either generate them, do whichever is free, easy and less token consuming". Claude fetches free Pexels photos (or generates them if the download is refused again) at C-224 (P5-14) or as an idle item; nothing left for the human unless the download is refused again.** **Approve the demo photo download, or drop the photos in yourself (P4-10 step D2).** Claude's download of Pexels images (`curl` to `images.pexels.com`) was refused by the auto-mode permission check, so the demo Market listings have no photos yet (the code to attach them is on `wip/P4-10` `89a30308`). Either (a) tell Claude in a session "you may download the demo listing photos from Pexels" (or allow `images.pexels.com` in the permission settings), and Claude fetches, checks and commits them; or (b) put 36 JPEGs (3 per listing, ≤ 1600 px, ≤ 200 KB, no faces or brands) in `src/server/db/seed-assets/listings/` and tell Claude their Pexels page URLs and photographers for `sources.json`. | P4-10 D2, Demo 5 screenshots (step J) | The demo Market looks empty without photos | 2 min (a) / 30 min (b) |
+| H-13 | 🟢 | Test each demo on a real Android phone and a real iPhone. **Last done 13 Dec 2026 (human, Badshah, ~19:30 IST): every check listed below on a real Android phone and iPhone against staging (rounds: fix-qa-1212 Scan tab, the P3 round H-72 in the browser, the P4 game/leaderboard/review chips/broadcast screens): all working. Not possible on staging: installing the app (staging's site password blocks Chrome's manifest fetch: manifest, icons and sw.js answer 401), so H-72 steps 2 and 4 stay open. Next round at P5-14 (the P4 close had no demo; it rides on P5-14, C-224). H-72 steps 2 and 4 passed 14 Dec (talha.syed).** **PD-B (23 Nov):** on `/dev/molten`, the member card's tilt and idle sway (iOS + Android), its 3D flip in Safari, and the slider's touch drag. PD-C adds the floating dock (PD-07). **P2-02 (29 Nov):** on an iPhone in Safari, staff `/dashboard/scan`: allow the camera, scan a customer's member QR from a second phone and see the award panel open (the jsQR path; its WebKit E2E is quarantined, C-114). ~~**fix-qa-1212 (13 Dec):** on an iPhone in Safari, customer **Scan** tab: allow the camera, scan a shop's counter QR and see that shop's page open (the same jsQR path; its WebKit E2E reads through the stub until C-114).~~ **Passed 13 Dec ~19:00 IST (Badshah, real iPhone, staging).** **P3 round: H-72** (Demo 4 checklist; done 14 Dec 2026, HUMAN_TASKS_DONE) | Every phase end; PD items by the PD phase close | Real-device check | 15 min / phase |
+| H-14 | 🟢 | Send the client the demo notes and collect feedback. **Last done 13 Dec 2026 (Badshah): Demo 3 (P2) and Demo 4 (P3) notes handed over for the client; marked complete by the human without recording a client reply (human's choice, 13 Dec). Next at P5-14 (the P4 close had no demo; C-224).** | Every phase end | Client sign-off | — |
+| H-26b | 🟢 | **Delete the backup private key from the Windows laptop's GnuPG keyring.** The password-manager copy is proven (both staging `backup:verify` runs passed from it, 16 Nov), so the keyring copy is no longer needed; steps below | **After the P3 close** (human 8 Dec: optional, not needed for demo-ready; was: Any time (H-26 leftover)) | The private key should live only in the password manager (H-26) | 2 min |
+
+### H-26b — Delete the backup private key from the Windows keyring
+1. On the Windows laptop, in PowerShell (Gpg4win): `gpg --delete-secret-keys 1D1D1BF1F6FDA0F2EDA8FAA0D356B5CAA21C0F58` and confirm the prompts. The public key stays.
+2. `gpg -K` must no longer list that fingerprint. Tell Claude "H-26b done".
+3. Later restores and the phase-end check (H-29) import the private key from the password manager ("Moz Rewards backup key") when needed.
 
 ### H-45 — row as it stood when done (14 Dec 2026)
 

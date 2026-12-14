@@ -2969,3 +2969,7 @@ Revisit when: H-23 or H-75 is done (row → Met with the signed document as evid
 Decision: Option (a). A shop can't end a sent private offer early; an admin removes one on the shop's request (Admin → Moderation → Live offers → Remove; RUNBOOK §46). No new shop screen.
 Why: PRODUCT §8 is silent; P4-10 criterion 13 and P3-06's security LOW needed the human's word. The admin path already exists, is audited and is rare.
 Revisit when: shops ask for it often (support load), or the client asks for self-service.
+
+## 14 Dec 2026: Backups move to R2 (human, lane A)
+1. **Backups leave Backblaze B2 for Cloudflare R2** (human talha.syed, 14 Dec: "migrate from Backblaze to Cloudflare R2"). T-1's reason (R2 couldn't be enabled, 13 Nov) is gone since H-08b (12 Dec). This settles T-1 / C-41 the "move" way; the "keep B2 + register Backblaze as a processor" branch is dropped.
+2. Human part H-102 (R2 bucket, 35-day lifecycle, backup + restore tokens scoped to the bucket, secrets via `gh secret set`); Claude switches the backup/restore paths, re-runs `backup:verify` from R2 on staging, and puts the processor register, COMPLIANCE table and privacy policy back to Cloudflare. B2 is closed once its last backups age out (35 d). R2 has no write-only token, so the backup token is Object Read & Write on that one bucket (B2's key was narrower; noted for the security review of the change).
