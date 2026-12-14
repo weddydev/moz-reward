@@ -156,7 +156,8 @@ CREATE TRIGGER data_complaints_set_updated_at BEFORE UPDATE ON data_complaints
 
 -- ── erasure: the account's erasing update removes the text of its complaints [17][18] ───────────────────────
 -- On users, not customer_profiles: any signed-in account may complain, and one with no profile (never joined a shop)
--- is erased too (security review HIGH 1). customer_erase (moz_erasure) is the only writer of users.erased_at.
+-- is erased too (security review HIGH 1). customer_erase (moz_erasure) is the only role whose erasing update
+-- succeeds here: another writer of users.erased_at has no grant on data_complaints and is refused (safe failure).
 GRANT SELECT (id, user_id, details, details_erased_at), UPDATE (details, details_erased_at)
   ON data_complaints TO moz_erasure;--> statement-breakpoint
 CREATE POLICY data_complaints_erasure ON data_complaints AS PERMISSIVE FOR ALL TO moz_erasure
