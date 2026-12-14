@@ -44,11 +44,17 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
   await page.setViewportSize({ width: 390, height: 844 });
   await card.scrollIntoViewIfNeeded();
   await shoot("shop-offers-prompt-390", { fullPage: false });
+  // KI-52: the toast shows from the action's result while its POST still streams the revalidated page; a reload
+  // before that body ends cancels it, and WebKit raises "Load failed" (host WebKit, P4-10 full run, 2 of 2).
+  const accepted = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined,
+  );
   await card.getByTestId("shop-offers-prompt-accept").click();
   await expect(toasts(page).getByText(`You'll get offers from ${first.name}.`)).toBeVisible({
     timeout: SERVER_MS,
   });
   await expect(card).toHaveCount(0);
+  await (await accepted).finished();
   await page.reload();
   await expect(page.getByTestId("shop-offers-prompt")).toHaveCount(0);
 

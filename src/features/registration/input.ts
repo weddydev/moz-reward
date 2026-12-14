@@ -26,6 +26,8 @@ export const applicationInput = z
     companiesHouseNumber: text(APPLICATION_LIMITS.companiesHouseNumber),
     plan: z.enum(PLAN_CHOICES),
     termsAccepted: z.boolean(),
+    /** The Shop Terms version the page showed (P5-05, C-132); the service compares it with the current one. */
+    termsVersion: z.string().max(40),
     turnstileToken: z.string().max(4096),
   })
   .strict();

@@ -479,6 +479,19 @@ describe("[P4-07] Stack the Gold start screen and game over", () => {
   });
 });
 
+describe("[P5-05] the start screen links the Game Rules (C-310)", () => {
+  it("[P5-05] a 'Game Rules' link to the Game Rules page in the page's header, outside the start panel, for practice and for a shop", async () => {
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    const link = screen.getByRole("link", { name: "Game Rules" });
+    expect(link.getAttribute("href")).toBe("/legal/game-rules");
+    // Not in the thumb-reach panel (P4-06/P4-07 checks measure every control in it); no extra line in it either.
+    expect(screen.getByTestId("game-start").contains(link)).toBe(false);
+    expect(screen.queryByTestId("game-rules")).toBeNull();
+    await pickCafe();
+    expect(screen.getByTestId("game-rules-link").getAttribute("href")).toBe("/legal/game-rules");
+  });
+});
+
 describe("[P4-06] game over arrives (P4-B close D5, Q5, Q3)", () => {
   it("[P4-06] focus moves to the result heading, not a button and not the page", async () => {
     actions.startGameAction.mockResolvedValue({ ok: true, data: started });

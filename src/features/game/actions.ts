@@ -6,6 +6,8 @@ import { GAME_LIMITS } from "@/lib/game/rewards";
 import type { GameRewardSettings } from "@/lib/game/rewards";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer, requireShopRole } from "@/server/authz";
+import { AppError } from "@/server/errors";
+import { gameRulesProblem } from "@/server/services/flags";
 import {
   type GameBoard,
   loadGameBoard,
@@ -116,6 +118,10 @@ export const saveGameRewardSettingsAction = defineAction({
   transaction: true,
   handler: async (input, scope, { tx }): Promise<GameRewardSettings> => {
     if (!tx) throw new Error("game.reward-settings.save runs in a transaction");
+    // P5-05 (C-308): in production, rewards stay off until the Game Rules page is live and signed off. Saving with
+    // rewards off is always allowed.
+    const rulesProblem = input.enabled ? gameRulesProblem() : null;
+    if (rulesProblem) throw new AppError("CONFLICT", rulesProblem);
     return saveGameRewardSettings(
       scope,
       { enabled: input.enabled, threshold: input.threshold, bonusGold: input.bonusGold },

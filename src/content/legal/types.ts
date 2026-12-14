@@ -22,6 +22,11 @@ export type LegalPage = {
   summary: string;
   /** Last change to the text, UK format (`12 Dec 2026`). */
   updated: string;
+  /**
+   * Wording version (ISO date of the change, 1–32 characters): what a consent record stores when someone agrees to
+   * this page (P5-05, C-132). A new wording gets a new version; records already stored keep theirs.
+   */
+  version: string;
   /** Every page here is a draft until the solicitor review (H-74) says otherwise. */
   draft: boolean;
   sections: readonly LegalSection[];

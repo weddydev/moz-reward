@@ -1,11 +1,14 @@
 "use client";
 
+import { ScrollText } from "lucide-react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
+import { Icon } from "@/components/ui/Icon";
 import { bestKey, readBest, recordScore } from "@/lib/game/best";
 import {
   dropPending,
@@ -20,6 +23,7 @@ import {
 import type { StartEligibility } from "@/lib/game/rewards";
 import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
+import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
 import { nextLine, overLines, rankLine, type SendState, startChangedLine, startLine } from "./copy";
@@ -452,6 +456,20 @@ export function GamePage({
         />
       ) : null}
 
+      {phase.kind === "start" ? (
+        // The rules (C-310; COMPLIANCE §5: free to play, how rewards and the board work) as a quiet header link,
+        // like the bell: top right, beside the title, outside the panel whose controls sit within thumb reach.
+        <Link
+          href={GAME_RULES_PATH}
+          prefetch={false}
+          aria-label="Game Rules"
+          title="Game Rules"
+          className="m-game-rules pressable text-ink hover:bg-surface-2 inline-grid size-11 place-items-center rounded-md"
+          data-testid="game-rules-link"
+        >
+          <Icon icon={ScrollText} />
+        </Link>
+      ) : null}
       {phase.kind === "start" ? (
         <div className="m-game-panel" data-testid="game-start">
           {wide ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
@@ -10,6 +11,7 @@ import { Chip, ChipGroup } from "@/components/ui/Chip";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Switch } from "@/components/ui/Switch";
 import { formatIsoDay } from "@/lib/format-date";
+import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { setBoardOptInAction } from "./actions";
 import type { GameShop } from "./types";
 
@@ -77,6 +79,17 @@ export function GameBoardView({
         <p className="text-ink-2" data-testid="game-board-week">
           {shop?.name ?? "Your shop"} · week of {formatIsoDay(week)}. A new board starts every
           Monday at midnight, UK time. It&apos;s just for fun: there are no prizes.
+        </p>
+        {/* How the board works, in full (COMPLIANCE §5; C-310). */}
+        <p className="text-small text-ink-2">
+          <Link
+            href={GAME_RULES_PATH}
+            prefetch={false}
+            className="hit-44 text-ink inline-flex min-h-10 items-center font-semibold underline underline-offset-2"
+            data-testid="game-rules-link"
+          >
+            Game Rules
+          </Link>
         </p>
       </div>
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import {
   APPLICATION_MESSAGES,
@@ -33,11 +34,11 @@ import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile"
 
 /**
  * The public `/join` application (P2-08, PRODUCT §15, SECURITY §6). In order, so nothing is written for a
- * refused request: every field checked (all errors at once) → Turnstile (server-side, before any write) → the
- * limits, set explicitly: 5 / hour / IP and 3 / 24 h / email (DECISIONS 2 Dec; fail closed: a write that bots
- * target) → the postcode exists (and the pin sits within 2 km of it) → one transaction: the application + its
- * confirmation mail in the outbox (an email outage never loses it). No user account is made here: the owner's
- * account comes with activation (P2-09).
+ * refused request: every field checked (all errors at once; the Shop Terms version shown must be the current one,
+ * P5-05) → Turnstile (server-side, before any write) → the limits, set explicitly: 5 / hour / IP and 3 / 24 h / email
+ * (DECISIONS 2 Dec; fail closed: a write that bots target) → the postcode exists (and the pin sits within 2 km of
+ * it) → one transaction: the application (with the Shop Terms version) + its confirmation mail in the outbox (an
+ * email outage never loses it). No user account is made here: the owner's account comes with activation (P2-09).
  *
  * Answers that reveal nothing about accounts: an email that already owns a shop gets the same "received" as
  * anyone (the application goes to the admins like any other); a second application from the same email inside 24
@@ -59,7 +60,20 @@ export const REGISTRATION_MESSAGES = {
   busy: "Applications are briefly unavailable. Please try again in a minute.",
   postcodeNotFound: "We couldn't find that postcode. Check it and try again.",
   pinTooFar: "The pin is more than 2 km from your postcode. Move it onto your shop.",
+  /** P5-05 (C-132): the form showed an earlier (or unknown) Shop Terms version than the one in force now. */
+  termsOutdated:
+    "The Shop Terms have just been updated. Please reload the page, read them again and tick the box.",
 } as const;
+
+/**
+ * The form as sent: the answers, the form load's id and the Shop Terms version the page showed (P5-05, C-132). The
+ * server stores its own `SHOP_TERMS_VERSION` beside `terms_accepted_at`, and only when the two match: an answer given
+ * to an earlier wording is refused, never stored as agreement to the new one (as a stale marketing consent is).
+ */
+export type ApplicationSubmission = ApplicationInput & {
+  submissionId: string;
+  termsVersion: string;
+};
 
 export type SubmitOutcome = { status: "received" | "already_received" };
 
@@ -92,7 +106,7 @@ async function enforce(
 }
 
 export async function submitApplication(
-  input: ApplicationInput & { submissionId: string },
+  input: ApplicationSubmission,
   ctx: {
     ip: string;
     turnstileToken: string | null;
@@ -108,7 +122,12 @@ export async function submitApplication(
   ]);
 
   const checked = validateApplication(input);
-  if (!checked.ok) throw fieldError(checked.errors);
+  const errors: Partial<Record<ApplicationField, string>> = checked.ok ? {} : { ...checked.errors };
+  // An unticked box keeps its own message; a ticked one must be for the wording in force now.
+  if (!errors.termsAccepted && input.termsVersion !== SHOP_TERMS_VERSION) {
+    errors.termsAccepted = REGISTRATION_MESSAGES.termsOutdated;
+  }
+  if (!checked.ok || Object.keys(errors).length > 0) throw fieldError(errors);
   const app = checked.value;
 
   const human = await (ctx.verify ?? verifyTurnstile)(ctx.turnstileToken, ctx.ip);
@@ -156,6 +175,7 @@ export async function submitApplication(
         submissionId: input.submissionId,
         payload: app,
         termsAcceptedAt: ctx.now ?? new Date(),
+        termsVersion: SHOP_TERMS_VERSION,
       });
       await writeOutbox(scope, tx, "email", "application-received", { applicationId });
     });

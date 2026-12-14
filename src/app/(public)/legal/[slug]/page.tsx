@@ -1,19 +1,14 @@
 import { notFound } from "next/navigation";
 import { findLegalPage } from "@/content/legal";
 import { LegalPageView } from "@/features/legal/LegalPageView";
+import { legalPageMetadata } from "@/features/legal/metadata";
 import type { Metadata } from "next";
 
 type Params = Promise<{ slug: string }>;
 
 /** Drafts are kept out of search results until the solicitor signs them off (H-74). */
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const page = findLegalPage((await params).slug);
-  if (!page) return { title: "Page not found", robots: { index: false } };
-  return {
-    title: page.title,
-    description: page.summary,
-    robots: page.draft ? { index: false, follow: true } : undefined,
-  };
+  return legalPageMetadata(findLegalPage((await params).slug));
 }
 
 /**

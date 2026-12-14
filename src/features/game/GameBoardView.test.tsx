@@ -136,3 +136,15 @@ describe("[P4-07] Stack the Gold leaderboard", () => {
     });
   });
 });
+
+describe("[P5-05] the leaderboard links the Game Rules (C-310)", () => {
+  it("[P5-05] a 'Game Rules' link to the Game Rules page, with or without scores", () => {
+    view(true);
+    expect(screen.getByRole("link", { name: "Game Rules" }).getAttribute("href")).toBe(
+      "/legal/game-rules",
+    );
+    cleanup();
+    view(false, []);
+    expect(screen.getByTestId("game-rules-link").getAttribute("href")).toBe("/legal/game-rules");
+  });
+});

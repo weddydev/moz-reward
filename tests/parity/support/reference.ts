@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path";
 import { type APIRequestContext, type Page, test } from "@playwright/test";
 import { PARITY_PARTS } from "../../../src/features/dev/molten/parity-parts";
+import { CONSENT_COOKIE, CONSENT_VERSION } from "../../../src/lib/consent";
 
 /**
  * Parity harness plumbing (PD-01). The reference copy (`tests/parity/reference/`, made from the frozen original
@@ -63,11 +64,14 @@ export async function serveReference(page: Page): Promise<void> {
   );
   // The app's cookie notice is page chrome, not a part: a stored choice keeps it away (as in the E2E suite).
   const origin = new URL(test.info().project.use.baseURL ?? "http://localhost:3100").origin;
-  await page
-    .context()
-    .addCookies([
-      { name: "moz_consent", value: "analytics-v1-denied", url: origin, sameSite: "Lax" },
-    ]);
+  await page.context().addCookies([
+    {
+      name: CONSENT_COOKIE,
+      value: `analytics-v${String(CONSENT_VERSION)}-denied`,
+      url: origin,
+      sameSite: "Lax",
+    },
+  ]);
   // Fonts wait for the real faces on both pages: the app's italic is `font-display: optional` (DECISIONS 20 Nov),
   // which may keep the fallback on a cold load and make a capture depend on network timing. Parity runs only:
   // the app's stylesheets and the reference's fonts.css are served with `block` instead.

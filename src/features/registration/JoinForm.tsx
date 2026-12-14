@@ -70,9 +70,11 @@ const FIND_MESSAGES = {
  * page hydrates is kept (a controlled field would be reset by hydration; CI 46891063976). Turnstile runs in
  * the background (interaction-only): a submit made before its token arrives waits and sends itself when it
  * does. A token is single-use, so every attempt re-arms the widget. One submission id per page load: a double
- * submit (or a retried request) can only ever add one application.
+ * submit (or a retried request) can only ever add one application. `termsVersion` is the Shop Terms version the
+ * page showed (rendered on the server, P5-05 C-132): sent with the answers, so an agreement to an earlier wording is
+ * refused rather than recorded against the new one.
  */
-export function JoinForm(): React.JSX.Element {
+export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.Element {
   const ids = {
     form: useId(),
     error: useId(),
@@ -202,6 +204,7 @@ export function JoinForm(): React.JSX.Element {
         submissionId,
         pin,
         termsAccepted: terms,
+        termsVersion,
         turnstileToken: spent,
       });
     } catch {

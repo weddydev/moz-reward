@@ -1,10 +1,15 @@
 /**
  * Analytics consent (P0-13, COMPLIANCE §3; AC5: the analytics script is absent until consent). One first-party
  * cookie records the choice (strictly necessary to remember it, so it needs no consent itself). The version in
- * the value changes when the notice's wording changes, which asks everyone again (P5 final copy).
+ * the value changes when the notice's wording changes, which asks everyone again: v2 is the final copy (P5-05), so
+ * an answer given to the P0-13 wording (v1) no longer counts. A bump appends to `CONSENT_VERSION_HISTORY`
+ * (`consent-versions.ts`) and updates the E2E suite's stored choice (`consentCookieValue`, tests/e2e/support).
  */
 export const CONSENT_COOKIE = "moz_consent";
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
+
+/** Fired by a Cookie settings control (Cookie Notice page, site policy nav; P5-05) to show the notice again. */
+export const COOKIE_SETTINGS_EVENT = "moz:cookie-settings";
 const MAX_AGE_SEC = 180 * 24 * 60 * 60;
 
 export type ConsentChoice = "granted" | "denied";

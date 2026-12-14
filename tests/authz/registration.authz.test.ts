@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import {
   mintAdminScope,
@@ -52,6 +53,7 @@ const form = () => ({
   companiesHouseNumber: "",
   plan: "monthly" as const,
   termsAccepted: true,
+  termsVersion: SHOP_TERMS_VERSION,
   turnstileToken: TURNSTILE_BYPASS_TOKEN,
 });
 
@@ -97,6 +99,7 @@ describe("[P2-08] the database walls around applications", () => {
         submissionId: newId(),
         payload: payload(),
         termsAcceptedAt: new Date(),
+        termsVersion: SHOP_TERMS_VERSION,
       }),
     );
     // P2-09 granted moz_app SELECT for the admin readers (owner/support/finance); RLS shows the public scope nothing.

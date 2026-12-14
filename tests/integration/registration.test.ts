@@ -1,17 +1,28 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  LEGACY_CONSENT_VERSION,
+  resolveConsentVersion,
+  SHOP_TERMS_VERSION,
+} from "@/lib/consent-versions";
 import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
-import type { ApplicationInput } from "@/lib/registration";
+import { publicScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { applications, outbox, users } from "@/server/db/schema";
 import type { AppError } from "@/server/errors";
 import { POSTCODE_UNAVAILABLE_FIXTURE } from "@/server/integrations/postcodes";
 import { sendApplicationReceived } from "@/server/jobs/application-received";
 import { applicationMailKey, firstTimeToday, takeApplicationMailSlot } from "@/server/ops/usage";
+import { transaction, withScope } from "@/server/repos/_base";
 import { type Limiter, limiterRedis } from "@/server/security/rate-limit";
 import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
-import { REGISTRATION_LIMITS, submitApplication } from "@/server/services/registration";
+import {
+  type ApplicationSubmission,
+  REGISTRATION_LIMITS,
+  REGISTRATION_MESSAGES,
+  submitApplication,
+} from "@/server/services/registration";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 import { testEmail } from "../fixtures/auth";
 import { countEmailsTo, latestEmailTo } from "../support/mailpit";
@@ -25,10 +36,9 @@ let ipSeq = 0;
 /** A fresh documentation-range address per test, so per-IP buckets never meet. */
 const freshIp = () => `198.51.100.${String((ipSeq++ % 250) + 1)}`;
 
-const form = (
-  over: Partial<ApplicationInput> = {},
-): ApplicationInput & { submissionId: string } => ({
+const form = (over: Partial<ApplicationSubmission> = {}): ApplicationSubmission => ({
   submissionId: newId(),
+  termsVersion: SHOP_TERMS_VERSION,
   businessName: "Brew & Bloom Café",
   tradingName: "",
   category: "cafe",
@@ -48,7 +58,7 @@ const form = (
 });
 
 const submit = (
-  input: ApplicationInput & { submissionId: string },
+  input: ApplicationSubmission,
   ctx: Partial<Parameters<typeof submitApplication>[1]> = {},
 ) =>
   submitApplication(input, {
@@ -363,5 +373,87 @@ describe("[P2-16] /join confirmations stop at 50 a UK day (F1 verdict; FOLLOWUPS
     const name = `test-${newId()}`;
     expect(await firstTimeToday(name)).toBe(true);
     expect(await firstTimeToday(name)).toBe(false);
+  });
+});
+
+/**
+ * [P5-05] C-132: the application records which Shop Terms version was agreed, beside `terms_accepted_at`. The form
+ * sends the version it showed; the server stores its own constant only when the two match, and refuses an earlier
+ * or unknown version with a field message (as a stale marketing consent is refused). Rows from before versions keep
+ * NULL, read as "v0", and still update (approval, the confirmation stamp).
+ */
+describe("[P5-05] the Shop Terms version is stored with the application (C-132)", () => {
+  it("stores the version shown beside terms_accepted_at", async () => {
+    const at = new Date("2026-12-13T10:00:00Z");
+    const input = form();
+    expect(await submit(input, { now: at })).toEqual({ status: "received" });
+    const [row] = await rowsFor(input.email);
+    expect(row?.termsVersion).toBe(SHOP_TERMS_VERSION);
+    expect(row?.termsAcceptedAt.toISOString()).toBe(at.toISOString());
+    expect(resolveConsentVersion("shop-terms", row?.termsVersion)).toEqual({
+      label: SHOP_TERMS_VERSION,
+      known: true,
+    });
+  });
+
+  it("an earlier, unknown or empty version is refused on the terms box, and nothing is written", async () => {
+    for (const termsVersion of ["2026-01-01", "not-a-version", ""]) {
+      const input = form({ termsVersion });
+      const err = await rejection(submit(input));
+      expect(err.code, termsVersion).toBe("VALIDATION");
+      expect(err.fieldErrors, termsVersion).toEqual({
+        termsAccepted: [REGISTRATION_MESSAGES.termsOutdated],
+      });
+      expect(await rowsFor(input.email)).toHaveLength(0);
+    }
+  });
+
+  it("comes back with the other bad fields at once; an unticked box keeps its own message", async () => {
+    const both = await rejection(submit(form({ termsVersion: "2026-01-01", phone: "123" })));
+    expect(Object.keys(both.fieldErrors ?? {}).sort()).toEqual(["phone", "termsAccepted"]);
+    const unticked = await rejection(
+      submit(form({ termsVersion: "2026-01-01", termsAccepted: false })),
+    );
+    expect(unticked.fieldErrors?.["termsAccepted"]?.[0]).toMatch(/agree to the Shop Terms/);
+  });
+
+  it("a row from before versions reads as v0 and still updates; the web role may write the column, 1–32 characters", async () => {
+    const id = newId();
+    const email = testEmail("join-v0");
+    await db().execute(sql`
+      INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at)
+      VALUES (${id}, ${email}, 'Old Café', 'monthly', '{"businessName":"Old Café"}'::jsonb, ${newId()}, now())`);
+    const [old] = await rowsFor(email);
+    expect(old?.termsVersion).toBeNull();
+    expect(resolveConsentVersion("shop-terms", old?.termsVersion)).toEqual({
+      label: LEGACY_CONSENT_VERSION,
+      known: true,
+    });
+    // The new CHECK is NOT VALID and allows NULL: an old row can still be stamped and approved.
+    await db()
+      .update(applications)
+      .set({ confirmationSentAt: new Date() })
+      .where(eq(applications.id, id));
+    expect((await rowsFor(email))[0]?.confirmationSentAt).toBeInstanceOf(Date);
+    // The public scope (the /join request) may write the column (0137 grant); over 32 characters is refused (CHECK).
+    const visitor = publicScope("P5-05 test: /join with a version");
+    const insert = (version: string) =>
+      transaction(visitor, (tx) =>
+        withScope(
+          visitor,
+          (q) =>
+            q.execute(sql`
+              INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at,
+                terms_version)
+              VALUES (${newId()}, ${testEmail("join-nov")}, 'New Café', 'monthly', '{"businessName":"New Café"}'::jsonb,
+                ${newId()}, now(), ${version})`),
+          tx,
+        ),
+      ).then(
+        () => "ok",
+        (e: unknown) => (e as { cause?: { code?: string } }).cause?.code ?? "?",
+      );
+    expect(await insert(SHOP_TERMS_VERSION)).toBe("ok");
+    expect(await insert("x".repeat(33))).toBe("23514");
   });
 });

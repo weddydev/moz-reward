@@ -29,6 +29,12 @@ export const applications = pgTable(
     status: text().notNull().default("pending"),
     /** When the applicant ticked "I agree to the Shop Terms and Privacy Policy" (set by the service). */
     termsAcceptedAt: tz().notNull(),
+    /**
+     * P5-05 (C-132): the Shop Terms version agreed (`SHOP_TERMS_VERSION`, src/lib/consent-versions.ts), set by the
+     * service beside `terms_accepted_at` on every new row. NULL on rows from before versions (shown as "v0"); 1–32
+     * characters otherwise (0137).
+     */
+    termsVersion: text(),
     /** End of this application's 24-hour duplicate window (default now() + 24 h; exclusion constraint). */
     dedupeUntil: tz()
       .notNull()
@@ -56,6 +62,10 @@ export const applications = pgTable(
       sql`jsonb_typeof(${t.payload}) = 'object' AND octet_length(${t.payload}::text) <= 8192`,
     ),
     check("applications_dedupe_window", sql`${t.dedupeUntil} > ${t.createdAt}`),
+    check(
+      "applications_terms_version_length",
+      sql`char_length(${t.termsVersion}) BETWEEN 1 AND 32`,
+    ),
     check(
       "applications_rejected_reason",
       sql`(${t.status} = 'rejected') = (${t.rejectionReason} IS NOT NULL) AND (${t.rejectionReason} IS NULL OR char_length(${t.rejectionReason}) BETWEEN 10 AND 500)`,
