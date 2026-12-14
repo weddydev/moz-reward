@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-38 (part) | Lane B's four branches merged on 13–14 Dec deleted on GitHub | 14 Dec 2026 | H-38 (older P0–P4 groups, optional) |
 | H-93 | Lane B's merged and scratch branches deleted on GitHub, finished worktrees removed | 13 Dec 2026 | — (old squash-merged P0/P1 branches stay with H-38) |
 | H-73 | Sentry glance for MOZREWARDS-E after a staging award (C-124) | 13 Dec 2026 | — |
 | H-98 | Sentry glance + three staging screens for the P4-C close | 13 Dec 2026 | — |
@@ -90,6 +91,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-38 (part) | Badshah (14 Dec ~08:45 IST) ran `git push origin --delete wip/fix-main-1213 wip/P5-05 wip/fu-B-idle4 wip/fu-B-pwa-staging` + `git fetch --prune`. Claude checked first that all four were fully in main (`git merge-base --is-ancestor`) and afterwards that none is on origin (`git ls-remote --exit-code` → gone ×4); 169 older `wip/*` remain under H-38 (optional). | Badshah | 14 Dec 2026 |
 | H-93 | Badshah (13 Dec ~20:50 IST) ran Claude's commands from `~/moz-main-B`: `git push origin --delete` for 53 lane B branches fully in main (`git rev-list --count origin/main..<b>` = 0) and 12 `wip/dbg-*` scratch branches; `git worktree remove` for `../moz-{P4-09,P4-C-close,dbg-B-ann,fix-seed-reset,fu-B-p408,fu-B-p4c,fu-B-steward}` (each had a clean tree) + `git worktree prune`. Claude checked after `fetch --prune`: lane B's remaining remote branches are only `wip/P0-08`, `P0-12`, `P0-C-close`, `P1-07`, `P1-09`, `P1-A-close`, `PD-01`, `e2e-timing` (squash-merged, H-38) and the active `wip/fu-B-idle4`; 4 worktrees left. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-73 | Badshah (13 Dec ~20:15 IST), after today's staging awards (H-72 step 5, staff approvals ~19:00–19:30 IST): Sentry staging, 24 h, `is:unresolved` → no issues, so MOZREWARDS-E (KI-111) did not regress. C-124's close stands; FOLLOWUPS #133 closed. | Badshah + Claude (lane B) | 13 Dec 2026 |
 | H-98 | Badshah (13 Dec ~18:10 IST): Sentry staging, last 24 h, unresolved → no issues (the All Envs view's "storage is not configured" worker issues Q/R and older are the pre-H-08b class, last seen before the P4-C window); `/admin/content`, `/admin/broadcasts`, shop `/dashboard` on staging "screens fine". Claude: triage (no code change), evidence `docs/evidence/P4-C-close.md`, P4-C close ticked. | Badshah + Claude (lane B) | 13 Dec 2026 |
