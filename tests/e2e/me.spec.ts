@@ -121,12 +121,22 @@ async function axeClean(page: Page, exclude: readonly string[] = []): Promise<vo
   ).toEqual([]);
 }
 
+/** True on the WebKit projects (webkit, iphone14), where a live resize is skipped (KI-104). */
+const isWebKit = (page: Page): boolean =>
+  page.context().browser()?.browserType().name() !== "chromium";
+
 /** Screenshots at 320, 390 and 1440 (CLAUDE.md §4), each after checking there is no sideways scroll. */
 async function shootSizes(
   page: Page,
   shoot: (n: string, o?: { fullPage?: boolean }) => Promise<string>,
   name: string,
 ): Promise<void> {
+  // KI-104: live resizes on Chromium only; Linux WebKit holds back the media-query switch past the budget, so the
+  // WebKit projects shoot the size they loaded at (iphone14 is the phone layout, webkit the desktop one).
+  if (isWebKit(page)) {
+    await shoot(`${name}-${String(page.viewportSize()?.width ?? 0)}`, { fullPage: true });
+    return;
+  }
   const start = page.viewportSize();
   for (const [w, h] of [
     [320, 640],
@@ -275,7 +285,9 @@ test("[P5-01] Me: profile header, stats and menu; layout at 320, 390 and 1440", 
   await axeClean(page);
   await shootSizes(page, shoot, "me");
 
-  // Desktop: profile and card on the left, the menu on the right (DESIGN §15 screen 12).
+  // Desktop: profile and card on the left, the menu on the right (DESIGN §15 screen 12). A live resize, so Chromium
+  // only (KI-104); desktop1440 loads at that size.
+  if (isWebKit(page)) return;
   await page.setViewportSize({ width: 1440, height: 900 });
   const profile = await page.getByTestId("me-profile").boundingBox();
   const account = await page.getByTestId("me-account").boundingBox();
