@@ -42,6 +42,7 @@
     "db:seed": "tsx --conditions=react-server src/server/db/seed.ts",
     "db:reset": "tsx src/server/db/reset.ts && pnpm db:seed",
     "backup:verify": "tsx scripts/backup-verify.ts",
+    "admin:break-glass": "tsx --conditions=react-server scripts/break-glass.ts",
     "demo:credentials": "tsx --conditions=react-server scripts/demo-credentials.ts",
     "email:preview": "tsx --import ./scripts/server-only-hook.mjs scripts/email-preview.ts",
     "demo:signin-check": "tsx --conditions=react-server scripts/demo-signin-check.ts",

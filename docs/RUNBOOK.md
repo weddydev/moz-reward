@@ -1095,3 +1095,35 @@ asks support to stop one:
 - **Retention:** objects are kept 25 months (R2 lock rule + lifecycle delete, H-103; COMPLIANCE §2.6); the audit
   month in the database goes at 24 months, only after its hours are exported (C-300). The batch rows are kept for good
   (the chain's anchors).
+
+## 48. Break-glass admin account (P5-07, SECURITY §15)
+- **What it is:** one sealed admin **owner** per environment, for when no owner can sign in (lost passkeys and
+  authenticators, an owner gone). Password + TOTP only (no passkey, exempt from the owner passkey rule); credentials
+  live only in the password manager. Its session lasts **30 minutes** from sign-in, obeys the admin IP allowlist and
+  shows a "Break-glass session" banner on every admin page. It has full owner rights.
+- **Every sign-in alerts:** the sign-in writes an `auth.break_glass_sign_in` audit row and an `email:ops-alert` outbox
+  row in one transaction (no row, no session); both developers get "security alert: auth.break_glass_sign_in" within
+  a minute, one email per sign-in (never deduplicated). A wrong password or code (or the right ones from off the
+  allowlist) sends "security alert: auth.break_glass_failed" the same way, with an `auth.sign_in_failed` row
+  (`meta.breakGlass`).
+- **An alert you didn't expect:** treat as a security incident (§1). Remove the account at once (below), revoke the
+  sessions it made (`DELETE FROM sessions` happens in `remove`), read its audit rows on `/admin/audit` (filter
+  "Sign-ins" and the user id from the alert), then create a new one with fresh credentials.
+- **Sealed:** the team page lists it with a "Break-glass" badge and no Manage; role change, removal and 2FA reset are
+  refused by the service and by the database (trigger `admin_members_break_glass_seal`: only `moz_worker`, the
+  migrator and FK cascades may touch the row). It never counts as "another owner" for the last-owner rule.
+- **Create (or rotate: remove first).** Laptop, in the repo (writes a new 0600 file; prints nothing secret):
+  ```
+  pnpm admin:break-glass generate --out ~/break-glass-<env>.json --email <break-glass mailbox for <env>>
+  ```
+  Import the file into the password manager (the `otpauthUri` is the TOTP field; H-105), then pipe it to the host and
+  run `create` there (the password is hashed with Argon2id and the TOTP secret encrypted on the host, as `moz_worker`):
+  ```
+  ssh <you>@<host> "sudo docker exec -i moz-<env>-worker-1 node cli/break-glass.mjs create" < ~/break-glass-<env>.json
+  rm -P ~/break-glass-<env>.json        # macOS; elsewhere shred -u
+  ```
+  `create` refuses a second break-glass account and an address that already has one. Then sign in once with it on
+  the admin sign-in page to prove it works (the alert email arrives: that is the test of the alert path too).
+- **Remove:** `ssh <you>@<host> "sudo docker exec moz-<env>-worker-1 node cli/break-glass.mjs remove --confirm"`:
+  its sessions, second factor, password and admin row go and the address is freed; the user row stays (renamed to a
+  `@removed.invalid` address) for the audit history. Rotate yearly, and whenever anyone who could read it leaves.

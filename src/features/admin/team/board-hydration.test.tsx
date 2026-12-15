@@ -30,6 +30,7 @@ const member: TeamMemberView = {
   twoFactor: { label: "On", detail: "Authenticator app", tone: "open" },
   added: "4 Dec 2026",
   invitedBy: "Ann Owner",
+  breakGlass: false,
   can: { role: true, remove: true, reset: true },
 };
 

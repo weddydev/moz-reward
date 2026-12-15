@@ -21,7 +21,8 @@ import {
   releaseAttempt,
   reserveAttempt,
 } from "./attempt-guard";
-import { privilegedKind, privilegedUserByEmail } from "./privileged";
+import { recordBreakGlassFailure } from "./break-glass";
+import { isBreakGlassUser, privilegedKind, privilegedUserByEmail } from "./privileged";
 
 /**
  * Staff/admin sign-in throttling (P0-06, redesigned in P0-19; SECURITY §2 and §6).
@@ -312,6 +313,11 @@ function auditFailure(
     try {
       const user = await lookup();
       if (!user) return;
+      // P5-07 (plan row 7, MED-9): a failed attempt on the break-glass owner alerts too (audit + outbox, one tx).
+      if (user.kind === "admin" && (await isBreakGlassUser(user.id))) {
+        await recordBreakGlassFailure({ userId: user.id, ip, factor, reason });
+        return;
+      }
       await recordAudit(dbAs("auth"), {
         actorId: null,
         actorRole: "system",

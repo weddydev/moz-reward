@@ -254,6 +254,15 @@ export async function makeStaff(
  * only the enrolment page), as a real owner has one; `{ passkey: false }` leaves the owner without, to test that
  * gate. The placeholder can never verify (its key is not a real COSE key and no private key exists).
  */
+/**
+ * P5-07 step E: makes `userId` the environment's one sealed break-glass owner (no passkey), replacing any earlier one
+ * (the owner connection may; the seal refuses web and definer roles). E2E runs it in one project only.
+ */
+export async function makeBreakGlass(userId: string): Promise<void> {
+  await db().delete(adminMembers).where(eq(adminMembers.breakGlass, true));
+  await makeAdmin(userId, "owner", { breakGlass: true }, { passkey: false });
+}
+
 export async function makeAdmin(
   userId: string,
   role: AdminRole,

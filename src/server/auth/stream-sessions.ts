@@ -1,10 +1,9 @@
 import "server-only";
 import { and, gt, inArray, sql } from "drizzle-orm";
-import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
 import { authScope } from "@/server/authz/scope";
 import { sessions } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
-import { privilegedKind } from "./privileged";
+import { privilegedSessionMaxMs } from "./privileged";
 
 /**
  * Session facts for long-lived realtime streams (P1-10, ARCHITECTURE §7). The stream hub re-checks every open
@@ -35,13 +34,10 @@ export async function validStreamSessions(sessionIds: string[]): Promise<Set<str
 
 /**
  * When a stream must close even if its session row lives on: staff sessions end after 12 h and admin sessions
- * after 2 h (SECURITY §2, the same rule as `sessionPastRoleLimit`). Customers have no role limit here: their
+ * after 2 h, the break-glass owner's after 30 min (SECURITY §2, the same rule as `sessionPastRoleLimit`). Customers have no role limit here: their
  * session's own expiry is checked by `validStreamSessions`.
  */
 export async function streamDeadline(userId: string, sessionCreatedAt: Date): Promise<number> {
-  const kind = await privilegedKind(userId, STREAMS);
-  const created = sessionCreatedAt.getTime();
-  if (kind === "admin") return created + ADMIN_SESSION_MAX_MS;
-  if (kind === "staff") return created + STAFF_SESSION_MAX_MS;
-  return Number.POSITIVE_INFINITY;
+  const maxMs = await privilegedSessionMaxMs(userId, STREAMS);
+  return maxMs === null ? Number.POSITIVE_INFINITY : sessionCreatedAt.getTime() + maxMs;
 }

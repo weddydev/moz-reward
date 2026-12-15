@@ -16,10 +16,15 @@ import {
   PASSKEY_NAME_MAX,
   PASSKEY_REGISTRATION_INVALID_MESSAGE,
   PASSKEY_STEP_UP_MESSAGE,
+  BREAK_GLASS_PASSKEY_MESSAGE,
 } from "@/lib/passkeys";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
-import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
+import {
+  ADMIN_SESSION_MAX_MS,
+  BREAK_GLASS_SESSION_MAX_MS,
+  STAFF_SESSION_MAX_MS,
+} from "@/server/authz/policies";
 import { dbAs } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { env } from "@/server/env";
@@ -38,6 +43,7 @@ import {
   offListAdminSignIn,
   unmatchablePassword,
 } from "./admin-ip";
+import { breakGlassMethod, recordBreakGlassSignIn } from "./break-glass";
 import { authCookieOptions } from "./cookies";
 import { scheduleSignInSignal } from "./device-signal";
 import { inviteTokenFromCookieHeader } from "./invite-cookie";
@@ -56,7 +62,12 @@ import {
 } from "./mfa";
 import { passkeyRp } from "./passkey-rp";
 import { hashPassword, verifyPassword } from "./password";
-import { isPrivilegedUser, privilegedKind } from "./privileged";
+import {
+  isBreakGlassUser,
+  isPrivilegedUser,
+  privilegedKind,
+  privilegedSessionMaxMs,
+} from "./privileged";
 import { DISABLED_PATHS } from "./routes";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
 import {
@@ -274,9 +285,24 @@ function createAuth() {
             // e.g. a stale one (C-16). Rules and why: `sessionIsMfaVerified` (audit security #5).
             const hasSession =
               isMfaSessionPath(ctx?.path) && ctx ? (await getSessionFromCtx(ctx)) !== null : false;
-            return {
-              data: { ...session, mfaVerified: sessionIsMfaVerified(ctx?.path, hasSession) },
-            };
+            const mfaVerified = sessionIsMfaVerified(ctx?.path, hasSession);
+            // P5-07 (plan row 7, MED-9): a break-glass sign-in (every path, passkey included) writes its audit row
+            // and critical alert in one transaction before the session exists; if that fails, no session.
+            if (mfaVerified && (await isBreakGlassUser(session.userId))) {
+              try {
+                await recordBreakGlassSignIn({
+                  userId: session.userId,
+                  ip: session.ipAddress || null,
+                  method: breakGlassMethod(ctx?.path),
+                });
+              } catch (err) {
+                log().error({ err }, "break-glass sign-in alert not written: sign-in refused");
+                throw new APIError("SERVICE_UNAVAILABLE", {
+                  message: "Please try again in a moment.",
+                });
+              }
+            }
+            return { data: { ...session, mfaVerified } };
           },
           // SECURITY §12: staff/admin sign-ins are audit-logged. Only the MFA-verified session is a sign-in;
           // the password step alone is not (failures are throttled and counted in staff-login.ts).
@@ -315,7 +341,12 @@ function createAuth() {
               path: ctx.path,
               mfaVerified: current.session.mfaVerified === true,
               sessionAgeMs: Date.now() - new Date(current.session.createdAt).getTime(),
-              maxAgeMs: kind === "admin" ? ADMIN_SESSION_MAX_MS : STAFF_SESSION_MAX_MS,
+              maxAgeMs:
+                kind === "staff"
+                  ? STAFF_SESSION_MAX_MS
+                  : (await isBreakGlassUser(current.user.id))
+                    ? BREAK_GLASS_SESSION_MAX_MS
+                    : ADMIN_SESSION_MAX_MS,
             })
           ) {
             throw new APIError("FORBIDDEN", {
@@ -461,6 +492,11 @@ function createAuth() {
             message: "Turn on two-step verification before adding a passkey.",
           });
         }
+        // P5-07 (plan row 7; D2 review LOW 6): the sealed break-glass owner signs in with its password and code only;
+        // its credentials change only through the break-glass CLI.
+        if (await isBreakGlassUser(current.user.id)) {
+          throw new APIError("FORBIDDEN", { message: BREAK_GLASS_PASSKEY_MESSAGE });
+        }
         // SECURITY §4 length limits (the plugin's `name` is unbounded) and no second session from a registration
         // (security review D2 LOW-1): refused before the plugin reads anything.
         const name =
@@ -559,9 +595,8 @@ function createAuth() {
         const issued = ctx.context.newSession;
         if (!issued) return;
         try {
-          const kind = await privilegedKind(issued.user.id);
-          if (!kind) return;
-          const limitMs = kind === "admin" ? ADMIN_SESSION_MAX_MS : STAFF_SESSION_MAX_MS;
+          const limitMs = await privilegedSessionMaxMs(issued.user.id);
+          if (limitMs === null) return;
           const createdMs = new Date(issued.session.createdAt).getTime();
           const leftSec = Math.floor((createdMs + limitMs - Date.now()) / 1000);
           if (leftSec <= 0) {

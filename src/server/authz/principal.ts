@@ -33,7 +33,7 @@ export async function loadPrincipal(input: {
       .from(shopStaff)
       .where(and(eq(shopStaff.userId, input.userId), eq(shopStaff.active, true))),
     db()
-      .select({ role: adminMembers.role })
+      .select({ role: adminMembers.role, breakGlass: adminMembers.breakGlass })
       .from(adminMembers)
       .where(and(eq(adminMembers.userId, input.userId), eq(adminMembers.active, true)))
       .limit(1),
@@ -49,6 +49,7 @@ export async function loadPrincipal(input: {
     shopRoles: staffRows,
     adminRole: adminRows[0]?.role ?? null,
     hasPasskey: passkeyRows.length > 0,
+    breakGlass: adminRows[0]?.breakGlass === true,
   };
 }
 

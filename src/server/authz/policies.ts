@@ -1,4 +1,5 @@
 import "server-only";
+import { BREAK_GLASS_SESSION_MAX_MS } from "@/lib/break-glass";
 import { type AdminAllowlist, adminAddressAllowed } from "@/server/security/admin-allowlist";
 /**
  * Pure authorisation decisions (no I/O) so every role × action combination is unit-testable.
@@ -24,6 +25,11 @@ export type Principal = {
    */
   hasPasskey: boolean;
   /**
+   * P5-07 (plan row 7): the sealed break-glass owner. Exempt from the passkey rule (it exists for when the owners'
+   * own factors are lost), its session ends 30 min after sign-in. Absent = false (synthetic test principals).
+   */
+  breakGlass?: boolean;
+  /**
    * The request's client address (`clientIp`: an IP, or the "local" / "unknown" placeholders); absent for
    * synthetic principals. Only the admin IP allowlist reads it (C-24), and it refuses a missing one.
    */
@@ -41,6 +47,7 @@ export type Decision<T = undefined> = { ok: true; value: T } | { ok: false; reas
 
 export const STAFF_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 export const ADMIN_SESSION_MAX_MS = 2 * 60 * 60 * 1000;
+export { BREAK_GLASS_SESSION_MAX_MS } from "@/lib/break-glass";
 
 const allow = <T>(value: T): Decision<T> => ({ ok: true, value });
 const deny = (reason: DenyReason): Decision<never> => ({ ok: false, reason });
@@ -142,12 +149,16 @@ export function decideAdminRole(
   if (!p.adminRole || !roles.includes(p.adminRole)) return deny("forbidden");
   if (!adminAddressAllowed(allowlist, p.clientIp ?? "")) return deny("forbidden");
   if (!p.mfaVerified) return deny("mfa_required");
-  if (now.getTime() - p.sessionCreatedAt.getTime() > ADMIN_SESSION_MAX_MS) {
+  const maxMs = p.breakGlass === true ? BREAK_GLASS_SESSION_MAX_MS : ADMIN_SESSION_MAX_MS;
+  if (now.getTime() - p.sessionCreatedAt.getTime() > maxMs) {
     return deny("session_expired");
   }
   // P5-07 (plan row 6, decision 8; MED-10): the super admin (owner) holds a phishing-resistant factor. Decided here,
-  // so pages, actions, route handlers and SSE streams all refuse alike; the gate sends the owner to enrolment.
-  if (p.adminRole === "owner" && !p.hasPasskey) return deny("passkey_required");
+  // so pages, actions, route handlers and SSE streams all refuse alike; the gate sends the owner to enrolment. The
+  // break-glass owner is exempt (decision 1): it alerts on every sign-in instead.
+  if (p.adminRole === "owner" && !p.hasPasskey && p.breakGlass !== true) {
+    return deny("passkey_required");
+  }
   return allow({ userId: p.userId, role: p.adminRole });
 }
 

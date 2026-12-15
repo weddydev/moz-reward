@@ -24,6 +24,8 @@ export type AdminMember = {
   passkeys: number;
   addedAt: Date;
   invitedByName: string | null;
+  /** P5-07 (plan row 7): the sealed break-glass owner (shown, never managed from the web). */
+  breakGlass: boolean;
 };
 
 export type AdminInviteRecord = {
@@ -75,6 +77,7 @@ export async function readAdminTeam(scope: AdminScope, tx: Transaction): Promise
         passkeys: number;
         added_at: Date | string;
         invited_by_name: string | null;
+        break_glass: boolean;
       }>(sql`SELECT * FROM public.admin_team()`),
     tx,
   );
@@ -88,6 +91,7 @@ export async function readAdminTeam(scope: AdminScope, tx: Transaction): Promise
     passkeys: r.passkeys,
     addedAt: date(r.added_at),
     invitedByName: r.invited_by_name,
+    breakGlass: r.break_glass,
   }));
 }
 
@@ -280,7 +284,12 @@ export async function revokeReenrolInvitesFor(
   return rows.length;
 }
 
-export type LockedAdmin = { userId: string; role: AdminTeamRole; active: boolean };
+export type LockedAdmin = {
+  userId: string;
+  role: AdminTeamRole;
+  active: boolean;
+  breakGlass: boolean;
+};
 
 /**
  * Locks one admin's row (FOR UPDATE) for a role change or removal. The team's own lock (the one the 0086 triggers
@@ -302,6 +311,7 @@ export async function lockAdminMember(
           userId: adminMembers.userId,
           role: adminMembers.role,
           active: adminMembers.active,
+          breakGlass: adminMembers.breakGlass,
         })
         .from(adminMembers)
         .where(eq(adminMembers.userId, userId))
@@ -332,7 +342,8 @@ export async function updateAdminMember(
 }
 
 export type ResetOutcome =
-  { status: "reset"; email: string; revokedInvites: number } | { status: "self" | "not_admin" };
+  | { status: "reset"; email: string; revokedInvites: number }
+  | { status: "self" | "not_admin" | "sealed" };
 
 /** `admin_reset_second_factor` (design check HIGH 2): everything in the definer, in the caller's transaction. */
 // admin-scope: the definer checks the caller is an active owner and the target an active admin, not themself
@@ -345,7 +356,7 @@ export async function resetAdminSecondFactorRow(
     scope,
     (q) =>
       q.execute<{
-        status: "reset" | "self" | "not_admin";
+        status: "reset" | "self" | "not_admin" | "sealed";
         email: string | null;
         revoked_invites: number;
       }>(
@@ -357,7 +368,7 @@ export async function resetAdminSecondFactorRow(
   if (!r) throw new Error("resetAdminSecondFactorRow: no row");
   return r.status === "reset" && r.email
     ? { status: "reset", email: r.email, revokedInvites: r.revoked_invites }
-    : { status: r.status === "self" ? "self" : "not_admin" };
+    : { status: r.status === "self" || r.status === "sealed" ? r.status : "not_admin" };
 }
 
 /** Recoveries `userId` opened that still wait for a second admin (removal cancels them; MEDIUM 7). */

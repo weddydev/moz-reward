@@ -184,5 +184,5 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 | Id | Item | Status | Evidence |
 |---|---|---|---|
 | 15.1 | Passkeys mandatory for super admins. | open | steps C–E |
-| 15.2 | Sealed break-glass admin account (credentials in the password manager only); any use ra… | open | steps C–E |
+| 15.2 | Sealed break-glass admin account (credentials in the password manager only); any use ra… | open | step E built: tests/integration/break-glass.test.ts (ticked in step H, after the staging account exists, H-105) |
 | 15.3 | Audit export per §12 (hash chain, hourly export, admin CSV export). | open | steps C–E |

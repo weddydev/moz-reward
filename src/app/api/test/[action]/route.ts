@@ -30,6 +30,7 @@ import {
   fakeEmail,
   makeActor,
   makeAdmin,
+  makeBreakGlass,
   removeUserPasskeys,
   makeMembership,
   makeProgramme,
@@ -180,6 +181,8 @@ const userInput = z
     failedSignIns: z.number().int().min(0).max(20).default(0),
     /** Also an admin (owner): admin session rules (2 h) instead of staff ones. */
     admin: z.boolean().default(false),
+    /** P5-07: the environment's sealed break-glass owner instead (replaces any earlier one; no passkey). */
+    breakGlass: z.boolean().default(false),
   })
   .strict();
 
@@ -901,7 +904,8 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         name: "Test Staff",
         password: TEST_PASSWORD,
       });
-      if (parsed.data.admin) await makeAdmin(user.id, "owner");
+      if (parsed.data.breakGlass) await makeBreakGlass(user.id);
+      else if (parsed.data.admin) await makeAdmin(user.id, "owner");
       const totpSecret = parsed.data.totp ? await enrolTotp(user.id) : undefined;
       for (let i = 0; i < parsed.data.failedSignIns; i++) {
         // TEST-NET-2 addresses: distinct sources, so no single account + IP pair is locked.

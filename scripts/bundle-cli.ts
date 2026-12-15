@@ -34,6 +34,8 @@ export const CLI_ENTRIES = {
   migrate: "src/server/db/migrate.ts",
   seed: "src/server/db/seed.ts",
   "demo-credentials": "scripts/demo-credentials.ts",
+  /** P5-07 step E: the sealed break-glass owner, `create` (stdin) / `remove --confirm` (RUNBOOK "Break-glass account"). */
+  "break-glass": "scripts/break-glass.ts",
   "demo-signin-check": "scripts/demo-signin-check.ts",
 } as const;
 

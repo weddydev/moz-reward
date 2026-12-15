@@ -279,6 +279,14 @@ function MemberAction({
   if (!m.active) {
     return <Badge tone="closed">Removed</Badge>;
   }
+  // P5-07 (plan row 7): sealed; the break-glass CLI manages it (RUNBOOK "Break-glass account").
+  if (m.breakGlass) {
+    return (
+      <Badge tone="private" data-testid="team-member-break-glass">
+        Break-glass
+      </Badge>
+    );
+  }
   return (
     <button
       type="button"

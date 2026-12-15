@@ -63,6 +63,10 @@ export const AUDIT_CATALOG = {
   "auth.sign_in": entry("Signed in", "session", "sign-in", S),
   "auth.sign_in_failed": entry("Sign-in failed", "user", "sign-in", S),
   "auth.lockout": entry("Account locked after failed sign-ins", "user", "sign-in", S),
+  // Break-glass owner (P5-07 plan row 7): every sign-in alerts; made and removed only by the break-glass CLI.
+  "auth.break_glass_sign_in": entry("Break-glass sign-in", "user", "sign-in", S),
+  "auth.break_glass_created": entry("Break-glass account created", "user", "admin-team", S),
+  "auth.break_glass_removed": entry("Break-glass account removed", "user", "admin-team", S),
   // Passkeys (P5-07 plan row 6, HIGH-3): adding or removing one is a step-up change, audited and emailed.
   "auth.passkey_added": entry("Passkey added", "passkey", "security", S),
   "auth.passkey_removed": entry("Passkey removed", "passkey", "security", S),

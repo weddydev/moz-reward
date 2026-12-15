@@ -25,6 +25,24 @@ const member = (over: Partial<Parameters<typeof teamMembersView>[0][number]> = {
   ...over,
 });
 
+describe("[P5-07] admin Team page: the sealed break-glass owner", () => {
+  it("[P5-07] lists the break-glass owner with no role change, removal or 2FA reset", () => {
+    const [row] = teamMembersView(
+      [member({ role: "owner", breakGlass: true, invitedByName: null })],
+      SELF,
+    );
+    expect(row).toMatchObject({
+      breakGlass: true,
+      active: true,
+      can: { role: false, remove: false, reset: false },
+    });
+  });
+  it("[P5-07] every other admin is not break-glass (absent = false)", () => {
+    const [row] = teamMembersView([member()], SELF);
+    expect(row?.breakGlass).toBe(false);
+  });
+});
+
 describe("[P2-15] admin Team page view", () => {
   it("names the second factor: On, Passkey only, or Off", () => {
     expect(twoFactorView({ totp: true, passkeys: 0 })).toMatchObject({ label: "On", tone: "open" });

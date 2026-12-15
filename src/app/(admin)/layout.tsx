@@ -1,4 +1,5 @@
 import "@/features/admin/admin-shell.css";
+import { BreakGlassBanner } from "@/features/admin/break-glass/BreakGlassBanner";
 import { PasskeyStepUpProvider } from "@/features/auth/passkey-step-up";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
@@ -18,6 +19,9 @@ export default async function AdminLayout({
   const chrome = await shellChrome("admin", gate);
   return (
     <PortalShell nav={navFor("admin", gate.role ?? null)} chrome={chrome}>
+      {gate.principal?.breakGlass ? (
+        <BreakGlassBanner sessionCreatedAt={gate.principal.sessionCreatedAt} />
+      ) : null}
       {/* P5-07: the step-up dialogs offer "Use a passkey" only to an account that has one. */}
       <PasskeyStepUpProvider hasPasskey={gate.principal?.hasPasskey ?? false}>
         {children}

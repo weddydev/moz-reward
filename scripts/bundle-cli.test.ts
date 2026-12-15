@@ -53,6 +53,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
       [
         "audit-verify",
         "banner-render",
+        "break-glass",
         "demo-credentials",
         "demo-signin-check",
         "fraud-latency",
