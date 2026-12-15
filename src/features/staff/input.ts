@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
+import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 
 /**
  * Inputs of the Staff page and the invite page (P2-04): strict objects, ids lower-cased. The shop is always an
@@ -9,7 +10,6 @@ import { isInviteTokenShaped } from "@/lib/staff-invite";
  */
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 const limit = z.number().int().min(1).max(1_000_000);
-const code = z.string().trim().min(6).max(12);
 
 export const STAFF_EMAIL_MAX = 254;
 
@@ -51,7 +51,10 @@ export const roleInput = z
   })
   .strict();
 
-export const stepUpInput = z.object({ shopId: uuid, code }).strict();
+export const stepUpInput = z
+  .object({ shopId: uuid, ...stepUpProofFields })
+  .strict()
+  .superRefine(refineStepUpProof);
 
 const token = z.string().refine(isInviteTokenShaped, "This invite link isn't valid.");
 export const inviteTokenInput = z.object({ token }).strict();

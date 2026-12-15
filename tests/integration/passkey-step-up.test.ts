@@ -1,7 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { LAST_OWNER_PASSKEY_MESSAGE, PASSKEY_STEP_UP_MESSAGE } from "@/lib/passkeys";
+import {
+  LAST_OWNER_PASSKEY_MESSAGE,
+  PASSKEY_NAME_MAX,
+  PASSKEY_REGISTRATION_INVALID_MESSAGE,
+  PASSKEY_STEP_UP_MESSAGE,
+} from "@/lib/passkeys";
 import { getAuth } from "@/server/auth/auth";
 import { passkeyRp } from "@/server/auth/passkey-rp";
 import { passkeyStepUpOptions, stepUpWithPasskey } from "@/server/auth/passkey-step-up";
@@ -400,6 +405,42 @@ describe("[P5-07] adding and removing passkeys (HIGH-3)", () => {
     });
     expect((await start()).status).toBe(200);
     expect((await start()).status).toBe(403);
+  });
+
+  it("[P5-07] registration refuses a passkey name over the limit and a new session (review LOW-1)", async () => {
+    const user = await createPasswordUser();
+    await makeStaff((await makeShop()).id, user.id, "owner");
+    const h = (await getAuth().$context) as unknown as {
+      test?: {
+        login(o: {
+          userId: string;
+        }): Promise<{ token: string; cookies: Array<{ name: string; value: string }> }>;
+      };
+    };
+    if (!h.test) throw new Error("test utilities unavailable");
+    const { token, cookies } = await h.test.login({ userId: user.id });
+    await db().update(sessions).set({ mfaVerified: true }).where(eq(sessions.token, token));
+    const cookie = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    const verify = (body: object) =>
+      getAuth().handler(
+        new Request("http://localhost:3000/api/auth/passkey/verify-registration", {
+          method: "POST",
+          headers: new Headers({ cookie, "content-type": "application/json" }),
+          body: JSON.stringify({ response: {}, ...body }),
+        }),
+      );
+    for (const body of [{ name: "x".repeat(PASSKEY_NAME_MAX + 1) }, { createSession: true }]) {
+      const res = await verify(body);
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(await res.json())).toContain(PASSKEY_REGISTRATION_INVALID_MESSAGE);
+    }
+    const long = await getAuth().handler(
+      new Request(
+        `http://localhost:3000/api/auth/passkey/generate-register-options?name=${"y".repeat(PASSKEY_NAME_MAX + 1)}`,
+        { headers: new Headers({ cookie }) },
+      ),
+    );
+    expect(long.status).toBe(400);
   });
 
   it("a new passkey writes its audit row and the email in one go", async () => {

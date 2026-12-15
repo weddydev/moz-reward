@@ -2,11 +2,17 @@
 
 import { z } from "zod";
 import { BROADCAST_TEXT, broadcastWhen } from "@/lib/broadcast-text";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { broadcastStepUp, cancelBroadcast, createBroadcast } from "@/server/services/broadcasts";
 
 /**
@@ -39,26 +45,23 @@ const draftShape = z
 
 export const stepUpForBroadcastAction = defineAction({
   name: "broadcasts.step-up",
-  input: draftShape.extend({ code: z.string().trim().min(6).max(12) }).strict(),
+  input: draftShape.extend(stepUpProofFields).strict().superRefine(refineStepUpProof),
   authorize: ownerWithSession,
   rateLimit: LIMIT,
   handler: async (
-    { code, ...draft },
+    { code, passkey, ...draft },
     { scope, sessionId },
     { ip },
-  ): Promise<{ confirmed: true }> => {
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     // A draft its rules refuse gets no grant (VALIDATION with the field's message).
     const target = broadcastStepUp(draft);
-    try {
-      await stepUpWithTotp({ target: { sessionId, userId: scope.userId, ...target }, code, ip });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: { sessionId, userId: scope.userId, ...target },
+      proof: stepUpProofOf({ code, passkey }),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 

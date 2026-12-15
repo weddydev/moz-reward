@@ -7,6 +7,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
+import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
 import { REJECTION_REASON } from "@/lib/billing";
 import { rejectApplicationAction, stepUpForActivationAction } from "./actions";
 import { STEP_UP_CODE_HINT } from "../StepUpDialog";
@@ -17,7 +18,7 @@ const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
 /**
  * Screen 20's two dialogs (P2-09): the TOTP step-up that comes before an activation (bound to this application,
  * DECISIONS 2 Dec Q1; an admin without an authenticator is sent to Security settings), and the rejection with the
- * reason the applicant is emailed.
+ * reason the applicant is emailed. P5-07: an account with a passkey may use it instead of the code.
  */
 export function StepUpDialog({
   open,
@@ -35,15 +36,20 @@ export function StepUpDialog({
   const [blocked, setBlocked] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const field = useRef<HTMLInputElement>(null);
   const formId = useId();
 
-  async function confirm(): Promise<void> {
-    setBusy(true);
+  async function confirm(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
-      const res = await stepUpForActivationAction({ applicationId, code });
+      const res = withPasskey
+        ? await proveWithPasskey((proof) => stepUpForActivationAction({ applicationId, ...proof }))
+        : await stepUpForActivationAction({ applicationId, code });
       if (!res.ok) {
-        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
+        // P5-07: a passkey refusal is said on the field; only "no authenticator" goes to Security settings.
+        if (res.error.code === "FORBIDDEN" && !withPasskey) setBlocked(res.error.message);
         else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
         return;
@@ -56,7 +62,7 @@ export function StepUpDialog({
       setError(networkErrorMessage());
       setTries((n) => n + 1);
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -82,7 +88,7 @@ export function StepUpDialog({
             type="submit"
             form={formId}
             loading={busy}
-            disabled={code.length !== 6}
+            disabled={code.length !== 6 || passkeyBusy}
             data-testid="step-up-confirm"
           >
             Confirm and activate
@@ -99,8 +105,9 @@ export function StepUpDialog({
           id={formId}
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length === 6 && !busy) void confirm();
+            if (code.length === 6 && !busy && !passkeyBusy) void confirm();
           }}
+          className="flex flex-col gap-3"
         >
           <TextField
             ref={field}
@@ -118,6 +125,21 @@ export function StepUpDialog({
             errorKey={tries}
             data-testid="step-up-code"
           />
+          {passkey ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size={46}
+              loading={passkeyBusy}
+              disabled={busy}
+              onClick={() => {
+                if (!passkeyBusy) void confirm(true);
+              }}
+              data-testid="step-up-passkey"
+            >
+              Use a passkey
+            </Button>
+          ) : null}
         </form>
       )}
     </ResponsiveDialog>

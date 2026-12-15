@@ -269,6 +269,11 @@ export async function makeAdmin(
   return row;
 }
 
+/** P5-07 E2E: an account with no passkey (the admin owner gate's enrolment state). */
+export async function removeUserPasskeys(userId: string): Promise<void> {
+  await db().delete(passkeys).where(eq(passkeys.userId, userId));
+}
+
 /** A passkey row that satisfies the owner rule and can never sign anything (see `makeAdmin`). */
 export async function makePlaceholderPasskey(userId: string): Promise<string> {
   const id = newId();

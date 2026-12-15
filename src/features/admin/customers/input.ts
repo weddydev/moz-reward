@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ADMIN_REASON } from "@/lib/shop-admin";
+import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 import { CUSTOMER_FILTERS, CUSTOMER_SEARCH_MAX } from "./view";
 
 /**
@@ -28,8 +29,6 @@ export const customerReasonInput = z
   .object({ userId: uuid, reason: z.string().max(ADMIN_REASON.max * 2) })
   .strict();
 
-const code = z.string().trim().min(6).max(12);
-
 /** The recovery form's shop picker: the shop's name or code as typed. */
 export const recoveryShopSearchInput = z.object({ q: z.string().max(80) }).strict();
 
@@ -45,7 +44,10 @@ export const openRecoveryInput = z
 
 export const recoveryIdInput = z.object({ recoveryId: uuid }).strict();
 
-export const stepUpRecoveryInput = z.object({ recoveryId: uuid, code }).strict();
+export const stepUpRecoveryInput = z
+  .object({ recoveryId: uuid, ...stepUpProofFields })
+  .strict()
+  .superRefine(refineStepUpProof);
 
 export const dataRequestInput = z
   .object({ userId: uuid, kind: z.enum(["export", "deletion"]) })
@@ -56,7 +58,10 @@ export const complaintProgressInput = z
   .object({ id: uuid, to: z.enum(["acknowledged", "closed"]) })
   .strict();
 
-export const stepUpEraseInput = z.object({ userId: uuid, code }).strict();
+export const stepUpEraseInput = z
+  .object({ userId: uuid, ...stepUpProofFields })
+  .strict()
+  .superRefine(refineStepUpProof);
 
 /** The member ID typed to confirm (the email address for an account that never joined a shop). */
 export const eraseInput = z.object({ userId: uuid, memberId: z.string().max(320) }).strict();

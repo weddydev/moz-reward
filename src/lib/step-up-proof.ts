@@ -16,7 +16,10 @@ const b64url = (max: number) =>
     .max(max)
     .regex(/^[A-Za-z0-9_-]+$/);
 
-/** A WebAuthn assertion as `@simplewebauthn/browser`'s `startAuthentication` returns it (bounded, base64url). */
+/**
+ * A WebAuthn assertion as `@simplewebauthn/browser`'s `startAuthentication` returns it (bounded, base64url), without
+ * `clientExtensionResults`: the client drops it (no check reads it), so strict parsing refuses it (review D2 LOW-2).
+ */
 export const passkeyAssertion = z
   .object({
     id: b64url(1024),
@@ -31,8 +34,6 @@ export const passkeyAssertion = z
       })
       .strict(),
     authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
-    // Read by no check here; accepted so a browser that fills it isn't refused, and dropped before verification.
-    clientExtensionResults: z.record(z.string().max(64), z.unknown()).optional(),
   })
   .strict();
 export type PasskeyAssertion = z.infer<typeof passkeyAssertion>;
@@ -67,6 +68,10 @@ export function stepUpProofOf(input: {
   return { code: input.code ?? "" };
 }
 
+/** WebAuthn transports, as `@simplewebauthn` names them. */
+export type PasskeyTransport =
+  "ble" | "cable" | "hybrid" | "internal" | "nfc" | "smart-card" | "usb";
+
 /** A passkey step-up's first answer: the options for `startAuthentication`. */
 export type PasskeyStepUpOptions = {
   passkeyOptions: {
@@ -74,6 +79,6 @@ export type PasskeyStepUpOptions = {
     rpId: string;
     timeout?: number;
     userVerification?: "required" | "preferred" | "discouraged";
-    allowCredentials?: Array<{ id: string; type: "public-key"; transports?: string[] }>;
+    allowCredentials?: Array<{ id: string; type: "public-key"; transports?: PasskeyTransport[] }>;
   };
 };

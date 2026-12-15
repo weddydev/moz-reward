@@ -2,11 +2,17 @@
 
 import { z } from "zod";
 import { ADMIN_REASON } from "@/lib/shop-admin";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import {
   closeShop,
   restoreShop,
@@ -28,7 +34,6 @@ import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 // A loose ceiling only: the service gives the reason's length rule its own message.
 const reason = z.string().max(ADMIN_REASON.max * 2);
-const code = z.string().trim().min(6).max(12);
 
 const CLOSE_NO_AUTHENTICATOR =
   "Closing a shop needs an authenticator app on your account. Add one in Security settings, then try again.";
@@ -65,23 +70,23 @@ export const restoreShopAction = defineAction({
 
 export const stepUpForShopCloseAction = defineAction({
   name: "admin-shops.close.step-up",
-  input: z.object({ shopId: uuid, code }).strict(),
+  input: z
+    .object({ shopId: uuid, ...stepUpProofFields })
+    .strict()
+    .superRefine(refineStepUpProof),
   authorize: withSession(SHOP_CLOSERS),
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    try {
-      await stepUpWithTotp({
-        target: { sessionId, userId: scope.userId, shopId: input.shopId, purpose: "shop-close" },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", CLOSE_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: { sessionId, userId: scope.userId, shopId: input.shopId, purpose: "shop-close" },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: CLOSE_NO_AUTHENTICATOR,
+    });
   },
 });
 

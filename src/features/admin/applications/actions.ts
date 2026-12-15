@@ -2,11 +2,17 @@
 
 import { z } from "zod";
 import { ACTIVATION_INPUT, NOTE_MAX, REJECTION_REASON } from "@/lib/billing";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { activateApplication } from "@/server/services/application-activation";
 import {
   addApplicationNote,
@@ -27,7 +33,6 @@ const ACTIVATORS: AdminRole[] = ["owner", "finance"];
 const ACTIVATION_NO_AUTHENTICATOR =
   "Activating a shop needs an authenticator app on your account. Add one in Security settings, then try again.";
 const uuid = z.uuid().transform((id) => id.toLowerCase());
-const code = z.string().trim().min(6).max(12);
 
 const withSession = (roles: AdminRole[]) => async (_input: unknown, p: Principal | null) => ({
   scope: await requireAdminRole(roles, p),
@@ -36,28 +41,28 @@ const withSession = (roles: AdminRole[]) => async (_input: unknown, p: Principal
 
 export const stepUpForActivationAction = defineAction({
   name: "applications.step-up",
-  input: z.object({ applicationId: uuid, code }).strict(),
+  input: z
+    .object({ applicationId: uuid, ...stepUpProofFields })
+    .strict()
+    .superRefine(refineStepUpProof),
   authorize: withSession(ACTIVATORS),
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          applicationId: input.applicationId,
-          purpose: "shop-activate",
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", ACTIVATION_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        applicationId: input.applicationId,
+        purpose: "shop-activate",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: ACTIVATION_NO_AUTHENTICATOR,
+    });
   },
 });
 

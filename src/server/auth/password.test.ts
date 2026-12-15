@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMfaSessionPath } from "./mfa";
+import { isMfaSessionPath, sessionIsMfaVerified } from "./mfa";
 import { hashPassword, verifyPassword } from "./password";
 
 describe("[P0-06] password hashing", () => {
@@ -23,5 +23,22 @@ describe("[P0-06] isMfaSessionPath", () => {
     expect(isMfaSessionPath("/sign-in/email")).toBe(false);
     expect(isMfaSessionPath("/magic-link/verify")).toBe(false);
     expect(isMfaSessionPath(undefined)).toBe(false);
+  });
+});
+
+describe("[P5-07] sessionIsMfaVerified", () => {
+  it("[P5-07] a code counts only with no session yet (enrolment inside a password session never does)", () => {
+    expect(sessionIsMfaVerified("/two-factor/verify-totp", false)).toBe(true);
+    expect(sessionIsMfaVerified("/two-factor/verify-totp", true)).toBe(false);
+    expect(sessionIsMfaVerified("/two-factor/verify-backup-code", true)).toBe(false);
+  });
+  it("[P5-07] C-16: a passkey sign-in counts over an existing (stale) session too", () => {
+    expect(sessionIsMfaVerified("/passkey/verify-authentication", false)).toBe(true);
+    expect(sessionIsMfaVerified("/passkey/verify-authentication", true)).toBe(true);
+  });
+  it("[P5-07] a password or email link never counts", () => {
+    expect(sessionIsMfaVerified("/sign-in/email", false)).toBe(false);
+    expect(sessionIsMfaVerified("/magic-link/verify", false)).toBe(false);
+    expect(sessionIsMfaVerified(undefined, false)).toBe(false);
   });
 });

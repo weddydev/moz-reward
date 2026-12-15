@@ -68,7 +68,6 @@ export function softAuthenticator(): SoftAuthenticator {
           authenticatorData: b64url(authData),
           signature: b64url(signature),
         },
-        clientExtensionResults: {},
       };
     },
   };

@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
+import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
 import { PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { formatDate } from "@/lib/format-date";
 import {
@@ -446,6 +447,8 @@ function InviteDialog({
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const emailField = useRef<HTMLInputElement>(null);
   const formId = useId();
 
@@ -458,11 +461,14 @@ function InviteDialog({
     setErrors({});
   };
 
-  async function submit(): Promise<void> {
-    setBusy(true);
+  /** `withPasskey`: an owner invite confirmed with a passkey instead of the code (P5-07). */
+  async function submit(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
       if (role === "owner") {
-        const step = await stepUpForTeamAction({ shopId, code });
+        const step = withPasskey
+          ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
+          : await stepUpForTeamAction({ shopId, code });
         if (!step.ok) {
           setErrors({ code: step.error.fieldErrors?.["code"]?.[0] ?? step.error.message });
           setTries((n) => n + 1);
@@ -489,7 +495,7 @@ function InviteDialog({
       reset();
       onDone(res.data);
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -509,7 +515,7 @@ function InviteDialog({
           loading={busy}
           type="submit"
           form={formId}
-          disabled={email.trim() === "" || (role === "owner" && code.length !== 6)}
+          disabled={email.trim() === "" || (role === "owner" && code.length !== 6) || passkeyBusy}
           data-testid="staff-invite-send"
         >
           Send invite
@@ -587,6 +593,21 @@ function InviteDialog({
             data-testid="staff-invite-code"
           />
         )}
+        {role === "owner" && passkey ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size={46}
+            loading={passkeyBusy}
+            disabled={busy || email.trim() === ""}
+            onClick={() => {
+              if (!passkeyBusy) void submit(true);
+            }}
+            data-testid="staff-invite-passkey"
+          >
+            Send with a passkey
+          </Button>
+        ) : null}
         {errors["form"] ? (
           <p role="alert" className="text-small text-danger">
             {errors["form"]}
@@ -689,7 +710,7 @@ function EditDialog({
   );
 }
 
-/** A team change that needs the owner's authenticator code first (step-up), then `run`. */
+/** A team change that needs the owner's authenticator code (or a passkey, P5-07) first (step-up), then `run`. */
 function CodeDialog({
   shopId,
   title,
@@ -713,13 +734,17 @@ function CodeDialog({
   const [error, setError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const field = useRef<HTMLInputElement>(null);
   const formId = useId();
 
-  async function confirm(): Promise<void> {
-    setBusy(true);
+  async function confirm(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
-      const step = await stepUpForTeamAction({ shopId, code });
+      const step = withPasskey
+        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
+        : await stepUpForTeamAction({ shopId, code });
       if (!step.ok) {
         setError(step.error.fieldErrors?.["code"]?.[0] ?? step.error.message);
         setTries((n) => n + 1);
@@ -733,7 +758,7 @@ function CodeDialog({
       }
       onDone();
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -751,7 +776,7 @@ function CodeDialog({
           loading={busy}
           type="submit"
           form={formId}
-          disabled={code.length !== 6}
+          disabled={code.length !== 6 || passkeyBusy}
           data-testid="staff-code-confirm"
         >
           {confirmLabel}
@@ -761,9 +786,10 @@ function CodeDialog({
       <form
         id={formId}
         data-testid="staff-code-dialog"
+        className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (code.length === 6) void confirm();
+          if (code.length === 6 && !busy && !passkeyBusy) void confirm();
         }}
       >
         <TextField
@@ -782,6 +808,21 @@ function CodeDialog({
           errorKey={tries}
           data-testid="staff-code"
         />
+        {passkey ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size={46}
+            loading={passkeyBusy}
+            disabled={busy}
+            onClick={() => {
+              if (!passkeyBusy) void confirm(true);
+            }}
+            data-testid="staff-code-passkey"
+          >
+            Use a passkey
+          </Button>
+        ) : null}
       </form>
     </Modal>
   );

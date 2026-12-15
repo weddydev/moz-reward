@@ -5,6 +5,7 @@ import {
   CUSTOMER_SORTS,
   MEMBER_NOTE_MAX,
 } from "@/lib/customers";
+import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 import { SEARCH_INPUT_MAX } from "@/server/services/customer-search";
 
 /**
@@ -44,12 +45,15 @@ export const noteInput = z
 export const stepUpInput = z
   .object({
     shopId: uuid,
+    ...stepUpProofFields,
     code: z
       .string()
       .trim()
-      .regex(/^\d{6}$/, "Enter the 6-digit code."),
+      .regex(/^\d{6}$/, "Enter the 6-digit code.")
+      .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(refineStepUpProof);
 
 export const shopInput = z.object({ shopId: uuid }).strict();
 

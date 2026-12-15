@@ -18,3 +18,7 @@ export const PASSKEY_STEP_UP_MESSAGE =
 
 /** A passkey's label on the security page: its name, else when it was added. */
 export const PASSKEY_NAME_MAX = 64;
+
+/** Registration with a name over `PASSKEY_NAME_MAX` or asking for a new session (security review D2 LOW-1). */
+export const PASSKEY_REGISTRATION_INVALID_MESSAGE =
+  "That passkey can't be added. Please try again.";

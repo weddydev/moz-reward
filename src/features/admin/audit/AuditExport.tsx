@@ -47,10 +47,10 @@ export function AuditExport({
       </form>
       <StepUpDialog
         open={open}
-        description="Exporting the audit log needs a fresh code. Enter the code from your authenticator app."
+        description="Exporting the audit log needs a fresh check. Enter the code from your authenticator app, or use a passkey."
         confirm="Confirm and export"
         testId="audit-export-step-up"
-        verify={(code) => stepUpForAuditExportAction({ code, query })}
+        verify={(proof) => stepUpForAuditExportAction({ ...proof, query })}
         onClose={() => {
           setOpen(false);
         }}

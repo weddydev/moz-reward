@@ -1,11 +1,12 @@
 "use server";
 
 import { normaliseShopCode } from "@/lib/codes";
+import { stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import {
   approveAccountRecovery,
   cancelAccountRecovery,
@@ -55,19 +56,6 @@ const withSession =
     scope: await requireAdminRole(roles, p),
     sessionId: p?.sessionId,
   });
-
-/** The step-up's "no authenticator" answer names exports; here it says what the admin can do instead. */
-async function stepUp(run: () => Promise<void>): Promise<{ confirmed: true }> {
-  try {
-    await run();
-  } catch (err) {
-    if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-      throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-    }
-    throw err;
-  }
-  return { confirmed: true };
-}
 
 /** One page of the lookup. What was typed travels in this POST body only. */
 export const searchCustomersAction = defineAction({
@@ -152,18 +140,17 @@ export const stepUpForRecoveryAction = defineAction({
   authorize: withSession(CUSTOMER_ACTORS),
   handler: (input, { scope, sessionId }, { ip }) => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    return stepUp(() =>
-      stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          recoveryId: input.recoveryId,
-          purpose: "customer-recovery",
-        },
-        code: input.code,
-        ip,
-      }),
-    );
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        recoveryId: input.recoveryId,
+        purpose: "customer-recovery",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 
@@ -205,18 +192,17 @@ export const stepUpForEraseAction = defineAction({
   authorize: withSession(ERASERS),
   handler: (input, { scope, sessionId }, { ip }) => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    return stepUp(() =>
-      stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          customerId: input.userId,
-          purpose: "customer-erase",
-        },
-        code: input.code,
-        ip,
-      }),
-    );
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        customerId: input.userId,
+        purpose: "customer-erase",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 

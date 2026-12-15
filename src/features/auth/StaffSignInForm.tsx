@@ -10,8 +10,9 @@ import { safeReturnTo } from "@/lib/return-to";
 import { inviteDoneNotice } from "@/lib/staff-invite";
 import { TURNSTILE_HEADER, TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
 import { formString, formValue, useHydrated } from "@/lib/use-hydrated";
-import { noticeClass, primaryButtonClass } from "./AuthCard";
+import { noticeClass, primaryButtonClass, secondaryButtonClass } from "./AuthCard";
 import { withNetworkGuard } from "./network";
+import { useWebAuthn } from "./passkey-step-up";
 import { PreparingHint } from "./PreparingHint";
 
 const GENERIC = "Email or password is incorrect.";
@@ -52,6 +53,8 @@ export function StaffSignInForm(): React.JSX.Element {
   const checkToken = useRef("");
   const resendOnToken = useRef(false);
   const passwordForm = useRef<HTMLFormElement>(null);
+  // P5-07: "Sign in with a passkey" only in a browser that has WebAuthn (known after mount: no hydration mismatch).
+  const passkeys = useWebAuthn();
 
   function waitForCheck() {
     resendOnToken.current = true;
@@ -124,6 +127,36 @@ export function StaffSignInForm(): React.JSX.Element {
     }
     // Signed in but 2FA not set up yet: staff/admin must enrol before any portal access.
     router.push(`/staff/security?returnTo=${encodeURIComponent(returnTo)}`);
+  }
+
+  /**
+   * P5-07 (plan row 6): a passkey is both factors (user verification required), so it signs in without the password
+   * and code. The server applies the same limits, the admin IP allowlist (C-24) and the MFA session flag.
+   */
+  async function signInWithPasskey() {
+    setBusy(true);
+    setError(null);
+    const call = await withNetworkGuard(() => authClient.signIn.passkey());
+    if (!call.ok) {
+      setBusy(false);
+      setError(call.message);
+      return;
+    }
+    const err = call.value.error;
+    if (err) {
+      setBusy(false);
+      setError(
+        "code" in err && (err.code === "AUTH_CANCELLED" || err.code === "ERROR_CEREMONY_ABORTED")
+          ? "The passkey sign-in was cancelled. Try again, or use your email and password."
+          : serverMessage(
+              { status: err.status, message: err.message },
+              "That passkey didn't work. Try again, or use your email and password.",
+            ),
+      );
+      return;
+    }
+    // A full page load: the portal layouts read the new session.
+    window.location.assign(returnTo);
   }
 
   async function submitCode(e: React.SubmitEvent<HTMLFormElement>) {
@@ -261,6 +294,17 @@ export function StaffSignInForm(): React.JSX.Element {
       >
         {busy ? "Signing in…" : waiting ? "Checking…" : "Continue"}
       </button>
+      {passkeys ? (
+        <button
+          type="button"
+          className={secondaryButtonClass}
+          disabled={!hydrated || busy || waiting}
+          onClick={() => void signInWithPasskey()}
+          data-testid="passkey-sign-in"
+        >
+          Sign in with a passkey
+        </button>
+      ) : null}
       <PreparingHint id={preparingId} hydrated={hydrated} />
     </form>
   );

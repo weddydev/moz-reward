@@ -1,4 +1,5 @@
 import "@/features/admin/admin-shell.css";
+import { PasskeyStepUpProvider } from "@/features/auth/passkey-step-up";
 import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
 import { gatePortalLayout } from "@/server/portal/gate";
@@ -17,7 +18,10 @@ export default async function AdminLayout({
   const chrome = await shellChrome("admin", gate);
   return (
     <PortalShell nav={navFor("admin", gate.role ?? null)} chrome={chrome}>
-      {children}
+      {/* P5-07: the step-up dialogs offer "Use a passkey" only to an account that has one. */}
+      <PasskeyStepUpProvider hasPasskey={gate.principal?.hasPasskey ?? false}>
+        {children}
+      </PasskeyStepUpProvider>
     </PortalShell>
   );
 }

@@ -30,6 +30,7 @@ import {
   fakeEmail,
   makeActor,
   makeAdmin,
+  removeUserPasskeys,
   makeMembership,
   makeProgramme,
   makeOpsSnapshot,
@@ -145,6 +146,8 @@ const sessionInput = z
     totp: z.boolean().optional(),
     /** P2-13: an admin actor's `admin_members` row this many days old (recovery approvals need ≥ 7 days). */
     adminAgeDays: z.number().int().min(0).max(400).optional(),
+    /** P5-07: false → no passkey at all (an admin owner gets a placeholder one by default; the gate test needs none). */
+    passkey: z.boolean().optional(),
   })
   .strict();
 
@@ -1105,6 +1108,7 @@ async function createSession(body: unknown): Promise<Response> {
       : { perAwardLimit: parsed.data.perAwardLimit }),
     ...(parsed.data.adminAgeDays === undefined ? {} : { adminAgeDays: parsed.data.adminAgeDays }),
   });
+  if (parsed.data.passkey === false) await removeUserPasskeys(actor.user.id);
   const extraShopIds: string[] = [];
   for (let i = 0; i < (parsed.data.extraShops ?? 0); i++) {
     const shop = await makeShop({ name: `Second Shop ${String(i + 1)}` });

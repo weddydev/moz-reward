@@ -6,7 +6,9 @@ import {
   EXPORTS_PER_DAY,
 } from "@/lib/customer-export";
 import { newId } from "@/lib/id";
-import { consumeStepUp, stepUpWithTotp } from "@/server/auth/step-up";
+import type { PasskeyStepUpOptions, StepUpProof } from "@/lib/step-up-proof";
+import { consumeStepUp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import type { ShopScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -72,12 +74,15 @@ export async function readExportAllowance(
 
 /**
  * The export's step-up: the allowance first, so at the limit the owner is told before the authenticator code is
- * checked (and the code is not spent); then the TOTP check, which stores the 5-minute single-use grant.
+ * checked (and the code is not spent); then the proof (a TOTP code, or a passkey in two calls: C-118, P5-07),
+ * which stores the 5-minute single-use grant. `code` is shorthand for `proof: { code }`.
  */
 export async function stepUpForExport(
   scope: ShopScope,
-  input: { sessionId: string | undefined; code: string; ip: string; now?: Date },
-): Promise<{ confirmed: true }> {
+  input: { sessionId: string | undefined; ip: string; now?: Date } & (
+    { code: string } | { proof: StepUpProof }
+  ),
+): Promise<{ confirmed: true } | PasskeyStepUpOptions> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   const sessionId = input.sessionId;
   if (!sessionId) throw new AppError("REAUTH_REQUIRED");
@@ -85,12 +90,11 @@ export async function stepUpForExport(
   if (allowance.left === 0 && !allowance.preparing) {
     throw new AppError("RATE_LIMITED", EXPORT_LIMIT_MESSAGE);
   }
-  await stepUpWithTotp({
+  return stepUp({
     target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "customer-export" },
-    code: input.code,
+    proof: "proof" in input ? input.proof : { code: input.code },
     ip: input.ip,
   });
-  return { confirmed: true };
 }
 
 export async function requestCustomerExport(

@@ -12,7 +12,11 @@ import {
   SIGN_IN_REFUSAL_CODES,
 } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
-import { PASSKEY_STEP_UP_MESSAGE } from "@/lib/passkeys";
+import {
+  PASSKEY_NAME_MAX,
+  PASSKEY_REGISTRATION_INVALID_MESSAGE,
+  PASSKEY_STEP_UP_MESSAGE,
+} from "@/lib/passkeys";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
 import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
@@ -45,6 +49,7 @@ import {
   PASSKEY_REGISTRATION_PATHS,
   PRIVILEGED_FORBIDDEN_PATHS,
   isMfaSessionPath,
+  sessionIsMfaVerified,
   isPrivilegedAlwaysPath,
   privilegedRequestAllowed,
   privilegedSessionAllowed,
@@ -265,13 +270,12 @@ function createAuth() {
               await auditAdminSessionDenied(session.userId, offListAdmin.ip);
               throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
             }
-            // A second-factor path counts only in the sign-in challenge, which runs with no session yet.
-            // The same endpoint during enrolment runs inside a (password-only) session; counting that would let
-            // someone holding just the password enrol their own app and get an MFA session (audit security #5).
-            const enrolling =
+            // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
+            // e.g. a stale one (C-16). Rules and why: `sessionIsMfaVerified` (audit security #5).
+            const hasSession =
               isMfaSessionPath(ctx?.path) && ctx ? (await getSessionFromCtx(ctx)) !== null : false;
             return {
-              data: { ...session, mfaVerified: isMfaSessionPath(ctx?.path) && !enrolling },
+              data: { ...session, mfaVerified: sessionIsMfaVerified(ctx?.path, hasSession) },
             };
           },
           // SECURITY §12: staff/admin sign-ins are audit-logged. Only the MFA-verified session is a sign-in;
@@ -456,6 +460,19 @@ function createAuth() {
           throw new APIError("FORBIDDEN", {
             message: "Turn on two-step verification before adding a passkey.",
           });
+        }
+        // SECURITY §4 length limits (the plugin's `name` is unbounded) and no second session from a registration
+        // (security review D2 LOW-1): refused before the plugin reads anything.
+        const name =
+          ctx.path === "/passkey/verify-registration"
+            ? (ctx.body as { name?: unknown } | undefined)?.name
+            : (ctx.query as { name?: unknown } | undefined)?.name;
+        const createSession = (ctx.body as { createSession?: unknown } | undefined)?.createSession;
+        if (
+          (name !== undefined && (typeof name !== "string" || name.length > PASSKEY_NAME_MAX)) ||
+          createSession !== undefined
+        ) {
+          throw new APIError("BAD_REQUEST", { message: PASSKEY_REGISTRATION_INVALID_MESSAGE });
         }
         // P5-07 (design check HIGH-3): adding a passkey needs a fresh step-up (TOTP or an existing passkey), used up
         // when the ceremony starts; verify-registration needs the challenge only this call issues.

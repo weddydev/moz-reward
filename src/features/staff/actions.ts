@@ -1,7 +1,8 @@
 "use server";
 
+import { stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireShopRole } from "@/server/authz";
 import { AppError } from "@/server/errors";
 import {
@@ -48,14 +49,13 @@ export const stepUpForTeamAction = defineAction({
   name: "staff.step-up",
   input: stepUpInput,
   authorize: owner,
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (input, { scope, sessionId }, { ip }) => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    await stepUpWithTotp({
+    return stepUp({
       target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "staff-role" },
-      code: input.code,
+      proof: stepUpProofOf(input),
       ip,
     });
-    return { confirmed: true };
   },
 });
 

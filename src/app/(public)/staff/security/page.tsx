@@ -3,27 +3,46 @@ import { Suspense } from "react";
 import { AuthCard } from "@/features/auth/AuthCard";
 import { SignedInDevices } from "@/features/auth/SignedInDevices";
 import { SignOutButton } from "@/features/auth/SignOutButton";
+import { StaffPasskeys } from "@/features/auth/StaffPasskeys";
 import { isPrivilegedUser } from "@/server/auth/privileged";
 import { getSession } from "@/server/auth/session";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Two-step verification" };
 
-export default async function StaffSecurityPage(): Promise<React.JSX.Element> {
+export default async function StaffSecurityPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ passkey?: string | string[] }>;
+}): Promise<React.JSX.Element> {
   // Checked before anything streams: a signed-out visitor gets a real 307, not a client-side redirect.
   const session = await getSession();
   if (!session) redirect("/staff/sign-in?returnTo=/staff/security");
   // Customers have no staff set-up to do (no password): send them to their own devices page (P0-B QA).
   if (!(await isPrivilegedUser(session.user.id))) redirect("/me/security");
+  // P5-07: the admin gate sends an owner without a passkey here (PASSKEY_ENROL_PATH).
+  const required = (await searchParams).passkey === "required";
+  // The enrolment state leads with the passkeys; otherwise they follow the sign-out button.
+  const passkeys = (
+    <Suspense
+      fallback={
+        <div className="bg-surface-2 h-40 animate-pulse rounded-md motion-reduce:animate-none" />
+      }
+    >
+      <StaffPasskeys required={required} />
+    </Suspense>
+  );
   return (
     <AuthCard title="Two-step verification">
       {session.user.twoFactorEnabled ? (
         <>
           <p className="bg-champagne rounded-md p-3">
             Two-step verification is on for{" "}
-            <span className="font-semibold">{session.user.email}</span>.
+            <span className="font-semibold wrap-anywhere">{session.user.email}</span>.
           </p>
+          {required ? passkeys : null}
           <SignOutButton to="/staff/sign-in" />
+          {required ? null : passkeys}
           <Suspense
             fallback={
               <div className="bg-surface-2 h-48 animate-pulse rounded-md motion-reduce:animate-none" />

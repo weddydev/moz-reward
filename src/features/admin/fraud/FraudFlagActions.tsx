@@ -455,7 +455,7 @@ export function FraudFlagActions({
         confirm="Confirm"
         destructive
         testId="fraud-step-up"
-        verify={(code) => stepUpForFraudFlagAction({ flagId, purpose: stepUpPurpose, code })}
+        verify={(proof) => stepUpForFraudFlagAction({ flagId, purpose: stepUpPurpose, ...proof })}
         onClose={() => {
           setPending(null);
           setDialog(null);

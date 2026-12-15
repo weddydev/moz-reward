@@ -183,9 +183,9 @@ export function TeamBoard({
         confirm={step?.confirm ?? "Confirm"}
         destructive={step?.destructive ?? false}
         testId="team-step-up"
-        verify={(code) =>
+        verify={(proof) =>
           pending
-            ? stepUpForAdminTeamAction({ code, for: pending })
+            ? stepUpForAdminTeamAction({ ...proof, for: pending })
             : Promise.resolve({ ok: true, data: { confirmed: true } })
         }
         onClose={() => {
