@@ -19,13 +19,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. zsh: quote `"origin/x:path"` refs and never `$B:src` (zsh `:s` modifier). `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. `src/server/emails/{registry,ids}.ts` are HOT, not lock-required. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop. The break-glass E2E runs in the `chromium` project only, serial (one account per environment). A new role writing users/accounts/two_factors/passkeys needs EXECUTE on `is_break_glass_user` (guard test says so).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-16 02:29 IST, Syedbadeshah76 (autopilot on until 09:00; restarted after the usage limit; next timer 07:36)
-- **Now:** **P5-03** (install flows) on `wip/P5-03`, pushed HEAD `5a7c36ea` (built; `gate:task` running locally, CI **49645537799** running). P5-02 closed 16 Dec. Six WebKit shards landed; main CI 49639346666 green in 30 min, its Deploy 49645405556 running.
+- **Last updated:** 2026-12-16 04:13 IST, Syedbadeshah76 (autopilot on until 09:00; next timer 07:36)
+- **Now:** **P5-03** (install flows) merged to main as `b1401550` (`wip/P5-03` HEAD `bb2f2251`, CI **49659407883 green**, `gate:task` PASS, criteria walked, screenshots inspected). Main CI and Deploy for the merge to follow, then the staging check and the tick.
 - **P5-B close:** **closed 15 Dec 19:27** (Sentry glance clean). Main CI 49529204949 and staging Deploy 49533977065 green.
-- **Next (exact):** (1) P5-03: gate:task and CI verdicts, criteria walk, screenshots of the chip and the iOS guide at 320/390/1440, rebase, land. (2) Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS). (3) P5-04 is blocked in part on H-12 and H-28b: do what needs no account.
+- **Next (exact):** (1) P5-03: main CI, Deploy, staging check, PHASES tick, `pnpm parallel done P5-03`. (2) P5-04 on `wip/P5-04`: do what needs no Play account (H-12, H-28b block the rest); match the exact package name in the `android-app://` check (DECISIONS 16 Dec P5-03). (3) Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS).
 - **Human:** H-61 + H-38 + H-68 branch deletes. Reply-keyword moderation flag (FOLLOWUPS, needs your word). Rotate the staging login (H-53): it was exposed in a chat.
 - **Half-done:** nothing uncommitted or unpushed.
-- **Not yet tested:** P5-02 signed in on staging (H-121), real push service, a real iPhone's storage eviction.
+- **Not yet tested:** P5-03: a real Chrome install prompt, a real iPhone, the Android app; the other customer specs on WebKit now that iPhones show the chip (twice-weekly run). P5-02 signed in on staging (H-121), real push service, a real iPhone's storage eviction.
 - **Watch:** staging login is in `~/.config/moz/staging-auth` (WSL). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase before landing. Clock: IST (+05:30), read with `TZ=Asia/Kolkata date`. VPS SSH as `badeshah` works from WSL; the key has a passphrase, so ask Badshah when SSH is needed.
 - **Leftover:** WSL worktree `~/moz-main-B` (main, progress commits). **Run `pnpm parallel` from the main checkout.**
 
