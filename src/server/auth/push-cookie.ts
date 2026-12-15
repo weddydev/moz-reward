@@ -11,11 +11,11 @@ import { env } from "@/server/env";
  */
 export const PUSH_COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 
-export function pushCookie(): {
+export function pushCookie(appUrl: string = env().APP_URL): {
   name: string;
   options: { httpOnly: true; secure: boolean; sameSite: "lax"; path: "/"; maxAge: number };
 } {
-  const https = new URL(env().APP_URL).protocol === "https:";
+  const https = new URL(appUrl).protocol === "https:";
   return {
     name: https ? "__Host-moz-push" : "moz-push",
     options: {

@@ -1,7 +1,7 @@
 /**
  * The Wallet as the phone keeps it for when there is no network (P5-02; PRODUCT §18 "wallet snapshot"; plan
- * docs/plans/p5-02.md §2.B). The least the offline screen shows, because it stays on the phone for up to a day: no
- * customer name, ids, addresses, visits, rewards or codes. Pure, shared by the route and the offline page.
+ * docs/plans/p5-02.md §2.B). The least the offline screen shows, because it stays on the phone: no customer name,
+ * ids, addresses, visits, earned rewards or codes (the progress line does name the shop's next reward). Pure, shared by the route and the offline page.
  */
 export const WALLET_SNAPSHOT_MS = 24 * 60 * 60_000;
 /** The Wallet's first shops, in its own order; `shops` in the totals still counts them all. */

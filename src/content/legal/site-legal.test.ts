@@ -156,7 +156,14 @@ describe("[P5-05] the other drafts say what the product does", () => {
 
   it("Cookie Notice names strictly necessary cookies, Umami analytics and device signals (COMPLIANCE §2.8)", () => {
     const t = text("cookie-notice");
-    for (const words of [CONSENT_COOKIE, "strictly necessary", "Umami", "Device signals"])
+    for (const words of [
+      CONSENT_COOKIE,
+      "moz-push",
+      "copy of your Wallet",
+      "strictly necessary",
+      "Umami",
+      "Device signals",
+    ])
       expect(t, words).toContain(words);
   });
 
