@@ -42,7 +42,11 @@ describe("[P5-07] security.txt (RFC 9116, criterion 12)", () => {
       "utf8",
     );
     const value = (key: string): string | undefined =>
-      new RegExp(`^${key}=(.*)$`, "m").exec(file)?.[1]?.trim();
+      file
+        .split("\n")
+        .find((line) => line.startsWith(`${key}=`))
+        ?.slice(key.length + 1)
+        .trim();
     expect(value("SECURITY_CONTACT")).toBe("mailto:security@mozrewards.com");
     const expires = Date.parse(value("SECURITY_TXT_EXPIRES") ?? "");
     const daysLeft = (expires - Date.now()) / DAY_MS;
