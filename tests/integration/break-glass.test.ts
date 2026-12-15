@@ -534,6 +534,41 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
       return rows.length >= 1 ? rows : undefined;
     });
   });
+
+  it("[P5-07] H review MED 1: off-list password-step failures share the 15-min window (any password; no quota drain)", async () => {
+    allow.list = "203.0.113.0/24";
+    for (const password of [`${input.password}x`, "anything at all"]) {
+      const res = await post(
+        "/sign-in/email",
+        { email: input.email, password },
+        { "x-forwarded-for": ip() },
+      );
+      expect(hasSession(res)).toBe(false);
+    }
+    const audited = await until(async () => {
+      const rows = await auditRows("auth.sign_in_failed");
+      return rows.length >= 2 ? rows : undefined;
+    });
+    expect(audited.map((r) => r.meta)).toEqual([
+      expect.objectContaining({ factor: "password", reason: "admin-ip-allowlist" }),
+      expect.objectContaining({ factor: "password", reason: "admin-ip-allowlist" }),
+    ]);
+    expect(await alertRows("auth.break_glass_failed")).toHaveLength(1);
+    // The next window's alert reports the one folded.
+    await limiterRedis().del(breakGlassFailureAlertKey(userId));
+    await post(
+      "/sign-in/email",
+      { email: input.email, password: "a third guess" },
+      { "x-forwarded-for": ip() },
+    );
+    const next = await until(async () => {
+      const rows = await alertRows("auth.break_glass_failed");
+      return rows.length >= 2 ? rows : undefined;
+    });
+    expect(
+      next.map((r) => (r.payload as { data: { suppressed: number } }).data.suppressed).sort(),
+    ).toEqual([0, 1]);
+  });
 });
 
 describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {

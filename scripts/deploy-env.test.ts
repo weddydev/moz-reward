@@ -221,6 +221,31 @@ describe("[P0-15] deploy env files", () => {
       }
     });
 
+    it("[P5-07] the audit bucket and its key pair go to the worker only; set, its pair is required (H review MED 2)", () => {
+      const AUDIT_PAIR = ["AUDIT_S3_ACCESS_KEY_ID", "AUDIT_S3_SECRET_ACCESS_KEY"];
+      const cfg = new Map(STORAGE);
+      cfg.set("AUDIT_S3_BUCKET", "audit-staging");
+      const worker = keysOf(buildEnv("staging", "worker", cfg, fullSecrets()));
+      expect(worker).toEqual(expect.arrayContaining(["AUDIT_S3_BUCKET", ...AUDIT_PAIR]));
+      const web = keysOf(buildEnv("staging", "web", cfg, fullSecrets()));
+      for (const k of ["AUDIT_S3_BUCKET", ...AUDIT_PAIR]) expect(web).not.toContain(k);
+      for (const missing of AUDIT_PAIR) {
+        const s = fullSecrets();
+        s[missing] = "";
+        expect(() => buildEnv("staging", "worker", cfg, s)).toThrow(
+          `${missing}_STAGING is not set`,
+        );
+        expect(() => buildEnv("staging", "web", cfg, s)).not.toThrow();
+      }
+      // Not in the settings (before H-103): no audit key is written, even when the secrets exist.
+      expect(
+        keysOf(buildEnv("staging", "worker", STORAGE, fullSecrets())).filter((k) =>
+          k.startsWith("AUDIT_"),
+        ),
+      ).toEqual([]);
+      expect(ALL_SECRET_KEYS).toEqual(expect.arrayContaining(AUDIT_PAIR));
+    });
+
     it("a bucket without S3_PUBLIC_BASE_URL is refused (the app would refuse to boot, env.ts)", () => {
       const cfg = new Map(STORAGE);
       cfg.delete("S3_PUBLIC_BASE_URL");

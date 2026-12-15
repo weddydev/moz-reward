@@ -220,6 +220,9 @@ jobs:
           S3_SECRET_ACCESS_KEY: ${{ secrets[format('S3_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
           S3_PRIVATE_ACCESS_KEY_ID: ${{ secrets[format('S3_PRIVATE_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
           S3_PRIVATE_SECRET_ACCESS_KEY: ${{ secrets[format('S3_PRIVATE_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          # P5-07 (H-103): the write-once audit bucket's own token, worker only (written once AUDIT_S3_BUCKET is set).
+          AUDIT_S3_ACCESS_KEY_ID: ${{ secrets[format('AUDIT_S3_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
+          AUDIT_S3_SECRET_ACCESS_KEY: ${{ secrets[format('AUDIT_S3_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
           # Staging's Cloudflare Origin CA certificate + key (H-40; T-5). deploy-env.mjs drops the key's CRs.
           CLOUDFLARE_ORIGIN_CERT: ${{ secrets[format('CLOUDFLARE_ORIGIN_CERT_{0}', needs.resolve.outputs.suffix)] }}
           CLOUDFLARE_ORIGIN_KEY: ${{ secrets[format('CLOUDFLARE_ORIGIN_KEY_{0}', needs.resolve.outputs.suffix)] }}

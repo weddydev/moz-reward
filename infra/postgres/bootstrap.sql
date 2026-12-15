@@ -196,8 +196,9 @@ SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
  WHERE m.rolname IN ('moz_app', 'moz_auth', 'moz_worker')
    AND NOT (m.rolname = 'moz_worker' AND r.rolname = 'pg_read_all_stats') \gexec
 -- P5-07 (design check HIGH-1, drizzle/0141): the audit export stops before the oldest open transaction, so the worker
--- reads every session's xact_start in pg_stat_activity. pg_read_all_stats only (statistics, never table data; not in
--- boot's DANGEROUS_BUILTIN_ROLES); moz_owner can't grant a predefined role, hence here.
+-- reads every session's xact_start in pg_stat_activity. pg_read_all_stats only (statistics and other sessions' query
+-- text, which may hold literal values, but no table reads; not in boot's DANGEROUS_BUILTIN_ROLES); moz_owner can't
+-- grant a predefined role, hence here. A narrower definer is a FOLLOWUPS line (P5-14).
 GRANT pg_read_all_stats TO moz_worker;
 
 -- 2. The app database, owned by the migration owner. Nobody else may even connect unless granted.

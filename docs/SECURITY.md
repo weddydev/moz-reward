@@ -243,4 +243,4 @@ Only the free controls are kept (H-24 answered); build in P5.
 
 - [x] Passkeys mandatory for super admins.
 - [ ] Sealed break-glass admin account (credentials in the password manager only); any use raises an alert and is audit-logged.
-- [x] Audit export per §12 (hash chain, hourly export, admin CSV export).
+- [ ] Audit export per §12 (hash chain, hourly export, admin CSV export).
