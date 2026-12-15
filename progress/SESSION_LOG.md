@@ -2899,3 +2899,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - COMPLIANCE_REPORT: rows 2-02 and 2.7-05 Met; 121 rows = Met 110 · Deferred 6 · Open 5; 11 stale line references repointed by test title; report tests 24/24.
 - Inspected: 1440 `game-start-rules-link`, 320 cookie notice (with and without JS). code-review done `2ffa558a` (APPROVE, 4 LOW). lane-watcher "land": nothing blocks.
 - NOT VERIFIED: Sentry (awaiting human), so P5-B is not ticked. Next: P5-02.
+
+## 2026-12-15 18:00 IST — lane B — P5-02 step A built (wip/P5-02 d88545e6); P5-B close CI and staging green
+- P5-B close merge `8886be6d`: main CI 49529204949 and staging Deploy 49533977065 green; unsigned staging smoke passed (pages 200, `/legal/unknown` 404, 401 without the login). Sentry glance NOT VERIFIED (human), so not ticked.
+- P5-02: plan + security design check (no BLOCK, 3 HIGH, 6 MEDIUM, all taken; plan §5). Step A: worker, Wallet snapshot route, clearing, warm-up, offline Wallet; plus WebView sign-in, QR expiry and update holds.
+- Evidence: unit `sw-cache` 27 (three of four deliberate breaks caught; the fourth is covered by a second check), authz + int 58/58, E2E Chromium 13/13 on the production build; the offline Wallet test first ran with no shops and proved nothing, re-run with three shops 4/4.
+- Next: read CI 49540226362, then step B (update toast).
