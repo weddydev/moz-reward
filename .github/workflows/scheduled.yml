@@ -278,10 +278,12 @@ jobs:
           echo "::add-mask::$ZAP_AUTH_HEADER_VALUE"
           mkdir -p zap && chmod 777 zap
           status=0
+          # ZAP prints every alert with its URLs; the log of a public repo is public (MED-5, found in G1): the console
+          # goes into zap/ and is deleted with it below.
           docker run --rm -v "$PWD/zap:/zap/wrk:rw" \
             -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE="$host" \
             ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab \
-            zap-baseline.py -t "$STAGING_URL" -I -J report.json || status=$?
+            zap-baseline.py -t "$STAGING_URL" -I -J report.json > zap/console.txt 2>&1 || status=$?
           if [ -f zap/report.json ]; then
             jq -r --arg status "$status" '[.site[]?.alerts[]?.riskcode] as $r
               | "ZAP baseline: high \([$r[] | select(. == "3")] | length), medium \([$r[] | select(. == "2")] | length), low \([$r[] | select(. == "1")] | length), informational \([$r[] | select(. == "0")] | length) (exit \($status))"' \

@@ -67,7 +67,7 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 
 | Id | Item | Status | Evidence |
 |---|---|---|---|
-| 6.1 | Limiter fail modes when Redis is unreachable: auth and money endpoints (sign-in, magic… | open | step H (map to tests) |
+| 6.1 | Limiter fail modes when Redis is unreachable: auth and money endpoints (sign-in, magic… | evidence | `tests/integration/fail-modes.test.ts` ("[P0-18] Redis down: limiter fail modes": fail-closed action 503 + retry, route handler 503 with Retry-After, fail-open public GET answers); `tests/integration/limiter-connection.test.ts` (P4-10 750 ms deadline; P5-07 "every limiter caller: stalled loop → normal answer; Redis error → fail closed" for step-up, review help, download guard; `socketTimeout` 5 s set explicitly) |
 | 6.2 | Client IP comes only from TRUSTED_PROXY handling | open | step H (map to tests) |
 | 6.3 | Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are sing… | open | step H (map to tests) |
 | 6.4 | Turnstile on registration, magic-link request, reveal number (after 5/day), report form… | open | step H (map to tests) |
@@ -85,7 +85,7 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 | 7.4 | Secrets handling | open | step H (map to tests) |
 | 7.5 | Secret inventory (P0-19, B4) | open | step H (map to tests) |
 | 7.6 | Claude never sees a staging or production secret | open | step H (map to tests) |
-| 7.7 | Rotation runbook for every key (in docs/RUNBOOK.md) and a tested re-encryption job that… | open | step H (map to tests) |
+| 7.7 | Rotation runbook for every key (in docs/RUNBOOK.md) and a tested re-encryption job that… | open | RUNBOOK rotation sections exist; the re-encryption timing on a 50,000-member staging copy is step G (H-104, criterion 4) |
 | 7.8 | Data minimisation: birthday stored as day+month only; no precise location stored; listi… | open | step H (map to tests) |
 | 7.9 | The ledger holds no PII: subject is the membership ID only; no names, emails, phones or… | open | step H (map to tests) |
 | 7.10 | Share cards, exports and logs never contain phone, email, member ID or tokens. | open | step H (map to tests) |
@@ -117,11 +117,11 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 | Id | Item | Status | Evidence |
 |---|---|---|---|
 | 10.1 | Lockfile committed; pnpm install --frozen-lockfile in CI. | open | step H (map to tests) |
-| 10.2 | Dependency audit (pnpm audit --prod + OSV-Scanner) — block on high/critical with a fix… | open | step H (map to tests) |
-| 10.3 | Static analysis: Semgrep (OWASP + secrets rules) on every push | open | step H (map to tests) |
+| 10.2 | Dependency audit (pnpm audit --prod + OSV-Scanner) — block on high/critical with a fix… | evidence | CI `dependency scan` job in `.github/workflows/ci.yml` (OSV-Scanner v2.7.0 by checksum → `pnpm osv:gate`, `pnpm audit --prod --audit-level high`); `scripts/osv-gate.test.ts`. G1 run 15 Dec (pinned OSV image, output in git-ignored .artifacts/security/): 0 high/critical with a fix, 8 moderate/low below the line (DECISIONS "P5-07 step G1") |
+| 10.3 | Static analysis: Semgrep (OWASP + secrets rules) on every push | evidence | `scripts/sast.ts` + `scripts/sast.test.ts` (Semgrep default + OWASP Top 10 + secrets, same command in CI and `gate:task`); G1 run 15 Dec: 3,181 files, 0 findings. The repo is public, so CodeQL runs: `.github/workflows/codeql.yml` (push to main + weekly), `scripts/scheduled-workflow.test.ts` "CodeQL and workflow hygiene"; its first run is on main at landing (step H, criterion 1) |
 | 10.4 | Secret scanning: gitleaks pre-commit hook + CI. | open | step H (map to tests) |
 | 10.5 | Renovate/Dependabot weekly, grouped minor/patch. | open | step H (map to tests) |
-| 10.6 | SBOM generated per release (CycloneDX). | open | step H (map to tests) |
+| 10.6 | SBOM generated per release (CycloneDX). | open | built: `scripts/sbom.sh` (checksum-pinned Trivy CycloneDX; refuses vulnerability findings), the SBOM step in `.github/workflows/deploy.yml`, `scripts/scheduled-workflow.test.ts` "each production release generates a CycloneDX SBOM"; open until a real SBOM exists (the first production deploy's run artifact, or a local `pnpm sbom:image` once Docker has the memory: the G1 local build ran out of it, KI-263) |
 | 10.7 | Prefer well-maintained packages; justify each new runtime dependency in DECISIONS.md (o… | open | step H (map to tests) |
 | 10.8 | Security-relevant dependencies are configured explicitly per §14; adding or upgrading o… | open | step H (map to tests) |
 
@@ -149,7 +149,7 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 |---|---|---|---|
 | 12.1 | Audit log entries for: sign-ins (staff/admin, success and failure), role changes, appro… | open | step H (map to tests) |
 | 12.2 | Audit rows are written in the same transaction as the action they record. | open | step H (map to tests) |
-| 12.3 | Audit log is exported at least hourly to write-once storage where available (an R2 buck… | open | steps C–E |
+| 12.3 | Audit log is exported at least hourly to write-once storage where available (an R2 buck… | open | built and tested on MinIO with object lock (see 15.3, `tests/integration/audit-export.test.ts`); open until the staging R2 bucket lock rule and token scope are checked (H-103, step G: the token cannot delete, overwrite or change the lock, MED-7) |
 | 12.4 | Alerts: error-rate spike, failed-login spike, account lockouts, fraud flags, queue back… | open | step H (map to tests) |
 | 12.5 | docs/RUNBOOK.md is created in P0-13 and extended every phase: deploy, rollback, restore… | open | step H (map to tests) |
 
@@ -159,13 +159,13 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 |---|---|---|---|
 | 13.1 | All boxes above ticked or explicitly deferred with a DECISIONS.md entry. | open | steps G–H |
 | 13.2 | Authz matrix 100% passing. | open | steps G–H |
-| 13.3 | OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium… | open | steps G–H |
-| 13.4 | Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical. | open | steps G–H |
-| 13.5 | Secrets rotated from staging values; production keys unique. | open | steps G–H |
-| 13.6 | Security headers verified (securityheaders.com grade A or better). | open | steps G–H |
+| 13.3 | OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium… | open | step G: signed-in ZAP on staging (HIGH-4 rules, reports only in .artifacts/) needs a staging deploy; weekly baseline: dispatched run 49601297815 from wip/P5-07 (15 Dec, success: FAIL 0, WARN 9 kinds, PASS 58; one Medium, CSP `style-src 'unsafe-inline'`, awaits the human's accept-or-fix decision; the rest Low/informational, FOLLOWUPS); first Monday run 21 Dec (step H) |
+| 13.4 | Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical. | open | G1 15 Dec: Semgrep 0 findings, OSV 0 high/critical (see 10.2, 10.3); CodeQL's first run on main at landing (step H) |
+| 13.5 | Secrets rotated from staging values; production keys unique. | open | step G: production secrets via deploy-secrets.mjs production (H-105) |
+| 13.6 | Security headers verified (securityheaders.com grade A or better). | open | step G: securityheaders.com on a staging URL past basic auth after a staging deploy (criterion 5); `tests/e2e/security-conformance.spec.ts` stays the CI proof |
 | 13.7 | Full rebuild-and-restore rehearsal done once before launch (fresh VPS from infra/ scrip… | open | steps G–H |
 | 13.8 | Security assurance for launch: the authenticated ZAP scan, this checklist and our secur… | open | steps G–H |
-| 13.9 | /.well-known/security.txt published with a contact and a vulnerability disclosure polic… | open | steps G–H |
+| 13.9 | /.well-known/security.txt published with a contact and a vulnerability disclosure polic… | evidence | `src/app/.well-known/security.txt/route.test.ts` (fields, text/plain, 404 outside production), `src/lib/security-txt.test.ts` (fixed Expires ≤ 365 d, fails 60 days before it lapses), `tests/e2e/vulnerability-disclosure.spec.ts` (VDP page at 320/1440); served on production only, so it is live from launch (P5-12) |
 | 13.10 | SECURITY conformance test (§14) passes against the production build. | open | steps G–H |
 
 ## 14. Library security configuration
@@ -183,6 +183,6 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 
 | Id | Item | Status | Evidence |
 |---|---|---|---|
-| 15.1 | Passkeys mandatory for super admins. | open | steps C–E |
-| 15.2 | Sealed break-glass admin account (credentials in the password manager only); any use ra… | open | step E built: tests/integration/break-glass.test.ts (ticked in step H, after the staging account exists, H-105) |
-| 15.3 | Audit export per §12 (hash chain, hourly export, admin CSV export). | open | steps C–E |
+| 15.1 | Passkeys mandatory for super admins. | evidence | Admin owner rule (decision 8: "super admin" = the admin `owner` role): `src/server/authz/policies.test.ts` "an admin owner needs a passkey"; `tests/e2e/passkeys.spec.ts` (owner without a passkey reaches only enrolment; C-16; C-118); `tests/integration/passkey-step-up.test.ts` (MED-8 verifier, HIGH-3 add/remove step-up, last owner passkey refused); `tests/authz/passkeys.authz.test.ts` |
+| 15.2 | Sealed break-glass admin account (credentials in the password manager only); any use ra… | open | built: `tests/integration/break-glass.test.ts` (CLI create/remove, MED-9 alert via outbox in the audit transaction, failed-attempt alerts), `tests/e2e/break-glass.spec.ts` (30-min session, banner, sealed team row), `scripts/break-glass.test.ts`; ticked in step H once the staging account exists with its credentials in the password manager only (H-105) |
+| 15.3 | Audit export per §12 (hash chain, hourly export, admin CSV export). | evidence | Hash chain + hourly export + verify: `tests/integration/audit-export.test.ts` (whole hours once, open-transaction bound HIGH-1, lock MED-6, 412 replay, append-only batches, verify against bucket manifests HIGH-2, C-300 drop guard), `src/lib/audit-chain.test.ts`; admin CSV: `tests/integration/audit-log-viewer.test.ts` "[P2-15] audit CSV export" (formula-safe). The R2 bucket lock itself is item 12.3 (H-103) |

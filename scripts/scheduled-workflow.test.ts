@@ -58,6 +58,23 @@ describe("[P5-07] weekly ZAP with staging basic auth (C-211, MED-5)", () => {
     expect(runs(zap as Job)).toContain("GITHUB_STEP_SUMMARY");
   });
 
+  it("[P5-07] G1: ZAP's console output (alert names and URLs) goes to a file the job deletes, never to the public log", () => {
+    const script = runs(zap as Job);
+    // The command is a `docker run … zap-baseline.py …` spread over continued lines: join them to read it whole.
+    const command = script.replace(/\\\n\s*/g, " ");
+    const scan = command.split("\n").find((l) => l.includes("zap-baseline.py")) ?? "";
+    expect(scan, "zap-baseline.py's stdout and stderr are redirected into zap/").toMatch(
+      />\s*"?zap\/[\w.-]+"?\s+2>&1/,
+    );
+    expect(
+      script.indexOf("rm -rf zap"),
+      "the folder (and the console file) is deleted",
+    ).toBeGreaterThan(script.indexOf("zap-baseline.py"));
+    expect(script, "the console file is never printed").not.toMatch(
+      /\b(cat|tail|head|less)\b[^\n]*zap\//,
+    );
+  });
+
   it("[P5-07] k6 has its own switch (vars.SCHEDULED_K6 == 'on'); ZAP stays on its Monday cron", () => {
     const jobs = workflow("scheduled.yml").jobs;
     expect(jobs.k6?.if).toContain("vars.SCHEDULED_K6 == 'on'");

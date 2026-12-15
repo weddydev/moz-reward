@@ -18,3 +18,5 @@ overrides:
   "cross-spawn@<7.1.0": ^7.1.0
   # GHSA-cf2h-pxjq-68xw (high, quadratic compile time for long wildcard patterns), fixed in 11.0.7; via glob@14 (@sentry/node) (DECISIONS 2 Dec).
   "minimatch@>=11.0.0 <11.0.7": ^11.0.7
+  # GHSA-c6wh-w8c3-cv3g + GHSA-qxr8-q827-836c (moderate, ignore patterns), fixed in 14.0.6; via @sentry/bundler-plugins (FOLLOWUPS L126, DECISIONS "P5-07 step G1").
+  "glob@>=14.0.0 <14.0.6": ^14.0.6

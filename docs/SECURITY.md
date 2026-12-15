@@ -118,7 +118,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Public offers pages `/offers*` (P3-05) | 300 / min / IP, prefetches included, fails open (429 with `Retry-After`) |
 | Public pages | Per-IP Redis limit (fails open) + data cache in `redis-cache`; Cloudflare free rate-limit rule as the backstop |
 
-- [ ] Limiter fail modes when Redis is unreachable: auth and money endpoints (sign-in, magic link, 2FA, points request, approve, redeem, claim confirm) fail CLOSED with a friendly 503 and `Retry-After`; public reads fail OPEN with Cloudflare rules as the backstop. Both have tests.
+- [x] Limiter fail modes when Redis is unreachable: auth and money endpoints (sign-in, magic link, 2FA, points request, approve, redeem, claim confirm) fail CLOSED with a friendly 503 and `Retry-After`; public reads fail OPEN with Cloudflare rules as the backstop. Both have tests.
 - [ ] Client IP comes only from `TRUSTED_PROXY` handling. In staging and production, an "unknown" client IP is one strict shared bucket, never a bypass.
 - [ ] Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are single-use, confirmable only within the issuing shop, and every wrong code counts towards the per-staff and per-shop attempt limit. The limit is set so the chance of guessing any live code in that shop stays below 1 in 1,000,000 per day; a test asserts the limit.
 - [ ] Turnstile on registration, magic-link request, reveal number (after 5/day), report forms, and the next attempt on a locked account (§2).
@@ -179,8 +179,8 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 ## 10. Supply chain and CI
 
 - [ ] Lockfile committed; `pnpm install --frozen-lockfile` in CI.
-- [ ] Dependency audit (`pnpm audit --prod` + OSV-Scanner) — block on high/critical with a fix available.
-- [ ] Static analysis: Semgrep (OWASP + secrets rules) on every push. CodeQL only where it is licensed: GitHub code scanning on a private repo needs GitHub Code Security (paid add-on), so on Free/Pro CodeQL runs only if the repo is public or the client licenses it (DECISIONS).
+- [x] Dependency audit (`pnpm audit --prod` + OSV-Scanner) — block on high/critical with a fix available.
+- [x] Static analysis: Semgrep (OWASP + secrets rules) on every push. CodeQL only where it is licensed: GitHub code scanning on a private repo needs GitHub Code Security (paid add-on), so on Free/Pro CodeQL runs only if the repo is public or the client licenses it (DECISIONS).
 - [ ] Secret scanning: gitleaks pre-commit hook + CI.
 - [ ] Renovate/Dependabot weekly, grouped minor/patch.
 - [ ] SBOM generated per release (CycloneDX).
@@ -223,7 +223,7 @@ One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is pr
 - [ ] Security headers verified (securityheaders.com grade A or better).
 - [ ] Full rebuild-and-restore rehearsal done once before launch (fresh VPS from `infra/` scripts, locally or on a temporary hourly-billed VPS; restore; outbox replay; integrity + reconciliation) within RTO ≤ 2 h and RPO ≤ 5 min; the monthly automated restore drill into a scratch database is passing (ARCHITECTURE §9).
 - [ ] Security assurance for launch: the authenticated ZAP scan, this checklist and our security-reviewer runs. An independent penetration test is **optional and client-funded** (H-24); it is not promised. If the client commissions one, its High/Medium findings are fixed or accepted in DECISIONS before launch. Recommend Cyber Essentials to the client.
-- [ ] `/.well-known/security.txt` published with a contact and a vulnerability disclosure policy (VDP) page.
+- [x] `/.well-known/security.txt` published with a contact and a vulnerability disclosure policy (VDP) page.
 - [ ] SECURITY conformance test (§14) passes against the production build.
 
 ## 14. Library security configuration
@@ -241,6 +241,6 @@ Applies to every security-relevant dependency: auth, sessions, cookies, CSP, rat
 
 Only the free controls are kept (H-24 answered); build in P5.
 
-- [ ] Passkeys mandatory for super admins.
+- [x] Passkeys mandatory for super admins.
 - [ ] Sealed break-glass admin account (credentials in the password manager only); any use raises an alert and is audit-logged.
-- [ ] Audit export per §12 (hash chain, hourly export, admin CSV export).
+- [x] Audit export per §12 (hash chain, hourly export, admin CSV export).
