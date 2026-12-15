@@ -32,6 +32,23 @@ describe("[P0-06] Google authorisation request", () => {
     expect(provider.options.disableIdTokenSignIn).toBe(true);
   });
 
+  it("[P5-07] the redirect carries our state and a PKCE S256 challenge of the verifier (SECURITY §2)", async () => {
+    const { google } = await import("better-auth/social-providers");
+    const { createHash } = await import("node:crypto");
+    const provider = google(googleProviderOptions({ clientId: "id", clientSecret: "secret" }));
+    const codeVerifier = "v".repeat(43);
+    const url = await provider.createAuthorizationURL({
+      state: "state-123",
+      codeVerifier,
+      redirectURI: "http://localhost:3000/api/auth/callback/google",
+    });
+    expect(url.searchParams.get("state")).toBe("state-123");
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(url.searchParams.get("code_challenge")).toBe(
+      createHash("sha256").update(codeVerifier).digest("base64url"),
+    );
+  });
+
   it("asks for openid, email and profile only, each once (SECURITY §2: least data)", async () => {
     const { google } = await import("better-auth/social-providers");
     const provider = google(googleProviderOptions({ clientId: "id", clientSecret: "secret" }));

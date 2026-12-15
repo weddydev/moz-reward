@@ -21,56 +21,56 @@ Top risks, in order:
 
 ## 2. Authentication
 
-- [ ] Customers: Google OAuth (state + PKCE) and email magic links (single-use, 15 min, bound to the requesting browser where the library supports it; constant-time compare; invalidated on use).
-- [ ] Magic link opens a confirm page; the token is consumed only on POST from that page (mail scanners pre-fetch links with GET). A GET never consumes or invalidates the token.
+- [x] Customers: Google OAuth (state + PKCE) and email magic links (single-use, 15 min, bound to the requesting browser where the library supports it; constant-time compare; invalidated on use).
+- [x] Magic link opens a confirm page; the token is consumed only on POST from that page (mail scanners pre-fetch links with GET). A GET never consumes or invalidates the token.
 - [ ] Staff and admins: email + password (Argon2id, min 12 chars, breached-password check via k-anonymity API) **and** mandatory TOTP 2FA or passkey. Recovery codes: 10, single-use, stored **encrypted** with the key derived from `AUTH_SECRET` (Better Auth limitation: it stores them encrypted, not hashed) and compared in constant time. Decision recorded in DECISIONS; revisit if the library adds hashing.
-- [ ] Staff 2FA enrolment is tied to a single-use invite (built before P2 staff invites). An account cannot enrol a second factor with the password alone.
-- [ ] Admin sign-in requires 2FA every session; optional IP allowlist via env.
-- [ ] No account enumeration: identical responses/timing for known and unknown emails.
-- [ ] Login throttling per account and per IP (exponential backoff after 5 failures); lockout notifications by email.
-- [ ] Lockout cannot be used for denial of service: when an account is locked, the next attempt requires a Turnstile challenge instead of a flat refusal; repeated failures from one source lock by account + IP, not the account alone. Every lockout raises an alert.
-- [ ] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures.
-- [ ] Re-authentication (2FA) for sensitive actions: changing staff roles, exporting customer lists, deleting a shop, admin team changes.
-- [ ] Sign-out all devices; session list in Me and in dashboard.
-- [ ] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.
-- [ ] Staff and admin sign-ins (success and failure) are audit-logged (§12).
+- [x] Staff 2FA enrolment is tied to a single-use invite (built before P2 staff invites). An account cannot enrol a second factor with the password alone.
+- [x] Admin sign-in requires 2FA every session; optional IP allowlist via env.
+- [x] No account enumeration: identical responses/timing for known and unknown emails.
+- [x] Login throttling per account and per IP (exponential backoff after 5 failures); lockout notifications by email.
+- [x] Lockout cannot be used for denial of service: when an account is locked, the next attempt requires a Turnstile challenge instead of a flat refusal; repeated failures from one source lock by account + IP, not the account alone. Every lockout raises an alert.
+- [x] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures.
+- [x] Re-authentication (2FA) for sensitive actions: changing staff roles, exporting customer lists, deleting a shop, admin team changes.
+- [x] Sign-out all devices; session list in Me and in dashboard.
+- [x] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.
+- [x] Staff and admin sign-ins (success and failure) are audit-logged (§12).
 
 ## 3. Authorisation
 
-- [ ] Central policy functions in `src/server/authz`: `requireCustomer()`, `requireShopRole(shopId, roles)`, `requireAdminRole(roles)`. Every server action and route handler calls one before any data access.
-- [ ] Repositories require a scope parameter; no `findById(id)` without `shopId`/`userId`.
-- [ ] Deny by default; explicit allow per action. Staff per-award limit enforced server-side.
-- [ ] **Authorisation test matrix** (`tests/authz/`): for every action/route, assert anonymous, customer, staff of another shop, staff (own shop), owner, each admin role → expected allow/deny. Mandatory in CI.
-- [ ] Public IDs are unguessable (UUIDv7 internally, random codes publicly); never rely on obscurity for access.
-- [ ] "View as shop" for admins is read-only, time-limited, bannered and audit-logged.
+- [x] Central policy functions in `src/server/authz`: `requireCustomer()`, `requireShopRole(shopId, roles)`, `requireAdminRole(roles)`. Every server action and route handler calls one before any data access.
+- [x] Repositories require a scope parameter; no `findById(id)` without `shopId`/`userId`.
+- [x] Deny by default; explicit allow per action. Staff per-award limit enforced server-side.
+- [x] **Authorisation test matrix** (`tests/authz/`): for every action/route, assert anonymous, customer, staff of another shop, staff (own shop), owner, each admin role → expected allow/deny. Mandatory in CI.
+- [x] Public IDs are unguessable (UUIDv7 internally, random codes publicly); never rely on obscurity for access.
+- [x] "View as shop" for admins is read-only, time-limited, bannered and audit-logged.
 - [x] **Row-Level Security is mandatory** (built in P0, before any P1 table): policies on every shop- and user-scoped table. The scoped-transaction helper sets `SET LOCAL app.shop_id / app.user_id / app.scope` (transaction-scoped, so a transaction-mode pooler can be added later with no code change).
 - [x] RLS is **forced**: every scoped table has `ENABLE ROW LEVEL SECURITY` **and** `FORCE ROW LEVEL SECURITY`, so a connection that happens to be the table owner is still filtered (only superusers and `BYPASSRLS` roles skip RLS). Seeds and backfills that must cross shops run as `moz_worker` or under an explicit scope, never by relying on owner privilege. The owner also inherits no role at rest (P5-07): it holds the NOLOGIN definer-owner roles with ADMIN and SET only, so migrations can hand objects over, and inherits their rights only while `migrate.ts` runs (bootstrap.sql's last step; DECISIONS 15 Dec "P5-07 step B finding fix"). It could still `SET ROLE` to one of them or disable RLS on its own tables: the wall for that is that the owner URL exists only in the one-off migrate container (§11).
 - [x] The migration checker fails a scoped table without RLS, without `FORCE ROW LEVEL SECURITY` or without a policy; a test with negative fixtures proves each case fails.
 - [x] The web app refuses to boot when connected as the owner role or a superuser (§11).
 - [x] The web DB role `moz_app` has no `BYPASSRLS`. The identity layer (Better Auth, role lookups before a scope exists) uses `moz_auth`: no `BYPASSRLS`, granted only the identity tables, a read of `shop_staff`/`admin_members` and append-only audit/outbox (P0-20). System jobs that sweep across shops use the worker role `moz_worker` (`BYPASSRLS`, created by us as superuser on the self-hosted Postgres) under `SystemScope`, and each run is audit-logged.
-- [ ] Cross-shop admin reads use `AdminScope` and write an audit row per read.
+- [x] Cross-shop admin reads use `AdminScope` and write an audit row per read.
 - [x] The authz matrix includes a "bypass the app filter" test per shop-scoped table: a query without the app-level scope filter, run as `moz_app`, returns no rows from another shop (RLS alone blocks it). A new shop- or user-scoped table without a policy fails CI. P5-07 only verifies.
 
 ## 4. Input, output and injection
 
-- [ ] Zod validation on every input (body, params, query, headers used); strict schemas (`.strict()`), length limits on all strings, numeric ranges.
-- [ ] Drizzle query builder / parameterised SQL only; no string-concatenated SQL.
-- [ ] React escaping; **no** `dangerouslySetInnerHTML` except sanitized, admin-authored rich text (DOMPurify) — preferably none.
-- [ ] Redirect/return URLs validated against an allowlist of internal paths.
-- [ ] No server-side fetching of user-supplied URLs (Google Business link is stored and displayed only, never fetched).
-- [ ] Email templates escape all user data; no user data in email headers.
-- [ ] CSV exports protected against formula injection (prefix `'` for cells starting with `= + - @`).
+- [x] Zod validation on every input (body, params, query, headers used); strict schemas (`.strict()`), length limits on all strings, numeric ranges.
+- [x] Drizzle query builder / parameterised SQL only; no string-concatenated SQL.
+- [x] React escaping; **no** `dangerouslySetInnerHTML` except sanitized, admin-authored rich text (DOMPurify) — preferably none.
+- [x] Redirect/return URLs validated against an allowlist of internal paths.
+- [x] No server-side fetching of user-supplied URLs (Google Business link is stored and displayed only, never fetched).
+- [x] Email templates escape all user data; no user data in email headers.
+- [x] CSV exports protected against formula injection (prefix `'` for cells starting with `= + - @`).
 
 ## 5. Sessions, CSRF and headers
 
-- [ ] Session cookies: `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, rotated on sign-in and privilege change; lifetimes per §2 (customers 30 days idle; staff 12 h and admins 2 h absolute from sign-in).
-- [ ] CSRF: Server Actions' built-in origin check + `SameSite`; Route Handlers that mutate verify `Origin` header against allowed origins. One exception by design: the weekly owner email's RFC 8058 one-click endpoint (`POST /api/email/weekly-unsubscribe`) has no Origin check, since mailbox providers POST it from their own servers; it reads no cookies or session, and its signed token (HMAC-SHA256, 60 days, one shop + one owner) is the only authority (DECISIONS 7 Dec "weekly email one-click unsubscribe"). A second named exception: a file route's **Try again** (`?retry=1` on the invoice, credit-note and receipt download GETs) may queue one regeneration job from a GET; it counts only when the request asks for JSON (a navigation can't) and its `Sec-Fetch-Site` is absent or `same-origin`, under the route's own authz, per-user retry limit and single-press claim (`src/server/services/file-jobs.ts` `wantsRetry`; DECISIONS 13 Dec "P4-10 step A4" item 5; P5-07, FOLLOWUPS L378).
-- [ ] Middleware is `proxy.ts` (Next 16). It sets headers and request IDs only. Authorisation never relies on it: every action and route handler calls `src/server/authz` itself (§3).
+- [x] Session cookies: `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, rotated on sign-in and privilege change; lifetimes per §2 (customers 30 days idle; staff 12 h and admins 2 h absolute from sign-in).
+- [x] CSRF: Server Actions' built-in origin check + `SameSite`; Route Handlers that mutate verify `Origin` header against allowed origins. One exception by design: the weekly owner email's RFC 8058 one-click endpoint (`POST /api/email/weekly-unsubscribe`) has no Origin check, since mailbox providers POST it from their own servers; it reads no cookies or session, and its signed token (HMAC-SHA256, 60 days, one shop + one owner) is the only authority (DECISIONS 7 Dec "weekly email one-click unsubscribe"). A second named exception: a file route's **Try again** (`?retry=1` on the invoice, credit-note and receipt download GETs) may queue one regeneration job from a GET; it counts only when the request asks for JSON (a navigation can't) and its `Sec-Fetch-Site` is absent or `same-origin`, under the route's own authz, per-user retry limit and single-press claim (`src/server/services/file-jobs.ts` `wantsRetry`; DECISIONS 13 Dec "P4-10 step A4" item 5; P5-07, FOLLOWUPS L378).
+- [x] Middleware is `proxy.ts` (Next 16). It sets headers and request IDs only. Authorisation never relies on it: every action and route handler calls `src/server/authz` itself (§3).
 - [x] Incoming `x-request-id` is validated: kept only when set by the trusted proxy and well-formed (strict charset, bounded length); otherwise a new ID is generated. A client-chosen or malformed value is never reflected into logs or headers.
-- [ ] Prefetch requests (RSC/router prefetch) still receive the static security headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP, frame-ancestors). A test asserts this.
-- [ ] CSP and caching: HTML is never cached at the CDN or any shared cache, so a nonce is never reused. Every page, including the shop landing `/s/[code]` and the offers feed, renders per request with the nonce CSP below; those two pages cache their data in `redis-cache` (60 s), not their HTML. The CDN caches only static assets and `cdn.` images (ARCHITECTURE §5). A test asserts a fresh nonce per request and a non-shareable `Cache-Control` on both pages. Decided and tested in P1-02.
-- [ ] Security headers (set in `proxy.ts` / config): strict CSP with per-request nonces (`default-src 'self'`; scripts nonce-based; `img-src` self + cdn + data/blob; `connect-src` self + required APIs; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`); HSTS (`max-age=63072000; includeSubDomains; preload`); `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy` (camera=self for scanner pages only, geolocation=self, others off); `Cross-Origin-Opener-Policy: same-origin`.
-- [ ] `/dev/*` routes return 404 in production.
+- [x] Prefetch requests (RSC/router prefetch) still receive the static security headers (HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP, frame-ancestors). A test asserts this.
+- [x] CSP and caching: HTML is never cached at the CDN or any shared cache, so a nonce is never reused. Every page, including the shop landing `/s/[code]` and the offers feed, renders per request with the nonce CSP below; those two pages cache their data in `redis-cache` (60 s), not their HTML. The CDN caches only static assets and `cdn.` images (ARCHITECTURE §5). A test asserts a fresh nonce per request and a non-shareable `Cache-Control` on both pages. Decided and tested in P1-02.
+- [x] Security headers (set in `proxy.ts` / config): strict CSP with per-request nonces (`default-src 'self'`; scripts nonce-based; `img-src` self + cdn + data/blob; `connect-src` self + required APIs; `frame-ancestors 'none'`; `object-src 'none'`; `base-uri 'self'`); HSTS (`max-age=63072000; includeSubDomains; preload`); `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`; `Permissions-Policy` (camera=self for scanner pages only, geolocation=self, others off); `Cross-Origin-Opener-Policy: same-origin`.
+- [x] `/dev/*` routes return 404 in production.
 
 ## 6. Abuse and rate limits
 
@@ -119,20 +119,20 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Public pages | Per-IP Redis limit (fails open) + data cache in `redis-cache`; Cloudflare free rate-limit rule as the backstop |
 
 - [x] Limiter fail modes when Redis is unreachable: auth and money endpoints (sign-in, magic link, 2FA, points request, approve, redeem, claim confirm) fail CLOSED with a friendly 503 and `Retry-After`; public reads fail OPEN with Cloudflare rules as the backstop. Both have tests.
-- [ ] Client IP comes only from `TRUSTED_PROXY` handling. In staging and production, an "unknown" client IP is one strict shared bucket, never a bypass.
-- [ ] Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are single-use, confirmable only within the issuing shop, and every wrong code counts towards the per-staff and per-shop attempt limit. The limit is set so the chance of guessing any live code in that shop stays below 1 in 1,000,000 per day; a test asserts the limit.
-- [ ] Turnstile on registration, magic-link request, reveal number (after 5/day), report forms, and the next attempt on a locked account (§2).
-- [ ] Fraud rules (PRODUCT.md §16) run as jobs after awards, game scores, referrals and far-from-shop requests, plus a 5-minute device-signal sweep (P4-08); none blocks the action that triggered it, and no flag acts on anyone until an admin reviews it (RUNBOOK §38).
-- [ ] Game scores validated server-side (min duration per score, max score rate); rewards capped.
-- [ ] Member QR encodes a short-lived token, encrypted and MAC'd (AES-256-CTR + HMAC-SHA256, encrypt-then-MAC, two HKDF subkeys of `MEMBER_QR_SIGNING_KEY`; 5 min, refreshed on screen every 4), never the raw member ID (P1-14).
+- [x] Client IP comes only from `TRUSTED_PROXY` handling. In staging and production, an "unknown" client IP is one strict shared bucket, never a bypass.
+- [x] Redemption and claim codes (6 chars Crockford base32, ~30 bits, crypto-random) are single-use, confirmable only within the issuing shop, and every wrong code counts towards the per-staff and per-shop attempt limit. The limit is set so the chance of guessing any live code in that shop stays below 1 in 1,000,000 per day; a test asserts the limit.
+- [x] Turnstile on registration, magic-link request, reveal number (after 5/day), report forms, and the next attempt on a locked account (§2).
+- [x] Fraud rules (PRODUCT.md §16) run as jobs after awards, game scores, referrals and far-from-shop requests, plus a 5-minute device-signal sweep (P4-08); none blocks the action that triggered it, and no flag acts on anyone until an admin reviews it (RUNBOOK §38).
+- [x] Game scores validated server-side (min duration per score, max score rate); rewards capped.
+- [x] Member QR encodes a short-lived token, encrypted and MAC'd (AES-256-CTR + HMAC-SHA256, encrypt-then-MAC, two HKDF subkeys of `MEMBER_QR_SIGNING_KEY`; 5 min, refreshed on screen every 4), never the raw member ID (P1-14).
 
 ## 7. Data protection
 
-- [ ] TLS 1.2+ everywhere; HSTS preload.
-- [ ] Encryption at rest: R2 encrypts by default; backups are encrypted by us before upload (§11, ARCHITECTURE §9). VPS disk encryption is not assumed, so the most sensitive fields use **field-level encryption** (AES-256-GCM, key ID stored with each value for rotation) for phone numbers (customers and listings); HMAC-SHA256 blind index for lookups.
+- [x] TLS 1.2+ everywhere; HSTS preload.
+- [x] Encryption at rest: R2 encrypts by default; backups are encrypted by us before upload (§11, ARCHITECTURE §9). VPS disk encryption is not assumed, so the most sensitive fields use **field-level encryption** (AES-256-GCM, key ID stored with each value for rotation) for phone numbers (customers and listings); HMAC-SHA256 blind index for lookups.
 - [x] Keys are separate per purpose: Better Auth secret; field-encryption data key (with key ID); QR HMAC key; VAPID keys — each its own secret, never reused. Keyed hashes of personal data (phone blind index, email key, log/IP hash) use **HKDF-SHA256 subkeys** of `BLIND_INDEX_KEY`, one per purpose (src/server/security/keys.ts), never the master key itself; accepted trade-off (human decision, 10 Nov 2026): a leak of `BLIND_INDEX_KEY` exposes all three hash uses, and rotating it rebuilds the phone lookup index. Boot fails if two secrets are equal.
-- [ ] **Secrets handling.** Developers' laptops hold dev-only keys. Staging and production secrets live only in GitHub secrets (environment secrets on Pro/Team, repository secrets on Free), in root-only files on the host written by the deploy job, and in the developers' password manager — never elsewhere on disk, never in the repo. Staging and production keys are generated separately (no shared values).
-- [ ] **Secret inventory** (P0-19, B4). Every staging/production secret, generated separately per environment (never copied between them):
+- [x] **Secrets handling.** Developers' laptops hold dev-only keys. Staging and production secrets live only in GitHub secrets (environment secrets on Pro/Team, repository secrets on Free), in root-only files on the host written by the deploy job, and in the developers' password manager — never elsewhere on disk, never in the repo. Staging and production keys are generated separately (no shared values).
+- [x] **Secret inventory** (P0-19, B4). Every staging/production secret, generated separately per environment (never copied between them):
 
   | Secret (env var) | Generated by | Lives in | Notes |
   |---|---|---|---|
@@ -152,90 +152,90 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
   | Backup OpenPGP **private** key | human (H-26) | password manager only, never on the VPS | The public key is not a secret |
 
   Rules that make the list hold: `.env*` except `.env.example` is git-ignored and gitleaks runs on every commit and in CI; a developer's `.env.local` holds only values `pnpm setup:env` generated (or dev-only provider keys); the deploy job writes the host env files from GitHub secrets and never echoes them (`::add-mask::`, no `set -x`); `docker inspect`/logs never print env values (pino redaction, SECURITY §12). A suspected leak follows the key-leak runbook (P0-13 RUNBOOK.md): rotate first, then investigate.
-- [ ] Claude never sees a staging or production secret. No task, script or HUMAN_TASKS step asks a human to paste one into chat; a human enters it directly into GitHub secrets or the password manager. Public keys (the backup OpenPGP public key, VAPID public key) are not secrets and may be shared.
+- [x] Claude never sees a staging or production secret. No task, script or HUMAN_TASKS step asks a human to paste one into chat; a human enters it directly into GitHub secrets or the password manager. Public keys (the backup OpenPGP public key, VAPID public key) are not secrets and may be shared.
 - [ ] Rotation runbook for every key (in `docs/RUNBOOK.md`) and a tested re-encryption job that moves all encrypted fields to a new key ID (built in P1-04, verified in P5-07).
-- [ ] Data minimisation: birthday stored as day+month only; no precise location stored; listing area not full address.
-- [ ] The ledger holds no PII: subject is the membership ID only; no names, emails, phones or free text in any ledger column.
-- [ ] Share cards, exports and logs never contain phone, email, member ID or tokens.
-- [ ] Data export (JSON/CSV) and deletion workflows (PRODUCT.md §17); deletion anonymises the user and customer profile; ledger and audit rows stay (pseudonymous).
-- [ ] Retention follows the schedule in COMPLIANCE §2 (each data type has a removal job and a test). Audit logs are removed only by dropping whole monthly partitions.
-- [ ] Backups (nightly dumps, WAL and base backups) are encrypted on the host before upload with one backup OpenPGP public key (wal-g supports OpenPGP, not `age`); the private key is never on the VPS (password manager only). Backups go to a dedicated R2 bucket with its own bucket-scoped token, retained 35 days. Monthly automated restore drill into a scratch database (ARCHITECTURE §9).
+- [x] Data minimisation: birthday stored as day+month only; no precise location stored; listing area not full address.
+- [x] The ledger holds no PII: subject is the membership ID only; no names, emails, phones or free text in any ledger column.
+- [x] Share cards, exports and logs never contain phone, email, member ID or tokens.
+- [x] Data export (JSON/CSV) and deletion workflows (PRODUCT.md §17); deletion anonymises the user and customer profile; ledger and audit rows stay (pseudonymous).
+- [x] Retention follows the schedule in COMPLIANCE §2 (each data type has a removal job and a test). Audit logs are removed only by dropping whole monthly partitions.
+- [x] Backups (nightly dumps, WAL and base backups) are encrypted on the host before upload with one backup OpenPGP public key (wal-g supports OpenPGP, not `age`); the private key is never on the VPS (password manager only). Backups go to a dedicated R2 bucket with its own bucket-scoped token, retained 35 days. Monthly automated restore drill into a scratch database (ARCHITECTURE §9).
 
 ## 8. Files and uploads
 
-- [ ] Presigned PUT with exact content-type and max size; uploads land in a private `incoming/` prefix.
-- [ ] Server verifies magic bytes, re-encodes with sharp, strips metadata (EXIF/GPS), rejects animated/oversized/decompression-bomb images (pixel limit).
-- [ ] Public files served from a separate origin (`cdn.`) with `Content-Disposition` and correct `Content-Type`; no HTML/SVG uploads.
-- [ ] Banner text overlays rendered by us, not uploaded SVG.
+- [x] Presigned PUT with exact content-type and max size; uploads land in a private `incoming/` prefix.
+- [x] Server verifies magic bytes, re-encodes with sharp, strips metadata (EXIF/GPS), rejects animated/oversized/decompression-bomb images (pixel limit).
+- [x] Public files served from a separate origin (`cdn.`) with `Content-Disposition` and correct `Content-Type`; no HTML/SVG uploads.
+- [x] Banner text overlays rendered by us, not uploaded SVG.
 
 ## 9. Third parties and AI
 
-- [ ] All third-party API keys server-side only; least-privilege scopes (Google OAuth: `openid email profile`).
-- [ ] Review help (P3-02b): the draft is written on our server from the stars, the chosen chip labels and the user note (≤ 500 chars); nothing is sent to any outside service. Output ≤ 60 words (chip sentences dropped first; the note is never cut; "N out of 5" is dropped only when note + N would pass the note's 500 characters), plain text, filtered on the whole draft for markup, URLs, emails, phone numbers and control/bidi/zero-width characters. No branch on the rating except the number itself. Drafts are never logged by us, nor stored unless the customer sends the draft as private feedback (then it is kept as the note, 24 months). The server requires the 18+ flag. A paid model could be added later as one `ReviewAssistant` adapter, with its own review.
-- [ ] Review help is turned on only by the admin owner on `/admin/content` (audited; the environment can force it off, never on). Per-customer daily count in one Redis script (INCR, EXPIRE 48 h, London day), after the flag, membership and 18+ checks; Redis down → refused. The number is owner-only (RLS) and 1–20 (zod and a DB trigger); missing or invalid → 5.
-- [ ] Web Push payloads contain no personal data beyond the message text.
-- [ ] Analytics: no advertising trackers, IP anonymised, no session replay on authenticated pages.
+- [x] All third-party API keys server-side only; least-privilege scopes (Google OAuth: `openid email profile`).
+- [x] Review help (P3-02b): the draft is written on our server from the stars, the chosen chip labels and the user note (≤ 500 chars); nothing is sent to any outside service. Output ≤ 60 words (chip sentences dropped first; the note is never cut; "N out of 5" is dropped only when note + N would pass the note's 500 characters), plain text, filtered on the whole draft for markup, URLs, emails, phone numbers and control/bidi/zero-width characters. No branch on the rating except the number itself. Drafts are never logged by us, nor stored unless the customer sends the draft as private feedback (then it is kept as the note, 24 months). The server requires the 18+ flag. A paid model could be added later as one `ReviewAssistant` adapter, with its own review.
+- [x] Review help is turned on only by the admin owner on `/admin/content` (audited; the environment can force it off, never on). Per-customer daily count in one Redis script (INCR, EXPIRE 48 h, London day), after the flag, membership and 18+ checks; Redis down → refused. The number is owner-only (RLS) and 1–20 (zod and a DB trigger); missing or invalid → 5.
+- [x] Web Push payloads contain no personal data beyond the message text.
+- [x] Analytics: no advertising trackers, IP anonymised, no session replay on authenticated pages.
 
 ## 10. Supply chain and CI
 
-- [ ] Lockfile committed; `pnpm install --frozen-lockfile` in CI.
+- [x] Lockfile committed; `pnpm install --frozen-lockfile` in CI.
 - [x] Dependency audit (`pnpm audit --prod` + OSV-Scanner) — block on high/critical with a fix available.
 - [x] Static analysis: Semgrep (OWASP + secrets rules) on every push. CodeQL only where it is licensed: GitHub code scanning on a private repo needs GitHub Code Security (paid add-on), so on Free/Pro CodeQL runs only if the repo is public or the client licenses it (DECISIONS).
-- [ ] Secret scanning: gitleaks pre-commit hook + CI.
+- [x] Secret scanning: gitleaks pre-commit hook + CI.
 - [ ] Renovate/Dependabot weekly, grouped minor/patch.
 - [ ] SBOM generated per release (CycloneDX).
-- [ ] Prefer well-maintained packages; justify each new runtime dependency in DECISIONS.md (one line).
-- [ ] Security-relevant dependencies are configured explicitly per §14; adding or upgrading one without its inventory fails review.
+- [x] Prefer well-maintained packages; justify each new runtime dependency in DECISIONS.md (one line).
+- [x] Security-relevant dependencies are configured explicitly per §14; adding or upgrading one without its inventory fails review.
 
 ## 11. Infrastructure
 
 One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is provisioned by an idempotent hardening script in `infra/`; a second run makes no changes.
 
-- [ ] **Origin lock is mandatory**: the origin is reachable only through Cloudflare Tunnel (`cloudflared`, one tunnel per environment). The host has no inbound 80/443; Caddy and the app publish no host ports. A check from outside to the VPS IP on 80/443 must fail. **Temporary exception until launch (T-5, DECISIONS 14 Nov):** staging uses Cloudflare's proxy instead of the Tunnel — 443 open only to Cloudflare's IP ranges, Authenticated Origin Pulls, Origin certificate with Full (strict); the outside check is then "a direct TLS connection to the VPS IP without Cloudflare's client certificate fails". As built (P0-15 C1b): the host firewall (`moz-origin-firewall`, DOCKER-USER) **drops** everything but Cloudflare's IPv4 ranges on the ingress bridge and fails closed; Caddy requires the origin-pull client certificate (shared Cloudflare CA, zone-level AOP), SNI = Host, TLS 1.2+; the Origin CA key is validated by `moz-deploy` and readable by Caddy only. Each staging deploy proves it from outside: direct 443 and 80 time out (curl exit 28), and only Caddy publishes a port (`0.0.0.0:443/tcp`).
-- [ ] Host firewall: ufw default-deny inbound; only SSH is open.
-- [ ] SSH key-only (password and root login disabled) as a non-root `deploy` user; both developers' keys installed; fail2ban on SSH.
-- [ ] unattended-upgrades for security updates (reboot window documented in the RUNBOOK; containers restart and the Tunnel reconnects).
-- [ ] Docker log rotation (size + count, 30 days of app logs) so logs never fill the disk; swap configured; disk alert at 80%.
-- [ ] Containers run as non-root, read-only filesystem where possible, with a memory limit each (`infra/RESOURCES.md`).
-- [ ] **Staging isolation on the same host**: a separate Compose project with its own networks, volumes, Postgres, Redis, secrets, R2 bucket or prefix, Google OAuth client and tunnel; no network, volume or secret shared with production; CPU and memory limits so it can never starve production; basic auth + `noindex` on everything except the three status-only health URLs and the PWA install files (manifest, its icons, `sw.js`; exact raw URIs, GET/HEAD, no credentials passed on; DECISIONS 13 Dec "fu-B-pwa-staging").
-- [ ] Redis: on the internal Docker network only; password, TLS and a per-environment key prefix are required in staging and production (boot fails without them).
-- [ ] Postgres on the internal Docker network only, never published to a host port; reachable only by that environment's app, worker, Umami and backup jobs. Umami has its own database and role with no access to the app database.
-- [ ] Separate DB roles: owner/migrations, `moz_app` (web, no `BYPASSRLS`), `moz_auth` (identity layer, no `BYPASSRLS`), `moz_worker` (cross-shop sweeps; its URL only in the worker/CLI containers). Enforced at boot: the app refuses to start if connected as the owner role or a superuser, or if `moz_app` has `BYPASSRLS`. The owner connection string is used only by the deploy job's migration step (ARCHITECTURE §9).
-- [ ] TLS terminates at Cloudflare (Always Use HTTPS, HSTS); `cloudflared` → Caddy over the internal network.
-- [ ] Backup bucket: its own R2 token scoped to that bucket only (separate from the uploads token); the host holds only the public encryption key.
-- [ ] Cloudflare free WAF managed rules, Bot Fight Mode and the free rate-limit rule on, as a backstop; our Redis limits are the real control (§6).
+- [x] **Origin lock is mandatory**: the origin is reachable only through Cloudflare Tunnel (`cloudflared`, one tunnel per environment). The host has no inbound 80/443; Caddy and the app publish no host ports. A check from outside to the VPS IP on 80/443 must fail. **Temporary exception until launch (T-5, DECISIONS 14 Nov):** staging uses Cloudflare's proxy instead of the Tunnel — 443 open only to Cloudflare's IP ranges, Authenticated Origin Pulls, Origin certificate with Full (strict); the outside check is then "a direct TLS connection to the VPS IP without Cloudflare's client certificate fails". As built (P0-15 C1b): the host firewall (`moz-origin-firewall`, DOCKER-USER) **drops** everything but Cloudflare's IPv4 ranges on the ingress bridge and fails closed; Caddy requires the origin-pull client certificate (shared Cloudflare CA, zone-level AOP), SNI = Host, TLS 1.2+; the Origin CA key is validated by `moz-deploy` and readable by Caddy only. Each staging deploy proves it from outside: direct 443 and 80 time out (curl exit 28), and only Caddy publishes a port (`0.0.0.0:443/tcp`).
+- [x] Host firewall: ufw default-deny inbound; only SSH is open.
+- [x] SSH key-only (password and root login disabled) as a non-root `deploy` user; both developers' keys installed; fail2ban on SSH.
+- [x] unattended-upgrades for security updates (reboot window documented in the RUNBOOK; containers restart and the Tunnel reconnects).
+- [x] Docker log rotation (size + count, 30 days of app logs) so logs never fill the disk; swap configured; disk alert at 80%.
+- [x] Containers run as non-root, read-only filesystem where possible, with a memory limit each (`infra/RESOURCES.md`).
+- [x] **Staging isolation on the same host**: a separate Compose project with its own networks, volumes, Postgres, Redis, secrets, R2 bucket or prefix, Google OAuth client and tunnel; no network, volume or secret shared with production; CPU and memory limits so it can never starve production; basic auth + `noindex` on everything except the three status-only health URLs and the PWA install files (manifest, its icons, `sw.js`; exact raw URIs, GET/HEAD, no credentials passed on; DECISIONS 13 Dec "fu-B-pwa-staging").
+- [x] Redis: on the internal Docker network only; password, TLS and a per-environment key prefix are required in staging and production (boot fails without them).
+- [x] Postgres on the internal Docker network only, never published to a host port; reachable only by that environment's app, worker, Umami and backup jobs. Umami has its own database and role with no access to the app database.
+- [x] Separate DB roles: owner/migrations, `moz_app` (web, no `BYPASSRLS`), `moz_auth` (identity layer, no `BYPASSRLS`), `moz_worker` (cross-shop sweeps; its URL only in the worker/CLI containers). Enforced at boot: the app refuses to start if connected as the owner role or a superuser, or if `moz_app` has `BYPASSRLS`. The owner connection string is used only by the deploy job's migration step (ARCHITECTURE §9).
+- [x] TLS terminates at Cloudflare (Always Use HTTPS, HSTS); `cloudflared` → Caddy over the internal network.
+- [x] Backup bucket: its own R2 token scoped to that bucket only (separate from the uploads token); the host holds only the public encryption key.
+- [x] Cloudflare free WAF managed rules, Bot Fight Mode and the free rate-limit rule on, as a backstop; our Redis limits are the real control (§6).
 
 ## 12. Logging, audit and incidents
 
-- [ ] Audit log entries for: sign-ins (staff/admin, success and failure), role changes, approvals/rejections, reversals, redemptions, offer publish, announcements, moderation actions, plan/payment changes, data exports, view-as-shop, admin reads of customer PII (`AdminScope`), cross-shop system sweeps.
-- [ ] Audit rows are written in the same transaction as the action they record.
+- [x] Audit log entries for: sign-ins (staff/admin, success and failure), role changes, approvals/rejections, reversals, redemptions, offer publish, announcements, moderation actions, plan/payment changes, data exports, view-as-shop, admin reads of customer PII (`AdminScope`), cross-shop system sweeps.
+- [x] Audit rows are written in the same transaction as the action they record.
 - [ ] Audit log is exported at least hourly to write-once storage where available (an R2 bucket lock rule on the free plan if offered); otherwise as an hourly signed export to the backup bucket. Each row carries a hash chain (hash of the previous row + its own content); a verification job detects gaps or edits. Admins can export a date range as CSV (formula-injection safe).
-- [ ] Alerts: error-rate spike, failed-login spike, account lockouts, fraud flags, queue backlog, outbox age > 2 min, backup failure (no dump in 26 h, WAL lag > 10 min), disk > 80%, provider quota at 70%. All alerts go to both developers (health-job email, Sentry alert forwarding, UptimeRobot push). Response is best-effort business hours; there is no 24/7 rota.
-- [ ] `docs/RUNBOOK.md` is created in P0-13 and extended every phase: deploy, rollback, restore, Redis loss, key leak and rotation, email provider outage, and the incident process (triage, contain, rotate secrets, notify client, ICO notification within 72 hours where required).
+- [x] Alerts: error-rate spike, failed-login spike, account lockouts, fraud flags, queue backlog, outbox age > 2 min, backup failure (no dump in 26 h, WAL lag > 10 min), disk > 80%, provider quota at 70%. All alerts go to both developers (health-job email, Sentry alert forwarding, UptimeRobot push). Response is best-effort business hours; there is no 24/7 rota.
+- [x] `docs/RUNBOOK.md` is created in P0-13 and extended every phase: deploy, rollback, restore, Redis loss, key leak and rotation, email provider outage, and the incident process (triage, contain, rotate secrets, notify client, ICO notification within 72 hours where required).
 
 ## 13. Pre-launch checklist
 
 - [ ] All boxes above ticked or explicitly deferred with a DECISIONS.md entry.
-- [ ] Authz matrix 100% passing.
+- [x] Authz matrix 100% passing.
 - [ ] OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium unresolved.
 - [ ] Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical.
 - [ ] Secrets rotated from staging values; production keys unique.
 - [ ] Security headers verified (securityheaders.com grade A or better).
-- [ ] Full rebuild-and-restore rehearsal done once before launch (fresh VPS from `infra/` scripts, locally or on a temporary hourly-billed VPS; restore; outbox replay; integrity + reconciliation) within RTO ≤ 2 h and RPO ≤ 5 min; the monthly automated restore drill into a scratch database is passing (ARCHITECTURE §9).
-- [ ] Security assurance for launch: the authenticated ZAP scan, this checklist and our security-reviewer runs. An independent penetration test is **optional and client-funded** (H-24); it is not promised. If the client commissions one, its High/Medium findings are fixed or accepted in DECISIONS before launch. Recommend Cyber Essentials to the client.
+- [x] Full rebuild-and-restore rehearsal done once before launch (fresh VPS from `infra/` scripts, locally or on a temporary hourly-billed VPS; restore; outbox replay; integrity + reconciliation) within RTO ≤ 2 h and RPO ≤ 5 min; the monthly automated restore drill into a scratch database is passing (ARCHITECTURE §9).
+- [x] Security assurance for launch: the authenticated ZAP scan, this checklist and our security-reviewer runs. An independent penetration test is **optional and client-funded** (H-24); it is not promised. If the client commissions one, its High/Medium findings are fixed or accepted in DECISIONS before launch. Recommend Cyber Essentials to the client.
 - [x] `/.well-known/security.txt` published with a contact and a vulnerability disclosure policy (VDP) page.
-- [ ] SECURITY conformance test (§14) passes against the production build.
+- [x] SECURITY conformance test (§14) passes against the production build.
 
 ## 14. Library security configuration
 
 Applies to every security-relevant dependency: auth, sessions, cookies, CSP, rate limiting, uploads, crypto, HTTP clients.
 
-- [ ] The task that adds or upgrades such a dependency inventories its options, endpoints and `NODE_ENV`/production-only branches, and records the inventory in DECISIONS.
+- [x] The task that adds or upgrades such a dependency inventories its options, endpoints and `NODE_ENV`/production-only branches, and records the inventory in DECISIONS.
 - [ ] Every value this file specifies is set explicitly in config. Relying on a library default for a value SECURITY.md specifies is a forbidden shortcut.
-- [ ] Better Auth route allowlist test: every route under `/api/auth/*` is on a reviewed list; an unreviewed route fails CI.
-- [ ] Unused Better Auth endpoints are disabled (`disabledPaths`).
-- [ ] Blanket per-IP Redis limit on all `/api/auth/*` (§6), in addition to per-route limits.
-- [ ] SECURITY conformance test, run against the production build in CI: cookie names, flags and Max-Age per role; session limits per role; client IP under spoofed forwarding headers; security headers; rate limits.
+- [x] Better Auth route allowlist test: every route under `/api/auth/*` is on a reviewed list; an unreviewed route fails CI.
+- [x] Unused Better Auth endpoints are disabled (`disabledPaths`).
+- [x] Blanket per-IP Redis limit on all `/api/auth/*` (§6), in addition to per-route limits.
+- [x] SECURITY conformance test, run against the production build in CI: cookie names, flags and Max-Age per role; session limits per role; client IP under spoofed forwarding headers; security headers; rate limits.
 
 ## 15. Large-organisation controls
 
