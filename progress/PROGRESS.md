@@ -19,10 +19,10 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. zsh: quote `"origin/x:path"` refs and never `$B:src` (zsh `:s` modifier). `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. `src/server/emails/{registry,ids}.ts` are HOT, not lock-required. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop. The break-glass E2E runs in the `chromium` project only, serial (one account per environment). A new role writing users/accounts/two_factors/passkeys needs EXECUTE on `is_break_glass_user` (guard test says so).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-16 01:57 IST, Syedbadeshah76 (autopilot on until 09:00; restart timer 02:29; P5-02 done, P5-03 starts)
-- **Now:** **P5-02 closed 16 Dec** (merge `08696086`, Deploy 49638078522, installed on staging from desktop Chromium). Six WebKit shards + the KI-369 test fix landed (`6811e3b1`'s merge). **P5-03** (install flows) starts on `wip/P5-03` from main.
+- **Last updated:** 2026-12-16 02:29 IST, Syedbadeshah76 (autopilot on until 09:00; restarted after the usage limit; next timer 07:36)
+- **Now:** **P5-03** (install flows) on `wip/P5-03`, pushed HEAD `5a7c36ea` (built; `gate:task` running locally, CI **49645537799** running). P5-02 closed 16 Dec. Six WebKit shards landed; main CI 49639346666 green in 30 min, its Deploy 49645405556 running.
 - **P5-B close:** **closed 15 Dec 19:27** (Sentry glance clean). Main CI 49529204949 and staging Deploy 49533977065 green.
-- **Next (exact):** (1) P5-03: plan in `docs/plans/p5-03.md` (reuse `src/lib/install-mode.ts` and `src/features/landing/InstallButton.tsx`; Me's "Install app" row), then build test-first; E2E `[J13][P5-03]` in `tests/e2e/install.spec.ts`. (2) Read main CI and Deploy for the shard merge. Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS). Remove worktree `~/moz-ci`.
+- **Next (exact):** (1) P5-03: gate:task and CI verdicts, criteria walk, screenshots of the chip and the iOS guide at 320/390/1440, rebase, land. (2) Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS). (3) P5-04 is blocked in part on H-12 and H-28b: do what needs no account.
 - **Human:** H-61 + H-38 + H-68 branch deletes. Reply-keyword moderation flag (FOLLOWUPS, needs your word). Rotate the staging login (H-53): it was exposed in a chat.
 - **Half-done:** nothing uncommitted or unpushed.
 - **Not yet tested:** P5-02 signed in on staging (H-121), real push service, a real iPhone's storage eviction.

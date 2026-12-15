@@ -50,7 +50,7 @@ Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | 
 ### Awaiting sign-off
 
 ## Lane B · Badshah
-Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | usage limit | autopilot off | nothing ready>) · restart timer 02:29 IST (human: the limit resets 02:20)
+Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | usage limit | autopilot off | nothing ready>) · restart timers 02:29 (fired, the run was still going) and 07:36 IST (estimated reset 07:30)
 ### Summary
 (written at the end of the run)
 ### Done
