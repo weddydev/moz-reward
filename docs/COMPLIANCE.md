@@ -120,6 +120,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Announcements and notice slots | A shop's announcements with their author, and its weekly notice slots with the team member whose announcement or offer notification used each one (`announcements.created_by`, `shop_notices.used_by`; P3-04, P3-14): with the shop's records, removed with the shop. The author link points at the account: an erased member stays a scrubbed name, a deleted account clears it |
 | Data protection complaints | A customer's complaint about how their data was handled (P5-01, §2.5): what it was about, its text, when it was made, acknowledged and closed. Kept 3 years after it was closed (open ones stay until closed). On erasure the text is removed at once and the record stays pseudonymous |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
+| Copies on the customer's own phone | For use without signal: the member card with its latest QR token and a short copy of the Wallet, not used after a day and deleted the next time the app opens after that; up to 60 of the app's own sample shop photos. All removed at sign-out; the card and Wallet copy also when another account signs in (P5-02). The `moz-push` cookie (this browser had notifications on for this sign-in; no personal data readable in it): 30 days at most |
 
 ### 2.7 Ledger, erasure and DSAR
 

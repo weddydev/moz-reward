@@ -17,6 +17,7 @@ import { ConfirmCodeForm } from "@/features/rewards/ConfirmCodeForm";
 import { newId } from "@/lib/id";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { useOnline } from "@/lib/use-online";
+import { useUpdateHold } from "@/lib/use-update-hold";
 import type { MemberRef } from "@/server/services/member-qr";
 import { setTorch, startCamera, stopCamera } from "./camera";
 import { MEMBER_ID_TYPING, readScanText, typedMemberId } from "./scan-text";
@@ -61,6 +62,7 @@ export function MemberScanner({
   preview: PreviewInputs;
 }): React.JSX.Element {
   const router = useRouter();
+  useUpdateHold("member-scanner", true);
   const online = useOnline();
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const Overlay = desktop ? SidePanel : BottomSheet;

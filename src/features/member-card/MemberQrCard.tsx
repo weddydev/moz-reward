@@ -4,17 +4,16 @@ import { WifiOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { MemberCard } from "@/components/ui/MemberCard";
-import { type CardPayload, fetchCard, registerCardWorker } from "./card-cache";
+import { type CardPayload, fetchCard, holdLiveCard, registerCardWorker } from "./card-cache";
 import { qrPath } from "./qr-path";
 import {
   coalesce,
-  HIDE_BEFORE_EXPIRY_MS,
   OFFLINE_NOTE,
+  qrHidesAt,
   qrView,
   type QrView,
   refetchOnWake,
   refreshDelay,
-  tokenExpiresLocally,
 } from "./qr-state";
 
 /**
@@ -81,6 +80,7 @@ export function useMemberQr(): {
   // First load, and the worker for the offline card. On a first visit the worker takes over after the card's
   // first fetch started, so that fetch never reached its cache: fetch once more when it takes control (after the
   // first one if it is still going: coalesce, KI-320), so one online visit is enough for the offline card.
+  useEffect(() => holdLiveCard(), []);
   useEffect(() => {
     void load();
     void registerCardWorker();
@@ -101,7 +101,7 @@ export function useMemberQr(): {
     const at = Date.now();
     const delays: number[] = [refreshDelay(held?.receivedAt ?? null, at)];
     if (held) {
-      delays.push(tokenExpiresLocally(held.payload, held.receivedAt) - HIDE_BEFORE_EXPIRY_MS - at);
+      delays.push(qrHidesAt(held.payload, held.receivedAt, online) - at);
     }
     const next = Math.max(Math.min(...delays.filter((d) => d > 0), 60_000), 250);
     const timer = setTimeout(() => {
@@ -112,7 +112,7 @@ export function useMemberQr(): {
     return () => {
       clearTimeout(timer);
     };
-  }, [held, now, load]);
+  }, [held, now, online, load]);
 
   // Back to the tab or back online: refetch only when the token is nearly done (design check M4).
   useEffect(() => {

@@ -1,7 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { type PushState, readPushState, turnOffPush, turnOnPush } from "./push-client";
+import {
+  PUSH_CHANGED_EVENT,
+  type PushState,
+  readPushState,
+  turnOffPush,
+  turnOnPush,
+} from "./push-client";
 
 /**
  * This browser's push state for the explainer and the settings card (P3-07). Read after mount (the server can't know
@@ -27,10 +33,12 @@ export function usePush(): {
       });
     };
     read();
+    window.addEventListener(PUSH_CHANGED_EVENT, read);
     let status: PermissionStatus | null = null;
     if (!("permissions" in navigator))
       return () => {
         live = false;
+        window.removeEventListener(PUSH_CHANGED_EVENT, read);
       };
     void navigator.permissions
       .query({ name: "notifications" })
@@ -42,6 +50,7 @@ export function usePush(): {
       .catch(() => undefined);
     return () => {
       live = false;
+      window.removeEventListener(PUSH_CHANGED_EVENT, read);
       status?.removeEventListener("change", read);
     };
   }, []);

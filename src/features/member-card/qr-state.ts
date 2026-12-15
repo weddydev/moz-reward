@@ -4,8 +4,9 @@
  *
  * The token's lifetime is counted on the phone's own clock from the moment the response arrived (the server's
  * `serverNow`/`expiresAt` give the length, so a phone clock that is minutes out doesn't matter), capped at the
- * 5-minute lifetime whatever the response says. A clock that moves backwards counts as expired. The QR goes a
- * little before expiry, so staff never scan a code the server will refuse.
+ * 5-minute lifetime whatever the response says. A clock that moves backwards counts as expired. Online the QR goes a
+ * little before expiry, so staff never scan a code the server will refuse; offline no new code can come, so it stays
+ * until the moment it expires (P5-02).
  */
 
 /** The `GET /api/me/member-qr` response (times in ms since the epoch, server clock). */
@@ -40,6 +41,11 @@ export function tokenExpiresLocally(token: CardToken, receivedAt: number): numbe
   return receivedAt + lifetime;
 }
 
+/** When the QR must go, on the phone's clock: 10 s early online (a new one is coming), at expiry offline (P5-02). */
+export function qrHidesAt(token: CardToken, receivedAt: number, online: boolean): number {
+  return tokenExpiresLocally(token, receivedAt) - (online ? HIDE_BEFORE_EXPIRY_MS : 0);
+}
+
 export function qrView({
   token,
   receivedAt,
@@ -52,8 +58,7 @@ export function qrView({
   online: boolean;
 }): QrView {
   if (!token || receivedAt === null) return { kind: online ? "loading" : "offline-no-card" };
-  const fresh =
-    now >= receivedAt && now < tokenExpiresLocally(token, receivedAt) - HIDE_BEFORE_EXPIRY_MS;
+  const fresh = now >= receivedAt && now < qrHidesAt(token, receivedAt, online);
   if (fresh) return { kind: "qr" };
   return { kind: online ? "refreshing" : "member-id-offline" };
 }

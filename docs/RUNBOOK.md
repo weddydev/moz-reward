@@ -341,6 +341,14 @@ self.addEventListener("activate", (event) => {
 });
 ```
 Each phone drops the worker and its caches on its next visit (the offline card stops working until the fix ships).
+Unregistering also ends the phone's push subscription: the app makes a new one on a later visit if notifications are
+still allowed and the sign-in is the same; otherwise the customer turns them on again.
+
+**A fix that can't wait for a tap** *(P5-02)*: a new version normally waits until the customer taps "Update available",
+and then takes over. For a security fix set `URGENT_RELEASE = true` in `public/sw.js` and deploy: that version takes
+over as soon as a phone has downloaded it with its offline page and files (if one of them fails to load, the phone
+keeps the old version and tries again on a later visit; when that can't be accepted, use the kill switch). Set it back to `false` in the next release. The kill switch above needs no
+flag (it calls `skipWaiting()` itself).
 
 ## 20. Integrity issues (reconciliation triage)
 

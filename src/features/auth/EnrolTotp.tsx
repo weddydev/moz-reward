@@ -5,12 +5,12 @@ import QRCode from "qrcode";
 import { useId, useRef, useState } from "react";
 import { TextField } from "@/components/ui/TextField";
 import { PORTAL_HOME } from "@/features/portal/routes";
-import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
 import { authClient } from "@/lib/auth-client";
 import { safeReturnTo } from "@/lib/return-to";
 import { formString, formValue, useHydrated } from "@/lib/use-hydrated";
 import { colourTokens } from "@/styles/tokens";
 import { primaryButtonClass, secondaryButtonClass } from "./AuthCard";
+import { clearAccountDataOnDevice } from "./clear-device";
 import { withNetworkGuard } from "./network";
 
 type Enrolment = { qr: string; secret: string; backupCodes: string[] };
@@ -102,10 +102,10 @@ export function EnrolTotp({
       }
       return;
     }
-    // Start a fresh, MFA-verified session. A sign-out clears this phone's offline-queued requests and feedback
-    // (P1-C, P3-A closes).
+    // Start a fresh, MFA-verified session. A sign-out clears what the account left on this phone
+    // (P1-C, P3-A closes; the kept card and Wallet, P5-02).
     const out = await authClient.signOut();
-    if (!out.error) clearQueue(browserQueueStorage());
+    if (!out.error) await clearAccountDataOnDevice();
     router.push(`/staff/sign-in?enrolled=1&returnTo=${encodeURIComponent(returnTo)}`);
   }
 

@@ -155,6 +155,29 @@ export async function deleteOwnPushSubscription(
   return gone.length > 0;
 }
 
+/** Removes the caller's subscriptions tied to this session (P5-02: a restore, or a browser that lost its own). */
+export async function deleteOwnPushSubscriptionsOfSession(
+  scope: CustomerScope,
+  sessionId: string,
+  tx?: Transaction,
+): Promise<number> {
+  const gone = await withScope(
+    scope,
+    (q) =>
+      q
+        .delete(pushSubscriptions)
+        .where(
+          and(
+            eq(pushSubscriptions.sessionId, sessionId),
+            eq(pushSubscriptions.userId, scope.userId),
+          ),
+        )
+        .returning({ id: pushSubscriptions.id }),
+    tx,
+  );
+  return gone.length;
+}
+
 /** The caller's subscriptions: id, the push service's host only, and dates (devices list, DSAR shape; MUST 5). */
 export async function listOwnPushDevices(
   scope: CustomerScope,

@@ -1,9 +1,11 @@
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthCard, noticeClass } from "@/features/auth/AuthCard";
 import { CustomerSignInForm } from "@/features/auth/CustomerSignInForm";
 import { safeReturnTo } from "@/lib/return-to";
 import { shopCodeFromReturnTo } from "@/lib/shop-return";
+import { isAndroidWebView } from "@/lib/webview";
 import { env } from "@/server/env";
 import { findActiveShopName } from "@/server/repos/shops";
 import type { Metadata } from "next";
@@ -28,8 +30,12 @@ async function ShopContext({ searchParams }: { searchParams: SearchParams }) {
 async function SignInForm() {
   await connection(); // provider availability is runtime config, not build-time
   const e = env();
+  // Google refuses sign-in inside an app's WebView (P5-02, PRODUCT §18): the email link alone is offered there.
+  const webView = isAndroidWebView((await headers()).get("user-agent"));
   return (
-    <CustomerSignInForm googleEnabled={Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET)} />
+    <CustomerSignInForm
+      googleEnabled={!webView && Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET)}
+    />
   );
 }
 

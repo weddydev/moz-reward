@@ -321,16 +321,22 @@ describe("[P0-15] Caddy", () => {
   });
 
   // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the manifest and its icons without credentials, so these
-  // exact files skip basic auth, GET/HEAD only. Pinned to the manifest's icons and the service worker's
-  // MANIFEST_FILES: a new icon (P5-02) fails here until the Caddyfile list is updated with it.
+  // exact files skip basic auth, GET/HEAD only. Pinned to the manifest's icons and screenshots: a new one fails here
+  // until the Caddyfile list has it. `/offline` is there because the worker fetches it without credentials (P5-02).
   it("[P0-15] staging: exactly the PWA install files skip basic auth (GET/HEAD, raw URI, no credentials passed on)", () => {
     const expected = [
       "/manifest.webmanifest",
       ...(manifest().icons ?? []).map((icon) => icon.src),
+      ...(manifest().screenshots ?? []).map((shot) => shot.src),
+      "/offline",
       "/sw.js",
     ];
     const swList = /^const MANIFEST_FILES = (\[.*\]);$/m.exec(read("public/sw.js"))?.[1];
-    expect([...(JSON.parse(swList ?? "null") as string[]), "/sw.js"]).toEqual(expected);
+    // The offline shell keeps only the plain icons: maskable ones and screenshots are for installing, online.
+    expect(JSON.parse(swList ?? "null")).toEqual([
+      "/manifest.webmanifest",
+      ...(manifest().icons ?? []).filter((i) => i.purpose === "any").map((icon) => icon.src),
+    ]);
     const block = /^\t@pwa \{\n([\s\S]*?)\n\t\}\n\thandle @pwa \{\n([\s\S]*?)\n\t\}$/m.exec(
       staging,
     );

@@ -18,7 +18,7 @@ test.use({
   //    fail with no network (harmless: navigation then uses the offline shell). WebKit words it "internal error"
   //    and echoes it to the console without a URL; any other failed request still fails the guard (KI-129).
   guardAllow: [
-    /^(?:http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/member-qr|requestfailed: GET http:\/\/localhost:\d+\/[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)|console: Failed to load resource: WebKit encountered an internal error)$/,
+    /^(?:http5xx: 503 GET http:\/\/localhost:\d+\/api\/me\/(?:member-qr|wallet-snapshot)|requestfailed: GET http:\/\/localhost:\d+\/[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)|console: Failed to load resource: WebKit encountered an internal error)$/,
   ],
 });
 
@@ -52,7 +52,7 @@ async function openOnline(page: Page): Promise<Card> {
   });
   const cached = (): Promise<Card | null> =>
     page.evaluate(async () => {
-      const shell = await (await caches.open("moz-shell-v1")).match("/offline");
+      const shell = await (await caches.open("moz-shell-v2")).match("/offline");
       const tok = await (await caches.open("moz-card-token")).match("/api/me/member-qr");
       return shell && tok ? ((await tok.json()) as Card) : null;
     });
@@ -60,7 +60,7 @@ async function openOnline(page: Page): Promise<Card> {
   // took over: KI-320).
   const held = (): Promise<{ shell: boolean; card: boolean }> =>
     page.evaluate(async () => ({
-      shell: Boolean(await (await caches.open("moz-shell-v1")).match("/offline")),
+      shell: Boolean(await (await caches.open("moz-shell-v2")).match("/offline")),
       card: Boolean(await (await caches.open("moz-card-token")).match("/api/me/member-qr")),
     }));
   await expect.poll(held, { timeout: 15_000 }).toEqual({ shell: true, card: true });
@@ -289,9 +289,15 @@ test("[P1-14] the worker caches only the offline shell and the one card payload"
   expect(me.userId).toBeTruthy();
 
   const keys = await cacheKeys(page);
-  expect(Object.keys(keys).sort()).toEqual(["moz-card-token", "moz-shell-v1"]);
+  // P5-02 adds the Wallet snapshot and our own public shop photos; nothing else is ever kept.
+  const names = ["moz-card-token", "moz-images-v1", "moz-shell-v2", "moz-wallet-snapshot"];
+  for (const name of Object.keys(keys)) expect(names).toContain(name);
   expect(keys["moz-card-token"]).toEqual(["/api/me/member-qr"]);
-  for (const path of keys["moz-shell-v1"] ?? []) {
+  for (const path of keys["moz-wallet-snapshot"] ?? [])
+    expect(path).toBe("/api/me/wallet-snapshot");
+  for (const path of keys["moz-images-v1"] ?? [])
+    expect(path).toMatch(/^\/(?:_next\/image|demo\/shops\/[a-z0-9-]+\.(?:jpg|png|webp))$/);
+  for (const path of keys["moz-shell-v2"] ?? []) {
     const allowed =
       path === "/offline" ||
       path.startsWith("/_next/static/") ||
@@ -300,7 +306,7 @@ test("[P1-14] the worker caches only the offline shell and the one card payload"
   }
   // The cached shell was fetched signed out: no account data in it.
   const shellHtml = await page.evaluate(async () => {
-    const hit = await (await caches.open("moz-shell-v1")).match("/offline");
+    const hit = await (await caches.open("moz-shell-v2")).match("/offline");
     return hit ? hit.text() : "";
   });
   expect(shellHtml).toContain("You’re offline");
@@ -319,7 +325,8 @@ test("[P1-14] a worker update while the card is open keeps the card working", as
     (window as unknown as { stay: boolean }).stay = true;
   });
 
-  // A new worker script (the same file under a new URL counts as an update) installs and takes over.
+  // A new worker script (the same file under a new URL counts as an update) installs, waits (P5-02: until the
+  // customer's tap, sent here as the page would) and takes over.
   const changed = page.evaluate(
     () =>
       new Promise<boolean>((resolve) => {
@@ -337,9 +344,21 @@ test("[P1-14] a worker update while the card is open keeps the card working", as
         }, 15_000);
       }),
   );
-  await page.evaluate(() =>
-    navigator.serviceWorker.register("/sw.js?v=update", { scope: "/", updateViaCache: "none" }),
-  );
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.register("/sw.js?v=update", {
+      scope: "/",
+      updateViaCache: "none",
+    });
+  });
+  const waiting = (): Promise<boolean> =>
+    page.evaluate(async () =>
+      Boolean((await navigator.serviceWorker.getRegistration("/"))?.waiting),
+    );
+  await expect.poll(waiting).toBe(true);
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    reg?.waiting?.postMessage({ type: "apply-update" });
+  });
   expect(await changed).toBe(true);
   // No reload, the QR still shows, and the card's next fetch goes through the new worker.
   expect(await page.evaluate(() => (window as unknown as { stay?: boolean }).stay)).toBe(true);
@@ -360,13 +379,24 @@ test("[P1-14] the manifest makes the app installable on Chromium", async ({
     name: string;
     display: string;
     start_url: string;
-    icons: Array<{ src: string; sizes: string }>;
+    icons: Array<{ src: string; sizes: string; purpose: string }>;
+    screenshots: Array<{ src: string; sizes: string; form_factor: string }>;
   };
   expect(m).toMatchObject({ name: "Moz Rewards", display: "standalone", start_url: "/wallet" });
-  expect(m.icons.map((i) => i.sizes).sort()).toEqual(["192x192", "512x512"]);
-  for (const icon of m.icons) {
-    const r = await page.request.get(icon.src);
+  expect(m.icons.map((i) => `${i.purpose} ${i.sizes}`).sort()).toEqual([
+    "any 192x192",
+    "any 512x512",
+    "maskable 192x192",
+    "maskable 512x512",
+  ]);
+  expect(m.screenshots.map((s) => s.form_factor).sort()).toEqual(["narrow", "narrow", "wide"]);
+  for (const image of [...m.icons, ...m.screenshots]) {
+    const r = await page.request.get(image.src);
+    expect(r.ok()).toBe(true);
     expect(r.headers()["content-type"]).toBe("image/png");
+    // Chrome drops an image whose real size differs from the manifest's: read it from the PNG header.
+    const png = await r.body();
+    expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, image.src).toBe(image.sizes);
   }
   const sw = await page.request.get("/sw.js");
   expect(sw.headers()["cache-control"]).toBe("no-cache");

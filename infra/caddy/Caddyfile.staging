@@ -69,12 +69,14 @@ https://:443 {
 	# app manifest and its icons without credentials, so behind basic auth staging is never installable. These exact
 	# public files skip it, GET/HEAD only (any other method falls through to basic auth below, never a new 405).
 	# Matched on the RAW request URI, exactly and case-sensitively, with no query, for the same reason as @health.
-	# The list is pinned to the manifest's icons and sw.js's MANIFEST_FILES (scripts/infra-compose.test.ts): a new
-	# icon (P5-02) is added here too. Production has no basic auth. Any Authorization header is removed.
+	# The list is pinned to the manifest's icons and screenshots (scripts/infra-compose.test.ts): a new one is added
+	# here too. `/offline` is the service worker's offline page: public, the same for everyone, and fetched without
+	# credentials, so behind basic auth no worker update could install (P5-02). Production has no basic auth. Any
+	# Authorization header is removed.
 	@pwa {
 		host {$APP_HOST}
 		method GET HEAD
-		expression `{http.request.uri} in ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/sw.js"]`
+		expression `{http.request.uri} in ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-192.png", "/icons/maskable-512.png", "/screenshots/wallet-narrow.png", "/screenshots/vault-narrow.png", "/screenshots/wallet-wide.png", "/offline", "/sw.js"]`
 	}
 	handle @pwa {
 		header X-Robots-Tag "noindex, nofollow"

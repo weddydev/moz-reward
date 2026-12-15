@@ -4,6 +4,7 @@ import {
   type CardToken,
   coalesce,
   HIDE_BEFORE_EXPIRY_MS,
+  qrHidesAt,
   qrView,
   REFRESH_AFTER_MS,
   refreshDelay,
@@ -33,10 +34,19 @@ describe("[P1-14] member QR view (offline and expiry rules)", () => {
     }
   });
 
-  it("[P1-14] hides the QR shortly before expiry so staff never scan a dead code", () => {
+  it("[P1-14] online, hides the QR shortly before expiry so staff never scan a dead code", () => {
     const edge = receivedAt + 5 * MIN - HIDE_BEFORE_EXPIRY_MS;
-    expect(qrView({ token, receivedAt, now: edge - 1, online: false }).kind).toBe("qr");
-    expect(qrView({ token, receivedAt, now: edge, online: false }).kind).toBe("member-id-offline");
+    expect(qrView({ token, receivedAt, now: edge - 1, online: true }).kind).toBe("qr");
+    expect(qrView({ token, receivedAt, now: edge, online: true }).kind).toBe("refreshing");
+  });
+
+  it("[P5-02] offline, the QR shows at 4:59 and is gone from 5:00 (no new code can come)", () => {
+    const at = (ms: number) => qrView({ token, receivedAt, now: receivedAt + ms, online: false });
+    expect(at(5 * MIN - 1000).kind).toBe("qr");
+    expect(at(5 * MIN - 1).kind).toBe("qr");
+    expect(at(5 * MIN).kind).toBe("member-id-offline");
+    expect(qrHidesAt(token, receivedAt, false)).toBe(receivedAt + 5 * MIN);
+    expect(qrHidesAt(token, receivedAt, true)).toBe(receivedAt + 5 * MIN - HIDE_BEFORE_EXPIRY_MS);
   });
 
   it("[P1-14] offline with an expired token shows the member ID, never a stale QR", () => {

@@ -4,8 +4,9 @@ import { RotateCw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { OfflineMemberCard } from "./MemberQrCard";
+import { OfflineWallet } from "./OfflineWallet";
 
-/** The offline shell's content (P1-14): what happened, the member card, and a way back once online. */
+/** The offline shell's content (P1-14; P5-02 the Wallet): what happened, the card, the Wallet, and a way back. */
 export function OfflineView(): React.JSX.Element {
   return (
     <>
@@ -18,6 +19,7 @@ export function OfflineView(): React.JSX.Element {
         </p>
       </div>
       <OfflineMemberCard />
+      <OfflineWallet />
       <Button
         variant="orbit"
         onClick={() => {

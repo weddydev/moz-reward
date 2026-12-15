@@ -2,7 +2,12 @@ import { createECDH, randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { subscribePush, unsubscribePush } from "@/features/notifications/push-actions";
+import {
+  pushRestorable,
+  restorePush,
+  subscribePush,
+  unsubscribePush,
+} from "@/features/notifications/push-actions";
 import { newId } from "@/lib/id";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope, systemScope } from "@/server/authz/scope";
@@ -24,6 +29,7 @@ import {
   unsubscribeFromPush,
 } from "@/server/services/push-subscriptions";
 import { makeUser } from "@/server/testing/factories";
+import type * as NextHeaders from "next/headers";
 
 /**
  * P3-07 step A: Web Push subscriptions (security design MUSTs 2, 6, 7, 8, 16). Subscribe, re-bind, move between
@@ -43,6 +49,19 @@ vi.mock("@/server/security/rate-limit", async (importOriginal) => {
       ),
   };
 });
+/** The browser's cookies, for the actions that write the push cookie (P5-02): outside a request there are none. */
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", async (importOriginal) => ({
+  ...(await importOriginal<typeof NextHeaders>()),
+  cookies: () =>
+    Promise.resolve({
+      get: (name: string) => (jar.has(name) ? { name, value: jar.get(name) } : undefined),
+      set: (name: string, value: string, options: { maxAge: number }) => {
+        if (options.maxAge === 0) jar.delete(name);
+        else jar.set(name, value);
+      },
+    }),
+}));
 const down = new Redis("redis://127.0.0.1:1", {
   lazyConnect: true,
   maxRetriesPerRequest: 0,
@@ -51,6 +70,7 @@ const down = new Redis("redis://127.0.0.1:1", {
 });
 afterEach(() => {
   faults.redisDown = null;
+  jar.clear();
 });
 afterAll(() => {
   down.disconnect();
@@ -548,5 +568,107 @@ describe("[P3-07] retention (MUST 16)", () => {
       .from(marketingPushLedger)
       .where(and(eq(marketingPushLedger.userId, a.userId)));
     expect(ledger).toEqual([{ n: newN }]);
+  });
+});
+
+describe("[P5-02] push restored after the phone cleared the site's storage (plan §5 H1, M2, M3)", () => {
+  type Account = Awaited<ReturnType<typeof account>>;
+  const restorable = async (a: Account): Promise<boolean> => {
+    const res = await runAsPrincipal(a.principal, () => pushRestorable({}));
+    if (!res.ok) throw new Error(res.error.code);
+    return res.data.restorable;
+  };
+
+  it("[P5-02] the session that turned it on gets it back, in place of its old row", async () => {
+    const a = await account();
+    expect(await restorable(a)).toBe(false);
+    await runAsPrincipal(a.principal, () => subscribePush(sub()));
+    expect(await restorable(a)).toBe(true);
+    const again = sub();
+    expect(await runAsPrincipal(a.principal, () => restorePush(again))).toEqual({
+      ok: true,
+      data: { restored: true },
+    });
+    expect(await rowsOf(a.userId)).toMatchObject([
+      { endpoint: again.endpoint, sessionId: a.sessionId },
+    ]);
+  });
+
+  it("[P5-02] another session of the same person, and another person, get nothing from that cookie", async () => {
+    const [a, b] = await Promise.all([account(), account()]);
+    await runAsPrincipal(a.principal, () => subscribePush(sub()));
+    const before = await rowsOf(a.userId);
+    const later = await session(a.userId);
+    const principal = await loadPrincipal({
+      userId: a.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+      sessionId: later,
+    });
+    for (const who of [{ ...a, sessionId: later, principal }, b]) {
+      expect(await restorable(who)).toBe(false);
+      expect(await runAsPrincipal(who.principal, () => restorePush(sub()))).toMatchObject({
+        ok: false,
+        error: { code: "FORBIDDEN" },
+      });
+    }
+    expect(await rowsOf(a.userId)).toEqual(before);
+    expect(await rowsOf(b.userId)).toEqual([]);
+  });
+
+  it("[P5-02] never a move: someone else's endpoint is refused, even with the same keys, and nothing changes", async () => {
+    const [a, b] = await Promise.all([account(), account()]);
+    const theirs = sub();
+    await subscribeToPush(b.scope, b.sessionId, theirs);
+    await runAsPrincipal(a.principal, () => subscribePush(sub()));
+    const [mine, others] = [await rowsOf(a.userId), await rowsOf(b.userId)];
+    expect(await runAsPrincipal(a.principal, () => restorePush(theirs))).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    expect(await rowsOf(a.userId)).toEqual(mine);
+    expect(await rowsOf(b.userId)).toEqual(others);
+  });
+
+  it("[P5-02] turned off, with or without the endpoint: the session's device goes and is not restored", async () => {
+    for (const withEndpoint of [true, false]) {
+      const a = await account();
+      const s = sub();
+      const other = sub();
+      await subscribeToPush(a.scope, await session(a.userId), other);
+      await runAsPrincipal(a.principal, () => subscribePush(s));
+      expect(
+        await runAsPrincipal(a.principal, () =>
+          unsubscribePush(withEndpoint ? { endpoint: s.endpoint } : {}),
+        ),
+      ).toEqual({ ok: true, data: { removed: true } });
+      expect((await rowsOf(a.userId)).map((r) => r.endpoint)).toEqual([other.endpoint]);
+      expect(await restorable(a)).toBe(false);
+    }
+  });
+
+  it("[P5-02] a re-bind remembers the new session; one that finds no row forgets", async () => {
+    const a = await account();
+    const s = sub();
+    await subscribeToPush(a.scope, await session(a.userId), s);
+    await runAsPrincipal(a.principal, () => subscribePush({ ...s, rebind: true }));
+    expect(await restorable(a)).toBe(true);
+    await unsubscribeFromPush(a.scope, s.endpoint);
+    await runAsPrincipal(a.principal, () => subscribePush({ ...s, rebind: true }));
+    expect(await restorable(a)).toBe(false);
+  });
+
+  it("[P5-02] Redis down: neither answers (fail closed) and nothing is stored", async () => {
+    const a = await account();
+    await runAsPrincipal(a.principal, () => subscribePush(sub()));
+    const before = await rowsOf(a.userId);
+    faults.redisDown = down;
+    expect(await runAsPrincipal(a.principal, () => pushRestorable({}))).toMatchObject({
+      ok: false,
+    });
+    expect(await runAsPrincipal(a.principal, () => restorePush(sub()))).toMatchObject({
+      ok: false,
+    });
+    expect(await rowsOf(a.userId)).toEqual(before);
   });
 });

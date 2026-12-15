@@ -240,7 +240,19 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
 
   // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the web app manifest and its icons without credentials, so
   // staging is installable only if these exact files skip basic auth (GET/HEAD). The app never sees a password.
-  const PWA = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/sw.js"];
+  // P5-02: the maskable icons and screenshots too, and `/offline`, which the worker fetches without credentials.
+  const PWA = [
+    "/manifest.webmanifest",
+    "/icons/icon-192.png",
+    "/icons/icon-512.png",
+    "/icons/maskable-192.png",
+    "/icons/maskable-512.png",
+    "/screenshots/wallet-narrow.png",
+    "/screenshots/vault-narrow.png",
+    "/screenshots/wallet-wide.png",
+    "/offline",
+    "/sw.js",
+  ];
   it.each(PWA)(
     "[P0-15] %s (PWA install file) reaches the app without the staging password; credentials are never passed on",
     async (p) => {
@@ -272,6 +284,11 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/icons/icon-1024.png",
     "/manifest.json",
     "/icons/",
+    "/screenshots/",
+    "/screenshots/wallet-narrow.png?x=1",
+    "/offline/",
+    "/offline?x=1",
+    "/offline/wallet",
     "/x/../sw.js",
     "/%73w.js",
   ])("[P0-15] %s (near a PWA install file) still needs the staging password (401)", async (p) => {

@@ -1,6 +1,19 @@
 import { createECDH, randomBytes } from "node:crypto";
-import { subscribePush, unsubscribePush } from "@/features/notifications/push-actions";
+import { vi } from "vitest";
+import {
+  pushRestorable,
+  restorePush,
+  subscribePush,
+  unsubscribePush,
+} from "@/features/notifications/push-actions";
 import { authzMatrix, type Role } from "./harness";
+import type * as NextHeaders from "next/headers";
+
+// The push cookie (P5-02): outside a request there is none.
+vi.mock("next/headers", async (importOriginal) => ({
+  ...(await importOriginal<typeof NextHeaders>()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 /**
  * P3-07 (security design MUSTs 6–8): any signed-in user may subscribe or unsubscribe their own browser (customers, and
@@ -44,4 +57,15 @@ authzMatrix("subscribePush", {
 authzMatrix("unsubscribePush", {
   allow: SIGNED_IN,
   run: () => unsubscribePush({ endpoint: subscription().endpoint }),
+});
+
+authzMatrix("pushRestorable", {
+  allow: SIGNED_IN,
+  run: () => pushRestorable({}),
+});
+
+// Without this session's cookie everyone is refused after the policy; the walls are in the integration test.
+authzMatrix("restorePush", {
+  allow: [],
+  run: () => restorePush(subscription()),
 });
