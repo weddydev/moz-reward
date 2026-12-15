@@ -791,6 +791,17 @@ describe("[P2-13] step F2: audit_logs go by whole months past 2 years", () => {
         INSERT INTO audit_logs (id, actor_role, action, entity, at) VALUES
           (${oldRow}::uuid, 'system', 'test.old_month', 'test', ${b.old_from}::timestamptz + interval '3 days'),
           (${edgeRow}::uuid, 'system', 'test.edge_month', 'test', ${b.edge_from}::timestamptz + interval '3 days')`);
+      // P5-07 (C-300): a month goes only once the hourly export has passed its end with its row count. One batch
+      // standing for the old month's export (its last hour, the row counted), past the triggers as the owner; the
+      // export itself is tested in audit-export.test.ts.
+      await db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+        await tx.execute(sql`
+          INSERT INTO audit_export_batches
+            (seq, chain_id, from_at, to_at, row_count, prev_hash, last_hash, object_key, object_sha256)
+          VALUES (1, ${newId()}::uuid, ${b.edge_from}::timestamptz - interval '1 hour', ${b.edge_from}::timestamptz,
+                  1, ${"0".repeat(64)}, ${"1".repeat(64)}, ${`retention-test-${newId()}`}, ${"2".repeat(64)})`);
+      });
 
       // Only the worker may run it, and only with a bounded count.
       expect(
@@ -817,6 +828,10 @@ describe("[P2-13] step F2: audit_logs go by whole months past 2 years", () => {
       );
       expect([...left].map((r) => r.id)).toEqual([edgeRow]);
     } finally {
+      await db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+        await tx.execute(sql`TRUNCATE audit_export_batches`);
+      });
       await db().execute(sql`DROP TABLE IF EXISTS audit_logs_tdefault`);
       await db().execute(sql`DROP TABLE IF EXISTS ${edgePart}`);
       await db().execute(sql`DROP TABLE IF EXISTS ${oldPart}`);

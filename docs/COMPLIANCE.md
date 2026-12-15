@@ -105,7 +105,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Account recoveries and data requests | 24 months after they finished (an export's file goes after 7 days) |
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |
 | Receipt photos | 12 months |
-| Audit logs | 2 years (monthly partitions; dropping a partition is the only removal) |
+| Audit logs | 2 years (monthly partitions; dropping a partition is the only removal, and only once the hourly write-once export has covered that month with a matching row count, P5-07). The exported copy (hourly objects in the locked audit bucket, the same scrubbed rows) is kept 25 months by the bucket's lock rule and lifecycle, then deleted |
 | Application logs | 30 days |
 | Backups (dumps, base backups and WAL) | 35 days |
 | Shop invoices and payment records | 6 years (accounting) |
