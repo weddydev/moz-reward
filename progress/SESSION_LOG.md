@@ -2905,3 +2905,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P5-02: plan + security design check (no BLOCK, 3 HIGH, 6 MEDIUM, all taken; plan §5). Step A: worker, Wallet snapshot route, clearing, warm-up, offline Wallet; plus WebView sign-in, QR expiry and update holds.
 - Evidence: unit `sw-cache` 27 (three of four deliberate breaks caught; the fourth is covered by a second check), authz + int 58/58, E2E Chromium 13/13 on the production build; the offline Wallet test first ran with no shops and proved nothing, re-run with three shops 4/4.
 - Next: read CI 49540226362, then step B (update toast).
+
+## 2026-12-15 (18:06 IST) — lane A — P5-07 step E2: E review fixes (wip/P5-07 173b6076)
+- Rebase onto main `d92e4636` by merge-steward (`fbb0869a`, CI 49534197712 green); lane B's 16:01/16:55 signals taken (`3510942d`).
+- E2: MED-1 migration 0143 credential seal + guard test; MED-2 403s; MED-3 int + E2E; MED-4 15-min dedupe; LOW-5/6/7 (DECISIONS "P5-07 step E2"). `break-glass.test.ts` 23/23 (each new test seen red first; MED-3/guard by mutation); `pnpm check` PASS (unit 5404).
+- First full `test:int`: 55 red, one cause (definer roles lacked EXECUTE on `is_break_glass_user`; `rls.test` pinned list) → fixed; re-run of 5 affected files 109/109; full re-run stopped on the human's word → CI 49541488293 is the evidence (running).
+- Next: read CI 49541488293; security re-review of the E2 diff (`git diff fbb0869a 173b6076`); break-glass E2E on a production build; then step F.
+
