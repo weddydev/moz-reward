@@ -2892,3 +2892,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Built: migration 0142 (break_glass column + seal trigger allowlist, last-owner exclusion, 2FA reset 'sealed', admin_team() column) + concurrent unique index; sign-in alert (audit + `email:ops-alert` outbox, one tx, refuses on failure) in session.create.before; failed-attempt alerts; 30-min limit everywhere; passkey-rule exempt, no passkey registration; banner; team UI sealed; CLI generate/create/remove (RUNBOOK §48).
 - Tests: int break-glass 16/16 + affected suites 79 files 5702/5702 (admin-team, staff-login, mfa-bypass, passkey*, audit-checklist, alerts, authz…); unit `pnpm check` PASS; E2E break-glass + admin-team + passkeys chromium 6/6 (prod build), screens P5-07 break-glass-* at 1440/320 inspected; `db:release-check` PASS.
 - Security review: no BLOCK/HIGH; MED-1..4 + LOW-5..7 → step E2 (plan §"E review"). CI 49507667671 on 8d873958 green; CI 49515576510 on 58743bba queued at checkpoint.
+
+## 2026-12-15 (16:55 IST) — lane B — P5-B close: code landed (`8886be6d`), close held on the Sentry glance
+- Rebased on main; CI 49522056756 green on `2ffa558a`; `pnpm gate:task P5-05 P0-06 P0-13 P4-06 P2-08` PASS: unit 5353, int 8208, release-check, sast, E2E 179 passed / 16 skipped (perf step: no specs carry these tags).
+- Fixed on the way: me.spec session read before sign-in landed (KI-365, spec-repeat WebKit ×20 green), `backup:verify` exporting an empty `GPG_TTY` (KI-366, 11/11 with and without a terminal), two laptop time limits (KI-367 one test per policy page; KI-368 demo-seed 60 s). No assertion changed.
+- COMPLIANCE_REPORT: rows 2-02 and 2.7-05 Met; 121 rows = Met 110 · Deferred 6 · Open 5; 11 stale line references repointed by test title; report tests 24/24.
+- Inspected: 1440 `game-start-rules-link`, 320 cookie notice (with and without JS). code-review done `2ffa558a` (APPROVE, 4 LOW). lane-watcher "land": nothing blocks.
+- NOT VERIFIED: Sentry (awaiting human), so P5-B is not ticked. Next: P5-02.
