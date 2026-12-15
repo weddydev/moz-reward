@@ -156,8 +156,9 @@ describe("[P2-05] image pipeline: accepted inputs are re-encoded and stripped", 
     // C-61: the reward picture is square too, whatever the browser sent.
     const reward = await processImage(big, "image/jpeg", "reward");
     for (const v of reward.variants) expect(v.height).toBe(v.width);
+    // P5-08 E2: plus a 192 for its 44–96 px boxes (a 3x phone's 56 px box).
     expect([...new Set(reward.variants.map((v) => v.width))].sort((a, b) => a - b)).toEqual([
-      512, 1024,
+      192, 512, 1024,
     ]);
   }, 30_000);
 

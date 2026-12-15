@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { photoSrcSets } from "@/lib/uploads";
 
 export { ShopCoin } from "./ShopCoin";
 
@@ -24,8 +25,8 @@ export type ShopImageProps = ShopImageBase &
 
 /**
  * A shop's photo (cover or logo; PD-08). The demo shops' self-hosted photos go through `next/image` (AVIF/WebP at
- * the size shown, DESIGN §12); uploaded photos are already sized variants on the CDN (ARCHITECTURE §8, P2-05) and
- * load as they are. Decorative (`alt=""`): the shop is named by the text beside it. `fill` covers the positioned
+ * the size shown, DESIGN §12); uploaded photos are already sized variants on the CDN (ARCHITECTURE §8, P2-05), served
+ * as a `<picture>` (AVIF, then WebP) whose srcsets come from the stored URL's own set (P5-08 E2, `photoSrcSets`). Decorative (`alt=""`): the shop is named by the text beside it. `fill` covers the positioned
  * parent (cover); otherwise `size` gives the box (logo). `unoptimized` serves the file as it is (the /dev/molten
  * phone, compared pixel for pixel with the reference's own JPEGs).
  *
@@ -73,17 +74,41 @@ export function ShopImage({
       />
     );
   }
+  const sets = photoSrcSets(src);
+  const box = size === undefined ? {} : { width: size, height: size };
+  if (!sets) {
+    return (
+      // An upload from before P5-08 E2 names no siblings: its one (largest WebP) file, as it is.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        {...box}
+        loading={loading}
+        decoding="async"
+        className={className}
+        {...extra}
+      />
+    );
+  }
+  // Uploaded photos are sized AVIF/WebP variants on the CDN (ARCHITECTURE §8): the browser picks the width shown
+  // (a cover's `sizes`, a logo's box), AVIF where it decodes it. `contents`: the <picture> adds no box of its own.
+  const shown = sizes ?? `${String(size)}px`;
   return (
-    // Uploaded photos are already sized WebP/AVIF variants on the CDN (ARCHITECTURE §8).
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt=""
-      {...(size === undefined ? {} : { width: size, height: size })}
-      loading={loading}
-      decoding="async"
-      className={className}
-      {...extra}
-    />
+    <picture className="contents">
+      {sets.avif ? <source type="image/avif" srcSet={sets.avif} sizes={shown} /> : null}
+      {}
+      <img
+        src={src}
+        srcSet={sets.webp ?? undefined}
+        sizes={shown}
+        alt=""
+        {...box}
+        loading={loading}
+        decoding="async"
+        className={className}
+        {...extra}
+      />
+    </picture>
   );
 }

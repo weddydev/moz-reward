@@ -61,7 +61,8 @@ const SIZES: Record<
   logo: { widths: [128, 256, 512], aspect: 1, formats: ["avif", "webp"] },
   cover: { widths: [640, 1280, 1920], formats: ["avif", "webp"] },
   gallery: { widths: [640, 1280], formats: ["avif", "webp"] },
-  reward: { widths: [512, 1024], aspect: 1, formats: ["avif", "webp"] },
+  // P5-08 E2: 192 for the 44–96 px boxes rewards are shown in (a 3x phone's 56 px box), beside the larger two.
+  reward: { widths: [192, 512, 1024], aspect: 1, formats: ["avif", "webp"] },
   receipt: { widths: [1600], formats: ["webp"] },
   // P3-04: 16:9 offer banners (rendered 1600 × 900 or cropped to it), shown uncropped on every surface.
   offer_banner: { widths: [640, 1280], aspect: 16 / 9, formats: ["avif", "webp"] },

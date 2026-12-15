@@ -19,6 +19,7 @@ import { publicImageUrl } from "@/server/images/cdn";
 import type { ImagePurpose, UploadContentType } from "@/server/images/process";
 import { ImageRejected } from "@/server/images/rejected";
 import type { ThreadVariant } from "@/server/images/thread-entry";
+import { variantKeys } from "@/server/images/variant-keys";
 import {
   incomingStorage,
   ObjectChanged,
@@ -177,9 +178,12 @@ export async function writeVariants(
 ): Promise<UploadVariant[]> {
   const bucket = bucketFor(row);
   const prefix = variantPrefixOf(row);
+  const keys = variantKeys(prefix, processed);
   const variants: UploadVariant[] = [];
-  for (const v of processed) {
-    const key = `${prefix}${v.hash}-${String(v.width)}.${v.format}`;
+  for (const [i, v] of processed.entries()) {
+    // P5-08 E2: each file's name lists its siblings, so the shop's one stored URL yields the srcset.
+    const key = keys[i];
+    if (key === undefined) throw new Error("a processed variant without a key");
     await bucket.put(key, Buffer.from(v.body), `image/${v.format}`);
     variants.push({ format: v.format, width: v.width, height: v.height, key });
   }
