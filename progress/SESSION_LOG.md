@@ -2862,3 +2862,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Evidence: gate:task PASS (unit 5334/0, int 8208/0, E2E P5-01 33/0, sast, bundle); full local 5-project E2E 2767 passed / 1 KI-77 flake (3/3 alone); CI 49333633035 green on `da60853e`.
 - Task security review PASS (LOW 1, 2, 4 → FOLLOWUPS P5-14; LOW 3 already there). CARRIED C-314, C-220, C-55 closed. FOLLOWUPS L84/L123/L303/L396 done.
 - NOT VERIFIED: main CI on the merge; staging look at Me / privacy / complaint after the Deploy; L123 Google refusal message on staging.
+
+## 2026-12-15 09:22 IST — lane A — autopilot soft stop (wip/P5-07 546fcf5d)
+- P5-01 landed (merge `761e68df`). P5-07 step A done: plan `4557a5fb`, security design check folded `7cfe21db` (4 HIGH / 6 MED).
+- P5-07 step B `10265c26` (CI 49352453609 green): SECURITY_REPORT.md, 7 SECURITY boxes ticked, limiter tests, FOLLOWUPS fixes. Step B finding (moz_owner inheritance): fix designed, approved, not built.
+- P5-07 step C half-done `546fcf5d`: audit chain lib, 0141, export/verify jobs, MinIO lock bucket, audit:verify CLI, RUNBOOK §47; integration tests not written (NOT VERIFIED). Main Scheduled CI 49397945345 green on `d6a45f33`.
+- Interruptions: usage limit 23:3x–02:55, network outage until ~09:10. Next: audit-export.test.ts, retention fix, test:int, db:release-check.
