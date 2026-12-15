@@ -66,12 +66,13 @@ async function followTo(page: Page, link: Locator, path: string, title: string):
   await expect(page.getByTestId("legal-draft")).toHaveText(DRAFT);
 }
 
-test("[P5-05] the seven site policy pages open signed out, marked as drafts, axe-clean and readable at 320", async ({
-  page,
-  shoot,
-}) => {
-  test.setTimeout(240_000);
-  for (const { slug, title } of PAGES) {
+// One test per page, each with its own budget: all seven in one test ran out of 240 s on a loaded laptop (KI-367).
+for (const { slug, title } of PAGES) {
+  test(`[P5-05] the ${title} page opens signed out, marked as a draft, axe-clean and readable at 320`, async ({
+    page,
+    shoot,
+  }) => {
+    test.setTimeout(120_000);
     const path = `/legal/${slug}`;
     await page.setViewportSize({ width: SIZES[1][0], height: SIZES[1][1] });
     const res = await page.goto(path);
@@ -98,8 +99,8 @@ test("[P5-05] the seven site policy pages open signed out, marked as drafts, axe
         .toBeLessThanOrEqual(0);
       await shoot(`legal-${slug}-${String(w)}`);
     }
-  }
-});
+  });
+}
 
 test("[P5-05] /terms, /terms/shop and /privacy serve Terms of Use, Shop Terms and the Privacy Policy, canonical to the short address", async ({
   page,
