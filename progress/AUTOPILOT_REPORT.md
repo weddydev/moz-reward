@@ -67,6 +67,7 @@ Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | 
 - 01:55: main CI re-run green, P5-02 deployed to staging (Deploy 49638078522). `wip/ci-webkit-6` landed as `71991178` (6 WebKit shards, KI-369 test fix; CI 49631961597, 26 min instead of 45).
 - **P5-02 closed** 01:57 — merge `08696086`, Deploy 49638078522, installed on staging.
 - 04:13: **P5-03 landed** — merge `b1401550`, CI 49659407883 green on `bb2f2251`; staging check next. Its first CI run (49645537799) was red on test-only problems, fixed in the spec.
+- **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
 ### Parked (needs you)
 - H-121 — P5-02 signed in on staging (install, offline card and Wallet, sign-out) — 5 min, before the P5-A close.
 ### Decisions to review

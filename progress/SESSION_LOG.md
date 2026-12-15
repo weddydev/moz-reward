@@ -9,7 +9,8 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - One install flow for the header/rail chip, Me's row and the shop page; animated iPhone guide; prompt caught before hydration. Decisions: DECISIONS 16 Dec.
 - `gate:task` PASS on `bb2f2251` (unit 5451, int 8272, P5-03 E2E 60/60 Linux Chromium); CI 49659407883 green (WebKit + iphone14 40/40). First CI 49645537799 red on spec-only problems (KI-10), fixed.
 - Screenshots inspected: chip and guide at 320, 390, 1440, guide in landscape.
-- NOT VERIFIED: real Chrome prompt, real iPhone, Android app; staging check follows the Deploy.
+- Staging after Deploy 49672209074 (signed out, Chromium, install event simulated): chip 91×44 at 390, declined → gone and remembered; iPhone Safari user agent → guide, "Not now" → gone; Google app user agent → no chip; rail item at 1440; no page errors.
+- NOT VERIFIED: real Chrome prompt, real iPhone, Android app, Me's row signed in on staging (H-121 covers the sign-in).
 
 ## 2026-12-15 (19:27 IST) — lane B — P5-B closed
 - Sentry glance by Badshah (screenshot): staging, last 24 h, unresolved: none; covers the 17:24 deploy of `8886be6d`. The close's other items were green on 15 Dec (main CI 49529204949, Deploy 49533977065, signed-out staging smoke). Signed-in staging smoke NOT VERIFIED.
