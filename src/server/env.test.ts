@@ -613,3 +613,20 @@ describe("[P3-07] VAPID keys (security design MUST 1)", () => {
     );
   });
 });
+
+describe("[P5-04] ANDROID_CERT_FINGERPRINTS", () => {
+  const print = Array.from({ length: 32 }, () => "AB").join(":");
+  it("[P5-04] unset or blank = no app; fingerprints in any letter case; anything else fails the boot", () => {
+    expect(parseServerEnv(base).ANDROID_CERT_FINGERPRINTS).toEqual([]);
+    expect(
+      parseServerEnv({ ...base, ANDROID_CERT_FINGERPRINTS: "" }).ANDROID_CERT_FINGERPRINTS,
+    ).toEqual([]);
+    expect(
+      parseServerEnv({ ...base, ANDROID_CERT_FINGERPRINTS: print.toLowerCase() })
+        .ANDROID_CERT_FINGERPRINTS,
+    ).toEqual([print]);
+    expect(() => parseServerEnv({ ...base, ANDROID_CERT_FINGERPRINTS: `${print},AB:CD` })).toThrow(
+      /ANDROID_CERT_FINGERPRINTS: every entry must be a SHA-256 certificate fingerprint/,
+    );
+  });
+});

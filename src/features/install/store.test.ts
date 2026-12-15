@@ -167,6 +167,17 @@ describe("[P5-03] the install flow", () => {
     expect(renderHook(useInstall).result.current.mode).toBe("hidden");
   });
 
+  it("[P5-04] a link opened from another Android app keeps the chip; our own app's hides it", () => {
+    const referrer = vi.spyOn(document, "referrer", "get");
+    referrer.mockReturnValue("android-app://com.google.android.gm/");
+    const { result, unmount } = renderHook(useInstall);
+    offer();
+    expect(result.current).toMatchObject({ mode: "prompt", chip: true });
+    unmount();
+    referrer.mockReturnValue("android-app://com.mozrewards.app.staging/");
+    expect(renderHook(useInstall).result.current.mode).toBe("hidden");
+  });
+
   it("[P5-03] storage refused: a dismissal still holds for the visit", async () => {
     const refuse = (): never => {
       throw new Error("denied");

@@ -330,6 +330,7 @@ describe("[P0-15] Caddy", () => {
       ...(manifest().screenshots ?? []).map((shot) => shot.src),
       "/offline",
       "/sw.js",
+      "/.well-known/assetlinks.json",
     ];
     const swList = /^const MANIFEST_FILES = (\[.*\]);$/m.exec(read("public/sw.js"))?.[1];
     // The offline shell keeps only the plain icons: maskable ones and screenshots are for installing, online.

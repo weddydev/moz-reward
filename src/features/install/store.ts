@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { OUR_APP_REFERRER } from "@/lib/android-app";
 import {
   chipVisible,
   dismissedAt,
@@ -54,7 +55,7 @@ function openedByAndroidApp(): boolean {
   } catch {
     // Storage refused: this page's own referrer still tells.
   }
-  return document.referrer.startsWith("android-app://");
+  return OUR_APP_REFERRER.test(document.referrer);
 }
 
 function refresh(): void {

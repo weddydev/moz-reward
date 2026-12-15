@@ -13,8 +13,11 @@ test-results/
 !.env.example
 *.log
 .DS_Store
-twa/*.keystore
-twa/*.jks
+# Android signing keys never enter git, wherever they are put (P5-04; scripts/twa.test.ts)
+*.keystore
+*.jks
+twa/build/
+twa/.tools/
 .pnp
 .pnp.*
 *.pem

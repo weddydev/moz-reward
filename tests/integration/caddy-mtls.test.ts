@@ -252,6 +252,8 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/screenshots/wallet-wide.png",
     "/offline",
     "/sw.js",
+    // P5-04: our Android app's asset links, read by Chrome and Google without credentials.
+    "/.well-known/assetlinks.json",
   ];
   it.each(PWA)(
     "[P0-15] %s (PWA install file) reaches the app without the staging password; credentials are never passed on",
@@ -291,6 +293,10 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/offline/wallet",
     "/x/../sw.js",
     "/%73w.js",
+    "/.well-known/",
+    "/.well-known/security.txt",
+    "/.well-known/assetlinks.json/",
+    "/.well-known/assetlinks.json?x=1",
   ])("[P0-15] %s (near a PWA install file) still needs the staging password (401)", async (p) => {
     expect(await request({ sni: APP, path: p })).toEqual({ status: 401 });
   });
