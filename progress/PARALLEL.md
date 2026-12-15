@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | package.json | A | P5-07 | 2026-12-15 10:09 |
 | pnpm-lock.yaml | A | P5-07 | 2026-12-15 11:32 |
 | src/server/emails/registry.ts | A | P5-07 | 2026-12-15 11:48 |
+| src/server/emails/ids.ts | A | P5-07 | 2026-12-15 11:48 |
