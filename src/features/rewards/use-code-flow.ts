@@ -5,6 +5,7 @@ import type { Result } from "@/features/offers/call-action";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { celebrate } from "@/lib/motion/press";
 import { VAULT } from "@/lib/motion/vault";
+import { useUpdateHold } from "@/lib/use-update-hold";
 import { redeemCodeStatusAction } from "./actions";
 import { REDEMPTION_HINT_EVENT } from "./hint";
 
@@ -36,6 +37,11 @@ export function useCodeFlow<T extends CodeData>(
   expire: () => void;
 } {
   const [state, setState] = useState<CodeFlowState<T>>({ kind: "idle" });
+  // A live code (a reward's or a claimed offer's) is never lost to an app update (P5-02).
+  useUpdateHold(
+    "redeem-code",
+    state.kind === "pending" || (state.kind === "code" && !state.expired),
+  );
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef({ ask, onConfirmed });
   useEffect(() => {

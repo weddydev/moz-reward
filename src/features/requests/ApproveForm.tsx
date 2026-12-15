@@ -15,6 +15,7 @@ import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
 import { multiplierLabel } from "@/lib/loyalty/happy-hour";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
+import { useUpdateHold } from "@/lib/use-update-hold";
 import type { ActionResult } from "@/server/actionTemplate";
 import type { ScanAwardResult } from "@/server/services/scan-awards";
 import { approveRequestAction, ownerApproveAction } from "./actions";
@@ -142,6 +143,8 @@ export function ApproveForm({
   onRecorded?: () => void;
 }): React.JSX.Element {
   const router = useRouter();
+  // Open only while the panel is: an app update waits until the amount is in (P5-02).
+  useUpdateHold("approve-panel", true);
   const once = useOnce();
   const picks = preview?.quickPicks ?? [];
   const [pick, setPick] = useState<PickState>(() => ({

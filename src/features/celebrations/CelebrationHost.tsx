@@ -2,6 +2,7 @@
 
 import { Component, lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { Celebration } from "@/lib/celebration";
+import { useUpdateHold } from "@/lib/use-update-hold";
 import { HoldSoundBuild } from "./HoldSoundBuild";
 
 /** The moment itself is its own chunk, fetched only when there is one to play (DESIGN §7, §12). */
@@ -94,6 +95,7 @@ export const requestCelebrationClaim = (): void => {
  */
 export function CelebrationHost(): React.JSX.Element {
   const [moment, setMoment] = useState<Celebration | null>(null);
+  useUpdateHold("celebration", moment !== null);
   /** Claims finished (for tests and debugging: `data-claims`). */
   const [claims, setClaims] = useState(0);
   const showing = useRef(false);

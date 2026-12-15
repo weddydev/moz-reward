@@ -10,6 +10,7 @@ import { toast } from "@/components/ui/Toast";
 import { newId } from "@/lib/id";
 import { BUTTON } from "@/lib/motion/controls";
 import { useOnline } from "@/lib/use-online";
+import { useUpdateHold } from "@/lib/use-update-hold";
 import { requestPointsAction } from "./actions";
 import { QUEUE_FLUSH_EVENT, REQUEST_OPEN_TOAST } from "./QueuedRequestSender";
 import { browserQueueStorage, enqueueRequest, QUEUE_EVENT, queuedFor } from "./request-queue";
@@ -55,6 +56,7 @@ export function RequestPoints({
   const inFlight = useRef(false);
   const online = useOnline();
   const [queued, setQueued] = useState(false);
+  useUpdateHold("pending-request", open !== null || queued);
   // After a successful tap the button stays for its label roll before the pending state takes its place.
   const [rolling, setRolling] = useState(false);
   // P4-08 (H2): the position the customer chose to add, for the next request only (never stored on the phone).
