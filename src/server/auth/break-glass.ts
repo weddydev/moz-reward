@@ -91,6 +91,9 @@ export async function recordBreakGlassSignIn(
  * can't drain the email quota. The first failure in a window sends the alert; the rest are counted, and the next
  * window's alert carries that count (`suppressed`). Every failure still writes its audit row. Sign-ins are never
  * deduplicated. Redis down: the alert is sent (better one email too many than a missed one).
+ * Only a plain wrong password shares the window (E2 re-review MED-A): a code-step failure, or any failure with a
+ * reason (e.g. off the admin IP allowlist), needs the right password, so it always alerts; the code-step lockout
+ * already caps how many there can be.
  */
 export const BREAK_GLASS_FAILURE_ALERT_WINDOW_SEC = 15 * 60;
 export const breakGlassFailureAlertKey = (userId: string): string =>
@@ -132,7 +135,8 @@ export async function recordBreakGlassFailure(
     breakGlass: true,
     ...(input.reason ? { reason: input.reason } : {}),
   };
-  const alert = await failureAlertDue(input.userId);
+  const windowed = input.factor === "password" && !input.reason;
+  const alert = windowed ? await failureAlertDue(input.userId) : { due: true, folded: 0 };
   try {
     await transaction(BREAK_GLASS, async (tx) => {
       await recordAudit(tx, {

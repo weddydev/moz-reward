@@ -389,7 +389,7 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     expect(await auditRows("auth.break_glass_sign_in")).toHaveLength(0);
   });
 
-  it("[P5-07] E2 MED-4: failures alert once per account per 15 min; the rest are audited and counted into the next alert", async () => {
+  it("[P5-07] E2 MED-4 + MED-A: wrong passwords alert once per account per 15 min (the rest audited and counted into the next alert); a wrong code always alerts", async () => {
     const wrongPassword = await post(
       "/sign-in/email",
       { email: input.email, password: `${input.password}x` },
@@ -403,7 +403,8 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     expect((first[0]?.payload as { data: { detail: { factor: string } } }).data.detail.factor).toBe(
       "password",
     );
-    // Inside the window: a wrong code and another wrong password are audited, not emailed.
+    // Inside the window: a wrong code still alerts (MED-A: it needs the right password); another wrong password is
+    // audited, not emailed.
     const wrong = totpCode(input.totpSecret, Date.now() + 10 * 60_000);
     const res = await signIn(ip(), wrong === totpCode(input.totpSecret) ? "000000" : wrong);
     expect(hasSession(res)).toBe(false);
@@ -424,8 +425,16 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     expect(audited.every((r) => (r.meta as { breakGlass?: boolean }).breakGlass === true)).toBe(
       true,
     );
-    expect(await alertRows("auth.break_glass_failed")).toHaveLength(1);
-    // The window ends: the next failure alerts again and reports the two folded ones.
+    const inWindow = await until(async () => {
+      const rows = await alertRows("auth.break_glass_failed");
+      return rows.length >= 2 ? rows : undefined;
+    });
+    expect(
+      inWindow
+        .map((r) => (r.payload as { data: { detail: { factor: string } } }).data.detail.factor)
+        .sort(),
+    ).toEqual(["password", "second-factor"]);
+    // The window ends: the next wrong password alerts again and reports the one folded.
     await limiterRedis().del(breakGlassFailureAlertKey(userId));
     await post(
       "/sign-in/email",
@@ -434,12 +443,36 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     );
     const second = await until(async () => {
       const rows = await alertRows("auth.break_glass_failed");
-      return rows.length >= 2 ? rows : undefined;
+      return rows.length >= 3 ? rows : undefined;
     });
     const suppressed = second.map(
       (r) => (r.payload as { data: { suppressed: number } }).data.suppressed,
     );
-    expect(suppressed.sort()).toEqual([0, 2]);
+    expect(suppressed.sort()).toEqual([0, 0, 1]);
+  });
+
+  it("[P5-07] E2 re-review MED-A: an open password window never hides a code-step or reasoned failure", async () => {
+    await recordBreakGlassFailure({ userId, ip: ip(), factor: "password" });
+    await recordBreakGlassFailure({ userId, ip: ip(), factor: "password" });
+    await recordBreakGlassFailure({ userId, ip: ip(), factor: "second-factor" });
+    await recordBreakGlassFailure({ userId, ip: ip(), factor: "second-factor" });
+    await recordBreakGlassFailure({
+      userId,
+      ip: ip(),
+      factor: "second-factor",
+      reason: "admin-ip-allowlist",
+    });
+    const alerts = await alertRows("auth.break_glass_failed");
+    expect(
+      alerts
+        .map((r) => {
+          const d = (r.payload as { data: { detail: { factor: string; reason?: string } } }).data
+            .detail;
+          return `${d.factor}${d.reason ? `:${d.reason}` : ""}`;
+        })
+        .sort(),
+    ).toEqual(["password", "second-factor", "second-factor", "second-factor:admin-ip-allowlist"]);
+    expect(await auditRows("auth.sign_in_failed")).toHaveLength(5);
   });
 
   it("[P5-07] E2 MED-4: with Redis down every failure alerts (never a missed alert)", async () => {
