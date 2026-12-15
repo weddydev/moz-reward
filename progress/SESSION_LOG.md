@@ -2868,3 +2868,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P5-07 step B `10265c26` (CI 49352453609 green): SECURITY_REPORT.md, 7 SECURITY boxes ticked, limiter tests, FOLLOWUPS fixes. Step B finding (moz_owner inheritance): fix designed, approved, not built.
 - P5-07 step C half-done `546fcf5d`: audit chain lib, 0141, export/verify jobs, MinIO lock bucket, audit:verify CLI, RUNBOOK §47; integration tests not written (NOT VERIFIED). Main Scheduled CI 49397945345 green on `d6a45f33`.
 - Interruptions: usage limit 23:3x–02:55, network outage until ~09:10. Next: audit-export.test.ts, retention fix, test:int, db:release-check.
+
+## 2026-12-15 (10:10 IST) — lane A — P5-07 step C + step B finding fix (wip/P5-07 9e6579f8)
+- Step C tests `d0cb4226`: `audit-export.test.ts` 14/14 (empty hours, rerun, lag alert, open-transaction bound, lock skip, 412 equal/different, MinIO lock, scrubbed meta, append-only batches, verify catches edit/delete/forged batch/back-dated, C-300 refuse/mismatch/drop/verify, single writer); retention/alerts/audit int 43/43; COMPLIANCE §2.6 25-month export copy.
+- B finding fix `4fdc3675`: owner memberships INHERIT FALSE at rest (bootstrap step 6), migrate.ts window; `pnpm db:release-check` 11/11 PASS (probe replaces a moz_rls function inside, refused outside; granted-back row fails the sweep). Role-level NOINHERIT dropped from the design (DECISIONS 15 Dec).
+- Red CI 49458355337 on `546fcf5d` (my first step C push): `.env.example` AUDIT_S3_BUCKET non-empty broke staging-mode env tests (KI-262, `4d51624e`); schema registries (grants, DSAR exclusions, schedules, definer list, backup check) `9e6579f8`; all 11 failing files pass locally.
+- `pnpm check` green (unit 5368). CI on `9e6579f8` running (NOT VERIFIED). package.json unlocked.
