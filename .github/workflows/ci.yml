@@ -175,10 +175,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pushes: 5 since 7 Dec (4 left the heaviest every-page shard ~42 of 45 min, no room for confirm-flakes).
+        # Pushes: 6 since 15 Dec (with 5, shard 3 took 42 of 45 min, then was cut: 49591397282; KI-54, DECISIONS 15 Dec).
         # A manual run is every spec (`e2e:ci-webkit`): 8, as shard 3/5 took 41.1 min of tests and was cancelled
         # in confirm-flakes (48125654322; KI-54, DECISIONS 9 Dec). Public repo: minutes are free.
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]' || '["1/5", "2/5", "3/5", "4/5", "5/5"]') }}
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]' || '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
