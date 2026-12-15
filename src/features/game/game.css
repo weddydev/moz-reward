@@ -36,10 +36,6 @@
     max-width: 960px;
     padding-inline: 32px;
   }
-  .m-game-rules {
-    top: 28px;
-    right: 24px;
-  }
 }
 
 .m-game-panel {
@@ -59,7 +55,8 @@
 .m-game-aside {
   display: none;
 }
-/* The Game Rules link (P5-05, C-310): the start screen's top right, level with the title, outside the panel. */
+/* The Game Rules link (P5-05, C-310). Phones: the start screen's top right, level with the title, outside the
+   panel (thumb reach). From md up it sits at the end of the title row (`.m-game-title`; P5-B close design M2). */
 .m-game-rules {
   position: absolute;
   top: 12px;
@@ -79,6 +76,12 @@
     height: min(520px, calc(100dvh - 160px));
     min-height: 360px;
   }
+}
+.m-game-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .m-game-intro {
   display: flex;

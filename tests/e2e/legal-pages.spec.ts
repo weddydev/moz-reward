@@ -66,12 +66,13 @@ async function followTo(page: Page, link: Locator, path: string, title: string):
   await expect(page.getByTestId("legal-draft")).toHaveText(DRAFT);
 }
 
-test("[P5-05] the seven site policy pages open signed out, marked as drafts, axe-clean and readable at 320", async ({
-  page,
-  shoot,
-}) => {
-  test.setTimeout(240_000);
-  for (const { slug, title } of PAGES) {
+// One test per page, each with its own budget: all seven in one test ran out of 240 s on a loaded laptop (KI-367).
+for (const { slug, title } of PAGES) {
+  test(`[P5-05] the ${title} page opens signed out, marked as a draft, axe-clean and readable at 320`, async ({
+    page,
+    shoot,
+  }) => {
+    test.setTimeout(120_000);
     const path = `/legal/${slug}`;
     await page.setViewportSize({ width: SIZES[1][0], height: SIZES[1][1] });
     const res = await page.goto(path);
@@ -98,8 +99,8 @@ test("[P5-05] the seven site policy pages open signed out, marked as drafts, axe
         .toBeLessThanOrEqual(0);
       await shoot(`legal-${slug}-${String(w)}`);
     }
-  }
-});
+  });
+}
 
 test("[P5-05] /terms, /terms/shop and /privacy serve Terms of Use, Shop Terms and the Privacy Policy, canonical to the short address", async ({
   page,
@@ -218,8 +219,14 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
   // The start screen's header link (outside the thumb-reach panel): a 44 px target named "Game Rules".
   const rules = page.getByRole("link", { name: "Game Rules" });
   await expect(rules).toBeVisible();
-  const box = await rules.boundingBox();
-  expect(box && box.width >= 44 && box.height >= 44).toBe(true);
+  // From md up the link moves into the title row once the page knows it is wide (after hydration, like the
+  // still stack beside it), so the box is polled: the locator re-resolves to the link that stays.
+  await expect
+    .poll(async () => {
+      const box = await rules.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    })
+    .toBeGreaterThanOrEqual(44);
   await rules.focus();
   await expect(rules).toBeFocused();
   for (const size of [
@@ -250,4 +257,14 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
   const res = await page.goto("/legal/game-rules");
   expect(res?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Game Rules");
+});
+
+test("[P5-05] the leaderboard links the Game Rules before the customer has joined a shop (C-310, P5-B close QA)", async ({
+  page,
+  signInAs,
+}) => {
+  await signInAs("customer");
+  await page.goto("/game/leaderboard");
+  await expect(page.getByText("Join a shop to see its leaderboard")).toBeVisible();
+  await followTo(page, page.getByTestId("game-rules-link"), "/legal/game-rules", "Game Rules");
 });

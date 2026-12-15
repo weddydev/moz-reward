@@ -364,6 +364,7 @@ test("[P5-01] Signed-in devices: sign out everywhere else keeps this device", as
   await phone.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(phone.getByText("Check your email")).toBeVisible();
   await openSignInLink(phone, mail.firstLink((await mail.latestTo(me.email)).text) ?? "");
+  await expect(phone).toHaveURL(/\/wallet$/); // openSignInLink returns at the press: the session exists once it lands (KI-365)
   expect((await session(phone.request))?.user.email).toBe(me.email);
 
   await page.goto("/me/security");

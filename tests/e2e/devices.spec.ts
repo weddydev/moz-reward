@@ -57,9 +57,13 @@ test("[P0-06] customer sees their signed-in devices and signs another device out
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await expect(page.getByRole("heading", { name: "Signed-in devices" })).toBeFocused(); // not <body>
 
-  // The phone's next request is signed out.
-  await phonePage.goto("/me/security");
-  await expect(phonePage).toHaveURL(BACK_TO_SIGN_IN);
+  // The phone's next request is signed out. Made from a fresh tab of the same device: the old tab keeps
+  // its realtime stream, which (by design) sends it to sign-in by itself once the session is gone, and
+  // that navigation raced a `goto` on the same tab (KI-233, CI 49155803006 iphone14).
+  await phonePage.close();
+  const phoneNext = await phone.newPage();
+  await phoneNext.goto("/me/security");
+  await expect(phoneNext).toHaveURL(BACK_TO_SIGN_IN);
   await phone.close();
 });
 

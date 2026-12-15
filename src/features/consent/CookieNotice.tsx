@@ -13,7 +13,33 @@ import {
 import { cx } from "@/lib/cx";
 import { COOKIE_NOTICE_PATH } from "@/lib/legal-paths";
 
+/**
+ * Umami's own off switch: its tracker reads this key before every send, so a "No thanks" stops the pageviews it
+ * would record on later client-side navigations in the same visit (the script itself can't be unloaded).
+ * Documented by Umami ("exclude my own visits"); DECISIONS 14 Dec "P5-B close: analytics withdrawal".
+ */
+const UMAMI_DISABLED = "umami.disabled";
+
+/** Sets or clears Umami's switch; false when storage refuses (private mode, storage off). */
+function setUmamiDisabled(disabled: boolean): boolean {
+  try {
+    if (disabled) window.localStorage.setItem(UMAMI_DISABLED, "1");
+    else window.localStorage.removeItem(UMAMI_DISABLED);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The page reload withdrawal falls back to; an object so a unit test can observe it (jsdom's is unforgeable). */
+export const cookieNoticePage = {
+  reload: (): void => {
+    window.location.reload();
+  },
+};
+
 function loadUmami(path: string, websiteId: string): void {
+  setUmamiDisabled(false);
   if (document.querySelector("script[data-moz-analytics]")) return;
   const script = document.createElement("script");
   script.defer = true;
@@ -36,10 +62,15 @@ function loadUmami(path: string, websiteId: string): void {
  */
 /** Cookie choice as an external store: written by `decide`, which notifies subscribers. */
 const CHANGED = "moz:consent-changed";
+// Also re-read when the tab comes back: a choice made in another tab shows here too (P5-B close QA 7).
 const subscribe = (notify: () => void): (() => void) => {
   window.addEventListener(CHANGED, notify);
+  window.addEventListener("focus", notify);
+  document.addEventListener("visibilitychange", notify);
   return () => {
     window.removeEventListener(CHANGED, notify);
+    window.removeEventListener("focus", notify);
+    document.removeEventListener("visibilitychange", notify);
   };
 };
 const readChoice = (): ConsentChoice | null => parseConsent(document.cookie);
@@ -65,6 +96,8 @@ export function CookieNotice({
   const [reopened, setReopened] = useState(false);
   const choice = reopened ? null : stored;
   const region = useRef<HTMLElement>(null);
+  // The control that reopened the notice (Cookie settings), so focus goes back to it after the choice.
+  const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (stored === "granted") loadUmami(path, websiteId);
@@ -72,6 +105,8 @@ export function CookieNotice({
 
   useEffect(() => {
     const reopen = (): void => {
+      opener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setReopened(true);
     };
     window.addEventListener(COOKIE_SETTINGS_EVENT, reopen);
@@ -86,78 +121,131 @@ export function CookieNotice({
     if (reopened) region.current?.focus();
   }, [reopened]);
 
+  // Reopened only to check the choice: Esc closes it and keeps the stored choice (P5-B close QA 6).
+  const dismiss = (): void => {
+    setReopened(false);
+    if (opener.current?.isConnected) opener.current.focus();
+    opener.current = null;
+  };
+
   const decide = (next: ConsentChoice): void => {
     document.cookie = consentCookie(next, window.location.protocol === "https:");
     setReopened(false);
     window.dispatchEvent(new Event(CHANGED));
-    // Withdrawing consent stops collection from the next page load (the tracker can't be unloaded).
+    // The notice unmounts: focus returns to Cookie settings rather than falling to <body> (DESIGN §13).
+    if (opener.current?.isConnected) opener.current.focus();
+    opener.current = null;
+    // Withdrawing consent stops collection at once: Umami's switch is set before its next send. Where storage
+    // refuses and the tracker is already running, a reload is the only way to stop it (the new page loads no script).
+    if (
+      next === "denied" &&
+      !setUmamiDisabled(true) &&
+      document.querySelector("script[data-moz-analytics]")
+    )
+      cookieNoticePage.reload();
   };
 
-  if (choice !== null) return null;
+  // While the notice shows, the same height (plus its 12 px gap) is reserved at the end of the page, so the
+  // page's last lines (a policy nav, Cookie settings) can scroll clear of it (P5-B close design review M1). Until
+  // measured (server HTML, before hydration, JavaScript off: QA 1) a fixed reserve above the notice's height:
+  // under 20rem at 320 px, under 12rem from 640 px.
+  const [reserve, setReserve] = useState<number | null>(null);
+  const open = choice === null;
+  useEffect(() => {
+    const el = region.current;
+    if (!open || !el) return;
+    const measure = (): void => {
+      setReserve(el.offsetHeight + 12);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return; // measured once (jsdom; every supported browser has it)
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [open]);
+
+  if (!open) return null;
   return (
-    <section
-      ref={region}
-      tabIndex={-1}
-      aria-label="Cookies"
-      className="bg-surface shadow-lift border-line fixed inset-x-3 z-40 mx-auto max-w-xl rounded-md border p-4"
-      style={{ bottom: "var(--fixed-bottom)" }}
-    >
-      <p className="text-small">
-        We use strictly necessary cookies to keep you signed in, and device signals only to prevent
-        fraud. With your OK we also count visits with Umami, our own privacy-friendly analytics (no
-        advertising, no tracking across sites). Read our{" "}
-        <Link
-          href={COOKIE_NOTICE_PATH}
-          prefetch={false}
-          className="font-semibold underline underline-offset-2"
-        >
-          Cookie Notice
-        </Link>
-        .
-        {reopened && stored !== null ? (
-          <>
-            {" "}
-            <span className="font-semibold" data-consent-current="">
-              {stored === "granted" ? "Analytics is on." : "Analytics is off."}
-            </span>
-          </>
-        ) : null}
-      </p>
-      <div className="relative mt-3">
-        {hydrated ? null : (
-          <noscript>
-            <p
-              className="text-small absolute inset-0 flex items-center font-semibold"
-              data-testid="consent-nojs"
+    <>
+      <div
+        aria-hidden="true"
+        className={cx("shrink-0", reserve === null && "h-80 sm:h-48")}
+        style={reserve === null ? undefined : { height: reserve }}
+        data-cookie-notice-reserve=""
+      />
+      <section
+        ref={region}
+        tabIndex={-1}
+        aria-label="Cookies"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && reopened && stored !== null) {
+            e.preventDefault();
+            dismiss();
+          }
+        }}
+        className="bg-surface shadow-lift border-line fixed inset-x-3 z-40 mx-auto max-w-xl rounded-md border p-4"
+        style={{ bottom: "var(--fixed-bottom)" }}
+      >
+        <p className="text-small">
+          We use strictly necessary cookies to keep you signed in and device signals only to prevent
+          fraud. With your OK, Umami counts visits (no ads, no tracking across sites). Read our{" "}
+          <Link
+            href={COOKIE_NOTICE_PATH}
+            prefetch={false}
+            className="font-semibold underline underline-offset-2"
+          >
+            Cookie Notice
+          </Link>
+          .
+          {reopened && stored !== null ? (
+            <>
+              {" "}
+              <span className="font-semibold" data-consent-current="">
+                {stored === "granted" ? "Analytics is on." : "Analytics is off."}
+              </span>
+            </>
+          ) : null}
+        </p>
+        <div className="relative mt-3">
+          {hydrated ? null : (
+            <noscript>
+              <p
+                className="text-small absolute inset-0 flex items-center font-semibold"
+                data-testid="consent-nojs"
+              >
+                Without JavaScript, analytics stays off.
+              </p>
+            </noscript>
+          )}
+          <div
+            className={cx("flex flex-wrap gap-2", !hydrated && "invisible")}
+            data-consent-actions=""
+          >
+            <Button
+              variant="orbit"
+              size={46}
+              celebrate={false}
+              onClick={() => {
+                decide("granted");
+              }}
             >
-              Without JavaScript, analytics stays off.
-            </p>
-          </noscript>
-        )}
-        <div
-          className={cx("flex flex-wrap gap-2", !hydrated && "invisible")}
-          data-consent-actions=""
-        >
-          <Button
-            variant="orbit"
-            size={46}
-            onClick={() => {
-              decide("granted");
-            }}
-          >
-            Allow analytics
-          </Button>
-          <Button
-            variant="orbit"
-            size={46}
-            onClick={() => {
-              decide("denied");
-            }}
-          >
-            No thanks
-          </Button>
+              Allow analytics
+            </Button>
+            <Button
+              variant="orbit"
+              size={46}
+              celebrate={false}
+              onClick={() => {
+                decide("denied");
+              }}
+            >
+              No thanks
+            </Button>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }

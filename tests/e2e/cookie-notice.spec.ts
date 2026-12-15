@@ -56,7 +56,7 @@ test.describe("[P5-05] cookie notice", () => {
     await expect(box).toContainText("strictly necessary cookies");
     await expect(box).toContainText("Umami");
     await expect(box).toContainText("device signals only to prevent fraud");
-    await expect(box).toContainText("no advertising, no tracking across sites");
+    await expect(box).toContainText("no ads, no tracking across sites");
     await expect(box.getByRole("button", { name: "Allow analytics" })).toBeVisible();
     if (test.info().project.name === "chromium")
       for (const size of WIDTHS) {
@@ -122,6 +122,84 @@ test.describe("[P5-05] cookie notice", () => {
     await expect(notice(page)).toHaveCount(0);
     await expect(analyticsScript(page)).toHaveCount(0);
     expect(hits).toEqual([]);
+  });
+
+  test("opt-out takes effect in the same visit: after 'No thanks' a client-side navigation sends nothing to Umami", async ({
+    page,
+  }) => {
+    // The stub behaves like Umami's tracker: it sends a pageview on load and on every `history.pushState` (a
+    // `next/link` navigation), unless `localStorage["umami.disabled"]` is set, which the tracker checks before
+    // each send. The real script can't be unloaded, so withdrawal must reach it through that switch.
+    const sends: string[] = [];
+    await page.route(`**${UMAMI}/**`, async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === `${UMAMI}/api/send`) {
+        const body = route.request().postDataJSON() as { url?: unknown } | null;
+        sends.push(typeof body?.url === "string" ? body.url : "");
+        await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: `(() => {
+          const send = () => {
+            if (localStorage.getItem("umami.disabled")) return;
+            void fetch("${UMAMI}/api/send", { method: "POST", body: JSON.stringify({ url: location.pathname }) });
+          };
+          const push = history.pushState;
+          history.pushState = function (...args) { push.apply(this, args); send(); };
+          send();
+        })();`,
+      });
+    });
+    const policies = page.getByRole("navigation", { name: "Policies" });
+
+    await page.goto("/legal/cookie-notice");
+    await notice(page).getByRole("button", { name: "Allow analytics" }).click();
+    await expect.poll(() => sends).toEqual(["/legal/cookie-notice"]);
+    // With consent, a client-side navigation is counted (the stub is live, so the check below isn't vacuous).
+    await policies.getByRole("link", { name: "Terms of Use" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Terms of Use" })).toBeVisible();
+    await expect.poll(() => sends).toEqual(["/legal/cookie-notice", "/terms"]);
+    await expect(analyticsScript(page)).toHaveCount(1);
+
+    // Withdraw on the same page, without a reload (the policy nav's Cookie settings), then navigate client-side again.
+    await page.getByTestId("cookie-settings-link").click();
+    await notice(page).getByRole("button", { name: "No thanks" }).click();
+    await expect(notice(page)).toHaveCount(0);
+    await policies.getByRole("link", { name: "Privacy Policy" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Privacy Policy" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(sends).toEqual(["/legal/cookie-notice", "/terms"]);
+
+    // Allowing again turns the switch back off: the next client-side navigation is counted.
+    await page.getByTestId("cookie-settings-link").click();
+    await notice(page).getByRole("button", { name: "Allow analytics" }).click();
+    await policies.getByRole("link", { name: "Terms of Use" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Terms of Use" })).toBeVisible();
+    await expect.poll(() => sends.at(-1)).toBe("/terms");
+  });
+
+  test("at 320 the open notice never hides the end of the page: the last policy link scrolls clear of it", async ({
+    page,
+  }) => {
+    await watchUmami(page);
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/legal/cookie-notice");
+    await expect(notice(page).getByRole("button", { name: "No thanks" })).toBeVisible();
+    const last = page.getByRole("navigation", { name: "Policies" }).getByRole("link").last();
+    // The reserve follows the notice's height once React owns it; then scroll to the very end.
+    await expect
+      .poll(async () => {
+        await page.evaluate(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+        });
+        const link = await last.boundingBox();
+        const box = await notice(page).boundingBox();
+        return link && box ? Math.round(box.y - (link.y + link.height)) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
   });
 
   test("Cookie settings reopens the notice from the Cookie Notice page and the policy nav", async ({

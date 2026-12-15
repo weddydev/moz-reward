@@ -176,6 +176,10 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 const hasSession = (res: Response): boolean =>
   res.headers.getSetCookie().some((c) => /session_token=[^;]/.test(c) && !/max-age=0/i.test(c));
 
+// Most tests here seed and reset the whole demo several times: 3–6 s alone, 7–15 s beside the other integration
+// workers on a loaded laptop, over the project's 15 s limit (KI-368). Tests with their own limit keep it.
+vi.setConfig({ testTimeout: 60_000 });
+
 describe("[P0-16] demo seed is idempotent and consistent", () => {
   it("creates the five shops and one account per role; a second run inserts nothing and counts stay identical", async () => {
     await resetDemo(dbAs("system"));
