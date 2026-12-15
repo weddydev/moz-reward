@@ -3,16 +3,18 @@ import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, sql } from "drizzle-orm";
 import type { BreakGlassInput } from "@/lib/break-glass";
 import { newId } from "@/lib/id";
+import { recordBreakGlassChange } from "@/server/auth/break-glass";
 import { hashPassword } from "@/server/auth/password";
-import type { Database } from "@/server/db/client";
-import { accounts, adminMembers, sessions, twoFactors, users } from "@/server/db/schema";
+import type { SystemScope } from "@/server/authz/scope";
+import { accounts, adminMembers, passkeys, sessions, twoFactors, users } from "@/server/db/schema";
+import { transaction } from "@/server/repos/_base";
 import { recordAudit } from "@/server/services/audit";
 
 /**
  * P5-07 (plan docs/plans/p5-07.md row 7; Q8): the sealed break-glass owner's account, made and removed only by the
  * `break-glass` CLI (scripts/break-glass.ts, RUNBOOK "Break-glass account"). The password and TOTP secret are
  * generated on the laptop into a 0600 file (`generate`), piped over SSH to `create` on stdin (never argv, env or
- * shell history), hashed (Argon2id) and encrypted here, on the host. The database connection is moz_worker's: the
+ * shell history), hashed (Argon2id) and encrypted here, on the host. The CLI's system scope runs as moz_worker: the
  * seal trigger (0142) lets no web or definer role change a break-glass row.
  */
 
@@ -36,7 +38,7 @@ const removedEmail = (userId: string): string => `break-glass-removed-${userId}@
  * transaction. Refuses a second break-glass account or an address already in use.
  */
 export async function createBreakGlassAccount(
-  database: Database,
+  scope: SystemScope,
   input: BreakGlassInput,
   config: { authSecret: string },
 ): Promise<{ userId: string }> {
@@ -45,7 +47,7 @@ export async function createBreakGlassAccount(
   const secret = await symmetricEncrypt({ key: config.authSecret, data: input.totpSecret });
   const backupCodes = await symmetricEncrypt({ key: config.authSecret, data: "[]" });
   const userId = newId();
-  return database.transaction(async (tx) => {
+  return transaction(scope, async (tx) => {
     const [existing] = await tx
       .select({ id: adminMembers.userId })
       .from(adminMembers)
@@ -81,19 +83,20 @@ export async function createBreakGlassAccount(
       entityId: userId,
       meta: { source: "cli" },
     });
+    await recordBreakGlassChange(scope, tx, { userId, action: "created" });
     return { userId };
   });
 }
 
 /**
- * Removes the break-glass owner (to rotate its credentials, or for good): its sessions, second factor, password and
- * admin row go, and its address is released; the user row stays, inert, for the audit history. Null when there is
+ * Removes the break-glass owner (to rotate its credentials, or for good): its sessions, second factor, passkeys and
+ * trusted devices, password and admin row go (each change alerts the developers, step E2 LOW-6), and its address is released; the user row stays, inert, for the audit history. Null when there is
  * none.
  */
 export async function removeBreakGlassAccount(
-  database: Database,
+  scope: SystemScope,
 ): Promise<{ userId: string } | null> {
-  return database.transaction(async (tx) => {
+  return transaction(scope, async (tx) => {
     const [row] = await tx
       .select({ userId: adminMembers.userId })
       .from(adminMembers)
@@ -104,6 +107,9 @@ export async function removeBreakGlassAccount(
     const { userId } = row;
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.delete(twoFactors).where(eq(twoFactors.userId, userId));
+    // Step E2 (E review LOW-6): nothing that could stand in for a second factor survives a rotation.
+    await tx.delete(passkeys).where(eq(passkeys.userId, userId));
+    await tx.execute(sql`SELECT public.break_glass_forget_devices(${userId})`);
     await tx
       .delete(accounts)
       .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
@@ -120,6 +126,7 @@ export async function removeBreakGlassAccount(
       entityId: userId,
       meta: { source: "cli" },
     });
+    await recordBreakGlassChange(scope, tx, { userId, action: "removed" });
     return { userId };
   });
 }

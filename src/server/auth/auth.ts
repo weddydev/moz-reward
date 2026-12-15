@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, testUtils, twoFactor } from "better-auth/plugins";
+import { BREAK_GLASS_SEALED_MESSAGE, BREAK_GLASS_SEALED_PATHS } from "@/lib/break-glass";
 import {
   BLOCKED_SIGN_IN_MESSAGE,
   DELETING_SIGN_IN_MESSAGE,
@@ -107,7 +108,13 @@ type PendingAttempt =
       reservation: Reservation;
       deniedBy?: string | undefined;
     }
-  | { kind: "second-factor"; userId: string; ip: string; reservation: Reservation };
+  | {
+      kind: "second-factor";
+      userId: string;
+      ip: string;
+      reservation: Reservation;
+      deniedBy?: string | undefined;
+    };
 const pendingAttempts = new WeakMap<Request, PendingAttempt>();
 
 /** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
@@ -279,6 +286,9 @@ function createAuth() {
             if (offListAdmin) {
               adminIpDenied(session.userId, offListAdmin.ip, "session");
               await auditAdminSessionDenied(session.userId, offListAdmin.ip);
+              // Step E2 (E review LOW-5): the failed code step carries why (the break-glass alert names it).
+              const attempt = ctx?.request ? pendingAttempts.get(ctx.request) : undefined;
+              if (attempt?.kind === "second-factor") attempt.deniedBy = ADMIN_IP_DENIED_REASON;
               throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
             }
             // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
@@ -358,6 +368,13 @@ function createAuth() {
           if (current && off) {
             adminIpDenied(current.user.id, off.ip, "account");
             throw new APIError("FORBIDDEN", { message: "You don't have access to this." });
+          }
+        }
+        // P5-07 step E2 (MED-2): the sealed break-glass owner can't change its own password, factor or address.
+        if (BREAK_GLASS_SEALED_PATHS.has(ctx.path)) {
+          const current = await getSessionFromCtx(ctx);
+          if (current && (await isBreakGlassUser(current.user.id))) {
+            throw new APIError("FORBIDDEN", { message: BREAK_GLASS_SEALED_MESSAGE });
           }
         }
         if (ctx.path === "/update-user") {

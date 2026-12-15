@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { breakGlassInputSchema, newBreakGlassSecrets } from "@/lib/break-glass";
 import { isDirectRun } from "@/lib/is-direct-run";
 import { totpUri } from "@/lib/totp-secret";
+import { systemScope } from "@/server/authz/scope";
 
 const USAGE =
   "usage: break-glass generate --out <file> --email <address> [--name <name>] | create (JSON on stdin) | remove --confirm";
@@ -104,17 +105,19 @@ async function main(): Promise<number> {
   }
 
   // Host side: the database as moz_worker (the seal lets no other role touch the row), env validated at boot.
-  const { setDbProcess, dbAs } = await import("@/server/db/client");
+  const { setDbProcess } = await import("@/server/db/client");
   const { bootOrExit, runBootChecks } = await import("@/server/boot");
   const { env } = await import("@/server/env");
   const { BreakGlassRefused, createBreakGlassAccount, removeBreakGlassAccount } =
     await import("@/server/services/break-glass-account");
   setDbProcess("worker");
   await bootOrExit(runBootChecks);
-  const database = dbAs("system");
+  const scope = systemScope(
+    "break-glass CLI: create or remove the sealed owner (moz_worker, P5-07)",
+  );
   try {
     if (command === "remove") {
-      const removed = await removeBreakGlassAccount(database);
+      const removed = await removeBreakGlassAccount(scope);
       console.warn(
         removed
           ? `break-glass: removed account ${removed.userId} (sessions, second factor and password deleted)`
@@ -129,7 +132,7 @@ async function main(): Promise<number> {
       console.error(`break-glass: the credentials file is not valid (${fields.join(", ")})`);
       return 1;
     }
-    const made = await createBreakGlassAccount(database, input.data, {
+    const made = await createBreakGlassAccount(scope, input.data, {
       authSecret: env().AUTH_SECRET,
     });
     console.warn(`break-glass: created account ${made.userId} (admin owner, sealed)`);

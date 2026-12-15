@@ -2,6 +2,7 @@ import "server-only";
 import { normaliseMemberId } from "@/lib/codes";
 import { maskEmail } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
+import { isBreakGlassUser } from "@/server/auth/privileged";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope, CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
@@ -47,6 +48,8 @@ export const RECOVERY_MESSAGES = {
   missing: "That recovery request couldn't be found.",
   notOpen: "This request isn't waiting for approval any more.",
   sameAdmin: "A different admin must approve this request.",
+  breakGlass:
+    "The break-glass account can't open or approve a recovery: two different admins must, each signed in as themselves.",
   unconfirmed: "The new email address hasn't been confirmed yet.",
   openerGone:
     "The admin who opened this request is no longer on the team. Cancel it and open a new one.",
@@ -67,6 +70,16 @@ const MAX_EMAIL = 254;
 
 function requireRole(scope: AdminScope): void {
   if (!CUSTOMER_ACTORS.includes(scope.role)) throw new AppError("FORBIDDEN");
+}
+
+/**
+ * P5-07 step E2 (E review LOW-7, decision 9): the two-person rule means two people. The break-glass login is shared
+ * by the developers, so it may neither open nor approve a recovery (it can still invite a real second admin).
+ */
+async function refuseBreakGlass(scope: AdminScope): Promise<void> {
+  if (await isBreakGlassUser(scope.userId)) {
+    throw new AppError("FORBIDDEN", RECOVERY_MESSAGES.breakGlass);
+  }
 }
 
 type Refusal = Exclude<RecoveryOpenOutcome, "opened"> | Exclude<RecoveryApproveOutcome, "approved">;
@@ -140,6 +153,7 @@ export async function openAccountRecovery(
   input: OpenRecoveryInput,
 ): Promise<{ recoveryId: string; userId: string }> {
   requireRole(scope);
+  await refuseBreakGlass(scope);
   const clean = cleanOpenInput(input);
   try {
     await limitOrThrow({
@@ -207,6 +221,7 @@ export async function approveAccountRecovery(
   input: { recoveryId: string; sessionId: string; ip: string },
 ): Promise<{ holdUntil: Date }> {
   requireRole(scope);
+  await refuseBreakGlass(scope);
   if (!UUID.test(input.recoveryId)) throw refusal("missing");
   const result = await transaction(scope, async (tx) => {
     const approved = await approveRecovery(scope, tx, input.recoveryId);

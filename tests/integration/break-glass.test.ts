@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type BreakGlassInput,
@@ -9,14 +9,29 @@ import {
 import { newId } from "@/lib/id";
 import { totpCode } from "@/lib/totp-secret";
 import { getAuth } from "@/server/auth/auth";
-import { recordBreakGlassSignIn } from "@/server/auth/break-glass";
+import {
+  breakGlassFailureAlertKey,
+  recordBreakGlassFailure,
+  recordBreakGlassSignIn,
+} from "@/server/auth/break-glass";
 import { sessionPastRoleLimit } from "@/server/auth/privileged";
+import { streamDeadline } from "@/server/auth/stream-sessions";
 import { decideAdminRole } from "@/server/authz/policies";
 import { loadPrincipal } from "@/server/authz/principal";
-import { mintAdminScope } from "@/server/authz/scope";
-import { dbAs, testOwnerDb as db } from "@/server/db/client";
+import { mintAdminScope, systemScope } from "@/server/authz/scope";
+import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
-import { adminMembers, auditLogs, outbox, sessions, twoFactors, users } from "@/server/db/schema";
+import {
+  accounts,
+  adminMembers,
+  auditLogs,
+  outbox,
+  passkeys,
+  sessions,
+  twoFactors,
+  users,
+  verifications,
+} from "@/server/db/schema";
 import type * as EnvModule from "@/server/env";
 import { isAppError } from "@/server/errors";
 import type * as OutboxModule from "@/server/jobs/outbox";
@@ -25,7 +40,13 @@ import { relayOnce } from "@/server/jobs/relay";
 import { startWorkers } from "@/server/jobs/worker";
 import { LOCAL_ALERT_EMAIL } from "@/server/ops/alerts";
 import { withScope } from "@/server/repos/_base";
+import { limiterRedis } from "@/server/security/rate-limit";
 import type * as RequestModule from "@/server/security/request";
+import {
+  approveAccountRecovery,
+  openAccountRecovery,
+  RECOVERY_MESSAGES,
+} from "@/server/services/account-recovery";
 import {
   ADMIN_TEAM_MESSAGES,
   changeAdminRole,
@@ -82,6 +103,8 @@ vi.mock("@/server/env", async (importOriginal) => {
 });
 
 const ORIGIN = "http://localhost:3000";
+/** The CLI's scope (moz_worker), as scripts/break-glass.ts mints it. */
+const CLI = systemScope("break-glass CLI (test)");
 const ip = (): string => `2001:db8:${randomUUID().slice(0, 4)}:${randomUUID().slice(0, 4)}::1`;
 const AUTH_SECRET = (): string => process.env.AUTH_SECRET ?? "";
 const post = (path: string, body: unknown, headers: Record<string, string>): Promise<Response> =>
@@ -121,13 +144,13 @@ let userId: string;
 
 /** A fresh break-glass account, made the way the host CLI makes it (moz_worker). */
 async function freshBreakGlass(): Promise<void> {
-  await removeBreakGlassAccount(dbAs("system"));
+  await removeBreakGlassAccount(CLI);
   input = breakGlassInputSchema.parse({
     email: fakeEmail("break-glass"),
     name: "Break-glass admin",
     ...newBreakGlassSecrets(),
   });
-  ({ userId } = await createBreakGlassAccount(dbAs("system"), input, {
+  ({ userId } = await createBreakGlassAccount(CLI, input, {
     authSecret: AUTH_SECRET(),
   }));
 }
@@ -170,7 +193,7 @@ afterEach(() => {
   allow.list = undefined;
 });
 afterAll(async () => {
-  await removeBreakGlassAccount(dbAs("system"));
+  await removeBreakGlassAccount(CLI);
 });
 
 describe("[P5-07] break-glass account: the CLI's create and remove", () => {
@@ -189,7 +212,7 @@ describe("[P5-07] break-glass account: the CLI's create and remove", () => {
     expect(created).toHaveLength(1);
     await expect(
       createBreakGlassAccount(
-        dbAs("system"),
+        CLI,
         { ...input, email: fakeEmail("break-glass-2") },
         { authSecret: AUTH_SECRET() },
       ),
@@ -197,20 +220,32 @@ describe("[P5-07] break-glass account: the CLI's create and remove", () => {
   });
 
   it("[P5-07] refuses an address that already has an account", async () => {
-    await removeBreakGlassAccount(dbAs("system"));
+    await removeBreakGlassAccount(CLI);
     const taken = await makeUser({ email: fakeEmail("taken") });
     await expect(
-      createBreakGlassAccount(
-        dbAs("system"),
-        { ...input, email: taken.email },
-        { authSecret: AUTH_SECRET() },
-      ),
+      createBreakGlassAccount(CLI, { ...input, email: taken.email }, { authSecret: AUTH_SECRET() }),
     ).rejects.toMatchObject({ reason: "email_in_use" });
   });
 
   it("[P5-07] remove deletes its sessions, factor, password and admin row and frees the address", async () => {
     expect(hasSession(await signIn())).toBe(true);
-    const removed = await removeBreakGlassAccount(dbAs("system"));
+    // E2 LOW-6: a passkey or trusted device (should one ever exist) goes too.
+    await db().insert(passkeys).values({
+      publicKey: "pk",
+      userId,
+      credentialID: randomUUID(),
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+    });
+    await db()
+      .insert(verifications)
+      .values({
+        identifier: `trust-device-${randomUUID()}`,
+        value: userId,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+    const removed = await removeBreakGlassAccount(CLI);
     expect(removed).toEqual({ userId });
     expect(await db().select().from(adminMembers).where(eq(adminMembers.userId, userId))).toEqual(
       [],
@@ -227,6 +262,22 @@ describe("[P5-07] break-glass account: the CLI's create and remove", () => {
       .from(auditLogs)
       .where(and(eq(auditLogs.action, "auth.break_glass_removed"), eq(auditLogs.entityId, userId)));
     expect(removedAudit).toHaveLength(1);
+    expect(await db().select().from(passkeys).where(eq(passkeys.userId, userId))).toEqual([]);
+    expect(
+      await db()
+        .select()
+        .from(verifications)
+        .where(
+          and(like(verifications.identifier, "trust-device-%"), eq(verifications.value, userId)),
+        ),
+    ).toEqual([]);
+    // E2 LOW-6: creating and removing it each alert the developers (an outbox ops-alert row).
+    const changes = await alertRows("auth.break_glass_changed");
+    expect(
+      changes
+        .map((r) => (r.payload as { data: { detail: { action: string } } }).data.detail.action)
+        .sort(),
+    ).toEqual(["created", "removed"]);
     // The old password no longer signs in; the address can hold a new break-glass account.
     const again = await post(
       "/sign-in/email",
@@ -235,7 +286,7 @@ describe("[P5-07] break-glass account: the CLI's create and remove", () => {
     );
     expect(hasSession(again)).toBe(false);
     expect(again.status).toBe(401);
-    await createBreakGlassAccount(dbAs("system"), input, { authSecret: AUTH_SECRET() });
+    await createBreakGlassAccount(CLI, input, { authSecret: AUTH_SECRET() });
   });
 
   it("[P5-07] the credentials file is validated (strict; secrets of a sane length)", () => {
@@ -338,7 +389,7 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     expect(await auditRows("auth.break_glass_sign_in")).toHaveLength(0);
   });
 
-  it("[P5-07] a wrong password and a wrong code each alert (audit + outbox row)", async () => {
+  it("[P5-07] E2 MED-4: failures alert once per account per 15 min; the rest are audited and counted into the next alert", async () => {
     const wrongPassword = await post(
       "/sign-in/email",
       { email: input.email, password: `${input.password}x` },
@@ -352,21 +403,89 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     expect((first[0]?.payload as { data: { detail: { factor: string } } }).data.detail.factor).toBe(
       "password",
     );
+    // Inside the window: a wrong code and another wrong password are audited, not emailed.
     const wrong = totpCode(input.totpSecret, Date.now() + 10 * 60_000);
     const res = await signIn(ip(), wrong === totpCode(input.totpSecret) ? "000000" : wrong);
     expect(hasSession(res)).toBe(false);
-    await until(async () => {
-      const rows = await alertRows("auth.break_glass_failed");
-      return rows.length >= 2 ? rows : undefined;
+    await post(
+      "/sign-in/email",
+      { email: input.email, password: `${input.password}y` },
+      { "x-forwarded-for": ip() },
+    );
+    const audited = await until(async () => {
+      const rows = await auditRows("auth.sign_in_failed");
+      return rows.length >= 3 ? rows : undefined;
     });
-    const failed = await auditRows("auth.sign_in_failed");
-    expect(failed.map((r) => (r.meta as { factor: string }).factor).sort()).toEqual([
+    expect(audited.map((r) => (r.meta as { factor: string }).factor).sort()).toEqual([
+      "password",
       "password",
       "second-factor",
     ]);
-    expect(failed.every((r) => (r.meta as { breakGlass?: boolean }).breakGlass === true)).toBe(
+    expect(audited.every((r) => (r.meta as { breakGlass?: boolean }).breakGlass === true)).toBe(
       true,
     );
+    expect(await alertRows("auth.break_glass_failed")).toHaveLength(1);
+    // The window ends: the next failure alerts again and reports the two folded ones.
+    await limiterRedis().del(breakGlassFailureAlertKey(userId));
+    await post(
+      "/sign-in/email",
+      { email: input.email, password: `${input.password}z` },
+      { "x-forwarded-for": ip() },
+    );
+    const second = await until(async () => {
+      const rows = await alertRows("auth.break_glass_failed");
+      return rows.length >= 2 ? rows : undefined;
+    });
+    const suppressed = second.map(
+      (r) => (r.payload as { data: { suppressed: number } }).data.suppressed,
+    );
+    expect(suppressed.sort()).toEqual([0, 2]);
+  });
+
+  it("[P5-07] E2 MED-4: with Redis down every failure alerts (never a missed alert)", async () => {
+    const set = vi.spyOn(limiterRedis(), "set").mockRejectedValue(new Error("connection refused"));
+    try {
+      await recordBreakGlassFailure({ userId, ip: ip(), factor: "password" });
+      await recordBreakGlassFailure({ userId, ip: ip(), factor: "password" });
+    } finally {
+      set.mockRestore();
+    }
+    expect(await alertRows("auth.break_glass_failed")).toHaveLength(2);
+    expect(await auditRows("auth.sign_in_failed")).toHaveLength(2);
+  });
+
+  it("[P5-07] E2 LOW-5: the code step from off the admin allowlist is refused and alerts as a break-glass failure", async () => {
+    allow.list = "203.0.113.0/24";
+    const challenge = await post(
+      "/sign-in/email",
+      { email: input.email, password: input.password },
+      { "x-forwarded-for": "203.0.113.7" },
+    );
+    const cookie = cookieHeaderFrom(challenge).get("cookie") ?? "";
+    const res = await post(
+      "/two-factor/verify-totp",
+      { code: totpCode(input.totpSecret) },
+      { cookie, "x-forwarded-for": "198.51.100.7" },
+    );
+    expect(hasSession(res)).toBe(false);
+    const rows = await until(async () => {
+      const r = await alertRows("auth.break_glass_failed");
+      return r.length >= 1 ? r : undefined;
+    });
+    expect(
+      (rows[0]?.payload as { data: { detail: Record<string, unknown> } }).data.detail,
+    ).toMatchObject({
+      factor: "second-factor",
+      reason: "admin-ip-allowlist",
+    });
+    const audited = await auditRows("auth.sign_in_failed");
+    expect(
+      audited.find((r) => (r.meta as { factor?: string }).factor === "second-factor")?.meta,
+    ).toMatchObject({
+      factor: "second-factor",
+      reason: "admin-ip-allowlist",
+      breakGlass: true,
+    });
   });
 
   it("[P5-07] the admin IP allowlist applies: off-list, the right credentials are refused and alert", async () => {
@@ -440,6 +559,84 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
     expect(row).toMatchObject({ role: "owner", active: true, breakGlass: true });
   });
 
+  it("[P5-07] E2 MED-1: the auth role can't delete it or change its email, password, second factor or passkeys", async () => {
+    // moz_auth holds INSERT/UPDATE/DELETE on all four tables (0009): only the seal trigger stops these.
+    const asAuth = (q: ReturnType<typeof sql>) =>
+      errorOf(() =>
+        db().transaction(async (tx) => {
+          await tx.execute(sql.raw("SET LOCAL ROLE moz_auth"));
+          await tx.execute(q);
+        }),
+      );
+    const sealed = { code: "42501", message: "break_glass_credentials_sealed" };
+    const attacks = [
+      sql`DELETE FROM users WHERE id = ${userId}`,
+      sql`UPDATE users SET email = 'taken-over@example.test' WHERE id = ${userId}`,
+      sql`UPDATE users SET two_factor_enabled = false WHERE id = ${userId}`,
+      sql`UPDATE accounts SET password = 'not-a-hash' WHERE user_id = ${userId}`,
+      sql`DELETE FROM accounts WHERE user_id = ${userId}`,
+      sql`INSERT INTO accounts (id, account_id, provider_id, user_id, password, created_at, updated_at)
+          VALUES (gen_random_uuid(), gen_random_uuid()::text, 'google', ${userId}, NULL, now(), now())`,
+      sql`UPDATE two_factors SET secret = 'attacker' WHERE user_id = ${userId}`,
+      sql`UPDATE two_factors SET backup_codes = 'attacker' WHERE user_id = ${userId}`,
+      sql`UPDATE two_factors SET verified = false WHERE user_id = ${userId}`,
+      sql`DELETE FROM two_factors WHERE user_id = ${userId}`,
+      sql`INSERT INTO two_factors (id, secret, backup_codes, user_id)
+          VALUES (gen_random_uuid(), 'attacker', 'attacker', ${userId})`,
+      sql`INSERT INTO passkeys (id, public_key, user_id, credential_id, counter, device_type, backed_up)
+          VALUES (gen_random_uuid(), 'pk', ${userId}, gen_random_uuid()::text, 0, 'singleDevice', false)`,
+    ];
+    for (const q of attacks) expect(await asAuth(q)).toEqual(sealed);
+    // Moving another user's row onto the break-glass account is refused too.
+    const other = await makeUser({ name: "Other user" });
+    expect(
+      await asAuth(sql`UPDATE passkeys SET user_id = ${userId} WHERE user_id = ${other.id}`),
+    ).toEqual({});
+    await db().execute(
+      sql`INSERT INTO passkeys (id, public_key, user_id, credential_id, counter, device_type, backed_up)
+          VALUES (gen_random_uuid(), 'pk', ${other.id}, gen_random_uuid()::text, 0, 'singleDevice', false)`,
+    );
+    expect(
+      await asAuth(sql`UPDATE passkeys SET user_id = ${userId} WHERE user_id = ${other.id}`),
+    ).toEqual(sealed);
+    // What a sign-in itself writes keeps working: the second-factor failure counter and a display name.
+    expect(
+      await asAuth(
+        sql`UPDATE two_factors SET failed_verification_count = 1, locked_until = NULL WHERE user_id = ${userId}`,
+      ),
+    ).toEqual({});
+    expect(await asAuth(sql`UPDATE users SET name = 'Break-glass' WHERE id = ${userId}`)).toEqual(
+      {},
+    );
+    // Every other account is untouched by the seal.
+    expect(
+      await asAuth(sql`UPDATE users SET email = ${fakeEmail("other")} WHERE id = ${other.id}`),
+    ).toEqual({});
+    expect(await asAuth(sql`DELETE FROM users WHERE id = ${other.id}`)).toEqual({});
+    const [row] = await db().select().from(users).where(eq(users.id, userId));
+    expect(row).toMatchObject({ email: input.email.toLowerCase(), twoFactorEnabled: true });
+    const [factor] = await db().select().from(twoFactors).where(eq(twoFactors.userId, userId));
+    expect(factor?.verified).toBe(true);
+    // The real sign-in still works after all of that (the counter write above is allowed).
+    expect(hasSession(await signIn())).toBe(true);
+  });
+
+  it("[P5-07] E2 MED-1: every role that can write the sealed tables may run the seal's lookup", async () => {
+    const missing = await db().execute<{ role: string }>(sql`
+      SELECT DISTINCT g.grantee AS role
+        FROM (SELECT grantee, table_name, privilege_type FROM information_schema.role_table_grants
+              UNION ALL
+              SELECT grantee, table_name, privilege_type FROM information_schema.column_privileges) g
+        JOIN pg_catalog.pg_roles r ON r.rolname = g.grantee
+       WHERE g.table_name IN ('users', 'accounts', 'two_factors', 'passkeys')
+         AND g.privilege_type IN ('INSERT', 'UPDATE', 'DELETE')
+         AND NOT r.rolsuper AND g.grantee <> 'moz_owner'
+         AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_tables t
+                          WHERE t.tablename = g.table_name AND t.tableowner = g.grantee)
+         AND NOT has_function_privilege(r.oid, 'public.is_break_glass_user(uuid)', 'EXECUTE')`);
+    expect([...missing].map((r) => r.role)).toEqual([]);
+  });
+
   it("[P5-07] the team services refuse a role change, removal or 2FA reset of it; the page lists it sealed", async () => {
     const { scope } = await owner();
     const sessionId = newId();
@@ -509,6 +706,71 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
       ok: false,
       reason: "session_expired",
     });
+  });
+
+  it("[P5-07] E2 MED-3: streams close and the account endpoints refuse 30 minutes after sign-in", async () => {
+    const created = new Date("2026-12-15T10:00:00Z");
+    expect(await streamDeadline(userId, created)).toBe(created.getTime() + 30 * 60_000);
+    const res = await signIn();
+    const cookie = cookieHeaderFrom(res).get("cookie") ?? "";
+    const rename = () =>
+      post("/update-user", { name: "Break-glass admin" }, { cookie, "x-forwarded-for": ip() });
+    const age = (ms: number) =>
+      db()
+        .update(sessions)
+        .set({ createdAt: new Date(Date.now() - ms) })
+        .where(eq(sessions.userId, userId));
+    await age(29 * 60_000);
+    expect((await rename()).status).toBe(200);
+    await age(31 * 60_000);
+    expect((await rename()).status).toBe(403);
+  });
+
+  it("[P5-07] E2 MED-2: its session can't change its password or second factor (403; hash unchanged)", async () => {
+    const cookie = cookieHeaderFrom(await signIn()).get("cookie") ?? "";
+    const [before] = await db()
+      .select({ password: accounts.password })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
+    const as = { cookie, "x-forwarded-for": ip() };
+    const change = await post(
+      "/change-password",
+      { currentPassword: input.password, newPassword: "a-brand-new-long-passphrase-9431" },
+      as,
+    );
+    expect(change.status).toBe(403);
+    expect((await post("/two-factor/enable", { password: input.password }, as)).status).toBe(403);
+    const [after] = await db()
+      .select({ password: accounts.password })
+      .from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
+    expect(after?.password).toBe(before?.password);
+    const [factor] = await db().select().from(twoFactors).where(eq(twoFactors.userId, userId));
+    expect(factor?.verified).toBe(true);
+  });
+
+  it("[P5-07] E2 LOW-7: it can't open or approve an account recovery (two different people, decision 9)", async () => {
+    const bg = mintAdminScope({ userId, role: "owner" });
+    const open = await errorOf(() =>
+      openAccountRecovery(bg, {
+        memberId: "ABC234",
+        phone: "07700900123",
+        shopId: randomUUID(),
+        newEmail: fakeEmail("recovered"),
+        ip: ip(),
+      }),
+    );
+    expect(open).toEqual({ code: "FORBIDDEN", message: RECOVERY_MESSAGES.breakGlass });
+    const approve = await errorOf(() =>
+      approveAccountRecovery(bg, { recoveryId: randomUUID(), sessionId: newId(), ip: ip() }),
+    );
+    expect(approve).toEqual({ code: "FORBIDDEN", message: RECOVERY_MESSAGES.breakGlass });
+    // An ordinary owner reaches the usual checks (an unknown request is "missing").
+    const { scope } = await owner();
+    const other = await errorOf(() =>
+      approveAccountRecovery(scope, { recoveryId: randomUUID(), sessionId: newId(), ip: ip() }),
+    );
+    expect(other.message).toBe(RECOVERY_MESSAGES.missing);
   });
 
   it("[P5-07] it can't register a passkey (password + code only)", async () => {

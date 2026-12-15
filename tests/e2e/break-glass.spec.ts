@@ -1,5 +1,6 @@
 import { TOTP } from "otpauth";
 import { expect, test, testApiHeaders } from "./support/test";
+import type { APIResponse } from "@playwright/test";
 
 // P5-07 step E (plan row 7, Q7) on the production build: the sealed break-glass owner signs in through the real staff
 // sign-in page (password, then code), lands on the admin console without the passkey enrolment owners get (exempt),
@@ -8,13 +9,76 @@ import { expect, test, testApiHeaders } from "./support/test";
 // index), and every project shares the E2E database. The alert and audit rows are proven in
 // tests/integration/break-glass.test.ts.
 // Screenshots: .artifacts/screens/P5-07 (admin overview and team at 1440 and 320).
+// Step E2 (E review MED-3): the 30-minute limit as a client sees it (cookie Max-Age, refusal after 30 min) lives here,
+// not in security-conformance.spec.ts, which runs in every project (one break-glass account per environment).
 
 test.skip(
   () => test.info().project.name !== "chromium",
   "one break-glass account per environment: chromium project only",
 );
 
+// Each test makes (and so replaces) the environment's one break-glass account: never two at once.
+test.describe.configure({ mode: "serial" });
+
 type Created = { userId: string; email: string; password: string; totpSecret?: string };
+
+/** The Max-Age of the last session-token Set-Cookie of a response (browsers apply them in order). */
+function sessionMaxAge(res: APIResponse): number | null {
+  const last = res
+    .headersArray()
+    .filter(
+      (h) =>
+        h.name.toLowerCase() === "set-cookie" && /session_token=/.test(h.value.split(";")[0] ?? ""),
+    )
+    .at(-1);
+  const attr = last?.value
+    .split(";")
+    .map((a) => a.trim().toLowerCase())
+    .find((a) => a.startsWith("max-age="));
+  return attr ? Number(attr.slice("max-age=".length)) : null;
+}
+
+test("[P5-07] E2 MED-3: the break-glass cookie lives at most 30 minutes and the session stops working after 30 minutes", async ({
+  request,
+  baseURL,
+}) => {
+  const res = await request.post("/api/test/user", {
+    data: { label: "e2e-break-glass-age", totp: true, breakGlass: true },
+    headers: testApiHeaders(),
+  });
+  expect(res.status(), "break-glass test user").toBe(200);
+  const user = (await res.json()) as Created;
+  const origin = { origin: new URL(baseURL ?? "http://localhost:3100").origin };
+  const first = await request.post("/api/auth/sign-in/email", {
+    data: { email: user.email, password: user.password },
+    headers: origin,
+  });
+  expect(((await first.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
+  const code = new TOTP({ secret: user.totpSecret ?? "", digits: 6, period: 30 }).generate();
+  const verified = await request.post("/api/auth/two-factor/verify-totp", {
+    data: { code },
+    headers: origin,
+  });
+  expect(verified.status()).toBe(200);
+  const maxAge = sessionMaxAge(verified);
+  expect(maxAge).not.toBeNull();
+  expect(maxAge ?? 0).toBeLessThanOrEqual(30 * 60);
+  expect(maxAge ?? 0).toBeGreaterThan(30 * 60 - 60);
+
+  const rename = () =>
+    request.post("/api/auth/update-user", { data: { name: "Break-glass admin" }, headers: origin });
+  const age = async (createdAgoMs: number) => {
+    const aged = await request.post("/api/test/age-sessions", {
+      data: { userId: user.userId, createdAgoMs },
+      headers: testApiHeaders(),
+    });
+    expect(aged.status()).toBe(200);
+  };
+  await age(30 * 60_000 - 60_000);
+  expect((await rename()).status()).toBe(200);
+  await age(30 * 60_000 + 60_000);
+  expect((await rename()).status()).toBe(403);
+});
 
 test("[P5-07] the break-glass owner signs in with password + code, sees the session banner, and its team row is sealed", async ({
   page,

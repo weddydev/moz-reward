@@ -215,6 +215,8 @@ export async function finishSecondFactor(input: {
   ip: string;
   reservation: Reservation;
   outcome: AttemptOutcome;
+  /** Why a correct code was turned into a failure (C-24 admin IP allowlist at the session step), for the audit row. */
+  deniedBy?: string | undefined;
 }): Promise<void> {
   const { reservation, outcome } = input;
   if (outcome === "succeeded") return clearAttempts(reservation.keys);
@@ -226,6 +228,7 @@ export async function finishSecondFactor(input: {
     },
     input.ip,
     "second-factor",
+    input.deniedBy,
   );
   if (reservation.counts[0] !== STAFF_LOGIN.secondFactor.lockAfter) return;
   lockoutStarted({

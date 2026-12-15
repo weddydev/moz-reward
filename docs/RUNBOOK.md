@@ -1105,7 +1105,12 @@ asks support to stop one:
   row in one transaction (no row, no session); both developers get "security alert: auth.break_glass_sign_in" within
   a minute, one email per sign-in (never deduplicated). A wrong password or code (or the right ones from off the
   allowlist) sends "security alert: auth.break_glass_failed" the same way, with an `auth.sign_in_failed` row
-  (`meta.breakGlass`).
+  (`meta.breakGlass`): at most one email per 15 minutes, every failure still audited, and the next email's
+  "suppressed" count says how many were folded in (a guessing run can't empty the email quota). `create` and
+  `remove` each send "security alert: auth.break_glass_changed".
+- **Sealed in the database:** its password, second factor, address and passkeys can't be changed from the web, nor
+  the account deleted (migration 0143, triggers on users, accounts, two_factors and passkeys); its own session gets a
+  403 on Change password. Only this CLI (moz_worker) changes it. It can't open or approve an account recovery.
 - **An alert you didn't expect:** treat as a security incident (§1). Remove the account at once (below), revoke the
   sessions it made (`DELETE FROM sessions` happens in `remove`), read its audit rows on `/admin/audit` (filter
   "Sign-ins" and the user id from the alert), then create a new one with fresh credentials.
@@ -1125,5 +1130,5 @@ asks support to stop one:
   `create` refuses a second break-glass account and an address that already has one. Then sign in once with it on
   the admin sign-in page to prove it works (the alert email arrives: that is the test of the alert path too).
 - **Remove:** `ssh <you>@<host> "sudo docker exec moz-<env>-worker-1 node cli/break-glass.mjs remove --confirm"`:
-  its sessions, second factor, password and admin row go and the address is freed; the user row stays (renamed to a
+  its sessions, second factor, passkeys and trusted devices, password and admin row go and the address is freed; the user row stays (renamed to a
   `@removed.invalid` address) for the audit history. Rotate yearly, and whenever anyone who could read it leaves.

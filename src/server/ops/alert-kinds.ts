@@ -74,11 +74,14 @@ export const ALERT_KINDS = [
   "audit.drop_refused",
   /**
    * P5-07 (plan row 7, MED-9): the sealed break-glass owner signed in (`..._sign_in`) or a password/code for it was
-   * wrong (`..._failed`). Not raised through the deduplicating alerter: each one is an `email:ops-alert` outbox row
-   * written in the sign-in's own transaction, so every event is its own email, retried by the queue.
+   * wrong (`..._failed`), or the CLI created or removed it (`..._changed`, step E2 LOW-6). Not raised through the
+   * deduplicating alerter: each one is an `email:ops-alert` outbox row written in the event's own transaction, retried
+   * by the queue. Sign-ins and changes are one email each; failures at most one per account per 15 minutes, with the
+   * folded count (step E2, MED-4).
    */
   "auth.break_glass_sign_in",
   "auth.break_glass_failed",
+  "auth.break_glass_changed",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",
