@@ -58,7 +58,9 @@ Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | 
 - 00:20: **P5-02 landed** — merge `08696086`, CI 49611106697 green on `4b98c9a8`; staging install check next.
 - 01:08: KI-369 flake root-caused (the spec cut the network before the offline warm-up had its code; test fix `9e2cda38`, 160/160 local). Main CI for the P5-02 merge cut at 45 min in one shard → re-run; Deploy waits for it.
 - 01:55: main CI re-run green, P5-02 deployed to staging (Deploy 49638078522). `wip/ci-webkit-6` landed as `71991178` (6 WebKit shards, KI-369 test fix; CI 49631961597, 26 min instead of 45).
+- **P5-02 closed** 01:57 — merge `08696086`, Deploy 49638078522, installed on staging.
 ### Parked (needs you)
+- H-121 — P5-02 signed in on staging (install, offline card and Wallet, sign-out) — 5 min, before the P5-A close.
 ### Decisions to review
 - CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
 ### Questions

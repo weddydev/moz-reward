@@ -19,13 +19,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. zsh: quote `"origin/x:path"` refs and never `$B:src` (zsh `:s` modifier). `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. `src/server/emails/{registry,ids}.ts` are HOT, not lock-required. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop. The break-glass E2E runs in the `chromium` project only, serial (one account per environment). A new role writing users/accounts/two_factors/passkeys needs EXECUTE on `is_break_glass_user` (guard test says so).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-16 01:55 IST, Syedbadeshah76 (autopilot on until 09:00; restart timer 02:29; P5-02 on staging, install check running)
-- **Now:** **P5-02 on main and staging** (merge `08696086`, main CI 49619915670 green on the re-run, Deploy 49638078522 green); staging install check running, then the tick. `wip/ci-webkit-6` (6 WebKit shards + the KI-369 test fix) **landed** as `71991178` (CI 49631961597 green, 26 min).
+- **Last updated:** 2026-12-16 01:57 IST, Syedbadeshah76 (autopilot on until 09:00; restart timer 02:29; P5-02 done, P5-03 starts)
+- **Now:** **P5-02 closed 16 Dec** (merge `08696086`, Deploy 49638078522, installed on staging from desktop Chromium). Six WebKit shards + the KI-369 test fix landed (`6811e3b1`'s merge). **P5-03** (install flows) starts on `wip/P5-03` from main.
 - **P5-B close:** **closed 15 Dec 19:27** (Sentry glance clean). Main CI 49529204949 and staging Deploy 49533977065 green.
-- **Next (exact):** (1) Staging install check → tick PHASES, `pnpm parallel done P5-02` (releases `ci.yml` too). (2) Main CI and Deploy for the shard merge. (3) P5-03. Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS). Remove worktree `~/moz-ci`.
+- **Next (exact):** (1) P5-03: plan in `docs/plans/p5-03.md` (reuse `src/lib/install-mode.ts` and `src/features/landing/InstallButton.tsx`; Me's "Install app" row), then build test-first; E2E `[J13][P5-03]` in `tests/e2e/install.spec.ts`. (2) Read main CI and Deploy for the shard merge. Before the P5-A close: the P2-02 "offline counter" flake (FOLLOWUPS). Remove worktree `~/moz-ci`.
 - **Human:** H-61 + H-38 + H-68 branch deletes. Reply-keyword moderation flag (FOLLOWUPS, needs your word). Rotate the staging login (H-53): it was exposed in a chat.
 - **Half-done:** nothing uncommitted or unpushed.
-- **Not yet tested:** staging install and signed-in smoke of P5-02; real push service and a real iPhone's storage eviction.
+- **Not yet tested:** P5-02 signed in on staging (H-121), real push service, a real iPhone's storage eviction.
 - **Watch:** staging login is in `~/.config/moz/staging-auth` (WSL). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase before landing. Clock: IST (+05:30), read with `TZ=Asia/Kolkata date`. VPS SSH as `badeshah` works from WSL; the key has a passphrase, so ask Badshah when SSH is needed.
 - **Leftover:** WSL worktree `~/moz-main-B` (main, progress commits). **Run `pnpm parallel` from the main checkout.**
 

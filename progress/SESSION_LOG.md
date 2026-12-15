@@ -2927,3 +2927,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Two red or cut runs before it were the tests: menu prefetches meeting the network cut (KI-129, 18/18 after the fix) and a fake version with a second address (KI-370, reproduced 1 of 17 with two addresses, 0 of 17 with one).
 - Each acceptance criterion has a named test; offline card (QR, expired), offline Wallet and update toast inspected at 390. Security review: no BLOCK/HIGH open, MEDIUM fixed, two LOWs in FOLLOWUPS.
 - NOT VERIFIED: install and signed-in smoke on staging (after the Deploy; PHASES not ticked until then), real push service, a real iPhone's storage eviction.
+
+## 2026-12-16 (01:57 IST) — lane B — P5-02 closed; six WebKit shards landed
+- Main CI 49619915670 green (shard 3/5 re-run once, cut at 45 min, KI-54); Deploy 49638078522 green. Staging `sw.js` byte-equal to main; app files 200 without the login, `/`, `/wallet`, the snapshot API 401.
+- Staging install from desktop Chromium (CDP): manifest errors 0, installability errors 0, `PWA.install` ok, the app opens on the Wallet (→ sign-in, signed out); worker keeps 33 shell files; offline page inspected at 390 and settles on the signed-out message.
+- `wip/ci-webkit-6` landed with the KI-369 test fix (CI 49631961597 green in 26 min; `member-card.spec` 160/160 local).
+- NOT VERIFIED: signed in on staging (H-121); the launched window did not report `display-mode: standalone` in headless Chromium.
