@@ -9,13 +9,14 @@ import {
   UserPen,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { InstallRow } from "@/features/install/InstallRow";
 import { MenuRow } from "./MenuRow";
 
 /**
  * Me's menu (P5-01, DESIGN §15 screen 12): the account (profile, devices, privacy and data), what the customer has
  * across shops (receipts, saved offers, their Market listings while the Market is on, inviting a friend) and help.
  * Receipts and invites live on each shop's page (P2-10, P3-11), so those rows open the Wallet (DECISIONS 14 Dec
- * "P5-01 step D"). Install app joins with P5-03.
+ * "P5-01 step D"). Install app (P5-03) shows only where this browser can install.
  */
 export function AccountMenu(): React.JSX.Element {
   return (
@@ -41,6 +42,7 @@ export function AccountMenu(): React.JSX.Element {
         detail="Get a copy of your data, or delete your account"
         testId="me-privacy"
       />
+      <InstallRow />
     </Card>
   );
 }

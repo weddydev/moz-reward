@@ -1,0 +1,80 @@
+/*
+ * Install flows (P5-03). The base styles are the end state; motion is added only when it is wanted (`html.rm` is the
+ * one reduced-motion signal, set before first paint), so reduced motion shows the finished guide at once.
+ * Transform and opacity only (DESIGN §7.2). Chip: quiet tier. Guide: expressive tier (§7.1), each step one
+ * `--dur-expressive` after the last and its picture playing once as it lands; never a loop.
+ */
+.install-switch {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  border-radius: var(--r-pill);
+  background: var(--line);
+}
+.install-switch-on {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--gold-deep);
+}
+.install-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface);
+  transform: translateX(16px);
+}
+
+html:not(.rm) .install-chip {
+  animation: install-appear var(--dur-quiet) var(--ease-out) backwards;
+}
+html:not(.rm) .install-step {
+  --at: calc(var(--step) * var(--dur-expressive));
+  animation: install-step var(--dur-expressive) var(--ease-out) var(--at) backwards;
+}
+html:not(.rm) .install-share {
+  animation: install-lift var(--dur-expressive) var(--ease-out)
+    calc(var(--at) + var(--dur-expressive)) backwards;
+}
+html:not(.rm) :is(.install-add, .install-icon) {
+  animation: install-pop var(--dur-expressive) var(--ease-out)
+    calc(var(--at) + var(--dur-expressive)) backwards;
+}
+html:not(.rm) .install-switch-knob {
+  animation: install-slide var(--dur-expressive) var(--ease-out)
+    calc(var(--at) + var(--dur-expressive)) backwards;
+}
+html:not(.rm) .install-switch-on {
+  animation: install-appear var(--dur-expressive) var(--ease-out)
+    calc(var(--at) + var(--dur-expressive)) backwards;
+}
+
+@keyframes install-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes install-step {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes install-lift {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes install-pop {
+  50% {
+    transform: scale(1.2);
+  }
+}
+@keyframes install-slide {
+  from {
+    transform: translateX(0);
+  }
+}

@@ -7,6 +7,7 @@ import { TransitionLink } from "@/components/motion";
 import { useLiquidPour } from "@/components/motion/useLiquidPour";
 import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
+import { InstallChip } from "@/features/install/InstallChip";
 import { cx } from "@/lib/cx";
 import { navIcon } from "../nav-icons";
 import { activeRoute, type PortalRoute } from "../routes";
@@ -27,7 +28,7 @@ const itemClass = (active: boolean): string =>
  * Customer desktop and tablet rail (DESIGN §5): 72px of icons; from 1024px it opens to 220px with labels on
  * hover, and at any width while a keyboard focus is inside it. The panel is always 220px wide and clipped to
  * 72px, so opening animates `clip-path` and a transform (no layout), and it overlays the page instead of
- * pushing it. Logo, Wallet, Offers, Market, Notifications, Me; Install at the bottom (P5-03 fills the slot).
+ * pushing it. Logo, Wallet, Offers, Market, Notifications, Me; Install at the bottom until installed (P5-03).
  * Touch screens and tablets can't hover: the "Show labels" toggle opens it (Esc or choosing a page closes it).
  * Below 768px the bottom nav takes over.
  *
@@ -137,7 +138,7 @@ export function CustomerRail({
           })}
         </ul>
         <div className="flex flex-col gap-1 px-2">
-          <div data-slot="install-chip" />
+          <InstallChip place="rail" className={itemClass(false)} />
           <button
             type="button"
             aria-expanded={open}
