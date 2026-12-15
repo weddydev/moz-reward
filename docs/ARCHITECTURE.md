@@ -70,9 +70,9 @@ Use the **latest stable** version of each at project start; record exact version
 │  └─ styles/               # tokens.css, globals.css
 ├─ drizzle/                 # migrations
 ├─ tests/                   # e2e/, load/, fixtures/, authz/
-├─ public/                  # manifest, icons, .well-known/assetlinks.json
+├─ public/                  # icons, service worker (assetlinks.json is a route: src/app/.well-known/)
 ├─ infra/                   # docker-compose.{staging,prod}.yml, Caddyfile, VPS hardening script, backup/restore scripts, RESOURCES.md (memory budget)
-└─ twa/                     # Bubblewrap project (Phase 5)
+└─ twa/                     # Android app: Bubblewrap settings, Play listing (P5-04; twa/README.md)
 ```
 
 **Data ownership.** Each table is owned by exactly one domain module (e.g. `ledger_entries` → loyalty, `offer_claims` → offers). Only the owning module's repository reads or writes that table. Other modules call the owning module's service, never its repository. A lint rule or import test enforces this.

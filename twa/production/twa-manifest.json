@@ -1,0 +1,33 @@
+{
+  "packageId": "com.mozrewards.app",
+  "host": "mozrewards.com",
+  "name": "Moz Rewards",
+  "launcherName": "Moz Rewards",
+  "display": "standalone",
+  "themeColor": "#FFFCF5",
+  "themeColorDark": "#FFFCF5",
+  "navigationColor": "#FFFCF5",
+  "navigationColorDark": "#FFFCF5",
+  "navigationDividerColor": "#FFFCF5",
+  "navigationDividerColorDark": "#FFFCF5",
+  "backgroundColor": "#FFFCF5",
+  "startUrl": "/wallet",
+  "iconUrl": "repo:public/icons/icon-512.png",
+  "maskableIconUrl": "repo:public/icons/maskable-512.png",
+  "monochromeIconUrl": "repo:twa/icons/monochrome-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "enableNotifications": true,
+  "enableSiteSettingsShortcut": true,
+  "orientation": "default",
+  "fallbackType": "customtabs",
+  "minSdkVersion": 28,
+  "shortcuts": [],
+  "features": {},
+  "appVersion": "1.0.0",
+  "appVersionCode": 1,
+  "signingKey": {
+    "path": "../../moz-rewards-upload.keystore",
+    "alias": "upload"
+  },
+  "generatorApp": "bubblewrap-cli"
+}
