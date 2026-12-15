@@ -904,9 +904,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         name: "Test Staff",
         password: TEST_PASSWORD,
       });
+      // Break-glass: TOTP first, as the CLI does at creation; once sealed, the web API refuses a 2FA change (E2 MED-2).
+      const totpFirst = parsed.data.breakGlass && parsed.data.totp;
+      let totpSecret = totpFirst ? await enrolTotp(user.id) : undefined;
       if (parsed.data.breakGlass) await makeBreakGlass(user.id);
       else if (parsed.data.admin) await makeAdmin(user.id, "owner");
-      const totpSecret = parsed.data.totp ? await enrolTotp(user.id) : undefined;
+      if (parsed.data.totp && !totpFirst) totpSecret = await enrolTotp(user.id);
       for (let i = 0; i < parsed.data.failedSignIns; i++) {
         // TEST-NET-2 addresses: distinct sources, so no single account + IP pair is locked.
         const seeded = await beginStaffLogin({
