@@ -2874,3 +2874,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - B finding fix `4fdc3675`: owner memberships INHERIT FALSE at rest (bootstrap step 6), migrate.ts window; `pnpm db:release-check` 11/11 PASS (probe replaces a moz_rls function inside, refused outside; granted-back row fails the sweep). Role-level NOINHERIT dropped from the design (DECISIONS 15 Dec).
 - Red CI 49458355337 on `546fcf5d` (my first step C push): `.env.example` AUDIT_S3_BUCKET non-empty broke staging-mode env tests (KI-262, `4d51624e`); schema registries (grants, DSAR exclusions, schedules, definer list, backup check) `9e6579f8`; all 11 failing files pass locally.
 - `pnpm check` green (unit 5368). CI on `9e6579f8` running (NOT VERIFIED). package.json unlocked.
+
+## 2026-12-15 11:56 IST — lane A — P5-07 step D1 passkey server core (wip/P5-07 3766d509)
+- Passkey step-up for every purpose (same action, two calls; MED-8 rules), admin owner passkey rule in `decideAdminRole` (MED-10), passkey add/remove behind step-up with audit + email and the owner's last passkey kept (HIGH-3); `@simplewebauthn` pinned (DECISIONS 15 Dec "P5-07 D").
+- Int `passkey-step-up` 18/18 (software authenticator: challenge reuse, other session/target, UV missing, other user's key, counter regression, 0→0, concurrent CAS, guard backoff, Redis down, last-owner, concurrent removal, registration grant); authz `passkeys` 30/30; touched int files green; `pnpm check` PASS (unit 5,373).
+- Lane B health-check signal posted (`cfc38468`); no ACK yet. Decision asked: staging demo admin owner and the passkey rule.
+- CI on `3766d509` running at checkpoint. Next: D2 (step-up proof in every action + dialogs, security page, passkey sign-in, Chromium E2E).
