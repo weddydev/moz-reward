@@ -2880,3 +2880,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Int `passkey-step-up` 18/18 (software authenticator: challenge reuse, other session/target, UV missing, other user's key, counter regression, 0→0, concurrent CAS, guard backoff, Redis down, last-owner, concurrent removal, registration grant); authz `passkeys` 30/30; touched int files green; `pnpm check` PASS (unit 5,373).
 - Lane B health-check signal posted (`cfc38468`); no ACK yet. Decision asked: staging demo admin owner and the passkey rule.
 - CI on `3766d509` running at checkpoint. Next: D2 (step-up proof in every action + dialogs, security page, passkey sign-in, Chromium E2E).
+
+## 2026-12-15 (14:56 IST) — lane A — P5-07 step D2: passkey on every step-up, security-page passkeys, C-16/C-118 (wip/P5-07 8d873958)
+- Every step-up action takes a code or a passkey (stepUp); every dialog offers "Use a passkey" when the principal has one; /staff/security list/add/remove + enrolment state; staff "Sign in with a passkey".
+- C-16 root cause: the TOTP-enrolment guard also caught `/passkey/verify-authentication` with a stale session cookie → non-MFA session; fixed by `sessionIsMfaVerified` (unit test failed first).
+- Int passkey files 65/65; unit 7 + 8 + 3; E2E passkeys.spec.ts Chromium 3/3 (gate, C-16, C-118); screenshots checked (320 email overflow fixed); pnpm check PASS (pre-push).
+- D2 security review: no BLOCK/HIGH/MEDIUM; LOW 1/2/4 fixed, 3/5/7 FOLLOWUPS, 6 → step E. CI 49507667671 on 8d873958 running at checkpoint.
+- Next: read that CI, then step E (break-glass) per the lane A block.
