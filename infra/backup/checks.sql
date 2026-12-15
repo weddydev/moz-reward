@@ -82,7 +82,8 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_blocks only the two-way block check and moz_listing only the listing admission and the marketplace's
          -- read definers (P4-01) and the category editor's in-use counts (P4-09); moz_reveal only the number reveal and moz_age only the 18+ confirmation (P4-03);
          -- moz_moderation only moderation's report, decision, appeal and queue definers (P4-04);
-         -- moz_deletion_start only a customer's own deletion start (P5-01).
+         -- moz_deletion_start only a customer's own deletion start (P5-01); the break-glass seal's
+         -- is_break_glass_user (moz_admin_team) and break_glass_forget_devices (moz_admin_2fa_reset) (P5-07).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
@@ -111,8 +112,10 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_admin_team'
                AND proname IN ('admin_email_is_active_admin', 'admin_lock_other_owners', 'admin_members_cascading',
                                'admin_invite_preview', 'admin_invite_mark_credential', 'admin_invite_mark_enrolled',
-                               'admin_invite_accept', 'admin_team', 'admin_team_has_email', 'audit_actor_names'))
-           OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset' AND proname = 'admin_reset_second_factor')
+                               'admin_invite_accept', 'admin_team', 'admin_team_has_email', 'audit_actor_names',
+                               'is_break_glass_user'))
+           OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset'
+               AND proname IN ('admin_reset_second_factor', 'break_glass_forget_devices'))
            OR (pg_get_userbyid(proowner) = 'moz_audit_customer' AND proname = 'admin_customer_audit')
            OR (pg_get_userbyid(proowner) = 'moz_ops_admin'
                AND proname IN ('failed_jobs_page', 'failed_job_request', 'failed_jobs_like',

@@ -282,6 +282,45 @@ describe("[P0-15] restore checks stay in step with the migrations", () => {
     const globals = [...rlsState(files).global.keys()];
     expect(exempt).toEqual([...globals, "spatial_ref_sys"].sort());
   });
+
+  it("[P5-07] checks.sql allow-lists every SECURITY DEFINER function a narrow role owns (KI-350)", () => {
+    // Replays the migrations in order (create, owner change, drop) to find the live definers and
+    // their owners; moz_rls-owned helpers need no entry. CI's backup drills catch a miss too, but
+    // only after a full integration run: this catches it in `pnpm check`.
+    const files = readdirSync(path.join(root, "drizzle"))
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    const definer = new Map<string, boolean>();
+    const owner = new Map<string, string>();
+    const statement =
+      /CREATE (?:OR REPLACE )?FUNCTION (?:public\.)?(\w+)\s*\(([\s\S]*?)\bAS \$|ALTER FUNCTION (?:public\.)?(\w+)\s*\([^)]*\)\s*OWNER TO (\w+)|DROP FUNCTION (?:IF EXISTS )?(?:public\.)?(\w+)/g;
+    for (const f of files) {
+      const sql = readFileSync(path.join(root, "drizzle", f), "utf8").replace(/--[^\n]*/g, "");
+      for (const m of sql.matchAll(statement)) {
+        if (m[1]) definer.set(m[1], /SECURITY DEFINER/.test(m[2] ?? ""));
+        else if (m[3]) owner.set(m[3], m[4] ?? "");
+        else if (m[5]) {
+          definer.delete(m[5]);
+          owner.delete(m[5]);
+        }
+      }
+    }
+    const checks = readFileSync(path.join(root, "infra", "backup", "checks.sql"), "utf8");
+    const allowed = new Map<string, Set<string>>();
+    for (const part of checks.split("pg_get_userbyid(proowner) = '").slice(1)) {
+      const role = part.slice(0, part.indexOf("'"));
+      const body = part.split(/\bOR \(/)[0] ?? "";
+      const names = allowed.get(role) ?? new Set<string>();
+      for (const n of body.matchAll(/'(\w+)'/g)) if (n[1] !== role) names.add(n[1] ?? "");
+      allowed.set(role, names);
+    }
+    const missing = [...definer]
+      .filter(([, isDefiner]) => isDefiner)
+      .map(([name]) => ({ name, role: owner.get(name) ?? "(no OWNER TO)" }))
+      .filter(({ name, role }) => role !== "moz_rls" && !allowed.get(role)?.has(name))
+      .map(({ name, role }) => `${role}.${name}`);
+    expect(missing).toEqual([]);
+  });
 });
 
 describe("[P0-15] systemd units", () => {
