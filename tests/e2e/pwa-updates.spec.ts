@@ -59,10 +59,18 @@ async function install(page: Page, script = "/sw.js"): Promise<void> {
 const waiting = (page: Page): Promise<boolean> =>
   page.evaluate(async () => Boolean((await navigator.serviceWorker.getRegistration("/"))?.waiting));
 
-/** A new version arrives and waits. */
+/**
+ * A new version arrives and waits. From then on the app's own registration of `/sw.js` (the offline warm-up, 1.5 s after
+ * each customer page) asks for the new address too: live, both are one address. Otherwise the browser takes `/sw.js` for
+ * a newer version still and replaces the waiting one, and a tap in that moment is for a version that is gone (KI-370).
+ */
 async function arrive(page: Page, script = "/sw.js?v=next"): Promise<void> {
   await page.evaluate(async (url) => {
-    await navigator.serviceWorker.register(url, { scope: "/", updateViaCache: "none" });
+    const sw = navigator.serviceWorker;
+    const register = sw.register.bind(sw);
+    sw.register = (address, options) =>
+      register(String(address) === "/sw.js" ? url : address, options);
+    await register(url, { scope: "/", updateViaCache: "none" });
   }, script);
   await expect.poll(() => waiting(page), { timeout: SERVER_MS }).toBe(true);
 }
@@ -108,8 +116,9 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await mark(second);
 
   await arrive(page);
-  await expect(updateToast(page)).toBeVisible();
-  await expect(updateToast(second)).toBeVisible();
+  // Each tab loads the prompt's code after its page.
+  await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
+  await expect(updateToast(second)).toBeVisible({ timeout: SERVER_MS });
   // Longer than an ordinary toast lives.
   await page.waitForTimeout(4_500);
   await expect(updateToast(page)).toBeVisible();
