@@ -506,6 +506,65 @@ test("[P3-07] no page asks for notification permission on load", async ({ page, 
 test.describe("[P3-07] the push flow", () => {
   test.use({ serviceWorkers: "allow" });
 
+  test("[P5-02] a phone that cleared the site's storage gets push back on the next visit, unasked; turned off, it stays off", async ({
+    page,
+    browserName,
+    signInAs,
+  }) => {
+    test.skip(browserName !== "chromium", "push service stand-in needs Chromium's PushManager");
+    test.setTimeout(120_000);
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    await watchPermission(page, {
+      p256dh: ecdh.getPublicKey().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+    });
+    const me = await signInAs("customer", { profile: true });
+    const count = async () =>
+      (
+        await seed<{ count: number }>(page.request, "push-subscription-count", {
+          userId: me.userId,
+        })
+      ).count;
+    const device = page.getByTestId("push-device");
+    await page.goto("/notifications/settings");
+    await page.getByTestId("push-turn-on").click();
+    await expect(device).toHaveAttribute("data-state", "on", { timeout: SERVER_MS });
+
+    // From here the browser keeps the permission; the stand-in's subscription is gone with every load, as after a
+    // storage clear.
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", {
+        get: () => "granted",
+        configurable: true,
+      });
+    });
+    const clear = (): Promise<void> =>
+      page.evaluate(async () => {
+        for (const name of await caches.keys()) await caches.delete(name);
+        for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
+      });
+    const subscribed = (): Promise<boolean> =>
+      page.evaluate(() => (window as unknown as { __sub: unknown }).__sub !== null);
+    await clear();
+    await page.goto("/wallet");
+    await expect.poll(subscribed, { timeout: SERVER_MS }).toBe(true);
+    await page.waitForLoadState("networkidle");
+    expect(await count()).toBe(1);
+    expect(await asks(page)).toBe(0);
+
+    // The settings say so too, also when the card was read before the subscription was back.
+    await page.goto("/notifications/settings");
+    await expect(device).toHaveAttribute("data-state", "on", { timeout: SERVER_MS });
+    await page.getByTestId("push-turn-off").click();
+    await expect(device).toHaveAttribute("data-state", "off", { timeout: SERVER_MS });
+    expect(await count()).toBe(0);
+    await page.goto("/wallet");
+    await page.waitForLoadState("networkidle");
+    expect(await subscribed()).toBe(false);
+    expect(await count()).toBe(0);
+  });
+
   test("[P3-07] explainer after points, Not now remembered, turned on from a press; a cross-origin POST to subscribe is refused (MUST 8)", async ({
     page,
     browserName,

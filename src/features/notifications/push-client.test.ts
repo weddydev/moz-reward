@@ -12,11 +12,26 @@ const OLD_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 9)]).toString(
 const actions = vi.hoisted(() => ({
   calls: [] as Array<[string, unknown]>,
   subscribed: true,
+  restorable: false,
+  restore: "ok",
 }));
 vi.mock("./push-actions", () => ({
   subscribePush: (input: unknown) => {
     actions.calls.push(["subscribe", input]);
     return Promise.resolve({ ok: true, data: { subscribed: actions.subscribed, dropped: 0 } });
+  },
+  pushRestorable: () => {
+    actions.calls.push(["restorable", {}]);
+    return Promise.resolve({ ok: true, data: { restorable: actions.restorable } });
+  },
+  restorePush: (input: unknown) => {
+    actions.calls.push(["restore", input]);
+    if (actions.restore === "down") return Promise.reject(new TypeError("Failed to fetch"));
+    return Promise.resolve(
+      actions.restore === "ok"
+        ? { ok: true, data: { restored: true } }
+        : { ok: false, error: { code: "CONFLICT", message: "no" } },
+    );
   },
   unsubscribePush: (input: unknown) => {
     actions.calls.push(["unsubscribe", input]);
@@ -55,6 +70,8 @@ const pushManager = {
 beforeEach(() => {
   actions.calls.length = 0;
   actions.subscribed = true;
+  actions.restorable = false;
+  actions.restore = "ok";
   current = null;
   vi.stubEnv("NODE_ENV", "production");
   const registration = { pushManager };
@@ -66,6 +83,7 @@ beforeEach(() => {
     PushManager: function PushManager() {},
     Notification: globalThis.Notification,
     matchMedia: () => ({ matches: false }),
+    dispatchEvent: (e: Event) => actions.calls.push(["event", e.type]),
   });
   vi.stubGlobal("navigator", {
     userAgent: "Mozilla/5.0 (Linux; Android 15)",
@@ -99,6 +117,7 @@ describe("[P3-07] push re-bind and key change in the browser (step C review #1, 
     expect(actions.calls).toEqual([
       ["subscribe", { endpoint: OLD, keys, rebind: true }],
       ["browser-unsubscribe", OLD],
+      ["event", "moz:push-changed"],
     ]);
   });
 
@@ -129,5 +148,87 @@ describe("[P3-07] push re-bind and key change in the browser (step C review #1, 
       ["browser-unsubscribe", OLD],
       ["subscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/new", keys }],
     ]);
+  });
+});
+
+const NEW = "https://fcm.googleapis.com/fcm/send/new";
+
+describe("[P5-02] push after the phone cleared the site's storage", () => {
+  it("[P5-02] on in this session before: subscribed again, with no prompt", async () => {
+    const ask = vi.fn();
+    vi.stubGlobal("Notification", { permission: "granted", requestPermission: ask });
+    const { rebindPush } = await import("./push-client");
+    actions.restorable = true;
+    await rebindPush();
+    expect(actions.calls).toEqual([
+      ["restorable", {}],
+      ["restore", { endpoint: NEW, keys }],
+      ["event", "moz:push-changed"],
+    ]);
+    expect(current).not.toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("[P5-02] not on in this session: the browser never subscribes", async () => {
+    const { rebindPush } = await import("./push-client");
+    await rebindPush();
+    expect(actions.calls).toEqual([["restorable", {}]]);
+    expect(current).toBeNull();
+  });
+
+  it.each(["refused", "down"] as const)(
+    "[P5-02] the server %s: the browser's new subscription is dropped",
+    async (how) => {
+      const { rebindPush } = await import("./push-client");
+      actions.restorable = true;
+      actions.restore = how;
+      await rebindPush();
+      expect(actions.calls.slice(-2)).toEqual([
+        ["browser-unsubscribe", NEW],
+        ["event", "moz:push-changed"],
+      ]);
+    },
+  );
+
+  it("[P5-02] no permission: nothing is asked of the server", async () => {
+    vi.stubGlobal("Notification", { permission: "default" });
+    const { rebindPush } = await import("./push-client");
+    actions.restorable = true;
+    await rebindPush();
+    expect(actions.calls).toEqual([]);
+  });
+
+  it("[P5-02] turning off without a browser subscription still tells the server", async () => {
+    const { turnOffPush } = await import("./push-client");
+    expect(await turnOffPush()).toEqual({ ok: true, message: "" });
+    expect(actions.calls).toEqual([["unsubscribe", {}]]);
+  });
+
+  it("[P5-02] a worker that never gets ready ends in a message, not a spinner", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal("navigator", {
+        userAgent: "Mozilla/5.0 (Linux; Android 15)",
+        serviceWorker: {
+          getRegistration: () => Promise.resolve(undefined),
+          register: () => Promise.resolve({}),
+          ready: new Promise(() => undefined),
+        },
+      });
+      const { turnOnPush, READY_TIMEOUT_MS } = await import("./push-client");
+      const result = turnOnPush();
+      await vi.advanceTimersByTimeAsync(READY_TIMEOUT_MS);
+      expect(await result).toMatchObject({ ok: false, state: "off" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("[P5-02] inside an Android WebView the state says so", async () => {
+    vi.stubGlobal("navigator", {
+      userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP3A; wv) AppleWebKit/537.36",
+    });
+    const { readPushState } = await import("./push-client");
+    expect(await readPushState()).toBe("webview");
   });
 });

@@ -12,7 +12,8 @@
  */
 import { clientEnv } from "@/lib/env";
 import { base64UrlToBytes, isIosDevice, type PushState, sameKey } from "@/lib/push-support";
-import { subscribePush, unsubscribePush } from "./push-actions";
+import { isAndroidWebView } from "@/lib/webview";
+import { pushRestorable, restorePush, subscribePush, unsubscribePush } from "./push-actions";
 
 export type { PushState };
 
@@ -40,13 +41,37 @@ async function existingRegistration(): Promise<ServiceWorkerRegistration | undef
   }
 }
 
+/** A worker that can't install (its script or the shell is unreachable) must not leave the button spinning (P5-02). */
+export const READY_TIMEOUT_MS = 10_000;
+
 async function registration(): Promise<ServiceWorkerRegistration> {
   await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
-  return navigator.serviceWorker.ready;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("service worker not ready"));
+    }, READY_TIMEOUT_MS);
+  });
+  return Promise.race([navigator.serviceWorker.ready, late]).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+/** Fired when a load's check gave this browser its subscription back or dropped it, so an open screen reads again. */
+export const PUSH_CHANGED_EVENT = "moz:push-changed";
+const changed = (): void => {
+  window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
+};
+
+/** One tab at a time: a second tab must not judge a subscription the first has made but not saved yet (P5-02). */
+async function oneTab(run: () => Promise<void>): Promise<void> {
+  if ("locks" in navigator) await navigator.locks.request("moz-push", run);
+  else await run();
 }
 
 /** What this browser can do now. Reads only; never prompts. */
 export async function readPushState(): Promise<PushState> {
+  if (isAndroidWebView(navigator.userAgent)) return "webview";
   if (process.env.NODE_ENV !== "production" || !vapidKey()) return "unsupported";
   if (isIosDevice(navigator) && !standalone()) return "needs-install";
   if (!pushApis()) return "unsupported";
@@ -124,10 +149,10 @@ export async function turnOnPush(): Promise<TurnOnResult> {
 export async function turnOffPush(): Promise<{ ok: boolean; message: string }> {
   try {
     const sub = await (await existingRegistration())?.pushManager.getSubscription();
-    if (!sub) return { ok: true, message: "" };
-    const res = await unsubscribePush({ endpoint: sub.endpoint });
+    // Also without one: the server forgets this session's, and that push was on here (P5-02).
+    const res = await unsubscribePush(sub ? { endpoint: sub.endpoint } : {});
     if (!res.ok) return { ok: false, message: res.error.message };
-    await sub.unsubscribe().catch(() => false);
+    await sub?.unsubscribe().catch(() => false);
     return { ok: true, message: "" };
   } catch {
     return { ok: false, message: "We couldn't turn off notifications. Please try again." };
@@ -139,22 +164,40 @@ export async function turnOffPush(): Promise<{ ok: boolean; message: string }> {
  * an older key (MUST 1). Only when permission was already granted and a subscription exists; never prompts; silent.
  * When the server holds no row of the signed-in user for it (someone else subscribed this browser, or the row is gone),
  * the browser's subscription is dropped too, so the screens show push as off and only a press turns it on.
+ * With permission but no subscription (the phone cleared the site's storage), it is made again when the server
+ * remembers that push was on here in this very session (P5-02).
  */
 export async function rebindPush(): Promise<void> {
   const key = vapidKey();
   if (process.env.NODE_ENV !== "production" || !key || !pushApis()) return;
   if (Notification.permission !== "granted") return;
   try {
-    const reg = await existingRegistration();
-    if (!(await reg?.pushManager.getSubscription()) || !reg) return;
+    await oneTab(() => rebindOrRestore(key));
+  } catch {
+    // Push service unreachable, or a browser that wants a press to subscribe again: the settings screen can.
+  }
+}
+
+async function rebindOrRestore(key: Uint8Array<ArrayBuffer>): Promise<void> {
+  const reg = await existingRegistration();
+  if (reg && (await reg.pushManager.getSubscription())) {
     const { sub, replaced } = await currentSubscription(reg, key);
     const res = await subscribePush({
       ...subscriptionInput(sub),
       rebind: true,
       ...(replaced === null ? {} : { previousEndpoint: replaced }),
     });
-    if (res.ok && !res.data.subscribed) await sub.unsubscribe().catch(() => false);
-  } catch {
-    // Push service unreachable, or a browser that wants a press to subscribe again: the settings screen can.
+    if (res.ok && !res.data.subscribed) {
+      await sub.unsubscribe().catch(() => false);
+      changed();
+    }
+    return;
   }
+  const answer = await pushRestorable({});
+  if (!answer.ok || !answer.data.restorable) return;
+  const { sub } = await currentSubscription(await registration(), key);
+  // Refused or unreachable: a subscription the server doesn't hold would show push as on and never ring.
+  const saved = await restorePush(subscriptionInput(sub)).catch(() => null);
+  if (!saved?.ok) await sub.unsubscribe().catch(() => false);
+  changed();
 }

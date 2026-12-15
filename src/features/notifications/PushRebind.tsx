@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { whenOnline } from "@/features/pwa/when-online";
 import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 
 /**
@@ -9,9 +10,13 @@ import { reportUnlessChunkLoad } from "@/lib/chunk-load";
  * The push code is fetched after hydration, so it isn't in every portal page's initial JS (P3-14, Lighthouse).
  */
 export function PushRebind(): null {
-  useEffect(() => {
-    // A failed chunk fetch (offline) is no error: the next page load tries again. Anything else is reported.
-    import("./push-client").then(({ rebindPush }) => rebindPush()).catch(reportUnlessChunkLoad);
-  }, []);
+  useEffect(
+    () =>
+      whenOnline(() => {
+        // A failed chunk fetch is no error: the next page load tries again. Anything else is reported.
+        import("./push-client").then(({ rebindPush }) => rebindPush()).catch(reportUnlessChunkLoad);
+      }),
+    [],
+  );
   return null;
 }

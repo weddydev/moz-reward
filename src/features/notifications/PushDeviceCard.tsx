@@ -8,6 +8,8 @@ import { usePush } from "./use-push";
 
 const STATUS: Record<PushState, string> = {
   unsupported: "This browser can't show notifications. Everything still arrives in your inbox.",
+  webview:
+    "Notifications aren't available inside this app's built-in browser. Everything still arrives in your inbox.",
   "needs-install":
     "iPhone shows notifications only for apps on your Home Screen. Add Moz Rewards there, then turn them on in the app.",
   denied:

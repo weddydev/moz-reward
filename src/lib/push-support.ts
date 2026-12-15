@@ -1,7 +1,7 @@
 /**
  * Pure Web Push helpers shared by the browser flow (src/features/notifications/push-client.ts) and its tests (P3-07).
  */
-export type PushState = "unsupported" | "needs-install" | "denied" | "off" | "on";
+export type PushState = "unsupported" | "webview" | "needs-install" | "denied" | "off" | "on";
 
 /** "Not now" on the explainer: never shown again by itself (push stays one switch away in the settings). */
 export const PUSH_ASK_KEY = "moz:push-ask";

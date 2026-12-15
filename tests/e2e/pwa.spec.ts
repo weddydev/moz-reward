@@ -174,3 +174,25 @@ test("[P5-02] a phone that cleared the site's storage loads normally online", as
   await visitWallet(page);
   await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeAttached();
 });
+
+test.describe("[P5-02] inside an Android app's built-in browser", () => {
+  test.use({
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP3A.240905.015; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/140.0.0.0 Mobile Safari/537.36",
+  });
+
+  test("[P5-02] sign-in offers the email link and no Google button; the settings point to the inbox", async ({
+    page,
+    signInAs,
+  }) => {
+    await page.goto("/sign-in");
+    await expect(page.getByRole("textbox", { name: /email/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /google/i })).toHaveCount(0);
+    await signInAs("customer", { profile: true });
+    await page.goto("/notifications/settings");
+    const device = page.getByTestId("push-device");
+    await expect(device).toHaveAttribute("data-state", "webview");
+    await expect(device).toContainText("Everything still arrives in your inbox.");
+    await expect(page.getByTestId("push-turn-on")).toHaveCount(0);
+  });
+});

@@ -9,6 +9,7 @@ import type {
 import { transaction } from "@/server/repos/_base";
 import {
   deleteOwnPushSubscription,
+  deleteOwnPushSubscriptionsOfSession,
   findOwnPushSubscription,
   insertOwnPushSubscription,
   lockOwnPushSubscriptions,
@@ -113,6 +114,43 @@ export async function rebindPushToSession(
       throw new AppError("CONFLICT", "This device's notifications are set up on another account.");
     throw err;
   }
+}
+
+/**
+ * P5-02: a browser that lost its subscription with its storage gets a new one, for the caller's own session that had
+ * push on (the action checks that). It replaces this session's rows and is never a move: an endpoint already stored,
+ * whoever's it is, is a CONFLICT and nothing changes.
+ */
+export async function restorePushToSession(
+  scope: CustomerScope,
+  sessionId: string,
+  input: PushSubscriptionInput,
+): Promise<void> {
+  try {
+    await transaction(scope, async (tx) => {
+      await lockOwnPushSubscriptions(scope, tx);
+      await deleteOwnPushSubscriptionsOfSession(scope, sessionId, tx);
+      await insertOwnPushSubscription(scope, tx, {
+        id: newId(),
+        endpoint: input.endpoint,
+        keys: input.keys,
+        sessionId,
+      });
+      await pruneOwnPushSubscriptions(scope, tx, MAX_PUSH_SUBSCRIPTIONS);
+    });
+  } catch (err) {
+    if (pgCode(err) === UNIQUE_VIOLATION)
+      throw new AppError("CONFLICT", "This device's notifications are set up on another account.");
+    throw err;
+  }
+}
+
+/** Turns push off for this session when the browser no longer knows its endpoint (P5-02). */
+export async function unsubscribeSessionFromPush(
+  scope: CustomerScope,
+  sessionId: string,
+): Promise<{ removed: boolean }> {
+  return { removed: (await deleteOwnPushSubscriptionsOfSession(scope, sessionId)) > 0 };
 }
 
 /** Turns push off for this device: deletes the caller's subscription with this endpoint (no-op when not theirs). */
