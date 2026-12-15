@@ -14,6 +14,7 @@ import {
   unflagActiveBatch,
 } from "@/server/repos/retention";
 import { releasedListingPhotos } from "@/server/repos/uploads";
+import { opsAlert, securityAlert } from "@/server/security/alert";
 
 /** Rows per batch; each batch is its own transaction. */
 export const RETENTION_BATCH = 1_000;
@@ -26,6 +27,8 @@ export type RetentionResult = Record<PurgeRuleKey, number> & {
   notificationMonths: number;
   /** Whole audit_logs months dropped past 2 years (P2-13 step F2). */
   auditMonths: number;
+  /** P5-07 (C-300): audit months past 2 years the drop refused (not exported, or counts differ; alerted). */
+  auditMonthsRefused: number;
   inactiveFlagged: number;
   inactiveCleared: number;
   /** P4-01 step F: released listing photos whose files were deleted (a purged listing's, after the row rules). */
@@ -60,6 +63,7 @@ export async function runRetention(
     ...(Object.fromEntries(PURGE_RULE_KEYS.map((k) => [k, 0])) as Record<PurgeRuleKey, number>),
     notificationMonths: 0,
     auditMonths: 0,
+    auditMonthsRefused: 0,
     inactiveFlagged: 0,
     inactiveCleared: 0,
     listingPhotoFiles: 0,
@@ -86,7 +90,15 @@ export async function runRetention(
   if (!inBudget()) return result;
   result.notificationMonths = await dropExpiredNotificationPartitions(scope, MAX_PARTITION_DROPS);
   if (!inBudget()) return result;
-  result.auditMonths = await dropExpiredAuditPartitions(scope, MAX_PARTITION_DROPS);
+  const audit = await dropExpiredAuditPartitions(scope, MAX_PARTITION_DROPS);
+  result.auditMonths = audit.dropped;
+  // C-300 (MED-6): a month past 2 years left in place: not exported yet, or its rows don't match the export.
+  for (const refused of audit.refused) {
+    result.auditMonthsRefused += 1;
+    opsAlert("audit.drop_refused", refused);
+    if (refused.reason === "count_mismatch")
+      securityAlert("audit.integrity", { check: "month_count", ...refused }, { urgent: true });
+  }
 
   result.inactiveFlagged = await flagInactiveAccounts(scope, { batch, inBudget });
   if (result.budgetHit) return result;

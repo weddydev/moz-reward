@@ -62,6 +62,16 @@ export const ALERT_KINDS = [
    */
   "complaint.received",
   "complaint.ack_due",
+  /**
+   * P5-07 step C (SECURITY §12, design check HIGH-2/MED-6): the audit chain doesn't match its write-once copy (the
+   * daily `audit:verify`, or an export whose object exists with other bytes), or a month's rows don't match what was
+   * exported. Critical: sent past the daily ceilings (`urgent`).
+   */
+  "audit.integrity",
+  /** P5-07 (MED-6): the hourly audit export's watermark is more than 3 hours behind (or the bucket is missing). */
+  "audit.export_lag",
+  /** P5-07 (C-300, MED-6): the retention job left an audit month in place (not exported yet, or its count differs). */
+  "audit.drop_refused",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

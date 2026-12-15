@@ -176,6 +176,13 @@ export const serverEnvSchema = z
     S3_PRIVATE_BUCKET: optional,
     S3_PRIVATE_ACCESS_KEY_ID: optional,
     S3_PRIVATE_SECRET_ACCESS_KEY: optional,
+    /**
+     * P5-07 step C (SECURITY §12): the write-once audit bucket (R2 bucket lock; MinIO object lock locally), one per
+     * environment, its own bucket-scoped token, worker only. Unset locally → `moz-audit` with the S3_ pair (MinIO).
+     */
+    AUDIT_S3_BUCKET: optional,
+    AUDIT_S3_ACCESS_KEY_ID: optional,
+    AUDIT_S3_SECRET_ACCESS_KEY: optional,
 
     TURNSTILE_SECRET_KEY: optional,
     /**
@@ -324,6 +331,7 @@ export const serverEnvSchema = z
             ["EMAIL_FALLBACK_API_KEY", e.EMAIL_FALLBACK_API_KEY ?? ""],
             ["S3_SECRET_ACCESS_KEY", e.S3_SECRET_ACCESS_KEY ?? ""],
             ["S3_PRIVATE_SECRET_ACCESS_KEY", e.S3_PRIVATE_SECRET_ACCESS_KEY ?? ""],
+            ["AUDIT_S3_SECRET_ACCESS_KEY", e.AUDIT_S3_SECRET_ACCESS_KEY ?? ""],
             ["TURNSTILE_SECRET_KEY", e.TURNSTILE_SECRET_KEY ?? ""],
           ] as const)),
     ] as const;
@@ -371,6 +379,26 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["VAPID_SUBJECT"],
         message: "must be our own contact outside local/test (not the example address)",
+      });
+    }
+    // P5-07: the audit bucket is its own (its lock rule covers every object) with its own token outside local/test.
+    if (e.AUDIT_S3_BUCKET && [e.S3_BUCKET, e.S3_PRIVATE_BUCKET].includes(e.AUDIT_S3_BUCKET)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUDIT_S3_BUCKET"],
+        message:
+          "must differ from S3_BUCKET and S3_PRIVATE_BUCKET (the write-once audit bucket is its own)",
+      });
+    }
+    if (
+      !isLocalEnv &&
+      e.AUDIT_S3_BUCKET &&
+      (!e.AUDIT_S3_ACCESS_KEY_ID || !e.AUDIT_S3_SECRET_ACCESS_KEY)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUDIT_S3_ACCESS_KEY_ID"],
+        message: "AUDIT_S3_BUCKET needs its own bucket-scoped key pair outside local/test",
       });
     }
     if (e.S3_PRIVATE_BUCKET && e.S3_PRIVATE_BUCKET === e.S3_BUCKET) {

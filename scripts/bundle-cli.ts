@@ -23,6 +23,8 @@ export const CLI_ENTRIES = {
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
   "integrity-check": "scripts/integrity-check.ts",
+  /** P5-07 step C: the audit chain against the write-once bucket, now (RUNBOOK §43). */
+  "audit-verify": "scripts/audit-verify.ts",
   /** P2-16 step H: staging load-test data and sessions (refused unless APP_ENV=staging and LOAD_SEED_ALLOWED=1). */
   "load-seed": "scripts/load-seed.ts",
   /** P2-16: queue backlog for the staging k6 smoke's queue-lag check (gate:phase --part staging). */

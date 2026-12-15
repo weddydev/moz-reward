@@ -316,6 +316,25 @@ export const HANDLERS: Handlers = {
       ),
     "plan-states": () => timedSweep("plan-states", () => runPlanStates(JOBS_SCOPE)),
     retention: () => timedSweep("retention", () => runRetention(JOBS_SCOPE)),
+    "audit-export": async () => {
+      const { runAuditExport } = await import("@/server/services/audit-export-job");
+      return timedSweep("audit-export", async () => {
+        const r = await runAuditExport(JOBS_SCOPE);
+        return { hours: r.hours, rows: r.rows, lagHours: r.lagHours, skipped: Number(r.skipped) };
+      });
+    },
+    "audit-verify": async () => {
+      const { verifyAuditExport } = await import("@/server/services/audit-export-job");
+      return timedSweep("audit-verify", async () => {
+        const r = await verifyAuditExport(JOBS_SCOPE);
+        return {
+          checked: r.checked,
+          retired: r.retired,
+          objects: r.objects,
+          problems: r.problems.length,
+        };
+      });
+    },
     "plan-state-shop": async ({ shopId }, _job, { scope }) => {
       // Only a renewal queues it (admin owner/finance, recordRenewal); this re-checks the queued scope.
       if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "finance"))

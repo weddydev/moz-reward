@@ -46,12 +46,28 @@ export async function ensureAuditPartitions(scope: SystemScope, months: number):
   return [...rows][0]?.created ?? 0;
 }
 
-/** Drops up to `max` whole `audit_logs` months past 2 years (definer, drizzle/0077); returns how many. */
-export async function dropExpiredAuditPartitions(scope: SystemScope, max: number): Promise<number> {
+/** A month the audit retention drop left in place (drizzle/0141, C-300). */
+export type RefusedAuditMonth = {
+  month: string;
+  reason: "not_exported" | "count_mismatch";
+  rows: number;
+  exported: number;
+};
+
+/**
+ * Drops up to `max` whole `audit_logs` months past 2 years, each only once the hourly export's watermark has reached
+ * its upper bound and its row count equals what its batches exported (definer, drizzle/0141; C-300). Returns how many
+ * went, and the first month that couldn't (the retention job alerts on it).
+ */
+export async function dropExpiredAuditPartitions(
+  scope: SystemScope,
+  max: number,
+): Promise<{ dropped: number; refused: RefusedAuditMonth[] }> {
   const rows = await withScope(scope, (q) =>
-    q.execute<{ dropped: number }>(
-      sql`SELECT public.drop_expired_audit_partitions(${max}) AS dropped`,
+    q.execute<{ r: { dropped: number; refused: RefusedAuditMonth[] } }>(
+      sql`SELECT public.drop_exported_audit_partitions(${max}) AS r`,
     ),
   );
-  return [...rows][0]?.dropped ?? 0;
+  const r = [...rows][0]?.r;
+  return { dropped: r?.dropped ?? 0, refused: r?.refused ?? [] };
 }

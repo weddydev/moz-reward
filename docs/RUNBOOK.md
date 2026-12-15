@@ -1065,3 +1065,33 @@ asks support to stop one:
   request". Removing it is audited and it can no longer be claimed; if the customer already claimed it, ask the shop
   to honour that claim.
 - **Worked when:** the offer is gone from the Live offers list.
+
+## 47. Audit log export and verification (P5-07, SECURITY §12)
+- **What runs:** `scheduled:audit-export` hourly at :12 writes each finished UTC hour of `audit_logs` to the
+  write-once audit bucket (`moz-audit-<env>` on R2 with a bucket lock rule, H-103; `moz-audit` in MinIO locally with
+  object lock) as one hash-chained NDJSON object, `audit/<chain>/YYYY/MM/DD/HH.ndjson`: one line per row (every stored
+  column, `meta` and `ip_hash` included) with `hash = sha256(prev ‖ "\n" ‖ row)`, then a manifest line (seq, hour,
+  count, prev, first, last). `audit_export_batches` (append-only, contiguous) holds one row per object; the newest
+  row's `to_at` is the **watermark**. An hour goes out only once it ends 5 minutes ago **and** before the start of
+  the oldest open database transaction (a long transaction, e.g. a dump, holds the export back; it catches up, up to
+  500 hours a run). `scheduled:audit-verify` daily at 05:40 walks the chain through the bucket's manifests and rebuilds
+  every hour still in the database, byte for byte.
+- **Alerts:** `audit.export_lag` (watermark > 3 h behind, or no bucket on production), `audit.integrity`
+  (critical, past the daily ceilings: verify found a problem, an export found its object already there with other
+  bytes, or a month's rows differ from what was exported), `audit.drop_refused` (the 04:15 retention job left a
+  month past 2 years in place: `not_exported` or `count_mismatch`).
+- **Check now:** `sudo docker exec moz-<env>-worker-1 node cli/audit-verify.mjs` (locally `pnpm audit:verify`): `PASS`
+  or one line per problem (check, seq, object key; never row content).
+- **Lag:** look for a long-open transaction (`SELECT pid, now() - xact_start, state, left(query, 60) FROM
+  pg_stat_activity WHERE xact_start < now() - interval '1 hour'`), the bucket token (worker log "audit export"), R2
+  status. Nothing to re-run by hand: the next hourly run catches up from the watermark.
+- **`audit.integrity`:** treat as an incident (§1 security incident). Do not touch `audit_logs`,
+  `audit_export_batches` or the bucket. `audit:verify` names the hour: `content_mismatch` = the database's rows for that
+  hour differ from the locked copy (an edited, deleted or back-dated row); `chain_broken` / `object_unreadable` = the
+  bucket's objects don't continue each other; `batch_row_mismatch` = the batch table was changed (the bucket is still
+  the proof); `partition_missing` = rows of a month younger than 2 years are gone. The locked object is the original
+  record: download it (R2 dashboard or `aws s3 cp`) for the investigation. `count_mismatch` from retention: the month
+  stays until the cause is understood.
+- **Retention:** objects are kept 25 months (R2 lock rule + lifecycle delete, H-103; COMPLIANCE §2.6); the audit
+  month in the database goes at 24 months, only after its hours are exported (C-300). The batch rows are kept for good
+  (the chain's anchors).

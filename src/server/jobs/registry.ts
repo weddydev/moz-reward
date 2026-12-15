@@ -485,6 +485,13 @@ export const JOBS = {
      */
     retention: defineJob(z.object({}).strict()),
     /**
+     * P5-07 step C (SECURITY §12): hourly, each finished UTC hour of audit rows to the write-once audit bucket as one
+     * hash-chained object (watermark + anchors in `audit_export_batches`); lag alert past 3 hours.
+     */
+    "audit-export": defineJob(z.object({}).strict()),
+    /** P5-07 step C (HIGH-2): daily, the database rebuilt against the locked bucket's objects; critical alert. */
+    "audit-verify": defineJob(z.object({}).strict()),
+    /**
      * P2-12 (PRODUCT §15, C-99): daily, archives closed shops 30 days after closing (files, then receipt rows,
      * then the `archived_at` stamp).
      */

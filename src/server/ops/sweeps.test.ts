@@ -9,6 +9,7 @@ describe("[P2-13] the retention sweep's audit row", () => {
     const others: Record<Exclude<keyof RetentionResult, PurgeRuleKey | "budgetHit">, true> = {
       notificationMonths: true,
       auditMonths: true,
+      auditMonthsRefused: true,
       inactiveFlagged: true,
       inactiveCleared: true,
       listingPhotoFiles: true,

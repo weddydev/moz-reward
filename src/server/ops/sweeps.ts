@@ -182,11 +182,32 @@ export const SWEEPS = {
         ...PURGE_RULE_KEYS,
         "notificationMonths",
         "auditMonths",
+        "auditMonthsRefused",
         "inactiveFlagged",
         "inactiveCleared",
         "listingPhotoFiles",
       ],
     },
+  },
+  /**
+   * P5-07 step C: hourly at :12; one object per finished hour (a backlog of up to 500 hours a run after a pause). A
+   * run that exported an hour writes its audit row.
+   */
+  "audit-export": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 10 * 60,
+    audit: { entity: "audit_export_batches", changes: ["hours"] },
+  },
+  /**
+   * P5-07 step C: daily at 05:40 UK time; every hour still in the database rebuilt and compared with its locked
+   * object (a few seconds per 1,000 hours). Each run writes its audit row (the evidence the check ran).
+   */
+  "audit-verify": {
+    everySec: 86_400,
+    graceSec: 2 * 3_600,
+    maxRunSec: 30 * 60,
+    audit: { entity: "audit_export_batches", changes: ["objects", "problems"] },
   },
   /** P2-15 step D: hourly; dead letters an admin owner retried that never reported back (a handful at most). */
   "failed-jobs-stuck": {
