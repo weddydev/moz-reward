@@ -111,9 +111,16 @@ test.describe("offline", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     const me = await signInAs("customer");
     const { shopId } = await seedShop(page.request, me.userId);
+    // The offline warm-up's code, asked for 1.5 s after the page: `networkidle` can settle before it (KI-369).
+    const warmUp = page.waitForResponse(
+      async (r) =>
+        r.url().includes("/_next/static/chunks/") &&
+        (await r.text().catch(() => "")).includes('"warmOffline"'),
+    );
     await page.goto(`/shops/${shopId}`);
     await expect(page.getByTestId("request-points")).toBeVisible();
     // Fully loaded before the network is cut (KI-49: a late chunk or font cut by the switch fails on its own).
+    await warmUp;
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
     await page.waitForLoadState("networkidle");
