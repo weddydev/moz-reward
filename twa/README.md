@@ -26,7 +26,7 @@ Package names can't be changed after the first upload. They are written in `src/
 
 ## Once ever: the upload key
 
-In a terminal, in `twa/` (the prompts ask for a password; the same one twice is fine):
+In a terminal, in `twa/`. Claude can start the command; a person types the password at its prompt, so it never passes through a chat:
 
 ```
 keytool -genkeypair -v -keystore moz-rewards-upload.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Moz Rewards"
