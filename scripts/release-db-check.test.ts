@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   AUDIT_CHILD_GUARD_SQL,
+  OWNER_INHERIT_GRANT_BACK_SQL,
   OWNER_SWEEP_SEEDED_SQL,
   OWNER_SWEEP_SQL,
   bootstrapHeader,
@@ -21,6 +22,8 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
     const sql = readFileSync("infra/postgres/bootstrap.sql", "utf8");
     for (const v of sql.matchAll(/:'(\w+)'/g)) {
       if (v[1] === "umami_password") continue; // only under \if :with_umami
+      // Set by bootstrap.sql itself (`… AS before_0010 \gset`), never by the header.
+      if (new RegExp(`AS ${String(v[1])} \\\\gset`).test(sql)) continue;
       expect(header, `bootstrap.sql reads :'${String(v[1])}'`).toContain(`\\set ${String(v[1])} `);
     }
   });
@@ -45,7 +48,10 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
       "seed as moz_worker",
       "seed --reset as moz_worker",
       "audit guards on a child partition",
+      "second release: migrate and bootstrap again",
+      "owner inheritance window probe",
       "RLS sweep as the real moz_owner",
+      "an inheriting owner membership fails the sweep",
     ]);
     const deploy = readFileSync("infra/host/moz-deploy", "utf8");
     const release = deploy.slice(
@@ -96,7 +102,31 @@ describe("[P2-A close] release database check (KI-120: migrate as the non-superu
     // Not vacuous: the superuser first proves the seed left rows in enough RLS tables.
     expect(OWNER_SWEEP_SEEDED_SQL).toMatch(/^\\c moz\n/);
     expect(OWNER_SWEEP_SEEDED_SQL).toContain("OWNER_SWEEP_MIN_SEEDED");
-    // The definer-owner roles' inherited policies are switched off on the throwaway database only (step B finding).
-    expect(OWNER_SWEEP_SEEDED_SQL).toContain("TO moz_owner WITH INHERIT FALSE GRANTED BY");
+    // P5-07 step B finding: no superuser step changes the owner's memberships before the sweep; the sweep itself
+    // refuses an inheriting membership, and a granted-back one must make it fail (step 10).
+    expect(OWNER_SWEEP_SEEDED_SQL).not.toMatch(/INHERIT/);
+    expect(OWNER_SWEEP_SQL).toContain("moz_owner inherits roles at rest");
+    expect(OWNER_SWEEP_SQL).toMatch(/m\.member = 'moz_owner'::regrole AND m\.inherit_option/);
+    expect(OWNER_INHERIT_GRANT_BACK_SQL).toMatch(/^GRANT moz_rls TO moz_owner WITH INHERIT TRUE;/);
+  });
+
+  it("[P5-07] bootstrap.sql's INHERIT FALSE step is its last membership step (step B finding, test e)", () => {
+    const sql = readFileSync("infra/postgres/bootstrap.sql", "utf8");
+    const loop = sql.indexOf("GRANT %s TO moz_owner WITH INHERIT FALSE GRANTED BY %s");
+    expect(loop).toBeGreaterThan(0);
+    const after = sql.slice(loop);
+    // Nothing after it grants the owner a role (that membership would inherit until the next release).
+    expect(after.slice(after.indexOf("\\gexec") + 1)).not.toMatch(
+      /\bGRANT\s+[\w%]+\s+TO\s+moz_owner\b/i,
+    );
+    // It covers every membership whoever granted it, keeping only the 0009 shim's moz_auth before 0010.
+    expect(after).toMatch(
+      /FROM pg_auth_members m\s+WHERE m\.member = 'moz_owner'::regrole AND m\.inherit_option/,
+    );
+    expect(after).toContain(":'before_0010'::boolean AND m.roleid = 'moz_auth'::regrole");
+    // Every earlier owner grant is followed by it.
+    const grants = [...sql.matchAll(/GRANT \w+ TO moz_owner WITH (ADMIN OPTION|INHERIT TRUE)/g)];
+    expect(grants.length).toBeGreaterThanOrEqual(25);
+    for (const g of grants) expect(g.index).toBeLessThan(loop);
   });
 });

@@ -426,3 +426,4 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-09, design LOW] Me at 320: the "Reduced" animation option breaks as "Reduce / d".
 - [P5-A close] E2E "Me: profile header…" (pixel7) timed out once in `gate:task` and takes ~32 s alone against ~30 s: split or shorten it.
 - [P5-09, LOW] The owner of a closed shop can't delete their own account (policy refuses any seat); probably needs a migration and a security review.
+- [post-launch; P5-07 step B finding design check LOW, 14 Dec, LOW] `infra/host/moz-deploy` `cmd_release` skips the second `run_bootstrap` when `run_migrations` fails, so a migrate failure before migrate.ts's `finally` (e.g. a crash of the process itself, or the old 0009 shim case) leaves inheriting owner memberships until the next successful release. The owner URL lives only in the one-off migrate container (SECURITY §11), so the exposure is that container; run bootstrap in a trap on failure too.
