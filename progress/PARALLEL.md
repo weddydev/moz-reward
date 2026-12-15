@@ -37,3 +37,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | .github/workflows/ | A | P5-07 | 2026-12-15 22:08 |
 | .github/workflows/codeql.yml | A | P5-07 | 2026-12-15 23:34 |
 | .github/workflows/deploy.yml | A | P5-07 | 2026-12-15 23:34 |
+| .github/workflows/scheduled.yml | A | P5-07 | 2026-12-15 23:34 |
