@@ -19,13 +19,13 @@ _Parallel mode is on (PX-01, human 3 Dec 2026; `docs/plans/parallel-mode.md`): `
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. zsh: quote `"origin/x:path"` refs and never `$B:src` (zsh `:s` modifier). `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. `src/server/emails/{registry,ids}.ts` are HOT, not lock-required. Don't push (pre-push `pnpm check`) while a gate's int or E2E step runs on this laptop. The break-glass E2E runs in the `chromium` project only, serial (one account per environment). A new role writing users/accounts/two_factors/passkeys needs EXECUTE on `is_break_glass_user` (guard test says so).
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-15 23:39 IST, Syedbadeshah76 (autopilot on until 09:00; restart timer 02:29; P5-02 waits for CI 49611106697)
-- **Now:** **P5-02** (PWA; security-relevant) on `wip/P5-02`, rebased, pushed HEAD `4b98c9a8`; CI **49611106697** runs on it. Steps A to E done. Plan `docs/plans/p5-02.md` (§5 wins over §2). Beside it: `wip/ci-webkit-6` (6 WebKit shards on pushes; worktree `~/moz-ci`; `ci.yml` locked under P5-02), **lands after P5-02**.
+- **Last updated:** 2026-12-16 00:20 IST, Syedbadeshah76 (autopilot on until 09:00; restart timer 02:29; P5-02 landed, staging check next)
+- **Now:** **P5-02 landed** (merge `08696086`, CI 49611106697 green on `4b98c9a8`); not ticked until it is installed once on staging. Beside it: `wip/ci-webkit-6` (6 WebKit shards on pushes; worktree `~/moz-ci`; `ci.yml` locked under P5-02).
 - **P5-B close:** **closed 15 Dec 19:27** (Sentry glance clean). Main CI 49529204949 and staging Deploy 49533977065 green.
-- **Next (exact):** (1) Read CI 49611106697: green → closing progress commit (PHASES tick, SESSION_LOG), land through the slot; WebKit shard 3/5 cut at 45 min → `gh run rerun 49611106697 --failed` (KI-54). (2) Land `wip/ci-webkit-6` when its CI is green, unlock `ci.yml`, remove `~/moz-ci`. (3) After the Deploy: staging install and signed-in smoke. (4) `pnpm parallel done P5-02`, then P5-03.
+- **Next (exact):** (1) Main CI and the staging Deploy for the merge: red → `pnpm parallel main red`, fix first. (2) Staging: install once from desktop Chrome, offline card and Wallet, signed-in smoke (inside a freeze); then tick PHASES, `pnpm parallel done P5-02`. (3) Rebase `wip/ci-webkit-6` on main, green CI, land, unlock `ci.yml`, remove `~/moz-ci`. (4) P5-03. Before the P5-A close: the KI-369 flake (FOLLOWUPS).
 - **Human:** H-61 + H-38 + H-68 branch deletes. Reply-keyword moderation flag (FOLLOWUPS, needs your word). Rotate the staging login (H-53): it was exposed in a chat.
-- **Half-done:** nothing uncommitted on `wip/P5-02`. `gate:task` PASS on `f7aa0a5d` (unit 5435, int 8272, E2E 45); only tests and KNOWN_ISSUES changed since.
-- **Not yet tested:** full CI on `4b98c9a8`; real push service and a real iPhone's storage eviction; staging install.
+- **Half-done:** nothing uncommitted or unpushed.
+- **Not yet tested:** staging install and signed-in smoke of P5-02; real push service and a real iPhone's storage eviction.
 - **Watch:** staging login is in `~/.config/moz/staging-auth` (WSL). **Never symlink node_modules into a worktree** (KI-145). Lane A keeps adding migrations: rebase before landing. Clock: IST (+05:30), read with `TZ=Asia/Kolkata date`. VPS SSH as `badeshah` works from WSL; the key has a passphrase, so ask Badshah when SSH is needed.
 - **Leftover:** WSL worktree `~/moz-main-B` (main, progress commits). **Run `pnpm parallel` from the main checkout.**
 

@@ -2922,3 +2922,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - First full `test:int`: 55 red, one cause (definer roles lacked EXECUTE on `is_break_glass_user`; `rls.test` pinned list) → fixed; re-run of 5 affected files 109/109; full re-run stopped on the human's word → CI 49541488293 is the evidence (running).
 - Next: read CI 49541488293; security re-review of the E2 diff (`git diff fbb0869a 173b6076`); break-glass E2E on a production build; then step F.
 
+## 2026-12-16 (00:20 IST) — lane B — P5-02 landed (merge 08696086)
+- CI 49611106697 green on `4b98c9a8` (every job that ran; image build skipped on wip; one confirmed flake, KI-369 → FOLLOWUPS). `gate:task` PASS on `f7aa0a5d` (unit 5435, int 8272, E2E 45); since then only tests and KNOWN_ISSUES changed.
+- Two red or cut runs before it were the tests: menu prefetches meeting the network cut (KI-129, 18/18 after the fix) and a fake version with a second address (KI-370, reproduced 1 of 17 with two addresses, 0 of 17 with one).
+- Each acceptance criterion has a named test; offline card (QR, expired), offline Wallet and update toast inspected at 390. Security review: no BLOCK/HIGH open, MEDIUM fixed, two LOWs in FOLLOWUPS.
+- NOT VERIFIED: install and signed-in smoke on staging (after the Deploy; PHASES not ticked until then), real push service, a real iPhone's storage eviction.
