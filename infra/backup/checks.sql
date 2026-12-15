@@ -86,7 +86,8 @@ SELECT pg_temp.backup_check('definer-functions',
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
                AND proname IN ('ensure_notifications_partitions', 'drop_expired_notifications_partitions',
-                               'ensure_audit_partitions', 'drop_expired_audit_partitions'))
+                               'ensure_audit_partitions', 'drop_expired_audit_partitions',
+                               'drop_exported_audit_partitions'))
            OR (pg_get_userbyid(proowner) = 'moz_forfeit' AND proname = 'forfeit_own_left_progress')
            OR (pg_get_userbyid(proowner) = 'moz_rls_phone'
                AND proname IN ('shop_members_by_phone_hash', 'reveal_member_phone'))
