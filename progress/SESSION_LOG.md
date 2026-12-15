@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-15 (18:43 IST) — lane B — P5-02 steps B and C
+- B `e9e13a48`: "Update available" toast (held during the five flows and offline; one reload of the tapped tab). E2E `pwa-updates.spec` 9/9 pixel7 on the production build: one per flow, two tabs, offline, 404 asset, upgrade from the worker before P5-02; toast inspected at 320 and 1440.
+- KI-369: CI 49540226362 red on WebKit and Chromium, one cause (a late chunk asked for offline); failing unit test first, then `point-requests.spec` offline green on the fix.
+- C `7a046e3e`: push restored after a storage clear, only in the session that turned it on. Unit 39, int + authz 83/83, `notifications.spec` + `pwa.spec` 14/14 pixel7.
+- `d8c0fe20`: `EnrolTotp` sign-out clears the kept card and Wallet (test failed first).
+- Not verified: WebKit for B and C (CI 49556058475 on `99e67160` running; its first push was refused by 4 load-sensitive unit timings on the WSL laptop, all green alone, the second full hook run passed), `gate:task`, security review of the diff (step E).
+
 ## 2026-12-13 18:35 IST — lane A — P4-10 D1 demo Market + game board seed (wip/P4-10 58995057)
 - Security design check (APPROVE WITH CHANGES, conditions in the plan) → built `379a7133`; final review no BLOCK/HIGH, MEDIUM 1 (paused game) + 2 (re-list expired) fixed with int tests, LOW 4 fixed, LOWs 3/5/6 FOLLOWUPS → `58995057`.
 - Unit: mints + forged keys, autoplayer property test (300 seeds: validatePlay ok, no fraud pattern, ratio < 0.5), export/stub guard, id uniqueness; ESLint scope-rule cases 3/3.
