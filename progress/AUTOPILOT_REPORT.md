@@ -47,6 +47,8 @@ Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | 
 - DECISIONS "P5-07 step F1" item 2: the disclosure policy's promises (reply in 5 working days, 90 days, good-faith promise, no paid bounty); page is a draft for the solicitor.
 - **Recovery-code compare** (SECURITY rows 2.3/14.2): Better Auth checks a recovery code with `codes.includes()` (not constant-time; `node_modules/better-auth/dist/plugins/two-factor/backup-codes/index.mjs:40`). Bounds: 10 codes × ~59.5 bits; 5 tries per challenge, 10 failures → 15-min lock, 10/15 min per IP, per-user backoff. **(A, suggested)** accept with a DECISIONS deferral, revisit on Better Auth upgrades; (B) our own constant-time verify via `storeBackupCodes` hooks / a before-hook (more custom auth code).
 - **19 deferrals** in DECISIONS "P5-07 step H3" (rows → P5-12, P5-13, P5-14): please glance; they become CARRIED rows at landing.
+- DECISIONS "P5-08 step E" / "step E2": covers must state `sizes`; uploaded photos now carry their own size set in the file name (no migration, no backfill pre-launch), served as AVIF/WebP srcsets; reward pictures get a 192 px width. Desktop cover 81–531 KB → 11.5–40 KB; logos ≤ 11.2 KB; rewards ≤ 6.7 KB.
+- DECISIONS "P5-08 step G": `pnpm db:explain` on the launch-tier seed found no seq scan on a table > 10k rows; no index added.
 ### Questions
 - (open since 15 Dec ~11:55) Staging demo admin owner needs a passkey after each weekly demo reset: presenter registers a real one (built, secure) or demo accounts exempt on staging?
 - Secret scanning + push protection are **off** on this public repo (F2 subagent, LOW). Suggested: switch both on (repo Settings → Code security; free for public repos). Claude didn't change repo security settings overnight.
