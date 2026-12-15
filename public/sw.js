@@ -1,41 +1,61 @@
 // @ts-check
 /// <reference lib="webworker" />
 /**
- * Moz Rewards service worker (P1-14 skeleton; P5-02 extends this same file and URL; P3-07 push).
+ * Moz Rewards service worker (P1-14; P3-07 push; P5-02 caches and updates, plan docs/plans/p5-02.md).
  *
- * It does exactly three things (security design check 26 Nov, H1/H2; P3-07 design MUST 13):
- *  1. The offline member card: it keeps the public offline shell (`/offline`, fetched signed out, so the cached
- *     HTML holds no account data) with the `/_next/static/` files that page names, and the last response of
- *     `GET /api/me/member-qr` (one entry; the card payload: token, member ID, first name).
- *     The manifest and its two icons are kept with the shell (public files a browser asks for offline too).
- *  2. When a page navigation fails because there is no network, it answers with that shell.
- *  3. Web Push (P3-07): every push shows one notification (a generic one when the message is unreadable), with our
+ *  1. The offline shell: the public `/offline` page (fetched signed out, so its HTML holds no account data) with the
+ *     `/_next/static/` files it names, the manifest and its icons. Built whole or not at all.
+ *  2. Two named snapshots of the signed-in customer, and nothing else from `/api/`: the member card and the Wallet.
+ *     One copy each, a day at most, dropped at sign-out, on a 401 and when another account signs in. A response that
+ *     left the server before a sign-out, or belongs to another account, is never stored.
+ *  3. Public shop photos of our own origin: shown from the cache, refreshed behind it, at most IMAGE_LIMIT.
+ *  4. Page navigations: network first, never stored; no network → the shell.
+ *  5. Web Push (P3-07): every push shows one notification (a generic one when the message is unreadable), with our
  *     own fixed icons, `tag` = the notification id (a re-sent push replaces, never doubles). No image or action URL is
  *     ever taken from a message. A click opens the message's path only when it resolves to this origin
  *     (`clickTarget`), else the inbox. "signed-out" also ends this browser's push subscription.
- * Nothing else is cached or intercepted: only same-origin GETs are looked at, never a POST (server actions,
- * forms), and an HTTP error or redirect from the network always passes through untouched.
+ *  6. Updates: a new version waits until the customer taps "Update available" ("apply-update"; PRODUCT §18).
+ * Nothing else is cached or intercepted: only same-origin GETs are looked at, never a POST (server actions, forms).
  *
- * Kill switch (RUNBOOK §19): replace this file with the self-unregistering version there and deploy.
+ * Kill switch and urgent releases: RUNBOOK §19.
  */
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
-const SHELL_CACHE = "moz-shell-v1";
+/** Only for a security fix that can't wait for a tap: true makes this version take over at once (RUNBOOK §19). */
+const URGENT_RELEASE = false;
+
+const SHELL_CACHE = "moz-shell-v2";
+/** An install builds its shell here; it replaces SHELL_CACHE when the version takes over. */
+const NEXT_SHELL_CACHE = "moz-shell-next";
 const CARD_CACHE = "moz-card-token";
+const WALLET_CACHE = "moz-wallet-snapshot";
+const IMAGE_CACHE = "moz-images-v1";
 const CARD_URL = "/api/me/member-qr";
+const WALLET_URL = "/api/me/wallet-snapshot";
+/** The only `/api/` responses ever kept: URL → its cache. */
+const SNAPSHOTS = new Map([
+  [CARD_URL, CARD_CACHE],
+  [WALLET_URL, WALLET_CACHE],
+]);
+/** What belongs to a person: gone at sign-out (the photos show which shops someone uses). */
+const PERSONAL_CACHES = [CARD_CACHE, WALLET_CACHE, IMAGE_CACHE];
+const IMAGE_LIMIT = 60;
+const PUBLIC_PHOTO = /^\/demo\/shops\/[a-z0-9-]+\.(?:jpg|png|webp)$/;
 const OFFLINE_URL = "/offline";
-/** The time (phone clock, ms) a cached card response arrived; the card counts the token's 5 minutes from it. */
+/** The time (phone clock, ms) a snapshot arrived; its age, and the QR token's 5 minutes, count from it. */
 const RECEIVED = "x-moz-received-at";
-/** The shell is re-fetched at most this often when a card asks (every card mount posts "refresh-shell"). */
+/** The shell is re-fetched at most this often when a page asks (every card mount posts "refresh-shell"). */
 const SHELL_REFRESH_MS = 10 * 60_000;
-const KEEP = new Set([SHELL_CACHE, CARD_CACHE]);
+const KEEP = new Set([SHELL_CACHE, ...PERSONAL_CACHES]);
 const MANIFEST_FILES = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 const PUSH_ICON = "/icons/icon-192.png";
 const PUSH_FALLBACK_PATH = "/notifications";
 const PUSH_GENERIC = { title: "Moz Rewards", body: "You have a new notification." };
 
-/** Bumped by "signed-out": a card fetch that began before it never writes the cache (design check H1). */
+/** Bumped when the account ends here: a response whose fetch began before it is never stored. */
 let generation = 0;
+/** The signed-in account's tag as its pages report it; undefined when unknown (worker just started, signed out). */
+let owner = /** @type {string | undefined} */ (undefined);
 let shellFetchedAt = 0;
 /**
  * Set when a navigation fails for lack of network, cleared when one succeeds. Static files are intercepted only
@@ -45,30 +65,43 @@ let shellFetchedAt = 0;
 let networkDown = false;
 
 sw.addEventListener("install", (/** @type {ExtendableEvent} */ event) => {
-  event.waitUntil(refreshShell().catch(() => undefined));
-  void sw.skipWaiting();
+  event.waitUntil(
+    buildShell(NEXT_SHELL_CACHE).catch(async (err) => {
+      await caches.delete(NEXT_SHELL_CACHE).catch(() => false);
+      // A broken new version never replaces a working one. With none yet, push and the snapshots still work: the
+      // shell comes with the next "refresh-shell". A full phone is never an error.
+      if (sw.registration.active && !isQuota(err)) throw err;
+    }),
+  );
+  if (URGENT_RELEASE) void sw.skipWaiting();
 });
 
 sw.addEventListener("activate", (/** @type {ExtendableEvent} */ event) => {
   event.waitUntil(
     (async () => {
+      await promoteShell().catch(() => undefined);
       for (const name of await caches.keys()) if (!KEEP.has(name)) await caches.delete(name);
+      for (const url of SNAPSHOTS.keys()) await keptSnapshot(url).catch(() => null);
       await sw.clients.claim();
     })(),
   );
 });
 
 sw.addEventListener("message", (/** @type {ExtendableMessageEvent} */ event) => {
-  const type = event.data && event.data.type;
+  const data = event.data;
+  const type = data && data.type;
   const reply = () => event.ports[0] && event.ports[0].postMessage({ ok: true });
   if (type === "signed-out") {
-    generation += 1;
-    event.waitUntil(
-      Promise.all([caches.delete(CARD_CACHE), endPushSubscription()]).then(reply, reply),
-    );
+    // The answer waits for the caches only; a slow push service must not hold up the sign-out.
+    event.waitUntil(forgetPerson().then(reply, reply));
+    event.waitUntil(endPushSubscription());
+  } else if (type === "owner") {
+    event.waitUntil(setOwner(data.owner).then(reply, reply));
+  } else if (type === "apply-update") {
+    void sw.skipWaiting();
   } else if (type === "refresh-shell") {
     if (Date.now() - shellFetchedAt > SHELL_REFRESH_MS) {
-      event.waitUntil(refreshShell().catch(() => undefined));
+      event.waitUntil(buildShell(SHELL_CACHE).catch(() => undefined));
     }
   }
 });
@@ -104,58 +137,92 @@ sw.addEventListener("fetch", (/** @type {FetchEvent} */ event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== sw.location.origin) return;
-  if (url.pathname === CARD_URL) {
-    event.respondWith(cardResponse(req));
+  if (SNAPSHOTS.has(url.pathname)) {
+    event.respondWith(snapshotResponse(req, url.pathname));
   } else if (req.mode === "navigate") {
     event.respondWith(navigate(req));
+  } else if (isPublicPhoto(url)) {
+    event.respondWith(photo(event));
   } else if (url.pathname.startsWith("/_next/static/") || MANIFEST_FILES.includes(url.pathname)) {
     if (networkDown || !sw.navigator.onLine) event.respondWith(staticAsset(req));
   }
 });
 
-/** The offline shell and the static files it names; files the new shell no longer names are dropped. */
-async function refreshShell() {
+/**
+ * Fetches the offline shell into `name`: every file it needs first, the page itself last, then files it no longer
+ * names are dropped. Throws when any of them fails, so a page without its files is never served. `/offline` is fetched
+ * without cookies (its HTML must stay signed out); the public files go as any page's would.
+ */
+async function buildShell(/** @type {string} */ name) {
   shellFetchedAt = Date.now();
-  const res = await fetch(OFFLINE_URL, { credentials: "omit", cache: "no-store" });
-  if (!res.ok || res.redirected) return;
-  const html = await res.clone().text();
-  const assets = new Set();
+  const page = await fetch(OFFLINE_URL, { credentials: "omit", cache: "no-store" });
+  if (!page.ok || page.redirected) throw new Error("offline page unavailable");
+  const html = await page.clone().text();
+  const assets = new Set(MANIFEST_FILES);
   for (const m of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)) {
     assets.add(m[1].replace(/&amp;/g, "&"));
   }
-  // The manifest and its icons: public, and a browser asks for them offline too.
-  for (const path of MANIFEST_FILES) assets.add(path);
-  const cache = await caches.open(SHELL_CACHE);
+  const cache = await caches.open(name);
   const store = async (/** @type {string} */ path) => {
     const hit = await cache.match(path);
     if (hit) return hit;
-    const a = await fetch(path, { credentials: "omit" });
-    if (!a.ok) return null;
-    await cache.put(path, a.clone());
-    return a;
+    const file = await fetch(path, { credentials: "same-origin" });
+    if (!file.ok || file.redirected) throw new Error("shell file unavailable");
+    await cache.put(path, file.clone());
+    return file;
   };
-  const files = await Promise.all([...assets].map(async (path) => [path, await store(path)]));
   // Fonts and images the shell's stylesheets name (next/font files are named only in the CSS).
   const named = new Set();
-  for (const [path, res] of files) {
-    if (!res || !String(path).endsWith(".css")) continue;
-    const css = await res.clone().text();
-    // Next writes them relative to the stylesheet (`url(../media/x.woff2)`): resolve against its URL.
-    for (const m of css.matchAll(/url\(\s*["']?([^)"']+)["']?\s*\)/g)) {
-      const abs = new URL(m[1], new URL(String(path), sw.location.origin));
-      if (abs.origin === sw.location.origin && abs.pathname.startsWith("/_next/static/media/")) {
-        named.add(abs.pathname);
+  await Promise.all(
+    [...assets].map(async (path) => {
+      const file = await store(path);
+      if (!path.endsWith(".css")) return;
+      const css = await file.clone().text();
+      // Next writes them relative to the stylesheet (`url(../media/x.woff2)`): resolve against its URL.
+      for (const m of css.matchAll(/url\(\s*["']?([^)"']+)["']?\s*\)/g)) {
+        const abs = new URL(m[1], new URL(path, sw.location.origin));
+        if (abs.origin === sw.location.origin && abs.pathname.startsWith("/_next/static/media/")) {
+          named.add(abs.pathname);
+        }
       }
-    }
-  }
-  for (const path of named) assets.add(path);
+    }),
+  );
   await Promise.all([...named].map((path) => store(path)));
-  await cache.put(OFFLINE_URL, res);
+  for (const path of named) assets.add(path);
+  await cache.put(OFFLINE_URL, page);
+  await dropOthers(cache, assets);
+}
+
+async function dropOthers(/** @type {Cache} */ cache, /** @type {Set<string>} */ assets) {
   for (const key of await cache.keys()) {
-    const path = new URL(key.url).pathname + new URL(key.url).search;
+    const url = new URL(key.url);
+    const path = url.pathname + url.search;
     if (path !== OFFLINE_URL && !assets.has(path)) await cache.delete(key);
   }
 }
+
+/** The installed shell takes the old one's place. Nothing built (a failed first install): the old one stays. */
+async function promoteShell() {
+  if (!(await caches.has(NEXT_SHELL_CACHE))) return;
+  const next = await caches.open(NEXT_SHELL_CACHE);
+  const page = await next.match(OFFLINE_URL);
+  if (!page) return;
+  const shell = await caches.open(SHELL_CACHE);
+  const assets = new Set();
+  for (const key of await next.keys()) {
+    const url = new URL(key.url);
+    const path = url.pathname + url.search;
+    if (path === OFFLINE_URL) continue;
+    const file = await next.match(key);
+    if (file) await shell.put(path, file);
+    assets.add(path);
+  }
+  await shell.put(OFFLINE_URL, page);
+  await dropOthers(shell, assets);
+}
+
+const isQuota = (/** @type {unknown} */ err) =>
+  Boolean(err) && /** @type {{ name?: unknown }} */ (err).name === "QuotaExceededError";
 
 /** Network first; only a network failure falls back to the offline shell. */
 async function navigate(/** @type {Request} */ req) {
@@ -183,32 +250,107 @@ async function staticAsset(/** @type {Request} */ req) {
   }
 }
 
-/** The card payload: network first, one cached copy for when there is no network. */
-async function cardResponse(/** @type {Request} */ req) {
+/** A snapshot: network first, one kept copy for when there is no network. */
+async function snapshotResponse(/** @type {Request} */ req, /** @type {string} */ url) {
   const startedIn = generation;
   /** @type {Response} */
   let res;
   try {
     res = await fetch(req);
   } catch {
-    return (await cachedCard({ freshTokenOnly: false })) || offline();
+    return (await keptSnapshot(url)) || offline();
   }
   if (res.status === 200) {
-    if (startedIn === generation) {
-      const copy = await stamped(res.clone());
-      if (startedIn === generation) await (await caches.open(CARD_CACHE)).put(CARD_URL, copy);
-    }
+    // Storage refused or full: the page still gets its answer.
+    await keepSnapshot(url, res.clone(), startedIn).catch(() => undefined);
     return res;
   }
-  if (res.status === 401 || res.status === 403 || res.status === 404) {
-    await caches.delete(CARD_CACHE);
-    return res;
-  }
-  // Rate limited or a server error: the cached copy only while its token is still good; never deleted.
-  if (res.status === 429 || res.status >= 500) {
-    return (await cachedCard({ freshTokenOnly: true })) || res;
+  if (res.status === 401) {
+    await forgetPerson();
+  } else if (res.status === 403 || res.status === 404) {
+    await caches.delete(cacheOf(url));
+  } else if (url === CARD_URL && (res.status === 429 || res.status >= 500)) {
+    // Rate limited or a server error: the kept card only while its QR token is still good. The Wallet has none.
+    const hit = await keptSnapshot(url);
+    if (hit && (await tokenFresh(hit))) return hit;
   }
   return res;
+}
+
+const cacheOf = (/** @type {string} */ url) => /** @type {string} */ (SNAPSHOTS.get(url));
+
+/** Stores it unless the account ended, or turned out to be another one, since the request began. */
+async function keepSnapshot(
+  /** @type {string} */ url,
+  /** @type {Response} */ res,
+  /** @type {number} */ startedIn,
+) {
+  const copy = await stamped(res);
+  const of = (await copy.clone().json()).owner;
+  const allowed = () =>
+    startedIn === generation && typeof of === "string" && (owner === undefined || owner === of);
+  if (!allowed()) return;
+  const name = cacheOf(url);
+  await (await caches.open(name)).put(url, copy);
+  if (!allowed()) await caches.delete(name);
+}
+
+/** The account has ended on this phone: nothing of it stays, and nothing still on its way is stored. */
+async function forgetPerson() {
+  generation += 1;
+  owner = undefined;
+  await Promise.all(PERSONAL_CACHES.map((name) => caches.delete(name)));
+}
+
+/** A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. */
+async function setOwner(/** @type {unknown} */ tag) {
+  if (tag === null) return forgetPerson();
+  if (typeof tag !== "string" || tag.length === 0 || tag.length > 22) return;
+  if (owner !== undefined && owner !== tag) await forgetPerson();
+  owner = tag;
+  for (const url of SNAPSHOTS.keys()) {
+    const hit = await keptSnapshot(url);
+    if (hit && (await hit.json()).owner !== tag) await forgetPerson().then(() => (owner = tag));
+  }
+}
+
+/** Our own public shop photos, plain or through the image optimiser; anything unusual in the address is not one. */
+function isPublicPhoto(/** @type {URL} */ url) {
+  if (url.pathname !== "/_next/image") return url.search === "" && PUBLIC_PHOTO.test(url.pathname);
+  const of = url.searchParams.getAll("url");
+  return of.length === 1 && PUBLIC_PHOTO.test(String(of[0]));
+}
+
+/** Stale-while-revalidate: the kept photo at once, a fresh copy behind it. */
+async function photo(/** @type {FetchEvent} */ event) {
+  const startedIn = generation;
+  const hit = await caches.match(event.request, { cacheName: IMAGE_CACHE }).catch(() => undefined);
+  const fresh = fetch(event.request).then((res) => {
+    const copy = res.clone();
+    event.waitUntil(keepPhoto(event.request, copy, startedIn).catch(() => undefined));
+    return res;
+  });
+  if (!hit) return fresh;
+  event.waitUntil(fresh.catch(() => undefined));
+  return hit;
+}
+
+async function keepPhoto(
+  /** @type {Request} */ req,
+  /** @type {Response} */ res,
+  /** @type {number} */ startedIn,
+) {
+  const type = res.headers.get("content-type") || "";
+  if (res.status !== 200 || res.type !== "basic" || res.redirected || !type.startsWith("image/")) {
+    return;
+  }
+  if (startedIn !== generation) return;
+  const cache = await caches.open(IMAGE_CACHE);
+  await cache.put(req, res);
+  // `put` moves a refreshed photo to the end: the first ones are the longest unseen.
+  const keys = await cache.keys();
+  for (const key of keys.slice(0, Math.max(keys.length - IMAGE_LIMIT, 0))) await cache.delete(key);
+  if (startedIn !== generation) await caches.delete(IMAGE_CACHE);
 }
 
 /** The response with every original header (CSP, nosniff, no-store) plus the time it arrived. */
@@ -223,28 +365,31 @@ async function stamped(/** @type {Response} */ res) {
 }
 
 /**
- * The cached card, or null. Dropped (and deleted) once older than its `cacheUntil` (a day), or when the phone's
- * clock is behind the time it arrived. `freshTokenOnly`: only while the token itself is unexpired.
+ * The kept snapshot, or null. Dropped (and deleted) once older than its `cacheUntil` (a day), or when the phone's
+ * clock is behind the time it arrived.
  */
-async function cachedCard(/** @type {{ freshTokenOnly: boolean }} */ { freshTokenOnly }) {
-  const cache = await caches.open(CARD_CACHE);
-  const hit = await cache.match(CARD_URL);
+async function keptSnapshot(/** @type {string} */ url) {
+  const name = cacheOf(url);
+  const hit = await caches.match(url, { cacheName: name });
   if (!hit) return null;
   try {
-    const received = Number(hit.headers.get(RECEIVED));
     const body = await hit.clone().json();
-    const age = Date.now() - received;
-    const keep = body.cacheUntil - body.serverNow;
-    if (!Number.isFinite(received) || age < 0 || !(age < keep)) {
-      await caches.delete(CARD_CACHE);
-      return null;
-    }
-    if (freshTokenOnly && !(age < body.expiresAt - body.serverNow)) return null;
-    return hit;
+    const age = ageOf(hit);
+    if (age >= 0 && age < body.cacheUntil - body.serverNow) return hit;
   } catch {
-    await caches.delete(CARD_CACHE);
-    return null;
+    // Unreadable: dropped below.
   }
+  await caches.delete(name);
+  return null;
+}
+
+/** Milliseconds since it arrived, on the phone's clock (NaN without the stamp). */
+const ageOf = (/** @type {Response} */ res) =>
+  Date.now() - Number(res.headers.get(RECEIVED) || Number.NaN);
+
+async function tokenFresh(/** @type {Response} */ card) {
+  const body = await card.clone().json();
+  return ageOf(card) < body.expiresAt - body.serverNow;
 }
 
 function offline() {
