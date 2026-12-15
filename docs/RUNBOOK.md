@@ -1132,3 +1132,6 @@ asks support to stop one:
 - **Remove:** `ssh <you>@<host> "sudo docker exec moz-<env>-worker-1 node cli/break-glass.mjs remove --confirm"`:
   its sessions, second factor, passkeys and trusted devices, password and admin row go and the address is freed; the user row stays (renamed to a
   `@removed.invalid` address) for the audit history. Rotate yearly, and whenever anyone who could read it leaves.
+
+## 49. Renewing security.txt (P5-07, RFC 9116)
+`/.well-known/security.txt` is served in production only; its `Expires` is the fixed `SECURITY_TXT_EXPIRES` in `infra/deploy/production.env`. The unit test `src/lib/security-txt.test.ts` turns `pnpm check` red **60 days before** it lapses. To renew: set a new date at most 365 days ahead (UTC, `YYYY-MM-DDT00:00:00Z`), check the contact mailbox still reaches both developers (H-107), commit, and deploy production. Check after the deploy: `curl -s https://mozrewards.com/.well-known/security.txt` shows the new `Expires`. A new contact address changes `SECURITY_CONTACT` the same way (the disclosure page reads it too).

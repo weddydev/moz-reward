@@ -199,6 +199,28 @@ export const serverEnvSchema = z
       (v) => v === undefined || isVapidPublicKey(v),
       "must be base64url of a 65-byte uncompressed P-256 point",
     ),
+    /**
+     * P5-07 (criterion 12): the `Contact` of `/.well-known/security.txt` (RFC 9116), `mailto:` or `https:`. Committed in
+     * `infra/deploy/*.env`; required in production, the one environment that serves the file.
+     */
+    SECURITY_CONTACT: optional.refine(
+      (v) =>
+        v === undefined || (URL.canParse(v) && ["mailto:", "https:"].includes(new URL(v).protocol)),
+      "must be a mailto: or https: URL",
+    ),
+    /**
+     * P5-07 (LOW-11): security.txt's fixed `Expires`, a UTC time like 2027-12-01T00:00:00Z, at most a year ahead.
+     * Committed in `infra/deploy/production.env`; a unit test fails 60 days before it lapses (renew: RUNBOOK §49).
+     */
+    SECURITY_TXT_EXPIRES: optional.transform((v, ctx) => {
+      if (v === undefined) return undefined;
+      const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) ? new Date(v) : null;
+      if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 19) + "Z" !== v) {
+        ctx.addIssue({ code: "custom", message: "must be a UTC time like 2027-12-01T00:00:00Z" });
+        return z.NEVER;
+      }
+      return at;
+    }),
     /** The push services' contact for us (VAPID `sub`): `mailto:` or `https:`, never example.co.uk outside local/test. */
     VAPID_SUBJECT: optional.refine(
       (v) =>
@@ -509,6 +531,17 @@ export const serverEnvSchema = z
         path: ["APP_URL"],
         message: "must use https outside local/test",
       });
+    }
+    // P5-07: production serves security.txt (RFC 9116); its contact and fixed expiry come from the committed env file.
+    if (e.APP_ENV === "production") {
+      for (const name of ["SECURITY_CONTACT", "SECURITY_TXT_EXPIRES"] as const) {
+        if (e[name] === undefined)
+          ctx.addIssue({
+            code: "custom",
+            path: [name],
+            message: "required in production (security.txt)",
+          });
+      }
     }
     if (e.APP_ENV === "production" && e.LOAD_SEED_ALLOWED !== undefined) {
       ctx.addIssue({
