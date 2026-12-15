@@ -166,4 +166,9 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     by: "kept",
     note: "the customer's own settings while the account exists; deleted on erasure (0099 trigger); category changes are consent records, kept pseudonymous like marketing consents",
   },
+  // P5-02: on the customer's phone, not on our servers, so no job: the service worker and the cookie's own lifetime.
+  "Copies on the customer's own phone": {
+    by: "kept",
+    note: "on the device only: public/sw.js stops using a copy after a day and deletes it when the app next opens, sign-out removes all; the moz-push cookie expires after 30 days",
+  },
 };
