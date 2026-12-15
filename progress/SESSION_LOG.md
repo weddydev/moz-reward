@@ -5,6 +5,9 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-15 (19:27 IST) — lane B — P5-B closed
+- Sentry glance by Badshah (screenshot): staging, last 24 h, unresolved: none; covers the 17:24 deploy of `8886be6d`. The close's other items were green on 15 Dec (main CI 49529204949, Deploy 49533977065, signed-out staging smoke). Signed-in staging smoke NOT VERIFIED.
+
 ## 2026-12-15 (18:43 IST) — lane B — P5-02 steps B and C
 - B `e9e13a48`: "Update available" toast (held during the five flows and offline; one reload of the tapped tab). E2E `pwa-updates.spec` 9/9 pixel7 on the production build: one per flow, two tabs, offline, 404 asset, upgrade from the worker before P5-02; toast inspected at 320 and 1440.
 - KI-369: CI 49540226362 red on WebKit and Chromium, one cause (a late chunk asked for offline); failing unit test first, then `point-requests.spec` offline green on the fix.

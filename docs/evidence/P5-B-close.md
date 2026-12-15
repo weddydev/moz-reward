@@ -57,7 +57,7 @@ full load, slow 3G (CLS 0), JS off renders, `/join` links, Game Rules links 44×
 Deploy 49235013443 green on `7cf843c9` (P5-05 + P5-06); health live/ready 200. Seven `/legal/*` pages, `/terms`,
 `/terms/shop`, `/privacy` 200 with the draft marker; `/legal/unknown` 404; `/join` links `/terms/shop` and `/privacy`
 with `target="_blank"`. No cookie notice on staging by design (Umami is production-only; E2E covers the notice).
-Sentry: the human's glance (NOT VERIFIED until then).
+Sentry: Badshah's glance, 15 Dec 19:27 IST: staging, last 24 h (covers the 17:24 IST deploy), unresolved: no issues.
 
 ## Follow-ups closed by this close
 - `devices.spec` [P0-06] iphone14 flake: KI-233's race (the old tab's realtime stream sends it to sign-in while the
