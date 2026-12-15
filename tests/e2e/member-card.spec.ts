@@ -379,13 +379,24 @@ test("[P1-14] the manifest makes the app installable on Chromium", async ({
     name: string;
     display: string;
     start_url: string;
-    icons: Array<{ src: string; sizes: string }>;
+    icons: Array<{ src: string; sizes: string; purpose: string }>;
+    screenshots: Array<{ src: string; sizes: string; form_factor: string }>;
   };
   expect(m).toMatchObject({ name: "Moz Rewards", display: "standalone", start_url: "/wallet" });
-  expect(m.icons.map((i) => i.sizes).sort()).toEqual(["192x192", "512x512"]);
-  for (const icon of m.icons) {
-    const r = await page.request.get(icon.src);
+  expect(m.icons.map((i) => `${i.purpose} ${i.sizes}`).sort()).toEqual([
+    "any 192x192",
+    "any 512x512",
+    "maskable 192x192",
+    "maskable 512x512",
+  ]);
+  expect(m.screenshots.map((s) => s.form_factor).sort()).toEqual(["narrow", "narrow", "wide"]);
+  for (const image of [...m.icons, ...m.screenshots]) {
+    const r = await page.request.get(image.src);
+    expect(r.ok()).toBe(true);
     expect(r.headers()["content-type"]).toBe("image/png");
+    // Chrome drops an image whose real size differs from the manifest's: read it from the PNG header.
+    const png = await r.body();
+    expect(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, image.src).toBe(image.sizes);
   }
   const sw = await page.request.get("/sw.js");
   expect(sw.headers()["cache-control"]).toBe("no-cache");
