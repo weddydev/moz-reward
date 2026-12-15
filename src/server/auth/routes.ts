@@ -42,12 +42,7 @@ export const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   {
     method: ["GET"],
     path: "/passkey/list-user-passkeys",
-    why: "passkey management (passkey UI task)",
-  },
-  {
-    method: ["POST"],
-    path: "/passkey/delete-passkey",
-    why: "passkey management (passkey UI task)",
+    why: "own passkeys, read only (the security page reads them server-side; the gated-read probe in tests)",
   },
 ];
 
@@ -100,6 +95,10 @@ export const BLOCKED_AUTH_ROUTES: readonly BlockedRoute[] = [
   { path: "/two-factor/send-otp", why: "no email/SMS one-time codes (TOTP or passkey only)" },
   { path: "/two-factor/verify-otp", why: "see /two-factor/send-otp" },
   { path: "/passkey/update-passkey", why: "renaming passkeys is not built" },
+  {
+    path: "/passkey/delete-passkey",
+    why: "P5-07 (HIGH-3): removal needs a step-up and keeps an owner's last passkey; own action only",
+  },
 ];
 
 const SEGMENT = /^[A-Za-z0-9_-]+$/;

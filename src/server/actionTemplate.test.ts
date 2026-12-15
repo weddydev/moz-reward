@@ -74,6 +74,7 @@ const signedIn: Principal = {
   mfaVerified: true,
   sessionCreatedAt: new Date(),
   shopRoles: [{ shopId: SHOP, role: "owner", perAwardLimit: null }],
+  hasPasskey: false,
   adminRole: null,
 };
 const input = z.object({ shopId: z.uuid(), name: z.string().min(1).max(10) }).strict();

@@ -63,6 +63,9 @@ export const AUDIT_CATALOG = {
   "auth.sign_in": entry("Signed in", "session", "sign-in", S),
   "auth.sign_in_failed": entry("Sign-in failed", "user", "sign-in", S),
   "auth.lockout": entry("Account locked after failed sign-ins", "user", "sign-in", S),
+  // Passkeys (P5-07 plan row 6, HIGH-3): adding or removing one is a step-up change, audited and emailed.
+  "auth.passkey_added": entry("Passkey added", "passkey", "security", S),
+  "auth.passkey_removed": entry("Passkey removed", "passkey", "security", S),
 
   // Admin team (P2-15)
   "admin.invite": entry("Admin invited", "admin_invite", "admin-team", S),

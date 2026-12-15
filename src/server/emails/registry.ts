@@ -13,6 +13,7 @@ import {
   accountRecoveryConfirm,
   accountRecoveryNotice,
   magicLink,
+  passkeyChanged,
   staffLockout,
   staffPasswordAdded,
 } from "./templates/security";
@@ -41,6 +42,7 @@ import type { z } from "zod";
 export const EMAIL_TEMPLATES = {
   "magic-link": magicLink,
   "staff-lockout": staffLockout,
+  "passkey-changed": passkeyChanged,
   "staff-password-added": staffPasswordAdded,
   "account-recovery-notice": accountRecoveryNotice,
   "account-recovery-confirm": accountRecoveryConfirm,

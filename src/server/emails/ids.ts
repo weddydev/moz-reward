@@ -7,6 +7,7 @@ import "server-only";
 export const EMAIL_TEMPLATE_IDS = [
   "magic-link",
   "staff-lockout",
+  "passkey-changed",
   "staff-password-added",
   "account-recovery-notice",
   "account-recovery-confirm",

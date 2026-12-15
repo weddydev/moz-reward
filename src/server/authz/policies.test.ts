@@ -10,6 +10,7 @@ import {
   decideAccountDeletion,
   decideAdminRole,
   decideCustomer,
+  decideOwnSecurity,
   decideMarketCustomer,
   decideShopRole,
   decideStaffAwardLimit,
@@ -25,6 +26,7 @@ const principal = (over: Partial<Principal> = {}): Principal => ({
   sessionCreatedAt: new Date(NOW.getTime() - 60_000),
   shopRoles: [],
   adminRole: null,
+  hasPasskey: true,
   ...over,
 });
 
@@ -149,6 +151,33 @@ describe("[P0-07] decideShopRole", () => {
   });
 });
 
+describe("[P5-07] decideOwnSecurity (passkey management)", () => {
+  it("needs a staff or admin account with an MFA session; an owner without a passkey passes", () => {
+    expect(decideOwnSecurity(null)).toMatchObject({ reason: "unauthenticated" });
+    expect(decideOwnSecurity(principal({ sessionId: "s1" }))).toMatchObject({
+      reason: "forbidden",
+    });
+    const owner = principal({ adminRole: "owner", hasPasskey: false, sessionId: "s1" });
+    expect(decideOwnSecurity({ ...owner, mfaVerified: false })).toMatchObject({
+      reason: "mfa_required",
+    });
+    expect(
+      decideOwnSecurity({ ...owner, sessionId: undefined as unknown as string }),
+    ).toMatchObject({
+      reason: "session_expired",
+    });
+    expect(decideOwnSecurity(owner)).toEqual({
+      ok: true,
+      value: { userId: "u1", sessionId: "s1" },
+    });
+    const staff = principal({
+      shopRoles: [{ shopId: SHOP_A, role: "staff", perAwardLimit: 200 }],
+      sessionId: "s2",
+    });
+    expect(decideOwnSecurity(staff)).toMatchObject({ ok: true });
+  });
+});
+
 describe("[P0-07] decideAdminRole", () => {
   it("denies anonymous and non-admins", () => {
     expect(decideAdminRole(null, ["owner"], NOW)).toMatchObject({ reason: "unauthenticated" });
@@ -174,6 +203,35 @@ describe("[P0-07] decideAdminRole", () => {
     });
     const old = { ...admin, sessionCreatedAt: new Date(NOW.getTime() - ADMIN_SESSION_MAX_MS - 1) };
     expect(decideAdminRole(old, ["support"], NOW)).toMatchObject({ reason: "session_expired" });
+  });
+  describe("[P5-07] an admin owner needs a passkey (plan row 6, MED-10)", () => {
+    it("an owner without a passkey is refused with passkey_required, after MFA and the session limit", () => {
+      const owner = principal({ adminRole: "owner", hasPasskey: false });
+      expect(decideAdminRole(owner, ["owner"], NOW)).toEqual({
+        ok: false,
+        reason: "passkey_required",
+      });
+      expect(decideAdminRole({ ...owner, mfaVerified: false }, ["owner"], NOW)).toMatchObject({
+        reason: "mfa_required",
+      });
+      const old = {
+        ...owner,
+        sessionCreatedAt: new Date(NOW.getTime() - ADMIN_SESSION_MAX_MS - 1),
+      };
+      expect(decideAdminRole(old, ["owner"], NOW)).toMatchObject({ reason: "session_expired" });
+      // Not the owner's role → plain forbidden: the rule never tells a non-owner route apart.
+      expect(decideAdminRole(owner, ["support"], NOW)).toMatchObject({ reason: "forbidden" });
+    });
+    it("an owner with a passkey is allowed; other admin roles don't need one (decision 8)", () => {
+      expect(
+        decideAdminRole(principal({ adminRole: "owner", hasPasskey: true }), ["owner"], NOW),
+      ).toEqual({ ok: true, value: { userId: "u1", role: "owner" } });
+      for (const role of ["support", "moderator", "finance"] as const) {
+        expect(
+          decideAdminRole(principal({ adminRole: role, hasPasskey: false }), [role], NOW),
+        ).toMatchObject({ ok: true });
+      }
+    });
   });
   describe("[P0-12] C-24 IP allowlist", () => {
     const parsed = parseAdminAllowlist("203.0.113.7,2001:db8:1::/48");

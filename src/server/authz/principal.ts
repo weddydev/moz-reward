@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { and, eq } from "drizzle-orm";
 
 import { getSession } from "@/server/auth/session";
-import { adminMembers, shopStaff } from "@/server/db/schema";
+import { adminMembers, passkeys, shopStaff } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { poolFor } from "@/server/repos/_base";
 import { currentAdminAccess } from "@/server/security/admin-access";
@@ -23,7 +23,7 @@ export async function loadPrincipal(input: {
   /** The request's client address; only the admin IP allowlist reads it (C-24). */
   clientIp?: string;
 }): Promise<Principal> {
-  const [staffRows, adminRows] = await Promise.all([
+  const [staffRows, adminRows, passkeyRows] = await Promise.all([
     db()
       .select({
         shopId: shopStaff.shopId,
@@ -37,8 +37,19 @@ export async function loadPrincipal(input: {
       .from(adminMembers)
       .where(and(eq(adminMembers.userId, input.userId), eq(adminMembers.active, true)))
       .limit(1),
+    // P5-07: the admin owner's passkey rule (one indexed probe, read for every principal).
+    db()
+      .select({ id: passkeys.id })
+      .from(passkeys)
+      .where(eq(passkeys.userId, input.userId))
+      .limit(1),
   ]);
-  return { ...input, shopRoles: staffRows, adminRole: adminRows[0]?.role ?? null };
+  return {
+    ...input,
+    shopRoles: staffRows,
+    adminRole: adminRows[0]?.role ?? null,
+    hasPasskey: passkeyRows.length > 0,
+  };
 }
 
 const testPrincipal = new AsyncLocalStorage<{ principal: Principal | null }>();

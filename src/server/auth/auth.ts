@@ -12,6 +12,7 @@ import {
   SIGN_IN_REFUSAL_CODES,
 } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
+import { PASSKEY_STEP_UP_MESSAGE } from "@/lib/passkeys";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
 import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
@@ -48,6 +49,7 @@ import {
   privilegedRequestAllowed,
   privilegedSessionAllowed,
 } from "./mfa";
+import { passkeyRp } from "./passkey-rp";
 import { hashPassword, verifyPassword } from "./password";
 import { isPrivilegedUser, privilegedKind } from "./privileged";
 import { DISABLED_PATHS } from "./routes";
@@ -160,9 +162,28 @@ export const SESSION_MAX_AGE = {
  * production image is built without runtime secrets (P0-14). The server env is still validated at boot
  * (src/instrumentation.ts), so a bad config fails at startup, not on the first request.
  */
+/** The session's `passkey-add` grant, used up (P5-07 HIGH-3); "unavailable" when Redis can't say. */
+async function passkeyAddGranted(
+  userId: string,
+  sessionId: string,
+): Promise<boolean | "unavailable"> {
+  try {
+    // Loaded on use: step-up.ts reads this module's instance (the same reason as rememberSignInStep below).
+    const { consumeStepUp } = await import("./step-up");
+    return await consumeStepUp({
+      sessionId,
+      userId,
+      passkeyTarget: `add:${userId}`,
+      purpose: "passkey-add",
+    });
+  } catch {
+    return "unavailable";
+  }
+}
+
 function createAuth() {
   const e = env();
-  const appUrl = new URL(e.APP_URL);
+  const rp = passkeyRp();
   /** Better Auth test utilities exist only in the test environment (never local/staging/production). */
   const isTest = e.APP_ENV === "test";
   return betterAuth({
@@ -436,6 +457,19 @@ function createAuth() {
             message: "Turn on two-step verification before adding a passkey.",
           });
         }
+        // P5-07 (design check HIGH-3): adding a passkey needs a fresh step-up (TOTP or an existing passkey), used up
+        // when the ceremony starts; verify-registration needs the challenge only this call issues.
+        if (ctx.path === "/passkey/generate-register-options") {
+          const granted = await passkeyAddGranted(current.user.id, current.session.id);
+          if (granted === "unavailable") {
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              message: "Please try again in a moment.",
+            });
+          }
+          if (!granted) {
+            throw new APIError("FORBIDDEN", { message: PASSKEY_STEP_UP_MESSAGE });
+          }
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         // P0-12: the shop portal's active-shop choice goes with the session.
@@ -463,6 +497,26 @@ function createAuth() {
             ) {
               const { rememberSignInStep } = await import("./step-up");
               await rememberSignInStep(pending.userId, code);
+            }
+          }
+        }
+        // P5-07 (HIGH-3): a new passkey writes its audit row and the account's email (one transaction).
+        if (
+          ctx.path === "/passkey/verify-registration" &&
+          ctx.request &&
+          !(ctx.context.returned instanceof APIError)
+        ) {
+          const added = ctx.context.returned as { id?: unknown; userId?: unknown } | undefined;
+          if (added && typeof added.userId === "string") {
+            try {
+              const { recordPasskeyAdded } = await import("./passkeys");
+              await recordPasskeyAdded({
+                userId: added.userId,
+                passkeyId: typeof added.id === "string" ? added.id : null,
+                ip: clientIp(ctx.request.headers),
+              });
+            } catch (err) {
+              log().error({ err }, "passkey added: audit row and email not written");
             }
           }
         }
@@ -541,11 +595,11 @@ function createAuth() {
         accountLockout: { ...TWO_FACTOR_OPTIONS.accountLockout },
       }),
       passkey({
-        rpID: appUrl.hostname,
-        rpName: "Moz Rewards",
-        origin: e.APP_URL,
+        rpID: rp.rpID,
+        rpName: rp.rpName,
+        origin: rp.origin,
         // Counts as a second factor only with user verification (PIN/biometric), enforced on register and sign-in (audit #6).
-        authenticatorSelection: { userVerification: "required" },
+        authenticatorSelection: { userVerification: rp.userVerification },
       }),
       ...(isTest ? [testUtils()] : []),
       nextCookies(), // must stay last

@@ -354,6 +354,10 @@ export const JOBS = {
      * same transaction), so it is a system job.
      */
     "invoice-issued": defineJob(z.object({ invoiceId: z.uuid() }).strict()),
+    /** P5-07 (HIGH-3): "a passkey was added / removed" to the account (id only; the address is read at send). */
+    "passkey-changed": defineJob(
+      z.object({ userId: z.uuid(), change: z.enum(["added", "removed"]) }).strict(),
+    ),
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),
     ),

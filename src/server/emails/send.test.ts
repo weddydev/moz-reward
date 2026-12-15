@@ -39,6 +39,7 @@ describe("[P2-11] sendTemplate applies the budget before anything is rendered or
     ["invoice-issued", 401, "deferred"],
     ["magic-link", 400, "sent"],
     ["staff-lockout", 10_000, "sent"],
+    ["passkey-changed", 10_000, "sent"],
     ["account-recovery-notice", 10_000, "sent"],
     ["account-recovery-confirm", 10_000, "sent"],
     ["account-email-changed", 10_000, "sent"],

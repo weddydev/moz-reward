@@ -101,6 +101,8 @@ async function admin(role: AdminScope["role"]): Promise<Admin> {
       sessionId,
       shopRoles: [],
       adminRole: role,
+      // makeAdmin registers a passkey for an owner (P5-07 rule), as a real owner has one.
+      hasPasskey: true,
     },
   };
 }

@@ -50,6 +50,7 @@ import { alertLowRating } from "./feedback-alert-job";
 import { checkAward } from "./fraud-award-check";
 import { sendModerationNotices } from "./moderation-notice";
 import { deliverNotificationEmail } from "./notification-email";
+import { sendPasskeyChangedEmail } from "./passkey-email";
 import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
@@ -195,6 +196,7 @@ export const HANDLERS: Handlers = {
     },
     "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
+    "passkey-changed": ({ userId, change }) => sendPasskeyChangedEmail(userId, change),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
     // P3-12: the weekly owner email (budget class `weekly`: deferred to 09:00 the next day near the cap).
     "weekly-owner": async (payload) => {

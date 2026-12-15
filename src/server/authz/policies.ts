@@ -19,6 +19,11 @@ export type Principal = {
   /** Active admin role, or null. */
   adminRole: AdminRole | null;
   /**
+   * P5-07 (plan row 6): the account has at least one registered passkey. An admin owner without one reaches only the
+   * enrolment page (`passkey_required`); read for every principal so no caller can forget it.
+   */
+  hasPasskey: boolean;
+  /**
    * The request's client address (`clientIp`: an IP, or the "local" / "unknown" placeholders); absent for
    * synthetic principals. Only the admin IP allowlist reads it (C-24), and it refuses a missing one.
    */
@@ -26,7 +31,12 @@ export type Principal = {
 };
 
 export type DenyReason =
-  "unauthenticated" | "mfa_required" | "session_expired" | "forbidden" | "over_limit";
+  | "unauthenticated"
+  | "mfa_required"
+  | "session_expired"
+  | "forbidden"
+  | "over_limit"
+  | "passkey_required";
 export type Decision<T = undefined> = { ok: true; value: T } | { ok: false; reason: DenyReason };
 
 export const STAFF_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
@@ -66,6 +76,21 @@ export function decideAccountDeletion(
     sessionCreatedAt: p.sessionCreatedAt,
     sessionId: p.sessionId ?? null,
   });
+}
+
+/**
+ * P5-07 (plan row 6): a staff or admin account managing its own passkeys on the security page. Needs the MFA session
+ * (and the role's session limit, applied when the session is read); deliberately **not** the admin owner's passkey
+ * rule, since adding the first passkey is how an owner gets past it. Customers have no passkeys (no MFA session).
+ */
+export function decideOwnSecurity(
+  p: Principal | null,
+): Decision<{ userId: string; sessionId: string }> {
+  if (!p) return deny("unauthenticated");
+  if (p.adminRole === null && p.shopRoles.length === 0) return deny("forbidden");
+  if (!p.mfaVerified) return deny("mfa_required");
+  if (!p.sessionId) return deny("session_expired");
+  return allow({ userId: p.userId, sessionId: p.sessionId });
 }
 
 export function decideShopRole(
@@ -120,6 +145,9 @@ export function decideAdminRole(
   if (now.getTime() - p.sessionCreatedAt.getTime() > ADMIN_SESSION_MAX_MS) {
     return deny("session_expired");
   }
+  // P5-07 (plan row 6, decision 8; MED-10): the super admin (owner) holds a phishing-resistant factor. Decided here,
+  // so pages, actions, route handlers and SSE streams all refuse alike; the gate sends the owner to enrolment.
+  if (p.adminRole === "owner" && !p.hasPasskey) return deny("passkey_required");
   return allow({ userId: p.userId, role: p.adminRole });
 }
 

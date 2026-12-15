@@ -32,6 +32,15 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     "staff-login.test.ts",
     "a lockout raises one alert, writes an audit row and emails the owner once; unknown emails get no mail",
   ),
+  // Passkeys (P5-07 HIGH-3)
+  "auth.passkey_added": T(
+    "passkey-step-up.test.ts",
+    "a new passkey writes its audit row and the email in one go",
+  ),
+  "auth.passkey_removed": T(
+    "passkey-step-up.test.ts",
+    "removal needs a passkey-remove grant for that passkey; it writes the audit row and the email",
+  ),
   // Admin team, admin reads, the audit export
   "admin.invite": T(
     ADMIN_TEAM,

@@ -46,6 +46,8 @@ export const STEP_UP_PURPOSES = [
   "fraud-staff-suspend",
   "broadcast",
   "jobs-discard",
+  "passkey-add",
+  "passkey-remove",
 ] as const;
 export type StepUpPurpose = (typeof STEP_UP_PURPOSES)[number];
 
@@ -165,7 +167,18 @@ export type DiscardLikeStepUpTarget = {
   discardTarget: string;
   purpose: "jobs-discard";
 };
+/**
+ * P5-07 (plan row 6, design check HIGH-3): adding or removing one's own passkey, bound to `add:<user id>` or
+ * `remove:<passkey id>` (TOTP or an existing passkey; an owner's last passkey is never removed).
+ */
+export type PasskeyStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  passkeyTarget: string;
+  purpose: "passkey-add" | "passkey-remove";
+};
 export type StepUpTarget =
+  | PasskeyStepUpTarget
   | AdminTeamStepUpTarget
   | DiscardLikeStepUpTarget
   | BroadcastStepUpTarget
@@ -184,27 +197,29 @@ export type StepUpTarget =
  * for its unit test only.
  */
 export const stepUpTargetId = (t: StepUpTarget): string =>
-  "discardTarget" in t
-    ? `discard:${t.discardTarget}`
-    : "broadcastHash" in t
-      ? `broadcast:${t.broadcastHash}`
-      : "flagId" in t
-        ? `flag:${t.flagId}`
-        : "teamTarget" in t
-          ? t.teamTarget
-          : "capTarget" in t
-            ? t.capTarget
-            : "filtersHash" in t
-              ? `export:${t.filtersHash}`
-              : "shopId" in t
-                ? t.shopId
-                : "applicationId" in t
-                  ? t.applicationId
-                  : "recoveryId" in t
-                    ? t.recoveryId
-                    : "customerId" in t
-                      ? t.customerId
-                      : t.invoiceId;
+  "passkeyTarget" in t
+    ? `passkey:${t.passkeyTarget}`
+    : "discardTarget" in t
+      ? `discard:${t.discardTarget}`
+      : "broadcastHash" in t
+        ? `broadcast:${t.broadcastHash}`
+        : "flagId" in t
+          ? `flag:${t.flagId}`
+          : "teamTarget" in t
+            ? t.teamTarget
+            : "capTarget" in t
+              ? t.capTarget
+              : "filtersHash" in t
+                ? `export:${t.filtersHash}`
+                : "shopId" in t
+                  ? t.shopId
+                  : "applicationId" in t
+                    ? t.applicationId
+                    : "recoveryId" in t
+                      ? t.recoveryId
+                      : "customerId" in t
+                        ? t.customerId
+                        : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${stepUpTargetId(t)}:${t.purpose}`);
@@ -236,7 +251,7 @@ export const WRONG_CODE_MESSAGE =
   "That code didn't work. Please check your authenticator app and try again.";
 
 /** Redis said no: the second-factor guard's 429/503 turned into the app's error model. */
-function guardError(failure: {
+export function stepUpGuardError(failure: {
   status: number;
   message: string;
   retryAfterSec?: number;
@@ -268,7 +283,7 @@ export async function stepUpWithTotp(input: {
     userId: target.userId,
     ...(input.now === undefined ? {} : { now: input.now }),
   });
-  if (!guard.ok) throw guardError(guard);
+  if (!guard.ok) throw stepUpGuardError(guard);
   const reservation = guard.reservation;
   if (!reservation) throw new Error("step-up: the second-factor guard gave no reservation");
 

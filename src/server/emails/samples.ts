@@ -9,6 +9,7 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
   return {
     "magic-link": { url: `${appUrl}/api/auth/magic-link/verify?token=sample-token` },
     "staff-lockout": { reason: "password" },
+    "passkey-changed": { change: "added" },
     "staff-password-added": { shopName: "The Copper Kettle" },
     "account-recovery-notice": {
       cancelUrl: `${appUrl}/account/recovery/cancel#t=sample-token`,

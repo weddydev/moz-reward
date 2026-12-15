@@ -18,6 +18,7 @@ const principal = (over: Partial<Principal> = {}): Principal => ({
   sessionCreatedAt: new Date(NOW.getTime() - 60_000),
   shopRoles: [],
   adminRole: null,
+  hasPasskey: true,
   clientIp: "203.0.113.7",
   ...over,
 });

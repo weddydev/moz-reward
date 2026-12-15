@@ -1,0 +1,20 @@
+/**
+ * Passkey wording and paths shared by the gate, the actions and the security page (P5-07 plan row 6). Client-safe.
+ */
+
+/** Where an admin owner without a passkey is sent: the security page, in its enrolment state. */
+export const PASSKEY_ENROL_PATH = "/staff/security?passkey=required";
+
+export const PASSKEY_REQUIRED_MESSAGE =
+  "Admin owners need a passkey. Add one in Security settings, then try again.";
+
+/** HIGH-3: an admin owner's last passkey stays; a lost device goes through the admin 2FA reset (audited). */
+export const LAST_OWNER_PASSKEY_MESSAGE =
+  "This is your only passkey, and admin owners need one. Add another passkey first. If you've lost the device, ask another admin owner to reset your two-step verification.";
+
+/** Adding or removing a passkey without a fresh step-up (HIGH-3). */
+export const PASSKEY_STEP_UP_MESSAGE =
+  "Please confirm with your authenticator code or a passkey, then try again.";
+
+/** A passkey's label on the security page: its name, else when it was added. */
+export const PASSKEY_NAME_MAX = 64;

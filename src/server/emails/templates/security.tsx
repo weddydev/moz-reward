@@ -241,3 +241,39 @@ export const accountEmailChanged = defineEmailTemplate({
       </>
     ),
 });
+
+/**
+ * P5-07 (plan row 6, design check HIGH-3): a passkey was added to or removed from the account. If it wasn't them,
+ * they know at once. No link, no device details.
+ */
+const PASSKEY_CHANGE = {
+  added: {
+    subject: "A passkey was added to your Moz Rewards account",
+    preview: "You can now sign in with this passkey.",
+    line: "A new passkey was added to your Moz Rewards account. You can now use it to sign in and to confirm sensitive changes.",
+  },
+  removed: {
+    subject: "A passkey was removed from your Moz Rewards account",
+    preview: "That passkey can no longer be used to sign in.",
+    line: "A passkey was removed from your Moz Rewards account. It can no longer be used to sign in or to confirm changes.",
+  },
+} as const;
+
+export const passkeyChanged = defineEmailTemplate({
+  kind: "transactional",
+  budget: "security_notice",
+  personal: [],
+  props: z.object({ change: z.enum(["added", "removed"]) }).strict(),
+  subject: (p) => PASSKEY_CHANGE[p.change].subject,
+  preview: (p) => PASSKEY_CHANGE[p.change].preview,
+  heading: (p) => PASSKEY_CHANGE[p.change].subject,
+  reason: "This is a security notice about your Moz Rewards account.",
+  Content: (p) => (
+    <>
+      <Para>{PASSKEY_CHANGE[p.change].line}</Para>
+      <Para small>
+        If this wasn&apos;t you, sign in, check Security settings and reply to this email.
+      </Para>
+    </>
+  ),
+});
