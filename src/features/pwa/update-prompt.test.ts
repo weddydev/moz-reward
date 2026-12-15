@@ -16,6 +16,7 @@ vi.mock("@/components/ui/Toast", () => ({
 import { APPLY_TIMEOUT_MS, startUpdatePrompt, UPDATE_CHECK_MS, updatePage } from "./update-prompt";
 
 class FakeWorker extends EventTarget {
+  state = "installed";
   postMessage = vi.fn();
 }
 class FakeRegistration extends EventTarget {
@@ -52,6 +53,7 @@ const arrive = (): FakeWorker => {
 };
 const takeOver = (worker: FakeWorker): void => {
   reg.waiting = null;
+  worker.state = "activated";
   worker.dispatchEvent(new Event("statechange"));
   sw.dispatchEvent(new Event("controllerchange"));
 };
@@ -167,7 +169,7 @@ describe("[P5-02] update prompt", () => {
     expect(offered()).toBe(1);
   });
 
-  it("[P5-02] a version that never starts is offered again, and a late start doesn't reload", () => {
+  it("[P5-02] a version that is slow to start is offered again; a late start still reloads, once", () => {
     const worker = arrive();
     press("onPress");
     vi.advanceTimersByTime(APPLY_TIMEOUT_MS - 1);
@@ -175,8 +177,48 @@ describe("[P5-02] update prompt", () => {
     vi.advanceTimersByTime(1);
     expect(offered()).toBe(1);
     takeOver(worker);
-    expect(reload).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
     expect(offered()).toBe(0);
+  });
+
+  it("[P5-02] tapped, then another portal's shell takes over: the new shell reloads, also when it started in between", async () => {
+    const worker = arrive();
+    press("onPress");
+    stop();
+    stop = await start();
+    expect(offered()).toBe(0);
+    takeOver(worker);
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    const next = new FakeWorker();
+    reg.waiting = next;
+    stop = await start();
+    press("onPress");
+    stop();
+    takeOver(next);
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop = await start();
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("[P5-02] offered again after a slow start and then closed: the earlier tap no longer counts", () => {
+    const worker = arrive();
+    press("onPress");
+    vi.advanceTimersByTime(APPLY_TIMEOUT_MS);
+    press("onDismiss");
+    takeOver(worker);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("[P5-02] tapped, then replaced by a newer version: the newer one is offered, never applied unasked", () => {
+    const worker = arrive();
+    press("onPress");
+    worker.state = "redundant";
+    const newer = arrive();
+    expect(offered()).toBe(1);
+    expect(newer.postMessage).not.toHaveBeenCalled();
+    takeOver(newer);
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("[P5-02] an app brought back to the front looks for a new version, at most hourly", () => {

@@ -15,17 +15,20 @@ export const updatePage = {
 
 /** The version the person closed the toast for: not offered again until the next page load or a newer one. */
 let declined: ServiceWorker | null = null;
+/** The version the person tapped "Update" for; kept here because the next portal's shell starts this prompt again. */
+let tapped: ServiceWorker | null = null;
 
 /**
  * Offers a waiting version (P5-02, PRODUCT §18 "Update prompt"): a toast that stays until it is answered. It is hidden
  * while a flow holds updates back (update-hold.ts) and while the phone is offline, where the reload would swap a
  * working page for the offline one. Only a tap applies the version, and only the tab that was tapped reloads, once;
- * a hold taken between the tap and the new version's start delays that reload until it is released.
+ * a hold taken between the tap and the new version's start delays that reload until it is released. The tap counts
+ * however late the version starts.
  */
 export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   let registration: ServiceWorkerRegistration | undefined;
   let shown: number | null = null;
-  let applying: "no" | "waiting" | "started" = "no";
+  let applying = tapped !== null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let checkedAt = Date.now();
   const off = new AbortController();
@@ -38,19 +41,18 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
 
   const sync = (): void => {
     if (off.signal.aborted) return;
-    if (applying === "started") {
+    if (tapped?.state === "redundant") forget();
+    if (tapped?.state === "activated") {
+      hide();
       if (updatesHeld()) return;
+      forget();
       off.abort();
       updatePage.reload();
       return;
     }
     const worker = registration?.waiting ?? null;
     const offer =
-      worker !== null &&
-      worker !== declined &&
-      applying === "no" &&
-      !updatesHeld() &&
-      navigator.onLine;
+      worker !== null && worker !== declined && !applying && !updatesHeld() && navigator.onLine;
     if (!offer) {
       hide();
       return;
@@ -61,6 +63,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
       onDismiss: () => {
         declined = registration?.waiting ?? null;
         shown = null;
+        forget();
       },
     });
   };
@@ -70,29 +73,33 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
     const worker = registration?.waiting;
     // Another tab applied it a moment ago: this one carries on as it is.
     if (!worker) return;
-    applying = "waiting";
+    tapped = worker;
+    applying = true;
     worker.postMessage({ type: "apply-update" });
+    offerAgainLater();
+  }
+
+  function offerAgainLater(): void {
+    clearTimeout(timeout);
     timeout = setTimeout(() => {
-      applying = "no";
+      applying = false;
       sync();
     }, APPLY_TIMEOUT_MS);
+  }
+
+  function forget(): void {
+    tapped = null;
+    applying = false;
+    clearTimeout(timeout);
   }
 
   const follow = (worker: ServiceWorker | null): void => {
     worker?.addEventListener("statechange", sync, on);
   };
 
-  sw.addEventListener(
-    "controllerchange",
-    () => {
-      if (applying === "waiting") {
-        clearTimeout(timeout);
-        applying = "started";
-      }
-      sync();
-    },
-    on,
-  );
+  if (applying) offerAgainLater();
+  if (tapped) follow(tapped);
+  sw.addEventListener("controllerchange", sync, on);
   const unsubscribe = subscribeUpdateHold(sync);
   window.addEventListener("online", sync, on);
   window.addEventListener("offline", sync, on);

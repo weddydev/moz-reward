@@ -231,6 +231,38 @@ describe("[P5-02] the offline shell installs whole or not at all", () => {
   });
 });
 
+describe("[P5-02] the shell's files while offline", () => {
+  const offline = async () => {
+    const w = worker();
+    await w.dispatch("install");
+    await w.dispatch("activate");
+    w.net.current = () => Promise.reject(new TypeError("offline"));
+    expect(await (await w.get("/me", { mode: "navigate" }))?.text()).toBe(PAGE);
+    w.fetched.length = 0;
+    return w;
+  };
+
+  it("[P5-02] a built file is served from the shell without asking the network; its address never changes content", async () => {
+    const w = await offline();
+    expect(await (await w.get("/_next/static/a.js"))?.text()).toBe("js");
+    expect(w.fetched).toEqual([]);
+  });
+
+  it("[P5-02] a built file the shell doesn't hold still goes to the network", async () => {
+    const w = await offline();
+    w.net.current = () => new NetResponse("other");
+    expect(await (await w.get("/_next/static/z.js"))?.text()).toBe("other");
+  });
+
+  it("[P5-02] an icon or the manifest asks the network first: the same address may change", async () => {
+    const w = await offline();
+    w.net.current = () => new NetResponse("new icon");
+    expect(await (await w.get("/icons/icon-192.png"))?.text()).toBe("new icon");
+    w.net.current = () => Promise.reject(new TypeError("offline"));
+    expect(await (await w.get("/icons/icon-192.png"))?.text()).toBe("file");
+  });
+});
+
 describe("[P5-02] updates wait for the customer's tap", () => {
   it("[P5-02] only the exact message takes over", async () => {
     const w = worker({ active: true });

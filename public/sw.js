@@ -238,13 +238,20 @@ async function navigate(/** @type {Request} */ req) {
   }
 }
 
-/** While the network is down: network first, the shell's own files from the cache when it fails. */
+/**
+ * While the network is down. A built file (`/_next/static/`, its address changes with its content) comes straight from
+ * the shell, never after a request that is bound to fail; the manifest and icons ask the network first.
+ */
 async function staticAsset(/** @type {Request} */ req) {
+  const url = new URL(req.url);
+  const kept = () => caches.match(url.pathname + url.search, { cacheName: SHELL_CACHE });
+  const built = url.pathname.startsWith("/_next/static/");
+  const first = built ? await kept() : undefined;
+  if (first) return first;
   try {
     return await fetch(req);
   } catch (err) {
-    const url = new URL(req.url);
-    const hit = await caches.match(url.pathname + url.search, { cacheName: SHELL_CACHE });
+    const hit = built ? undefined : await kept();
     if (hit) return hit;
     throw err;
   }
