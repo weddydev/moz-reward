@@ -1,0 +1,113 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+
+/**
+ * P5-07 criteria 10 and 12 (C-211, MED-5, LOW-12): the scheduled ZAP signs in past staging's basic auth without
+ * leaking it, k6 has its own switch, CodeQL runs with least privilege, and every release gets an SBOM. The repo is
+ * public: nothing a scan finds is uploaded where anyone can read it.
+ */
+
+type Step = {
+  name?: string;
+  uses?: string;
+  run?: string;
+  env?: Record<string, string>;
+  if?: string;
+};
+type Job = {
+  if?: string;
+  permissions?: Record<string, string>;
+  steps?: Step[];
+  env?: Record<string, string>;
+};
+type Workflow = {
+  on?: Record<string, unknown>;
+  permissions?: Record<string, string>;
+  jobs: Record<string, Job>;
+};
+
+const root = path.resolve(import.meta.dirname, "..");
+const raw = (name: string): string =>
+  readFileSync(path.join(root, ".github", "workflows", name), "utf8");
+const workflow = (name: string): Workflow => parse(raw(name)) as Workflow;
+const runs = (job: Job): string => (job.steps ?? []).map((s) => s.run ?? "").join("\n");
+const SHA_PIN = /@[0-9a-f]{40}(\s|$)/;
+
+describe("[P5-07] weekly ZAP with staging basic auth (C-211, MED-5)", () => {
+  const zap = workflow("scheduled.yml").jobs.zap;
+
+  it("[P5-07] the Authorization header is built from the existing staging secret, masked before use and scoped to the staging host", () => {
+    expect(zap).toBeDefined();
+    const all = JSON.stringify(zap);
+    expect(all).toContain("secrets.BASIC_AUTH_PASSWORD_STAGING");
+    const script = runs(zap as Job);
+    const mask = script.indexOf("::add-mask::");
+    expect(mask, "the header is masked").toBeGreaterThanOrEqual(0);
+    expect(mask, "masked before ZAP starts").toBeLessThan(script.indexOf("zap-baseline.py"));
+    expect(script).toContain("ZAP_AUTH_HEADER=Authorization");
+    expect(script).toContain("ZAP_AUTH_HEADER_SITE=");
+    expect(script).toContain("ZAP_AUTH_HEADER_VALUE");
+  });
+
+  it("[P5-07] no report or alert detail leaves the job: no artifact upload, no set -x; counts only in the job summary", () => {
+    const steps = (zap as Job).steps ?? [];
+    expect(steps.some((s) => s.uses?.startsWith("actions/upload-artifact"))).toBe(false);
+    expect(runs(zap as Job)).not.toMatch(/set -[a-z]*x/);
+    expect(runs(zap as Job)).toContain("GITHUB_STEP_SUMMARY");
+  });
+
+  it("[P5-07] k6 has its own switch (vars.SCHEDULED_K6 == 'on'); ZAP stays on its Monday cron", () => {
+    const jobs = workflow("scheduled.yml").jobs;
+    expect(jobs.k6?.if).toContain("vars.SCHEDULED_K6 == 'on'");
+    expect(zap?.if).toContain("41 4 * * 1");
+  });
+});
+
+describe("[P5-07] CodeQL and workflow hygiene (criterion 12, LOW-12)", () => {
+  it("[P5-07] CodeQL runs weekly and on pushes to main, with read-only defaults and security-events: write only on the analysing job", () => {
+    const codeql = workflow("codeql.yml");
+    expect(Object.keys(codeql.on ?? {}).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);
+    expect(JSON.stringify(codeql.on?.push)).toContain("main");
+    expect(codeql.permissions).toEqual({ contents: "read" });
+    const jobs = Object.values(codeql.jobs);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.permissions).toEqual({ contents: "read", "security-events": "write" });
+    expect(JSON.stringify(jobs[0])).toContain("javascript-typescript");
+  });
+
+  it("[P5-07] every action in every workflow is pinned by a full commit SHA, and none runs on pull_request_target", () => {
+    const names = readdirSync(path.join(root, ".github", "workflows")).filter((f) =>
+      /\.ya?ml$/.test(f),
+    );
+    expect(names).toEqual(
+      expect.arrayContaining(["ci.yml", "codeql.yml", "deploy.yml", "scheduled.yml"]),
+    );
+    for (const name of names) {
+      const text = raw(name);
+      // The trigger, not the word: comments explain why it is never used.
+      expect(Object.keys(workflow(name).on ?? {}), name).not.toContain("pull_request_target");
+      for (const m of text.matchAll(/^\s*-?\s*uses:\s*(\S+.*)$/gm)) {
+        const ref = m[1] ?? "";
+        if (ref.startsWith("./")) continue;
+        expect(ref, `${name}: ${ref}`).toMatch(SHA_PIN);
+      }
+    }
+  });
+
+  it("[P5-07] each production release generates a CycloneDX SBOM of the image it ships (pnpm sbom:image, pinned Trivy)", () => {
+    const deploy = workflow("deploy.yml").jobs.deploy as Job;
+    const step = (deploy.steps ?? []).find((s) => s.run?.includes("scripts/sbom.sh"));
+    expect(step, "an SBOM step in the deploy job").toBeDefined();
+    expect(step?.if).toContain("production");
+    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as {
+      scripts: Record<string, string>;
+    };
+    // pnpm 12 has its own `pnpm sbom` (lockfile only), which shadows a script of that name.
+    expect(pkg.scripts["sbom:image"]).toContain("scripts/sbom.sh");
+    const sbom = readFileSync(path.join(root, "scripts", "sbom.sh"), "utf8");
+    expect(sbom).toMatch(/sha256sum -c/);
+    expect(sbom).toContain("--format cyclonedx");
+  });
+});

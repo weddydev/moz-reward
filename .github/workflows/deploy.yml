@@ -147,6 +147,20 @@ jobs:
       - name: Trivy + slim runtime on the image being shipped (production)
         if: needs.resolve.outputs.env == 'production'
         run: bash scripts/image-check.sh "$IMAGE"
+      # Every production release keeps a CycloneDX SBOM of the image it ships (P5-07, LOW-12): components only (the
+      # script refuses vulnerability entries), so it is safe as a run artifact in a public repo; 90 days, like the
+      # release history the RUNBOOK keeps.
+      - name: SBOM of the image being shipped (production)
+        if: needs.resolve.outputs.env == 'production'
+        run: bash scripts/sbom.sh "$IMAGE" "$RUNNER_TEMP/sbom-$SHA.cdx.json"
+      - name: keep the SBOM (90 days)
+        if: needs.resolve.outputs.env == 'production'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-production-${{ needs.resolve.outputs.sha }}
+          path: ${{ runner.temp }}/sbom-${{ needs.resolve.outputs.sha }}.cdx.json
+          retention-days: 90
+          if-no-files-found: error
 
       - name: SSH (deploy key, pinned host key, batch mode)
         env:
