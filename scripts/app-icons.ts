@@ -1,15 +1,25 @@
 /**
  * Draws the app icons (P1-14 manifest; P5-02 adds maskable and Apple touch variants): a gold coin with an
- * engraved "M" on the pearl ground, colours from tokens.css (the Gilded Gate coin). Full-bleed square, the coin
- * inside the central 80% so a maskable crop never cuts it. Run `pnpm tsx scripts/app-icons.ts` after a change
- * and commit the PNGs in public/icons; nothing runs this at build time.
+ * engraved "M" on the pearl ground, colours from tokens.css (the Gilded Gate coin). Full-bleed square. The maskable
+ * and Apple variants are cropped closer, since the phone cuts the corners: the coin's radius is 37.8% of the side,
+ * inside the 40% circle no mask may cut (W3C manifest "safe zone"). Run `pnpm tsx scripts/app-icons.ts` after a
+ * change and commit the PNGs; nothing runs this at build time.
  */
 import { chromium } from "@playwright/test";
 
-const SIZES = [192, 512] as const;
+const WHOLE = "0 0 100 100";
+const CLOSE = "9 9 82 82";
+const ICONS = [
+  { path: "public/icons/icon-192.png", size: 192, view: WHOLE },
+  { path: "public/icons/icon-512.png", size: 512, view: WHOLE },
+  { path: "public/icons/maskable-192.png", size: 192, view: CLOSE },
+  { path: "public/icons/maskable-512.png", size: 512, view: CLOSE },
+  // Next links it from every page (`<link rel="apple-touch-icon">`).
+  { path: "src/app/apple-icon.png", size: 180, view: CLOSE },
+] as const;
 
-export function iconSvg(): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+export function iconSvg(view: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}">
   <defs>
     <radialGradient id="coin" cx="38%" cy="32%" r="75%">
       <stop offset="0" stop-color="#fff1bf"/>
@@ -32,12 +42,12 @@ export function iconSvg(): string {
 async function main(): Promise<void> {
   const browser = await chromium.launch();
   try {
-    for (const size of SIZES) {
+    for (const { path, size, view } of ICONS) {
       const page = await browser.newPage({ viewport: { width: size, height: size } });
       await page.setContent(
-        `<style>html,body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${iconSvg()}`,
+        `<style>html,body{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${iconSvg(view)}`,
       );
-      await page.screenshot({ path: `public/icons/icon-${size}.png`, omitBackground: false });
+      await page.screenshot({ path, omitBackground: false });
       await page.close();
     }
   } finally {
