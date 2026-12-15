@@ -137,23 +137,34 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await expect(updateToast(page)).toHaveCount(0);
 });
 
-test("[P5-02] an update that arrived before the phone went offline waits for the connection", async ({
-  page,
-  context,
-  signInAs,
-}) => {
-  test.setTimeout(60_000);
-  await signInAs("staff");
-  await page.goto("/dashboard");
-  await install(page);
-  await mark(page);
-  await arrive(page);
-  await expect(updateToast(page)).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await context.setOffline(true);
-  await expect(updateToast(page)).toHaveCount(0);
-  await context.setOffline(false);
-  await offeredThenApplied(page);
+test.describe("offline", () => {
+  // WebKit starts the menu's prefetches about 1.5 s after the load, when networkidle has already settled, so they can
+  // meet the cut (harmless: a tap then loads the page). Any other failed request still fails the guard (KI-129).
+  test.use({
+    guardAllow: [
+      /^(?:requestfailed: GET http:\/\/localhost:\d+\/dashboard[^\s?]*\?_rsc=\S+ (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED)|console: Failed to load resource: (?:WebKit encountered an internal error|net::ERR_INTERNET_DISCONNECTED))$/,
+    ],
+  });
+
+  test("[P5-02] an update that arrived before the phone went offline waits for the connection", async ({
+    page,
+    context,
+    signInAs,
+  }) => {
+    test.setTimeout(60_000);
+    await signInAs("staff");
+    await page.goto("/dashboard");
+    await install(page);
+    await mark(page);
+    await arrive(page);
+    await expect(updateToast(page)).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
+    await page.waitForLoadState("networkidle");
+    await context.setOffline(true);
+    await expect(updateToast(page)).toHaveCount(0);
+    await context.setOffline(false);
+    await offeredThenApplied(page);
+  });
 });
 
 test("[P5-02] no update during a pending request; offered once it is dealt with", async ({
