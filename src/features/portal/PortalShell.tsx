@@ -2,6 +2,7 @@ import { RouteTransition, WipeStage } from "@/components/motion";
 import { NoPrefetchScope } from "@/components/ui/read-only";
 import { Toaster } from "@/components/ui/Toast";
 import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
+import { UpdateHost } from "@/features/pwa/UpdateHost";
 import { cx } from "@/lib/cx";
 import { ActiveShopSync } from "./shell/ActiveShopSync";
 import { BottomNav } from "./shell/BottomNav";
@@ -82,6 +83,7 @@ export function PortalShell({
       <BottomNav items={nav} chrome={chrome} />
       {chrome.portal === "shop" && !chrome.viewAs ? <ActiveShopSync /> : null}
       {customer && chrome.signedIn ? <OfflineWarmup /> : null}
+      <UpdateHost />
       <Toaster />
     </div>
   );

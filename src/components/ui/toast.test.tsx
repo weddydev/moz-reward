@@ -339,3 +339,56 @@ describe("[PD-04] Molten toast", () => {
     }
   });
 });
+
+describe("[P5-02] a toast with an action", () => {
+  afterEach(() => {
+    act(() => {
+      __resetToasts();
+    });
+    vi.useRealTimers();
+  });
+
+  it("[P5-02] stays until its button is pressed, once; no progress bar", () => {
+    vi.useFakeTimers();
+    const onPress = vi.fn();
+    const onDismiss = vi.fn();
+    render(<Toaster />);
+    act(() => {
+      toast("Update available", "info", { label: "Update", onPress, onDismiss });
+    });
+    advance(LIFE * 10);
+    expect(visible()).toEqual(["Update available"]);
+    expect(screen.getByRole("listitem").querySelector(".bar2")).toBeNull();
+    const button = screen.getByRole("button", { name: "Update" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+    advance(EXIT);
+    expect(visible()).toEqual([]);
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("[P5-02] Dismiss tells the caller; dismissToast() does not", () => {
+    vi.useFakeTimers();
+    const action = { label: "Update", onPress: vi.fn(), onDismiss: vi.fn() };
+    render(<Toaster />);
+    let id = 0;
+    act(() => {
+      id = toast("Update available", "info", action);
+    });
+    act(() => {
+      dismissToast(id);
+    });
+    advance(EXIT);
+    expect(visible()).toEqual([]);
+    expect(action.onDismiss).not.toHaveBeenCalled();
+    act(() => {
+      toast("Update available", "info", action);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    advance(EXIT);
+    expect(visible()).toEqual([]);
+    expect(action.onDismiss).toHaveBeenCalledTimes(1);
+    expect(action.onPress).not.toHaveBeenCalled();
+  });
+});

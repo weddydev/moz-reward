@@ -13,9 +13,24 @@ import { springEasing, TOAST } from "@/lib/motion/controls";
  * the toast is hovered/focused. Screen readers hear each toast once, when it appears: errors through a `role="alert"`
  * region, the rest through a polite `role="status"` one; both are cleared after a second so a later
  * re-render or virtual-cursor pass doesn't read them again. The visible list itself is not live.
+ *
+ * With an `action` (P5-02 "Update available") a toast stays until its button or Dismiss is pressed: no timer, no
+ * progress bar, and both buttons always show.
  */
 export type ToastTone = "info" | "success" | "error";
-type ToastItem = { id: number; message: string; tone: ToastTone; leaving: boolean };
+export type ToastAction = {
+  label: string;
+  onPress: () => void;
+  /** Only when the person closes the toast, never on `dismissToast()`. */
+  onDismiss?: () => void;
+};
+type ToastItem = {
+  id: number;
+  message: string;
+  tone: ToastTone;
+  leaving: boolean;
+  action: ToastAction | undefined;
+};
 type Snapshot = { visible: readonly ToastItem[]; polite: string; assertive: string };
 
 const MAX_VISIBLE = 3;
@@ -79,9 +94,9 @@ function emit(): void {
   });
 }
 
-export function toast(message: string, tone: ToastTone = "info"): number {
+export function toast(message: string, tone: ToastTone = "info", action?: ToastAction): number {
   const id = nextId++;
-  queue = [...queue, { id, message, tone, leaving: false }];
+  queue = [...queue, { id, message, tone, leaving: false, action }];
   publish();
   return id;
 }
@@ -120,6 +135,8 @@ const getSnapshot = () => snapshot;
 
 function ToastView({ item }: { item: ToastItem }) {
   const ref = useRef<HTMLLIElement>(null);
+  const { action } = item;
+  const sticky = action !== undefined;
 
   // In: 520 ms spring rise; the coin spins 720° over 800 ms (reference `toast()`). A layout effect, so the toast is
   // never painted before its entrance starts.
@@ -162,6 +179,7 @@ function ToastView({ item }: { item: ToastItem }) {
   }, [item.leaving]);
 
   useEffect(() => {
+    if (sticky) return;
     const el = ref.current;
     let remaining = DURATION;
     let startedAt = 0;
@@ -233,7 +251,7 @@ function ToastView({ item }: { item: ToastItem }) {
       el?.removeEventListener("focusin", onFocusIn);
       el?.removeEventListener("focusout", onFocusOut);
     };
-  }, [item.id]);
+  }, [item.id, sticky]);
 
   return (
     <li ref={ref} data-leaving={item.leaving} data-tone={item.tone} className="m-toast">
@@ -245,19 +263,38 @@ function ToastView({ item }: { item: ToastItem }) {
       <span data-part="message" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {item.message}
       </span>
+      {action ? (
+        <button
+          type="button"
+          onClick={() => {
+            // A second press while it leaves does nothing.
+            if (item.leaving) return;
+            dismissToast(item.id);
+            action.onPress();
+          }}
+          className="bg-gold-light pointer-events-auto -my-1 min-h-11 flex-none rounded-full px-4 font-bold text-[var(--obsidian)] outline-offset-2 outline-[var(--on-obsidian)]"
+        >
+          {action.label}
+        </button>
+      ) : null}
       {/* Hidden until focused: the toast at rest is the reference's, and a keyboard user can still dismiss it
           (focus also pauses the timer). Touch and mouse users see it go after 3.6 s, or hover to hold it. */}
       <button
         type="button"
         onClick={() => {
+          if (!item.leaving) action?.onDismiss?.();
           dismissToast(item.id);
         }}
-        className="m-toast-x"
+        className={
+          sticky
+            ? "pointer-events-auto -my-1 -mr-2 grid size-11 flex-none place-items-center rounded-full outline-[var(--on-obsidian)]"
+            : "m-toast-x"
+        }
         aria-label="Dismiss"
       >
         <X aria-hidden="true" size={16} strokeWidth={1.8} />
       </button>
-      <span className="bar2" aria-hidden="true" />
+      {sticky ? null : <span className="bar2" aria-hidden="true" />}
     </li>
   );
 }
