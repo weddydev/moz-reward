@@ -14,6 +14,18 @@ describe("[P2-04] two-factor options are set, never left to the library (C-07, E
     });
   });
 
+  it("[P5-07] recovery codes: 10, encrypted with the AUTH_SECRET-derived key, 10 characters (SECURITY §2, §14.2)", () => {
+    // amount and encrypted storage are SECURITY §2's values; length 10 (62-symbol alphabet, ~59.5 bits) pins the
+    // library default so an upgrade can't shorten codes or change the stored format (DECISIONS "P5-07 step H4").
+    expect(TWO_FACTOR_OPTIONS.backupCodeOptions).toEqual({
+      amount: 10,
+      length: 10,
+      storeBackupCodes: "encrypted",
+      allowPasswordless: false,
+    });
+    expect(TWO_FACTOR_OPTIONS.backupCodeOptions).not.toHaveProperty("customBackupCodesGenerate");
+  });
+
   it("every endpoint that starts or finishes an enrolment is behind the invite gate, OTP verify included", () => {
     expect([...ENROL_PATHS].sort()).toEqual([
       "/two-factor/enable",

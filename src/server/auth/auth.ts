@@ -662,6 +662,7 @@ function createAuth() {
       twoFactor({
         ...TWO_FACTOR_OPTIONS,
         accountLockout: { ...TWO_FACTOR_OPTIONS.accountLockout },
+        backupCodeOptions: { ...TWO_FACTOR_OPTIONS.backupCodeOptions },
       }),
       passkey({
         rpID: rp.rpID,
