@@ -28,33 +28,17 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-14 night · started 22:41 IST · usage limit 23:3x–02:55 (timer restart) · network outage until ~09:10 · soft stop 09:22 IST
+Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | usage limit | autopilot off | nothing ready>) · restart timer 02:53 IST (estimated reset 02:48)
 ### Summary
-P5-01 landed at the start. P5-07 (security hardening, security-relevant) is on `wip/P5-07` at `546fcf5d` (pushed): step A (plan + security design check, 4 HIGH / 6 MED folded) and step B (verification sweep, CI 49352453609 green) are done; step C (audit chain, hourly locked export, drop watermark) is half-done — code written, integration tests not yet. The step B review found that moz_owner inherits the definer roles; the fix is designed and approved (below), not built. The usage limit and a network outage cost ~6 hours. Next session: finish step C's tests (PROGRESS lane A "Next" lists them in order).
+(written at the end of the run)
 ### Done
-- P5-01 Me, privacy and data, help — merge `761e68df`, CI 49333633035 green on `da60853e`
-- P5-07 step A — plan `4557a5fb`, security design check folded `7cfe21db`
-- P5-07 step B — `10265c26` (CI 49352453609 green): SECURITY_REPORT.md, 7 SECURITY boxes ticked, limiter tests, FOLLOWUPS fixes
-- P5-07 step C (half) — `546fcf5d`: audit chain lib, migration 0141, export/verify jobs, MinIO object-lock bucket, `audit:verify` CLI, RUNBOOK §47 (NOT VERIFIED: no integration tests yet)
+- Before autopilot (22:16, manual): P5-07 KI-350 red CI fixed (`7a4ed6f1`) + static guard; break-glass E2E 2/2; E2 re-review (no BLOCK/HIGH; MED-A fixed `a5a7fffb`); step F1 security.txt + `/vulnerability-disclosure` (`e9990f53`, local until CI 49589268000 reports).
 ### Parked (needs you)
-- none
 ### Decisions to review
-- KI-260: an empty Molten select shows its placeholder in ink-2 under the floated label (instead of the PD-11 resting label with transparent text, which axe read at 1:1) — undo: restore the two molten.css rules and the axe excludes (DECISIONS 14 Dec "An empty Molten select shows its placeholder")
-- P5-07: super admin = the admin owner role; break-glass account exempt from the passkey rule
-- P5-07: audit hash chain is computed per batch at export (not per row at insert); per-environment bucket, no HMAC key
-- P5-07: hourly fixed-name export objects, empty hours included; drop watermark = newest batch's `to_at`; the full row is exported (incl. raw meta + ip_hash); 1-day object-lock retention locally
-- P5-07: ZAP reuses the staging basic-auth secret, passive + spider only, forms off; CodeQL on; SBOM via a pinned Docker image; VDP page at `/vulnerability-disclosure`
-- P5-07: untouched off-checklist LOWs → post-launch; the RLS sweep lives in `db:release-check`; provider secrets excluded from the secret-equality check locally
+- DECISIONS "P5-07 step F1" item 2: the disclosure policy's promises (reply in 5 working days, 90 days, good-faith promise, no paid bounty); page is a draft for the solicitor.
 ### Questions
-- Q6: should the passkey rule cover every admin role, not only the owner? Default kept: owner only.
+- (open since 15 Dec ~11:55) Staging demo admin owner needs a passkey after each weekly demo reset: presenter registers a real one (built, secure) or demo accounts exempt on staging?
 ### Awaiting sign-off
-- none
-### B finding fix design (moz_owner inherits definer roles; security-reviewer approved 14 Dec 23:30, not built)
-- Fix, in `infra/postgres/bootstrap.sql` + `src/server/db/migrate.ts` only: bootstrap sets `ALTER ROLE moz_owner NOINHERIT` and re-grants every moz_owner membership `WITH INHERIT FALSE GRANTED BY <grantor>` (SET TRUE, ADMIN unchanged; the 0009 shim's moz_auth grant keeps INHERIT TRUE while before_0010 holds).
-- migrate.ts opens a window: before the journal and concurrent builds, `GRANT <role> TO CURRENT_USER WITH INHERIT TRUE` for each admin-option membership; in a `finally` sets them back to INHERIT FALSE. No-op for a superuser (local/CI). Backstop: the existing second bootstrap in cmd_release.
-- Tests: (a) release-db-check: drop the superuser INHERIT FALSE loop, assert no inheriting moz_owner membership and rolinherit false, sweep reads 0 rows as real moz_owner; (b) second release on the same DB + probe migration doing CREATE OR REPLACE on a moz_rls-owned function passes (fails "must be owner" without the window); (c) a failing migration still leaves 0 inheriting rows; (d) one inheriting row granted back → OWNER_SWEEP_SQL raises; (e) static unit test: the bootstrap loop stays the last membership step.
-- No host step (moz-deploy untouched).
-- LOW (document only): at rest the owner keeps SET TRUE + ADMIN; the real wall is the owner URL only in the one-off migrate container (SECURITY §11) → SECURITY §3 item 8 + SECURITY_REPORT. LOW: cmd_release skips the second bootstrap when migrate fails (old 0009 shim case) → FOLLOWUPS.
 
 ## Lane B · Badshah
 Run 2: 2026-12-13 · started 16:08 IST · ended 14 Dec 08:27 IST (soft stop 09:00; restart timers fired 21:13 and 03:20 IST)
