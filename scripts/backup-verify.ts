@@ -167,7 +167,8 @@ DRILL_READY_SECONDS=$READY
 trap 'docker rm -f "$DRILL_CONTAINER" >/dev/null 2>&1 || true' EXIT
 # With the key piped in (pbpaste | …) stdin is not a terminal: pinentry then asks on the controlling one.
 GPG_TTY=$(tty 2>/dev/null) || GPG_TTY=$( (: </dev/tty) 2>/dev/null && echo /dev/tty || true)
-export GPG_TTY
+# No terminal: leave it unset. An empty GPG_TTY makes gpg-agent 2.4.8 (Ubuntu 26.04) refuse a good key (KI-366).
+if [ -n "$GPG_TTY" ]; then export GPG_TTY; else unset GPG_TTY; fi
 start_scratch "verify-$VERIFY_ENV" "$IMAGE"
 drill_bootstrap "$VERIFY_ENV" "$INFRA"
 for db in $DBS; do
