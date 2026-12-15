@@ -42,8 +42,10 @@ const flipToQr = async (page: Page): Promise<void> => {
 };
 
 /**
- * Opens Me online and waits until the worker controls the page and holds the shell and this card; returns the
- * card payload the worker kept (the card refetches when the worker takes over, so not the first response).
+ * Opens Me online and waits until the worker controls the page and holds the shell, this card and the Wallet; returns
+ * the card payload the worker kept (the card refetches when the worker takes over, so not the first response).
+ * The Wallet comes last, from the warm-up, whose code loads 1.5 s after the page: `networkidle` can settle before
+ * that, and a cut then meets its chunk on the way (KI-369).
  */
 async function openOnline(page: Page): Promise<Card> {
   await page.goto("/me");
@@ -56,14 +58,17 @@ async function openOnline(page: Page): Promise<Card> {
       const tok = await (await caches.open("moz-card-token")).match("/api/me/member-qr");
       return shell && tok ? ((await tok.json()) as Card) : null;
     });
-  // Which half is missing, if one is (the shell from the worker's install, the card from the refetch after it
-  // took over: KI-320).
-  const held = (): Promise<{ shell: boolean; card: boolean }> =>
+  // Which part is missing, if one is (the shell from the worker's install, the card from the refetch after it
+  // took over: KI-320; the Wallet from the warm-up).
+  const held = (): Promise<{ shell: boolean; card: boolean; wallet: boolean }> =>
     page.evaluate(async () => ({
       shell: Boolean(await (await caches.open("moz-shell-v2")).match("/offline")),
       card: Boolean(await (await caches.open("moz-card-token")).match("/api/me/member-qr")),
+      wallet: Boolean(
+        await (await caches.open("moz-wallet-snapshot")).match("/api/me/wallet-snapshot"),
+      ),
     }));
-  await expect.poll(held, { timeout: 15_000 }).toEqual({ shell: true, card: true });
+  await expect.poll(held, { timeout: 15_000 }).toEqual({ shell: true, card: true, wallet: true });
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
   await page.waitForLoadState("networkidle");
   return (await cached()) as Card;
@@ -265,11 +270,28 @@ test("[P1-14] a second account never sees the first one's card", async ({
   await context.clearCookies();
   await signInAs("customer");
   await page.goto("/wallet");
-  await expect.poll(async () => (await cacheKeys(page))["moz-card-token"] ?? []).toEqual([]);
+  // The first one's copies go and the warm-up keeps the second one's (KI-369: the cut waits for it).
+  const owners = (): Promise<(string | null)[]> =>
+    page.evaluate(async () => {
+      const of = async (name: string, url: string): Promise<string | null> => {
+        const hit = await (await caches.open(name)).match(url);
+        return hit ? ((await hit.json()) as { owner: string }).owner : null;
+      };
+      return [
+        await of("moz-card-token", "/api/me/member-qr"),
+        await of("moz-wallet-snapshot", "/api/me/wallet-snapshot"),
+      ];
+    });
+  await expect
+    .poll(async () => (await owners()).every((o) => o !== null && o !== first.owner), {
+      timeout: 15_000,
+    })
+    .toBe(true);
 
   await goOffline(page, context);
   await page.goto("/me");
-  await expect(page.getByTestId("offline-no-card")).toBeVisible();
+  await expect(page.getByTestId("member-id")).toBeVisible();
+  await expect(page.getByTestId("member-id")).not.toHaveText(first.memberId);
   expect(await page.content()).not.toContain(first.memberId);
   await context.setOffline(false);
 });
