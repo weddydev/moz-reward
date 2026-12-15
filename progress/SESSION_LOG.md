@@ -2887,3 +2887,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Int passkey files 65/65; unit 7 + 8 + 3; E2E passkeys.spec.ts Chromium 3/3 (gate, C-16, C-118); screenshots checked (320 email overflow fixed); pnpm check PASS (pre-push).
 - D2 security review: no BLOCK/HIGH/MEDIUM; LOW 1/2/4 fixed, 3/5/7 FOLLOWUPS, 6 → step E. CI 49507667671 on 8d873958 running at checkpoint.
 - Next: read that CI, then step E (break-glass) per the lane A block.
+
+## 2026-12-15 15:45 IST — lane A — P5-07 step E break-glass owner (wip/P5-07 59850107, review → 58743bba)
+- Built: migration 0142 (break_glass column + seal trigger allowlist, last-owner exclusion, 2FA reset 'sealed', admin_team() column) + concurrent unique index; sign-in alert (audit + `email:ops-alert` outbox, one tx, refuses on failure) in session.create.before; failed-attempt alerts; 30-min limit everywhere; passkey-rule exempt, no passkey registration; banner; team UI sealed; CLI generate/create/remove (RUNBOOK §48).
+- Tests: int break-glass 16/16 + affected suites 79 files 5702/5702 (admin-team, staff-login, mfa-bypass, passkey*, audit-checklist, alerts, authz…); unit `pnpm check` PASS; E2E break-glass + admin-team + passkeys chromium 6/6 (prod build), screens P5-07 break-glass-* at 1440/320 inspected; `db:release-check` PASS.
+- Security review: no BLOCK/HIGH; MED-1..4 + LOW-5..7 → step E2 (plan §"E review"). CI 49507667671 on 8d873958 green; CI 49515576510 on 58743bba queued at checkpoint.
