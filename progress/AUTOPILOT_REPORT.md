@@ -33,11 +33,15 @@ Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | 
 (written at the end of the run)
 ### Done
 - Before autopilot (22:16, manual): P5-07 KI-350 red CI fixed (`7a4ed6f1`) + static guard; break-glass E2E 2/2; E2 re-review (no BLOCK/HIGH; MED-A fixed `a5a7fffb`); step F1 security.txt + `/vulnerability-disclosure` (`e9990f53`, local until CI 49589268000 reports).
+- 22:48 P5-07 **F2** `6697b9a4` + `a6f2d55c` (CodeQL, ZAP past basic auth, k6 switch, SBOM step, RUNBOOK §50); workflow test 6/6, actionlint clean, `pnpm check` 5420 tests green; CI 49589268000 on `7a4ed6f1` green.
 ### Parked (needs you)
 ### Decisions to review
+- DECISIONS "P5-07 step F2": `STAGING_URL` stays unset until P5-07 lands (main's old k6/ZAP-upload jobs would start); base image digest kept; CodeQL pinned to v4.39.6 (v4.39.7 was a day old); script is `pnpm sbom:image`.
 - DECISIONS "P5-07 step F1" item 2: the disclosure policy's promises (reply in 5 working days, 90 days, good-faith promise, no paid bounty); page is a draft for the solicitor.
 ### Questions
 - (open since 15 Dec ~11:55) Staging demo admin owner needs a passkey after each weekly demo reset: presenter registers a real one (built, secure) or demo accounts exempt on staging?
+- Secret scanning + push protection are **off** on this public repo (F2 subagent, LOW). Suggested: switch both on (repo Settings → Code security; free for public repos). Claude didn't change repo security settings overnight.
+- Three "wait" loops from 13 Dec still run on this Mac (PIDs 29387, 42933, 46528; they never end). Not started by this run, so left alone: OK to kill?
 ### Awaiting sign-off
 
 ## Lane B · Badshah
