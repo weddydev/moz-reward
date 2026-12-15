@@ -4,7 +4,7 @@ import { WifiOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { MemberCard } from "@/components/ui/MemberCard";
-import { type CardPayload, fetchCard, registerCardWorker } from "./card-cache";
+import { type CardPayload, fetchCard, holdLiveCard, registerCardWorker } from "./card-cache";
 import { qrPath } from "./qr-path";
 import {
   coalesce,
@@ -80,6 +80,7 @@ export function useMemberQr(): {
   // First load, and the worker for the offline card. On a first visit the worker takes over after the card's
   // first fetch started, so that fetch never reached its cache: fetch once more when it takes control (after the
   // first one if it is still going: coalesce, KI-320), so one online visit is enough for the offline card.
+  useEffect(() => holdLiveCard(), []);
   useEffect(() => {
     void load();
     void registerCardWorker();
