@@ -100,18 +100,21 @@ test("[P5-07] the break-glass owner signs in with password + code, sees the sess
   await expect(code).toBeVisible();
   // The next period's code: never the enrolment code again (the server accepts ±1 period).
   await code.fill(totp.generate({ timestamp: Date.now() + 30_000 }));
-  const signedInAt = Date.now();
+  // The session is created on the server somewhere between the click and the redirect (a slow verify can take
+  // over a second), so the end time is bracketed by both, never measured from the click alone.
+  const beforeVerify = Date.now();
   await page.getByRole("button", { name: "Verify" }).click();
 
   // Exempt from the owner passkey rule: the admin console, not the enrolment page.
   await expect(page).toHaveURL(/\/admin$/);
+  const afterVerify = Date.now();
   const banner = page.getByTestId("break-glass-banner");
   await expect(banner).toContainText("Break-glass session.");
   await expect(banner).toContainText("The developers were alerted when you signed in.");
   const ends = await banner.locator("time").getAttribute("datetime");
   const endsMs = new Date(ends ?? "").getTime();
-  expect(endsMs - signedInAt).toBeGreaterThan(28 * 60_000);
-  expect(endsMs - signedInAt).toBeLessThanOrEqual(30 * 60_000 + 1_000);
+  expect(endsMs).toBeGreaterThanOrEqual(beforeVerify + 30 * 60_000 - 1_000);
+  expect(endsMs).toBeLessThanOrEqual(afterVerify + 30 * 60_000 + 1_000);
 
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
