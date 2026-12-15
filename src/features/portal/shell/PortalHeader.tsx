@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { TransitionLink } from "@/components/motion";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
+import { InstallChip } from "@/features/install/InstallChip";
+import { useInstall } from "@/features/install/store";
 import { cx } from "@/lib/cx";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { Wordmark } from "./Wordmark";
@@ -15,23 +17,28 @@ const iconLink =
 
 /**
  * The bar above the page content (DESIGN §5). Pages render their own title (h1); the header carries the
- * brand and actions. Customer, below 768px: notifications (or Sign in for visitors), the install chip slot
- * (P5-03) and the role switcher (on the Wallet the page's own header carries the bell, as the reference's
+ * brand and actions. Customer, below 768px: notifications (or Sign in for visitors), the install chip
+ * (P5-03; while it shows, narrow phones get the crown alone) and the role switcher (on the Wallet the page's own header carries the bell, as the reference's
  * `.w-head`); from 768px the rail has all of it, so there is no header. Shop and admin,
  * below 1024px: the brand and the active shop; from 1024px the shop gets the primary action (Scan member QR:
  * desktop has no Scan nav item). Search arrives with the search features (DECISIONS 13 Nov 2026).
  */
 export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Element | null {
   const pathname = usePathname();
+  const { chip } = useInstall();
   if (chrome.portal === "customer") {
+    // Sign in, or the role switcher, beside the chip needs the wordmark's room on every phone up to 429px.
+    const full = !chrome.signedIn || chrome.portals.length > 1;
     return (
       <header className="pt-safe pl-safe pr-safe md:hidden">
         <div className="mx-auto flex h-14 max-w-(--content-max) items-center justify-between gap-2 px-4">
           <TransitionLink href="/wallet" className="inline-flex min-h-11 items-center rounded-md">
-            <Wordmark />
+            <Wordmark
+              labelClassName={chip ? (full ? "max-[429px]:sr-only" : "max-[359px]:sr-only") : ""}
+            />
           </TransitionLink>
           <div className="flex items-center gap-1">
-            <div data-slot="install-chip" className="empty:hidden" />
+            <InstallChip place="header" />
             {chrome.signedIn ? (
               <>
                 {pathname === "/wallet" ? null : (
