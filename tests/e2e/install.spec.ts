@@ -1,4 +1,4 @@
-import { recordAnimations, started } from "./support/animations";
+import { moves, recordAnimations, started } from "./support/animations";
 import { expect, test } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -58,6 +58,7 @@ async function hydrated(page: Page): Promise<void> {
 /** The chip is gone although the browser still offers (Me's row proves the offer arrived). */
 async function dismissedButOffered(page: Page): Promise<void> {
   await page.goto("/me");
+  await hydrated(page);
   await expect(page.getByTestId("me-install")).toBeVisible();
   await expect(chip(page)).toHaveCount(0);
 }
@@ -96,7 +97,7 @@ test("[J13][P5-03] installed from the browser's own menu: the chip goes and stay
   expect(await page.evaluate(() => localStorage.getItem("moz:install"))).toBe("installed");
 });
 
-test("[J13][P5-03] declined: away for 14 days on this device; Me's Install app still works", async ({
+test("[J13][P5-03] declined: the chip goes, Me's Install app still works", async ({
   page,
   signInAs,
 }) => {
@@ -112,7 +113,15 @@ test("[J13][P5-03] declined: away for 14 days on this device; Me's Install app s
 
   await page.getByTestId("me-install").click();
   await expect.poll(() => probe(page, (p) => p.prompts)).toBe(1);
+});
 
+test("[J13][P5-03] a dismissal lasts 14 days on this device: day 13 hidden, day 14 shown", async ({
+  page,
+  signInAs,
+}) => {
+  await offersInstall(page);
+  await signInAs("customer");
+  await page.goto("/me");
   const declined = (daysAgo: number): Promise<void> =>
     page.evaluate((ms) => {
       localStorage.setItem("moz:install", `dismissed:${String(Date.now() - ms)}`);
@@ -174,7 +183,11 @@ test.describe("no way to install", () => {
 
 for (const width of [320, 390, 1440]) {
   test.describe(`at ${String(width)}`, () => {
-    test.use({ viewport: { width, height: width === 320 ? 640 : 844 } });
+    // One pixel per pixel at 1440: a phone project's own density makes a desktop page's shots take 5 s each.
+    test.use({
+      viewport: { width, height: width === 320 ? 640 : 844 },
+      ...(width === 1440 ? { deviceScaleFactor: 1 } : {}),
+    });
 
     /** At least 44×44, inside the screen, over nothing of the page or the dock, and clear of its neighbours. */
     async function fits(page: Page): Promise<void> {
@@ -216,18 +229,26 @@ for (const width of [320, 390, 1440]) {
       });
     }
 
-    test(`[J13][P5-03] the chip fits beside everything else in the shell at ${String(width)}`, async ({
+    test(`[J13][P5-03] the chip fits beside a visitor's Sign in at ${String(width)}`, async ({
+      page,
+      shoot,
+    }) => {
+      await offersInstall(page);
+      await page.goto("/offers");
+      await hydrated(page);
+      await fits(page);
+      await shoot(`install-chip-visitor-${String(width)}`, { fullPage: false });
+    });
+
+    test(`[J13][P5-03] the chip fits beside the bell and the role switcher at ${String(width)}`, async ({
       page,
       signInAs,
       shoot,
     }) => {
       await offersInstall(page);
-      await page.goto("/offers");
-      await fits(page);
-      await shoot(`install-chip-visitor-${String(width)}`, { fullPage: false });
-      // The fullest header: the bell and the role switcher.
       await signInAs("owner", { profile: true });
       await page.goto("/me");
+      await hydrated(page);
       await expect(page.getByTestId("me-install")).toBeVisible();
       await fits(page);
       await shoot(`install-chip-me-${String(width)}`, { fullPage: false });
@@ -278,11 +299,6 @@ for (const width of [320, 390, 1440]) {
         await guide.getByRole("button", { name: "Not now" }).click();
         await expect(guide).toHaveCount(0);
         await expect(chip(page)).toHaveCount(0);
-
-        await page.goto("/me");
-        await expect(chip(page)).toHaveCount(0);
-        await page.getByTestId("me-install").click();
-        await expect(guide).toBeVisible();
       });
     });
   });
@@ -312,9 +328,26 @@ test.describe("iPhone Safari", () => {
     await page.goto("/offers");
     await chip(page).click();
     await expect(page.getByTestId("install-ios-steps")).toBeVisible();
+    // The chip's press still shows, as a dim (DESIGN §7): a transition, and nothing that moves.
     for (const part of [".install-step", ".install-step *", ".install-chip"])
-      expect(await started(page, part), part).toEqual([]);
+      expect(
+        (await started(page, part)).filter((a) => a.source === "css-animation" || moves(a)),
+        part,
+      ).toEqual([]);
     await restingPictures(page);
+  });
+
+  test("[J13][P5-03] Me's Install app opens the guide while the chip is dismissed", async ({
+    page,
+    signInAs,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem("moz:install", `dismissed:${String(Date.now())}`);
+    });
+    await signInAs("customer");
+    await dismissedButOffered(page);
+    await page.getByTestId("me-install").click();
+    await expect(page.getByTestId("install-ios-steps")).toBeVisible();
   });
 
   test("[J13][P5-03] the guide stays open and whole when the phone is turned", async ({
