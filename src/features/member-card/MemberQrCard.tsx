@@ -8,13 +8,12 @@ import { type CardPayload, fetchCard, registerCardWorker } from "./card-cache";
 import { qrPath } from "./qr-path";
 import {
   coalesce,
-  HIDE_BEFORE_EXPIRY_MS,
   OFFLINE_NOTE,
+  qrHidesAt,
   qrView,
   type QrView,
   refetchOnWake,
   refreshDelay,
-  tokenExpiresLocally,
 } from "./qr-state";
 
 /**
@@ -101,7 +100,7 @@ export function useMemberQr(): {
     const at = Date.now();
     const delays: number[] = [refreshDelay(held?.receivedAt ?? null, at)];
     if (held) {
-      delays.push(tokenExpiresLocally(held.payload, held.receivedAt) - HIDE_BEFORE_EXPIRY_MS - at);
+      delays.push(qrHidesAt(held.payload, held.receivedAt, online) - at);
     }
     const next = Math.max(Math.min(...delays.filter((d) => d > 0), 60_000), 250);
     const timer = setTimeout(() => {
@@ -112,7 +111,7 @@ export function useMemberQr(): {
     return () => {
       clearTimeout(timer);
     };
-  }, [held, now, load]);
+  }, [held, now, online, load]);
 
   // Back to the tab or back online: refetch only when the token is nearly done (design check M4).
   useEffect(() => {
