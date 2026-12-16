@@ -328,13 +328,29 @@ test.describe("cookie notice on the landing, before any choice", () => {
 // fix-qa-1212 Visitor 2 + 4: "Play Stack the Gold" at the foot of the page (signed out → sign-in, then the game for
 // this shop) and "Install now": the browser's own prompt where it offers one, the Share → Add to Home Screen sheet on
 // iPhone, nothing where neither exists.
-test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game; install offers the browser's prompt", async ({
+test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game", async ({
+  page,
+  request,
+}) => {
+  const { shopId, shopCode } = await seedShop(request, { status: "active", details: true });
+  await page.goto(`/s/${shopCode}`);
+  await expect(page.getByTestId("landing-game-play")).toHaveAttribute(
+    "href",
+    `/sign-in?returnTo=${encodeURIComponent(`/game?shop=${shopId}`)}`,
+  );
+});
+
+test("[P1-02] install (fix-qa-1212) opens the browser's own prompt; accepted, the card goes away", async ({
   page,
   browserName,
+  userAgent,
   request,
   shoot,
 }) => {
-  const { shopId, shopCode } = await seedShop(request, { status: "active", details: true });
+  // No iPhone browser offers a prompt: once a faked one is spent, the card rightly turns into the Add to Home Screen
+  // guide (the next test) instead of going away (KI-374).
+  test.skip(/iPhone/.test(userAgent ?? ""), "iPhone Safari has no install prompt");
+  const { shopCode } = await seedShop(request, { status: "active", details: true });
   // A browser that offers its own install prompt (Chrome's `beforeinstallprompt`, faked before page scripts).
   await page.addInitScript(() => {
     const w = window as unknown as { __prompted: number };
@@ -355,11 +371,6 @@ test("[P1-02] game card (fix-qa-1212) goes through sign-in to this shop's game; 
     }, 200);
   });
   await page.goto(`/s/${shopCode}`);
-  const play = page.getByTestId("landing-game-play");
-  await expect(play).toHaveAttribute(
-    "href",
-    `/sign-in?returnTo=${encodeURIComponent(`/game?shop=${shopId}`)}`,
-  );
   const install = page.getByTestId("landing-install-button");
   await expect(install).toHaveAttribute("data-mode", "prompt");
   // Live resizes for the shots on Chromium only (KI-104, KI-318: Linux WebKit can hold the rendering update past the
