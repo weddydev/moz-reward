@@ -40,6 +40,7 @@ Running: P5-12 (steps A–E built; step D security review done, M1 fixed `7c0459
 - 33 CodeQL alerts `actions/excessive-secrets-exposure` (deploy.yml per-env secrets) — move `_STAGING`/`_PRODUCTION` secrets into GitHub environments (production with required reviewers), or dismiss as "won't fix" — suggested: environments
 - CLAUDE.md tidy-up — review `wip/claude-tidy` `68f48e1e` (4 situational passages moved word for word to `docs/rules/situational.md`; 165/165 lines and 330/330 sentences found verbatim; CLAUDE.md −15%) — approve to land, or say which passage stays
 - H-66 (VAPID note, 1 min), H-106 (your admin passkey on staging, 5 min), H-127 (TalkBack/VoiceOver listen on staging, 10 min) — handed to you by Badshah (lane B row 23:42)
+- P5-12 step H (backups B2 → R2, `wip/P5-12` `59dfdbbe`; security review HIGH 2) — on R2 the host and Postgres container hold a token that can delete or replace WAL and base backups (B2's whole-bucket Object Lock prevented that); dumps are protected by a `<env>/dumps/` lock rule — decide: (a) also lock `<env>/wal/` 7–35 days (a refused re-push shows as an archive-stall alert), or (b) accept the risk (a host compromise can erase point-in-time recovery; fall back to locked nightly dumps, RPO 24 h) — suggested: (a)
 ### Decisions to review
 - 50 CodeQL dismissals made overnight (23 false positive, 27 used in tests), each with a one-line reason on GitHub — instead of waiting for you — undo: reopen on GitHub (DECISIONS "CodeQL triage")
 ### Questions
