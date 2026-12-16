@@ -538,6 +538,8 @@ export const JOBS = {
     "failed-job-action": defineJob(FAILED_JOB_ACTION, { runAs: "tenant" }),
     /** P2-15 step D: hourly, dead letters `retrying` for over 6 h go back to `failed` ("Retry didn't report back"). */
     "failed-jobs-stuck": defineJob(z.object({}).strict()),
+    /** P5-12 step C2: hourly, R2 storage + operations and the UptimeRobot monitor count (free-tier 70% alerts). */
+    "provider-usage": defineJob(z.object({}).strict()),
   },
   exports: {
     /** P2-03: an owner's customer list CSV (the export id only; shop and requester come from the row). */

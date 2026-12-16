@@ -41,6 +41,18 @@ function healthy(): HealthSnapshot {
     email: { sentToday: 10, cap: 400 },
     emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
+    providers: {
+      r2: {
+        checkedAt: ago(1800),
+        storageBytes: 1_000_000_000,
+        storageCap: 10_000_000_000,
+        classA: 10_000,
+        classACap: 1_000_000,
+        classB: 50_000,
+        classBCap: 10_000_000,
+      },
+      uptime: { checkedAt: ago(1800), monitors: 6, cap: 50 },
+    },
     sse: { connections: null },
     sweeps: [
       { name: "points-expiry", lastRunAt: ago(5 * 3600), lastRunMs: 1_200 },
@@ -144,6 +156,64 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     expect(kinds(s)).toEqual(["quota.email_month"]);
     s.emailMonth = { sent: null, cap: 3000 };
     expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] R2 storage alerts at exactly 70% of the free 10 GB, not one byte below", () => {
+    const s = healthy();
+    s.providers.r2.storageBytes = 6_999_999_999;
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.storageBytes = 7_000_000_000;
+    expect(kinds(s)).toEqual(["quota.r2_storage"]);
+    s.providers.r2.storageBytes = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] R2 operations alert at exactly 70% of either class this month", () => {
+    const s = healthy();
+    s.providers.r2.classA = 699_999;
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.classA = 700_000;
+    expect(kinds(s)).toEqual(["quota.r2_ops"]);
+    s.providers.r2.classA = 10;
+    s.providers.r2.classB = 7_000_000;
+    expect(evaluateHealth(s, NOW)).toEqual([
+      expect.objectContaining({
+        kind: "quota.r2_ops",
+        detail: { classA: 10, classACap: 1_000_000, classB: 7_000_000, classBCap: 10_000_000 },
+      }),
+    ]);
+  });
+
+  it("[P5-12] an operations reading from last month is ignored (the totals restart on the 1st, UTC)", () => {
+    const s = healthy();
+    s.providers.r2.classA = 900_000;
+    s.providers.r2.checkedAt = "2026-10-31T23:30:00Z";
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.checkedAt = "2026-11-01T00:17:00Z";
+    expect(kinds(s)).toEqual(["quota.r2_ops"]);
+    s.providers.r2.checkedAt = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] UptimeRobot monitors alert at exactly 70% of 50 (35)", () => {
+    const s = healthy();
+    s.providers.uptime.monitors = 34;
+    expect(kinds(s)).toEqual([]);
+    s.providers.uptime.monitors = 35;
+    expect(kinds(s)).toEqual(["quota.uptime_monitors"]);
+    s.providers.uptime.monitors = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] a snapshot stored before the provider readings parses as not checked", () => {
+    const { providers: _drop, ...old } = healthy();
+    const parsed = healthSnapshotSchema.parse(old);
+    expect(parsed.providers.r2).toMatchObject({
+      checkedAt: null,
+      storageBytes: null,
+      classA: null,
+    });
+    expect(parsed.providers.uptime).toEqual({ checkedAt: null, monitors: null, cap: 50 });
   });
 
   it("[P5-12] a snapshot stored before the monthly counter still parses (cap default, count unknown)", () => {

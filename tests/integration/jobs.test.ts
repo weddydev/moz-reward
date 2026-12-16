@@ -332,6 +332,7 @@ describe("[P0-04] scheduler", () => {
       "partitions-ensure",
       "plan-states",
       "points-expiry",
+      "provider-usage",
       "requests-expire",
       "requests-remind",
       "retention",
@@ -363,6 +364,7 @@ describe("[P0-04] scheduler", () => {
       "partitions-ensure": "17 3 * * *", // P1-10: daily
       "plan-states": "0 7 * * *", // P2-10: daily
       "points-expiry": "0 3 * * *", // P1-13: daily
+      "provider-usage": "17 * * * *", // P5-12: hourly
       "requests-expire": "*/5 * * * *", // P1-11
       "requests-remind": "*/5 * * * *", // P1-11
       retention: "15 4 * * *", // P2-13: daily
@@ -403,6 +405,7 @@ describe("[P0-04] scheduler", () => {
       "plan-states",
       "points-expiry",
       "probe",
+      "provider-usage",
       "requests-expire",
       "requests-remind",
       "retention",
@@ -437,6 +440,7 @@ describe("[P0-04] scheduler", () => {
       "partitions-ensure",
       "plan-states",
       "points-expiry",
+      "provider-usage",
       "requests-expire",
       "requests-remind",
       "retention",

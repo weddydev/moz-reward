@@ -35,6 +35,18 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   email: { sentToday: 290, cap: 400 },
   emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
+  providers: {
+    r2: {
+      checkedAt: null,
+      storageBytes: null,
+      storageCap: 10_000_000_000,
+      classA: null,
+      classACap: 1_000_000,
+      classB: null,
+      classBCap: 10_000_000,
+    },
+    uptime: { checkedAt: null, monitors: null, cap: 50 },
+  },
   sse: { connections: null },
   partitions: { notificationsMonthsAhead: null, auditMonthsAhead: null },
   sweeps: [],
@@ -69,6 +81,66 @@ describe("[P0-13] System page view model", () => {
     expect(quotaView(10, 400)).toEqual({ text: "10 of 400 (3%)", pct: 3, warn: false });
     expect(quotaView(3500, 5000)).toEqual({ text: "3,500 of 5,000 (70%)", pct: 70, warn: true });
     expect(quotaView(null, 5000)).toEqual({ text: "Not counted yet", pct: null, warn: false });
+  });
+
+  it("[P5-12] provider readings: used of the free tier, when checked, warning on the alert's rule; unread says so", () => {
+    expect(systemView(snapshot(), NOW).providers).toEqual({
+      r2Storage: { text: "Not checked yet", warn: false },
+      r2ClassA: { text: "Not checked yet", warn: false },
+      r2ClassB: { text: "Not checked yet", warn: false },
+      uptimeMonitors: { text: "Not checked yet", warn: false },
+    });
+    const checkedAt = new Date(NOW.getTime() - 20 * 60_000).toISOString();
+    const v = systemView(
+      snapshot({
+        providers: {
+          r2: {
+            checkedAt,
+            storageBytes: 7_000_000_000,
+            storageCap: 10_000_000_000,
+            classA: 699_999,
+            classACap: 1_000_000,
+            classB: 120_000,
+            classBCap: 10_000_000,
+          },
+          uptime: { checkedAt, monitors: 35, cap: 50 },
+        },
+      }),
+      NOW,
+    ).providers;
+    expect(v.r2Storage).toEqual({
+      text: "7.0 GB of 10.0 GB (70%) · checked 20 min ago",
+      warn: true,
+    });
+    // 69.9999% is not yet the alert, though it would round to 70.
+    expect(v.r2ClassA).toEqual({
+      text: "699,999 of 1,000,000 (69%) · checked 20 min ago",
+      warn: false,
+    });
+    expect(v.r2ClassB.warn).toBe(false);
+    expect(v.uptimeMonitors).toEqual({ text: "35 of 50 (70%) · checked 20 min ago", warn: true });
+  });
+
+  it("[P5-12] last month's operations reading shows as not checked this month; storage still shows", () => {
+    const v = systemView(
+      snapshot({
+        providers: {
+          r2: {
+            checkedAt: "2000-01-31T23:17:00Z",
+            storageBytes: 1_000_000_000,
+            storageCap: 10_000_000_000,
+            classA: 900_000,
+            classACap: 1_000_000,
+            classB: 1,
+            classBCap: 10_000_000,
+          },
+          uptime: { checkedAt: null, monitors: null, cap: 50 },
+        },
+      }),
+      NOW,
+    ).providers;
+    expect(v.r2ClassA).toEqual({ text: "Not checked yet", warn: false });
+    expect(v.r2Storage.text).toMatch(/^1\.0 GB of 10\.0 GB \(10%\) · checked /);
   });
 
   it("status rows, lagging queues and a fresh snapshot", () => {

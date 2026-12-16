@@ -30,6 +30,7 @@ const PARTIES: [RegExp, string][] = [
   [/^search\.google\.com$/, "Google (review link)"],
   [/^github\.com$/, "GitHub"],
   [/^(api|www)\.cloudflare\.com$/, "Cloudflare (DNS"], // the origin firewall reads Cloudflare's IP list
+  [/^api\.uptimerobot\.com$/, "UptimeRobot"], // P5-12: the hourly monitor count (read-only key)
   [/^wa\.me$/, "Shops' social links"],
   [/^(www\.|m\.)?(facebook|instagram|tiktok)\.com$|^(x|twitter)\.com$/, "Shops' social links"],
 ];

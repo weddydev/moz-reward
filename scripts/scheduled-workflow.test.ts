@@ -83,6 +83,21 @@ describe("[P5-07] weekly ZAP with staging basic auth (C-211, MED-5)", () => {
 });
 
 describe("[P5-07] CodeQL and workflow hygiene (criterion 12, LOW-12)", () => {
+  it("[P5-12] Actions usage at 70% (warn) or 80% (pause) fails budget-alert, which the issue-opening report job waits on", () => {
+    const wf = workflow("scheduled.yml");
+    const alert = wf.jobs["budget-alert"];
+    expect(alert?.if).toBe(
+      "needs.budget.outputs.state == 'warn' || needs.budget.outputs.state == 'pause'",
+    );
+    expect(alert?.permissions).toEqual({});
+    expect(runs(alert ?? {})).toContain("exit 1");
+    // The state reaches the shell through env, never spliced into the script.
+    expect(runs(alert ?? {})).not.toContain("${{");
+    const report = wf.jobs.report as Job & { needs?: string[] };
+    expect(report.needs).toContain("budget-alert");
+    expect(report.if).toContain("contains(needs.*.result, 'failure')");
+  });
+
   it("[P5-07] CodeQL runs weekly and on pushes to main, with read-only defaults and security-events: write only on the analysing job", () => {
     const codeql = workflow("codeql.yml");
     expect(Object.keys(codeql.on ?? {}).sort()).toEqual(["push", "schedule", "workflow_dispatch"]);

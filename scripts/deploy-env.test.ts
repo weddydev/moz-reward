@@ -69,6 +69,25 @@ describe("[P0-15] deploy env files", () => {
     );
   });
 
+  it("[P5-12] the read-only usage tokens reach the worker only, and only when set", () => {
+    for (const env of ["staging", "production"] as const) {
+      const worker = keysOf(buildEnv(env, "worker", CONFIG, fullSecrets()));
+      expect(worker).toContain("CLOUDFLARE_ANALYTICS_TOKEN");
+      expect(worker).toContain("UPTIMEROBOT_READONLY_KEY");
+      const web = keysOf(buildEnv(env, "web", CONFIG, fullSecrets()));
+      expect(web).not.toContain("CLOUDFLARE_ANALYTICS_TOKEN");
+      expect(web).not.toContain("UPTIMEROBOT_READONLY_KEY");
+    }
+    const without = Object.fromEntries(
+      Object.entries(fullSecrets()).filter(
+        ([k]) => k !== "CLOUDFLARE_ANALYTICS_TOKEN" && k !== "UPTIMEROBOT_READONLY_KEY",
+      ),
+    );
+    expect(keysOf(buildEnv("production", "worker", CONFIG, without))).not.toContain(
+      "UPTIMEROBOT_READONLY_KEY",
+    );
+  });
+
   it("[P3-07] the VAPID pair and subject reach the worker only; the web process never gets the private key", () => {
     const withSubject = new Map([...CONFIG, ["VAPID_SUBJECT", "https://staging.example.com"]]);
     const worker = keysOf(buildEnv("staging", "worker", withSubject, fullSecrets()));

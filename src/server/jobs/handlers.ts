@@ -5,6 +5,7 @@ import { log } from "@/server/log";
 import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice";
 import { reportUnexpected } from "@/server/observability/sentry";
 import { deliverAlertEmail } from "@/server/ops/alerts";
+import { checkProviderUsage } from "@/server/ops/provider-usage";
 import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { returnStuckRetries } from "@/server/repos/failed-jobs";
@@ -351,6 +352,7 @@ export const HANDLERS: Handlers = {
     },
     "failed-jobs-stuck": () =>
       timedSweep("failed-jobs-stuck", () => returnStuckRetries(JOBS_SCOPE)),
+    "provider-usage": () => timedSweep("provider-usage", () => checkProviderUsage(JOBS_SCOPE)),
     "integrity-check-requested": async (_payload, _job, { scope }) => {
       // Only an admin owner may start a run (the action checked it; this re-checks the queued scope).
       if (scope.kind !== "admin" || scope.role !== "owner")

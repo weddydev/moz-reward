@@ -103,6 +103,26 @@ export function SystemView({ view }: { view: View }): React.JSX.Element {
               value={view.sentry.text}
               warn={view.sentry.warn}
             />
+            <Stat
+              label="R2 storage (all buckets)"
+              value={view.providers.r2Storage.text}
+              warn={view.providers.r2Storage.warn}
+            />
+            <Stat
+              label="R2 Class A operations this month"
+              value={view.providers.r2ClassA.text}
+              warn={view.providers.r2ClassA.warn}
+            />
+            <Stat
+              label="R2 Class B operations this month"
+              value={view.providers.r2ClassB.text}
+              warn={view.providers.r2ClassB.warn}
+            />
+            <Stat
+              label="UptimeRobot monitors"
+              value={view.providers.uptimeMonitors.text}
+              warn={view.providers.uptimeMonitors.warn}
+            />
           </dl>
         </Section>
 

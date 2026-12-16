@@ -245,15 +245,16 @@ The human creates accounts; you write the integration and document the exact env
 |---|---|---|---|---|
 | Hostinger KVM 4 (UK) | Production + staging host (§9) | Paid VPS (promo term, renewal price higher — budgeted by the client, H-21) | CPU, RAM, disk (80%) | Scale path §12.2 |
 | Cloudflare | DNS, CDN (static + `cdn.` only), Tunnel, Turnstile, free WAF managed rules + rate-limit rule (backstop; our Redis limits are the real control) | Free | — | — |
-| Cloudflare R2 | Uploads bucket + backup bucket (separate scoped tokens) | Free tier: 10 GB-month, 1M Class A, 10M Class B, zero egress | Storage ≥ 70% of 10 GB (uploads + backups together) | Overage is billed per GB; the alert lets us prune or accept a small bill — never stop backups |
-| Resend (primary) / Brevo (failover) | Email | Free: Resend 100/day, 3,000/month; Brevo 300/day | Combined daily cap (≈ 400/day): alert at 70% (≈ 280/day) | Drop order below |
+| Cloudflare R2 | Uploads bucket + backup bucket (separate scoped tokens) | Free tier: 10 GB-month, 1M Class A, 10M Class B, zero egress | Storage ≥ 70% of 10 GB (every bucket of the account), and Class A or B operations ≥ 70% this month: read hourly from Cloudflare's GraphQL usage API with a read-only token (`provider-usage` sweep, P5-12; H-111) | Overage is billed per GB; the alert lets us prune or accept a small bill — never stop backups |
+| Resend (primary) / Brevo (failover) | Email | Free: Resend 100/day, 3,000/month; Brevo 300/day | Combined daily cap (≈ 400/day): alert at 70% (≈ 280/day); Resend's 3,000 a month at 70% (`EMAIL_MONTHLY_CAP`, P5-12). Our own send counters in `redis-queue` | Drop order below |
 | Google Cloud | OAuth (staging and production clients); Business Profile API only if the optional feature is enabled | Free | — | — |
 | Sentry | Errors (web + worker) | Developer (free): one user, 5,000 errors/month, 30-day retention | Sample rates keep errors under ~4,000/month; quota alert at 70% | Errors still logged on the host (§11); Sentry drops events over quota |
-| UptimeRobot | Uptime and keyword monitors | Free: 50 monitors, 5-min interval | — | — |
+| UptimeRobot | Uptime and keyword monitors | Free: 50 monitors, 5-min interval | Monitors ≥ 70% of 50: read hourly with the read-only API key (`provider-usage` sweep, P5-12; H-111) | No new monitors until one is removed; the health job's critical mail keeps alerting if UptimeRobot itself is down |
 | Umami | Analytics | Self-hosted (§9) | — | — |
-| GitHub | Repo, Actions | Free or Pro/Team (HUMAN_TASKS, `GITHUB_MODE`); Actions credit budget < 75%, stop rule at 80% (ENGINEERING) | Monthly Actions credit | Scheduled workflows pause; push CI continues |
+| GitHub | Repo, Actions | Free or Pro/Team (HUMAN_TASKS, `GITHUB_MODE`); Actions credit budget < 75%, stop rule at 80% (ENGINEERING) | Monthly Actions credit: `pnpm ci:usage` in every scheduled run (nightly); ≥ 70% fails the `budget-alert` job, which opens the `scheduled-ci` issue (P5-12). A public repository is unbilled and always reads "ok" | Scheduled workflows pause; push CI continues |
 | Google Play Console | Android app | One-time fee | — | — |
 | postcodes.io | Postcode → lat/long | Free, no key | — | "Near me" by postcode shows a friendly retry; geolocation still works |
+| Gemini | — | Not used: review help is written on our own server (DECISIONS 5 Dec "H-63/H-64"), so there is no AI spend to cap | — | — |
 
 **Email budget.**
 - Email is used only for: sign-in links; auth/security mail (lockout and account-recovery notices); staff invites; shop-account mail (application received/approved/rejected, activation, invoices, suspension notices); plan reminders; data-request mails; the weekly owner email; and critical ops/health alerts to the developers. Announcements, offers and all marketing go by push + in-app inbox only, never by email (PRODUCT §9).

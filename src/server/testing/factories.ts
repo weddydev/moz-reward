@@ -482,6 +482,18 @@ export async function makeOpsSnapshot(now = new Date()): Promise<HealthSnapshot>
     email: { sentToday: 12, cap: 400 },
     emailMonth: { sent: 240, cap: 3000 },
     sentry: { sentThisMonth: 3, quota: 5000 },
+    providers: {
+      r2: {
+        checkedAt: null,
+        storageBytes: null,
+        storageCap: 10_000_000_000,
+        classA: null,
+        classACap: 1_000_000,
+        classB: null,
+        classBCap: 10_000_000,
+      },
+      uptime: { checkedAt: null, monitors: null, cap: 50 },
+    },
     sse: { connections: null },
     partitions: { notificationsMonthsAhead: null, auditMonthsAhead: null },
     sweeps: [],

@@ -11,6 +11,11 @@ import {
   type HealthSnapshot,
   parseRedisMemory,
 } from "@/server/ops/health-rules";
+import {
+  PROVIDER_HEARTBEATS,
+  R2_FREE,
+  UPTIMEROBOT_FREE_MONITORS,
+} from "@/server/ops/provider-usage";
 import { SWEEP_NAMES, sweepHeartbeat } from "@/server/ops/sweeps";
 import { readUsage } from "@/server/ops/usage";
 import { realtimeConnections } from "@/server/realtime/presence";
@@ -249,6 +254,22 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
     emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },
     sentry: { sentThisMonth: usageValue?.sentryMonth ?? null, quota: e.SENTRY_MONTHLY_QUOTA },
+    providers: {
+      r2: {
+        checkedAt: beat(PROVIDER_HEARTBEATS.r2Storage),
+        storageBytes: measured(PROVIDER_HEARTBEATS.r2Storage),
+        storageCap: R2_FREE.storageBytes,
+        classA: measured(PROVIDER_HEARTBEATS.r2ClassA),
+        classACap: R2_FREE.classA,
+        classB: measured(PROVIDER_HEARTBEATS.r2ClassB),
+        classBCap: R2_FREE.classB,
+      },
+      uptime: {
+        checkedAt: beat(PROVIDER_HEARTBEATS.uptimeMonitors),
+        monitors: measured(PROVIDER_HEARTBEATS.uptimeMonitors),
+        cap: UPTIMEROBOT_FREE_MONITORS,
+      },
+    },
     sse: { connections: valueOr(sse, null) },
     partitions: {
       notificationsMonthsAhead: valueOr(partitions, null),

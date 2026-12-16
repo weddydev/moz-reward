@@ -18,6 +18,11 @@ export const ALERT_KINDS = [
   "quota.email",
   "quota.email_month",
   "quota.sentry",
+  /** P5-12: R2 storage across the account, or this month's Class A / B operations, at 70% of the free tier. */
+  "quota.r2_storage",
+  "quota.r2_ops",
+  /** P5-12: UptimeRobot monitors at 70% of the free plan's 50. */
+  "quota.uptime_monitors",
   /** C-24: an admin account was refused from an address outside ADMIN_IP_ALLOWLIST. */
   "auth.admin_ip_denied",
   /** P1-01: no unique public code after every retry (shop code, member ID …); nothing was created. */

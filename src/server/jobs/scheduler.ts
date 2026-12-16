@@ -237,6 +237,14 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "29 * * * *",
     data: {},
   }),
+  // P5-12 step C2: R2 and UptimeRobot usage for the free-tier 70% alerts (hourly, at :17).
+  defineSchedule({
+    id: "provider-usage",
+    queue: "scheduled",
+    name: "provider-usage",
+    pattern: "17 * * * *",
+    data: {},
+  }),
   // P2-13 step F (COMPLIANCE §2.6): the retention purge, daily at 04:15 UK time (after the integrity check).
   defineSchedule({
     id: "retention",
