@@ -1,3 +1,5 @@
+import { LITE_CLASS, type Tier } from "./current-tier";
+
 /**
  * Device effect tier (DESIGN v2 §7.2): `lite` when the device has ≤ 4 cores, ≤ 4 GB memory or Save-Data is on
  * (half the particles, no goo filter, no glass blur, no light glides); everyone else gets `full`. The same test
@@ -5,9 +7,7 @@
  * the reference: `TIER_PREPAINT_SCRIPT` sets it before first paint, `applyTier()` keeps it right afterwards.
  * `/dev/motion` can override the tier for this tab (sessionStorage), so lite can be checked on any machine.
  */
-export type Tier = "full" | "lite";
 
-export const LITE_CLASS = "lite";
 export const TIER_OVERRIDE_KEY = "moz:tier";
 
 type Nav = {
@@ -43,12 +43,6 @@ export function applyTier(tier: Tier = resolvedTier()): Tier {
   document.documentElement.classList.toggle(LITE_CLASS, tier === "lite");
   return tier;
 }
-
-/** The tier on `<html>` now (what the CSS and the FX engine use). */
-export const currentTier = (): Tier =>
-  typeof document !== "undefined" && document.documentElement.classList.contains(LITE_CLASS)
-    ? "lite"
-    : "full";
 
 /** `/dev/motion`: force a tier for this tab, or `null` to follow the device again. */
 export function setTierOverride(tier: Tier | null): Tier {

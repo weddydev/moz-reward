@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCountUp, useMagnetic, usePress } from "@/components/motion/press";
+import { currentTier, type Tier } from "@/lib/motion/current-tier";
 import {
   burst,
   type BurstOptions,
@@ -12,7 +13,7 @@ import {
   setFxTimeScale,
 } from "@/lib/motion/fx";
 import { celebrate, formatCount } from "@/lib/motion/press";
-import { currentTier, deviceTier, setTierOverride, type Tier } from "@/lib/motion/tier";
+import { deviceTier, setTierOverride } from "@/lib/motion/tier";
 
 /** The window hook the E2E and perf specs drive the engine through (this dev page only). */
 export type FxTestHook = {

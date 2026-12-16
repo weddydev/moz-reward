@@ -2,7 +2,6 @@
 
 import { CircleAlert, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { say as announce } from "@/lib/announce";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { springEasing, TOAST } from "@/lib/motion/controls";
 
@@ -57,7 +56,6 @@ function publish(): void {
   let { polite, assertive } = snapshot;
   if (fresh.length > 0) {
     for (const t of fresh) announced.add(t.id);
-    if (document.querySelector("dialog[open]")) announce(fresh.map((t) => t.message).join(" "));
     const say = (errors: boolean) =>
       fresh
         .filter((t) => (t.tone === "error") === errors)

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { keepFocus, LANDING } from "./keep-focus";
+import { keepFocus, LANDING, quietAnnouncer, watchScrolled } from "./a11y-watch";
+import { focusNewPage } from "./focus-page";
 
 let stop: () => void;
 const el = (id: string): HTMLElement => document.getElementById(id)!;
@@ -13,7 +14,7 @@ beforeEach(() => {
   history.replaceState(null, "", "/shops/1");
   document.body.innerHTML = `
     <main id="main"><section id="card"><div id="slot"><button id="ask">Request points</button></div></section>
-    <button id="other">Other</button></main>`;
+    <button id="other">Other</button></main><button id="other-dock">Dock</button>`;
   stop = keepFocus();
 });
 afterEach(() => {
@@ -30,6 +31,23 @@ it("[P5-09] the pressed control is replaced: focus lands on what is left around 
   el("other").focus();
   expect(el("slot").hasAttribute("tabindex")).toBe(false);
   expect(el("slot").hasAttribute(LANDING)).toBe(false);
+});
+
+it("[P5-09] a control already in use when the watcher starts is kept too", async () => {
+  stop();
+  el("ask").focus();
+  stop = keepFocus();
+  el("slot").innerHTML = "<p>Request sent</p>";
+  await seen();
+  expect(document.activeElement).toBe(el("slot"));
+});
+
+it("[P5-09] nothing of it is left on the page: focus goes nowhere, not to the heading", async () => {
+  document.body.insertAdjacentHTML("beforeend", `<h1>Offers</h1><button id="alone">Close</button>`);
+  el("alone").focus();
+  el("alone").remove();
+  await seen();
+  expect(document.activeElement).toBe(document.body);
 });
 
 it("[P5-09] its whole card goes too: the next thing out that is still there", async () => {
@@ -62,4 +80,37 @@ it("[P5-09] another page: its heading gets the focus, not a leftover of the old 
   el("main").innerHTML = "<h1>Help</h1><a href='#q'>A question</a>";
   await seen();
   expect(document.activeElement).toBe(document.querySelector("h1"));
+});
+
+it("[P5-09] a page's name is said once: by the heading that takes the focus, else by Next.js's announcer", async () => {
+  const host = document.createElement("next-route-announcer");
+  const region = document.createElement("div");
+  region.setAttribute("aria-live", "assertive");
+  host.attachShadow({ mode: "open" }).append(region);
+  document.body.append(host);
+  const off = quietAnnouncer();
+  const goTo = (path: string): void => {
+    history.pushState(null, "", path);
+    el("main").innerHTML = "<h1>Offers</h1>";
+    focusNewPage(el("main"));
+  };
+  goTo("/offers");
+  await seen();
+  expect(region.getAttribute("aria-live")).toBe("off");
+  el("other-dock").focus();
+  goTo("/wallet");
+  await seen();
+  expect(region.getAttribute("aria-live")).toBe("assertive");
+  off();
+});
+
+it("[P5-09] an overlay's scrolled body is marked, and unmarked at the top", () => {
+  const off = watchScrolled();
+  el("main").innerHTML = `<div id="body" class="overlay-body"></div>`;
+  for (const top of [40, 0]) {
+    el("body").scrollTop = top;
+    el("body").dispatchEvent(new Event("scroll"));
+    expect(el("body").hasAttribute("data-scrolled")).toBe(top > 0);
+  }
+  off();
 });

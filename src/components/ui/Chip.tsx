@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
-import { reducedMotionNow } from "@/lib/motion/anim";
 import { useHydrated } from "@/lib/use-hydrated";
 import { chipClasses } from "./chip-classes";
 
@@ -53,20 +52,14 @@ export function ChipGroup({
   wrap?: boolean;
 }): React.JSX.Element {
   const row = useRef<HTMLDivElement>(null);
-  const placed = useRef(false);
+  const shown = useRef<Element | null>(null);
   useEffect(() => {
     const el = row.current;
     const chip = wrap ? null : el?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!el || !chip) return;
-    const box = el.getBoundingClientRect();
-    const at = chip.getBoundingClientRect();
-    if (at.left < box.left || at.right > box.right)
-      // The row alone moves, never the page under it.
-      el.scrollTo({
-        left: el.scrollLeft + at.left - box.left - (box.width - at.width) / 2,
-        behavior: placed.current && !reducedMotionNow() ? "smooth" : "instant",
-      });
-    placed.current = true;
+    if (!el || !chip || chip === shown.current) return;
+    shown.current = chip;
+    // In the middle, or as near as the row goes. The row alone moves, never the page under it.
+    el.scrollLeft = chip.offsetLeft - (el.clientWidth - chip.offsetWidth) / 2;
   });
   return (
     <div
@@ -78,7 +71,7 @@ export function ChipGroup({
         // Not wrapping: scrolls inside itself; py keeps the 44px hit areas inside the scroll box.
         wrap
           ? "flex-wrap"
-          : "[scrollbar-width:none] overflow-x-auto overscroll-x-contain py-0.5 *:max-w-[min(100%,15rem)]",
+          : "relative [scrollbar-width:none] overflow-x-auto overscroll-x-contain py-0.5 *:max-w-[min(100%,15rem)]",
       )}
     >
       {children}

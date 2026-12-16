@@ -2,9 +2,9 @@
 
 import { MapPin } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import type { LngLat } from "@/lib/geo";
+import { joinIds } from "@/lib/join-ids";
 import { MAP_TILES, panBy, roundLngLat, tilesFor } from "@/lib/map-tiles";
 
 /** Arrow keys move the pin this many map pixels (Shift: four times as far); ~1.2 m a pixel at z17 in the UK. */

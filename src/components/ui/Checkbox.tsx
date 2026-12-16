@@ -3,11 +3,11 @@
 import { type InputHTMLAttributes, useEffect, useId, useRef } from "react";
 import { useChangeMotion } from "@/components/motion/useChangeMotion";
 import { cx } from "@/lib/cx";
+import { joinIds } from "@/lib/join-ids";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { SEAL } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
 import { useHydrated } from "@/lib/use-hydrated";
-import { joinIds } from "./field";
 
 /**
  * Seal checkbox (PD-05; DESIGN §6.3, §7.4; reference `.chk` + `.box`): a native checkbox drawn as a 28 px box,

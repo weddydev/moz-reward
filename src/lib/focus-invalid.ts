@@ -54,11 +54,13 @@ export function focusInvalid(root: HTMLElement): void {
   };
 }
 
-if (typeof document !== "undefined")
-  document.addEventListener(
-    "submit",
-    (e) => {
-      if (e.target instanceof HTMLElement) focusInvalid(e.target);
-    },
-    { capture: true },
-  );
+/** Does it for every form that is submitted; returns the function that stops. */
+export function watchForms(): () => void {
+  const onSubmit = (e: SubmitEvent): void => {
+    if (e.target instanceof HTMLElement) focusInvalid(e.target);
+  };
+  document.addEventListener("submit", onSubmit, true);
+  return () => {
+    document.removeEventListener("submit", onSubmit, true);
+  };
+}

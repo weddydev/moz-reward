@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { createContext, use, useCallback, useLayoutEffect, useRef } from "react";
-import { focusNewPage } from "@/lib/keep-focus";
+import { focusNewPage } from "@/lib/focus-page";
 import { takeNavIntent } from "@/lib/motion/nav-intent";
 import {
   cssTimeMs,

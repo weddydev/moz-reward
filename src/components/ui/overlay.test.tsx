@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { watchA11y } from "@/lib/a11y-watch";
 import { BottomSheet } from "./BottomSheet";
 import { tabbables, trapTab } from "./focus-trap";
 import { Modal } from "./Modal";
@@ -649,41 +650,6 @@ describe("[P0-09] overlay edge cases", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
   });
 
-  it("[P5-09] a parent that unmounts it on close: focus still goes back to the trigger", async () => {
-    function Page(): React.JSX.Element {
-      const [open, setOpen] = useState(false);
-      return (
-        <>
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(true);
-            }}
-          >
-            Open
-          </button>
-          {open ? (
-            <Modal
-              open
-              onClose={() => {
-                setOpen(false);
-              }}
-              title="Record a renewal"
-            />
-          ) : null}
-        </>
-      );
-    }
-    render(<Page />);
-    const trigger = screen.getByRole("button", { name: "Open" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    key("Escape");
-    await settle();
-    expect(dialogs()).toHaveLength(0);
-    expect(document.activeElement).toBe(trigger);
-  });
-
   it("a trigger hidden by the press that opened it: closing leaves focus on the page, no error", async () => {
     render(<Harness hideTriggerWhenOpen />);
     openWith();
@@ -692,55 +658,6 @@ describe("[P0-09] overlay edge cases", () => {
     await settle();
     expect(dialogs()).toHaveLength(0);
     expect(document.activeElement).toBe(document.body);
-  });
-
-  it("[P5-09] a trigger that goes while open (an approved request leaves the list): focus lands on what is left around it", async () => {
-    function Queue(): React.JSX.Element {
-      const [open, setOpen] = useState(false);
-      const [done, setDone] = useState(false);
-      return (
-        <main>
-          <ul data-testid="queue">
-            {done ? null : (
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpen(true);
-                  }}
-                >
-                  Open
-                </button>
-              </li>
-            )}
-          </ul>
-          <Modal
-            open={open}
-            onClose={() => {
-              setOpen(false);
-            }}
-            title="Approve"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setDone(true);
-              }}
-            >
-              Confirm
-            </button>
-          </Modal>
-        </main>
-      );
-    }
-    render(<Queue />);
-    const trigger = screen.getByRole("button", { name: "Open" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    key("Escape");
-    await settle();
-    expect(document.activeElement).toBe(screen.getByTestId("queue"));
   });
 
   it("reopening mid-exit keeps the same dialog and goes back to open", async () => {
@@ -1007,7 +924,97 @@ describe.each(Object.keys(KINDS) as Kind[])(
   },
 );
 
-describe("[P5-09] a link inside an overlay Back can close", () => {
+describe("[P5-09] with the app's watchers", () => {
+  let stop: () => void;
+  beforeEach(() => {
+    stop = watchA11y();
+  });
+  afterEach(() => {
+    stop();
+  });
+
+  it("[P5-09] a parent that unmounts it on close: focus still goes back to the trigger", async () => {
+    function Page(): React.JSX.Element {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+          {open ? (
+            <Modal
+              open
+              onClose={() => {
+                setOpen(false);
+              }}
+              title="Record a renewal"
+            />
+          ) : null}
+        </>
+      );
+    }
+    render(<Page />);
+    const trigger = screen.getByRole("button", { name: "Open" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    key("Escape");
+    await settle();
+    expect(dialogs()).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+  });
+  it("[P5-09] a trigger that goes while open (an approved request leaves the list): focus lands on what is left around it", async () => {
+    function Queue(): React.JSX.Element {
+      const [open, setOpen] = useState(false);
+      const [done, setDone] = useState(false);
+      return (
+        <main>
+          <ul data-testid="queue">
+            {done ? null : (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(true);
+                  }}
+                >
+                  Open
+                </button>
+              </li>
+            )}
+          </ul>
+          <Modal
+            open={open}
+            onClose={() => {
+              setOpen(false);
+            }}
+            title="Approve"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setDone(true);
+              }}
+            >
+              Confirm
+            </button>
+          </Modal>
+        </main>
+      );
+    }
+    render(<Queue />);
+    const trigger = screen.getByRole("button", { name: "Open" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    key("Escape");
+    await settle();
+    expect(document.activeElement).toBe(screen.getByTestId("queue"));
+  });
   it("takes the overlay's history entry off first, then follows the link once", async () => {
     const onLink = vi.fn((e: React.MouseEvent) => {
       e.preventDefault();
@@ -1052,10 +1059,8 @@ describe("[P5-09] a link inside an overlay Back can close", () => {
       fireEvent.click(screen.getByRole("link", { name, hidden: true }));
     expect(onLink).toHaveBeenCalledTimes(2);
   });
-});
 
-describe("[P5-09] an overlay nothing on this page opened", () => {
-  it("closes to the page's heading, not to the top of the document", async () => {
+  it("an overlay nothing on this page opened closes to the page's heading, not to the top of the document", async () => {
     const page = (open: boolean): React.JSX.Element => (
       <main>
         <h1>Brew & Bloom</h1>

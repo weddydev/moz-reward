@@ -215,7 +215,7 @@
  * outline 3px out, over a 5px gold halo. Unlayered on purpose, so it wins over any component or utility
  * shadow; both follow the element's own radius. Forced-colours mode (Windows High Contrast) removes the halo
  * and draws the outline in a system colour. Not on a block that takes focus from script only (what is left where a
- * control went away, `keep-focus.ts`; the reopened cookie notice): `:where` keeps the rule's weight for everyone else.
+ * control went away, `a11y-watch.ts`; the reopened cookie notice): `:where` keeps the rule's weight for everyone else.
  */
 :focus-visible:where(:not([data-focus-landing], [data-cookie-notice])) {
   outline: 2px solid var(--focus);

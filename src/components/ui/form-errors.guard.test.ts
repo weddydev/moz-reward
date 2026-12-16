@@ -12,10 +12,6 @@ const ROOT = path.join(process.cwd(), "src");
 
 /** Messages about the form as a whole, by the name that holds them. */
 const WHOLE_FORM = /^(form|formError|moreError|leaveError|muteError)$/;
-/** Hand-drawn messages still to be linked, each with its reason. Empty it, never grow it. */
-const KNOWN: Readonly<Record<string, string>> = {
-  "features/offers/BannerBuilder.tsx colour": "lane A's file until P5-08 lands (FOLLOWUPS [P5-09])",
-};
 
 const files = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
   .map((f) => f.split(path.sep).join("/"))
@@ -63,7 +59,7 @@ describe("[P5-09] form errors", () => {
 
   it("every component links the messages it draws for one field", () => {
     const found = files.flatMap((f) => unlinked(f, readFileSync(path.join(ROOT, f), "utf8")));
-    expect(found.sort()).toEqual(Object.keys(KNOWN).sort());
+    expect(found).toEqual([]);
   });
 
   it("no component draws a native control of its own without the wiring", () => {

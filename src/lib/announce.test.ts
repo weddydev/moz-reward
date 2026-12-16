@@ -127,6 +127,17 @@ describe("watchStatuses [P5-09]", () => {
     expect(roots).toHaveLength(0);
   });
 
+  it("says a toast inside the dialog that is open, and leaves it to its own regions with none", async () => {
+    const toast = `<li class="m-toast"><span data-part="message">That didn't save.</span><button>Dismiss</button></li>`;
+    add(toast);
+    await settle(300);
+    expect(heard()).toEqual([]);
+    document.body.insertAdjacentHTML("beforeend", `<dialog open data-state="open"></dialog>`);
+    add(toast);
+    await settle(300);
+    expect(heard()).toEqual([{ text: "That didn't save.", in: "DIALOG" }]);
+  });
+
   it("says nothing for a skeleton the page replaced at once", async () => {
     add(`<p role="status" id="s">Loading</p>`);
     await settle(50);

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { say } from "@/lib/announce";
 import { play } from "@/lib/sound";
 import { type ArrivalRow, freshArrivals } from "./arrivals";
 
@@ -38,7 +37,12 @@ export function useArrivals(
     if (fresh.length > 0 && document.hasFocus()) play("tick");
     // One below the rows drawn is news too to someone who can't see the count change.
     const news = freshArrivals(before.rows, rows).length;
-    if (news > 0) say(news === 1 ? "New request." : `${String(news)} new requests.`);
+    if (news > 0)
+      document.dispatchEvent(
+        new CustomEvent("say", {
+          detail: news === 1 ? "New request." : `${String(news)} new requests.`,
+        }),
+      );
   }, [rows, key, live, shown]);
   return arrived;
 }

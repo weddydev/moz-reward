@@ -3,7 +3,6 @@
 import { ImagePlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import { Cropper } from "@/features/settings/Cropper";
 import {
@@ -12,6 +11,7 @@ import {
   uploadImage,
   type UploadPhase,
 } from "@/features/uploads/upload-client";
+import { joinIds } from "@/lib/join-ids";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";
 
 export type RewardPicture = { uploadId: string; url: string };

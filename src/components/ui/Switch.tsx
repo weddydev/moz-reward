@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useRef } from "react";
 import { cx } from "@/lib/cx";
+import { joinIds } from "@/lib/join-ids";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { SWITCH } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
 import { useHydrated } from "@/lib/use-hydrated";
-import { joinIds } from "./field";
 
 /**
  * Coin switch (PD-05; DESIGN §6.3, §7.4; reference `.trow` + `.tgl`). Controlled, `role="switch"`. The knob is

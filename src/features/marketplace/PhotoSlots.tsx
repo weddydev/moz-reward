@@ -2,10 +2,10 @@
 
 import { ArrowLeft, ImagePlus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { precheck, type UploadPhase, uploadListingPhoto } from "@/features/uploads/upload-client";
+import { joinIds } from "@/lib/join-ids";
 import { LISTING_PHOTOS_MAX } from "@/lib/marketplace/listing-fields";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";

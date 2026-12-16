@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { currentTier } from "./current-tier";
 import {
   applyTier,
-  currentTier,
   deviceTier,
   setTierOverride,
   TIER_OVERRIDE_KEY,

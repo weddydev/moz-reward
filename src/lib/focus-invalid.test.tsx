@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { RadioGroup } from "@/components/ui/Radio";
 import { TextField } from "@/components/ui/TextField";
+import { watchForms } from "./focus-invalid";
 
 /** A form like the app's: `check` on submit, `answer` from the server a moment later. */
 function Form({ server = false }: { server?: boolean }): React.JSX.Element {
@@ -49,10 +50,13 @@ const wait = (ms: number): void => {
 /** Mutation observers report in a microtask. */
 const observed = (): Promise<void> => act(async () => Promise.resolve());
 
+let stop: () => void;
 beforeEach(() => {
   vi.useFakeTimers();
+  stop = watchForms();
 });
 afterEach(() => {
+  stop();
   cleanup();
   vi.useRealTimers();
 });
