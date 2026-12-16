@@ -70,6 +70,7 @@ Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | 
 - **P5-02 closed** 01:57 — merge `08696086`, Deploy 49638078522, installed on staging.
 - 04:13: **P5-03 landed** — merge `b1401550`, CI 49659407883 green on `bb2f2251`; staging check next. Its first CI run (49645537799) was red on test-only problems, fixed in the spec.
 - **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
+- 07:34: **P5-04 landed, not ticked** — merge `0399cb33`, with three test fixes (offline counter, iPhone install test, fraud plan test). Cut off by the usage limit ~06:25–07:20.
 ### Parked (needs you)
 - H-121 — P5-02 signed in on staging (install, offline card and Wallet, sign-out) — 5 min, before the P5-A close.
 - P5-04 — the Android app is configured but has never been compiled, signed or run: needs the signing key (H-122), the Android licence and first build (H-123), a phone (H-124), and the Play closed test (H-125).

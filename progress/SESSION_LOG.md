@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (07:34 IST) — lane B — P5-04 landed without a tick, three test fixes (merge `0399cb33`)
+- P5-04: asset links per environment, Android settings (`twa/`, `scripts/twa.ts`), Play listing, data-safety draft. `gate:task` PASS on `c55cdd14` (unit 5473, int 8281, E2E 6/6); CI 49679409333 green on attempt 2 (attempt 1: Microsoft apt server 403, and the fraud plan test).
+- Test fixes: KI-49 (offline counter), KI-373 (fraud plan), KI-374 (iPhone install prompt). CI 49687367816 green; landing spec on iphone14 ×10 and webkit ×10 green (49687367092, 49687372797).
+- NOT VERIFIED: the Android app has never been compiled, signed or run; live asset links; anything on a phone (H-122–H-126).
+
 ## 2026-12-16 (07:01 IST) — lane A — autopilot resumed; P5-07 decisions applied (step I); P5-08 step H
 - Merge-steward rebased `wip/P5-07` → `4ce159e4` (CI 49685930084 green) and `wip/P5-08` → `12e258e0`; no migration renumber.
 - Human decided P5-07 (~06:30): land with carries, CSP kept, recovery-code option A, staging demo owner exempt from passkey (T-21). Step I `6cc43b63`: exemption keyed on demo admin-owner id + APP_ENV local/test/staging (`src/server/authz/demo-passkey.ts`), unit 48/48; security review no BLOCK/HIGH, 6 LOW (step J fixes them).
