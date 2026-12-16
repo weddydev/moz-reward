@@ -13,6 +13,7 @@ import {
   type StartedAnimation,
 } from "./support/animations";
 import { LONG_TASK_MS, throttleCpu } from "./support/cpu-throttle";
+import { judgeMainThread, type Judged, traceMainThread } from "./support/main-thread";
 import { expect, test, testApiHeaders } from "./support/test";
 
 /**
@@ -667,127 +668,147 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
-    await page.goto("/wallet");
-    await expect(card(page)).toBeVisible();
-    // Warm the shop route first (its code and data), so the trace measures the wipe, not a first compile.
-    await page.goto(`/shops/${shopId}`);
-    await page.goto("/wallet");
-    await expect(card(page)).toBeVisible();
-    await throttleCpu(page, test.info());
-    // Each long task keeps its start time: the observer delivers entries later, in a task of its own, so the
-    // navigation commit's entry can arrive after the shop content has already taken the wipe (KI-230). Which side
-    // of that moment a task belongs to is decided by when it started, not by when it was reported.
-    await page.evaluate(() => {
-      const w = window as unknown as {
-        __long: { start: number; ms: number }[];
-        __longObs: PerformanceObserver;
-      };
-      w.__long = [];
-      w.__longObs = new PerformanceObserver((list) => {
-        for (const e of list.getEntries()) w.__long.push({ start: e.startTime, ms: e.duration });
+    // One whole run of the wipe and its way back; a run in which the runner starved the page is taken again (KI-378).
+    const once = async (): Promise<Judged[]> => {
+      await page.goto("/wallet");
+      await expect(card(page)).toBeVisible();
+      // Warm the shop route first (its code and data), so the trace measures the wipe, not a first compile.
+      await page.goto(`/shops/${shopId}`);
+      await page.goto("/wallet");
+      await expect(card(page)).toBeVisible();
+      const { cdp } = await throttleCpu(page, test.info());
+      const stopTrace = await traceMainThread(page);
+      // Each long task keeps its start time: the observer delivers entries later, in a task of its own, so the
+      // navigation commit's entry can arrive after the shop content has already taken the wipe (KI-230). Which side
+      // of that moment a task belongs to is decided by when it started, not by when it was reported.
+      await page.evaluate(() => {
+        const w = window as unknown as {
+          __long: { start: number; ms: number }[];
+          __longObs: PerformanceObserver;
+        };
+        w.__long = [];
+        w.__longObs = new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) w.__long.push({ start: e.startTime, ms: e.duration });
+        });
+        w.__longObs.observe({ type: "longtask", buffered: false });
+        // The wipe usually opens on the loading cover and the shop page streams in under it (KI-234): the task that
+        // inserts the shop's content is that commit too, though it starts after the mark. A MutationObserver callback
+        // runs at the end of the task that made the change, so this time falls inside the commit's long task.
+        const m = new MutationObserver(() => {
+          if (!document.querySelector('[data-testid="member-shop-name"]')) return;
+          (window as unknown as { __shopIn: number }).__shopIn = performance.now();
+          m.disconnect();
+        });
+        m.observe(document.body, { childList: true, subtree: true });
       });
-      w.__longObs.observe({ type: "longtask", buffered: false });
-      // The wipe usually opens on the loading cover and the shop page streams in under it (KI-234): the task that
-      // inserts the shop's content is that commit too, though it starts after the mark. A MutationObserver callback
-      // runs at the end of the task that made the change, so this time falls inside the commit's long task.
-      const m = new MutationObserver(() => {
-        if (!document.querySelector('[data-testid="member-shop-name"]')) return;
-        (window as unknown as { __shopIn: number }).__shopIn = performance.now();
-        m.disconnect();
+      await card(page).click({ position: { x: 60, y: 24 } });
+      // The navigation's own commit (React rendering the shop page: 178 ms at 4× without any wipe, 22 Nov
+      // baseline; FOLLOWUPS) is one long task the wipe can't avoid; it is recorded, and the trace judges the wipe
+      // from the moment the shop content took it until the way back has landed.
+      // The moment the shop content took the wipe: everything that started before it is the navigation's commit.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const w = window as unknown as { __took?: number };
+            const wiping =
+              [...document.querySelectorAll<HTMLElement>("[data-route-content]")]
+                .pop()
+                ?.getAnimations()
+                .some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes()[0]?.clipPath) ??
+              false;
+            if (wiping) w.__took ??= performance.now();
+            return wiping;
+          }),
+        )
+        .toBe(true);
+      const took = await page.evaluate(() => (window as unknown as { __took: number }).__took);
+      await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café", {
+        timeout: 15_000,
       });
-      m.observe(document.body, { childList: true, subtree: true });
-    });
-    await card(page).click({ position: { x: 60, y: 24 } });
-    // The navigation's own commit (React rendering the shop page: 178 ms at 4× without any wipe, 22 Nov
-    // baseline; FOLLOWUPS) is one long task the wipe can't avoid; it is recorded, and the trace judges the wipe
-    // from the moment the shop content took it until the way back has landed.
-    // The moment the shop content took the wipe: everything that started before it is the navigation's commit.
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const w = window as unknown as { __took?: number };
-          const wiping =
-            [...document.querySelectorAll<HTMLElement>("[data-route-content]")]
-              .pop()
-              ?.getAnimations()
-              .some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes()[0]?.clipPath) ??
-            false;
-          if (wiping) w.__took ??= performance.now();
-          return wiping;
-        }),
-      )
-      .toBe(true);
-    const took = await page.evaluate(() => (window as unknown as { __took: number }).__took);
-    await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café", {
-      timeout: 15_000,
-    });
-    await settled(page);
-    // The way back has its own navigation commit (React rendering the Wallet again), stamped the same way (#264).
-    await page.evaluate(() => {
-      // Added, not merely present: the Wallet can stay in the document, hidden, while the shop is shown.
-      const card = '[data-testid="wallet-card"]';
-      const m = new MutationObserver((records) => {
-        const added = records.some((r) =>
-          [...r.addedNodes].some(
-            (n) => n instanceof Element && (n.matches(card) || n.querySelector(card) !== null),
-          ),
-        );
-        if (!added) return;
-        (window as unknown as { __walletIn: number }).__walletIn = performance.now();
-        m.disconnect();
-      });
-      m.observe(document.body, { childList: true, subtree: true });
-      // When the way back has stopped playing: the first frame with no wipe stage, clone or animation on the route
-      // content after one was seen. A task that holds up the last frames starts before that frame, so it still counts.
-      const w = window as unknown as { __backEnd?: number };
-      let seen = false;
-      const frame = (now: number): void => {
-        const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
-        const playing =
-          document.querySelector('[data-testid="wipe-stage"]:not([hidden])') !== null ||
-          document.querySelector("[data-wipe-clone]") !== null ||
-          (c?.getAnimations().length ?? 0) > 0;
-        if (playing) seen = true;
-        else if (seen) {
-          w.__backEnd = now;
-          return;
-        }
+      await settled(page);
+      // The way back has its own navigation commit (React rendering the Wallet again), stamped the same way (#264).
+      await page.evaluate(() => {
+        // Added, not merely present: the Wallet can stay in the document, hidden, while the shop is shown.
+        const card = '[data-testid="wallet-card"]';
+        const m = new MutationObserver((records) => {
+          const added = records.some((r) =>
+            [...r.addedNodes].some(
+              (n) => n instanceof Element && (n.matches(card) || n.querySelector(card) !== null),
+            ),
+          );
+          if (!added) return;
+          (window as unknown as { __walletIn: number }).__walletIn = performance.now();
+          m.disconnect();
+        });
+        m.observe(document.body, { childList: true, subtree: true });
+        // When the way back has stopped playing: the first frame with no wipe stage, clone or animation on the route
+        // content after one was seen. A task that holds up the last frames starts before that frame, so it still counts.
+        const w = window as unknown as { __backEnd?: number };
+        let seen = false;
+        const frame = (now: number): void => {
+          const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
+          const playing =
+            document.querySelector('[data-testid="wipe-stage"]:not([hidden])') !== null ||
+            document.querySelector("[data-wipe-clone]") !== null ||
+            (c?.getAnimations().length ?? 0) > 0;
+          if (playing) seen = true;
+          else if (seen) {
+            w.__backEnd = now;
+            return;
+          }
+          requestAnimationFrame(frame);
+        };
         requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-    });
-    await page.getByTestId("shop-back").click();
-    await expect(card(page)).toBeVisible({ timeout: 15_000 });
-    await settled(page);
-    const all = await page.evaluate(() => {
-      const w = window as unknown as {
-        __long: { start: number; ms: number }[];
-        __longObs: PerformanceObserver;
-      };
-      for (const e of w.__longObs.takeRecords())
-        w.__long.push({ start: e.startTime, ms: e.duration });
-      w.__longObs.disconnect();
-      return w.__long;
-    });
-    const [shopIn, walletIn, backEnd] = await page.evaluate(() => {
-      const w = window as unknown as { __shopIn?: number; __walletIn?: number; __backEnd?: number };
-      return [w.__shopIn ?? Number.NaN, w.__walletIn ?? Number.NaN, w.__backEnd ?? Number.NaN];
-    });
-    // The commits: what started before the mark, the task that inserted the shop's content, and the way back's
-    // task that inserted the Wallet again (#264; a 1 ms margin for the entries' rounded times). Judged: the rest that
-    // started before the way back stopped playing (work after it isn't the wipe's, #264).
-    type Task = { start: number; ms: number };
-    const holds = (t: Task, at: number): boolean => t.start <= at + 1 && at <= t.start + t.ms + 1;
-    const isCommit = (t: Task): boolean => t.start < took || holds(t, shopIn) || holds(t, walletIn);
-    expect(backEnd, "the way back played and stopped").toBeGreaterThan(took);
-    const commit = all.filter(isCommit).map((t) => t.ms);
-    const later = all.filter((t) => !isCommit(t) && !(t.start < backEnd));
-    const judged = all.filter((t) => !isCommit(t) && t.start < backEnd);
-    const long = judged.map((t) => t.ms);
-    const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms (shop content in ${String(Math.round(shopIn - took))} ms, Wallet back in ${String(Math.round(walletIn - took))} ms, way back stopped at ${String(Math.round(backEnd - took))} ms after the content took the wipe); during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(judged.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))} ms after the content took the wipe); after it: ${JSON.stringify(later.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))}`;
-    test.info().annotations.push({ type: "wipe trace", description: trace });
-    // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
-    console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);
-    expect(Math.max(0, ...long)).toBeLessThanOrEqual(LONG_TASK_MS);
+      });
+      await page.getByTestId("shop-back").click();
+      await expect(card(page)).toBeVisible({ timeout: 15_000 });
+      await settled(page);
+      const thread = await stopTrace();
+      await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      const all = await page.evaluate(() => {
+        const w = window as unknown as {
+          __long: { start: number; ms: number }[];
+          __longObs: PerformanceObserver;
+        };
+        for (const e of w.__longObs.takeRecords())
+          w.__long.push({ start: e.startTime, ms: e.duration });
+        w.__longObs.disconnect();
+        return w.__long;
+      });
+      const [shopIn, walletIn, backEnd] = await page.evaluate(() => {
+        const w = window as unknown as {
+          __shopIn?: number;
+          __walletIn?: number;
+          __backEnd?: number;
+        };
+        return [w.__shopIn ?? Number.NaN, w.__walletIn ?? Number.NaN, w.__backEnd ?? Number.NaN];
+      });
+      // The commits: what started before the mark, the task that inserted the shop's content, and the way back's
+      // task that inserted the Wallet again (#264; a 1 ms margin for the entries' rounded times). Judged: the rest that
+      // started before the way back stopped playing (work after it isn't the wipe's, #264).
+      type Task = { start: number; ms: number };
+      const holds = (t: Task, at: number): boolean => t.start <= at + 1 && at <= t.start + t.ms + 1;
+      const isCommit = (t: Task): boolean =>
+        t.start < took || holds(t, shopIn) || holds(t, walletIn);
+      expect(backEnd, "the way back played and stopped").toBeGreaterThan(took);
+      const commit = all.filter(isCommit).map((t) => t.ms);
+      const later = all.filter((t) => !isCommit(t) && !(t.start < backEnd));
+      const judged = all.filter((t) => !isCommit(t) && t.start < backEnd);
+      const long = judged.map((t) => t.ms);
+      const trace = `navigation commit ${JSON.stringify(commit.map(Math.round))} ms (shop content in ${String(Math.round(shopIn - took))} ms, Wallet back in ${String(Math.round(walletIn - took))} ms, way back stopped at ${String(Math.round(backEnd - took))} ms after the content took the wipe); during the wipe: long tasks ${String(long.length)} (max ${String(Math.round(Math.max(0, ...long)))} ms; started ${JSON.stringify(judged.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))} ms after the content took the wipe); after it: ${JSON.stringify(later.map((t) => `${String(Math.round(t.start - took))}+${String(Math.round(t.ms))}`))}`;
+      test.info().annotations.push({ type: "wipe trace", description: trace });
+      // In the run log too, so CI's perf job shows the commit's size on every push (FOLLOWUPS: Wallet → shop commit).
+      console.warn(`[wipe-trace] ${test.info().project.name} ${trace}`);
+      return judged.map((t) => {
+        const { cpu, parts } = thread.during(t.start, t.ms);
+        return {
+          what: `${String(Math.round(t.start - took))} ms after the content took the wipe, ${parts}`,
+          ms: t.ms,
+          cpu,
+          limit: LONG_TASK_MS,
+        };
+      });
+    };
+    await judgeMainThread(test.info(), once);
   });
 });

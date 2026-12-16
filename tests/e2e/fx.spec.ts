@@ -10,6 +10,7 @@ import {
   type StartedAnimation,
 } from "./support/animations";
 import { throttleCpu, LONG_TASK_MS, medianFrameRate } from "./support/cpu-throttle";
+import { judgeMainThread, type Judged, traceMainThread } from "./support/main-thread";
 import { expect, test } from "./support/test";
 
 /**
@@ -400,13 +401,13 @@ test("[PD-03] press kit: pressed state, a ripple from the press point, celebrate
  * over the same run (DECISIONS 22 Nov): the engine's work (cap, frames, long tasks) on every push (@perf), the
  * frame rate itself on CI's fixed runners nightly and in gate:phase (@fps).
  */
-async function stressRun(page: Page, info: TestInfo) {
+async function stressRun(page: Page, info: TestInfo, trace = false) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __long: number[]; __loaf: string[] };
+    const w = window as unknown as { __long: { start: number; ms: number }[]; __loaf: string[] };
     w.__long = [];
     w.__loaf = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) w.__long.push(e.duration);
+      for (const e of list.getEntries()) w.__long.push({ start: e.startTime, ms: e.duration });
     }).observe({ type: "longtask", buffered: false });
     // Who a long frame belongs to (KI-48's method): the trace names the script, its forced style/layout and
     // the frame's own render time, so a CI-only sighting can be root-caused from the log.
@@ -443,7 +444,7 @@ async function stressRun(page: Page, info: TestInfo) {
   }).toPass();
   await page.waitForLoadState("networkidle");
   await page.evaluate(() => {
-    const w = window as unknown as { __long: number[]; __loaf: string[] };
+    const w = window as unknown as { __long: { start: number; ms: number }[]; __loaf: string[] };
     w.__long = [];
     w.__loaf = [];
   });
@@ -459,8 +460,13 @@ async function stressRun(page: Page, info: TestInfo) {
   });
   const idleGaps = idleTimes.slice(1).map((t, i) => t - (idleTimes[i] ?? t));
   const idleFps = (1000 * idleGaps.length) / idleGaps.reduce((s, g) => s + g, 0);
+  const stopTrace = trace ? await traceMainThread(page) : null;
   const run = await page.evaluate(async () => {
-    const w = window as unknown as { __mozFx: Hook; __long: number[]; __loaf: string[] };
+    const w = window as unknown as {
+      __mozFx: Hook;
+      __long: { start: number; ms: number }[];
+      __loaf: string[];
+    };
     const times: number[] = [];
     let fired = 0;
     let peak = 0;
@@ -477,6 +483,7 @@ async function stressRun(page: Page, info: TestInfo) {
     }
     return { times, peak, fired, long: w.__long, loaf: w.__loaf };
   });
+  const thread = await stopTrace?.();
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   const { times } = run;
   const gaps = times.slice(1).map((t, i) => t - (times[i] ?? t));
@@ -486,7 +493,7 @@ async function stressRun(page: Page, info: TestInfo) {
   // (16.800000000000182 failed once under the full parallel run).
   const p95 = Math.round((sorted[Math.floor(sorted.length * 0.95)] ?? 0) * 10) / 10;
   const fps = (1000 * gaps.length) / gaps.reduce((s, g) => s + g, 0);
-  const longest = Math.max(0, ...run.long);
+  const longest = Math.max(0, ...run.long.map((t) => t.ms));
   info.annotations.push({
     type: "fx stress trace",
     description: `${String(run.fired)} bursts, peak ${String(run.peak)} particles, ${String(times.length)} frames, ${fps.toFixed(1)} fps, p95 ${p95.toFixed(1)} ms, long tasks ${String(run.long.length)} (max ${longest.toFixed(0)} ms); idle control ${idleFps.toFixed(1)} fps`,
@@ -494,7 +501,11 @@ async function stressRun(page: Page, info: TestInfo) {
   console.warn(
     `[fx-trace] ${info.project.name} bursts ${String(run.fired)} peak ${String(run.peak)} frames ${String(times.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${String(run.long.length)}/${longest.toFixed(0)} idle ${idleFps.toFixed(1)}${run.loaf.length ? ` loaf ${run.loaf.join(" | ")}` : ""}`,
   );
-  return { ...run, fps, p95, longest, idleFps };
+  const judged: Judged[] = run.long.map((t) => {
+    const { cpu, parts } = thread?.during(t.start, t.ms) ?? { cpu: t.ms, parts: "not traced" };
+    return { what: parts, ms: t.ms, cpu, limit: LONG_TASK_MS };
+  });
+  return { ...run, fps, p95, longest, idleFps, judged };
 }
 
 test("[PD-03] 200-burst stress at 4× CPU: engine holds its 420 cap, no long task over 65 ms @perf", async ({
@@ -503,11 +514,13 @@ test("[PD-03] 200-burst stress at 4× CPU: engine holds its 420 cap, no long tas
 }) => {
   // By engine, not project name: CI's @perf step runs pixel7 + desktop1440 (PD-A code review M1).
   test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
-  const run = await stressRun(page, test.info());
-  expect(run.fired).toBe(200);
-  expect(run.peak).toBe(420);
-  expect(run.times.length).toBeGreaterThan(60);
-  expect(run.longest).toBeLessThanOrEqual(LONG_TASK_MS);
+  await judgeMainThread(test.info(), async () => {
+    const run = await stressRun(page, test.info(), true);
+    expect(run.fired).toBe(200);
+    expect(run.peak).toBe(420);
+    expect(run.times.length).toBeGreaterThan(60);
+    return run.judged;
+  });
 });
 
 test("[PD-03] 200-burst stress at 4× CPU: 60 fps, p95 ≤ 16.8 ms @fps", async ({
