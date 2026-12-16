@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (21:31 IST) — lane A — P5-12 step D (synthetic checks), checkpoint
+- `wip/P5-12` `52839808`: D1 health.synthetic + System row; D2 migration 0144 sealed test account + 15-min sessions + stale-session sweep; D3 runner `cli/synthetic-check.mjs` + E2E; D4 `moz-synthetic@<env>.timer`, `moz-deploy synthetic`, staging's own basic-auth user; D5 deploy.yml production smoke, RUNBOOK §52. Security design check 21:20: no BLOCK/HIGH, M1–M6 built (M6 = staging proof).
+- Evidence: unit 313 across the touched files pass; int synthetic-account 5, synthetic-check 5, health 14, caddy-mtls 61; E2E synthetic-pages chromium (production build) pass; pre-push `pnpm check` + SAST green on `a9105198` (first push red: audit-catalog scan → KI-268, fixed).
+- CI 49839878634 queued on `52839808`. NOT VERIFIED: staging run through Cloudflare; task-level security review of the step D diff (before the tick). Next: step E (docs, cost note).
+
 ## 2026-12-16 (16:59 IST) — lane A — P5-12 step C2 (provider quotas), checkpoint
 - `wip/P5-12` `0e25d08f`: hourly `provider-usage` sweep (R2 via Cloudflare GraphQL, UptimeRobot v2) → `provider:*` heartbeats → `quota.r2_storage|r2_ops|uptime_monitors` at exactly 70%; System page rows; scheduled.yml `budget-alert` (Actions ≥ 70%) → scheduled-ci issue.
 - Evidence: unit provider-usage 10/10, health-rules + view-model + deploy-env + scheduled-workflow 33 pass; int provider-usage + jobs 20, health + system-failed-jobs 32 pass; `pnpm check` 5701 pass + processor-register fixed (24/24).
