@@ -733,6 +733,7 @@ export function OfferEditor({
         onClose={() => {
           setPreviewOpen(false);
         }}
+        historyBack
         title="Live preview"
         description="This is how customers will see your offer."
       >

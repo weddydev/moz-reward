@@ -8,4 +8,8 @@
   html:has([data-portal="admin"]) {
     scroll-padding-bottom: var(--bottom-bar-clear);
   }
+  /* An application's Activate and Reject stick above the dock: clear of them too (P5-09). */
+  html:has([data-portal="admin"] [data-sticky-actions]) {
+    scroll-padding-bottom: calc(var(--bottom-bar-clear) + 96px);
+  }
 }

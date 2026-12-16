@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { focusNewPage } from "./RouteContent";
+import { focusNewPage } from "@/lib/keep-focus";
 
 describe("[P1-18] focus after a client navigation (P1-B close QA L4)", () => {
   beforeEach(() => {
@@ -17,6 +17,19 @@ describe("[P1-18] focus after a client navigation (P1-B close QA L4)", () => {
     const title = document.getElementById("title");
     expect(document.activeElement).toBe(title);
     expect(title?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("[P5-09] the page's name is said once: by the heading that takes the focus, else by Next.js's announcer", () => {
+    const host = document.createElement("next-route-announcer");
+    const region = document.createElement("div");
+    region.setAttribute("aria-live", "assertive");
+    host.attachShadow({ mode: "open" }).append(region);
+    document.body.append(host);
+    focusNewPage(content());
+    expect(region.getAttribute("aria-live")).toBe("off");
+    document.getElementById("dock")?.focus();
+    focusNewPage(content());
+    expect(region.getAttribute("aria-live")).toBe("assertive");
   });
 
   it("[P1-18] focus still on the page (the dock link that was pressed) stays where it is", () => {

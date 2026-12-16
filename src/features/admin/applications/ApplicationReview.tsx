@@ -178,6 +178,7 @@ export function ApplicationReview({
     <div
       className="sticky bottom-[var(--fixed-bottom)] z-10 lg:top-4 lg:bottom-auto lg:col-start-2 lg:row-start-2 lg:self-start"
       data-testid="application-actions"
+      data-sticky-actions=""
       data-hydrating={hydrated ? undefined : ""}
     >
       <Card className="flex flex-col gap-3 p-4">

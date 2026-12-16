@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { keepFocus } from "@/lib/keep-focus";
 import { applyTier } from "@/lib/motion/tier";
 import {
   type AccountState,
@@ -32,9 +33,11 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
     applyTier(); // the pre-paint script set it; this keeps it right (and honours a /dev/motion override)
     document.documentElement.dataset.hydrated = "true";
     armSound(); // audio unlocks inside the first tap or key press, never before (DESIGN §9)
+    const stopFocus = keepFocus();
     const stopTabs = watchOtherTabs();
     const stopSystem = watchSystemMotion();
     return () => {
+      stopFocus();
       stopTabs();
       stopSystem();
     };

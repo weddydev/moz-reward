@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
+import { checkDialog, walk } from "./focus-checks";
 import { LEGAL_PAGES } from "../../../src/content/legal";
 import { SWEEP_AREAS, type SweepArea } from "../../support/a11y-routes";
 import { apply } from "../support/applications";
@@ -12,6 +13,9 @@ import type { Page } from "@playwright/test";
  * (`tests/support/a11y-routes.ts`), signed in with the right role, over seeded data and in its empty state where that
  * is a different screen, at 390 and 1440. No serious or critical violation. Each area writes every finding, the minor
  * ones and what axe could not decide included, to `.artifacts/a11y/<width>/<area>.json`.
+ *
+ * Each page is then tabbed round once (step B, `focus-checks.ts`): skip link first, every control reached, its focus
+ * seen, no trap. The dialogs, sheets and menus a page can open (`OPENERS`) are opened by keyboard and scanned too.
  *
  * It runs on pixel7 (set to 390 wide) and desktop1440 only: axe reads the DOM and computed styles, which the engines
  * share, and the shared guard still scans the last page of every WebKit test.
@@ -41,7 +45,56 @@ type Scan = {
   url: string;
   findings: Finding[];
   undecided: Finding[];
+  /** What went wrong for a keyboard user: the walk round the page, and the dialogs opened on it. */
+  keyboard: string[];
 };
+
+/**
+ * What opens a dialog, sheet or menu: each is pressed once per area, on the first page that shows it. `width` limits
+ * it to the size that has it. An opener its area no longer shows fails the sweep.
+ */
+const OPENERS: Readonly<
+  Partial<Record<SweepArea, readonly (string | { css: string; width: number })[]>>
+> = {
+  "customer-home": ["shop-leave", "shop-receipt-open", "reward-redeem"],
+  "customer-market": ["market-report", "market-block", "my-listing-delete"],
+  "shop-daily": [
+    { css: '[data-portal-nav="bottom"] button[aria-haspopup="dialog"]', width: 390 },
+    { css: 'button[aria-label^="Approve "]', width: 0 },
+    { css: 'button[aria-label^="Reject "]', width: 0 },
+    "suggestion-edit",
+    "customers-export",
+    "private-offer-open",
+  ],
+  "shop-manage": [
+    "offer-end-early",
+    { css: '[data-testid="offer-preview-open"]', width: 390 },
+    "staff-invite-open",
+  ],
+  "admin-accounts": [
+    "reject-open",
+    "shop-suspend",
+    "shop-close",
+    "plan-renew",
+    "customer-block",
+    "customer-export",
+    "customer-deletion",
+    "recovery-open",
+    "complaint-acknowledge",
+    "complaint-close",
+  ],
+  "admin-trust": ["fraud-dismiss", "fraud-confirm", "featured-book", "team-invite-open"],
+  "public-site": [
+    "landing-rate",
+    // Signed in and not a member yet: anyone else's "Collect points" is a link to another page.
+    { css: 'a[data-testid="landing-collect"][href^="/s/"]', width: 0 },
+  ],
+};
+const openersOf = (area: SweepArea, width: number): { name: string; css: string }[] =>
+  (OPENERS[area] ?? []).flatMap((o) => {
+    if (typeof o === "string") return [{ name: o, css: `[data-testid="${o}"]` }];
+    return o.width === 0 || o.width === width ? [{ name: o.css, css: o.css }] : [];
+  });
 
 const finding = (r: AxeResults["violations"][number]): Finding => ({
   id: r.id,
@@ -103,7 +156,11 @@ async function settle(page: Page): Promise<void> {
   }, 8_000);
 }
 
-async function scan(page: Page, visit: Visit): Promise<Scan> {
+async function scan(
+  page: Page,
+  visit: Visit,
+  openers: { name: string; css: string }[] = [],
+): Promise<Scan> {
   const url = visit.url ?? visit.route;
   const name = `${visit.route}${visit.state ? ` (${visit.state})` : ""}`;
   // Only the fragment differs from the page before: without this, no load happens.
@@ -119,12 +176,20 @@ async function scan(page: Page, visit: Visit): Promise<Scan> {
     await expect(page.locator('[data-page="error"], [data-page="not-found"]'), name).toHaveCount(0);
   // Toasts fade on their own timer and are checked in overlays.spec (see the shared guard).
   const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).exclude(".m-toast").analyze();
+  const keyboard = await walk(page);
+  for (const opener of [...openers]) {
+    const button = page.locator(`${opener.css}:not(:disabled)`).filter({ visible: true });
+    if ((await button.count()) === 0) continue;
+    openers.splice(openers.indexOf(opener), 1);
+    keyboard.push(...(await checkDialog(page, button.first(), opener.name)));
+  }
   return {
     route: visit.route,
     state: visit.state ?? "default",
     url: landed,
     findings: axe.violations.map(finding),
     undecided: axe.incomplete.map(finding),
+    keyboard,
   };
 }
 
@@ -138,8 +203,9 @@ async function sweep(
   const width = page.viewportSize()?.width ?? 0;
   // The desktop rail opens under a resting pointer (KI-206).
   await page.mouse.move(width - 1, 1);
+  const openers = openersOf(area, width);
   for (const group of groups)
-    for (const visit of await group()) scans.push(await scan(page, visit));
+    for (const visit of await group()) scans.push(await scan(page, visit, openers));
 
   const dir = path.join(".artifacts", "a11y", String(width));
   mkdirSync(dir, { recursive: true });
@@ -150,7 +216,19 @@ async function sweep(
       .filter((f) => f.impact === "serious" || f.impact === "critical")
       .map((f) => `${s.route} (${s.state}) ${f.impact} ${f.id}\n    ${f.nodes.join("\n    ")}`),
   );
-  expect(bad, `axe at ${String(width)}`).toEqual([]);
+  expect.soft(bad, `axe at ${String(width)}`).toEqual([]);
+  expect
+    .soft(
+      scans.flatMap((s) => s.keyboard.map((k) => `${s.route} (${s.state}) ${k}`)),
+      `keyboard at ${String(width)}`,
+    )
+    .toEqual([]);
+  expect
+    .soft(
+      openers.map((o) => o.name),
+      `${area}: openers no page showed`,
+    )
+    .toEqual([]);
   const missed = SWEEP_AREAS[area].filter((r) => !scans.some((s) => s.route === r));
   expect(missed, `${area}: routes never opened`).toEqual([]);
 }

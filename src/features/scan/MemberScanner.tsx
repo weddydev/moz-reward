@@ -10,6 +10,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
@@ -417,6 +418,7 @@ export function MemberScanner({
         onClose={close}
         title={open ? "Request waiting" : "Award gold"}
         description={member ? `${member.name} · ${member.memberId}` : undefined}
+        historyBack
       >
         {found && member && open ? (
           <div className="flex flex-col gap-4" data-testid="scanner-open-request">
@@ -456,7 +458,9 @@ export function MemberScanner({
             }
             onOpenRequest={(requestId) => {
               toast(`${member.name} already asked for gold: approve that request.`, "info");
-              router.push(`/dashboard/requests?approve=${requestId}`);
+              void leaveSheets().then(() => {
+                router.push(`/dashboard/requests?approve=${requestId}`);
+              });
             }}
           />
         ) : null}

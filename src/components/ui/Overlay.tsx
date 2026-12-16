@@ -14,12 +14,13 @@ import {
 import { createPortal } from "react-dom";
 import { FxCanvas } from "@/components/motion/FxCanvas";
 import { cx } from "@/lib/cx";
+import { around, focusNewPage, land } from "@/lib/keep-focus";
 import { useHydrated } from "@/lib/use-hydrated";
 import { trapTab } from "./focus-trap";
 import { IconButton } from "./IconButton";
 import { currentTrigger, trackTriggers } from "./overlay-trigger";
 import { lockScroll } from "./scroll-lock";
-import { sheetHistory } from "./sheet-history";
+import { leaveSheets, sheetHistory } from "./sheet-history";
 import { useSheetDrag } from "./use-sheet-drag";
 
 export type OverlayKind = "modal" | "panel" | "sheet";
@@ -58,14 +59,25 @@ export type OverlayProps = {
   onOpened?: () => void;
   /**
    * Back closes it (P4-04 plan §9): while open it has a history entry of its own on the same address
-   * (`sheet-history.ts`). Customer sheets turn this on; a flow that navigates from inside the open overlay calls
-   * `leaveSheets()` first.
+   * (`sheet-history.ts`). A link inside it takes that entry off by itself; a flow that navigates from inside the open
+   * overlay by script calls `leaveSheets()` first.
    */
   historyBack?: boolean;
   className?: string;
 };
 
 type Phase = "closed" | "open" | "closing";
+
+/** A plain click on a link that takes this tab to another page of the app (not a new tab, a download or `tel:`). */
+function samePageTab(e: React.MouseEvent, link: HTMLAnchorElement): boolean {
+  return (
+    e.button === 0 &&
+    !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) &&
+    (link.target === "" || link.target === "_self") &&
+    !link.hasAttribute("download") &&
+    link.origin === location.origin
+  );
+}
 
 /** Focus is nowhere useful after a close: on `<body>`, or still inside the dialog that is leaving. */
 function lostFocus(dialog: HTMLDialogElement | null): boolean {
@@ -114,6 +126,8 @@ export function Overlay({
   const gripRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  /** What was around the trigger when it opened this: where focus goes if the trigger is gone by the close. */
+  const triggerPlaces = useRef<HTMLElement[]>([]);
   const releaseScroll = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   const fallbackRef = useRef(fallbackFocus);
@@ -146,14 +160,18 @@ export function Overlay({
   const restoreFocus = useCallback((dialog: HTMLDialogElement | null) => {
     const target = returnFocus.current;
     returnFocus.current = null;
-    // Trigger removed while open: focus stays on the page (the browser falls back to <body>), no error, unless
-    // the overlay names a fallback (P1-D close QA MINOR 7).
+    // Trigger removed while open (an approved request left the list): the fallback the overlay names (P1-D close QA
+    // MINOR 7), else what is left around the trigger; with none on this page (it opened by itself, or by a link on the
+    // page before: `?rate=1`), the page's heading (P5-09).
     if (target?.isConnected) target.focus({ preventScroll: true });
     else if (lostFocus(dialog)) {
       const fallback = fallbackRef.current?.();
       if (fallback?.isConnected) {
         if (!fallback.hasAttribute("tabindex")) fallback.setAttribute("tabindex", "-1");
         fallback.focus({ preventScroll: true });
+      } else if (!land(triggerPlaces.current)) {
+        (document.activeElement as HTMLElement | null)?.blur();
+        focusNewPage(document.body);
       }
     }
   }, []);
@@ -187,6 +205,23 @@ export function Overlay({
     };
   }, [backable]);
 
+  // A link followed from inside: the entry comes off first, then the same click goes on, so Back from the new page
+  // lands on this one and not on an entry for a sheet that is gone (P5-09). Taps while it comes off are dropped.
+  const leaving = useRef(false);
+  const onLinkClick = (e: React.MouseEvent): void => {
+    if (historyToken.current === null || (sheetHistory().size === 0 && !leaving.current)) return;
+    const link = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!link || !samePageTab(e, link)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (leaving.current) return;
+    leaving.current = true;
+    void leaveSheets().then(() => {
+      leaving.current = false;
+      link.click();
+    });
+  };
+
   // Open: into the top layer, lock the page, move focus in (with `openOnFrame`, in the next frame).
   useLayoutEffect(() => {
     if (phase !== "open") return;
@@ -198,6 +233,7 @@ export function Overlay({
       if (!dialog.open) {
         // Remember the trigger before showModal() moves focus.
         returnFocus.current = currentTrigger();
+        triggerPlaces.current = returnFocus.current ? around(returnFocus.current) : [];
         dialog.showModal();
         openedAt.current = performance.now();
         opened = true;
@@ -286,13 +322,15 @@ export function Overlay({
 
   // Unmounted while open (route change): give the page back. Unmounted while closing (the parent's own exit timer
   // beat the transition's `finished`, e.g. on a loaded phone): `finish` never ran, so put focus back here, or it is
-  // left on <body> (CI 45962514589). Not while open: a route change's new page places focus itself.
+  // left on <body> (CI 45962514589). Unmounted while open by its parent's own `{open && …}`, the trigger still there:
+  // focus goes back to it too (P5-09); no fallback then, as a route change's new page places focus itself.
   useEffect(() => {
     const dialog = dialogRef.current;
     return () => {
       releaseScroll.current?.();
       releaseScroll.current = null;
       if (phaseRef.current === "closing") restoreFocus(dialog);
+      else if (returnFocus.current?.isConnected && lostFocus(dialog)) restoreFocus(dialog);
     };
   }, [restoreFocus]);
 
@@ -384,6 +422,7 @@ export function Overlay({
         ref={panelRef}
         tabIndex={-1}
         data-part="panel"
+        onClickCapture={onLinkClick}
         className={cx("overlay-panel bg-surface text-ink", className)}
       >
         <div ref={gripRef} data-part="grip" className="overlay-grip">

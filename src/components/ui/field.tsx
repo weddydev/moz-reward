@@ -1,6 +1,8 @@
 import { type FocusEvent, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
 import { anim } from "@/lib/motion/anim";
 import { FIELD as FIELD_MOTION } from "@/lib/motion/controls";
+// Every form is made of these fields: a failed submit moves focus to the first one with an error.
+import "@/lib/focus-invalid";
 
 /** Shared wiring for the Molten fields (TextField, TextArea, Select): label inside, error or hint below. */
 export type Common = {

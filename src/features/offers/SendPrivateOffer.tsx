@@ -55,6 +55,7 @@ export function SendPrivateOffer({
       <Overlay
         open={open}
         onClose={close}
+        historyBack
         title="Send private offer"
         description={"name" in target ? `To ${target.name}` : "To a group of your members"}
       >

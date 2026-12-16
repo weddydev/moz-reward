@@ -117,6 +117,7 @@ export function RequestsQueue({
       <Overlay
         open={panel?.kind === "approve"}
         onClose={close}
+        historyBack
         title={
           panel?.row.status === "awaiting_owner" ? "Approve over-limit award" : "Approve visit"
         }
@@ -135,6 +136,7 @@ export function RequestsQueue({
       <Overlay
         open={panel?.kind === "reject"}
         onClose={close}
+        historyBack
         title="Reject request"
         description={panel ? who(panel.row) : undefined}
       >
