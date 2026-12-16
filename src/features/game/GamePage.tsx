@@ -687,21 +687,21 @@ export function GamePage({
   );
 }
 
-/** The Game Rules header link (P5-05, C-310): a 44 px icon named "Game Rules". */
+/** The Game Rules header link (P5-05, C-310): the bell's pearl surface and 44 px height, with its name on it. */
 function GameRulesLink({ className }: { className?: string }): React.JSX.Element {
   return (
     <Link
       href={GAME_RULES_PATH}
       prefetch={false}
       aria-label="Game Rules"
-      title="Game Rules"
       className={cx(
         className,
-        "pressable text-ink hover:bg-surface-2 inline-grid size-11 shrink-0 place-items-center rounded-md",
+        "pressable border-line text-ink text-small inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border bg-white/80 px-3.5 font-semibold max-[359px]:gap-1 max-[359px]:px-2.5",
       )}
       data-testid="game-rules-link"
     >
-      <Icon icon={ScrollText} />
+      <Icon icon={ScrollText} size={18} />
+      Rules
     </Link>
   );
 }

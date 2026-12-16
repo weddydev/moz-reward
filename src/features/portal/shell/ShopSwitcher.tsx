@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Popover, usePopoverClose } from "@/components/motion";
 import { Icon } from "@/components/ui/Icon";
+import { leaveSheets } from "@/components/ui/sheet-history";
 import { toast } from "@/components/ui/Toast";
 import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -43,9 +44,11 @@ function useSwitch(
     choose: (shopId) => {
       setBusy(shopId);
       switchShop({ shopId })
-        .then((r) => {
+        .then(async (r) => {
           if (r.ok) {
             announceSwitch();
+            // From the "More" sheet, which has a history entry of its own while it is open.
+            await leaveSheets();
             router.push(r.data.to);
             setBusy(null);
             onSwitched?.();

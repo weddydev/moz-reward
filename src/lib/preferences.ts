@@ -8,8 +8,8 @@ import { MOTION_ATTRIBUTE, RM_CLASS, STORAGE_KEYS } from "./preferences-prepaint
  *   `<html data-reduce-motion="true|false">` (absent = follow the system), which is what the CSS reads. The
  *   inline `PREPAINT_SCRIPT` sets the attribute before first paint; this module keeps it right afterwards.
  * - Sounds default to on; "off" is stored.
- * - Signed-in customers also keep both in their profile. `connectAccount` reconciles device and profile (see
- *   `reconcile`), and every later change is saved through the `saver` given there.
+ * - Signed-in customers also keep both in their profile. `connectAccount` (`preferences-account.ts`) reconciles
+ *   device and profile (see `reconcile`), and every later change is saved through the `saver` given there.
  *
  * Storage can be blocked (private mode): every read falls back to the default and nothing throws.
  */
@@ -44,7 +44,7 @@ function readKey(key: string): string | null {
   }
 }
 
-function writeKey(key: string, value: string | null): void {
+export function writeKey(key: string, value: string | null): void {
   try {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
@@ -76,7 +76,7 @@ function readSoundChoice(): boolean | null {
 
 export const readSoundPreference = (): boolean => readSoundChoice() ?? true;
 
-function readSync(): SyncState {
+export function readSync(): SyncState {
   const v = readKey(STORAGE_KEYS.sync);
   return v === "synced" || v === "pending" ? v : null;
 }
@@ -86,21 +86,6 @@ export function applyMotionPreference(pref: MotionPreference = readMotionPrefere
   if (pref === "system") root.removeAttribute(MOTION_ATTRIBUTE);
   else root.setAttribute(MOTION_ATTRIBUTE, pref === "reduce" ? "true" : "false");
   root.classList.toggle(RM_CLASS, resolveReducedMotion(pref, window.matchMedia(QUERY).matches));
-}
-
-/**
- * Follows the system setting while the page is open (it can change mid-burst): re-applies `<html class="rm">`
- * and tells the hooks. Returns the cleanup. Mounted once by `ApplyPreferences`.
- */
-export function watchSystemMotion(): () => void {
-  const mql = window.matchMedia(QUERY);
-  const onChange = (): void => {
-    applyMotionPreference();
-  };
-  mql.addEventListener("change", onChange);
-  return () => {
-    mql.removeEventListener("change", onChange);
-  };
 }
 
 /** Pure decision, exported for tests. */
@@ -114,10 +99,7 @@ export function isReducedMotion(): boolean {
 
 const motionToAccount = (pref: MotionPreference): boolean | null =>
   pref === "system" ? null : pref === "reduce";
-const motionFromAccount = (value: boolean | null): MotionPreference =>
-  value === null ? "system" : value ? "reduce" : "full";
-
-function storeMotion(pref: MotionPreference): void {
+export function storeMotion(pref: MotionPreference): void {
   memoryMotion = pref;
   writeKey(STORAGE_KEYS.motion, pref === "system" ? null : pref);
   // Readable storage is the source of truth (other tabs write it); memory only covers blocked storage.
@@ -125,7 +107,7 @@ function storeMotion(pref: MotionPreference): void {
   applyMotionPreference(pref);
 }
 
-function storeSound(on: boolean | null): void {
+export function storeSound(on: boolean | null): void {
   memorySound = on;
   const stored = on === null ? null : on ? "on" : "off";
   writeKey(STORAGE_KEYS.sound, stored);
@@ -134,54 +116,25 @@ function storeSound(on: boolean | null): void {
 
 /* ---- profile sync ---- */
 
-export type DevicePreferences = AccountPreferences & { sync: SyncState };
-
-export type SyncPlan = {
-  /** Values this device takes from the profile (null = nothing to change). */
-  adopt: AccountPreferences | null;
-  /** Send the device's (post-adopt) values to the profile. */
-  push: boolean;
-};
-
-/**
- * Device vs profile, decided once per page load and after sign-in (P0-08 AC 8):
- * - `pending`: a change made on this device never reached the profile → the device wins and is sent again.
- * - `synced`: this device already follows the profile → take the profile's values, "no choice" included.
- * - neither (choices made signed out): per setting, the profile's choice wins when it has one; otherwise the
- *   device's choice is kept and saved to the profile.
- */
-export function reconcile(device: DevicePreferences, account: AccountPreferences): SyncPlan {
-  if (device.sync === "pending") return { adopt: null, push: true };
-  if (device.sync === "synced") {
-    const same = device.reduceMotion === account.reduceMotion && device.soundOn === account.soundOn;
-    return { adopt: same ? null : account, push: false };
-  }
-  const merged: AccountPreferences = {
-    reduceMotion: account.reduceMotion ?? device.reduceMotion,
-    soundOn: account.soundOn ?? device.soundOn,
-  };
-  const adopt =
-    merged.reduceMotion === device.reduceMotion && merged.soundOn === device.soundOn
-      ? null
-      : merged;
-  const push = merged.reduceMotion !== account.reduceMotion || merged.soundOn !== account.soundOn;
-  return { adopt, push };
+let saver: PreferenceSaver | null = null;
+/** Where changes are saved from now on (null: this device only). */
+export function setSaver(next: PreferenceSaver | null): void {
+  saver = next;
 }
 
-let saver: PreferenceSaver | null = null;
 const listeners = new Set<() => void>();
-const notify = (): void => {
+export const notify = (): void => {
   listeners.forEach((l) => {
     l();
   });
 };
 
-const deviceValues = (): AccountPreferences => ({
+export const deviceValues = (): AccountPreferences => ({
   reduceMotion: motionToAccount(readMotionPreference()),
   soundOn: readSoundChoice(),
 });
 
-async function push(): Promise<void> {
+export async function push(): Promise<void> {
   const save = saver;
   if (!save) return;
   writeKey(STORAGE_KEYS.sync, "pending");
@@ -206,29 +159,6 @@ async function push(): Promise<void> {
   }
 }
 
-/**
- * Called once the server's answer about the caller is known (page load, and again after sign-in / sign-out).
- * Returns the save in flight, if any (tests await it).
- */
-export function connectAccount(account: AccountState, save: PreferenceSaver): Promise<void> {
-  if (account === "unknown") return Promise.resolve(); // couldn't read the profile: change nothing
-  if (account === "none") {
-    saver = null;
-    writeKey(STORAGE_KEYS.sync, null);
-    return Promise.resolve();
-  }
-  saver = save;
-  const plan = reconcile({ ...deviceValues(), sync: readSync() }, account);
-  if (plan.adopt) {
-    storeMotion(motionFromAccount(plan.adopt.reduceMotion));
-    storeSound(plan.adopt.soundOn);
-    notify();
-  }
-  if (plan.push) return push();
-  writeKey(STORAGE_KEYS.sync, "synced");
-  return Promise.resolve();
-}
-
 function changed(): Promise<void> {
   notify();
   if (saver) return push();
@@ -249,23 +179,12 @@ export function setSoundPreference(on: boolean): Promise<void> {
   return changed();
 }
 
-/**
- * Keeps this tab in step with other tabs (the `storage` event fires only in the tabs that did not write).
- * Returns the cleanup. Mounted once by `ApplyPreferences`.
- */
-export function watchOtherTabs(): () => void {
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key !== null && event.key !== STORAGE_KEYS.motion && event.key !== STORAGE_KEYS.sound)
-      return;
-    memoryMotion = null;
-    memorySound = null;
-    applyMotionPreference();
-    notify();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-  };
+/** Another tab changed the choices: forget what this page remembers, apply them and tell the hooks. */
+export function reread(): void {
+  memoryMotion = null;
+  memorySound = null;
+  applyMotionPreference();
+  notify();
 }
 
 /* ---- hooks ---- */

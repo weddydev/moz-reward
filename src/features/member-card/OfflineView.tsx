@@ -14,8 +14,8 @@ export function OfflineView(): React.JSX.Element {
         <Icon icon={WifiOff} className="text-gold-deep" />
         <h1 className="text-h1">You&rsquo;re offline</h1>
         <p className="text-body text-ink-2">
-          Your member card still works at the counter. Everything else comes back when you&rsquo;re
-          online.
+          Your member card still works at the counter. What this phone saved is below; the rest
+          comes back when you&rsquo;re online.
         </p>
       </div>
       <OfflineMemberCard />

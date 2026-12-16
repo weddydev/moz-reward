@@ -140,6 +140,7 @@ export function SuggestionActions({
         onClose={() => {
           if (busy !== "edit") setEditing(false);
         }}
+        historyBack
         title="Edit and send"
         description={`A private offer to ${name}`}
       >

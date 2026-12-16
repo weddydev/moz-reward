@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { precheck, uploadImage } from "@/features/uploads/upload-client";
@@ -33,6 +33,7 @@ export function ReceiptPhotoField({
   onChange: (state: ReceiptPhotoState) => void;
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const abort = useRef<AbortController | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "empty" });
   const report = useRef(onChange);
@@ -155,6 +156,7 @@ export function ReceiptPhotoField({
             celebrate={false}
             icon={<Icon icon={Camera} size={16} />}
             onClick={() => input.current?.click()}
+            aria-describedby={phase.kind === "failed" ? errorId : undefined}
             data-testid="receipt-photo-add"
           >
             Add receipt photo
@@ -162,7 +164,12 @@ export function ReceiptPhotoField({
         </div>
       )}
       {phase.kind === "failed" ? (
-        <p role="alert" className="text-small text-danger" data-testid="receipt-photo-error">
+        <p
+          id={errorId}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="receipt-photo-error"
+        >
           {phase.message}
         </p>
       ) : null}

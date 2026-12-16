@@ -168,7 +168,7 @@ export function MyListings({
                     <TransitionLink
                       href={`/market/${l.id}`}
                       prefetch={false}
-                      className="text-body font-semibold [overflow-wrap:anywhere] underline-offset-2 hover:underline"
+                      className="text-body hit-44 font-semibold [overflow-wrap:anywhere] underline-offset-2 hover:underline"
                     >
                       {l.title}
                     </TransitionLink>

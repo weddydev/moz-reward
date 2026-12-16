@@ -57,12 +57,18 @@ export function ApplicationDetails({ view }: { view: ApplicationDetailsView }): 
           </Row>
           <Row label="Owner">{view.ownerName}</Row>
           <Row label="Email">
-            <a href={`mailto:${view.email}`} className="underline underline-offset-2">
+            <a
+              href={`mailto:${view.email}`}
+              className="hit-44 inline-block underline underline-offset-2"
+            >
               {view.email}
             </a>
           </Row>
           <Row label="Phone">
-            <a href={`tel:${view.phone}`} className="underline underline-offset-2">
+            <a
+              href={`tel:${view.phone}`}
+              className="hit-44 inline-block underline underline-offset-2"
+            >
               {view.phone}
             </a>
           </Row>

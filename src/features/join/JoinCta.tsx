@@ -55,7 +55,8 @@ export function JoinCta({
         onFocus={warm}
         onTouchStart={warm}
         onClick={(e) => {
-          if (!hydrated) return;
+          // Not `if (!hydrated)`: this runs only once React has the link. A tap in the render before `hydrated` turns true
+          // then followed the link in place to `?join=1`, which a page already on screen doesn't read: no sheet (P5-09).
           e.preventDefault();
           setWanted(true);
           setOpen(true);

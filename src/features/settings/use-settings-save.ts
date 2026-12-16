@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { currentTrigger } from "@/components/ui/overlay-trigger";
 import { toast } from "@/components/ui/Toast";
 
 /** What every settings action returns (defineAction): data, or the words and the field that failed. */
@@ -46,6 +47,9 @@ export function useSettingsSave(): {
   const [signedOut, setSignedOut] = useState(false);
 
   async function save<T>(call: () => Promise<ActionResult<T>>, done: string): Promise<T | false> {
+    // A card saves with a plain button, not a submit: the pressed button names the card whose fields may fail.
+    const card = currentTrigger()?.closest("section");
+    card?.dispatchEvent(new Event("submit")); // `watchForms` listens
     setBusy(true);
     setSignedOut(false);
     try {

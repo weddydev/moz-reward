@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { currentTier } from "@/lib/motion/current-tier";
 import { EDGE, type EdgeGeometry, gildedEdge } from "@/lib/motion/gilded-edge";
-import { currentTier } from "@/lib/motion/tier";
 
 /**
  * The gilded edge (DESIGN v2 §6.2; PD-02): rendered as the last child of a card that doesn't clip, it draws the

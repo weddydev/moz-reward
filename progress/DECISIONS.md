@@ -12,6 +12,16 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-16 — P5-09 C: one shared announcer; 24-hour times on the owner's Overview
+Decision: `src/lib/announce.ts` (started by `after-hydration.ts`) says a status that arrives on the page with its text already in it, and a toast fired behind an open dialog; a component only renders `role="status"`. Where a toast or the celebration already says something, the card beside it is not a live region. The happy-hour card uses 24-hour times, like the request rows on the same screen.
+Why: screen readers skip a live region that arrives filled, and everything behind a modal dialog; before, a saved card was silent and a sent request was said twice.
+Consequence / revisit when: a new result needs `role="status"` and nothing else; what is heard still needs a person (FOLLOWUPS "[P5-09 person check, H-13]"). The Cookie Notice link inside the notice's sentence stays under 44 px (inline text, WCAG 2.5.8 exception).
+
+## 2026-12-16 — P5-09 C: what a page needs only after hydration is one chunk
+Decision: `src/features/preferences/after-hydration.ts` holds the accessibility watchers of P5-09, the profile sync of the preferences, and the other-tabs and system-motion listeners. `ApplyPreferences` fetches it once the page works. The effect tier is no longer set a second time after hydration: the pre-paint script's answer stands. `lib/preferences.ts` keeps only what a page reads at once; the rest is `lib/preferences-account.ts`.
+Why: the watchers put 24 routes 0.4 to 1.0 KB gzip over P5-08's ceilings, which are the human's; now every route is under, about 0.7 KB less each.
+Consequence / revisit when: until the chunk arrives on a slow line, a control that goes away drops focus and a saved card isn't announced. A listener every page needs, but not for its first paint or tap, goes there.
+
 ## 2026-12-16 — P5-04 closed, Play part carried to P5-14
 Decision: P5-04 is ticked on the staging app (asset-link check PASS, H-124 fine on two phones). The production asset-link check, the Play closed test and the last listing answers move to C-317 (P5-14).
 Why: they need production live (P5-12) and the client's Play account (H-12); the brief already carries the production check to P5-14. The closed test is carried the same way.
@@ -21,6 +31,10 @@ Consequence / revisit when: the 14-day closed test must start right after P5-12,
 Decision: `ci.yml` splits the Chromium projects (pixel7 + desktop1440) over 3 shards; same specs, same 35-minute limit.
 Why: shards took 22–32 min; on a slow runner main's run 49730095123 was cut off at 35 min with every test passed, and the Deploy was skipped (KI-375). P5-09's page sweep adds more.
 Consequence / revisit when: one more runner per push; a shard near 30 min again → a fourth.
+## 2026-12-16 — P5-09 B: focus is kept by two shared watchers, not by each component
+Decision: `src/lib/keep-focus.ts` (started by `ApplyPreferences`) puts focus on what is left around a control that went away, or on the new page's heading; `src/lib/focus-invalid.ts` (loaded with `Field`) puts it on the first invalid field after a failed submit. A link inside an overlay with `historyBack` takes the overlay's history entry off before it is followed, so the "More" sheet and the member scanner close on Back too (before, Back left the page).
+Why: about 1.3 KB gzip once, instead of focus code in every card and form; a component that places focus itself still gets there first.
+Consequence / revisit when: a new form or card needs nothing; a script that navigates from inside an open overlay still calls `leaveSheets()`. The page walk in `tests/e2e/a11y` catches a control that shows no focus or is covered.
 
 ## 2026-12-15 — P5-07 D2: "Use a passkey" only for an account with one; passkey sign-in is one step
 Decision: (1) Every step-up dialog (the shared admin `StepUpDialog`, the activation and credit-note dialogs, the staff board's invite and code dialogs, the shop customer export) keeps the code field and adds "Use a passkey" (`proveWithPasskey`: options → browser prompt → assertion through the same action). It shows only when the session's principal has a passkey (the admin and shop layouts set `PasskeyStepUpProvider` from `gate.principal.hasPasskey`) and the browser has WebAuthn (`useSyncExternalStore`, false on the server: no hydration mismatch); a passkey refusal is shown on the code field, never the "Open Security settings" block. (2) "Sign in with a passkey" on `/staff/sign-in` is one step (no password, no code): the passkey is both factors because user verification is required, and the server keeps the same limits, the admin IP allowlist and the MFA session flag. (3) The security page lists the user's passkeys (name or "Passkey added <date>", Synced badge); an admin owner's only passkey has no Remove button (the server refuses it too, HIGH-3), with the 2FA-reset pointer shown instead. (4) C-16: a passkey sign-in makes an MFA session even when the request carries another (stale) session; before, the "enrolment inside a password session" guard (audit security #5, meant for the TOTP endpoint) also caught `/passkey/verify-authentication`, so re-signing in over a stale admin session gave a non-MFA session and the gate sent the owner back to sign-in. The guard now applies to code endpoints only (`sessionIsMfaVerified` in `src/server/auth/mfa.ts`): a passkey is registered only from an MFA session and needs user verification, so it is both factors on its own.

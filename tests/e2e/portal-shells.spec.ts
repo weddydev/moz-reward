@@ -545,9 +545,12 @@ test.describe("[P0-12] P0-D QA fixes", () => {
     await expect(page).toHaveURL(/\/dashboard\/requests$/);
     await bar.getByRole("button", { name: "More" }).click();
     await expect(page.getByRole("dialog", { name: "More" })).toBeVisible();
+    // The sheet first, then the page (P5-09).
+    await page.goBack();
+    await expect(page.getByRole("dialog", { name: "More" })).toBeHidden();
+    await expect(page).toHaveURL(/\/dashboard\/requests$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByRole("dialog", { name: "More" })).toBeHidden();
   });
 
   test.describe("offline", () => {

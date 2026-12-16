@@ -1,7 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { TextField } from "@/components/ui/TextField";
@@ -55,6 +55,7 @@ export function LocationCard({
   const [finding, setFinding] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  const pinError = useId();
   const centre = pin ?? found;
   const unavailable = (): string => (centre ? FIND_MESSAGES.unavailable : UNAVAILABLE_NO_PIN);
 
@@ -190,6 +191,7 @@ export function LocationCard({
           }}
           testId="settings-pin-map"
           disabled={locked}
+          errorId={errors["pin"] ? pinError : undefined}
         />
       ) : (
         <p className="text-body text-ink-2" data-testid="settings-pin-empty">
@@ -197,7 +199,12 @@ export function LocationCard({
         </p>
       )}
       {errors["pin"] ? (
-        <p role="alert" className="text-small text-danger" data-testid="settings-pin-error">
+        <p
+          id={pinError}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="settings-pin-error"
+        >
           {errors["pin"]}
         </p>
       ) : null}

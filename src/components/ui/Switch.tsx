@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { cx } from "@/lib/cx";
+import { joinIds } from "@/lib/join-ids";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { SWITCH } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
@@ -22,6 +23,7 @@ export function Switch({
   label,
   description,
   disabled,
+  errorId,
   parity,
 }: {
   checked: boolean;
@@ -29,6 +31,8 @@ export function Switch({
   label: string;
   description?: string;
   disabled?: boolean;
+  /** The id of the error shown for this switch, while there is one. */
+  errorId?: string | undefined;
   parity?: string;
 }): React.JSX.Element {
   const id = useId();
@@ -85,7 +89,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-describedby={description ? `${id}-d` : undefined}
+        aria-describedby={joinIds(description && `${id}-d`, errorId)}
         disabled={disabled || !hydrated}
         onClick={() => {
           const next = !checked;

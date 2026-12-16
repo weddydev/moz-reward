@@ -2,8 +2,8 @@
 
 import { useId } from "react";
 import { cx } from "@/lib/cx";
+import { joinIds } from "@/lib/join-ids";
 import { useHydrated } from "@/lib/use-hydrated";
-import { joinIds } from "./field";
 import { LiquidChoice } from "./LiquidChoice";
 
 export type RadioOption<T extends string> = { value: T; label: string; description?: string };

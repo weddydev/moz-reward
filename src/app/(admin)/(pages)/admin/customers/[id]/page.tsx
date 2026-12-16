@@ -174,7 +174,7 @@ export default async function AdminCustomerPage({
                     <span className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/admin/shops/${m.shopId}`}
-                        className="font-semibold underline-offset-2 hover:underline"
+                        className="hit-44 inline-block font-semibold underline-offset-2 hover:underline"
                       >
                         {m.shopName}
                       </Link>

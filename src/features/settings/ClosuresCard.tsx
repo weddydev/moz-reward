@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarPlus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
@@ -36,6 +36,7 @@ export function ClosuresCard({
   const [note, setNote] = useState("");
   const [addError, setAddError] = useState<string | undefined>();
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  const listError = useId();
 
   function add(): void {
     if (date === "") {
@@ -93,6 +94,7 @@ export function ClosuresCard({
           value={date}
           error={addError}
           errorKey={attempt}
+          aria-describedby={errors["closures"] ? listError : undefined}
           onChange={(e) => {
             setDate(e.target.value);
             setAddError(undefined);
@@ -145,7 +147,12 @@ export function ClosuresCard({
         </ul>
       )}
       {errors["closures"] ? (
-        <p role="alert" className="text-small text-danger" data-testid="settings-closures-error">
+        <p
+          id={listError}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="settings-closures-error"
+        >
           {errors["closures"]}
         </p>
       ) : null}

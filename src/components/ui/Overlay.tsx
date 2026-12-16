@@ -17,7 +17,7 @@ import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
 import { trapTab } from "./focus-trap";
 import { IconButton } from "./IconButton";
-import { currentTrigger, trackTriggers } from "./overlay-trigger";
+import { currentTrigger, FOCUS_LOST, trackTriggers } from "./overlay-trigger";
 import { lockScroll } from "./scroll-lock";
 import { sheetHistory } from "./sheet-history";
 import { useSheetDrag } from "./use-sheet-drag";
@@ -58,8 +58,8 @@ export type OverlayProps = {
   onOpened?: () => void;
   /**
    * Back closes it (P4-04 plan §9): while open it has a history entry of its own on the same address
-   * (`sheet-history.ts`). Customer sheets turn this on; a flow that navigates from inside the open overlay calls
-   * `leaveSheets()` first.
+   * (`sheet-history.ts`). A link inside it takes that entry off first (`lib/a11y-watch.ts`); a flow that navigates from inside the open
+   * overlay by script calls `leaveSheets()` first.
    */
   historyBack?: boolean;
   className?: string;
@@ -146,15 +146,16 @@ export function Overlay({
   const restoreFocus = useCallback((dialog: HTMLDialogElement | null) => {
     const target = returnFocus.current;
     returnFocus.current = null;
-    // Trigger removed while open: focus stays on the page (the browser falls back to <body>), no error, unless
-    // the overlay names a fallback (P1-D close QA MINOR 7).
+    // Trigger removed while open (an approved request left the list): the fallback the overlay names (P1-D close QA
+    // MINOR 7), else what is left around the trigger; with none on this page (it opened by itself, or by a link on the
+    // page before: `?rate=1`), the page's heading (P5-09).
     if (target?.isConnected) target.focus({ preventScroll: true });
     else if (lostFocus(dialog)) {
       const fallback = fallbackRef.current?.();
       if (fallback?.isConnected) {
         if (!fallback.hasAttribute("tabindex")) fallback.setAttribute("tabindex", "-1");
         fallback.focus({ preventScroll: true });
-      }
+      } else document.dispatchEvent(new CustomEvent(FOCUS_LOST, { detail: dialog }));
     }
   }, []);
 
@@ -261,7 +262,8 @@ export function Overlay({
   }, [phase, finish]);
 
   // A body that scrolls must be reachable by keyboard (axe scrollable-region-focusable); one that fits is not a stop.
-  // While more of it sits below the fold, `data-overflow` fades its bottom edge as a scroll cue (P1-A DES-M2).
+  // While more of it sits below the fold, `data-overflow` fades its bottom edge as a scroll cue (P1-A DES-M2);
+  // `watchScrolled` (lib/a11y-watch) does the same for its top edge.
   useEffect(() => {
     const body = bodyRef.current;
     if (phase !== "open" || !body || typeof ResizeObserver === "undefined") return;
@@ -286,7 +288,8 @@ export function Overlay({
 
   // Unmounted while open (route change): give the page back. Unmounted while closing (the parent's own exit timer
   // beat the transition's `finished`, e.g. on a loaded phone): `finish` never ran, so put focus back here, or it is
-  // left on <body> (CI 45962514589). Not while open: a route change's new page places focus itself.
+  // left on <body> (CI 45962514589). Not while open: a route change's new page places focus itself, and
+  // for a parent's own `{open && …}` `keepFocus` gives it back to the trigger (P5-09).
   useEffect(() => {
     const dialog = dialogRef.current;
     return () => {

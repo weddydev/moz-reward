@@ -211,6 +211,8 @@ export function BannerBuilder({
             <div
               role="radiogroup"
               aria-labelledby={colourLabel}
+              aria-describedby={errors["colour"] ? `${colourLabel}-error` : undefined}
+              aria-invalid={errors["colour"] ? true : undefined}
               onKeyDown={radioKeys}
               className="flex flex-wrap gap-3"
             >
@@ -246,7 +248,7 @@ export function BannerBuilder({
               })}
             </div>
             {errors["colour"] ? (
-              <p role="alert" className="text-small text-danger">
+              <p id={`${colourLabel}-error`} role="alert" className="text-small text-danger">
                 {errors["colour"]}
               </p>
             ) : null}
@@ -324,6 +326,7 @@ function OwnBanner({
     }
   }
 
+  const errorId = useId();
   const shown = message ?? (selected ? error : undefined);
   return (
     <div
@@ -372,6 +375,7 @@ function OwnBanner({
           loading={phase !== null}
           disabled={phase !== null}
           onClick={() => input.current?.click()}
+          aria-describedby={shown ? errorId : undefined}
           data-testid="banner-upload-choose"
         >
           {phase ? PHASE_WORDS[phase] : upload ? "Choose another picture" : "Choose a picture"}
@@ -379,6 +383,7 @@ function OwnBanner({
       </div>
       {shown ? (
         <p
+          id={errorId}
           role="alert"
           className="text-small text-danger text-center"
           data-testid="banner-upload-error"

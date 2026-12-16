@@ -36,7 +36,8 @@ import "./ingot-pour.css";
  *   switched on → every part finishes at once (queued steps too; `onFull` is still called).
  * - Reduced motion → the static picture, no movement; `onFull` at once.
  * - `count`: an element whose single text node shows the gold; it counts with the liquid (the vault's number).
- * - Progress changes after mount are announced in a polite live region.
+ * - Progress changes after mount are announced in a polite live region, except in a celebration (`still`), which
+ *   says the gold, the progress and the reward in one sentence of its own.
  */
 type Phase = "pending" | "run" | "done";
 type Play = { id: number; step: PourStep; delay: number; queue: PourStep[] };
@@ -459,9 +460,11 @@ export function IngotPour({
       <span ref={stamp} className="m-stamp" aria-hidden="true">
         {stampText}
       </span>
-      <span className="sr-only" aria-live="polite" data-testid="ingot-live">
-        {announce}
-      </span>
+      {still ? null : (
+        <span className="sr-only" aria-live="polite" data-testid="ingot-live">
+          {announce}
+        </span>
+      )}
     </div>
   );
 }

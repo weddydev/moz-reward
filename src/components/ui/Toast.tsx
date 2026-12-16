@@ -12,7 +12,8 @@ import { springEasing, TOAST } from "@/lib/motion/controls";
  * progress bar runs down over 3.6 s, then it falls away (260 ms). Timer and bar pause while the tab is hidden or
  * the toast is hovered/focused. Screen readers hear each toast once, when it appears: errors through a `role="alert"`
  * region, the rest through a polite `role="status"` one; both are cleared after a second so a later
- * re-render or virtual-cursor pass doesn't read them again. The visible list itself is not live.
+ * re-render or virtual-cursor pass doesn't read them again. The visible list itself is not live. Behind an open
+ * dialog both regions are inert, so the toast is then said inside the dialog instead (P5-09, lib/announce).
  *
  * With an `action` (P5-02 "Update available") a toast stays until its button or Dismiss is pressed: no timer, no
  * progress bar, and both buttons always show.

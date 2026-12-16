@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { GateScene } from "@/components/motion/GateScene";
 import { igniteBurst } from "@/components/motion/gilded-gate-run";
 import "@/components/motion/gilded-gate.css";
+import { currentTier } from "@/lib/motion/current-tier";
 import { buildParticles, particleAt, sampleTargets } from "@/lib/motion/gate-particles";
 import {
   GATE,
@@ -12,7 +13,6 @@ import {
   playGateScene,
   runGateCanvas,
 } from "@/lib/motion/gilded-gate";
-import { currentTier } from "@/lib/motion/tier";
 import { isReducedMotion } from "@/lib/preferences";
 
 const NAME = "Brew & Bloom";

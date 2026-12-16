@@ -214,9 +214,10 @@
  * Focus ring (DESIGN §3, §13; the Molten reference's `:focus-visible`, PD-A design review M2): a 2px ink
  * outline 3px out, over a 5px gold halo. Unlayered on purpose, so it wins over any component or utility
  * shadow; both follow the element's own radius. Forced-colours mode (Windows High Contrast) removes the halo
- * and draws the outline in a system colour.
+ * and draws the outline in a system colour. Not on a block that takes focus from script only (what is left where a
+ * control went away, `a11y-watch.ts`; the reopened cookie notice): `:where` keeps the rule's weight for everyone else.
  */
-:focus-visible {
+:focus-visible:where(:not([data-focus-landing], [data-cookie-notice])) {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
   box-shadow: 0 0 0 5px var(--focus-ring);
@@ -231,8 +232,12 @@
   outline: none;
   box-shadow: var(--lift-placed);
 }
-/* A page's heading takes focus after a client navigation (`RouteContent`); it is not a control either. */
-[data-route-content] h1[tabindex="-1"]:focus-visible {
+[data-focus-landing]:focus-visible,
+[data-cookie-notice]:focus-visible {
+  outline: none;
+}
+/* A page's heading takes focus after a client navigation (`focusNewPage`); it is not a control either. */
+:is([data-route-content], main) h1[tabindex="-1"]:focus-visible {
   outline: none;
   box-shadow: none;
 }
@@ -446,6 +451,18 @@
      A mask, not an overlay element, so nothing covers the content or catches taps; no motion involved. */
   .overlay-body[data-overflow] {
     mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
+  }
+  .overlay-body[data-scrolled] {
+    mask-image: linear-gradient(to bottom, transparent, black 20px);
+  }
+  .overlay-body[data-overflow][data-scrolled] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 20px,
+      black calc(100% - 32px),
+      transparent
+    );
   }
   .overlay[data-state="closing"] .overlay-backdrop,
   .overlay[data-state="closing"] .overlay-panel {

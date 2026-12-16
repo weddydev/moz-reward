@@ -60,7 +60,7 @@
 .m-game-rules {
   position: absolute;
   top: 12px;
-  right: 8px;
+  right: 16px;
   z-index: 1;
 }
 @media (width >= 768px) {
@@ -113,6 +113,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding-block: 0.15em; /* the tail of a g */
 }
 /*
  * A short phone (320×640, an iPhone with Safari's bars): tighter gaps and a smaller final score, so the buttons
@@ -218,6 +219,10 @@ html:root.rm .m-game-in {
 .m-game-surface:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
+  box-shadow:
+    0 0 0 5px var(--focus-ring),
+    var(--inner),
+    var(--lift);
 }
 .m-game-still {
   cursor: default;

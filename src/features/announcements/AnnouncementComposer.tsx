@@ -2,7 +2,7 @@
 
 import { BellRing, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -60,6 +60,7 @@ export function AnnouncementComposer({
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [tries, setTries] = useState(0);
+  const whenError = useId();
   const locked = lock !== null;
   const quiet = when === "at" ? quietHoursNote(at.day, at.time) : null;
 
@@ -175,6 +176,7 @@ export function AnnouncementComposer({
             { value: "at", label: "Schedule", disabled: locked },
           ]}
           onChange={setWhen}
+          errorId={when === "now" && errors["when"] ? whenError : undefined}
         />
         {noneLeft && !locked ? (
           <p className="text-small text-ink-2" data-testid="announcement-none-left">
@@ -213,7 +215,12 @@ export function AnnouncementComposer({
             ) : null}
           </div>
         ) : errors["when"] ? (
-          <p role="alert" className="text-small text-danger" data-testid="announcement-when-error">
+          <p
+            id={whenError}
+            role="alert"
+            className="text-small text-danger"
+            data-testid="announcement-when-error"
+          >
             {errors["when"]}
           </p>
         ) : null}

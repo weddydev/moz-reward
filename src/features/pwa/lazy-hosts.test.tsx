@@ -8,7 +8,12 @@ const startUpdatePrompt = vi.fn(() => stop);
 vi.mock("next/navigation", () => ({ usePathname: () => "/wallet" }));
 vi.mock("./warm-up", () => ({ warmOffline }));
 vi.mock("./update-prompt", () => ({ startUpdatePrompt }));
+const connect = vi.fn();
+vi.mock("@/features/preferences/after-hydration", () => ({ connect }));
+vi.mock("@/lib/preferences", () => ({ applyMotionPreference: () => undefined }));
+vi.mock("@/lib/sound", () => ({ armSound: () => undefined }));
 
+import { ApplyPreferences } from "@/features/preferences/ApplyPreferences";
 import { OfflineWarmup } from "./OfflineWarmup";
 import { UpdateHost } from "./UpdateHost";
 
@@ -54,6 +59,17 @@ describe("[P5-02] code that loads after the page is never asked for offline", ()
     backOnline();
     await vi.waitFor(() => {
       expect(startUpdatePrompt).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("[P5-09] the preferences and accessibility watchers wait for the connection", async () => {
+    online = false;
+    render(<ApplyPreferences account="none" />);
+    await settle(50);
+    expect(connect).not.toHaveBeenCalled();
+    backOnline();
+    await vi.waitFor(() => {
+      expect(connect).toHaveBeenCalledExactlyOnceWith("none");
     });
   });
 

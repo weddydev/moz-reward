@@ -1016,6 +1016,17 @@ html:root.rm .m-tile {
   color: var(--gold-deep);
 }
 
+/* Three choices on the narrowest phones: "Reduced" broke in the middle of the word (P5-09). */
+@media (width < 360px) {
+  .m-opt {
+    padding-inline: 1px;
+  }
+  .m-opt b {
+    font-size: 14px;
+    letter-spacing: -0.01em;
+  }
+}
+
 /* ---------- seal checkbox (PD-05; reference `.chk`, `.box`, `ring`) ---------- */
 /* The box size and the gap beside it, shared with the error line so it lines up under the label (FOLLOWUPS 76). */
 .m-chk-wrap {

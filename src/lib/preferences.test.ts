@@ -4,14 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type AccountPreferences,
   applyMotionPreference,
-  connectAccount,
   isReducedMotion,
   MOTION_ATTRIBUTE,
   PREPAINT_SCRIPT,
   type PreferenceSaver,
   readMotionPreference,
   readSoundPreference,
-  reconcile,
   resetPreferencesForTest,
   resolveReducedMotion,
   RM_CLASS,
@@ -20,9 +18,13 @@ import {
   STORAGE_KEYS,
   useMotionPreference,
   useSoundPreference,
+} from "./preferences";
+import {
+  connectAccount,
+  reconcile,
   watchOtherTabs,
   watchSystemMotion,
-} from "./preferences";
+} from "./preferences-account";
 
 type Mql = { matches: boolean; listeners: Set<() => void> };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { Search } from "lucide-react";
+import { useId } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Icon } from "@/components/ui/Icon";
@@ -121,6 +122,7 @@ export function AddressFields({
   onPinMove: (c: LngLat) => void;
   pinError: string | undefined;
 }): React.JSX.Element {
+  const pinErrorId = useId();
   return (
     <fieldset className="flex flex-col gap-4">
       <legend className="text-h3 mb-3">Business address</legend>
@@ -199,6 +201,7 @@ export function AddressFields({
             label="Your shop's location"
             onMove={onPinMove}
             testId="join-pin-map"
+            errorId={pinError ? pinErrorId : undefined}
           />
         </div>
       ) : (
@@ -207,7 +210,12 @@ export function AddressFields({
         </p>
       )}
       {pinError ? (
-        <p role="alert" className="text-small text-danger" data-testid="join-pin-error">
+        <p
+          id={pinErrorId}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="join-pin-error"
+        >
           {pinError}
         </p>
       ) : null}

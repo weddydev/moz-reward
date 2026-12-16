@@ -11,6 +11,7 @@ import {
   uploadImage,
   type UploadPhase,
 } from "@/features/uploads/upload-client";
+import { joinIds } from "@/lib/join-ids";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";
 
 export type RewardPicture = { uploadId: string; url: string };
@@ -122,7 +123,7 @@ export function RewardPictureField({
             celebrate={false}
             icon={<Icon icon={ImagePlus} size={16} />}
             disabled={phase !== null}
-            aria-describedby={labelId}
+            aria-describedby={joinIds(labelId, shown && `${labelId}-error`)}
             onClick={() => input.current?.click()}
             data-testid="loyalty-reward-picture-choose"
           >
@@ -159,7 +160,7 @@ export function RewardPictureField({
           : "Square, JPEG, PNG, WebP or HEIC up to 8 MB. Members see it after the notice period."}
       </p>
       {shown ? (
-        <p role="alert" className="text-small text-danger">
+        <p id={`${labelId}-error`} role="alert" className="text-small text-danger">
           {shown}
         </p>
       ) : null}

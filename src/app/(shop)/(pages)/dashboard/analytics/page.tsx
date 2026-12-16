@@ -335,7 +335,7 @@ function TopCustomers({ rows, range }: { rows: TopCustomer[]; range: number }): 
                       ) : (
                         <TransitionLink
                           href={`/dashboard/customers/${r.membershipId}`}
-                          className="text-body font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
+                          className="text-body hit-44 font-semibold [overflow-wrap:anywhere] underline-offset-4 hover:underline"
                         >
                           {r.name ?? "Member"}
                         </TransitionLink>

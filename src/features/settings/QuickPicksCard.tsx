@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
@@ -34,6 +34,7 @@ export function QuickPicksCard({
   const [nextKey, setNextKey] = useState(initial.length);
   const [priceErrors, setPriceErrors] = useState<Record<number, string>>({});
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  const listError = useId();
 
   const update = (key: number, patch: Partial<Row>): void => {
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
@@ -98,6 +99,8 @@ export function QuickPicksCard({
                 label={`Item ${String(i + 1)}`}
                 value={r.label}
                 maxLength={QUICK_PICKS.labelMax}
+                aria-invalid={errors["picks"] && r.label.trim() === "" ? true : undefined}
+                aria-describedby={errors["picks"] ? listError : undefined}
                 onChange={(e) => {
                   update(r.key, { label: e.target.value });
                 }}
@@ -128,7 +131,12 @@ export function QuickPicksCard({
         </ul>
       )}
       {errors["picks"] ? (
-        <p role="alert" className="text-small text-danger" data-testid="settings-quick-picks-error">
+        <p
+          id={listError}
+          role="alert"
+          className="text-small text-danger"
+          data-testid="settings-quick-picks-error"
+        >
           {errors["picks"]}
         </p>
       ) : null}

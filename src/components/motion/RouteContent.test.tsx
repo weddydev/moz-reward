@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { focusNewPage } from "./RouteContent";
+import { focusNewPage } from "@/lib/focus-page";
 
 describe("[P1-18] focus after a client navigation (P1-B close QA L4)", () => {
   beforeEach(() => {

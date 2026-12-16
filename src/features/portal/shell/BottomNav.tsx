@@ -149,6 +149,7 @@ export function BottomNav({
             setMoreOpen(false);
           }}
           title="More"
+          historyBack
         >
           <div className="flex flex-col gap-6 pb-2">
             <ul className="flex flex-col gap-1">

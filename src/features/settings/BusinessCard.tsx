@@ -67,7 +67,7 @@ export function BusinessCard({
             href={PLACE_ID_FINDER_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-small text-ink-2 inline-flex items-center gap-1 underline underline-offset-4"
+            className="text-small text-ink-2 inline-flex min-h-11 items-center gap-1 underline underline-offset-4"
             data-testid="settings-place-id-help"
           >
             Find your Place ID on Google

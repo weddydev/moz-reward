@@ -1,4 +1,5 @@
 import { type FocusEvent, type PointerEvent, useEffect, useLayoutEffect, useRef } from "react";
+import { joinIds } from "@/lib/join-ids";
 import { anim } from "@/lib/motion/anim";
 import { FIELD as FIELD_MOTION } from "@/lib/motion/controls";
 
@@ -108,13 +109,6 @@ export function FieldMessage({
     );
   return null;
 }
-
-/** Space-separated id list without blanks; undefined when empty (so no empty attribute is rendered). */
-export const joinIds = (...ids: ReadonlyArray<string | undefined | false>): string | undefined =>
-  ids
-    .filter((x): x is string => typeof x === "string" && x.trim() !== "")
-    .map((x) => x.trim())
-    .join(" ") || undefined;
 
 /** Own error (or hint) first, then the caller's ids; neither is dropped. */
 export const describedBy = (

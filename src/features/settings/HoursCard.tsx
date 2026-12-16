@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
@@ -39,6 +39,7 @@ export function HoursCard({
 }): React.JSX.Element {
   const [week, setWeek] = useState<DayHours[]>(() => toWeek(initial));
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
+  const ids = useId();
 
   const setDay = (weekday: number, f: (d: DayHours) => DayHours): void => {
     setWeek((w) => w.map((d) => (d.weekday === weekday ? f(d) : d)));
@@ -91,6 +92,9 @@ export function HoursCard({
           const day = WEEKDAYS.find((w) => w.weekday === d.weekday);
           const label = day?.label ?? "";
           const error = errors[`day${String(d.weekday)}`];
+          const errorId = `${ids}-${String(d.weekday)}`;
+          // The message is about the day's times together: each of them is marked and says it.
+          const invalid = error ? { "aria-invalid": true, "aria-describedby": errorId } : {};
           return (
             <li
               key={d.weekday}
@@ -110,6 +114,7 @@ export function HoursCard({
                     type="time"
                     label={`${label} opens`}
                     value={w.opens}
+                    {...invalid}
                     onChange={(e) => {
                       setWindow(d.weekday, i, { opens: e.target.value });
                     }}
@@ -119,6 +124,7 @@ export function HoursCard({
                     type="time"
                     label={`${label} closes`}
                     value={w.closes}
+                    {...invalid}
                     hint={isOvernight(w) ? "Next day" : undefined}
                     onChange={(e) => {
                       setWindow(d.weekday, i, { closes: e.target.value });
@@ -154,7 +160,7 @@ export function HoursCard({
                 </div>
               ) : null}
               {error ? (
-                <p role="alert" className="text-small text-danger" key={attempt}>
+                <p id={errorId} role="alert" className="text-small text-danger" key={attempt}>
                   {error}
                 </p>
               ) : null}

@@ -148,21 +148,26 @@ export function CookieNotice({
   // While the notice shows, the same height (plus its 12 px gap) is reserved at the end of the page, so the
   // page's last lines (a policy nav, Cookie settings) can scroll clear of it (P5-B close design review M1). Until
   // measured (server HTML, before hydration, JavaScript off: QA 1) a fixed reserve above the notice's height:
-  // under 20rem at 320 px, under 12rem from 640 px.
+  // under 20rem at 320 px, under 12rem from 640 px. The page also keeps a control that takes keyboard focus clear of
+  // the notice, not under it (WCAG 2.4.11, P5-09), over the shells' own allowance for the dock.
   const [reserve, setReserve] = useState<number | null>(null);
   const open = choice === null;
   useEffect(() => {
     const el = region.current;
     if (!open || !el) return;
+    const page = document.documentElement.style;
     const measure = (): void => {
-      setReserve(el.offsetHeight + 12);
+      const height = el.offsetHeight + 12;
+      setReserve(height);
+      page.scrollPaddingBottom = `calc(var(--fixed-bottom) + ${String(height)}px)`;
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return; // measured once (jsdom; every supported browser has it)
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    // Measured once in jsdom; every supported browser has the observer.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
     return () => {
-      observer.disconnect();
+      observer?.disconnect();
+      page.scrollPaddingBottom = "";
     };
   }, [open]);
 
@@ -179,6 +184,7 @@ export function CookieNotice({
         ref={region}
         tabIndex={-1}
         aria-label="Cookies"
+        data-cookie-notice=""
         onKeyDown={(e) => {
           if (e.key === "Escape" && reopened && stored !== null) {
             e.preventDefault();
@@ -208,13 +214,11 @@ export function CookieNotice({
             </>
           ) : null}
         </p>
-        <div className="relative mt-3">
+        {/* Scripting off, `<noscript>` holds an element (on, only text): its line takes the buttons' place. */}
+        <div className="mt-3 [&>noscript:has(p)+div]:hidden">
           {hydrated ? null : (
             <noscript>
-              <p
-                className="text-small absolute inset-0 flex items-center font-semibold"
-                data-testid="consent-nojs"
-              >
+              <p className="text-small font-semibold" data-testid="consent-nojs">
                 Without JavaScript, analytics stays off.
               </p>
             </noscript>

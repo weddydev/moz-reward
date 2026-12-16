@@ -8,6 +8,9 @@
 const FOCUSABLE = "button, a[href], input, select, textarea, summary, [tabindex]";
 const RECENT_MS = 1000;
 
+/** Sent on `document` by an overlay that closed with no trigger to go back to: `keepFocus` finds a place (P5-09). */
+export const FOCUS_LOST = "focus-lost";
+
 let last: { el: HTMLElement; at: number } | null = null;
 let installed = false;
 

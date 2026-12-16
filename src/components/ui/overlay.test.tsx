@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { watchA11y } from "@/lib/a11y-watch";
 import { BottomSheet } from "./BottomSheet";
 import { tabbables, trapTab } from "./focus-trap";
 import { Modal } from "./Modal";
@@ -649,7 +650,7 @@ describe("[P0-09] overlay edge cases", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open" }));
   });
 
-  it("trigger removed while open: closing leaves focus on the page, no error", async () => {
+  it("a trigger hidden by the press that opened it: closing leaves focus on the page, no error", async () => {
     render(<Harness hideTriggerWhenOpen />);
     openWith();
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
@@ -922,3 +923,156 @@ describe.each(Object.keys(KINDS) as Kind[])(
     );
   },
 );
+
+describe("[P5-09] with the app's watchers", () => {
+  let stop: () => void;
+  beforeEach(() => {
+    stop = watchA11y();
+  });
+  afterEach(() => {
+    stop();
+  });
+
+  it("[P5-09] a parent that unmounts it on close: focus still goes back to the trigger", async () => {
+    function Page(): React.JSX.Element {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Open
+          </button>
+          {open ? (
+            <Modal
+              open
+              onClose={() => {
+                setOpen(false);
+              }}
+              title="Record a renewal"
+            />
+          ) : null}
+        </>
+      );
+    }
+    render(<Page />);
+    const trigger = screen.getByRole("button", { name: "Open" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    key("Escape");
+    await settle();
+    expect(dialogs()).toHaveLength(0);
+    expect(document.activeElement).toBe(trigger);
+  });
+  it("[P5-09] a trigger that goes while open (an approved request leaves the list): focus lands on what is left around it", async () => {
+    function Queue(): React.JSX.Element {
+      const [open, setOpen] = useState(false);
+      const [done, setDone] = useState(false);
+      return (
+        <main>
+          <ul data-testid="queue">
+            {done ? null : (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(true);
+                  }}
+                >
+                  Open
+                </button>
+              </li>
+            )}
+          </ul>
+          <Modal
+            open={open}
+            onClose={() => {
+              setOpen(false);
+            }}
+            title="Approve"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setDone(true);
+              }}
+            >
+              Confirm
+            </button>
+          </Modal>
+        </main>
+      );
+    }
+    render(<Queue />);
+    const trigger = screen.getByRole("button", { name: "Open" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    key("Escape");
+    await settle();
+    expect(document.activeElement).toBe(screen.getByTestId("queue"));
+  });
+  it("takes the overlay's history entry off first, then follows the link once", async () => {
+    const onLink = vi.fn((e: React.MouseEvent) => {
+      e.preventDefault();
+    });
+    render(
+      <BottomSheet open onClose={() => undefined} title="More" historyBack>
+        <a href="/another-page" onClick={onLink}>
+          Offers
+        </a>
+        <a href="tel:02079460000" onClick={onLink}>
+          Call
+        </a>
+      </BottomSheet>,
+    );
+    const token = (): unknown => (history.state as Record<string, unknown> | null)?.mozSheet;
+    expect(token()).toBeTypeOf("string");
+    const link = screen.getByRole("link", { name: "Offers", hidden: true });
+    fireEvent.click(link);
+    fireEvent.click(link);
+    expect(onLink).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(onLink).toHaveBeenCalledTimes(1);
+    });
+    expect(token()).toBeUndefined();
+  });
+
+  it("leaves other links alone: a phone number, a new tab", () => {
+    const onLink = vi.fn((e: React.MouseEvent) => {
+      e.preventDefault();
+    });
+    render(
+      <BottomSheet open onClose={() => undefined} title="Shop" historyBack>
+        <a href="tel:02079460000" onClick={onLink}>
+          Call
+        </a>
+        <a href="/help" target="_blank" onClick={onLink}>
+          Help
+        </a>
+      </BottomSheet>,
+    );
+    for (const name of ["Call", "Help"])
+      fireEvent.click(screen.getByRole("link", { name, hidden: true }));
+    expect(onLink).toHaveBeenCalledTimes(2);
+  });
+
+  it("an overlay nothing on this page opened closes to the page's heading, not to the top of the document", async () => {
+    const page = (open: boolean): React.JSX.Element => (
+      <main>
+        <h1>Brew & Bloom</h1>
+        <Modal open={open} onClose={() => undefined} title="How was your visit?">
+          <button type="button">5 stars</button>
+        </Modal>
+      </main>
+    );
+    const { rerender } = render(page(true));
+    rerender(page(false));
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+    });
+  });
+});

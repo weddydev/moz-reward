@@ -319,15 +319,22 @@ export type HappyHourStatus =
   | { kind: "on"; text: string }
   | { kind: "next"; text: string };
 
-/** The Overview's line (P3-09, PRODUCT §14 "happy hour status") at `at`. */
+/**
+ * The Overview's line (P3-09, PRODUCT §14 "happy hour status") at `at`. 24-hour times, as the request rows beside it
+ * (one format per screen, P5-09).
+ */
 export function happyHourStatus(h: HappyHours | null | undefined, at: Date): HappyHourStatus {
   if (!h || h.windows.length === 0) return { kind: "none" };
   if (h.paused) return { kind: "paused" };
   const on = activeWindowAt(h, at);
-  if (on)
-    return { kind: "on", text: `${multiplierLabel(on.percent)} gold until ${timeLabel(on.end)}` };
+  if (on) return { kind: "on", text: `${multiplierLabel(on.percent)} gold until ${on.end}` };
   const next = nextWindowAfter(h, at);
-  return next ? { kind: "next", text: windowLabel(next) } : { kind: "none" };
+  return next
+    ? {
+        kind: "next",
+        text: `${WEEKDAY_NAMES[next.day].slice(0, 3)} ${next.start}–${next.end} · ${multiplierLabel(next.percent)}`,
+      }
+    : { kind: "none" };
 }
 
 /** One plain line for the version history when the happy hour changed, else null. */
