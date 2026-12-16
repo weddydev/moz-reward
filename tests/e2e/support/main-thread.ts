@@ -9,8 +9,8 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
  * The verdict (`judgeMainThread`): the limits are the specs' own and don't move.
  * - over its limit in wall and in CPU time → our work: fails at once;
  * - over it in wall time only → the thread was waiting: the whole measurement is taken again, and it must come in
- *   under the limit in wall time within `STALL_RUNS`. Something of ours that blocks the thread without using CPU
- *   (a synchronous request) does so in every run, so it still fails.
+ *   under the limit in wall time within `STALL_RUNS`. Something of ours that holds the thread up does so in every
+ *   run, so it still fails (under throttling a blocked thread even reads as CPU time, and fails at once).
  */
 export const STALL_RUNS = 3;
 

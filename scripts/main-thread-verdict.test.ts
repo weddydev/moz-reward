@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { cpuWithin, sortOver } from "../tests/e2e/support/main-thread";
+import { describe, expect, it, vi } from "vitest";
+import { cpuWithin, judgeMainThread, STALL_RUNS, sortOver } from "../tests/e2e/support/main-thread";
+import type { TestInfo } from "@playwright/test";
 
 // tests/e2e/support/main-thread.ts (KI-378): which over-limit tasks are our work, and which are a starved runner.
 describe("[PD-08] long-task verdict: our work or a stall", () => {
@@ -21,5 +22,36 @@ describe("[PD-08] long-task verdict: our work or a stall", () => {
     expect(cpuWithin([at(100, 50, 40), at(160, 20, 20)], 100, 100)).toBe(60);
     expect(cpuWithin([at(181, 40, 40)], 100, 100)).toBe(20);
     expect(cpuWithin([at(10, 50, 50), at(300, 50, 50)], 100, 100)).toBe(0);
+  });
+
+  /** The verdict over a list of runs, one per measurement; how many were taken. */
+  async function judge(
+    runs: ReturnType<typeof task>[][],
+  ): Promise<{ taken: number; error: string }> {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const info = { annotations: [], project: { name: "unit" }, timeout: 0 } as unknown as TestInfo;
+    let taken = 0;
+    const error = await judgeMainThread(info, () => Promise.resolve(runs[taken++] ?? [])).then(
+      () => "",
+      (e: unknown) => String(e),
+    );
+    vi.restoreAllMocks();
+    return { taken, error };
+  }
+
+  it("[PD-08] a stall is measured again and passes once a run is clean", async () => {
+    expect(await judge([[task(83, 13)], [task(52, 52)]])).toEqual({ taken: 2, error: "" });
+  });
+
+  it("[PD-08] our work fails on the run that shows it, also after a stall; a stall in every run fails", async () => {
+    const ours = await judge([[task(80, 80)]]);
+    expect(ours.taken).toBe(1);
+    expect(ours.error).toContain("main-thread work over its limit");
+    const later = await judge([[task(83, 13)], [task(80, 80)]]);
+    expect(later.taken).toBe(2);
+    expect(later.error).toContain("main-thread work over its limit");
+    const always = await judge(Array.from({ length: STALL_RUNS + 1 }, () => [task(83, 13)]));
+    expect(always.taken).toBe(STALL_RUNS);
+    expect(always.error).toContain("held up in all 3 runs");
   });
 });
