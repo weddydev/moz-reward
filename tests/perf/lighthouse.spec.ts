@@ -70,13 +70,11 @@ type Route = {
 /** DESIGN §12: the game chunk (gzip), loaded on demand. */
 const GAME_CHUNK_GZIP_BYTES = 40 * 1024;
 
-/** C-91 (human, 27 Nov 2026): initial JS as measured after the trims, held as the ceiling (DECISIONS). */
-const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
-/** H-87 (human, 8 Dec 2026): the four routes first raised at P2-16 (6 Dec), grown 3–5.5 KB by P3 features, held at
- * the new measured size (one-off). */
-const H87 = "DECISIONS 2026-12-08 H-87 initial JS ceilings raised (human)";
-/** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
-const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
+/** P5-08 (human, 16 Dec 2026): the six routes with a human ceiling, held at the step C measured size (one-off, this
+ * case only; routes without a ceiling still follow the 15% judgment zone). Earlier ceilings on these routes: C-91
+ * (27 Nov, landing 162), H-87 (8 Dec, offers 200, wallet-50 202.5, shop-page 228.5, dashboard 202), P3-14 (8 Dec,
+ * offer detail 204); see DECISIONS. */
+const P508 = "DECISIONS 2026-12-16 P5-08 initial JS ceilings raised (human)";
 
 const MARKET_ITEMS = [
   ["Road bike 54 cm", 12_000, "sports"],
@@ -208,7 +206,7 @@ const ROUTES: Route[] = [
       return { path: "/offers" };
     },
     judgment: { jsGzipBytes: "DECISIONS 2026-12-04 P3-05 offers feed JS" },
-    accepted: { jsGzipBytes: { max: 200 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 203.1 * 1024, by: P508 } },
   },
   {
     name: "landing",
@@ -225,14 +223,14 @@ const ROUTES: Route[] = [
     },
     // Next 16 + React 19's own runtime is ~131 KB gzip, over the 130 KB landing budget by itself.
     judgment: { jsGzipBytes: "DECISIONS 2026-11-17 landing JS" },
-    accepted: { jsGzipBytes: { max: 162 * 1024, by: C91 } },
+    accepted: { jsGzipBytes: { max: 171.4 * 1024, by: P508 } },
   },
   {
     // P1-07 edge case: 50 memberships stay within the LCP budget (one fixed-count read, server-rendered list).
     name: "wallet-50",
     task: "P1-07",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 202.5 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 205 * 1024, by: P508 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -325,7 +323,7 @@ const ROUTES: Route[] = [
     name: "offer-detail",
     task: "P3-14",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 204 * 1024, by: P314 } },
+    accepted: { jsGzipBytes: { max: 211.5 * 1024, by: P508 } },
     setup: async (request) => {
       const shop = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true },
@@ -353,7 +351,7 @@ const ROUTES: Route[] = [
     name: "shop-page",
     task: "P1-18",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 228.5 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 236 * 1024, by: P508 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -389,7 +387,7 @@ const ROUTES: Route[] = [
     name: "dashboard",
     task: "P2-16",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 202 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 206.8 * 1024, by: P508 } },
     setup: async (request) => {
       const res = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
