@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (10:33 IST) — lane A — P5-08 step D done (trims, bundle report, ceilings accepted); P5-07 rebased
+- Lane watcher at resume: took 3 lane B signals (KI-266 → fda14c4f/KI-373), signal to lane B (P5-09 overlap). merge-steward rebased P5-07 → `2160b006`, `pnpm check` 5562 green, CI 49719478748 running.
+- P5-08 D1 `26ecde92`: guard `src/lib/client-bundle.guard.test.ts` failed first (12 zod chains + SignOutButton passkey), green after zod-free `*-base` modules, `parseBannerSpec` parity tests, lazy `endSession`; Lighthouse me 260.4 → 213.5, me-security 211.4 → 195.2, me-privacy-complaint 225.4 → 195.0, dashboard-offers 229.2 → 199.1 KB. CI 49718533838 green.
+- P5-08 D2 `9631977d`: bundle report falls back to the analyzer's initial chunks (names never match the Lighthouse build); 37 routes, 0 unexplained (React DOM, nomodule polyfill, jsQR reasons).
+- Human accepted ceilings for the 21 remaining routes (`5b8a916f`, DECISIONS "P5-08 step D ceilings"); pushed, CI running.
+
 ## 2026-12-16 (09:16 IST) — lane A — soft stop: P5-07 step J + red CI root-caused; P5-08 step C
 - P5-07 step J `13516492`: 6 security-review LOWs fixed test-first (`APP_ENV` in moz-deploy RESERVED_KEYS 141/141, policies 38/38, passkey-step-up int 21/21, Better Auth tries pinned); `pnpm check` 5538; gate:task green except perf KI-48 (76.7/79.6 vs 75 ms; 3/3 alone).
 - CI 49696885155: shard 1 cut at 35 min on a starved runner (services:up 4m20s; KI-267), 2 account-recovery first-try fails; re-run green 591/0; spec-repeat 49704916218 ×8 16/16. Docs `862fbd18`.
