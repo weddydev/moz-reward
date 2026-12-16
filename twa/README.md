@@ -35,7 +35,7 @@ keytool -list -v -keystore moz-rewards-upload.keystore -alias upload    # the li
 
 The password **and a copy of the file** go into the password manager. The key signs both apps. For the production app Google holds the final key (Play App Signing), so a lost upload key can be replaced through Play support; a lost staging one means uninstalling the staging app.
 
-Put the SHA-256 line into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.env` and `production.env`, land it and let it deploy.
+The SHA-256 line goes into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.env` **only** (done 16 Dec 2026): the staging app is installed as we signed it. Production never trusts the upload key, because Play signs that app again with Google's key ("Google Play" below).
 
 ## Every build
 
@@ -87,7 +87,7 @@ Install with `adb install app-release-signed.apk`, or copy the file to the phone
 The developer account belongs to the client and is an individual one, so Google asks for a **closed test with at least 12 testers opted in for 14 days in a row** before it allows a production release.
 
 1. Create the app `com.mozrewards.app` in the console: Play App Signing on, listing from `listing/`, data safety, content rating, target age 13 and over.
-2. **App integrity → App signing:** copy the SHA-256 of Google's *app signing key*. Add it to `ANDROID_CERT_FINGERPRINTS` in `production.env` **beside** the upload key's, comma-separated. Deploy, then run `check production` with that fingerprint. Without this step every copy installed from Play shows the address bar.
+2. **App integrity → App signing:** copy the SHA-256 of Google's *app signing key*. Put it, and only it, into `ANDROID_CERT_FINGERPRINTS` in `production.env` (never the upload key's). Deploy, then run `check production` with that fingerprint. Without this step every copy installed from Play shows the address bar.
 3. **Internal testing** (up to 100 people, no waiting): upload the `.aab`, install from the link, repeat the phone check.
 4. **Closed testing:** upload the same build, invite the 12 or more testers by their Google accounts. The 14 days start when the twelfth has opted in. A tester who leaves can stop the count, so invite a few more. It can't start before `mozrewards.com` is live: testers must not be given the staging password.
 5. Write down the start date. **Production unlocks: start + 14 days**, then "Apply for production access" (Google reviews that too).
