@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (16:59 IST) — lane A — P5-12 step C2 (provider quotas), checkpoint
+- `wip/P5-12` `0e25d08f`: hourly `provider-usage` sweep (R2 via Cloudflare GraphQL, UptimeRobot v2) → `provider:*` heartbeats → `quota.r2_storage|r2_ops|uptime_monitors` at exactly 70%; System page rows; scheduled.yml `budget-alert` (Actions ≥ 70%) → scheduled-ci issue.
+- Evidence: unit provider-usage 10/10, health-rules + view-model + deploy-env + scheduled-workflow 33 pass; int provider-usage + jobs 20, health + system-failed-jobs 32 pass; `pnpm check` 5701 pass + processor-register fixed (24/24).
+- CI 49781417039 green on `200b2b49` (A–C1). Locks taken: deploy.yml, scheduled.yml. Next: step D (synthetic checks).
+
 ## 2026-12-16 (15:08 IST) — lane A — P5-08 landed (merge `73fc8ed7`)
 - Rebased on P5-07 (merge-steward; FOLLOWUPS/KNOWN_ISSUES both sides). Guard red on 19 step-up chains → passkey client on demand (`auth-client-passkey`, `prove-with-passkey`), guard allowlist gone; unit 264/264 affected, passkeys E2E 3/3 chromium (production build).
 - `gate:task` PASS on `63442dc7` (unit 5655, int 8396, P5-08 E2E 20/0 Linux Chromium); `pnpm check` + SAST on `1d0d56e8`; CI 49761837074 green.
