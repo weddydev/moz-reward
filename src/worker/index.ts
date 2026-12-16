@@ -22,6 +22,7 @@ import {
   reportUnexpected,
 } from "@/server/observability/sentry";
 import { enableDirectAlertDelivery } from "@/server/ops/alerts";
+import { startRouteStats } from "@/server/ops/route-stats";
 
 const log = (event: string, fields: Record<string, unknown> = {}): void => {
   appLog()
@@ -43,6 +44,7 @@ async function main(): Promise<void> {
     running?: RunningWorkers;
     relay?: RunningRelay;
     monitor?: ReturnType<typeof startHealthMonitor>;
+    routeStats?: ReturnType<typeof startRouteStats>;
   } = {};
   let crashed = false;
   let crashReported: Promise<void> = Promise.resolve();
@@ -50,6 +52,7 @@ async function main(): Promise<void> {
     // Relay first (no new dispatches), then workers: in-flight handlers may still use the producer connection.
     close: async () => {
       await started.monitor?.stop();
+      await started.routeStats?.stop();
       await started.relay?.stop();
       await started.running?.close();
       await closeQueues();
@@ -88,6 +91,8 @@ async function main(): Promise<void> {
   started.relay = startRelay();
   // P0-13: its own timer, not a BullMQ job, so it still checks and emails while redis-queue is down.
   started.monitor = startHealthMonitor();
+  // P5-12 (C-305): per-route request figures from Caddy's access log (no log file → nothing to do).
+  started.routeStats = startRouteStats();
   const schedules = await registerSchedules();
   log("worker.started", { queues: running.workers.map((w) => w.name), schedules });
 }

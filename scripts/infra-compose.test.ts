@@ -289,6 +289,12 @@ describe("[P0-15] Caddy", () => {
     }
   });
 
+  it("[P5-12] the access log is group-readable (the worker reads it for C-305) and kept ≤ 30 days (C-315)", () => {
+    // Caddy writes files 0600 unless told otherwise; the worker runs as gid 1000 on the setgid caddy-logs folder.
+    expect(common).toMatch(/output file \/var\/log\/caddy\/access\.log \{[^}]*\n\t\t\tmode 0640\n/);
+    expect(common).toMatch(/\n\t\t\troll_keep_for 720h\n/);
+  });
+
   it("[P0-15] both envs: admin API and automatic HTTPS off, unknown hosts get 404", () => {
     for (const file of [staging, production]) {
       expect(file).toContain("admin off");

@@ -1,5 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -594,3 +603,18 @@ web_load_test_count staging ${SHA} web-1`,
     });
   },
 );
+
+describe("[P5-12] moz-deploy: Caddy's access logs readable by the worker (C-305)", () => {
+  it("[P5-12] existing 0600 logs become 0640; a missing folder is fine", () => {
+    const dir = path.join(t, "data", "staging", "caddy-logs");
+    mkdirSync(dir, { recursive: true });
+    for (const f of ["access.log", "access-2026-12-01T00-00-00.000.log"]) {
+      writeFileSync(path.join(dir, f), "{}\n", { mode: 0o600 });
+    }
+    const res = run(
+      "unset -f chmod; access_logs_readable staging && access_logs_readable production",
+    );
+    expect(res.status).toBe(0);
+    for (const f of readdirSync(dir)) expect(statSync(path.join(dir, f)).mode & 0o777).toBe(0o640);
+  });
+});

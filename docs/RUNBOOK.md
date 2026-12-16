@@ -53,6 +53,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 - **Outbox and failed jobs**: rows waiting and the oldest wait; dead-lettered jobs (unresolved, and new in the last 10 min).
 - **Host and backups**: disk use, database size, SSE connections (from P1-10), backups (from P0-15).
 - **Queues**: waiting, active, delayed, failed and the oldest waiting job per queue (amber over 60 s).
+- **Requests, last hour** (P5-12, C-305): per route pattern (`GET /s/[code]`, never a raw path), requests per minute, the total, p95 latency (the upper bound of its band, amber from 1 s) and the share of 5xx answers (amber from 1%; a 4xx isn't ours). The worker reads Caddy's access log (`/var/lib/moz/<env>/caddy-logs/access.log`, no query strings, headers or IPs) once a minute and keeps minute buckets in redis-queue for 3 hours. "Read … ago" over 3 minutes = the worker is down (§8) or can't read the log: the files must be mode 0640, group 1000 (`moz-deploy` fixes old ones at every release; Caddy creates new ones 0640); the worker logs "route stats: access log not read" at most once an hour. Lines written in the minute before Caddy rolls the log (50 MiB) can be missed: a small dip, not an incident. `(static)` = public files, `(other)` = paths no route serves (scanners).
 
 ## 3. Health endpoints
 

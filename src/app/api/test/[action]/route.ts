@@ -70,6 +70,7 @@ import { seedRecap, userRewards } from "@/server/testing/recaps";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runReferralScreens, setReferralBonus } from "@/server/testing/referrals";
 import { allowReviewHelp } from "@/server/testing/review-help";
+import { seedRouteStats } from "@/server/testing/route-stats";
 import {
   makeSuggestionMember,
   muteMember,
@@ -1047,6 +1048,9 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const snapshot = await makeOpsSnapshot();
       return NextResponse.json({ takenAt: snapshot.takenAt });
     }
+    case "route-stats":
+      // P5-12 (C-305): a few access-log lines through the real ingest (the E2E server runs no worker).
+      return NextResponse.json(await seedRouteStats());
     case "reset-fakes":
       fakePushSink.reset();
       return NextResponse.json({ ok: true });

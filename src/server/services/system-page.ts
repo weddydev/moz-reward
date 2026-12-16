@@ -4,6 +4,8 @@ import type { AdminScope } from "@/server/authz/scope";
 import type { IntegrityCheck } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
+import { log } from "@/server/log";
+import { type RouteStatsView, readRouteStats } from "@/server/ops/route-stats";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
   discardLike,
@@ -77,6 +79,22 @@ export async function readSystemPage(
       integrity,
     };
   });
+}
+
+/**
+ * P5-12 (C-305): the per-route request figures of the last hour, owner only like the rest of the page. They are
+ * platform metrics from redis-queue (route patterns, counts, latency bands: no personal data), so there is no
+ * `admin.read` audit row for them. Redis down → null, and the card says so; the page still renders.
+ */
+// admin-scope: platform request metrics (no shop or personal data), owner only
+export async function readSystemRouteStats(scope: AdminScope): Promise<RouteStatsView | null> {
+  requireOwner(scope);
+  try {
+    return await readRouteStats();
+  } catch (err) {
+    log().warn({ err }, "route stats unavailable");
+    return null;
+  }
 }
 
 /**

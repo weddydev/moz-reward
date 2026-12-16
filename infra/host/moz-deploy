@@ -696,12 +696,22 @@ put_back() {
   done
 }
 
+# P5-12 (C-305): Caddy creates its access log 0600 unless `mode 0640` (common.caddy) is set, and a roll copies the
+# old file's mode; the worker (gid 1000) reads the log for the System page, so existing files are made readable.
+access_logs_readable() {
+  local dir
+  dir="$(data_dir "$1")/caddy-logs"
+  [[ -d $dir ]] || return 0
+  find "$dir" -maxdepth 1 -type f ! -perm 0640 -exec chmod 0640 {} +
+}
+
 # Worker, then the edge services, on <sha>. ROLLED lists every service it has started to replace, so the EXIT
 # trap armed by cmd_release/cmd_rollback (put_back_on_exit) puts exactly those back, with both web replicas, when
 # any step fails or dies (worker `up --wait`, the origin firewall, Caddy, the mTLS probe).
 roll_rest() {
   local env=$1 sha=$2 svc
   ROLLED=()
+  access_logs_readable "$env"
   # The worker drains for 60 s on SIGTERM (stop_grace_period 90 s, C-27).
   ROLLED+=(worker)
   compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker || return 1
