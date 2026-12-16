@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (09:16 IST) — lane A — soft stop: P5-07 step J + red CI root-caused; P5-08 step C
+- P5-07 step J `13516492`: 6 security-review LOWs fixed test-first (`APP_ENV` in moz-deploy RESERVED_KEYS 141/141, policies 38/38, passkey-step-up int 21/21, Better Auth tries pinned); `pnpm check` 5538; gate:task green except perf KI-48 (76.7/79.6 vs 75 ms; 3/3 alone).
+- CI 49696885155: shard 1 cut at 35 min on a starved runner (services:up 4m20s; KI-267), 2 account-recovery first-try fails; re-run green 591/0; spec-repeat 49704916218 ×8 16/16. Docs `862fbd18`.
+- P5-08 step C `2f844ead`: Lighthouse 37 routes, LCP 1.68–1.97 s, CLS ≤ 0.038; initial JS over budget on 26 routes (all 6 human ceilings); `/me` 260.4 KB leak (zod, webauthn). Step D scaffold, unit 7/7; analyzer NOT run.
+- NOT VERIFIED: CI 49712646501 (`2f844ead`); P5-07 after rebase onto P5-04. Next: land P5-07, then P5-08 D.
+
 ## 2026-12-16 (09:08 IST) — lane B — P5-A review batch pushed, first Android build signed, autopilot ended
 - P5-A reviews (code, security, design): 0 BLOCK, 0 HIGH, 10 MEDIUM, all fixed on `wip/P5-A-close` `1d9de2c4`; security re-review PASS (4 LOW → FOLLOWUPS). code-review done `50659c24`.
 - `gate:task` **failed** at E2E (97 passed, 2 pixel7 timeouts; unit 5474, int 8285, build, SAST passed), not re-run: one test split (6/6), the other passes alone (~32 s). CI 49701377635 green on `9a7cf095`; CI 49711532489 on `1d9de2c4` pending.

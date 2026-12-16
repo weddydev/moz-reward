@@ -28,10 +28,10 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | usage limit | autopilot off | nothing ready>) · usage limit ~00:00–02:20 (H3 cut off, resumed) · next restart timer 07:25 IST (reset 07:20)
+Run: 2026-12-15 night · started 22:16 IST · ended 05:31 (thought weekly limit) · **resumed 05:58 16 Dec** on the human's word · ended 09:16 (soft stop 09:30) · restart timers deleted
 Resumed 16 Dec 05:58 IST by the human ("keep working on autopilot"); soft stop 09:30; restart timer 11:03.
 ### Summary
-Resumed 05:58 16 Dec on the human's word (the 05:31 stop was not a weekly limit). **Human decided P5-07 ~06:30** (land with carries; CSP kept; recovery-code option A; staging demo owner passkey exemption T-21): step I done, step J (LOW fixes, rebase, gate:task) running, then landing. P5-08: step H done (`c82b7e9f`); C/D next. Human tasks handed to Badshah (`b8060099`); new rule: record each finished human task at once (`7d17bce4`).
+Resumed 05:58, ended 09:16 at the soft stop. **P5-07:** your 4 decisions applied (step I) + all 6 review LOWs fixed (step J); CI green (after a starved-runner re-run, KI-267); **not landed** because lane B landed P5-04 meanwhile: first job next session is rebase + new CI + landing. **P5-08:** steps H and C done, D partly; **Decision needed** below on initial-JS budgets (after our own trims). Human tasks handed to Badshah; lane B is recording them as done (H-121, H-122, H-123 done this morning).
 ### Done
 - Before autopilot (22:16, manual): P5-07 KI-350 red CI fixed (`7a4ed6f1`) + static guard; break-glass E2E 2/2; E2 re-review (no BLOCK/HIGH; MED-A fixed `a5a7fffb`); step F1 security.txt + `/vulnerability-disclosure` (`e9990f53`, local until CI 49589268000 reports).
 - 22:48 P5-07 **F2** `6697b9a4` + `a6f2d55c` (CodeQL, ZAP past basic auth, k6 switch, SBOM step, RUNBOOK §50); workflow test 6/6, actionlint clean, `pnpm check` 5420 tests green; CI 49589268000 on `7a4ed6f1` green.
@@ -41,8 +41,9 @@ Resumed 05:58 16 Dec on the human's word (the 05:31 stop was not a weekly limit)
 - 02:31 P5-07 **H3** `adcc5eca`: SECURITY_REPORT 14 → 83 evidence, 19 deferred (to P5-12/13/14), 13 open (each named: H-103/104/105, H-31b Renovate, SBOM, CodeQL first run, signed-in ZAP, headers, recovery-code compare); 3 new guard tests. **H4** `43e07e62`: recovery-code options explicit (library defaults pinned).
 - 03:09 P5-07 H4 review: no BLOCK/HIGH/MEDIUM; its LOW fixed (`6f5b1c21`, codes proven ciphertext). **Started P5-08** (Performance pass; ready once lane B landed P5-02).
 - 06:00–07:01 (resumed run): steward rebased P5-07 (`4ce159e4`, CI green) + P5-08 (`12e258e0`); P5-07 step I `6cc43b63` (human's 4 decisions, demo exemption test-first, T-21), review no BLOCK/HIGH; P5-08 **step H** `c82b7e9f`; human tasks → Badshah; KI-266 FYI to lane B.
+- 07:01–09:16: P5-07 step J `13516492` (6 LOWs fixed, gate:task green but perf KI-48 76.7 ms), CI red → root cause starved runner (KI-267), re-run green, spec-repeat 16/16; docs `862fbd18`. P5-08 step C `2f844ead` (Lighthouse 37 routes; LCP/CLS pass everywhere; JS over budget) + D scaffold.
 ### Parked (needs you)
-- (none) P5-07 landing and the CSP question were decided by the human at ~06:30 16 Dec.
+- (none) P5-07 decided ~06:30 16 Dec; its landing waits only on the rebase over P5-04 + green CI (Claude, next session).
 ### Decisions to review
 - DECISIONS "P5-07 step F2": `STAGING_URL` stays unset until P5-07 lands (main's old k6/ZAP-upload jobs would start); base image digest kept; CodeQL pinned to v4.39.6 (v4.39.7 was a day old); script is `pnpm sbom:image`.
 - DECISIONS "P5-07 step F1" item 2: the disclosure policy's promises (reply in 5 working days, 90 days, good-faith promise, no paid bounty); page is a draft for the solicitor.
@@ -51,6 +52,7 @@ Resumed 05:58 16 Dec on the human's word (the 05:31 stop was not a weekly limit)
 - DECISIONS "P5-08 step E" / "step E2": covers must state `sizes`; uploaded photos now carry their own size set in the file name (no migration, no backfill pre-launch), served as AVIF/WebP srcsets; reward pictures get a 192 px width. Desktop cover 81–531 KB → 11.5–40 KB; logos ≤ 11.2 KB; rewards ≤ 6.7 KB.
 - DECISIONS "P5-08 step G": `pnpm db:explain` on the launch-tier seed found no seq scan on a table > 10k rows; no index added.
 ### Questions
+- **Decision needed (later, after our own trims): initial JS (P5-08 step C, Mac Lighthouse, KB gzip).** Over your ceilings: landing 171.4 (162), offers 203.1 (200), wallet-50 205.0 (202.5), shop-page 236.0 (228.5), dashboard 206.8 (202), offer-detail 211.5 (204); 20 more routes past the 15% zone (195.7–260.4; list in `docs/plans/p5-08.md` §9 "Step C"). Claude first fixes leaks that are ours (`/me` 260.4 loads zod + webauthn client-side) and attributes the +4.1 KB shell growth since 14 Dec (likely lane B's P5-02/P5-03 `pwa/`+`install/`); then asks you: new ceilings or more cuts. Nothing raised.
 - **Decision needed: 1920 cover bytes (P5-08 step E3, DECISIONS "P5-08 step E3").** After per-width encoder settings, the 1280 cover (what a 3x phone picks) is ≤ 98 KB AVIF on all six detailed samples, but the most detailed sample's 1920 AVIF is **167.7 KB (+40% over the 120 KB per-image budget)**; it goes to 2x desktops on the shop page and (by WebKit's rule, not seen on a device) Safari on 430/440 px iPhones. Options: (a) accept for detail-heavy photos; (b) q35 at 1920 → 131 KB (inside the 15% zone) but visibly smoother at full size; (c) add a 1440 width → those iPhones get ≤ ~124 KB, 2x desktops still get 1920. Suggested: (c) + (a) for 2x desktop. Nothing raised meanwhile; P5-08 continues.
 - (open since 15 Dec ~11:55) Staging demo admin owner needs a passkey after each weekly demo reset: presenter registers a real one (built, secure) or demo accounts exempt on staging?
 - Secret scanning + push protection are **off** on this public repo (F2 subagent, LOW). Suggested: switch both on (repo Settings → Code security; free for public repos). Claude didn't change repo security settings overnight.
