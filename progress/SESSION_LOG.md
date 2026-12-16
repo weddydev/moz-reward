@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (22:15 IST) — lane B — P5-09 landed (accessibility pass)
+- `ec086a35`: `gate:task P5-09` PASS (unit 5710, int 8396, E2E 63 passed, 24 skipped); CI 49839212446 green, WebKit included.
+- Sweep: 87 routes, 124 states per size at 390 and 1440, no serious or critical axe finding; journeys 1, 2, 3, 5, 6, 12 and staff approve by keyboard. Criteria walk: `docs/plans/p5-09.md` §9.
+- Two red CI runs on the way, both real bugs of this task: focus on the redeem code (KI-376), our late chunk asked for offline (KI-369). No JS ceiling raised (37 routes).
+- NOT VERIFIED: what a screen reader says (C-318, H-127); full Lighthouse LCP/CLS after the change. Four contrasts under 4.5:1 → C-319.
+
 ## 2026-12-16 (21:31 IST) — lane A — P5-12 step D (synthetic checks), checkpoint
 - `wip/P5-12` `52839808`: D1 health.synthetic + System row; D2 migration 0144 sealed test account + 15-min sessions + stale-session sweep; D3 runner `cli/synthetic-check.mjs` + E2E; D4 `moz-synthetic@<env>.timer`, `moz-deploy synthetic`, staging's own basic-auth user; D5 deploy.yml production smoke, RUNBOOK §52. Security design check 21:20: no BLOCK/HIGH, M1–M6 built (M6 = staging proof).
 - Evidence: unit 313 across the touched files pass; int synthetic-account 5, synthetic-check 5, health 14, caddy-mtls 61; E2E synthetic-pages chromium (production build) pass; pre-push `pnpm check` + SAST green on `a9105198` (first push red: audit-catalog scan → KI-268, fixed).

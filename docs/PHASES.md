@@ -245,7 +245,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 
 - [x] P5-07 · Security checklist completion (16 Dec, lane A; landed with carries, human 16 Dec: C-16, C-118, C-300 closed; C-211 + C-228 + C-229 → P5-12, C-230 → P5-13, C-227 + C-231 → P5-14; merge `28c72be7`, CI 49719478748 green on `2160b006`)
 - [x] P5-08 · Performance pass (16 Dec, lane A; C-225 closed; robots/sitemap, Lighthouse on 37 routes, bundle report, images, EXPLAIN top 20, caching headers; passkey client on demand after the P5-07 rebase; ceilings accepted by the human; merge `73fc8ed7`, CI 49761837074 green on `1d0d56e8`)
-- [ ] P5-09 · Accessibility pass
+- [x] P5-09 · Accessibility pass
 - [ ] P5-10 · Visual regression baselines
 - [ ] P5-C closed with `/subphase-complete`
 

@@ -56,6 +56,7 @@ P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit sh
 - 09:08: P5-A review batch pushed (`1d9de2c4`), security re-review PASS; waits for CI.
 - 16 Dec 11:23: P5-A review fixes live on staging; staging trusts the Android app. P5-09 step A done 12:36 (87 routes, 0 axe findings). 13:19: three Chromium shards + apt fix landed.
 - **P5-04 closed** 13:46 — H-124 fine on both phones; Play part → C-317 (P5-14).
+- **P5-09 landed** 22:15 — accessibility pass; screen-reader check → C-318 (H-127), four contrasts → C-319 (both P5-14).
 ### Parked (needs you)
 - ~~H-121~~ done 08:25 by Badshah: install, offline and sign-out all fine on staging.
 - Play closed test (H-125, C-317): needs production live and the client's Play account.
@@ -64,6 +65,7 @@ P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit sh
 - CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
 - P5-03 install button: only "Not now" or Cancel counts as a dismissal; iPhone shows it in Safari only; once installed it never returns on that device; hidden on a phone held sideways (Me's row stays) — PRODUCT is silent — undo: DECISIONS 16 Dec "P5-03".
 - P5-04: package names `com.mozrewards.app` / `.staging`; with no key configured the site trusts no app; the Play text leaves out the Market — undo: DECISIONS 16 Dec "P5-04" (names only until the first Play upload).
+- P5-09 ticked with the screen-reader check and the four contrasts carried to P5-14 — instead of leaving it open for a person — undo: untick, drop C-318 and C-319.
 - P5-04 ticked with its Play part carried to P5-14 — instead of leaving it open until launch — undo: untick, drop C-317 (DECISIONS 16 Dec).
 ### Questions
 - H-126: how do Google's reviewers sign in, are "Featured" places paid, does data seen by shops count as "shared"? (Package names confirmed 16 Dec.)
