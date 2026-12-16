@@ -48,18 +48,26 @@ test("[PD-08] long-task verdict: 80 ms of our own work fails at 4× CPU @perf", 
 }) => {
   test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
   await page.goto("/sign-in");
+  const loops: Judged[] = [];
   await expect(
-    judgeMainThread(test.info(), () =>
-      measure(page, () =>
+    judgeMainThread(test.info(), async () => {
+      const judged = await measure(page, () =>
         page.evaluate(() => {
           setTimeout(() => {
             const from = performance.now();
             while (performance.now() - from < 80);
           }, 200);
         }),
-      ),
-    ),
+      );
+      loops.push(...judged.filter((j) => j.ms >= 79));
+      return judged;
+    }),
   ).rejects.toThrow(OVER);
+  // It failed for the right reason: the trace read the loop as CPU time. Without this a reading stuck at 0 would fail
+  // too, as a stall in all runs, and the specs would then forgive our work. The best run counts: the runner can starve
+  // one of them.
+  const share = Math.max(0, ...loops.map((j) => j.cpu / j.ms));
+  expect(share, `CPU share of the loop: ${JSON.stringify(loops)}`).toBeGreaterThanOrEqual(0.5);
 });
 
 test("[PD-08] long-task verdict: a thread blocked by a synchronous request fails too @perf", async ({

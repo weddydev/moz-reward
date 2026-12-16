@@ -81,6 +81,13 @@ export function walletCopyAt(elapsed: number): number | null {
 }
 
 /**
+ * How far down a copy reaches, in screen heights. More than 1: the Wallet's copy sinks to .92 about a point 30% down,
+ * which pulls in what is up to 0.3 + 0.7 / .92 = 1.061 screens down, and a `[data-rise]` part caught mid-rise measures
+ * up to `WIPE.rise.fromPx` lower than where the copy shows it.
+ */
+const COPY_REACH = 1.1;
+
+/**
  * A stage copy of the page content (`wipeBack`'s shop, `startWipe`'s Wallet): no ids, test ids or wipe parts,
  * inert and hidden from assistive tech, placed over the content's box on the stage.
  */
@@ -90,7 +97,7 @@ function stageCopy(
   box: { top: number; left: number },
 ): HTMLElement {
   const copy = content.cloneNode(true) as HTMLElement;
-  dropBelow(content, copy, window.innerHeight);
+  dropBelow(content, copy, window.innerHeight * COPY_REACH);
   copy.removeAttribute("data-route-content");
   for (const n of [copy, ...copy.querySelectorAll("*")]) {
     n.removeAttribute("id");
@@ -107,14 +114,18 @@ function stageCopy(
     top: `${String(rect.top - box.top)}px`,
     width: `${String(rect.width)}px`,
     margin: "0",
+    // The page may be a hidden one (`wipeBack`): its copy never is.
+    opacity: "",
   });
   return copy;
 }
 
 /**
- * Takes out of a page copy what starts below the screen (KI-378): styling and laying out a long page a second time
- * costs a phone a long task, and the circle never shows that part. Only trailing
- * children go, so nothing above them moves, and their container keeps its height.
+ * Takes out of a page copy what starts below `bottom` (KI-378): styling and laying out a long page a second time
+ * costs a phone a long task, and the wipe never shows that part (`COPY_REACH`). Only trailing children go, so nothing
+ * above them moves, and their container keeps its height (a card's ground still runs off the screen). A grid would
+ * share that spare height out among its rows, so its rows are packed at the top; nothing else gets `align-content`,
+ * which would turn off margin collapsing in a block.
  */
 function dropBelow(original: Element, copy: Element, bottom: number): void {
   let i = original.children.length - 1;
@@ -127,8 +138,10 @@ function dropBelow(original: Element, copy: Element, bottom: number): void {
     i < original.children.length - 1 &&
     copy instanceof HTMLElement &&
     original instanceof HTMLElement
-  )
+  ) {
     copy.style.minHeight = `${String(original.offsetHeight)}px`;
+    if (getComputedStyle(original).display.endsWith("grid")) copy.style.alignContent = "start";
+  }
   const last = original.children[i];
   const lastCopy = copy.children[i];
   if (last && lastCopy) dropBelow(last, lastCopy, bottom);
@@ -163,29 +176,70 @@ function hideStage(): void {
   if (m) m.hidden = false;
 }
 
-/** Stops `wipeBack`'s pending `inert`, so it can never land on a page the wipe has already given back. */
-let cancelInert = (): void => undefined;
+/** The page under a closing wipe back (`cover`), and what gives it back. */
+let covered: HTMLElement | null = null;
+let uncover = (): void => undefined;
+
+/** How long `cover` waits for a frame at most: well past a slow phone's, well inside the close (520 ms). */
+const LAND_MS = 250;
+
+/** What a press, a tap, a click or a long press on the covered page sends. */
+const PRESSES = ["pointerdown", "mousedown", "click", "auxclick", "contextmenu"] as const;
 
 /**
- * Makes `content` inert once the next frame is drawn. `inert` is inherited, so it restyles the whole page: with the
- * closing copy's own first styling that was one 60–69 ms task at 4× CPU on the back press (KI-378).
+ * Takes the hidden page out of reach from the press itself until `uncover` (KI-378). `inert` does that, but it is
+ * inherited, so setting it restyles the whole page: together with the closing copy's own first styling that was one
+ * 60–69 ms task at 4× CPU. So it lands once the next frame is drawn, and until then (a frame can take 100 ms on a busy
+ * phone: time enough for a double press) the input itself is stopped at the window, before React or a link sees it,
+ * which costs no styling. Presses are swallowed. A key or focus reaching the page brings `inert` forward instead: the
+ * browser then moves on from there itself, so Tab goes to the next thing that can be used, and browser shortcuts
+ * (back, reload) still work.
  */
-function inertAfterFrame(content: HTMLElement): void {
-  cancelInert();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+function cover(content: HTMLElement): void {
+  uncover();
+  covered = content;
+  const land = (): void => {
+    content.inert = true;
+  };
+  // A page that draws no frame (Linux WebKit, KI-10; a throttled phone) gets it on time all the same.
+  let timer = setTimeout(land, LAND_MS);
   const frame = requestAnimationFrame(() => {
-    timer = setTimeout(() => {
-      content.inert = true;
-    });
+    clearTimeout(timer);
+    timer = setTimeout(land);
   });
-  cancelInert = () => {
+  const inside = (e: Event): boolean => e.target instanceof Node && content.contains(e.target);
+  const swallow = (e: Event): void => {
+    if (!inside(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  const onKey = (e: KeyboardEvent): void => {
+    if (!inside(e)) return;
+    land();
+    e.stopImmediatePropagation();
+    if ((e.key === "Enter" || e.key === " ") && !e.altKey) e.preventDefault();
+  };
+  const onFocus = (e: FocusEvent): void => {
+    if (!inside(e)) return;
+    land();
+    if (e.target instanceof HTMLElement) e.target.blur();
+  };
+  const listening = new AbortController();
+  const how = { capture: true, signal: listening.signal };
+  for (const type of PRESSES) window.addEventListener(type, swallow, how);
+  window.addEventListener("keydown", onKey, how);
+  window.addEventListener("focusin", onFocus, how);
+  uncover = () => {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
+    listening.abort();
+    covered = null;
+    uncover = () => undefined;
   };
 }
 
 function unsink(content: HTMLElement | null): void {
-  cancelInert();
+  uncover();
   sinking?.cancel();
   sinking = null;
   if (content) {
@@ -246,10 +300,12 @@ export function startWipe(
   unsink(content);
   if (content) {
     const rect = content.getBoundingClientRect();
-    content.style.transformOrigin = sinkOrigin(rect, vp);
-    // Taken now: by the time the shop commits, the Wallet's DOM is gone. Only placed on the stage if needed.
+    const origin = sinkOrigin(rect, vp);
+    // Taken now: by the time the shop commits, the Wallet's DOM is gone. Only placed on the stage if needed. Before
+    // the page is written to: it measures the page, and measuring after a write styles it again.
     walletCopy = stageCopy(content, rect, box);
-    walletCopy.style.transformOrigin = content.style.transformOrigin;
+    walletCopy.style.transformOrigin = origin;
+    content.style.transformOrigin = origin;
     sinking = anim(content, sinkKeyframes(), { duration: WIPE.walletMs });
     // Under the metal the Wallet is invisible: a tap on the gold must not reach its cards (the reference's `open`
     // guard). The dock and rail stay live.
@@ -429,7 +485,8 @@ export function openWipe(
 
 /**
  * The shop's back button (its click handler, before the link navigates to the Wallet): a copy of the shop closes
- * onto the button on the stage while the Wallet arrives underneath. Returns whether it started.
+ * onto the button on the stage while the Wallet arrives underneath. Returns whether it started; a second press while
+ * the page is already covered starts nothing.
  */
 export function wipeBack(
   href: string,
@@ -439,7 +496,7 @@ export function wipeBack(
 ): boolean {
   const s = stage;
   const content = contentEl();
-  if (!s || !content || reducedMotionNow()) return false;
+  if (!s || !content || content === covered || reducedMotionNow()) return false;
   clearTimeout(abandonTimer);
   // Back during the forward wipe: stop it where it is.
   for (const a of content.getAnimations()) a.cancel();
@@ -463,7 +520,7 @@ export function wipeBack(
   // The real shop underneath hides until the Wallet replaces it, so a slow network shows the page's ground; hidden
   // means untouchable too (code review MED-1, P1-B close): `returnWipe` or `abandon` (via `unsink`) lift it.
   content.style.opacity = "0";
-  inertAfterFrame(content);
+  cover(content);
   const vp = viewport();
   const r = wipeRadius(vp.width, vp.height);
   const close = anim(
@@ -500,7 +557,7 @@ export function returnWipe(
   const back = takeWipeBack(pathname, now);
   if (!back) return null;
   clearTimeout(abandonTimer);
-  cancelInert();
+  uncover();
   el.style.opacity = "";
   el.inert = false;
   if (reducedMotionNow()) return null;

@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 import {
   clearAnimations,
   describeAnimations,
@@ -138,24 +138,27 @@ async function wipeParts(page: Page): Promise<{
 async function settled(page: Page): Promise<void> {
   await expect(page.getByTestId("wipe-stage")).toBeHidden();
   await expect(page.locator("[data-wipe-clone]")).toHaveCount(0);
+  // An end state: the rise back may wait seconds for a frame on a busy Linux WebKit (KI-10), so 15 s.
   await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
-        if (!c) return "no content";
-        const cs = getComputedStyle(c);
-        return [
-          cs.clipPath,
-          cs.transform,
-          cs.opacity,
-          c.style.zIndex,
-          c.style.background,
-          c.style.opacity,
-          c.style.minHeight,
-          c.inert,
-          c.getAnimations().length,
-        ].join("|");
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
+          if (!c) return "no content";
+          const cs = getComputedStyle(c);
+          return [
+            cs.clipPath,
+            cs.transform,
+            cs.opacity,
+            c.style.zIndex,
+            c.style.background,
+            c.style.opacity,
+            c.style.minHeight,
+            c.inert,
+            c.getAnimations().length,
+          ].join("|");
+        }),
+      { timeout: 15_000 },
     )
     .toBe("none|none|1|||||false|0");
 }
@@ -513,6 +516,115 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     ).toBe(false);
   });
 
+  for (const way of ["double press", "tap lower down", "keyboard"] as const)
+    test(`[PD-08] (P5-A close) way back, ${way} before the first frame: the covered shop takes no input, the circle closes once`, async ({
+      page,
+      signInAs,
+      context,
+    }) => {
+      const me = await signInAs("customer");
+      const shopId = await seedShop(page, me.userId);
+      await recordAnimations(page);
+      // The Wallet can't commit for 3 s after the press: what happens under the cover is all that happens.
+      let press = (): void => {};
+      const pressed = new Promise<void>((r) => {
+        press = r;
+      });
+      await page.route("**/wallet*", async (route) => {
+        await pressed;
+        await new Promise((r) => setTimeout(r, 3000));
+        await route.continue().catch(() => undefined);
+      });
+      let opened = 0;
+      context.on("page", () => {
+        opened++;
+      });
+      await page.goto(`/shops/${shopId}`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café");
+      const back = page.getByTestId("shop-back");
+      const directions = page.getByRole("link", { name: /directions/i }).first();
+      await expect(directions).toBeAttached();
+      await clearAnimations(page);
+      await page.evaluate(() => {
+        const copies: string[] = [];
+        (window as unknown as { __copies: string[] }).__copies = copies;
+        new MutationObserver((records) => {
+          for (const n of records.flatMap((r) => [...r.addedNodes]))
+            if (n instanceof HTMLElement && n.matches("[data-wipe-clone]"))
+              copies.push(n.style.opacity);
+        }).observe(document.querySelector(".m-wipe-stage")!, { childList: true });
+      });
+      press();
+      // No frame may come between the two inputs, whatever the machine does: hold the frames back, then let them go.
+      await page.evaluate(() => {
+        const w = window as unknown as { __release: () => void };
+        const raf = window.requestAnimationFrame.bind(window);
+        const cancel = window.cancelAnimationFrame.bind(window);
+        const held = new Map<number, FrameRequestCallback>();
+        let id = 1e9;
+        window.requestAnimationFrame = (cb) => {
+          held.set(++id, cb);
+          return id;
+        };
+        // A held callback can be cancelled like any other, also once it is let go.
+        window.cancelAnimationFrame = (n) => {
+          if (!held.delete(n)) cancel(n);
+        };
+        w.__release = () => {
+          window.requestAnimationFrame = raf;
+          for (const n of held.keys())
+            raf((t) => {
+              const cb = held.get(n);
+              held.delete(n);
+              cb?.(t);
+            });
+        };
+      });
+      if (way === "keyboard") {
+        await back.focus();
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Enter");
+        await page.keyboard.press("Tab");
+        const focus = await page.evaluate(() => {
+          const a = document.activeElement;
+          return a?.closest("[data-route-content]") ? a.outerHTML.slice(0, 200) : "outside";
+        });
+        expect(focus, "focus after Enter, Enter, Tab").toBe("outside");
+      } else {
+        // Straight to the element under the finger: a locator's own click waits for frames.
+        const tap = async (target: Locator): Promise<void> => {
+          const at = await target.evaluate((el) => {
+            el.scrollIntoView({ block: "nearest" });
+            const r = el.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          });
+          await page.mouse.click(at.x, at.y);
+        };
+        await tap(back);
+        await tap(way === "double press" ? back : directions);
+      }
+      // Read from a record of every copy put on the stage: the close may be over by now on a busy machine.
+      expect(
+        await page.evaluate(() => (window as unknown as { __copies: string[] }).__copies),
+        "one closing copy, and it shows",
+      ).toEqual([""]);
+      await page.evaluate(() => {
+        (window as unknown as { __release: () => void }).__release();
+      });
+      const { close, log } = await wipeParts(page);
+      expect(close, log).toHaveLength(1);
+      await expect(page.locator("[data-route-content]").last()).toHaveJSProperty("inert", true);
+      await expect(page).toHaveURL("/wallet", { timeout: 15_000 });
+      await settled(page);
+      expect(opened, "no map opened").toBe(0);
+      // Live again: the way in works, and so does the browser's own back.
+      await card(page).click();
+      await expect(page).toHaveURL(`/shops/${shopId}`);
+      await page.goBack();
+      await expect(page).toHaveURL("/wallet");
+      await settled(page);
+    });
+
   test("[PD-08] (P1-C close) way back on a frozen timeline: the closing copy still leaves the stage on time", async ({
     page,
     signInAs,
@@ -600,6 +712,9 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       browserName !== "chromium",
       "slows animations through the Chromium DevTools protocol",
     );
+    // Four loads and six shots at the phone's density (2.6, also at 1440): 17–20 s alone on pixel7, past 30 s beside
+    // other workers (KI-10, P5-03). Every wait inside keeps its own limit.
+    test.setTimeout(60_000);
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
     for (const width of [390, 1440]) {

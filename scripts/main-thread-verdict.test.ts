@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { cpuWithin, judgeMainThread, STALL_RUNS, sortOver } from "../tests/e2e/support/main-thread";
+import {
+  cpuWithin,
+  judgeMainThread,
+  mainTasks,
+  STALL_RUNS,
+  sortOver,
+} from "../tests/e2e/support/main-thread";
 import type { TestInfo } from "@playwright/test";
 
 // tests/e2e/support/main-thread.ts (KI-378): which over-limit tasks are our work, and which are a starved runner.
@@ -22,6 +28,21 @@ describe("[PD-08] long-task verdict: our work or a stall", () => {
     expect(cpuWithin([at(100, 50, 40), at(160, 20, 20)], 100, 100)).toBe(60);
     expect(cpuWithin([at(181, 40, 40)], 100, 100)).toBe(20);
     expect(cpuWithin([at(10, 50, 50), at(300, 50, 50)], 100, 100)).toBe(0);
+  });
+
+  it("[PD-08] a trace's tasks on the page's clock; one without CPU times is refused, not read as a stall", () => {
+    const at = (name: string, ts: number, dur: number, tdur?: number) => ({
+      ...{ name, ts, dur, ph: "X", pid: 1, tid: 1 },
+      ...(tdur === undefined ? {} : { tdur }),
+    });
+    expect(mainTasks([at("RunTask", 5_000, 2_000, 1_000), at("Paint", 5_500, 100)], 1_000)).toEqual(
+      [{ start: 4, wall: 2, cpu: 1, parts: "" }],
+    );
+    // One task without it among others that have it is Chromium's rounding, not a blind trace.
+    expect(mainTasks([at("RunTask", 1, 9, 9), at("RunTask", 20, 1)], 0)).toHaveLength(2);
+    expect(() => mainTasks([at("RunTask", 1, 80_000), at("Paint", 2, 9, 9)], 0)).toThrow(/tdur/);
+    expect(() => mainTasks([at("RunTask", 1, 80_000, 0)], 0)).toThrow(/tdur/);
+    expect(() => mainTasks([at("Paint", 2, 9, 9)], 0)).toThrow(/no main-thread tasks/);
   });
 
   /** The verdict over a list of runs, one per measurement; how many were taken. */

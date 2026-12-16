@@ -14,7 +14,7 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
  */
 export const STALL_RUNS = 3;
 
-interface TraceEvent {
+export interface TraceEvent {
   name: string;
   ph: string;
   pid: number;
@@ -74,6 +74,30 @@ function partsOf(inside: readonly TraceEvent[]): string {
     .join(", ");
 }
 
+/**
+ * The main thread's tasks in a trace (`events`: its complete events, in order), `origin` being the trace time of the
+ * page clock's 0. Throws when the trace can't tell CPU from wall time: every task would read as 0 ms of CPU, and every
+ * long task of ours as a stall.
+ */
+export function mainTasks(events: readonly TraceEvent[], origin: number): MainTask[] {
+  const run = events.filter((e) => e.name === "RunTask");
+  if (run.length === 0) throw new Error("the trace has no main-thread tasks");
+  if (!run.some((t) => (t.tdur ?? 0) > 0))
+    throw new Error("the trace has no CPU times (no RunTask has tdur)");
+  return run.map((t) => {
+    const end = t.ts + (t.dur ?? 0);
+    return {
+      start: (t.ts - origin) / 1000,
+      wall: (t.dur ?? 0) / 1000,
+      cpu: (t.tdur ?? 0) / 1000,
+      parts:
+        (t.dur ?? 0) < 20_000
+          ? ""
+          : partsOf(events.filter((e) => e.ts >= t.ts && e.ts + (e.dur ?? 0) <= end)),
+    };
+  });
+}
+
 /** Records `page`'s main thread (Chromium only) from now until the returned function is called. */
 export async function traceMainThread(page: Page): Promise<() => Promise<MainThread>> {
   const browser = page.context().browser();
@@ -92,21 +116,7 @@ export async function traceMainThread(page: Page): Promise<() => Promise<MainThr
     const events = trace.traceEvents
       .filter((e) => e.pid === sync.pid && e.tid === sync.tid && e.ph === "X" && (e.dur ?? 0) > 0)
       .sort((a, b) => a.ts - b.ts || (b.dur ?? 0) - (a.dur ?? 0));
-    const tasks = events
-      .filter((e) => e.name === "RunTask")
-      .map((t) => {
-        const end = t.ts + (t.dur ?? 0);
-        return {
-          start: now + (t.ts - sync.ts) / 1000,
-          wall: (t.dur ?? 0) / 1000,
-          cpu: (t.tdur ?? 0) / 1000,
-          parts:
-            (t.dur ?? 0) < 20_000
-              ? ""
-              : partsOf(events.filter((e) => e.ts >= t.ts && e.ts + (e.dur ?? 0) <= end)),
-        };
-      });
-    if (tasks.length === 0) throw new Error("the trace has no main-thread tasks");
+    const tasks = mainTasks(events, sync.ts - now * 1000);
     return {
       during: (start, ms) => ({
         cpu: cpuWithin(tasks, start, ms),

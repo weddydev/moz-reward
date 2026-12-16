@@ -3254,3 +3254,8 @@ Revisit when: B2 is closed (H-102 step 5): drop the B2 constants, the B2 branch 
 Decision: the wipe, gate and fx `@perf` specs fail at once when a task or frame is over its limit in main-thread CPU time, and take the measurement again (3 runs at most) when it is over in wall time only. Every limit stays (65 ms; the human's 68 and 75 ms for two gate cases).
 Why: KI-378: the failures mixed a real 61–69 ms task of ours (fixed) with runs in which the runner gave the page no CPU. Raising the limit or quarantining would have hidden the first.
 Consequence / revisit when: an 80 ms task still fails each spec (5/5). A `[stall]` line on most runs would mean the runner is too small for these specs.
+Added 17 Dec (close review): the wipe's back press keeps the late `inert`, and the page's input is stopped by capture listeners on the window until it lands (`cover` in `wipe-stage.ts`). A see-through blocking layer was not chosen: it does nothing for the keyboard. Setting `inert` in the press again would bring the 60–69 ms task back. Presses are swallowed; a key or focus brings `inert` forward (the restyle is paid only then), so Tab and the browser's shortcuts still work. The verdict now refuses a trace without CPU times.
+
+## 2026-12-17 — vite 8.3.7 by override (P5-A close, lane B; GHSA-p4f5-76q4-ffq7)
+Decision: `"vite@>=8.0.0 <8.3.7": 8.3.7` in `pnpm-workspace.yaml` (KI-118's way). Critical (9.1): a Vite dev server open to the network could run code. Dev-only here (Vitest and `@vitejs/plugin-react`; the app is built by Next.js), but it turned CI's OSV step red on every branch (49877142479, main 49863926658).
+Consequence / revisit when: remove the line once Vitest and the plugin require ≥ 8.3.7 themselves.
