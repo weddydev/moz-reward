@@ -30,7 +30,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | usage limit | autopilot off | nothing ready>) · usage limit ~00:00–02:20 (H3 cut off, resumed) · next restart timer 07:25 IST (reset 07:20)
 ### Summary
-(written at the end of the run)
+Run ended 05:31 IST 16 Dec by the **weekly usage limit** (resets 17 Dec 09:30 IST; only a weekly limit ends a run). P5-07: rebased onto main as `a7becfa7`, CI 49667461991 green, **ready to land once you decide the Parked items**. P5-08 (`wip/P5-08` `b65b6fbd`): steps A, B, F, G, E, E2, E3 done; H (motion FOLLOWUPS) next; C/D after lane B's P5-03 lands; one decision below (1920 cover bytes). Signals to lane B posted (P5-03 claim, P5-04 claim/overlap with P5-07).
 ### Done
 - Before autopilot (22:16, manual): P5-07 KI-350 red CI fixed (`7a4ed6f1`) + static guard; break-glass E2E 2/2; E2 re-review (no BLOCK/HIGH; MED-A fixed `a5a7fffb`); step F1 security.txt + `/vulnerability-disclosure` (`e9990f53`, local until CI 49589268000 reports).
 - 22:48 P5-07 **F2** `6697b9a4` + `a6f2d55c` (CodeQL, ZAP past basic auth, k6 switch, SBOM step, RUNBOOK §50); workflow test 6/6, actionlint clean, `pnpm check` 5420 tests green; CI 49589268000 on `7a4ed6f1` green.
