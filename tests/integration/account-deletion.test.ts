@@ -3,6 +3,8 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { accountSignInBlock } from "@/server/auth/account-state";
+import { decideAccountDeletion } from "@/server/authz";
+import { loadPrincipal } from "@/server/authz/principal";
 import {
   type AdminScope,
   authScope,
@@ -10,6 +12,7 @@ import {
   mintCustomerScope,
   systemScope,
 } from "@/server/authz/scope";
+import { isSoleOwner } from "@/server/authz/sole-owner";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
@@ -26,6 +29,8 @@ import {
   users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
+import { privateStorage } from "@/server/integrations/storage";
+import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { sweepPendingDeletions } from "@/server/jobs/erasure-backstop";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
 import { transaction, withScope } from "@/server/repos/_base";
@@ -147,11 +152,17 @@ async function readyExport(userId: string): Promise<string> {
       dueAt: new Date(),
       status: "ready",
       finishedAt,
-      fileKey: `dsar/${id}.zip`,
+      fileKey: dsarFileKey({ userId, id }),
       linkTokenHash: randomBytes(32).toString("hex"),
       linkExpiresAt: new Date(finishedAt.getTime() + 24 * HOUR),
     });
   return id;
+}
+
+/** A ready export and its file's key. */
+async function storedExport(userId: string): Promise<{ id: string; key: string }> {
+  const id = await readyExport(userId);
+  return { id, key: dsarFileKey({ userId, id }) };
 }
 
 describe("[P5-01] self-service account deletion (plan §2)", () => {
@@ -317,6 +328,44 @@ describe("[P5-01] self-service account deletion (plan §2)", () => {
     }
   });
 
+  it("the pages' sole-owner check: only the one owner of an open shop, read only, and the policy still refuses", async () => {
+    const principalOf = (userId: string) =>
+      loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() });
+    const seat = async (status: "active" | "closed", role: "owner" | "staff", others = 0) => {
+      const c = await customer();
+      const shop = await makeShop({ status: "active" });
+      await makeStaff(shop.id, c.user.id, role);
+      for (let i = 0; i < others; i += 1) await makeStaff(shop.id, (await makeUser()).id, "owner");
+      if (status === "closed") await setShopStatus(shop.id, "closed");
+      return { c, shop };
+    };
+    const sole = await seat("active", "owner");
+    const shared = await seat("active", "owner", 1);
+    const staffer = await seat("active", "staff", 1);
+    const closed = await seat("closed", "owner");
+    // One shared shop and one of their own: still the only owner of a shop.
+    const both = await seat("active", "owner", 1);
+    await makeStaff((await makeShop({ status: "active" })).id, both.c.user.id, "owner");
+    const cases = [
+      [sole, true],
+      [shared, false],
+      [staffer, false],
+      [closed, false],
+      [both, true],
+    ] as const;
+    for (const [i, [s, expected]] of cases.entries()) {
+      const p = await principalOf(s.c.user.id);
+      expect(await isSoleOwner(p), `case ${String(i)}`).toBe(expected);
+      expect(decideAccountDeletion(p).ok).toBe(false);
+      expect(await ownRequests(s.c.user.id)).toEqual([]);
+    }
+    // An admin gets the team message; a stale or made-up seat shows nothing (RLS re-checks it).
+    const p = await principalOf(sole.c.user.id);
+    expect(await isSoleOwner({ ...p, adminRole: "support" })).toBe(false);
+    const outsider = await customer();
+    expect(await isSoleOwner({ ...p, userId: outsider.user.id })).toBe(false);
+  });
+
   it("a closed shop's seat doesn't hold the account back (as erasure keeps a closed shop's last owner)", async () => {
     const c = await customer();
     const closed = await makeShop({ status: "active" });
@@ -478,6 +527,76 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
     expect(entry?.meta).toMatchObject({ requestId, byKind: "system" });
     // Run again: nothing left to do.
     expect((await sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR))).erased).toBe(0);
+  });
+
+  it("storage failing once after the erasure: the run fails, and the next run deletes the files left behind", async () => {
+    const c = await customer();
+    const { id: exportId, key } = await storedExport(c.user.id);
+    const { requestId } = await start(c);
+    const fileKey = async () =>
+      (await db().select().from(dataRequests).where(eq(dataRequests.id, exportId)))[0]?.fileKey;
+    const remove = vi
+      .spyOn(privateStorage, "delete")
+      .mockRejectedValueOnce(new Error(`storage down: ${key}`));
+    try {
+      await expect(sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR))).rejects.toThrow(
+        /^deletions-backstop: 1 request\(s\) failed$/,
+      );
+      const [row] = await db().select().from(dataRequests).where(eq(dataRequests.id, requestId));
+      expect(row?.status).toBe("completed");
+      expect(await fileKey()).toBe(key);
+
+      const next = await sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR));
+      expect(next.files).toBeGreaterThanOrEqual(1);
+      expect(await fileKey()).toBeNull();
+      expect(remove).toHaveBeenLastCalledWith(key);
+      expect((await sweepPendingDeletions(sys, new Date(Date.now() + 4 * HOUR))).files).toBe(0);
+    } finally {
+      remove.mockRestore();
+    }
+  });
+
+  it("the oldest request always failing: the next one is still erased and the due-date alert still goes", async () => {
+    const bad = await customer();
+    const good = await customer();
+    const { key: failing } = await storedExport(bad.user.id);
+    await start(bad);
+    const newer = await start(good);
+    const waiting = await customer();
+    const opened = await openCustomerDataRequest(await admin("support"), {
+      userId: waiting.user.id,
+      kind: "deletion",
+      ip: IP,
+    });
+    const [due] = await db()
+      .select()
+      .from(dataRequests)
+      .where(eq(dataRequests.id, opened.request.id));
+    const now = new Date(due!.dueAt.getTime() - 4 * 24 * HOUR);
+
+    const real = privateStorage.delete.bind(privateStorage);
+    const remove = vi
+      .spyOn(privateStorage, "delete")
+      .mockImplementation((k) =>
+        k === failing ? Promise.reject(new Error("storage down")) : real(k),
+      );
+    try {
+      for (let run = 0; run < 2; run += 1) {
+        alerts.opsAlert.mockClear();
+        await expect(sweepPendingDeletions(sys, now)).rejects.toThrow("1 request(s) failed");
+        const overdue = alerts.opsAlert.mock.calls.filter(([kind]) => kind === "erasure.overdue");
+        expect(overdue).toHaveLength(1);
+        const [row] = await db()
+          .select()
+          .from(dataRequests)
+          .where(eq(dataRequests.id, newer.requestId));
+        expect(row?.status).toBe("completed");
+      }
+    } finally {
+      remove.mockRestore();
+    }
+    // Storage is back: the files go, and later tests start clean.
+    await sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR));
   });
 
   it("never erases an admin's request (it waits for Erase now) but alerts from five days before its due date", async () => {

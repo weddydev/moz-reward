@@ -1,18 +1,25 @@
 import "server-only";
 import type { SystemScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
-import { deletionsDueBy, staleSelfDeletions } from "@/server/repos/account-deletion";
+import {
+  deletionsDueBy,
+  erasedWithFilesLeft,
+  staleSelfDeletions,
+} from "@/server/repos/account-deletion";
 import { opsAlert } from "@/server/security/alert";
-import { eraseRequest } from "./erasure-job";
+import { eraseRequest, removeErasedFiles } from "./erasure-job";
 
 /**
  * `scheduled:deletions-backstop` (hourly, P5-01 plan §2 [3] [12]). A customer's own deletion queues
  * `exports:customer-erase` at once; if that job is lost (a bad restore, a dead letter), this sweep erases a request
  * still pending an hour later, as the system, through the same routine. Only a request the customer opened
  * themself (`source = 'self'`, requested by the account) is erased here: an admin's request waits for the admin
- * owner's "Erase now". Then any deletion request (any source) still pending 5 days before its legal due date (one
- * calendar month) raises `erasure.overdue` (one alert per run: count and ids). A worker that is down is covered by
- * the outbox-age alert (RUNBOOK). Idempotent: an erased or finished request answers `already` / `not_pending`.
+ * owner's "Erase now". An account already erased (any source) whose stored files couldn't be deleted then is tidied
+ * here, every hour until they are gone. Each request is handled on its own: one that fails is logged by its id and
+ * never stops the rest or the alert, and the run fails at the end. Then any deletion request (any source) still
+ * pending 5 days before its legal due date (one calendar month) raises `erasure.overdue` (one alert per run: count
+ * and ids). A worker that is down is covered by the outbox-age alert (RUNBOOK). Idempotent: an erased or finished
+ * request answers `already` / `not_pending`.
  */
 
 export const DELETION_BACKSTOP_AFTER_MS = 3_600_000;
@@ -22,9 +29,29 @@ const BATCH = 25;
 export async function sweepPendingDeletions(
   scope: SystemScope,
   now: Date = new Date(),
-): Promise<{ erased: number; refused: number; overdue: number }> {
+): Promise<{ erased: number; refused: number; overdue: number; files: number }> {
   let erased = 0;
   let refused = 0;
+  let files = 0;
+  let failed = 0;
+  const each = async (requestId: string, run: () => Promise<void>): Promise<void> => {
+    try {
+      await run();
+    } catch (err) {
+      failed += 1;
+      // The error's kind only: a storage or database message can carry a file key or a value.
+      log().error(
+        { requestId, error: err instanceof Error ? err.name : "unknown" },
+        "deletions-backstop: a deletion request failed; it is tried again next hour",
+      );
+    }
+  };
+  // Before this run's erasures, so one whose files fail now waits for the next run.
+  for (const r of await erasedWithFilesLeft(scope, BATCH)) {
+    await each(r.id, async () => {
+      files += await removeErasedFiles(scope, r.userId);
+    });
+  }
   const stale = await staleSelfDeletions(
     scope,
     new Date(now.getTime() - DELETION_BACKSTOP_AFTER_MS),
@@ -33,9 +60,11 @@ export async function sweepPendingDeletions(
   for (const r of stale) {
     // The query already asks for source 'self'; the requester must also be the account itself.
     if (r.source !== "self" || r.requestedBy !== r.userId) continue;
-    const result = await eraseRequest(r.id, { userId: null, kind: "system" });
-    if ("erased" in result) erased += 1;
-    else if ("refused" in result) refused += 1;
+    await each(r.id, async () => {
+      const result = await eraseRequest(r.id, { userId: null, kind: "system" });
+      if ("erased" in result) erased += 1;
+      else if ("refused" in result) refused += 1;
+    });
   }
   const due = await deletionsDueBy(
     scope,
@@ -50,5 +79,6 @@ export async function sweepPendingDeletions(
       earliestDueAt: due[0]?.dueAt.toISOString(),
     });
   }
-  return { erased, refused, overdue: due.length };
+  if (failed > 0) throw new Error(`deletions-backstop: ${String(failed)} request(s) failed`);
+  return { erased, refused, overdue: due.length, files };
 }

@@ -9,6 +9,7 @@ import { DeletionExplainer } from "@/features/me/DeletionExplainer";
 import { FreshSignIn } from "@/features/me/FreshSignIn";
 import { DELETE_CONFIRM_PATH } from "@/lib/age";
 import { type CustomerScope, decideAccountDeletion, requireAccountDeletion } from "@/server/authz";
+import { isSoleOwner } from "@/server/authz/sole-owner";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownUnredeemedRewards } from "@/server/repos/account-deletion";
 import { ownAccountEmail } from "@/server/repos/profiles";
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "Delete my account" };
 /**
  * Delete my account: the confirm (P5-01 plan §2; PRODUCT §17). What is deleted and kept, the customer's unredeemed
  * rewards per shop (brief: named before they agree), a required tick and the button. Shop team and admin accounts are
- * told to ask support (nothing to press). The service wants a sign-in in the last 15 minutes: an older one shows the
+ * told to ask support, a shop's only owner to transfer or close it first (nothing to press). The service wants a sign-in in the last 15 minutes: an older one shows the
  * fresh sign-in panel instead of the button (the server checks again on the press).
  */
 export default async function DeleteAccountConfirmPage(): Promise<React.JSX.Element> {
@@ -28,6 +29,7 @@ export default async function DeleteAccountConfirmPage(): Promise<React.JSX.Elem
   const allowed = decideAccountDeletion(principal).ok
     ? await requireAccountDeletion(principal)
     : null;
+  const soleOwner = !allowed && (await isSoleOwner(principal));
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 px-4 pt-6 pb-10 lg:px-8 lg:pt-10">
       <TransitionLink
@@ -42,7 +44,9 @@ export default async function DeleteAccountConfirmPage(): Promise<React.JSX.Elem
         <Confirm scope={allowed.scope} fresh={deletionSignInFresh(allowed.sessionCreatedAt)} />
       ) : (
         <Card className="flex flex-col gap-3 p-5 sm:p-6" data-testid="delete-team">
-          <p className="text-body">{ACCOUNT_DELETION_MESSAGES.team}</p>
+          <p className="text-body">
+            {soleOwner ? ACCOUNT_DELETION_MESSAGES.soleOwner : ACCOUNT_DELETION_MESSAGES.team}
+          </p>
           <p className="text-body">
             Email <span className="font-semibold wrap-anywhere">{OPERATOR.supportEmail}</span> from
             this account&apos;s email address.

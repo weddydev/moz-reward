@@ -1,8 +1,18 @@
 import "server-only";
-import { and, asc, count, eq, gt, isNull, lte, sql } from "drizzle-orm";
-import type { CustomerScope, SystemScope } from "@/server/authz/scope";
+import { and, asc, count, eq, exists, gt, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { dataRequests, memberships, rewards, shops } from "@/server/db/schema";
+import {
+  dataRequests,
+  memberships,
+  receipts,
+  rewards,
+  shops,
+  shopStaff,
+  uploads,
+  users,
+} from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
 
 /**
@@ -119,6 +129,86 @@ export async function hasPendingSelfDeletion(scope: SystemScope, userId: string)
       .limit(1),
   );
   return row !== undefined;
+}
+
+/**
+ * Whether the scope's user is the only active owner of its shop, and the shop isn't closed (the `sole_owner` rule of
+ * `customer_deletion_start`, read only). RLS (shops_own, shop_staff_shop) shows nothing once the seat is gone.
+ */
+export async function isOnlyOwner(scope: ShopScope): Promise<boolean> {
+  const owners = await withScope(scope, (q) =>
+    q
+      .select({ userId: shopStaff.userId })
+      .from(shopStaff)
+      .innerJoin(shops, eq(shops.id, shopStaff.shopId))
+      .where(
+        and(
+          eq(shopStaff.shopId, scope.shopId),
+          eq(shopStaff.role, "owner"),
+          eq(shopStaff.active, true),
+          ne(shops.status, "closed"),
+        ),
+      )
+      .limit(2),
+  );
+  return owners.length === 1 && owners[0]?.userId === scope.userId;
+}
+
+const exported = alias(dataRequests, "exported");
+
+export type ErasedWithFiles = { id: string; userId: string };
+
+/**
+ * Finished deletion requests (any source) whose erased account still has stored files: the same files
+ * `removeErasedFiles` deletes (exports, receipt photos, listing photos). Oldest first.
+ */
+export async function erasedWithFilesLeft(
+  scope: SystemScope,
+  limit: number,
+): Promise<ErasedWithFiles[]> {
+  return withScope(scope, (q) =>
+    q
+      .select({ id: dataRequests.id, userId: dataRequests.userId })
+      .from(dataRequests)
+      .innerJoin(users, eq(users.id, dataRequests.userId))
+      .where(
+        and(
+          eq(dataRequests.kind, "deletion"),
+          eq(dataRequests.status, "completed"),
+          isNotNull(users.erasedAt),
+          or(
+            exists(
+              q
+                .select({ id: exported.id })
+                .from(exported)
+                .where(and(eq(exported.userId, users.id), isNotNull(exported.fileKey))),
+            ),
+            exists(
+              q
+                .select({ id: uploads.id })
+                .from(uploads)
+                .where(
+                  and(
+                    eq(uploads.ownerUserId, users.id),
+                    sql`${uploads.purpose}::text = 'listing'`,
+                    eq(uploads.status, "ready"),
+                  ),
+                ),
+            ),
+            exists(
+              q
+                .select({ id: uploads.id })
+                .from(receipts)
+                .innerJoin(memberships, eq(memberships.id, receipts.membershipId))
+                .innerJoin(uploads, eq(uploads.id, receipts.photoUploadId))
+                .where(and(eq(memberships.userId, users.id), eq(uploads.status, "ready"))),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(dataRequests.finishedAt))
+      .limit(limit),
+  );
 }
 
 export type UnredeemedAtShop = { shopName: string; count: number };
