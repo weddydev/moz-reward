@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-31b | Renovate creates updates | 16 Dec 2026 | First normal updates Monday 21 Dec |
 | H-38, H-61, H-68 | Old branches and two unused secrets deleted | 16 Dec 2026 | Later merged branches aren't on these lists (a new task when wanted) |
 | H-107 | `security@mozrewards.com` receives mail | 16 Dec 2026 | — |
 | H-111 | Read-only usage keys for Cloudflare R2 and UptimeRobot | 16 Dec 2026 | Lane A: the hourly check and its 70% alert test (P5-12) |
@@ -111,6 +112,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-31b | Cause: Mend's setting for the account was **Silent mode** (it ran, but created nothing). Badshah switched Silent mode off, Automated PRs on, Require config file on, and ran a scan by hand. Checked: GitHub issue #4 "Dependency Dashboard" appeared at 23:59 IST; no PR opened (the rest waits for its Monday schedule; majors wait for approval). Mend's "Hidden Unicode characters" warning is harmless: Claude scanned every tracked file; they are email preview padding in snapshots, test inputs, our own text cleaners and notes about them. | Badshah | 16 Dec 2026 |
 | H-38, H-61, H-68 | The 74 branches still on GitHub out of those named in the three rows, and the secrets `NEXT_PUBLIC_VAPID_PUBLIC_KEY_STAGING` / `_PRODUCTION`, deleted by Badshah with a list-and-confirm script Claude prepared. Checked after: 0 of them left, both secrets gone, `VAPID_PUBLIC_KEY_*` still there. Each branch's last commit is in `~/moz-deleted-branches.txt` on Badshah's laptop (WSL). | Badshah | 16 Dec 2026 |
 | H-107 | Cloudflare Email Routing on for `mozrewards.com`: `security@` forwards to the project's shared Gmail (one inbox both developers can open, instead of two forwards: Cloudflare forwards an address to one destination), catch-all off. Checked from outside: 3 MX and the SPF record live on the main domain; the app's sending records on `mail.mozrewards.com` still there. Test email sent by Badshah at 23:30 IST arrived in the inbox within a minute (screenshot). | Badshah | 16 Dec 2026 |
 | H-111 | Cloudflare token `moz-usage-readonly` (Account Analytics: Read, the Moz account only) and UptimeRobot's Read-only API key, each checked against its provider before saving (R2 storage usage query; `getMonitors`), stored as `CLOUDFLARE_ANALYTICS_TOKEN_PRODUCTION` and `UPTIMEROBOT_READONLY_KEY_PRODUCTION` (23:11 and 23:13 IST). Never displayed or written to disk. | Badshah | 16 Dec 2026 |
@@ -216,6 +218,13 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-31b — Renovate isn't running
+1. github.com → your avatar → Settings → Applications → **Installed GitHub Apps** → Renovate → **Configure**: check `weddydev/moz-reward` is listed under "Only select repositories" (add it if not) → Save.
+2. Open https://developer.mend.io, sign in with GitHub, pick `weddydev/moz-reward`: the job log says whether Renovate ran and why it made nothing (e.g. onboarding waiting, config error).
+3. Tell Claude what you saw. **Claude's part:** fix `renovate.json` if the log shows a config error, then check for the Dependency Dashboard issue after the next Monday run.
+
+**What fixed it:** developer.mend.io → weddydev → Settings → Dependencies: Silent mode off, Automated PRs on, Require config file on, Save; then the repo page → Actions → Run Renovate scan.
 
 ### H-107 — security mailbox (16 Dec 2026)
 Cloudflare → Email Service → Email Routing → Onboard Domain → `mozrewards.com` (no subdomain) → check the records are for the main domain only → Activate. Destination addresses → the shared Gmail, verified. Routing rules → Create: `security` @ `mozrewards.com`, Send to an email. Not "Email Sending".
