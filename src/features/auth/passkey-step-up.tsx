@@ -1,6 +1,5 @@
 "use client";
 
-import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { PasskeyStepUpOptions, StepUpProof } from "@/lib/step-up-proof";
 import type { ActionResult } from "@/server/actionTemplate";
@@ -10,6 +9,9 @@ import type { ActionResult } from "@/server/actionTemplate";
  * in two calls of the same action (`passkey: "options"` → a challenge bound to this session, purpose and target;
  * then the assertion). The portal layouts say whether the signed-in account has a passkey; the dialogs offer
  * "Use a passkey" only then, and only in a browser that has WebAuthn.
+ *
+ * `@simplewebauthn/browser` (~17 KB gzip) is imported only when a passkey prompt starts, so the shop dashboard and
+ * admin pages that offer a step-up don't ship it up front (P5-08 initial-JS budgets, `client-bundle.guard.test.ts`).
  */
 
 const HasPasskey = createContext(false);
@@ -27,9 +29,13 @@ export function PasskeyStepUpProvider({
 
 const noSubscription = (): (() => void) => () => undefined;
 
+/** The same check as `@simplewebauthn/browser`'s `browserSupportsWebAuthn`, without loading the package. */
+export const browserHasWebAuthn = (): boolean =>
+  typeof globalThis.PublicKeyCredential === "function";
+
 /** True in a browser that has WebAuthn; false on the server and while hydrating (no mismatch). */
 export function useWebAuthn(): boolean {
-  return useSyncExternalStore(noSubscription, browserSupportsWebAuthn, () => false);
+  return useSyncExternalStore(noSubscription, browserHasWebAuthn, () => false);
 }
 
 /** True in a WebAuthn browser for an account with a passkey. */
@@ -57,6 +63,7 @@ export async function proveWithPasskey<T>(
   if (!first.ok || !isOptions(first.data)) return first;
   let assertion;
   try {
+    const { startAuthentication } = await import("@simplewebauthn/browser");
     assertion = await startAuthentication({ optionsJSON: first.data.passkeyOptions });
   } catch {
     return {

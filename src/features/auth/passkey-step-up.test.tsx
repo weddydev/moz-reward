@@ -9,9 +9,13 @@ const webauthn = vi.hoisted(() => ({
   startAuthentication: vi.fn(),
 }));
 vi.mock("@simplewebauthn/browser", () => ({
-  browserSupportsWebAuthn: () => webauthn.supported,
   startAuthentication: webauthn.startAuthentication,
 }));
+// The support check reads `PublicKeyCredential` itself (the package loads only for a prompt; P5-08).
+Object.defineProperty(globalThis, "PublicKeyCredential", {
+  configurable: true,
+  get: () => (webauthn.supported ? function PublicKeyCredential(): void {} : undefined),
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/audit",
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),

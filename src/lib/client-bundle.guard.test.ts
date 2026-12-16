@@ -20,6 +20,7 @@ const PASSKEY_CLIENT = new Set([
   "src/features/auth/CustomerSignInForm.tsx",
   "src/features/auth/StaffSignInForm.tsx",
   "src/features/auth/EnrolTotp.tsx",
+  "src/features/auth/PasskeyManager.tsx",
   "src/features/me/DeleteAccountForm.tsx",
   "src/features/me/FreshSignIn.tsx",
   "src/features/staff/InviteFlow.tsx",
