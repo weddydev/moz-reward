@@ -285,6 +285,23 @@ describe("[P0-15] deploy env files", () => {
       expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
   });
 
+  it("[P5-12] the production deploy smokes the public hostname: the maintenance page until launch, then the synthetic checks", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const at = workflow.indexOf("- name: smoke via the public hostname (production)");
+    expect(at).toBeGreaterThan(workflow.indexOf("- name: release (bootstrap, migrations"));
+    const step = workflow.slice(at, workflow.indexOf("\n      - name:", at + 1));
+    expect(step).toContain("if: needs.resolve.outputs.env == 'production'");
+    expect(step).toContain('[ "$code" = 503 ]');
+    expect(step).toContain("^retry-after: 3600$");
+    expect(step).toContain("<title>Moz Rewards — coming soon</title>");
+    expect(step).toContain('ssh -F "$SSH_CONFIG" vps "synthetic production"');
+    const page = readFileSync(
+      path.join(root, "infra", "caddy", "maintenance", "index.html"),
+      "utf8",
+    );
+    expect(page).toContain("<title>Moz Rewards — coming soon</title>");
+  });
+
   it("caddy, cloudflared and umami get only their own keys", () => {
     expect(keysOf(buildEnv("staging", "caddy", CONFIG, fullSecrets())).sort()).toEqual(
       ["APP_HOST", "BASIC_AUTH_HASH", "BASIC_AUTH_USER"].sort(),

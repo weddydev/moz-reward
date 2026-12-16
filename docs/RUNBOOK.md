@@ -1153,3 +1153,14 @@ COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 y
 3. The first run writes and reviews the removal as a one-off, owner-role script (the immutability triggers refuse ordinary deletes), tested on a staging copy first; later Januaries re-run it. Each run is audited (one audit row per run with the counts) and noted in SESSION_LOG.
 4. Re-run the integrity check (§20); invoice numbering stays gap-free for the years kept.
 
+
+## 52. Synthetic checks (P5-12 step D; DECISIONS "P5-12 step D")
+
+Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: a one-off worker container on the current release loads `/`, `/sign-in`, `/staff/sign-in` anonymously and `/wallet`, `/offers` with a 15-minute session of the sealed test account (`synthetic-check@mozrewards.invalid`, migration 0144), through the **public** URL (Cloudflare, then the Tunnel or the origin). It writes `synthetic:check` (or `-failed`) and one `synthetic.check` audit row; **health.synthetic** mails both developers on a failure, or when nothing has passed for 30 minutes. The production deploy runs the same check once as its smoke (until launch it checks the maintenance page instead).
+
+- **Results:** `journalctl -u moz-synthetic@production -n 50` (one line per page: path, verdict, status, ms); System page → "Synthetic checks".
+- **On / off:** a run does nothing until the worker env has `SYNTHETIC_ENABLED=true` (`infra/deploy/<env>.env`, then a deploy). Production: turn it on at launch, in the same change that sets `MAINTENANCE=off`; the timer also skips while the maintenance page is on, and while another `moz-deploy` runs (a release, a backup).
+- **A failure:** read the journal line. `status 307 to /sign-in` on Wallet = the session wasn't accepted (auth or cookie change); `served from Cloudflare's cache` = a cache rule now caches HTML (fix the rule, never the check); `request failed (TimeoutError)` = the site or Cloudflare is slow or down (check UptimeRobot); `session refused: …` = the test account was changed (blocked, or something attached past the seal): find out how before anything else (audit log). Cloudflare challenging the checks (403 on every page): decide with the human; never add a bypass header or rule for them.
+- **By hand:** `sudo moz-deploy synthetic staging` (runs even when disabled; prints the same lines).
+- **Staging login rotation:** the checks use their own basic-auth user `synthetic`, generated on the host. To rotate: `sudo rm /etc/moz/staging/secrets/synthetic-auth /etc/moz/staging/secrets/synthetic-auth.hash`, then redeploy staging (the deploy's `write-env staging caddy` makes a new pair and Caddy restarts with it).
+- **Never** give the test account a password, passkey, Google sign-in, membership, staff or admin role: the database refuses it (0144), and the check refuses to run if it ever happens.
