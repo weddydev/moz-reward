@@ -232,6 +232,31 @@ describe("[P0-07] decideAdminRole", () => {
         ).toMatchObject({ ok: true });
       }
     });
+    it("the demo admin owner's exemption (staging/local/test only, T-21) lets an owner without a passkey in, nothing else", () => {
+      const demo = principal({ adminRole: "owner", hasPasskey: false, demoPasskeyExempt: true });
+      expect(decideAdminRole(demo, ["owner"], NOW)).toEqual({
+        ok: true,
+        value: { userId: "u1", role: "owner" },
+      });
+      // MFA, the session limit and the role still apply.
+      expect(decideAdminRole({ ...demo, mfaVerified: false }, ["owner"], NOW)).toMatchObject({
+        reason: "mfa_required",
+      });
+      const old = { ...demo, sessionCreatedAt: new Date(NOW.getTime() - ADMIN_SESSION_MAX_MS - 1) };
+      expect(decideAdminRole(old, ["owner"], NOW)).toMatchObject({ reason: "session_expired" });
+      expect(decideAdminRole(demo, ["support"], NOW)).toMatchObject({ reason: "forbidden" });
+      // Absent or false → the rule holds (fails closed).
+      for (const flag of [false, undefined]) {
+        const p = principal({ adminRole: "owner", hasPasskey: false });
+        expect(
+          decideAdminRole(
+            flag === undefined ? p : { ...p, demoPasskeyExempt: flag },
+            ["owner"],
+            NOW,
+          ),
+        ).toEqual({ ok: false, reason: "passkey_required" });
+      }
+    });
   });
   describe("[P0-12] C-24 IP allowlist", () => {
     const parsed = parseAdminAllowlist("203.0.113.7,2001:db8:1::/48");

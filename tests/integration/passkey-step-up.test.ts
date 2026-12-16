@@ -22,6 +22,7 @@ import { requireAdminRole } from "@/server/authz";
 import { loadPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, outbox, passkeys, sessions } from "@/server/db/schema";
+import { DEMO_OTHER_ACCOUNT_IDS } from "@/server/demo-ids";
 import { isAppError } from "@/server/errors";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { makeActor, makeAdmin, makeShop, makeStaff } from "@/server/testing/factories";
@@ -480,5 +481,20 @@ describe("[P5-07] an admin owner without a passkey reaches only enrolment (MED-1
     await expect(requireAdminRole(["owner"], enrolled)).resolves.toMatchObject({
       userId: owner.id,
     });
+  });
+
+  it("[P5-07] T-21: the principal marks only the seeded demo admin owner's id as passkey-exempt (APP_ENV=test)", async () => {
+    const owner = await createPasswordUser();
+    await makeAdmin(owner.id, "owner", {}, { passkey: false });
+    const facts = { mfaVerified: true, sessionCreatedAt: new Date(), sessionId: newId() };
+    const other = await loadPrincipal({ userId: owner.id, ...facts, clientIp: "203.0.113.7" });
+    expect(other.demoPasskeyExempt).toBe(false);
+    expect(await codeOf(() => requireAdminRole(["owner"], other))).toBe("FORBIDDEN");
+    const demo = await loadPrincipal({
+      userId: DEMO_OTHER_ACCOUNT_IDS.adminOwner,
+      ...facts,
+      clientIp: "203.0.113.7",
+    });
+    expect(demo.demoPasskeyExempt).toBe(true);
   });
 });

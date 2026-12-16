@@ -23,7 +23,7 @@ Top risks, in order:
 
 - [x] Customers: Google OAuth (state + PKCE) and email magic links (single-use, 15 min, bound to the requesting browser where the library supports it; constant-time compare; invalidated on use).
 - [x] Magic link opens a confirm page; the token is consumed only on POST from that page (mail scanners pre-fetch links with GET). A GET never consumes or invalidates the token.
-- [ ] Staff and admins: email + password (Argon2id, min 12 chars, breached-password check via k-anonymity API) **and** mandatory TOTP 2FA or passkey. Recovery codes: 10, single-use, stored **encrypted** with the key derived from `AUTH_SECRET` (Better Auth limitation: it stores them encrypted, not hashed) and compared in constant time. Decision recorded in DECISIONS; revisit if the library adds hashing.
+- [x] Staff and admins: email + password (Argon2id, min 12 chars, breached-password check via k-anonymity API) **and** mandatory TOTP 2FA or passkey. Recovery codes: 10, single-use, stored **encrypted** with the key derived from `AUTH_SECRET` (Better Auth limitation: it stores them encrypted, not hashed) and compared in constant time. Decision recorded in DECISIONS; revisit if the library adds hashing.
 - [x] Staff 2FA enrolment is tied to a single-use invite (built before P2 staff invites). An account cannot enrol a second factor with the password alone.
 - [x] Admin sign-in requires 2FA every session; optional IP allowlist via env.
 - [x] No account enumeration: identical responses/timing for known and unknown emails.
@@ -217,7 +217,7 @@ One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is pr
 
 - [ ] All boxes above ticked or explicitly deferred with a DECISIONS.md entry.
 - [x] Authz matrix 100% passing.
-- [ ] OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium unresolved.
+- [x] OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium unresolved.
 - [ ] Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical.
 - [ ] Secrets rotated from staging values; production keys unique.
 - [ ] Security headers verified (securityheaders.com grade A or better).
@@ -231,7 +231,7 @@ One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is pr
 Applies to every security-relevant dependency: auth, sessions, cookies, CSP, rate limiting, uploads, crypto, HTTP clients.
 
 - [x] The task that adds or upgrades such a dependency inventories its options, endpoints and `NODE_ENV`/production-only branches, and records the inventory in DECISIONS.
-- [ ] Every value this file specifies is set explicitly in config. Relying on a library default for a value SECURITY.md specifies is a forbidden shortcut.
+- [x] Every value this file specifies is set explicitly in config. Relying on a library default for a value SECURITY.md specifies is a forbidden shortcut.
 - [x] Better Auth route allowlist test: every route under `/api/auth/*` is on a reviewed list; an unreviewed route fails CI.
 - [x] Unused Better Auth endpoints are disabled (`disabledPaths`).
 - [x] Blanket per-IP Redis limit on all `/api/auth/*` (§6), in addition to per-route limits.
