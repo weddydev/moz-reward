@@ -117,13 +117,13 @@ jobs:
         run: pnpm test:coverage
 
   e2e:
-    name: E2E Chromium (pixel7 + desktop1440), shard ${{ matrix.shard }}/2
+    name: E2E Chromium (pixel7 + desktop1440), shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3] # two shards took 22-32 min of 35; a slow runner cut main off (KI-375)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -151,7 +151,7 @@ jobs:
       - name: E2E on the production build (pixel7 + desktop1440)
         env:
           PW_JSON_OUT: .artifacts/e2e/results-chromium.json
-        run: pnpm e2e --project pixel7 --project desktop1440 --shard ${{ matrix.shard }}/2
+        run: pnpm e2e --project pixel7 --project desktop1440 --shard ${{ matrix.shard }}/3
       - name: confirm flaky tests (each re-run alone 5×; red if any fails again — process fix 2)
         run: pnpm e2e:confirm-flakes
       - name: artefacts on failure (small, 7 days)
