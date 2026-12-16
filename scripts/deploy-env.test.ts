@@ -92,6 +92,21 @@ describe("[P0-15] deploy env files", () => {
     expect(workflow).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY_");
   });
 
+  it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {
+    const set = parseConfig("APP_URL=https://staging.example.com\nANDROID_CERT_FINGERPRINTS=AB:CD");
+    expect(buildEnv("staging", "web", set, fullSecrets())).toMatch(
+      /^ANDROID_CERT_FINGERPRINTS=AB:CD$/m,
+    );
+    for (const [role, config] of [
+      ["worker", set],
+      ["caddy", set],
+      ["web", CONFIG],
+    ] as const)
+      expect(keysOf(buildEnv("staging", role, config, fullSecrets()))).not.toContain(
+        "ANDROID_CERT_FINGERPRINTS",
+      );
+  });
+
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(

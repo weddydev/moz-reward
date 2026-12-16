@@ -21,6 +21,8 @@ const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "
 
 /** Route files that are deliberately outside the matrix, with the reason. Keep this list short. */
 export const EXEMPT_ROUTES: Readonly<Record<string, string>> = {
+  "src/app/.well-known/assetlinks.json/route.ts":
+    "public by design: names our Android app and its certificates' public fingerprints, no session, no user data (tests/integration/asset-links.test.ts)",
   "src/app/api/auth/[...all]/route.ts":
     "Better Auth's own handler; its endpoints are guarded by the hooks in src/server/auth/auth.ts (P0-06 tests)",
   "src/app/dev-cdn/[...key]/route.ts":

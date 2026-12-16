@@ -148,15 +148,19 @@ test("[J13][P5-03] hidden in the installed app", async ({ page, signInAs }) => {
   await expect(page.getByTestId("me-install")).toHaveCount(0);
 });
 
-test("[J13][P5-03] hidden inside the Android app, on every page of the session", async ({
+test("[J13][P5-03][P5-04] hidden inside our Android app, on every page of the session; a link from another app keeps it", async ({
   page,
 }) => {
   await offersInstall(page);
   // The app's launch page only: the pages after it have an ordinary referrer.
   await page.addInitScript(() => {
-    if (window.location.pathname !== "/sign-in") return;
-    Object.defineProperty(document, "referrer", { get: () => "android-app://uk.example.rewards/" });
+    const app = {
+      "/sign-in": "android-app://com.mozrewards.app/",
+      "/help": "android-app://com.google.android.gm/",
+    }[window.location.pathname];
+    if (app) Object.defineProperty(document, "referrer", { get: () => app });
   });
+  await page.goto("/help");
   await page.goto("/offers");
   await expect(chip(page)).toBeVisible();
   await page.goto("/sign-in");

@@ -36,12 +36,18 @@ describe("[P5-03] HEAD_SCRIPT: what the install flow must catch before React", (
     expect(offer.defaultPrevented).toBe(true);
   });
 
-  it("[P5-03] remembers for the session that the Android app opened the page; an ordinary referrer isn't it", () => {
+  it("[P5-03][P5-04] remembers for the session that our Android app opened the page; an ordinary referrer isn't it", () => {
     const referrer = vi.spyOn(document, "referrer", "get");
-    referrer.mockReturnValue("https://example.com/android-app://x");
-    run();
-    expect(sessionStorage.getItem("moz:android-app")).toBeNull();
-    referrer.mockReturnValue("android-app://uk.example.rewards/");
+    // Another Android app's link (a sign-in email opened from Gmail) isn't our app either (P5-04).
+    for (const other of [
+      "https://example.com/android-app://x",
+      "android-app://com.google.android.gm/",
+    ]) {
+      referrer.mockReturnValue(other);
+      run();
+      expect(sessionStorage.getItem("moz:android-app")).toBeNull();
+    }
+    referrer.mockReturnValue("android-app://com.mozrewards.app/");
     run();
     expect(sessionStorage.getItem("moz:android-app")).toBe("1");
   });

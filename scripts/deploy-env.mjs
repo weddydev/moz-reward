@@ -47,7 +47,8 @@ const STORAGE_SECRETS = ["S3_ENDPOINT", ...Object.values(STORAGE.worker).flat()]
 
 /** Settings each role takes from infra/deploy/<env>.env (only those present are written). */
 const CONFIG_KEYS = {
-  web: [...APP_CONFIG, ...STORAGE_CONFIG, ...Object.keys(STORAGE.web)],
+  // ANDROID_CERT_FINGERPRINTS (P5-04): the web process answers /.well-known/assetlinks.json; public values.
+  web: [...APP_CONFIG, ...STORAGE_CONFIG, ...Object.keys(STORAGE.web), "ANDROID_CERT_FINGERPRINTS"],
   // Only the worker runs the health monitor (health.origin_firewall, health.backup).
   // VAPID_SUBJECT (P3-07): only the worker sends Web Push.
   worker: [

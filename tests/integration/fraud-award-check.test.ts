@@ -304,13 +304,16 @@ describe("[P1-12] fraud:award-check job", () => {
   it("[P4-08] C-312: every statement of the check uses an index under its own role and RLS, never a ledger scan", async () => {
     const w = await world();
     const { receiptId, requestId } = await approvedVisit(w.member);
+    // Fresh statistics of near-empty tables, as an autovacuum may leave them mid-run: the check must not depend on
+    // them (KI-373).
+    await db().execute(sql.raw(`ANALYZE ${GROWN.join(", ")}`));
     const seen = await recordStatements(() => checkAward({ receiptId, requestId }, w.owner));
     expect(seen.some((s) => s.role === "app" && s.settings?.[0] === "shop")).toBe(true);
     for (const stmt of seen) {
       // Sequential scans off: a read of these tables with no key (a seq scan, or a walk over a whole index) has no
       // index path for its condition under RLS (KI-358: `pr.id::text || ':earn'` kept the ledger's unique index
       // out of the moz_app plan).
-      const plan = await explainAs(stmt, { forceIndex: true });
+      const plan = await explainAs(stmt, { forceIndex: true, grown: GROWN });
       expect(unkeyedScans(plan, GROWN), `${stmt.role}: ${stmt.query}\n${plan}`).toEqual([]);
       // The parties read reaches the earn row through its unique key, not any other ledger index.
       if (stmt.role === "app" && /"ledger_entries"/.test(stmt.query))
@@ -318,6 +321,32 @@ describe("[P1-12] fraud:award-check job", () => {
           /Index Scan using ledger_entries_idempotency_key_uq on ledger_entries/,
         );
     }
+  });
+
+  it("[P4-08] C-312: the same check still catches a join key that RLS keeps out of the index (KI-358)", async () => {
+    const w = await world();
+    const { receiptId, requestId } = await approvedVisit(w.member);
+    await db().execute(sql.raw(`ANALYZE ${GROWN.join(", ")}`));
+    const seen = await recordStatements(() => readAwardParties(w.owner, { receiptId, requestId }));
+    const settings = seen.find((s) => s.role === "app")?.settings ?? null;
+    const unkeyed = async (key: string) =>
+      unkeyedScans(
+        await explainAs(
+          {
+            query: `select l.points from point_requests pr left join ledger_entries l on l.idempotency_key = ${key} where pr.id = $1`,
+            params: key.includes("$2") ? [requestId, `${requestId}:earn`] : [requestId],
+            role: "app",
+            settings,
+          },
+          { forceIndex: true, grown: GROWN },
+        ),
+        GROWN,
+      );
+    // The old join: `uuid::text` isn't leakproof, so the ledger is walked whole; the key as a constant is a probe.
+    expect(await unkeyed("pr.id::text || ':earn'")).toEqual([
+      expect.stringMatching(/ on ledger_entries l /),
+    ]);
+    expect(await unkeyed("$2")).toEqual([]);
   });
 
   it("[P4-08] C-312: the parties read finds the earn row when the job's request id arrives in upper case", async () => {

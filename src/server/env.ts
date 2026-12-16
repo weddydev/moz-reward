@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { parseFingerprints } from "@/lib/android-app";
 import { formatEnvError } from "@/lib/env";
 import { asBase64, isVapidPrivateKey, isVapidPublicKey, vapidPublicKeyOf } from "@/lib/vapid-keys";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
@@ -103,6 +104,24 @@ export const serverEnvSchema = z
       ctx.addIssue({ code: "custom", message: parsed.error });
       return z.NEVER;
     }),
+    /**
+     * P5-04: SHA-256 certificate fingerprints of the Android app, comma-separated (our upload key and Play's
+     * app-signing key), published in `/.well-known/assetlinks.json`. Not secret. Unset = no app is trusted; a value
+     * that isn't a fingerprint fails the boot (the app would silently open with an address bar).
+     */
+    ANDROID_CERT_FINGERPRINTS: z
+      .string()
+      .optional()
+      .transform((raw, ctx) => {
+        const list = parseFingerprints(raw);
+        if (list) return list;
+        ctx.addIssue({
+          code: "custom",
+          message:
+            "every entry must be a SHA-256 certificate fingerprint (32 hex pairs with colons)",
+        });
+        return z.NEVER;
+      }),
     /** Which proxy sets the client IP header (SECURITY §6): none (local/test), caddy, cloudflare. */
     TRUSTED_PROXY: z.enum(["none", "caddy", "cloudflare"]).default("none"),
     /**

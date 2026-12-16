@@ -344,6 +344,8 @@ test("[P2-02] J4: camera denied → manual member ID: format, non-member and mem
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("approve-form")).toHaveCount(0);
 
+    // The Sentry SDK chunk loads on idle: cutting the network before it has arrived fails that fetch (KI-49).
+    await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
     await context.setOffline(true);
     await expect(page.getByTestId("scanner-offline")).toContainText("You're offline");
     await expect(manual.getByTestId("scanner-find")).toBeDisabled();

@@ -62,14 +62,21 @@ export async function recordStatements(run: () => Promise<unknown>): Promise<See
   return seen;
 }
 
+/** Rows a `grown` table is planned with: far past the size where a whole-index walk can tie with a probe. */
+const GROWN_ROWS = 1_000_000;
+
 /**
  * The plan text of `stmt` as its own role saw it, in a transaction that is always rolled back. `forceIndex` turns
  * off sequential scans, so a plan that still shows `Seq Scan on <table>` has no index path for it at all. The pool's
  * session settings (`DB_SESSION`) and a view-as transaction's read-only mode aren't replayed: neither changes a plan.
+ *
+ * `grown` plans as if each named table held at least `GROWN_ROWS` rows (its statistics change inside the same
+ * transaction, so nothing stays). On a near-empty table a walk over a whole index costs the same as a keyed probe, and
+ * whichever the planner picks says nothing about the query (KI-373); on a grown one it takes the key wherever it can.
  */
 export async function explainAs(
   stmt: SeenStatement,
-  opts: { forceIndex?: boolean } = {},
+  opts: { forceIndex?: boolean; grown?: readonly string[] } = {},
 ): Promise<string> {
   // An app statement without its settings would be planned without the RLS walls it ran behind (KI-358's blind spot).
   if (stmt.role === "app" && !stmt.settings)
@@ -81,6 +88,17 @@ export async function explainAs(
   try {
     await owner().begin(async (tx) => {
       if (opts.forceIndex) await tx.unsafe("SET LOCAL enable_seqscan = off");
+      if (opts.grown) {
+        // The planner scales `reltuples / relpages` by the file's real size, so both are set.
+        const set = await tx.unsafe(
+          `UPDATE pg_class SET relpages = greatest(pg_relation_size(oid) / current_setting('block_size')::int, 1)::int,
+             reltuples = greatest(reltuples, ${String(GROWN_ROWS)})
+           WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace AND relname = ANY($1) RETURNING relname`,
+          [opts.grown],
+        );
+        if (set.length !== opts.grown.length)
+          throw new Error(`explainAs: not all plain tables: ${opts.grown.join(", ")}`);
+      }
       await tx.unsafe(`SET LOCAL ROLE ${ROLE_NAME[stmt.role]}`);
       if (stmt.settings) {
         await tx.unsafe(
