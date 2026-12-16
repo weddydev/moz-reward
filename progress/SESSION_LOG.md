@@ -2987,3 +2987,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Staging install from desktop Chromium (CDP): manifest errors 0, installability errors 0, `PWA.install` ok, the app opens on the Wallet (→ sign-in, signed out); worker keeps 33 shell files; offline page inspected at 390 and settles on the signed-out message.
 - `wip/ci-webkit-6` landed with the KI-369 test fix (CI 49631961597 green in 26 min; `member-card.spec` 160/160 local).
 - NOT VERIFIED: signed in on staging (H-121); the launched window did not report `display-mode: standalone` in headless Chromium.
+
+## 2026-12-16 (16:40 IST) — lane A — P5-12 steps A, B, C1 (wip/P5-12 200b2b49)
+- Claimed P5-12 15:35; human: T-5 → Tunnel (H-110), T-4 → keep 04:30 reboot. Staging check: `access.log` was `-rw------- nobody 1000`, unreadable by the worker → Caddy `mode 0640` + moz-deploy chmod.
+- A (C-305): `src/lib/route-stats.test.ts` 16/16, `tests/integration/route-stats.test.ts` 10/10 (roll, truncate, partial line, backlog, first run, host filter); System page E2E added (`[P5-12] C-305`, runs in CI).
+- B: infra tests 86/86 (journald 30 days, Caddy daily roll, harden order); retention + compliance tests 30/30 (2.6-24 Met via RUNBOOK §51); storage lifecycle on MinIO 5/5 (`exports/` 2 days).
+- C1: monthly email quota, health-rules + system view 61/61, `usage-month` integration 1/1. `pnpm check` green at step A (5,677 unit).
+- H-110, H-111 on main; P5-08 leftovers verified (main CI 49766083594, Deploy 49770152247, staging robots Disallow + empty sitemap).
