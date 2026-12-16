@@ -132,6 +132,21 @@ describe("[P0-15] backup:verify pure parts", () => {
     expect(newest.get("moz")?.takenAt.toISOString()).toBe("2026-11-15T02:30:05.000Z");
   });
 
+  it("[P5-12] ignores moz-backup's bucket lock canaries under <env>/dumps/ (security review 17 Dec)", () => {
+    const canaries = [
+      "staging/dumps/.lock-canary-2026-12-18",
+      "staging/dumps/.lock-canary-2026-12-17",
+    ].map((key) => ({ key, lastModified: new Date("2026-12-18T02:31:00Z") }));
+    expect(newestDumps(canaries, "staging").size).toBe(0);
+    const dump = {
+      key: "staging/dumps/2026-12-17/moz-20261217T023001Z.dump.gpg",
+      lastModified: new Date("2026-12-17T02:31:00Z"),
+    };
+    const newest = newestDumps([...canaries, dump], "staging");
+    expect([...newest.keys()]).toEqual(["moz"]);
+    expect(newest.get("moz")?.key).toBe(dump.key);
+  });
+
   it("[P0-15] recognises an OpenPGP message by its first packet, not a plain pg_dump archive", () => {
     for (const b of [0x84, 0x85, 0x86, 0x87, 0xc1]) expect(isOpenPgp(b)).toBe(true);
     for (const b of ["P".charCodeAt(0), 0x00, 0x83, 0xc2, undefined])

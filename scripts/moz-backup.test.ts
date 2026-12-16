@@ -378,6 +378,89 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
     expect(r.stdout).not.toContain("If-None-Match");
   });
 
+  // check_dump_lock with curl stubbed: listing (canary listed or not), PUT and DELETE are logged to stdout and the
+  // DELETE answers with the given HTTP status.
+  const lockCheck = (
+    deleteCode: string,
+    opts: { provider?: "r2" | "b2"; listed?: boolean } = {},
+  ): Run => {
+    const work = mkdtempSync(path.join(tmp, "lock-")).replaceAll("\\", "/");
+    const canary = "staging/dumps/.lock-canary-2026-12-17";
+    const listing = opts.listed ? listXml([{ key: canary, size: 66, etag: MD5 }]) : listXml([]);
+    return run(
+      `WORK="$1"; S3_PROVIDER=${opts.provider ?? "r2"}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
+       LISTING=$2 CODE=$3
+       s3() {
+         local a prev="" method=GET url=""
+         for a in "$@"; do
+           [[ $prev == -X ]] && method=$a
+           [[ $prev == -T ]] && method=PUT
+           [[ $a == https://* ]] && url=$a
+           prev=$a
+         done
+         echo "$method \${url#https://e.example/}" >>"$WORK/log"
+         case $method in
+           GET) printf '%s' "$LISTING" ;;
+           DELETE) printf '%s' "$CODE"; [[ $CODE == 2* ]] ;;
+         esac
+       }
+       rc=0; (check_dump_lock staging 2026-12-17) || rc=$?; cat "$WORK/log" 2>/dev/null || true; exit "$rc"`,
+      [work, listing, deleteCode],
+    );
+  };
+
+  it("[P5-12] R2 bucket lock: uploads a missing canary, a refused delete (403/409/412) passes", () => {
+    for (const code of ["403", "409", "412"]) {
+      const r = lockCheck(code);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(
+        [
+          "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-2026-12-17",
+          "PUT b/staging/dumps/.lock-canary-2026-12-17",
+          "DELETE b/staging/dumps/.lock-canary-2026-12-17",
+          "",
+        ].join("\n"),
+      );
+      expect(r.stderr).toContain(`bucket lock on staging/dumps/ holds`);
+    }
+  });
+
+  it("[P5-12] R2 bucket lock: an existing canary is not uploaded again", () => {
+    const r = lockCheck("403", { listed: true });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("PUT ");
+    expect(r.stdout).toContain("DELETE b/staging/dumps/.lock-canary-2026-12-17");
+  });
+
+  it("[P5-12] R2 bucket lock: a delete that succeeds fails the run and puts the canary back", () => {
+    for (const code of ["204", "200"]) {
+      const r = lockCheck(code, { listed: true });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("bucket lock missing on staging/dumps/");
+      expect(r.stdout.trim().split("\n")).toEqual([
+        "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-2026-12-17",
+        "DELETE b/staging/dumps/.lock-canary-2026-12-17",
+        "PUT b/staging/dumps/.lock-canary-2026-12-17",
+      ]);
+    }
+  });
+
+  it("[P5-12] R2 bucket lock: any other answer (no answer, 404, 500) fails: the lock can't be confirmed", () => {
+    for (const code of ["000", "404", "500", "garbage"]) {
+      const r = lockCheck(code, { listed: true });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(
+        /could not check the bucket lock on staging\/dumps\/: .* HTTP (000|404|500)/,
+      );
+    }
+  });
+
+  it("[P5-12] B2: no bucket lock canary (Object Lock answers a delete with a delete marker)", () => {
+    const r = lockCheck("204", { provider: "b2" });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+  });
+
   it("[P5-12] R2: a stored object is checked by size and MD5 ETag only (no version listing)", () => {
     const r = run('check_stored "$1" 100 "$2" "" "$3"', [
       KEY,
@@ -609,6 +692,27 @@ describe.skipIf(process.platform === "win32")(
       expect(r.status).toBe(0);
       expect(r.stdout).toBe("dump moz\nheartbeat dump\n");
       expect(r.stderr).toContain("WARNING: could not record the storage total");
+    });
+
+    it("[P5-12] run: a missing bucket lock on <env>/dumps/ after the dumps writes backup:dump-failed", () => {
+      const etc = mkdtempSync(path.join(tmp, "etc-"));
+      const r = run(
+        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2"
+       load_creds() { S3_PROVIDER=r2; }; check_key() { KEY_EXPIRES=0; }
+       backup_db() { echo "dump $2"; }
+       heartbeat() { echo "heartbeat $2"; }
+       list_objects() { echo "<ListBucketResult></ListBucketResult>"; }
+       put_object() { echo "put $2" >&2; }
+       delete_object() { echo 204; }
+       drill_due() { false; }
+       dispatch run staging`,
+        [etc.replaceAll("\\", "/"), mkdtempSync(path.join(tmp, "data-")).replaceAll("\\", "/")],
+      );
+      expect(r.status).toBe(1);
+      expect(r.stdout).toBe("dump moz\nheartbeat dump-failed\n");
+      expect(r.stderr).toMatch(/put staging\/dumps\/\.lock-canary-\d{4}-\d{2}-\d{2}\n/);
+      expect(r.stderr).toContain("bucket lock missing on staging/dumps/");
+      expect(r.stderr).toContain("FAILED: dump (staging)");
     });
 
     it("[P0-15] the base-backup timer fires Sundays 03:30 London time; its service runs moz-backup base", () => {

@@ -113,6 +113,12 @@ const listKeys = (): string[] => {
     .filter((k) => k.endsWith(".dump.gpg"))
     .map((k) => `staging/${k}`);
 };
+const canaries = (): string[] =>
+  mc(`mc ls local/${BUCKET}/staging/dumps/`)
+    .stdout.toString()
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/).pop() ?? "")
+    .filter((k) => k.startsWith(".lock-canary-"));
 
 // Git for Windows' gpg reads `C:\…` home directories as relative paths: this suite runs in CI (Linux) and on macOS.
 const ON_WINDOWS = process.platform === "win32";
@@ -221,6 +227,12 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     );
     expect(r.status).toBe(0);
     expect((await heartbeat("backup:dump"))?.getTime()).toBeGreaterThan(before?.getTime() ?? 0);
+    // The bucket lock canary: uploaded, and the delete refused (here by the user's policy, standing in for R2's
+    // bucket lock rule; MinIO's object lock answers a plain DELETE with a delete marker, not a refusal).
+    expect(r.stderr).toMatch(
+      /bucket lock on staging\/dumps\/ holds \(deleting staging\/dumps\/\.lock-canary-\d{4}-\d{2}-\d{2} was refused, HTTP 403\)/,
+    );
+    expect(canaries()).toHaveLength(1);
 
     const keys = listKeys();
     expect(keys).toHaveLength(1);
@@ -271,6 +283,40 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     // The original is untouched.
     expect(mc(`mc cat local/${BUCKET}/${key}`).stdout.equals(cipher)).toBe(true);
   });
+
+  it("[P5-12] run: a bucket lock that lets the canary be deleted fails the run (backup:dump-failed), canary put back", async () => {
+    const policy = JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [
+        {
+          Effect: "Allow",
+          Action: ["s3:DeleteObject"],
+          Resource: [`arn:aws:s3:::${BUCKET}/staging/dumps/.lock-canary-*`],
+        },
+      ],
+    });
+    const grant = mc(
+      `cat > /tmp/backup-test-delete.json &&
+       mc admin policy create local backup-test-delete /tmp/backup-test-delete.json >/dev/null &&
+       mc admin policy attach local backup-test-delete --user ${KEY_ID} >/dev/null`,
+      policy,
+    );
+    expect(grant.status, grant.stderr.toString()).toBe(0);
+    try {
+      const r = host("dispatch run staging");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(
+        /bucket lock missing on staging\/dumps\/: deleting .* succeeded \(HTTP 204\)/,
+      );
+      expect(r.stderr).toMatch(/FAILED: dump \(staging\)/);
+      expect((await heartbeat("backup:dump-failed"))?.getTime()).toBeGreaterThan(
+        (await heartbeat("backup:dump"))?.getTime() ?? Infinity,
+      );
+      expect(canaries()).toHaveLength(1);
+    } finally {
+      mc(`mc admin policy detach local backup-test-delete --user ${KEY_ID} >/dev/null`);
+    }
+  }, 120_000);
 
   it("[P0-15] a stored object that differs from what was sent fails the check", () => {
     const size = cipher.length;
