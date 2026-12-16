@@ -9,6 +9,7 @@ import {
   routeByPath,
   type ShopRouteRole,
 } from "@/features/portal/routes";
+import { PASSKEY_ENROL_PATH } from "@/lib/passkeys";
 import { safeReturnTo } from "@/lib/return-to";
 import {
   type Decision,
@@ -82,6 +83,9 @@ function fromDenied(d: Exclude<Decision<unknown>, { ok: true }>, path: string): 
   switch (d.reason) {
     case "mfa_required":
       return { kind: "redirect", to: "/staff/security" };
+    // P5-07 (plan row 6): an admin owner without a passkey reaches only the enrolment page.
+    case "passkey_required":
+      return { kind: "redirect", to: PASSKEY_ENROL_PATH };
     case "unauthenticated":
     case "session_expired":
       return { kind: "redirect", to: signIn("/staff/sign-in", path) };

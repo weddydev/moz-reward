@@ -242,6 +242,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - JSON lines (pino) from every container: `docker compose logs --since 30m web-1 | jq 'select(.level >= 50)'`. Search a request with `jq 'select(.requestId == "<id>")'` (the id is in Sentry and in the alert email).
 - Never logged: tokens, cookies, emails, phone numbers, codes (redaction, SECURITY §12). Better Auth's own logs go through the same logger (`src: "better-auth"`).
 - Repeated identical worker errors (e.g. Redis down) are logged once per 30 s per queue with `repeated: n`, so an outage doesn't flood the log.
+- **Postgres statement logging stays off** (`log_statement=none` in the compose files; `log_min_duration_statement` unset). Before turning on any statement or slow-query logging, even briefly, first set `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0` (`ALTER SYSTEM` + reload), so bound values (for example `customer_confirm_adult(year, month)` arguments or a phone number) never reach the server log; leave both at 0 afterwards (P5-07, FOLLOWUPS L312; DECISIONS 14 Dec "P5-07 step B").
 - Retention: Docker's `json-file` driver with rotation from `infra/docker/daemon.json` (100 MB × 30 files per container ≈ 30 days at launch volumes); installed on the host by P0-15. Spikes rotate out early rather than filling the disk.
 
 ## 16. Demo accounts on staging
@@ -1064,3 +1065,79 @@ asks support to stop one:
   request". Removing it is audited and it can no longer be claimed; if the customer already claimed it, ask the shop
   to honour that claim.
 - **Worked when:** the offer is gone from the Live offers list.
+
+## 47. Audit log export and verification (P5-07, SECURITY §12)
+- **What runs:** `scheduled:audit-export` hourly at :12 writes each finished UTC hour of `audit_logs` to the
+  write-once audit bucket (`moz-audit-<env>` on R2 with a bucket lock rule, H-103; `moz-audit` in MinIO locally with
+  object lock) as one hash-chained NDJSON object, `audit/<chain>/YYYY/MM/DD/HH.ndjson`: one line per row (every stored
+  column, `meta` and `ip_hash` included) with `hash = sha256(prev ‖ "\n" ‖ row)`, then a manifest line (seq, hour,
+  count, prev, first, last). `audit_export_batches` (append-only, contiguous) holds one row per object; the newest
+  row's `to_at` is the **watermark**. An hour goes out only once it ends 5 minutes ago **and** before the start of
+  the oldest open database transaction (a long transaction, e.g. a dump, holds the export back; it catches up, up to
+  500 hours a run). `scheduled:audit-verify` daily at 05:40 walks the chain through the bucket's manifests and rebuilds
+  every hour still in the database, byte for byte.
+- **Alerts:** `audit.export_lag` (watermark > 3 h behind, or no bucket on production), `audit.integrity`
+  (critical, past the daily ceilings: verify found a problem, an export found its object already there with other
+  bytes, or a month's rows differ from what was exported), `audit.drop_refused` (the 04:15 retention job left a
+  month past 2 years in place: `not_exported` or `count_mismatch`).
+- **Check now:** `sudo docker exec moz-<env>-worker-1 node cli/audit-verify.mjs` (locally `pnpm audit:verify`): `PASS`
+  or one line per problem (check, seq, object key; never row content).
+- **Lag:** look for a long-open transaction (`SELECT pid, now() - xact_start, state, left(query, 60) FROM
+  pg_stat_activity WHERE xact_start < now() - interval '1 hour'`), the bucket token (worker log "audit export"), R2
+  status. Nothing to re-run by hand: the next hourly run catches up from the watermark.
+- **`audit.integrity`:** treat as an incident (§1 security incident). Do not touch `audit_logs`,
+  `audit_export_batches` or the bucket. `audit:verify` names the hour: `content_mismatch` = the database's rows for that
+  hour differ from the locked copy (an edited, deleted or back-dated row); `chain_broken` / `object_unreadable` = the
+  bucket's objects don't continue each other; `batch_row_mismatch` = the batch table was changed (the bucket is still
+  the proof); `partition_missing` = rows of a month younger than 2 years are gone. The locked object is the original
+  record: download it (R2 dashboard or `aws s3 cp`) for the investigation. `count_mismatch` from retention: the month
+  stays until the cause is understood.
+- **Retention:** objects are kept 25 months (R2 lock rule + lifecycle delete, H-103; COMPLIANCE §2.6); the audit
+  month in the database goes at 24 months, only after its hours are exported (C-300). The batch rows are kept for good
+  (the chain's anchors).
+
+## 48. Break-glass admin account (P5-07, SECURITY §15)
+- **What it is:** one sealed admin **owner** per environment, for when no owner can sign in (lost passkeys and
+  authenticators, an owner gone). Password + TOTP only (no passkey, exempt from the owner passkey rule); credentials
+  live only in the password manager. Its session lasts **30 minutes** from sign-in, obeys the admin IP allowlist and
+  shows a "Break-glass session" banner on every admin page. It has full owner rights.
+- **Every sign-in alerts:** the sign-in writes an `auth.break_glass_sign_in` audit row and an `email:ops-alert` outbox
+  row in one transaction (no row, no session); both developers get "security alert: auth.break_glass_sign_in" within
+  a minute, one email per sign-in (never deduplicated). A wrong password or code (or the right ones from off the
+  allowlist) sends "security alert: auth.break_glass_failed" the same way, with an `auth.sign_in_failed` row
+  (`meta.breakGlass`): at most one email per 15 minutes, every failure still audited, and the next email's
+  "suppressed" count says how many were folded in (a guessing run can't empty the email quota). `create` and
+  `remove` each send "security alert: auth.break_glass_changed".
+- **Sealed in the database:** its password, second factor, address and passkeys can't be changed from the web, nor
+  the account deleted (migration 0143, triggers on users, accounts, two_factors and passkeys); its own session gets a
+  403 on Change password. Only this CLI (moz_worker) changes it. It can't open or approve an account recovery.
+- **An alert you didn't expect:** treat as a security incident (§1). Remove the account at once (below), revoke the
+  sessions it made (`DELETE FROM sessions` happens in `remove`), read its audit rows on `/admin/audit` (filter
+  "Sign-ins" and the user id from the alert), then create a new one with fresh credentials.
+- **Sealed:** the team page lists it with a "Break-glass" badge and no Manage; role change, removal and 2FA reset are
+  refused by the service and by the database (trigger `admin_members_break_glass_seal`: only `moz_worker`, the
+  migrator and FK cascades may touch the row). It never counts as "another owner" for the last-owner rule.
+- **Create (or rotate: remove first).** Laptop, in the repo (writes a new 0600 file; prints nothing secret):
+  ```
+  pnpm admin:break-glass generate --out ~/break-glass-<env>.json --email <break-glass mailbox for <env>>
+  ```
+  Import the file into the password manager (the `otpauthUri` is the TOTP field; H-105), then pipe it to the host and
+  run `create` there (the password is hashed with Argon2id and the TOTP secret encrypted on the host, as `moz_worker`):
+  ```
+  ssh <you>@<host> "sudo docker exec -i moz-<env>-worker-1 node cli/break-glass.mjs create" < ~/break-glass-<env>.json
+  rm -P ~/break-glass-<env>.json        # macOS; elsewhere shred -u
+  ```
+  `create` refuses a second break-glass account and an address that already has one. Then sign in once with it on
+  the admin sign-in page to prove it works (the alert email arrives: that is the test of the alert path too).
+- **Remove:** `ssh <you>@<host> "sudo docker exec moz-<env>-worker-1 node cli/break-glass.mjs remove --confirm"`:
+  its sessions, second factor, passkeys and trusted devices, password and admin row go and the address is freed; the user row stays (renamed to a
+  `@removed.invalid` address) for the audit history. Rotate yearly, and whenever anyone who could read it leaves.
+
+## 49. Renewing security.txt (P5-07, RFC 9116)
+`/.well-known/security.txt` is served in production only; its `Expires` is the fixed `SECURITY_TXT_EXPIRES` in `infra/deploy/production.env`. The unit test `src/lib/security-txt.test.ts` turns `pnpm check` red **60 days before** it lapses. To renew: set a new date at most 365 days ahead (UTC, `YYYY-MM-DDT00:00:00Z`), check the contact mailbox still reaches both developers (H-107), commit, and deploy production. Check after the deploy: `curl -s https://mozrewards.com/.well-known/security.txt` shows the new `Expires`. A new contact address changes `SECURITY_CONTACT` the same way (the disclosure page reads it too).
+
+## 50. Weekly ZAP, CodeQL alerts and SBOMs (P5-07, SECURITY §10)
+- **ZAP** (`scheduled.yml`, Mondays 04:41 UTC, or *Run workflow* → suite `zap`): a passive baseline of staging past its basic auth (header built from `BASIC_AUTH_PASSWORD_STAGING`, masked, sent to the staging host only). Only the counts (high / medium / low / informational, ZAP's exit code) appear in the run's **job summary**; no report is uploaded (public repo). A failed run opens an issue with no alert detail. To see the alerts, re-run the baseline from a laptop into the git-ignored `.artifacts/` (P5-07 step G command), fix test-first, or record an accepted risk in DECISIONS. The job is dormant while the `STAGING_URL` repository variable is unset.
+- **k6 smoke** (Tue/Fri) runs only while the repository variable `SCHEDULED_K6` is `on` (`gh variable set SCHEDULED_K6 --body on`; delete it to stop). Off by default: load results are indicative (DECISIONS 8 Dec).
+- **CodeQL** (`codeql.yml`: every push to main, Wednesdays, on demand) writes alerts to *Security → Code scanning* (write access only). A new alert: open it, decide true or false positive; a true one is fixed test-first like any finding of its severity (CLAUDE.md findings policy); a false positive is dismissed in the UI with the reason and a one-line DECISIONS entry.
+- **SBOM:** each production deploy keeps `sbom-production-<sha>` (CycloneDX, components only) as a 90-day run artifact. Locally: `pnpm sbom:image <image>` → `.artifacts/sbom.cdx.json`. When a new CVE is announced, download the shipped release's SBOM and search it for the package.

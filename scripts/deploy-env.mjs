@@ -31,15 +31,17 @@ const APP_CONFIG = [
 /**
  * Object storage (H-08b, P2-05 key split). Bucket names, region and the CDN origin are settings; the endpoint (it
  * names the account) and each bucket's own key pair are secrets. The web process holds only the private bucket
- * and its key (src/server/boot.ts refuses the uploads key there); the worker holds both. A key pair is written
- * only when its bucket is in the settings, and then it is required, so a half-configured bucket fails the deploy
- * here instead of the boot.
+ * and its key (src/server/boot.ts refuses the uploads and audit keys there); the worker holds all three. A key
+ * pair is written only when its bucket is in the settings, and then it is required, so a half-configured bucket
+ * fails the deploy here instead of the boot.
  */
 const STORAGE = {
   web: { S3_PRIVATE_BUCKET: ["S3_PRIVATE_ACCESS_KEY_ID", "S3_PRIVATE_SECRET_ACCESS_KEY"] },
   worker: {
     S3_BUCKET: ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"],
     S3_PRIVATE_BUCKET: ["S3_PRIVATE_ACCESS_KEY_ID", "S3_PRIVATE_SECRET_ACCESS_KEY"],
+    // P5-07 (H-103, H review MED 2): the write-once audit bucket; only the worker's hourly export writes it.
+    AUDIT_S3_BUCKET: ["AUDIT_S3_ACCESS_KEY_ID", "AUDIT_S3_SECRET_ACCESS_KEY"],
   },
 };
 const STORAGE_CONFIG = ["S3_REGION", "S3_FORCE_PATH_STYLE", "S3_PUBLIC_BASE_URL"];

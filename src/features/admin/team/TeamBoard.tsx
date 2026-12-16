@@ -183,9 +183,9 @@ export function TeamBoard({
         confirm={step?.confirm ?? "Confirm"}
         destructive={step?.destructive ?? false}
         testId="team-step-up"
-        verify={(code) =>
+        verify={(proof) =>
           pending
-            ? stepUpForAdminTeamAction({ code, for: pending })
+            ? stepUpForAdminTeamAction({ ...proof, for: pending })
             : Promise.resolve({ ok: true, data: { confirmed: true } })
         }
         onClose={() => {
@@ -278,6 +278,14 @@ function MemberAction({
 }): React.JSX.Element {
   if (!m.active) {
     return <Badge tone="closed">Removed</Badge>;
+  }
+  // P5-07 (plan row 7): sealed; the break-glass CLI manages it (RUNBOOK "Break-glass account").
+  if (m.breakGlass) {
+    return (
+      <Badge tone="private" data-testid="team-member-break-glass">
+        Break-glass
+      </Badge>
+    );
   }
   return (
     <button

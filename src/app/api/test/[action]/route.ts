@@ -30,6 +30,8 @@ import {
   fakeEmail,
   makeActor,
   makeAdmin,
+  makeBreakGlass,
+  removeUserPasskeys,
   makeMembership,
   makeProgramme,
   makeOpsSnapshot,
@@ -145,6 +147,8 @@ const sessionInput = z
     totp: z.boolean().optional(),
     /** P2-13: an admin actor's `admin_members` row this many days old (recovery approvals need ≥ 7 days). */
     adminAgeDays: z.number().int().min(0).max(400).optional(),
+    /** P5-07: false → no passkey at all (an admin owner gets a placeholder one by default; the gate test needs none). */
+    passkey: z.boolean().optional(),
   })
   .strict();
 
@@ -177,6 +181,8 @@ const userInput = z
     failedSignIns: z.number().int().min(0).max(20).default(0),
     /** Also an admin (owner): admin session rules (2 h) instead of staff ones. */
     admin: z.boolean().default(false),
+    /** P5-07: the environment's sealed break-glass owner instead (replaces any earlier one; no passkey). */
+    breakGlass: z.boolean().default(false),
   })
   .strict();
 
@@ -898,8 +904,12 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         name: "Test Staff",
         password: TEST_PASSWORD,
       });
-      if (parsed.data.admin) await makeAdmin(user.id, "owner");
-      const totpSecret = parsed.data.totp ? await enrolTotp(user.id) : undefined;
+      // Break-glass: TOTP first, as the CLI does at creation; once sealed, the web API refuses a 2FA change (E2 MED-2).
+      const totpFirst = parsed.data.breakGlass && parsed.data.totp;
+      let totpSecret = totpFirst ? await enrolTotp(user.id) : undefined;
+      if (parsed.data.breakGlass) await makeBreakGlass(user.id);
+      else if (parsed.data.admin) await makeAdmin(user.id, "owner");
+      if (parsed.data.totp && !totpFirst) totpSecret = await enrolTotp(user.id);
       for (let i = 0; i < parsed.data.failedSignIns; i++) {
         // TEST-NET-2 addresses: distinct sources, so no single account + IP pair is locked.
         const seeded = await beginStaffLogin({
@@ -1105,6 +1115,7 @@ async function createSession(body: unknown): Promise<Response> {
       : { perAwardLimit: parsed.data.perAwardLimit }),
     ...(parsed.data.adminAgeDays === undefined ? {} : { adminAgeDays: parsed.data.adminAgeDays }),
   });
+  if (parsed.data.passkey === false) await removeUserPasskeys(actor.user.id);
   const extraShopIds: string[] = [];
   for (let i = 0; i < (parsed.data.extraShops ?? 0); i++) {
     const shop = await makeShop({ name: `Second Shop ${String(i + 1)}` });

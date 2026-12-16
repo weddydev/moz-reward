@@ -1,4 +1,5 @@
 import "server-only";
+import { PASSKEY_REQUIRED_MESSAGE } from "@/lib/passkeys";
 import { AppError, type AppErrorCode } from "@/server/errors";
 import { currentAdminAccess } from "@/server/security/admin-access";
 import {
@@ -9,6 +10,7 @@ import {
   type ShopRole,
   decideAccountDeletion,
   decideAdminRole,
+  decideOwnSecurity,
   decideCustomer,
   decideMarketCustomer,
   decideShopRole,
@@ -46,11 +48,13 @@ const CODES: Record<DenyReason, AppErrorCode> = {
   session_expired: "REAUTH_REQUIRED",
   forbidden: "FORBIDDEN",
   over_limit: "LIMIT_REACHED",
+  passkey_required: "FORBIDDEN",
 };
 
 /** Message overrides where the code's default would be too vague for this decision. */
 const OVERRIDES: Partial<Record<DenyReason, string>> = {
   over_limit: "This award is above your limit. Ask the shop owner to approve it.",
+  passkey_required: PASSKEY_REQUIRED_MESSAGE,
 };
 
 function unwrap<T>(d: Decision<T>): T {
@@ -119,6 +123,15 @@ export async function requireStaffAwardLimit(
 ): Promise<ShopScope> {
   const p = principal === undefined ? await currentPrincipal() : principal;
   return mintShopScope(unwrap(decideStaffAwardLimit(p, shopId, points)));
+}
+
+/** P5-07: a staff or admin account managing its own passkeys (MFA session; see `decideOwnSecurity`). */
+export async function requireOwnSecurity(
+  principal?: Principal | null,
+): Promise<{ scope: CustomerScope; sessionId: string }> {
+  const p = principal === undefined ? await currentPrincipal() : principal;
+  const { userId, sessionId } = unwrap(decideOwnSecurity(p));
+  return { scope: mintCustomerScope({ userId }), sessionId };
 }
 
 export async function requireAdminRole(

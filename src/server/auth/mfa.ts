@@ -11,6 +11,21 @@ export const isMfaSessionPath = (path: string | undefined | null): boolean =>
   path != null && MFA_SESSION_PATHS.has(path);
 
 /**
+ * Whether a session being created counts as MFA-verified. A second-factor code counts only in the sign-in challenge
+ * (no session yet): the same TOTP endpoint inside a password-only session is enrolment, and counting that would let
+ * someone holding just the password enrol their own app and get an MFA session (audit security #5).
+ * A passkey assertion counts with or without a session (P5-07, C-16: re-sign-in over a stale session): a passkey is
+ * only ever registered from an MFA session, and user verification is required, so it is both factors on its own.
+ */
+export function sessionIsMfaVerified(
+  path: string | undefined | null,
+  hasSession: boolean,
+): boolean {
+  if (path === "/passkey/verify-authentication") return true;
+  return isMfaSessionPath(path) && !hasSession;
+}
+
+/**
  * Non-MFA endpoints that may issue a staff/admin session: password sign-in (a TOTP challenge once enrolled) and
  * change-password (which re-issues the caller's session). Both produce `mfaVerified=false` sessions.
  */

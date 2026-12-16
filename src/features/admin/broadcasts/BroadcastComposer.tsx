@@ -275,7 +275,7 @@ export function BroadcastComposer({
         }
         confirm={pending?.when === "now" ? "Confirm and send" : "Confirm and schedule"}
         testId="broadcast-step-up"
-        verify={(code) => stepUpForBroadcastAction({ code, ...draftOf(pending ?? fields) })}
+        verify={(proof) => stepUpForBroadcastAction({ ...proof, ...draftOf(pending ?? fields) })}
         onClose={() => {
           setPending(null);
         }}

@@ -208,7 +208,7 @@ export function ShopActions({
         confirm="Confirm and close"
         destructive
         testId="close-step-up"
-        verify={(code) => stepUpForShopCloseAction({ shopId, code })}
+        verify={(proof) => stepUpForShopCloseAction({ shopId, ...proof })}
         onClose={() => {
           setCloseInput(null);
           setDialog(null);

@@ -887,6 +887,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_staff_award_limit",
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
       "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
+      "break_glass_forget_devices", // P5-07 E2 LOW-6: the CLI forgets the break-glass trusted devices (moz_admin_2fa_reset)
       "customer_confirm_adult", // P4-03: the 18+ check, month and year never stored; refusal date only (moz_age)
       "customer_deletion_start", // P5-01: the customer's own deletion start, sessions and codes (moz_deletion_start)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)
@@ -898,6 +899,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "device_signal_upsert", // P4-08 S3: the one writer, input checks and the 50-a-day cap; no EXECUTE (moz_rls)
       "drop_expired_audit_partitions", // P2-13 F2: whole audit months past 24, worker only (moz_partitions)
       "drop_expired_notifications_partitions", // P2-13 C-90: whole months past 12, worker only (moz_partitions)
+      "drop_exported_audit_partitions", // P5-07 C-300: the same drop once the export covers the month (moz_partitions)
       "dsar_devices", // P2-13: a DSAR export's sessions, safe columns, worker only (moz_data_request)
       "dsar_sign_in_methods", // P2-13: a DSAR export's sign-in methods, safe columns, worker only
       "dsar_take_download", // P2-13: one download of a ready DSAR export (moz_data_request)
@@ -913,6 +915,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "game_profiles_raise_best", // P4-07 trigger: the best score rises beside a scored game (moz_game)
       "game_session_begin", // P4-07 MUST 1/3: a start's membership, eligibility, snapshot; supersede (moz_game)
       "game_session_void", // P4-08 C-307: a scored game off the board, best recomputed, worker only (moz_game)
+      "is_break_glass_user", // P5-07 E2 MED-1: the credential seal's break-glass lookup (moz_admin_team)
       "listing_admit", // P4-01: the 3-active, daily and 18+ walls for a listing insert or renew (moz_listing)
       "listing_category_in_use", // P4-09: pending/active listing counts per slug, admin owner/moderator, ≤ 30 slugs (moz_listing)
       "listing_feed_near", // P4-01 E: live listings near a district centre, ids and metres only (moz_listing)

@@ -245,6 +245,22 @@ export const SCHEDULES: readonly ScheduleDef[] = [
     pattern: "15 4 * * *",
     data: {},
   }),
+  // P5-07 step C (SECURITY §12): the audit log's finished hours to the write-once bucket (hourly at :12, past the
+  // 5-minute margin), and the daily proof that the database still matches it (05:40 UK, after the retention drop).
+  defineSchedule({
+    id: "audit-export",
+    queue: "scheduled",
+    name: "audit-export",
+    pattern: "12 * * * *",
+    data: {},
+  }),
+  defineSchedule({
+    id: "audit-verify",
+    queue: "scheduled",
+    name: "audit-verify",
+    pattern: "40 5 * * *",
+    data: {},
+  }),
 ];
 
 /** The schedule's data in the versioned envelope (re-sealed on every start, so a version bump applies). */

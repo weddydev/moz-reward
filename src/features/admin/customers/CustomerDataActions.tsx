@@ -159,7 +159,7 @@ export function CustomerDataActions({
         confirm="Confirm and erase"
         destructive
         testId="erase-step-up"
-        verify={(code) => stepUpForEraseAction({ userId, code })}
+        verify={(proof) => stepUpForEraseAction({ userId, ...proof })}
         onClose={() => {
           setTyped("");
           setDialog(null);

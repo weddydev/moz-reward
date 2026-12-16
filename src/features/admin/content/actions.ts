@@ -1,12 +1,17 @@
 "use server";
 
-import { z } from "zod";
 import { awardCapInput } from "@/lib/award-cap";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { awardCapStepUp, setAwardCap } from "@/server/services/award-cap";
 
 /**
@@ -26,27 +31,24 @@ const STEP_UP_NO_AUTHENTICATOR =
 
 export const stepUpForAwardCapAction = defineAction({
   name: "content.award-cap.step-up",
-  input: awardCapInput.extend({ code: z.string().trim().min(6).max(12) }).strict(),
+  input: awardCapInput.extend(stepUpProofFields).strict().superRefine(refineStepUpProof),
   authorize: ownerWithSession,
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          ...awardCapStepUp({ pence: input.pence, gold: input.gold }),
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        ...awardCapStepUp({ pence: input.pence, gold: input.gold }),
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 

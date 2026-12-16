@@ -182,6 +182,7 @@ describe("[P4-01] the Market's seller scope (DECISIONS 10 Dec step C (1))", () =
     sessionCreatedAt: new Date(),
     shopRoles: [],
     adminRole: null,
+    hasPasskey: false,
     ...over,
   });
 

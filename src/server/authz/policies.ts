@@ -1,4 +1,5 @@
 import "server-only";
+import { BREAK_GLASS_SESSION_MAX_MS } from "@/lib/break-glass";
 import { type AdminAllowlist, adminAddressAllowed } from "@/server/security/admin-allowlist";
 /**
  * Pure authorisation decisions (no I/O) so every role × action combination is unit-testable.
@@ -19,6 +20,21 @@ export type Principal = {
   /** Active admin role, or null. */
   adminRole: AdminRole | null;
   /**
+   * P5-07 (plan row 6): the account has at least one registered passkey. An admin owner without one reaches only the
+   * enrolment page (`passkey_required`); read for every principal so no caller can forget it.
+   */
+  hasPasskey: boolean;
+  /**
+   * P5-07 (plan row 7): the sealed break-glass owner. Exempt from the passkey rule (it exists for when the owners'
+   * own factors are lost), its session ends 30 min after sign-in. Absent = false (synthetic test principals).
+   */
+  breakGlass?: boolean;
+  /**
+   * TEMPORARY T-21: the seeded demo admin owner on staging/local/test (`demoPasskeyExempt`, set by `loadPrincipal`
+   * only). Exempt from the passkey rule; absent = false, so the rule fails closed.
+   */
+  demoPasskeyExempt?: boolean;
+  /**
    * The request's client address (`clientIp`: an IP, or the "local" / "unknown" placeholders); absent for
    * synthetic principals. Only the admin IP allowlist reads it (C-24), and it refuses a missing one.
    */
@@ -26,11 +42,17 @@ export type Principal = {
 };
 
 export type DenyReason =
-  "unauthenticated" | "mfa_required" | "session_expired" | "forbidden" | "over_limit";
+  | "unauthenticated"
+  | "mfa_required"
+  | "session_expired"
+  | "forbidden"
+  | "over_limit"
+  | "passkey_required";
 export type Decision<T = undefined> = { ok: true; value: T } | { ok: false; reason: DenyReason };
 
 export const STAFF_SESSION_MAX_MS = 12 * 60 * 60 * 1000;
 export const ADMIN_SESSION_MAX_MS = 2 * 60 * 60 * 1000;
+export { BREAK_GLASS_SESSION_MAX_MS } from "@/lib/break-glass";
 
 const allow = <T>(value: T): Decision<T> => ({ ok: true, value });
 const deny = (reason: DenyReason): Decision<never> => ({ ok: false, reason });
@@ -66,6 +88,21 @@ export function decideAccountDeletion(
     sessionCreatedAt: p.sessionCreatedAt,
     sessionId: p.sessionId ?? null,
   });
+}
+
+/**
+ * P5-07 (plan row 6): a staff or admin account managing its own passkeys on the security page. Needs the MFA session
+ * (and the role's session limit, applied when the session is read); deliberately **not** the admin owner's passkey
+ * rule, since adding the first passkey is how an owner gets past it. Customers have no passkeys (no MFA session).
+ */
+export function decideOwnSecurity(
+  p: Principal | null,
+): Decision<{ userId: string; sessionId: string }> {
+  if (!p) return deny("unauthenticated");
+  if (p.adminRole === null && p.shopRoles.length === 0) return deny("forbidden");
+  if (!p.mfaVerified) return deny("mfa_required");
+  if (!p.sessionId) return deny("session_expired");
+  return allow({ userId: p.userId, sessionId: p.sessionId });
 }
 
 export function decideShopRole(
@@ -117,8 +154,21 @@ export function decideAdminRole(
   if (!p.adminRole || !roles.includes(p.adminRole)) return deny("forbidden");
   if (!adminAddressAllowed(allowlist, p.clientIp ?? "")) return deny("forbidden");
   if (!p.mfaVerified) return deny("mfa_required");
-  if (now.getTime() - p.sessionCreatedAt.getTime() > ADMIN_SESSION_MAX_MS) {
+  const maxMs = p.breakGlass === true ? BREAK_GLASS_SESSION_MAX_MS : ADMIN_SESSION_MAX_MS;
+  if (now.getTime() - p.sessionCreatedAt.getTime() > maxMs) {
     return deny("session_expired");
+  }
+  // P5-07 (plan row 6, decision 8; MED-10): the super admin (owner) holds a phishing-resistant factor. Decided here,
+  // so pages, actions, route handlers and SSE streams all refuse alike; the gate sends the owner to enrolment. The
+  // break-glass owner is exempt (decision 1): it alerts on every sign-in instead. So is the seeded demo admin owner
+  // outside production (TEMPORARY T-21, human 16 Dec 2026): `demoPasskeyExempt` is true only there.
+  if (
+    p.adminRole === "owner" &&
+    !p.hasPasskey &&
+    p.breakGlass !== true &&
+    p.demoPasskeyExempt !== true
+  ) {
+    return deny("passkey_required");
   }
   return allow({ userId: p.userId, role: p.adminRole });
 }

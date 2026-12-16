@@ -354,6 +354,10 @@ export const JOBS = {
      * same transaction), so it is a system job.
      */
     "invoice-issued": defineJob(z.object({ invoiceId: z.uuid() }).strict()),
+    /** P5-07 (HIGH-3): "a passkey was added / removed" to the account (id only; the address is read at send). */
+    "passkey-changed": defineJob(
+      z.object({ userId: z.uuid(), change: z.enum(["added", "removed"]) }).strict(),
+    ),
     "staff-lockout": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(LOCKOUT_REASONS) }).strict(),
     ),
@@ -484,6 +488,13 @@ export const JOBS = {
      * 12 months (C-90), inactive-account review flags. Counts only in its audit row.
      */
     retention: defineJob(z.object({}).strict()),
+    /**
+     * P5-07 step C (SECURITY §12): hourly, each finished UTC hour of audit rows to the write-once audit bucket as one
+     * hash-chained object (watermark + anchors in `audit_export_batches`); lag alert past 3 hours.
+     */
+    "audit-export": defineJob(z.object({}).strict()),
+    /** P5-07 step C (HIGH-2): daily, the database rebuilt against the locked bucket's objects; critical alert. */
+    "audit-verify": defineJob(z.object({}).strict()),
     /**
      * P2-12 (PRODUCT §15, C-99): daily, archives closed shops 30 days after closing (files, then receipt rows,
      * then the `archived_at` stamp).

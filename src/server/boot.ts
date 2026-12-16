@@ -330,6 +330,7 @@ export function connectionBudgetProblem(
  * P2-05 (security design check): only the worker writes the public bucket (processed images the CDN serves), so
  * on staging and production the web process must not hold that bucket's key; it uses the private bucket's own
  * key (presigned `incoming/` uploads, receipt and export downloads). Local and test share one MinIO key.
+ * P5-07: nor the audit bucket's key pair (the worker's hourly export alone writes it).
  */
 export function webStorageKeyProblem(
   kind: string,
@@ -338,9 +339,14 @@ export function webStorageKeyProblem(
     S3_SECRET_ACCESS_KEY?: string | undefined;
     S3_PRIVATE_BUCKET?: string | undefined;
     S3_PRIVATE_ACCESS_KEY_ID?: string | undefined;
+    AUDIT_S3_ACCESS_KEY_ID?: string | undefined;
+    AUDIT_S3_SECRET_ACCESS_KEY?: string | undefined;
   },
 ): string | null {
   if (kind !== "web") return null;
+  // P5-07 (H review MED 2): only the worker's hourly export writes the write-once audit bucket.
+  if (e.AUDIT_S3_ACCESS_KEY_ID || e.AUDIT_S3_SECRET_ACCESS_KEY)
+    return "AUDIT_S3_ACCESS_KEY_ID / AUDIT_S3_SECRET_ACCESS_KEY are set: the web process must not hold the audit bucket's key (worker.env only, P5-07)";
   if (e.S3_ACCESS_KEY_ID || e.S3_SECRET_ACCESS_KEY)
     return "S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY are set: the web process must not hold the public bucket's write key (worker.env only, P2-05)";
   if (e.S3_PRIVATE_BUCKET && !e.S3_PRIVATE_ACCESS_KEY_ID)

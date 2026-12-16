@@ -39,6 +39,8 @@ export const EXEMPT_ROUTES: Readonly<Record<string, string>> = {
     "anonymous sign-in step: the email link's token is the credential; same-origin check + auth rate limit, then Better Auth's own verify (tests/integration/link-confirm.test.ts)",
   "src/app/api/test/[action]/route.ts":
     "test-only API: 404 for every method unless APP_ENV=test (tests/integration/test-api.test.ts)",
+  "src/app/.well-known/security.txt/route.ts":
+    "public RFC 9116 file: no session, no data, committed config only; 404 outside production (src/app/.well-known/security.txt/route.test.ts)",
 };
 
 /** An endpoint; `problem` is set when it can never be valid (e.g. a server action outside the template). */

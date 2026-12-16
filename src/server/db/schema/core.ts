@@ -350,9 +350,21 @@ export const adminMembers = pgTable(
     role: adminRole().notNull(),
     active: boolean().notNull().default(true),
     invitedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    /**
+     * P5-07 (plan row 7): the sealed break-glass owner. Made and removed only by the `break-glass` CLI (moz_worker);
+     * the web can't change it (trigger `admin_members_break_glass_seal`, 0142), it never counts as the last owner, it
+     * is exempt from the owner passkey rule, its session lasts 30 min and every sign-in raises a critical alert.
+     */
+    breakGlass: boolean().notNull().default(false),
     ...timestamps(),
   },
-  (t) => [index("admin_members_invited_by_idx").on(t.invitedBy)],
+  (t) => [
+    index("admin_members_invited_by_idx").on(t.invitedBy),
+    // At most one break-glass account per environment.
+    uniqueIndex("admin_members_one_break_glass")
+      .on(t.breakGlass)
+      .where(sql`${t.breakGlass}`),
+  ],
 );
 
 /** Status label from lifetime ingots (engine `TIERS`); the membership keeps the highest reached. */

@@ -9,6 +9,7 @@
  *    bearer tokens and sensitive URL parameters.
  *  - Events: no `user`, no cookies, no body, no query string; headers reduced to the request id + user agent.
  */
+import { redactBoundValues } from "./bound-values";
 import type { BrowserOptions } from "@sentry/browser";
 
 type DataCollection = NonNullable<BrowserOptions["dataCollection"]>;
@@ -66,12 +67,9 @@ const scrubDigits = (text: string): string =>
     .replace(DIGIT_RUN, (run) => ((run.match(/\d/g)?.length ?? 0) >= 10 ? REDACTED : run))
     .replace(LONG_DIGITS, REDACTED);
 
-/** Drizzle appends the bound values ("Failed query: …\nparams: a,b"), which may span lines: up to the stack. */
-const BOUND_VALUES = /\nparams:[\s\S]*?(?=\n {4}at |$)/g;
-
 export function scrubText(text: string): string {
-  return text
-    .replace(BOUND_VALUES, `\nparams: ${REDACTED}`)
+  // Drizzle's bound values ("Failed query: …\nparams: a,b"), over lines, up to the stack frames (bound-values.ts).
+  return redactBoundValues(text, REDACTED)
     .replace(EMAIL, REDACTED)
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(PARAM_IN_TEXT, (all, prefix: string, name: string) =>

@@ -23,6 +23,7 @@ import {
   marketingConsents,
   memberships,
   offers,
+  passkeys,
   opsSnapshot,
   plans,
   pointRequests,
@@ -248,17 +249,58 @@ export async function makeStaff(
   return row;
 }
 
+/**
+ * An admin member. An **owner** also gets a placeholder passkey by default (P5-07 rule: an owner without one reaches
+ * only the enrolment page), as a real owner has one; `{ passkey: false }` leaves the owner without, to test that
+ * gate. The placeholder can never verify (its key is not a real COSE key and no private key exists).
+ */
+/**
+ * P5-07 step E: makes `userId` the environment's one sealed break-glass owner (no passkey), replacing any earlier one
+ * (the owner connection may; the seal refuses web and definer roles). E2E runs it in one project only.
+ */
+export async function makeBreakGlass(userId: string): Promise<void> {
+  await db().delete(adminMembers).where(eq(adminMembers.breakGlass, true));
+  await makeAdmin(userId, "owner", { breakGlass: true }, { passkey: false });
+}
+
 export async function makeAdmin(
   userId: string,
   role: AdminRole,
   over: Partial<typeof adminMembers.$inferInsert> = {},
+  opts: { passkey?: boolean } = {},
 ): Promise<typeof adminMembers.$inferSelect> {
   const [row] = await db()
     .insert(adminMembers)
     .values({ userId, role, ...over })
     .returning();
   if (!row) throw new Error("makeAdmin: no row");
+  if (role === "owner" && opts.passkey !== false) await makePlaceholderPasskey(userId);
   return row;
+}
+
+/** P5-07 E2E: an account with no passkey (the admin owner gate's enrolment state). */
+export async function removeUserPasskeys(userId: string): Promise<void> {
+  await db().delete(passkeys).where(eq(passkeys.userId, userId));
+}
+
+/** A passkey row that satisfies the owner rule and can never sign anything (see `makeAdmin`). */
+export async function makePlaceholderPasskey(userId: string): Promise<string> {
+  const id = newId();
+  await db()
+    .insert(passkeys)
+    .values({
+      id,
+      userId,
+      name: "Test passkey",
+      publicKey: Buffer.from("placeholder-not-a-cose-key").toString("base64"),
+      credentialID: `test-${id}`,
+      counter: 0,
+      deviceType: "singleDevice",
+      backedUp: false,
+      transports: "internal",
+      createdAt: new Date(),
+    });
+  return id;
 }
 
 export async function makeMembership(

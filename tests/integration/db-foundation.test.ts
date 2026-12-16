@@ -100,6 +100,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     admin_members: "S", // P2-15: rows only from admin_invite_accept; UPDATE (role, active) by column grant (guard)
     memberships: "ISU", // no DELETE: a member leaves (left_at)
     audit_logs: "IS", // append-only
+    audit_export_batches: "", // P5-07: the worker appends and reads (export), moz_partitions reads (drop)
     feature_flags: "ISUD",
     content_settings: "ISUD",
     outbox: "I", // C-29: INSERT only

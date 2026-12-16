@@ -176,6 +176,13 @@ export const serverEnvSchema = z
     S3_PRIVATE_BUCKET: optional,
     S3_PRIVATE_ACCESS_KEY_ID: optional,
     S3_PRIVATE_SECRET_ACCESS_KEY: optional,
+    /**
+     * P5-07 step C (SECURITY §12): the write-once audit bucket (R2 bucket lock; MinIO object lock locally), one per
+     * environment, its own bucket-scoped token, worker only. Unset locally → `moz-audit` with the S3_ pair (MinIO).
+     */
+    AUDIT_S3_BUCKET: optional,
+    AUDIT_S3_ACCESS_KEY_ID: optional,
+    AUDIT_S3_SECRET_ACCESS_KEY: optional,
 
     TURNSTILE_SECRET_KEY: optional,
     /**
@@ -192,6 +199,28 @@ export const serverEnvSchema = z
       (v) => v === undefined || isVapidPublicKey(v),
       "must be base64url of a 65-byte uncompressed P-256 point",
     ),
+    /**
+     * P5-07 (criterion 12): the `Contact` of `/.well-known/security.txt` (RFC 9116), `mailto:` or `https:`. Committed in
+     * `infra/deploy/*.env`; required in production, the one environment that serves the file.
+     */
+    SECURITY_CONTACT: optional.refine(
+      (v) =>
+        v === undefined || (URL.canParse(v) && ["mailto:", "https:"].includes(new URL(v).protocol)),
+      "must be a mailto: or https: URL",
+    ),
+    /**
+     * P5-07 (LOW-11): security.txt's fixed `Expires`, a UTC time like 2027-12-01T00:00:00Z, at most a year ahead.
+     * Committed in `infra/deploy/production.env`; a unit test fails 60 days before it lapses (renew: RUNBOOK §49).
+     */
+    SECURITY_TXT_EXPIRES: optional.transform((v, ctx) => {
+      if (v === undefined) return undefined;
+      const at = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(v) ? new Date(v) : null;
+      if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 19) + "Z" !== v) {
+        ctx.addIssue({ code: "custom", message: "must be a UTC time like 2027-12-01T00:00:00Z" });
+        return z.NEVER;
+      }
+      return at;
+    }),
     /** The push services' contact for us (VAPID `sub`): `mailto:` or `https:`, never example.co.uk outside local/test. */
     VAPID_SUBJECT: optional.refine(
       (v) =>
@@ -314,6 +343,19 @@ export const serverEnvSchema = z
       ["HEALTH_TOKEN", e.HEALTH_TOKEN ?? ""],
       // Compared as bytes: the VAPID key is base64url, the others standard base64.
       ["VAPID_PRIVATE_KEY", e.VAPID_PRIVATE_KEY ? asBase64(e.VAPID_PRIVATE_KEY) : ""],
+      // P5-07: provider secrets too, outside local/test (one token per bucket, SECURITY §7 inventory). Locally the
+      // MinIO pair may share the container's root password, so they are left out there.
+      ...(isLocalEnv
+        ? []
+        : ([
+            ["GOOGLE_CLIENT_SECRET", e.GOOGLE_CLIENT_SECRET ?? ""],
+            ["EMAIL_API_KEY", e.EMAIL_API_KEY ?? ""],
+            ["EMAIL_FALLBACK_API_KEY", e.EMAIL_FALLBACK_API_KEY ?? ""],
+            ["S3_SECRET_ACCESS_KEY", e.S3_SECRET_ACCESS_KEY ?? ""],
+            ["S3_PRIVATE_SECRET_ACCESS_KEY", e.S3_PRIVATE_SECRET_ACCESS_KEY ?? ""],
+            ["AUDIT_S3_SECRET_ACCESS_KEY", e.AUDIT_S3_SECRET_ACCESS_KEY ?? ""],
+            ["TURNSTILE_SECRET_KEY", e.TURNSTILE_SECRET_KEY ?? ""],
+          ] as const)),
     ] as const;
     for (let i = 0; i < secrets.length; i++) {
       for (let j = i + 1; j < secrets.length; j++) {
@@ -359,6 +401,26 @@ export const serverEnvSchema = z
         code: "custom",
         path: ["VAPID_SUBJECT"],
         message: "must be our own contact outside local/test (not the example address)",
+      });
+    }
+    // P5-07: the audit bucket is its own (its lock rule covers every object) with its own token outside local/test.
+    if (e.AUDIT_S3_BUCKET && [e.S3_BUCKET, e.S3_PRIVATE_BUCKET].includes(e.AUDIT_S3_BUCKET)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUDIT_S3_BUCKET"],
+        message:
+          "must differ from S3_BUCKET and S3_PRIVATE_BUCKET (the write-once audit bucket is its own)",
+      });
+    }
+    if (
+      !isLocalEnv &&
+      e.AUDIT_S3_BUCKET &&
+      (!e.AUDIT_S3_ACCESS_KEY_ID || !e.AUDIT_S3_SECRET_ACCESS_KEY)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["AUDIT_S3_ACCESS_KEY_ID"],
+        message: "AUDIT_S3_BUCKET needs its own bucket-scoped key pair outside local/test",
       });
     }
     if (e.S3_PRIVATE_BUCKET && e.S3_PRIVATE_BUCKET === e.S3_BUCKET) {
@@ -469,6 +531,17 @@ export const serverEnvSchema = z
         path: ["APP_URL"],
         message: "must use https outside local/test",
       });
+    }
+    // P5-07: production serves security.txt (RFC 9116); its contact and fixed expiry come from the committed env file.
+    if (e.APP_ENV === "production") {
+      for (const name of ["SECURITY_CONTACT", "SECURITY_TXT_EXPIRES"] as const) {
+        if (e[name] === undefined)
+          ctx.addIssue({
+            code: "custom",
+            path: [name],
+            message: "required in production (security.txt)",
+          });
+      }
     }
     if (e.APP_ENV === "production" && e.LOAD_SEED_ALLOWED !== undefined) {
       ctx.addIssue({

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
+import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
 import { EXPORT_LIMIT_MESSAGE, EXPORTS_PER_DAY } from "@/lib/customer-export";
 import {
   customerExportStateAction,
@@ -58,6 +59,8 @@ export function CustomerExport({
   const [error, setError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const form = useRef<HTMLFormElement>(null);
   const tokenField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
@@ -73,10 +76,13 @@ export function CustomerExport({
     setOpen(true);
   };
 
-  const confirm = async (): Promise<void> => {
-    setBusy(true);
+  /** `withPasskey`: confirmed with a passkey instead of the code (C-118, P5-07). */
+  const confirm = async (withPasskey = false): Promise<void> => {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
-      const checked = await stepUpForExportAction({ shopId, code });
+      const checked = withPasskey
+        ? await proveWithPasskey((proof) => stepUpForExportAction({ shopId, ...proof }))
+        : await stepUpForExportAction({ shopId, code });
       if (!checked.ok && checked.error.code === "RATE_LIMITED") {
         // A stale page: the limit was reached elsewhere since it loaded (the code was not checked).
         stepAt.current = Date.now();
@@ -104,7 +110,7 @@ export function CustomerExport({
       // Today's count on the page (the next export's dialog) follows the one just queued.
       if (queued.data.status === "queued") router.refresh();
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   };
 
@@ -164,7 +170,7 @@ export function CustomerExport({
       <Button
         block
         loading={busy}
-        disabled={code.trim().length !== 6}
+        disabled={code.trim().length !== 6 || passkeyBusy}
         onClick={() => void confirm()}
         data-testid="export-confirm"
       >
@@ -226,11 +232,12 @@ export function CustomerExport({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (code.trim().length === 6) void confirm();
+                if (code.trim().length === 6 && !busy && !passkeyBusy) void confirm();
               }}
+              className="flex flex-col gap-3"
             >
               {allowance.preparing ? null : (
-                <p className="text-small text-ink-2 mb-3" data-testid="export-left">
+                <p className="text-small text-ink-2" data-testid="export-left">
                   {String(allowance.left)} of {String(EXPORTS_PER_DAY)} exports left today.
                 </p>
               )}
@@ -250,6 +257,21 @@ export function CustomerExport({
                 maxLength={6}
                 data-testid="export-code"
               />
+              {passkey ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size={46}
+                  loading={passkeyBusy}
+                  disabled={busy}
+                  onClick={() => {
+                    if (!passkeyBusy) void confirm(true);
+                  }}
+                  data-testid="export-passkey"
+                >
+                  Use a passkey
+                </Button>
+              ) : null}
             </form>
           ) : step.kind === "limit" ? (
             <p className="text-body" role="status" data-testid="export-status">

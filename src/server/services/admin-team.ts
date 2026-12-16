@@ -63,9 +63,11 @@ export const ADMIN_TEAM_MESSAGES = {
   resetSelf: "You can't reset your own two-step verification. Ask another admin owner.",
   inviteClosed: "This invite is no longer open.",
   stepUp: "Please confirm it's you with your authenticator app first.",
+  breakGlass:
+    "The break-glass account can't be changed here. It's managed on the server (see the runbook).",
 } as const;
 
-const { CHECK_VIOLATION, UNIQUE_VIOLATION } = PG;
+const { CHECK_VIOLATION, INSUFFICIENT_PRIVILEGE, UNIQUE_VIOLATION } = PG;
 const SERIALIZATION = new Set(["40001", "40P01"]);
 
 /** Maps the walls the database enforces to the owner's words; anything else is re-thrown (exported for its test). */
@@ -83,6 +85,10 @@ export function adminTeamWriteError(err: unknown): never {
     throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.alreadyInvited, {
       email: [ADMIN_TEAM_MESSAGES.alreadyInvited],
     });
+  }
+  // P5-07 (LOW-14): the database's seal on the break-glass row, should a caller ever skip the check below.
+  if (code === INSUFFICIENT_PRIVILEGE && constraint === "admin_members_break_glass_sealed") {
+    throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
   }
   if (code && SERIALIZATION.has(code)) throw new AppError("CONFLICT", ADMIN_TEAM_MESSAGES.busy);
   throw err;
@@ -287,6 +293,7 @@ export async function changeAdminRole(
       const member = await lockAdminMember(scope, input.userId, tx);
       if (!member) throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
       if (!member.active) throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.removed);
+      if (member.breakGlass) throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
       if (member.role === input.role)
         throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.sameRole);
       const revokedInvites =
@@ -334,6 +341,7 @@ export async function removeAdmin(
       const member = await lockAdminMember(scope, input.userId, tx);
       if (!member) throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
       if (!member.active) throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.removed);
+      if (member.breakGlass) throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
       const revokedInvites =
         (await revokeAdminInvitesSentBy(scope, input.userId, tx)) +
         (await revokeReenrolInvitesFor(scope, input.userId, tx));
@@ -396,6 +404,7 @@ export async function resetAdminSecondFactor(
       tx,
     );
     if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
+    if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
     if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
     await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
     await writeOutbox(scope, tx, "email", "admin-owner-alert", {

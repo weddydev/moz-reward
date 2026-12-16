@@ -63,6 +63,8 @@ type MemberIn = {
   passkeys: number;
   addedAt: Date;
   invitedByName: string | null;
+  /** P5-07: the sealed break-glass owner (absent = false). */
+  breakGlass?: boolean;
 };
 
 export type TeamMemberView = {
@@ -77,13 +79,16 @@ export type TeamMemberView = {
   twoFactor: TwoFactorView;
   added: string;
   invitedBy: string | null;
+  /** P5-07 (plan row 7): the sealed break-glass owner: listed, never managed here (CLI only). */
+  breakGlass: boolean;
   /** What the page offers on this admin (the service and the database check again). */
   can: { role: boolean; remove: boolean; reset: boolean };
 };
 
 /**
  * Active admins first (in the definer's order), removed ones after them. A removed admin has no actions: they come
- * back only through a new invite. Nobody resets their own second factor (another owner does).
+ * back only through a new invite. Nobody resets their own second factor (another owner does). The break-glass owner
+ * has no actions either (P5-07: sealed; the break-glass CLI manages it).
  */
 export function teamMembersView(
   members: ReadonlyArray<MemberIn>,
@@ -100,7 +105,10 @@ export function teamMembersView(
     twoFactor: twoFactorView(m),
     added: formatDate(m.addedAt),
     invitedBy: m.invitedByName,
-    can: { role: m.active, remove: m.active, reset: m.active && m.userId !== selfId },
+    breakGlass: m.breakGlass === true,
+    can: m.breakGlass
+      ? { role: false, remove: false, reset: false }
+      : { role: m.active, remove: m.active, reset: m.active && m.userId !== selfId },
   }));
   return [...rows.filter((r) => r.active), ...rows.filter((r) => !r.active)];
 }

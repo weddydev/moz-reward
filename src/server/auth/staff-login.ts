@@ -21,7 +21,8 @@ import {
   releaseAttempt,
   reserveAttempt,
 } from "./attempt-guard";
-import { privilegedKind, privilegedUserByEmail } from "./privileged";
+import { recordBreakGlassFailure } from "./break-glass";
+import { isBreakGlassUser, privilegedKind, privilegedUserByEmail } from "./privileged";
 
 /**
  * Staff/admin sign-in throttling (P0-06, redesigned in P0-19; SECURITY §2 and §6).
@@ -214,6 +215,8 @@ export async function finishSecondFactor(input: {
   ip: string;
   reservation: Reservation;
   outcome: AttemptOutcome;
+  /** Why a correct code was turned into a failure (C-24 admin IP allowlist at the session step), for the audit row. */
+  deniedBy?: string | undefined;
 }): Promise<void> {
   const { reservation, outcome } = input;
   if (outcome === "succeeded") return clearAttempts(reservation.keys);
@@ -225,6 +228,7 @@ export async function finishSecondFactor(input: {
     },
     input.ip,
     "second-factor",
+    input.deniedBy,
   );
   if (reservation.counts[0] !== STAFF_LOGIN.secondFactor.lockAfter) return;
   lockoutStarted({
@@ -312,6 +316,11 @@ function auditFailure(
     try {
       const user = await lookup();
       if (!user) return;
+      // P5-07 (plan row 7, MED-9): a failed attempt on the break-glass owner alerts too (audit + outbox, one tx).
+      if (user.kind === "admin" && (await isBreakGlassUser(user.id))) {
+        await recordBreakGlassFailure({ userId: user.id, ip, factor, reason });
+        return;
+      }
       await recordAudit(dbAs("auth"), {
         actorId: null,
         actorRole: "system",

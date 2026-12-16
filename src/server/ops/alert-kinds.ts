@@ -62,6 +62,26 @@ export const ALERT_KINDS = [
    */
   "complaint.received",
   "complaint.ack_due",
+  /**
+   * P5-07 step C (SECURITY §12, design check HIGH-2/MED-6): the audit chain doesn't match its write-once copy (the
+   * daily `audit:verify`, or an export whose object exists with other bytes), or a month's rows don't match what was
+   * exported. Critical: sent past the daily ceilings (`urgent`).
+   */
+  "audit.integrity",
+  /** P5-07 (MED-6): the hourly audit export's watermark is more than 3 hours behind (or the bucket is missing). */
+  "audit.export_lag",
+  /** P5-07 (C-300, MED-6): the retention job left an audit month in place (not exported yet, or its count differs). */
+  "audit.drop_refused",
+  /**
+   * P5-07 (plan row 7, MED-9): the sealed break-glass owner signed in (`..._sign_in`) or a password/code for it was
+   * wrong (`..._failed`), or the CLI created or removed it (`..._changed`, step E2 LOW-6). Not raised through the
+   * deduplicating alerter: each one is an `email:ops-alert` outbox row written in the event's own transaction, retried
+   * by the queue. Sign-ins and changes are one email each; failures at most one per account per 15 minutes, with the
+   * folded count (step E2, MED-4).
+   */
+  "auth.break_glass_sign_in",
+  "auth.break_glass_failed",
+  "auth.break_glass_changed",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

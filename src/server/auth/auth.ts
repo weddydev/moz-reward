@@ -6,15 +6,26 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { deleteSessionCookie, setSessionCookie } from "better-auth/cookies";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, testUtils, twoFactor } from "better-auth/plugins";
+import { BREAK_GLASS_SEALED_MESSAGE, BREAK_GLASS_SEALED_PATHS } from "@/lib/break-glass";
 import {
   BLOCKED_SIGN_IN_MESSAGE,
   DELETING_SIGN_IN_MESSAGE,
   SIGN_IN_REFUSAL_CODES,
 } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
+import {
+  PASSKEY_NAME_MAX,
+  PASSKEY_REGISTRATION_INVALID_MESSAGE,
+  PASSKEY_STEP_UP_MESSAGE,
+  BREAK_GLASS_PASSKEY_MESSAGE,
+} from "@/lib/passkeys";
 import { confirmPageUrl } from "@/lib/sign-in-link";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
-import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
+import {
+  ADMIN_SESSION_MAX_MS,
+  BREAK_GLASS_SESSION_MAX_MS,
+  STAFF_SESSION_MAX_MS,
+} from "@/server/authz/policies";
 import { dbAs } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { env } from "@/server/env";
@@ -33,6 +44,7 @@ import {
   offListAdminSignIn,
   unmatchablePassword,
 } from "./admin-ip";
+import { breakGlassMethod, recordBreakGlassSignIn } from "./break-glass";
 import { authCookieOptions } from "./cookies";
 import { scheduleSignInSignal } from "./device-signal";
 import { inviteTokenFromCookieHeader } from "./invite-cookie";
@@ -44,12 +56,19 @@ import {
   PASSKEY_REGISTRATION_PATHS,
   PRIVILEGED_FORBIDDEN_PATHS,
   isMfaSessionPath,
+  sessionIsMfaVerified,
   isPrivilegedAlwaysPath,
   privilegedRequestAllowed,
   privilegedSessionAllowed,
 } from "./mfa";
+import { passkeyRp } from "./passkey-rp";
 import { hashPassword, verifyPassword } from "./password";
-import { isPrivilegedUser, privilegedKind } from "./privileged";
+import {
+  isBreakGlassUser,
+  isPrivilegedUser,
+  privilegedKind,
+  privilegedSessionMaxMs,
+} from "./privileged";
 import { DISABLED_PATHS } from "./routes";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
 import {
@@ -89,7 +108,13 @@ type PendingAttempt =
       reservation: Reservation;
       deniedBy?: string | undefined;
     }
-  | { kind: "second-factor"; userId: string; ip: string; reservation: Reservation };
+  | {
+      kind: "second-factor";
+      userId: string;
+      ip: string;
+      reservation: Reservation;
+      deniedBy?: string | undefined;
+    };
 const pendingAttempts = new WeakMap<Request, PendingAttempt>();
 
 /** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
@@ -160,9 +185,28 @@ export const SESSION_MAX_AGE = {
  * production image is built without runtime secrets (P0-14). The server env is still validated at boot
  * (src/instrumentation.ts), so a bad config fails at startup, not on the first request.
  */
+/** The session's `passkey-add` grant, used up (P5-07 HIGH-3); "unavailable" when Redis can't say. */
+async function passkeyAddGranted(
+  userId: string,
+  sessionId: string,
+): Promise<boolean | "unavailable"> {
+  try {
+    // Loaded on use: step-up.ts reads this module's instance (the same reason as rememberSignInStep below).
+    const { consumeStepUp } = await import("./step-up");
+    return await consumeStepUp({
+      sessionId,
+      userId,
+      passkeyTarget: `add:${userId}`,
+      purpose: "passkey-add",
+    });
+  } catch {
+    return "unavailable";
+  }
+}
+
 function createAuth() {
   const e = env();
-  const appUrl = new URL(e.APP_URL);
+  const rp = passkeyRp();
   /** Better Auth test utilities exist only in the test environment (never local/staging/production). */
   const isTest = e.APP_ENV === "test";
   return betterAuth({
@@ -242,16 +286,33 @@ function createAuth() {
             if (offListAdmin) {
               adminIpDenied(session.userId, offListAdmin.ip, "session");
               await auditAdminSessionDenied(session.userId, offListAdmin.ip);
+              // Step E2 (E review LOW-5): the failed code step carries why (the break-glass alert names it).
+              const attempt = ctx?.request ? pendingAttempts.get(ctx.request) : undefined;
+              if (attempt?.kind === "second-factor") attempt.deniedBy = ADMIN_IP_DENIED_REASON;
               throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
             }
-            // A second-factor path counts only in the sign-in challenge, which runs with no session yet.
-            // The same endpoint during enrolment runs inside a (password-only) session; counting that would let
-            // someone holding just the password enrol their own app and get an MFA session (audit security #5).
-            const enrolling =
+            // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
+            // e.g. a stale one (C-16). Rules and why: `sessionIsMfaVerified` (audit security #5).
+            const hasSession =
               isMfaSessionPath(ctx?.path) && ctx ? (await getSessionFromCtx(ctx)) !== null : false;
-            return {
-              data: { ...session, mfaVerified: isMfaSessionPath(ctx?.path) && !enrolling },
-            };
+            const mfaVerified = sessionIsMfaVerified(ctx?.path, hasSession);
+            // P5-07 (plan row 7, MED-9): a break-glass sign-in (every path, passkey included) writes its audit row
+            // and critical alert in one transaction before the session exists; if that fails, no session.
+            if (mfaVerified && (await isBreakGlassUser(session.userId))) {
+              try {
+                await recordBreakGlassSignIn({
+                  userId: session.userId,
+                  ip: session.ipAddress || null,
+                  method: breakGlassMethod(ctx?.path),
+                });
+              } catch (err) {
+                log().error({ err }, "break-glass sign-in alert not written: sign-in refused");
+                throw new APIError("SERVICE_UNAVAILABLE", {
+                  message: "Please try again in a moment.",
+                });
+              }
+            }
+            return { data: { ...session, mfaVerified } };
           },
           // SECURITY §12: staff/admin sign-ins are audit-logged. Only the MFA-verified session is a sign-in;
           // the password step alone is not (failures are throttled and counted in staff-login.ts).
@@ -290,7 +351,12 @@ function createAuth() {
               path: ctx.path,
               mfaVerified: current.session.mfaVerified === true,
               sessionAgeMs: Date.now() - new Date(current.session.createdAt).getTime(),
-              maxAgeMs: kind === "admin" ? ADMIN_SESSION_MAX_MS : STAFF_SESSION_MAX_MS,
+              maxAgeMs:
+                kind === "staff"
+                  ? STAFF_SESSION_MAX_MS
+                  : (await isBreakGlassUser(current.user.id))
+                    ? BREAK_GLASS_SESSION_MAX_MS
+                    : ADMIN_SESSION_MAX_MS,
             })
           ) {
             throw new APIError("FORBIDDEN", {
@@ -302,6 +368,13 @@ function createAuth() {
           if (current && off) {
             adminIpDenied(current.user.id, off.ip, "account");
             throw new APIError("FORBIDDEN", { message: "You don't have access to this." });
+          }
+        }
+        // P5-07 step E2 (MED-2): the sealed break-glass owner can't change its own password, factor or address.
+        if (BREAK_GLASS_SEALED_PATHS.has(ctx.path)) {
+          const current = await getSessionFromCtx(ctx);
+          if (current && (await isBreakGlassUser(current.user.id))) {
+            throw new APIError("FORBIDDEN", { message: BREAK_GLASS_SEALED_MESSAGE });
           }
         }
         if (ctx.path === "/update-user") {
@@ -436,6 +509,37 @@ function createAuth() {
             message: "Turn on two-step verification before adding a passkey.",
           });
         }
+        // P5-07 (plan row 7; D2 review LOW 6): the sealed break-glass owner signs in with its password and code only;
+        // its credentials change only through the break-glass CLI.
+        if (await isBreakGlassUser(current.user.id)) {
+          throw new APIError("FORBIDDEN", { message: BREAK_GLASS_PASSKEY_MESSAGE });
+        }
+        // SECURITY §4 length limits (the plugin's `name` is unbounded) and no second session from a registration
+        // (security review D2 LOW-1): refused before the plugin reads anything.
+        const name =
+          ctx.path === "/passkey/verify-registration"
+            ? (ctx.body as { name?: unknown } | undefined)?.name
+            : (ctx.query as { name?: unknown } | undefined)?.name;
+        const createSession = (ctx.body as { createSession?: unknown } | undefined)?.createSession;
+        if (
+          (name !== undefined && (typeof name !== "string" || name.length > PASSKEY_NAME_MAX)) ||
+          createSession !== undefined
+        ) {
+          throw new APIError("BAD_REQUEST", { message: PASSKEY_REGISTRATION_INVALID_MESSAGE });
+        }
+        // P5-07 (design check HIGH-3): adding a passkey needs a fresh step-up (TOTP or an existing passkey), used up
+        // when the ceremony starts; verify-registration needs the challenge only this call issues.
+        if (ctx.path === "/passkey/generate-register-options") {
+          const granted = await passkeyAddGranted(current.user.id, current.session.id);
+          if (granted === "unavailable") {
+            throw new APIError("SERVICE_UNAVAILABLE", {
+              message: "Please try again in a moment.",
+            });
+          }
+          if (!granted) {
+            throw new APIError("FORBIDDEN", { message: PASSKEY_STEP_UP_MESSAGE });
+          }
+        }
       }),
       after: createAuthMiddleware(async (ctx) => {
         // P0-12: the shop portal's active-shop choice goes with the session.
@@ -466,6 +570,26 @@ function createAuth() {
             }
           }
         }
+        // P5-07 (HIGH-3): a new passkey writes its audit row and the account's email (one transaction).
+        if (
+          ctx.path === "/passkey/verify-registration" &&
+          ctx.request &&
+          !(ctx.context.returned instanceof APIError)
+        ) {
+          const added = ctx.context.returned as { id?: unknown; userId?: unknown } | undefined;
+          if (added && typeof added.userId === "string") {
+            try {
+              const { recordPasskeyAdded } = await import("./passkeys");
+              await recordPasskeyAdded({
+                userId: added.userId,
+                passkeyId: typeof added.id === "string" ? added.id : null,
+                ip: clientIp(ctx.request.headers),
+              });
+            } catch (err) {
+              log().error({ err }, "passkey added: audit row and email not written");
+            }
+          }
+        }
         // C-07: a successful enrolment under an invite is remembered with the session it created (design check Q1),
         // so the invitee can accept from that session without signing in twice. Only on success.
         const enrolToken = ctx.request ? pendingEnrolments.get(ctx.request) : undefined;
@@ -488,9 +612,8 @@ function createAuth() {
         const issued = ctx.context.newSession;
         if (!issued) return;
         try {
-          const kind = await privilegedKind(issued.user.id);
-          if (!kind) return;
-          const limitMs = kind === "admin" ? ADMIN_SESSION_MAX_MS : STAFF_SESSION_MAX_MS;
+          const limitMs = await privilegedSessionMaxMs(issued.user.id);
+          if (limitMs === null) return;
           const createdMs = new Date(issued.session.createdAt).getTime();
           const leftSec = Math.floor((createdMs + limitMs - Date.now()) / 1000);
           if (leftSec <= 0) {
@@ -539,13 +662,14 @@ function createAuth() {
       twoFactor({
         ...TWO_FACTOR_OPTIONS,
         accountLockout: { ...TWO_FACTOR_OPTIONS.accountLockout },
+        backupCodeOptions: { ...TWO_FACTOR_OPTIONS.backupCodeOptions },
       }),
       passkey({
-        rpID: appUrl.hostname,
-        rpName: "Moz Rewards",
-        origin: e.APP_URL,
+        rpID: rp.rpID,
+        rpName: rp.rpName,
+        origin: rp.origin,
         // Counts as a second factor only with user verification (PIN/biometric), enforced on register and sign-in (audit #6).
-        authenticatorSelection: { userVerification: "required" },
+        authenticatorSelection: { userVerification: rp.userVerification },
       }),
       ...(isTest ? [testUtils()] : []),
       nextCookies(), // must stay last

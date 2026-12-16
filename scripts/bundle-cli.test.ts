@@ -51,7 +51,9 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
   it("bundles the worker and every CLI the release and the RUNBOOK run on the host", () => {
     expect(Object.keys(CLI_ENTRIES).sort()).toEqual(
       [
+        "audit-verify",
         "banner-render",
+        "break-glass",
         "demo-credentials",
         "demo-signin-check",
         "fraud-latency",

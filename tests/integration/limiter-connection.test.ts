@@ -1,17 +1,21 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Socket } from "node:net";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { AttemptGuardUnavailable, reserveAttempt } from "@/server/auth/attempt-guard";
+import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
 import {
   COMMAND_BACKSTOP_MS,
   createRedis,
   DeadlineRedis,
   LIMITER_DEADLINE_MS,
+  REQUEST_PATH_SOCKET_TIMEOUT_MS,
 } from "@/server/jobs/connection";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { reserveRedeemAttempt } from "@/server/security/redeem-guard";
+import { claimFileRetry } from "@/server/services/file-jobs";
+import { takeDailyDraft } from "@/server/services/review-help-limit";
 
 /**
  * KI-324 for the `limiter` connection (guards, grants, markers: attempt-guard, step-up, redeem-guard, the download
@@ -124,6 +128,139 @@ describe("[P4-10] the limiter connection's deadline tolerates a stalled event lo
         reserveAttempt({ account: `test:acct:${newId()}`, spec, mode: "lock", redis: hung }),
       ).rejects.toBeInstanceOf(AttemptGuardUnavailable);
       expect(Date.now() - guardStarted).toBeLessThan(1_500);
+    } finally {
+      hung.disconnect();
+      for (const s of sockets) s.destroy();
+      await new Promise((r) => server.close(r));
+    }
+  });
+});
+
+/**
+ * P5-07 (FOLLOWUPS `[P5-07]` MEDIUM, KI-324 class): each request-path caller on the `limiter` connection named in the
+ * criterion decides normally after a stalled loop (the connection's deadline, P4-10 B) and still fails closed when
+ * Redis errors: step-up grants (`auth/step-up.ts`), the review-help day count (`review-help-limit.ts`) and the
+ * download guards (`file-jobs.ts` Try again claim). attempt-guard and redeem-guard are covered above.
+ */
+describe("[P5-07] every limiter caller: stalled loop → normal answer; Redis error → fail closed", () => {
+  const stall = (ms: number): void => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      // busy
+    }
+  };
+  const customer = (userId: string) =>
+    ({ kind: "customer", userId }) as unknown as Parameters<typeof claimFileRetry>[0];
+  const grant = () => ({
+    sessionId: newId(),
+    userId: newId(),
+    shopId: newId(),
+    purpose: "customer-export" as const,
+  });
+  const timedOut = () => Promise.reject(new Error("Command timed out"));
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("step-up: a grant is stored and used once after 1.2 s stalls", async () => {
+    await limiterRedis().ping();
+    const target = grant();
+    const stored = storeStepUpGrant(target);
+    stall(1_200);
+    await stored;
+    const used = consumeStepUp(target);
+    stall(1_200);
+    expect(await used).toBe(true);
+    expect(await consumeStepUp(target)).toBe(false); // single use
+  });
+
+  it("review help: the day count is taken after a 1.2 s stall", async () => {
+    await limiterRedis().ping();
+    const take = takeDailyDraft(newId(), 5);
+    stall(1_200);
+    await expect(take).resolves.toBeUndefined();
+  });
+
+  it("download guard: the Try again claim is won by exactly one press after a 1.2 s stall", async () => {
+    await limiterRedis().ping();
+    const scope = customer(newId());
+    const ref = newId();
+    const first = claimFileRetry(scope, "pdf/receipt", ref);
+    stall(1_200);
+    expect(await first).toBe(true);
+    expect(await claimFileRetry(scope, "pdf/receipt", ref)).toBe(false);
+  });
+
+  it("a Redis error is never read as a yes: each caller refuses with UNAVAILABLE", async () => {
+    const conn = limiterRedis();
+    vi.spyOn(conn, "set").mockImplementation(timedOut);
+    vi.spyOn(conn, "getdel").mockImplementation(timedOut);
+    vi.spyOn(conn, "eval").mockImplementation(timedOut);
+    await expect(storeStepUpGrant(grant())).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(consumeStepUp(grant())).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(takeDailyDraft(newId(), 5)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(claimFileRetry(customer(newId()), "pdf/receipt", newId())).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+    });
+  });
+});
+
+describe("[P5-07] request-path connections set ioredis's socketTimeout explicitly (SECURITY §14, FOLLOWUPS L383)", () => {
+  it("limiter, ratelimit and cache: 5 s; the blocking worker and the subscriber: none", async () => {
+    expect(REQUEST_PATH_SOCKET_TIMEOUT_MS).toBe(5_000);
+    for (const role of ["limiter", "ratelimit", "cache"] as const) {
+      const conn = createRedis(role);
+      expect(conn.options.socketTimeout, role).toBe(REQUEST_PATH_SOCKET_TIMEOUT_MS);
+      conn.disconnect();
+    }
+    for (const role of ["worker", "subscriber"] as const) {
+      const conn = createRedis(role);
+      expect(conn.options.socketTimeout, role).toBeUndefined();
+      conn.disconnect();
+    }
+    await Promise.resolve();
+  });
+
+  it("a Redis that goes silent has its socket closed, so timed-out commands don't pile up in the reply queue", async () => {
+    const sockets: Socket[] = [];
+    const server = createServer((s) => {
+      sockets.push(s);
+      let silent = false;
+      s.on("data", (d: Buffer) => {
+        for (const cmd of d.toString().split(/(?=^\*\d+\r\n)/m)) {
+          if (silent) return;
+          const name = /^\*\d+\r\n\$\d+\r\n(\w+)/.exec(cmd)?.[1]?.toLowerCase();
+          if (!name) continue;
+          if (name === "incr") silent = true;
+          else s.write(name === "hello" ? "-ERR unknown command 'hello'\r\n" : "+OK\r\n");
+        }
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as AddressInfo;
+    // Same options as the real limiter, with a short socket timeout so the test is quick.
+    const hung = new DeadlineRedis(`redis://127.0.0.1:${String(port)}`, {
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: true,
+      connectTimeout: 2_000,
+      socketTimeout: 300,
+      retryStrategy: () => null,
+    });
+    try {
+      await new Promise<void>((r) =>
+        hung.once("ready", () => {
+          r();
+        }),
+      );
+      const closed = new Promise<number>((r) =>
+        hung.once("close", () => {
+          r(Date.now());
+        }),
+      );
+      const started = Date.now();
+      await expect(hung.incr(`test:limiter:${newId()}`)).rejects.toThrow();
+      expect((await closed) - started).toBeLessThan(1_500);
     } finally {
       hung.disconnect();
       for (const s of sockets) s.destroy();

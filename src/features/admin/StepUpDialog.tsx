@@ -8,7 +8,9 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { thrownErrorMessage } from "@/features/auth/network";
+import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
 import { signInAgainHref } from "@/features/auth/SignInAgain";
+import type { StepUpProof } from "@/lib/step-up-proof";
 import type { ActionResult } from "@/server/actionTemplate";
 
 /*
@@ -18,6 +20,8 @@ import type { ActionResult } from "@/server/actionTemplate";
  * authenticator gets a link to Security settings instead of the field (FORBIDDEN from the step-up action).
  * A call that never reaches the server (offline) shows the network message on the code field, never an unhandled
  * rejection or a stuck button (P2-C close QA).
+ * P5-07 (plan row 6): an account with a passkey may use it instead of the code ("Use a passkey": the same action
+ * twice, options then the assertion; `proveWithPasskey`). A passkey failure shows on the code field.
  */
 
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
@@ -41,10 +45,10 @@ export function StepUpDialog({
   /** The button's label, e.g. "Confirm and close". */
   confirm: string;
   destructive?: boolean;
-  /** Prefix of the test ids: `<testId>-code`, `<testId>-confirm`, `<testId>-blocked`. */
+  /** Prefix of the test ids: `<testId>-code`, `<testId>-confirm`, `<testId>-passkey`, `<testId>-blocked`. */
   testId: string;
-  /** The step-up action for this one target. */
-  verify: (code: string) => Promise<ActionResult<unknown>>;
+  /** The step-up action for this one target, called with the proof (a code, or a passkey request / assertion). */
+  verify: (proof: StepUpProof) => Promise<ActionResult<unknown>>;
   onClose: () => void;
   onConfirmed: () => Promise<void>;
 }): React.JSX.Element {
@@ -56,15 +60,18 @@ export function StepUpDialog({
   const path = usePathname();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const field = useRef<HTMLInputElement>(null);
   const formId = useId();
 
-  async function send(): Promise<void> {
-    setBusy(true);
+  async function send(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
-      const res = await verify(code);
+      const res = withPasskey ? await proveWithPasskey(verify) : await verify({ code });
       if (!res.ok) {
-        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
+        // No authenticator → Security settings; a passkey refusal (none left, wrong one) is said on the field.
+        if (res.error.code === "FORBIDDEN" && !withPasskey) setBlocked(res.error.message);
         else if (res.error.code === "UNAUTHENTICATED") setSignedOut(res.error.message);
         else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
@@ -78,7 +85,7 @@ export function StepUpDialog({
       setError(thrownErrorMessage(err));
       setTries((n) => n + 1);
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -113,7 +120,7 @@ export function StepUpDialog({
             type="submit"
             form={formId}
             loading={busy}
-            disabled={code.length !== 6}
+            disabled={code.length !== 6 || passkeyBusy}
             data-testid={`${testId}-confirm`}
           >
             {confirm}
@@ -134,8 +141,9 @@ export function StepUpDialog({
           id={formId}
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length === 6 && !busy) void send();
+            if (code.length === 6 && !busy && !passkeyBusy) void send();
           }}
+          className="flex flex-col gap-3"
         >
           <TextField
             ref={field}
@@ -153,6 +161,21 @@ export function StepUpDialog({
             errorKey={tries}
             data-testid={`${testId}-code`}
           />
+          {passkey ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size={46}
+              loading={passkeyBusy}
+              disabled={busy}
+              onClick={() => {
+                if (!passkeyBusy) void send(true);
+              }}
+              data-testid={`${testId}-passkey`}
+            >
+              Use a passkey
+            </Button>
+          ) : null}
         </form>
       )}
     </ResponsiveDialog>

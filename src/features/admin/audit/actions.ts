@@ -1,10 +1,11 @@
 "use server";
 
+import { type PasskeyStepUpOptions, stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { auditFiltersHash, exportFilters } from "@/server/services/audit-log";
 import { auditExportStepUpInput } from "./input";
 
@@ -24,26 +25,23 @@ export const stepUpForAuditExportAction = defineAction({
     scope: await requireAdminRole(["owner"], p),
     sessionId: p?.sessionId,
   }),
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     const filters = exportFilters(Object.fromEntries(new URLSearchParams(input.query)), new Date());
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          filtersHash: auditFiltersHash(filters),
-          purpose: "audit-export",
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        filtersHash: auditFiltersHash(filters),
+        purpose: "audit-export",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });

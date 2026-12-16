@@ -2,11 +2,17 @@
 
 import { z } from "zod";
 import { CREDIT_NOTE_INPUT } from "@/lib/credit-notes";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import { CREDIT_NOTE_ISSUERS, issueCreditNote } from "@/server/services/credit-notes";
 
 /**
@@ -29,30 +35,28 @@ export const stepUpForCreditNoteAction = defineAction({
   input: z
     .object({
       invoiceId: z.uuid().transform((id) => id.toLowerCase()),
-      code: z.string().trim().min(6).max(12),
+      ...stepUpProofFields,
     })
-    .strict(),
+    .strict()
+    .superRefine(refineStepUpProof),
   authorize: withSession,
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          invoiceId: input.invoiceId,
-          purpose: "credit-note",
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        invoiceId: input.invoiceId,
+        purpose: "credit-note",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: NO_AUTHENTICATOR,
+    });
   },
 });
 

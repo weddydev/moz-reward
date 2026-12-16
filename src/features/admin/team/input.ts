@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
+import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 
 /**
  * Inputs of the admin Team actions (P2-15; plan docs/phases/P2-15-plan.md §1–2): strict objects, ids and addresses
@@ -13,7 +14,6 @@ const email = z
   .max(254)
   .pipe(z.email())
   .transform((e) => e.toLowerCase());
-const code = z.string().trim().min(6).max(12);
 
 export const adminInviteInput = z.object({ email, role }).strict();
 export const adminInviteIdInput = z.object({ inviteId: uuid }).strict();
@@ -23,7 +23,7 @@ export const adminUserInput = z.object({ userId: uuid }).strict();
 /** What the code is typed for: the same purpose and target the change itself checks (design check MEDIUM 3). */
 export const adminTeamStepUpInput = z
   .object({
-    code,
+    ...stepUpProofFields,
     for: z.discriminatedUnion("action", [
       z.object({ action: z.literal("invite"), email, role }).strict(),
       z.object({ action: z.literal("resend"), inviteId: uuid }).strict(),
@@ -32,4 +32,5 @@ export const adminTeamStepUpInput = z
       z.object({ action: z.literal("reset"), userId: uuid }).strict(),
     ]),
   })
-  .strict();
+  .strict()
+  .superRefine(refineStepUpProof);

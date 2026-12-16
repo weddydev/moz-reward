@@ -101,11 +101,62 @@ export async function runMigrations(url: string): Promise<void> {
       const rows = await client`SELECT 1 FROM pg_available_extensions WHERE name = ${name}`;
       return rows.length > 0;
     });
-    await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
-    await runConcurrentMigrations(client);
+    await withOwnerInheritance(client, async () => {
+      await migrate(drizzle(client), { migrationsFolder: "./drizzle" });
+      await runConcurrentMigrations(client);
+    });
   } finally {
     await client.end();
   }
+}
+
+/** A role name as `regrole::text` prints it: plain lower-case identifiers only (bootstrap.sql's moz_* roles). */
+const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+function roleName(role: string): string {
+  if (!ROLE_NAME.test(role)) throw new Error(`unexpected role name in pg_auth_members: ${role}`);
+  return role;
+}
+
+/**
+ * P5-07 step B finding (plan §10, design approved 14 Dec): at rest the release owner `moz_owner` holds the NOLOGIN
+ * definer-owner roles (moz_rls, moz_invite…) with ADMIN and SET but **without inheritance**, so its own connection
+ * can't read through their `USING (true)` policies (bootstrap.sql's last step sets every membership `INHERIT FALSE`).
+ * Migrations need those roles' rights (`CREATE OR REPLACE` on a function moz_rls owns), so for the length of the run
+ * the owner grants itself an inheriting membership in each role it administers, and in `finally` (also after a
+ * failed migration) sets every membership it granted back to `INHERIT FALSE`, including the migrations' own
+ * `GRANT … TO CURRENT_USER` rows. The release's second bootstrap run is the backstop. A superuser (local, CI) needs
+ * none of it: no-op.
+ */
+export async function withOwnerInheritance<T>(
+  client: postgres.Sql,
+  run: () => Promise<T>,
+): Promise<T> {
+  const [me] = await client<{ superuser: boolean }[]>`
+    SELECT rolsuper AS superuser FROM pg_roles WHERE rolname = current_user`;
+  if (me?.superuser) return run();
+  const admin = await client<{ role: string }[]>`
+    SELECT DISTINCT m.roleid::regrole::text AS role FROM pg_auth_members m
+     WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = current_user) AND m.admin_option
+     ORDER BY 1`;
+  try {
+    for (const { role } of admin)
+      await client.unsafe(`GRANT ${roleName(role)} TO CURRENT_USER WITH INHERIT TRUE`);
+    return await run();
+  } finally {
+    await ownerInheritanceOff(client);
+  }
+}
+
+/** Sets every inheriting membership the current role granted itself back to `INHERIT FALSE`. */
+export async function ownerInheritanceOff(client: postgres.Sql): Promise<void> {
+  const on = await client<{ role: string }[]>`
+    SELECT DISTINCT m.roleid::regrole::text AS role FROM pg_auth_members m
+     WHERE m.member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+       AND m.grantor = (SELECT oid FROM pg_roles WHERE rolname = current_user) AND m.inherit_option
+     ORDER BY 1`;
+  for (const { role } of on)
+    await client.unsafe(`GRANT ${roleName(role)} TO CURRENT_USER WITH INHERIT FALSE`);
 }
 
 /** The RLS roles of drizzle/0009_rls.sql (group roles; each environment gives them LOGIN + a password). */

@@ -1,5 +1,6 @@
 "use server";
 
+import { stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
 import { requireShopRole } from "@/server/authz";
 import {
@@ -52,7 +53,7 @@ export const saveMemberNoteAction = defineAction({
 });
 
 /**
- * The owner confirms it's them with their authenticator app before an export (5-minute, single-use grant bound
+ * The owner confirms it's them (authenticator code or passkey, C-118) before an export (5-minute, single-use grant bound
  * to this session and shop). Attempts count in the sign-in second-factor guard.
  */
 export const stepUpForExportAction = defineAction({
@@ -62,8 +63,8 @@ export const stepUpForExportAction = defineAction({
     scope: await requireShopRole(shopId, [...OWNER], p),
     sessionId: p?.sessionId,
   }),
-  handler: (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> =>
-    stepUpForExport(scope, { sessionId, code: input.code, ip }),
+  handler: (input, { scope, sessionId }, { ip }) =>
+    stepUpForExport(scope, { sessionId, proof: stepUpProofOf(input), ip }),
 });
 
 export const requestCustomerExportAction = defineAction({

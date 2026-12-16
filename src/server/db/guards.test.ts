@@ -89,18 +89,25 @@ describe("[P0-16] db:seed refuses to leave a password-only staff account on stag
     }).not.toThrow();
   });
 
-  it("fails on staging, naming the accounts", () => {
-    expect(() => {
-      assertNoPasswordOnlyStaff("staging", ["a@test.moz.invalid", "b@test.moz.invalid"]);
-    }).toThrow(/2 staff\/admin account\(s\).*a@test\.moz\.invalid, b@test\.moz\.invalid/);
+  it("fails on staging with a count and the user ids, never an email (P5-07, FOLLOWUPS L220: deploy logs)", () => {
+    const ids = ["0193a1b2-0000-7000-8000-000000000001", "0193a1b2-0000-7000-8000-000000000002"];
+    const run = () => {
+      assertNoPasswordOnlyStaff("staging", ids);
+    };
+    expect(run).toThrow(
+      /2 staff\/admin account\(s\) have no two-step verification \(user ids: 0193a1b2-0000-7000-8000-000000000001, 0193a1b2-0000-7000-8000-000000000002\)/,
+    );
+    expect(run).not.toThrow(/@/);
   });
 
   it("only warns locally (developers create throwaway accounts)", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(() => {
-      assertNoPasswordOnlyStaff("local", ["a@test.moz.invalid"]);
+      assertNoPasswordOnlyStaff("local", ["0193a1b2-0000-7000-8000-000000000003"]);
     }).not.toThrow();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("a@test.moz.invalid"));
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("0193a1b2-0000-7000-8000-000000000003"),
+    );
     warn.mockRestore();
   });
 });

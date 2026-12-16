@@ -1,11 +1,17 @@
 "use server";
 
 import { z } from "zod";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import {
   checkDiscardLikeCount,
   discardLikeJobs,
@@ -55,35 +61,32 @@ export const previewDiscardLikeAction = defineAction({
 
 export const stepUpForDiscardLikeAction = defineAction({
   name: "system.discard-like.step-up",
-  input: discardLikeConfirm.extend({ code: z.string().regex(/^\d{6}$/) }),
+  input: discardLikeConfirm.extend(stepUpProofFields).superRefine(refineStepUpProof),
   authorize: async (_input: unknown, p: Principal | null) => ({
     scope: await requireAdminRole(["owner"], p),
     sessionId: p?.sessionId,
   }),
   // Security review L2: SECURITY §6 burst per action (step-up), as broadcasts.step-up.
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     // Security review L6: never a grant for more jobs than match now (checked before the code is spent).
     await checkDiscardLikeCount(scope, input.failedJobId, input.count);
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          discardTarget: discardLikeTarget(input.failedJobId, input.count, input.shownAt),
-          purpose: "jobs-discard",
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        discardTarget: discardLikeTarget(input.failedJobId, input.count, input.shownAt),
+        purpose: "jobs-discard",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 

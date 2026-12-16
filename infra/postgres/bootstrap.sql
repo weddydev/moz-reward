@@ -193,7 +193,13 @@ SELECT format('REVOKE %I FROM %I CASCADE', r.rolname, m.rolname)
   FROM pg_auth_members am
   JOIN pg_roles r ON r.oid = am.roleid
   JOIN pg_roles m ON m.oid = am.member
- WHERE m.rolname IN ('moz_app', 'moz_auth', 'moz_worker') \gexec
+ WHERE m.rolname IN ('moz_app', 'moz_auth', 'moz_worker')
+   AND NOT (m.rolname = 'moz_worker' AND r.rolname = 'pg_read_all_stats') \gexec
+-- P5-07 (design check HIGH-1, drizzle/0141): the audit export stops before the oldest open transaction, so the worker
+-- reads every session's xact_start in pg_stat_activity. pg_read_all_stats only (statistics and other sessions' query
+-- text, which may hold literal values, but no table reads; not in boot's DANGEROUS_BUILTIN_ROLES); moz_owner can't
+-- grant a predefined role, hence here. A narrower definer is a FOLLOWUPS line (P5-14).
+GRANT pg_read_all_stats TO moz_worker;
 
 -- 2. The app database, owned by the migration owner. Nobody else may even connect unless granted.
 SELECT 'CREATE DATABASE moz OWNER moz_owner' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'moz') \gexec
@@ -240,3 +246,15 @@ GRANT CREATE ON SCHEMA public TO moz_auth;
 SELECT 'REVOKE moz_auth FROM moz_owner' WHERE pg_has_role('moz_owner', 'moz_auth', 'MEMBER') \gexec
 REVOKE CREATE ON SCHEMA public FROM moz_auth;
 \endif
+
+-- 6. P5-07 step B finding (plan docs/plans/p5-07.md §10, design check 14 Dec): at rest the owner holds the definer-owner
+--    roles above (ADMIN and SET, so a migration can hand objects over) but does NOT inherit their rights: through
+--    those roles' own `USING (true)` policies it would read ~75 RLS tables. Every membership of moz_owner, whoever
+--    granted it (the GRANTs above, the migrations' own `GRANT … TO CURRENT_USER`, migrate.ts's window), is set
+--    `INHERIT FALSE` (SET and ADMIN unchanged). src/server/db/migrate.ts turns inheritance on for the length of a run
+--    and off again; this run after the migrations is the backstop. While 0010 hasn't run, the 0009 shim's moz_auth
+--    membership (section 5) keeps its inheritance. Keep this the LAST membership step (scripts/release-db-check.test.ts).
+SELECT format('GRANT %s TO moz_owner WITH INHERIT FALSE GRANTED BY %s', m.roleid::regrole::text, m.grantor::regrole::text)
+  FROM pg_auth_members m
+ WHERE m.member = 'moz_owner'::regrole AND m.inherit_option
+   AND NOT (:'before_0010'::boolean AND m.roleid = 'moz_auth'::regrole) \gexec

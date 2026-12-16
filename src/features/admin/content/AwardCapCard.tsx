@@ -167,8 +167,12 @@ export function AwardCapCard({
         }
         confirm="Confirm and save"
         testId="award-cap-step-up"
-        verify={(code) =>
-          stepUpForAwardCapAction({ code, pence: pending?.pence ?? 0, gold: pending?.gold ?? 0 })
+        verify={(proof) =>
+          stepUpForAwardCapAction({
+            ...proof,
+            pence: pending?.pence ?? 0,
+            gold: pending?.gold ?? 0,
+          })
         }
         onClose={() => {
           setPending(null);

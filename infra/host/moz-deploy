@@ -157,8 +157,9 @@ check_request() {
 # Env files (tested). render_env <env> <role> < KEY=value lines → the file body (without generated values).
 # Every value is written single-quoted, so Compose never interpolates it (a bcrypt hash keeps its `$`).
 # ---------------------------------------------------------------------------------------------------------------
-# Generated on the host (init-env) or set by the compose file; never accepted from the caller.
-readonly RESERVED_KEYS=" DATABASE_URL DATABASE_URL_AUTH DATABASE_URL_WORKER DATABASE_URL_MIGRATIONS DATABASE_URL_TEST \
+# Generated on the host (init-env) or set by the compose file; never accepted from the caller. APP_ENV is a build
+# argument baked into the image: an env_file value would beat the image ENV, so it is refused here too (P5-07 J).
+readonly RESERVED_KEYS=" APP_ENV DATABASE_URL DATABASE_URL_AUTH DATABASE_URL_WORKER DATABASE_URL_MIGRATIONS DATABASE_URL_TEST \
 REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_ENV APP_RELEASE PATH HOME BASH_ENV ENV \
 LOAD_TEST_IP LOAD_TEST_UNTIL "
 

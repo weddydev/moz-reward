@@ -315,6 +315,8 @@ describe("[P0-04] scheduler", () => {
     expect(await keys()).toEqual([
       "account-recoveries",
       "announcements-send",
+      "audit-export",
+      "audit-verify",
       "broadcasts-send",
       "complaints-due",
       "customer-exports-sweep",
@@ -344,6 +346,8 @@ describe("[P0-04] scheduler", () => {
     const PATTERNS: Record<string, string> = {
       "account-recoveries": "7,22,37,52 * * * *", // P2-13: every 15 minutes
       "announcements-send": "* * * * *", // P3-08: every minute
+      "audit-export": "12 * * * *", // P5-07: hourly at :12 (past the 5-minute margin)
+      "audit-verify": "40 5 * * *", // P5-07: daily, 05:40 UK
       "broadcasts-send": "* * * * *", // P4-09: every minute
       "complaints-due": "20 8 * * *", // P5-01: daily, 08:20 UK
       "customer-exports-sweep": "41 * * * *", // P2-03: hourly
@@ -381,6 +385,8 @@ describe("[P0-04] scheduler", () => {
     expect(await keys()).toEqual([
       "account-recoveries",
       "announcements-send",
+      "audit-export",
+      "audit-verify",
       "broadcasts-send",
       "complaints-due",
       "customer-exports-sweep",
@@ -414,6 +420,8 @@ describe("[P0-04] scheduler", () => {
     expect(await keys()).toEqual([
       "account-recoveries",
       "announcements-send",
+      "audit-export",
+      "audit-verify",
       "broadcasts-send",
       "complaints-due",
       "customer-exports-sweep",

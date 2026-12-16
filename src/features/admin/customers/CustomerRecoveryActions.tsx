@@ -95,7 +95,7 @@ export function CustomerRecoveryActions({
         description="Approving moves the account to a new email address. Enter the code from your authenticator app."
         confirm="Confirm and approve"
         testId="recovery-step-up"
-        verify={(code) => stepUpForRecoveryAction({ recoveryId, code })}
+        verify={(proof) => stepUpForRecoveryAction({ recoveryId, ...proof })}
         onClose={() => {
           setDialog(null);
         }}

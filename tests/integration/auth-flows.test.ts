@@ -3,7 +3,7 @@ import { URI } from "otpauth";
 import { describe, expect, it } from "vitest";
 import { getAuth } from "@/server/auth/auth";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, sessions, users } from "@/server/db/schema";
+import { auditLogs, sessions, twoFactors, users } from "@/server/db/schema";
 import {
   TEST_PASSWORD,
   confirmSignInLink,
@@ -121,7 +121,12 @@ describe("[P0-06] customer magic link", () => {
 });
 
 describe("[P0-06] second-factor edge cases", () => {
-  async function enrolledStaff(): Promise<{ email: string; uri: string; backupCodes: string[] }> {
+  async function enrolledStaff(): Promise<{
+    userId: string;
+    email: string;
+    uri: string;
+    backupCodes: string[];
+  }> {
     const user = await createPasswordUser();
     const headers = cookieHeaderFrom(await signIn(user.email));
     const enabled = await getAuth().api.enableTwoFactor({
@@ -130,7 +135,12 @@ describe("[P0-06] second-factor edge cases", () => {
     });
     if (enabled.method !== "totp") throw new Error("expected TOTP enrolment");
     await getAuth().api.verifyTOTP({ body: { code: totpFromUri(enabled.totpURI) }, headers });
-    return { email: user.email, uri: enabled.totpURI, backupCodes: enabled.backupCodes };
+    return {
+      userId: user.id,
+      email: user.email,
+      uri: enabled.totpURI,
+      backupCodes: enabled.backupCodes,
+    };
   }
 
   /** A fresh sign-in challenge (password accepted, two-factor cookie set), then one code attempt. */
@@ -165,6 +175,22 @@ describe("[P0-06] second-factor edge cases", () => {
       getAuth().api.verifyBackupCode({ body: { code }, headers, asResponse: true });
     expect(await challenge(email, useCode)).toBe(200);
     expect(await challenge(email, useCode)).not.toBe(200);
+  });
+
+  it("[P5-07] recovery codes are stored as ciphertext, never as the codes themselves (SECURITY §2, §14.2)", async () => {
+    const { userId, backupCodes } = await enrolledStaff();
+    const [row] = await db()
+      .select({ backupCodes: twoFactors.backupCodes })
+      .from(twoFactors)
+      .where(eq(twoFactors.userId, userId));
+    const stored = row?.backupCodes ?? "";
+    expect(stored.length).toBeGreaterThan(0);
+    // The plain store is a JSON array of the codes; encrypted is an opaque string that doesn't parse.
+    expect(() => JSON.parse(stored) as unknown).toThrow();
+    for (const code of backupCodes) {
+      expect(stored).not.toContain(code);
+      expect(stored).not.toContain(code.replaceAll("-", ""));
+    }
   });
 });
 

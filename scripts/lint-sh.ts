@@ -1,6 +1,6 @@
 /**
  * `pnpm lint:sh` (P0-15): ShellCheck on the host scripts that run as root on the VPS (infra/host) and on
- * scripts/image-check.sh. The one
+ * scripts/image-check.sh and scripts/sbom.sh (both run in the production deploy). The one
  * definition used by CI (ci.yml, image job) and by `pnpm gate:task`, in the pinned image (no local install).
  */
 import { spawnSync } from "node:child_process";
@@ -17,6 +17,7 @@ export const SCRIPTS = [
   "infra/host/moz-origin-firewall",
   "infra/postgres/moz-walg",
   "scripts/image-check.sh",
+  "scripts/sbom.sh",
   "scripts/ci/playwright-install.sh",
   "scripts/lib/fake-netfilter.sh",
 ];

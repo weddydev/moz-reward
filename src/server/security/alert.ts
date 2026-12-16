@@ -8,11 +8,21 @@ import { raiseAlert } from "@/server/ops/alerts";
  * email, deduplicated per kind (one email per 5 minutes with a count of the rest): src/server/ops/alerts.ts
  * (P0-13, C-22). Callers never pass personal data: hashed keys, ids and counts only.
  */
-export type SecurityAlertEvent = "auth.lockout" | "auth.admin_ip_denied";
+export type SecurityAlertEvent = "auth.lockout" | "auth.admin_ip_denied" | "audit.integrity";
 
-export function securityAlert(event: SecurityAlertEvent, detail: Record<string, unknown>): void {
+/** `urgent` (P5-07: the audit chain's integrity) is sent past the daily ceilings (alerts.ts). */
+export function securityAlert(
+  event: SecurityAlertEvent,
+  detail: Record<string, unknown>,
+  opts: { urgent?: boolean } = {},
+): void {
   log().warn({ alert: event, category: "security", ...detail }, `security alert: ${event}`);
-  raiseAlert({ kind: event, category: "security", detail });
+  raiseAlert({
+    kind: event,
+    category: "security",
+    detail,
+    ...(opts.urgent ? { urgent: true } : {}),
+  });
 }
 
 /**
@@ -35,7 +45,9 @@ export type OpsAlertEvent =
   | "complaint.ack_due"
   | "push.refused"
   | "email.application_ceiling"
-  | "broadcast.scheduled";
+  | "broadcast.scheduled"
+  | "audit.export_lag"
+  | "audit.drop_refused";
 
 export function opsAlert(event: OpsAlertEvent, detail: Record<string, unknown>): void {
   log().warn({ alert: event, category: "ops", ...detail }, `ops alert: ${event}`);

@@ -813,6 +813,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   application_notes: "admin notes on a business application, not on a customer",
   applications:
     "business applications, matched by email not account; answered by admin from the Applications page",
+  audit_export_batches:
+    "the audit export's hourly batch index (range, count, hashes, object key); no personal data",
   audit_logs:
     "security record with pseudonymous ids only; withheld under DPA 2018 Sch 2 para 2 (crime prevention); sign-ins are in devices",
   content_settings: "platform copy",

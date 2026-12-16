@@ -1,0 +1,53 @@
+# CodeQL (P5-07 criterion 12, LOW-12; SECURITY §10): static analysis of the TypeScript and of these workflows.
+#   On every push to main, weekly (Wed 05:23 UTC, away from the Tue/Fri E2E and Mon ZAP crons) and on demand.
+#   Never on pull requests from forks and never `pull_request_target` (repository secrets are readable by any
+#   branch's workflow on GitHub Free; DECISIONS 13 Nov "deploy workflow"). Least privilege: the workflow default is
+#   read-only; only the analysing job may write security events. Actions pinned by full commit SHA.
+#   Alerts land in the Security tab (code scanning), visible to collaborators with write access only; what to do
+#   with one: RUNBOOK §50.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No build step: JavaScript/TypeScript and Actions are analysed from source (build-mode none).
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          # The Molten demo is a static design reference, not shipped code (DESIGN §1).
+          config: |
+            paths-ignore:
+              - design/reference
+              - node_modules
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}

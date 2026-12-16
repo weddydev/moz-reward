@@ -74,6 +74,7 @@ const signedIn: Principal = {
   mfaVerified: true,
   sessionCreatedAt: new Date(),
   shopRoles: [{ shopId: SHOP, role: "owner", perAwardLimit: null }],
+  hasPasskey: false,
   adminRole: null,
 };
 const input = z.object({ shopId: z.uuid(), name: z.string().min(1).max(10) }).strict();
@@ -196,6 +197,17 @@ describe("[P0-07] defineAction runs the ENGINEERING §4 steps in order", () => {
         ctx: { requestId: "req-12345678", action: "shop.rename" },
       }),
     ]);
+  });
+
+  it("[P5-07] a malformed client request id is never logged: a fresh one is used (SECURITY §5, L314)", async () => {
+    state.headers = new Headers({ "x-request-id": "forged id; level=60" });
+    await sample({
+      handler: (): Promise<never> => Promise.reject(new Error("boom")),
+    })({ shopId: SHOP, name: "Brew" });
+    const ids = logged.map((l) => (l.ctx as { requestId?: unknown }).requestId);
+    expect(ids).toHaveLength(1);
+    expect(ids[0]).not.toContain("forged");
+    expect(String(ids[0])).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("a failing after-commit side effect is logged but the committed action still succeeds", async () => {

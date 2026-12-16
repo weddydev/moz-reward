@@ -32,6 +32,28 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     "staff-login.test.ts",
     "a lockout raises one alert, writes an audit row and emails the owner once; unknown emails get no mail",
   ),
+  // Break-glass owner (P5-07 plan row 7)
+  "auth.break_glass_sign_in": T(
+    "break-glass.test.ts",
+    "[P5-07] a sign-in writes the audit row and the alert's outbox row; the relay's first run delivers the email",
+  ),
+  "auth.break_glass_created": T(
+    "break-glass.test.ts",
+    "[P5-07] creates a sealed owner with a verified TOTP, a password and its audit row; a second one is refused",
+  ),
+  "auth.break_glass_removed": T(
+    "break-glass.test.ts",
+    "[P5-07] remove deletes its sessions, factor, password and admin row and frees the address",
+  ),
+  // Passkeys (P5-07 HIGH-3)
+  "auth.passkey_added": T(
+    "passkey-step-up.test.ts",
+    "a new passkey writes its audit row and the email in one go",
+  ),
+  "auth.passkey_removed": T(
+    "passkey-step-up.test.ts",
+    "removal needs a passkey-remove grant for that passkey; it writes the audit row and the email",
+  ),
   // Admin team, admin reads, the audit export
   "admin.invite": T(
     ADMIN_TEAM,

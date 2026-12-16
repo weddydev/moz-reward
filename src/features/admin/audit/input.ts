@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 
 /**
  * Input of the audit export's step-up action (P2-15 plan §3): the code and the filters as the page's query string
@@ -6,7 +7,8 @@ import { z } from "zod";
  */
 export const auditExportStepUpInput = z
   .object({
-    code: z.string().trim().min(6).max(12),
+    ...stepUpProofFields,
     query: z.string().max(512),
   })
-  .strict();
+  .strict()
+  .superRefine(refineStepUpProof);

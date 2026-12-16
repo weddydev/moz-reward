@@ -1,7 +1,10 @@
 # Scheduled CI (P0-14, TESTING §4): what push CI skips to save Actions minutes.
 #   Tue + Fri: E2E on all 5 Playwright projects (adds WebKit / iPhone) on the production build in 8 shards,
 #              + k6 smoke against staging once `vars.STAGING_URL` exists (P0-15).
-#   Mon:       ZAP baseline against staging once `vars.STAGING_URL` exists (P0-15).
+#              k6 only while `vars.SCHEDULED_K6` is `on` (P5-07, C-211: its own switch, off by default).
+#   Mon:       ZAP baseline against staging once `vars.STAGING_URL` exists (P0-15), past basic auth (P5-07, C-211).
+#              Public repo (MED-5): the Authorization header is masked, only the counts reach the job summary and no
+#              report is uploaded; signed-in scans run from a laptop into the git-ignored `.artifacts/` (P5-07 step G).
 #   Nightly:   frame-rate budgets (@fps) + perf-work specs (@perf) alone on one worker, on CI's runners: the
 #              one place fps is measured besides gate:phase (DECISIONS 22 Nov).
 # Budget (ENGINEERING §16): the first job runs `pnpm ci:usage`; at ≥ 80% of the monthly allowance the suites are
@@ -226,7 +229,7 @@ jobs:
     needs: budget
     # Dormant until P0-15 sets the STAGING_URL repository variable (and the staging basic-auth secret).
     if: >
-      vars.STAGING_URL != '' && needs.budget.outputs.state != 'pause' &&
+      vars.STAGING_URL != '' && vars.SCHEDULED_K6 == 'on' && needs.budget.outputs.state != 'pause' &&
       (github.event.schedule == '17 3 * * 2,5' ||
       (github.event_name == 'workflow_dispatch' && (inputs.suite == 'k6' || inputs.suite == 'all')))
     runs-on: ubuntu-latest
@@ -246,7 +249,7 @@ jobs:
   zap:
     name: ZAP baseline against staging
     needs: budget
-    # Dormant until P0-15 sets the STAGING_URL repository variable.
+    # Dormant while the STAGING_URL repository variable is unset (Claude sets it, P5-07).
     if: >
       vars.STAGING_URL != '' && needs.budget.outputs.state != 'pause' &&
       (github.event.schedule == '41 4 * * 1' ||
@@ -254,23 +257,42 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # Passive scan only (baseline); a FAIL-level alert fails the job, warnings are in the report.
-      - name: ZAP baseline
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Passive scan only (baseline); a FAIL-level alert fails the job. Basic auth only: no app session (signed-in
+      # scans are step G's, from a laptop; HIGH-4). The header goes to ZAP for the staging host alone.
+      - name: ZAP baseline past staging basic auth (counts only)
         env:
           STAGING_URL: ${{ vars.STAGING_URL }}
+          BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD_STAGING }}
         run: |
+          set -euo pipefail
+          [ -n "$BASIC_AUTH_PASSWORD" ] || { echo "::error::BASIC_AUTH_PASSWORD_STAGING is not set"; exit 1; }
+          user=$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env)
+          host=$(sed -n 's/^APP_HOST=//p' infra/deploy/staging.env)
+          [ -n "$user" ] && [ -n "$host" ] || { echo "::error::BASIC_AUTH_USER or APP_HOST missing in staging.env"; exit 1; }
+          token=$(printf '%s:%s' "$user" "$BASIC_AUTH_PASSWORD" | base64 -w0)
+          echo "::add-mask::$token"
+          export ZAP_AUTH_HEADER_VALUE="Basic $token"
+          echo "::add-mask::$ZAP_AUTH_HEADER_VALUE"
           mkdir -p zap && chmod 777 zap
+          status=0
+          # ZAP prints every alert with its URLs; the log of a public repo is public (MED-5, found in G1): the console
+          # goes into zap/ and is deleted with it below.
           docker run --rm -v "$PWD/zap:/zap/wrk:rw" \
+            -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE="$host" \
             ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab \
-            zap-baseline.py -t "$STAGING_URL" -I -r report.html
-      - name: ZAP report (7 days)
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: zap-${{ github.run_id }}
-          path: zap/report.html
-          retention-days: 7
-          if-no-files-found: ignore
+            zap-baseline.py -t "$STAGING_URL" -I -J report.json > zap/console.txt 2>&1 || status=$?
+          if [ -f zap/report.json ]; then
+            jq -r --arg status "$status" '[.site[]?.alerts[]?.riskcode] as $r
+              | "ZAP baseline: high \([$r[] | select(. == "3")] | length), medium \([$r[] | select(. == "2")] | length), low \([$r[] | select(. == "1")] | length), informational \([$r[] | select(. == "0")] | length) (exit \($status))"' \
+              zap/report.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ZAP baseline: no report (exit $status)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          rm -rf zap
+          exit "$status"
 
   report:
     name: open an issue on failure

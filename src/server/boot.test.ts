@@ -56,6 +56,23 @@ describe("[P0-18] redis-queue / redis-cache pair check (AC3)", () => {
   });
 });
 
+describe("[P5-07] only the worker holds the audit bucket's key pair (H review MED 2)", () => {
+  it("the web process refuses either half of the audit key pair; the worker may hold it", () => {
+    expect(webStorageKeyProblem("web", { AUDIT_S3_ACCESS_KEY_ID: "a" })).toMatch(
+      /audit bucket's key/,
+    );
+    expect(webStorageKeyProblem("web", { AUDIT_S3_SECRET_ACCESS_KEY: "s" })).toMatch(
+      /AUDIT_S3_ACCESS_KEY_ID \/ AUDIT_S3_SECRET_ACCESS_KEY/,
+    );
+    expect(
+      webStorageKeyProblem("worker", {
+        AUDIT_S3_ACCESS_KEY_ID: "a",
+        AUDIT_S3_SECRET_ACCESS_KEY: "s",
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("[P2-05] only the worker holds the public bucket's write key", () => {
   it("the web process refuses the public key and needs the private bucket's own key", () => {
     expect(webStorageKeyProblem("web", { S3_ACCESS_KEY_ID: "k" })).toMatch(

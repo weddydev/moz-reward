@@ -235,13 +235,13 @@ export function FailedJobsTable({
         confirm="Confirm and discard"
         destructive
         testId="discard-like-step-up"
-        verify={(code) =>
+        verify={(proof) =>
           like
             ? stepUpForDiscardLikeAction({
                 failedJobId: like.row.id,
                 count: like.count,
                 shownAt: like.shownAt,
-                code,
+                ...proof,
               })
             : Promise.resolve({ ok: true, data: null })
         }

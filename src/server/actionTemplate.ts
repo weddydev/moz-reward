@@ -29,6 +29,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import type { AuditAction } from "@/lib/audit-catalog";
+import { requestIdOr } from "@/lib/request-id";
 import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Scope } from "@/server/authz/scope";
@@ -110,7 +111,7 @@ type RequestFacts = { requestId: string; ip: string };
 async function requestFacts(): Promise<RequestFacts> {
   try {
     const h = await headers();
-    return { requestId: h.get("x-request-id") ?? randomUUID(), ip: clientIp(h) };
+    return { requestId: requestIdOr(h.get("x-request-id")), ip: clientIp(h) };
   } catch {
     // Outside a request (tests, scripts): no headers to read.
     return { requestId: randomUUID(), ip: "unknown" };
@@ -304,7 +305,7 @@ export function defineRoute<Schema extends z.ZodType, Ctx extends ScopeContext, 
   },
 ): (request: Request) => Promise<Response> {
   return async (request) => {
-    const requestId = request.headers.get("x-request-id") ?? randomUUID();
+    const requestId = requestIdOr(request.headers.get("x-request-id"));
     const facts = { requestId, ip: clientIp(request.headers) };
     try {
       assertSameOrigin(request);

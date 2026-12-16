@@ -12,6 +12,15 @@ export const TWO_FACTOR_OPTIONS = {
   allowPasswordless: false,
   // Backstop to our per-user backoff (staff-login.ts, 5 failures): the plugin's own DB-level lock.
   accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 15 * 60 },
+  // Recovery codes (SECURITY §2): 10, single-use, stored encrypted with the AUTH_SECRET-derived key (the library
+  // can't hash them). Length 10 over a 62-symbol alphabet (~59.5 bits) is the library default, pinned so an upgrade
+  // can't shorten codes or change the stored format (DECISIONS "P5-07 step H4").
+  backupCodeOptions: {
+    amount: 10,
+    length: 10,
+    storeBackupCodes: "encrypted",
+    allowPasswordless: false,
+  },
 } as const;
 
 /** Endpoints that start or finish enrolling a second factor (C-07: only under an open staff invite). */

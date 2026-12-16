@@ -1,12 +1,18 @@
 "use server";
 
 import { z } from "zod";
+import {
+  type PasskeyStepUpOptions,
+  refineStepUpProof,
+  stepUpProofFields,
+  stepUpProofOf,
+} from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
-import { NO_AUTHENTICATOR_MESSAGE, stepUpWithTotp } from "@/server/auth/step-up";
+import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
 import { REVERSAL_REASONS } from "@/server/db/schema";
-import { AppError, isAppError } from "@/server/errors";
+import { AppError } from "@/server/errors";
 import {
   confirmFraudFlag,
   contactFraudFlagShop,
@@ -32,7 +38,6 @@ import {
 const flagId = z.uuid();
 // Loose ceilings only: the service gives each length rule its own message.
 const note = z.string().max(2_000);
-const code = z.string().trim().min(6).max(12);
 
 const STEP_UP_NO_AUTHENTICATOR =
   "This action needs an authenticator app on your account. Add one in Security settings, then try again.";
@@ -60,29 +65,31 @@ export const confirmFraudFlagAction = defineAction({
 export const stepUpForFraudFlagAction = defineAction({
   name: "admin-fraud.step-up",
   input: z
-    .object({ flagId, purpose: z.enum(["fraud-reverse", "fraud-staff-suspend"]), code })
-    .strict(),
+    .object({
+      flagId,
+      purpose: z.enum(["fraud-reverse", "fraud-staff-suspend"]),
+      ...stepUpProofFields,
+    })
+    .strict()
+    .superRefine(refineStepUpProof),
   authorize: withSession(FRAUD_ACTORS),
-  handler: async (input, { scope, sessionId }, { ip }): Promise<{ confirmed: true }> => {
+  handler: async (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    try {
-      await stepUpWithTotp({
-        target: {
-          sessionId,
-          userId: scope.userId,
-          flagId: input.flagId.toLowerCase(),
-          purpose: input.purpose,
-        },
-        code: input.code,
-        ip,
-      });
-    } catch (err) {
-      if (isAppError(err) && err.message === NO_AUTHENTICATOR_MESSAGE) {
-        throw new AppError("FORBIDDEN", STEP_UP_NO_AUTHENTICATOR);
-      }
-      throw err;
-    }
-    return { confirmed: true };
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        flagId: input.flagId.toLowerCase(),
+        purpose: input.purpose,
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
   },
 });
 

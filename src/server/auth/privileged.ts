@@ -1,6 +1,10 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { ADMIN_SESSION_MAX_MS, STAFF_SESSION_MAX_MS } from "@/server/authz/policies";
+import {
+  ADMIN_SESSION_MAX_MS,
+  BREAK_GLASS_SESSION_MAX_MS,
+  STAFF_SESSION_MAX_MS,
+} from "@/server/authz/policies";
 import { type AuthScope, authScope, type SystemScope } from "@/server/authz/scope";
 import { accounts, adminMembers, shopStaff, users } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
@@ -37,6 +41,37 @@ export async function privilegedKind(
   return staff.length > 0 || credential.length > 0 ? "staff" : null;
 }
 
+/**
+ * P5-07 (plan row 7): whether the user holds the sealed break-glass admin row (active or not). One indexed probe.
+ */
+export async function isBreakGlassUser(
+  userId: string,
+  scope: AuthScope | SystemScope = IDENTITY,
+): Promise<boolean> {
+  const [row] = await poolFor(scope)
+    .select({ id: adminMembers.userId })
+    .from(adminMembers)
+    .where(and(eq(adminMembers.userId, userId), eq(adminMembers.breakGlass, true)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * The absolute session limit of a staff/admin account (SECURITY §2: staff 12 h, admin 2 h; P5-07: the break-glass
+ * owner 30 min), or null for a customer. Every place that ends a privileged session reads it from here.
+ */
+export async function privilegedSessionMaxMs(
+  userId: string,
+  scope: AuthScope | SystemScope = IDENTITY,
+): Promise<number | null> {
+  const kind = await privilegedKind(userId, scope);
+  if (kind === "staff") return STAFF_SESSION_MAX_MS;
+  if (kind !== "admin") return null;
+  return (await isBreakGlassUser(userId, scope))
+    ? BREAK_GLASS_SESSION_MAX_MS
+    : ADMIN_SESSION_MAX_MS;
+}
+
 export async function isPrivilegedUser(userId: string): Promise<boolean> {
   return (await privilegedKind(userId)) !== null;
 }
@@ -63,8 +98,8 @@ export async function isPrivilegedEmail(email: string): Promise<boolean> {
 }
 
 /**
- * Whether a session has outlived its role's limit (admin 2 h, staff 12 h; customers never). Only sessions older
- * than the shortest limit need a role lookup, so most requests cost nothing extra.
+ * Whether a session has outlived its role's limit (break-glass 30 min, admin 2 h, staff 12 h; customers never).
+ * Only sessions older than the shortest limit need a role lookup, so most requests cost nothing extra.
  */
 export async function sessionPastRoleLimit(
   userId: string,
@@ -72,10 +107,9 @@ export async function sessionPastRoleLimit(
   now: number = Date.now(),
 ): Promise<boolean> {
   const age = now - createdAt.getTime();
-  if (age <= ADMIN_SESSION_MAX_MS) return false;
-  const kind = await privilegedKind(userId);
-  if (kind === "admin") return true;
-  return kind === "staff" && age > STAFF_SESSION_MAX_MS;
+  if (age <= BREAK_GLASS_SESSION_MAX_MS) return false;
+  const maxMs = await privilegedSessionMaxMs(userId);
+  return maxMs !== null && age > maxMs;
 }
 
 /**

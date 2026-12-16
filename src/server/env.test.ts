@@ -95,7 +95,46 @@ describe("[P0-02] server env", () => {
     REDIS_CACHE_URL: "rediss://:other-password@redis-cache.internal:6380",
     REDIS_KEY_PREFIX: "prod:",
     ALERT_EMAILS: "dev-a@mozrewards.co.uk, dev-b@mozrewards.co.uk",
+    SECURITY_CONTACT: "mailto:security@mozrewards.co.uk",
+    SECURITY_TXT_EXPIRES: "2027-12-01T00:00:00Z",
   };
+
+  it("[P5-07] SECURITY_CONTACT + SECURITY_TXT_EXPIRES: required in production, checked everywhere (security.txt, LOW-11)", () => {
+    const parsed = parseServerEnv(prod);
+    expect(parsed.SECURITY_CONTACT).toBe("mailto:security@mozrewards.co.uk");
+    expect(parsed.SECURITY_TXT_EXPIRES?.toISOString()).toBe("2027-12-01T00:00:00.000Z");
+    const { SECURITY_CONTACT: _c, SECURITY_TXT_EXPIRES: _e, ...without } = prod;
+    expect(() => parseServerEnv(without)).toThrow(/SECURITY_CONTACT: required in production/);
+    expect(() => parseServerEnv(without)).toThrow(/SECURITY_TXT_EXPIRES: required in production/);
+    // Staging and local don't serve security.txt: unset is fine there.
+    expect(
+      parseServerEnv({
+        ...without,
+        APP_ENV: "staging",
+        APP_URL: "https://staging.mozrewards.co.uk",
+      }).SECURITY_CONTACT,
+    ).toBeUndefined();
+    expect(parseServerEnv(base).SECURITY_TXT_EXPIRES).toBeUndefined();
+    for (const bad of [
+      "security@mozrewards.co.uk",
+      "http://mozrewards.co.uk/security",
+      "javascript:alert(1)",
+    ]) {
+      expect(() => parseServerEnv({ ...prod, SECURITY_CONTACT: bad }), bad).toThrow(
+        /SECURITY_CONTACT: must be a mailto: or https: URL/,
+      );
+    }
+    for (const bad of [
+      "2027-12-01",
+      "1 Dec 2027",
+      "2027-12-01T00:00:00+01:00",
+      "2027-13-01T00:00:00Z",
+    ]) {
+      expect(() => parseServerEnv({ ...prod, SECURITY_TXT_EXPIRES: bad }), bad).toThrow(
+        /SECURITY_TXT_EXPIRES: must be a UTC time like 2027-12-01T00:00:00Z/,
+      );
+    }
+  });
 
   it("[P0-13] ALERT_EMAILS: a list of addresses, required on staging/production", () => {
     expect(parseServerEnv(prod).ALERT_EMAILS).toEqual([
@@ -307,6 +346,42 @@ describe("[P0-02] server env", () => {
     expect(run).toThrow(/MEMBER_QR_SIGNING_KEY: must differ from BLIND_INDEX_KEY/);
     expect(run).not.toThrow(new RegExp(shared.replace(/[+/=]/g, "\\$&")));
     expect(() => parseServerEnv({ ...base, DATA_ENCRYPTION_KEY: base.AUTH_SECRET })).toThrow();
+  });
+
+  it("[P5-07] staging/production: provider secrets differ from each other and from every generated secret, by name", () => {
+    const provider = {
+      ...prod,
+      GOOGLE_CLIENT_SECRET: "google-client-secret-value",
+      S3_SECRET_ACCESS_KEY: "uploads-bucket-secret-value",
+      S3_PRIVATE_SECRET_ACCESS_KEY: "private-bucket-secret-value",
+    };
+    expect(() => parseServerEnv(provider)).not.toThrow();
+    const pairs = [
+      ["S3_PRIVATE_SECRET_ACCESS_KEY", "S3_SECRET_ACCESS_KEY", provider.S3_SECRET_ACCESS_KEY],
+      ["EMAIL_FALLBACK_API_KEY", "EMAIL_API_KEY", provider.EMAIL_API_KEY],
+      ["TURNSTILE_SECRET_KEY", "AUTH_SECRET", provider.AUTH_SECRET],
+      ["S3_SECRET_ACCESS_KEY", "GOOGLE_CLIENT_SECRET", provider.GOOGLE_CLIENT_SECRET],
+      ["EMAIL_API_KEY", "BLIND_INDEX_KEY", provider.BLIND_INDEX_KEY],
+    ] as const;
+    for (const [name, other, value] of pairs) {
+      const run = () => parseServerEnv({ ...provider, [name]: value });
+      expect(run, `${name} = ${other}`).toThrow(
+        new RegExp(`(${name}: must differ from ${other})|(${other}: must differ from ${name})`),
+      );
+      try {
+        run();
+      } catch (e) {
+        expect(String(e), name).not.toContain(value);
+      }
+    }
+    // Locally the MinIO pair may share the root password (developers' own containers): not refused.
+    expect(() =>
+      parseServerEnv({
+        ...base,
+        S3_SECRET_ACCESS_KEY: "moz-minio-local",
+        S3_PRIVATE_SECRET_ACCESS_KEY: "moz-minio-local",
+      }),
+    ).not.toThrow();
   });
 
   it("[P1-04] data key: old keys (base64 list) parse, differ from every secret and never echo", () => {

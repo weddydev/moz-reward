@@ -1,5 +1,5 @@
 import "server-only";
-import { createHmac, hkdfSync } from "node:crypto";
+import { hkdfSync } from "node:crypto";
 import { symmetricEncrypt } from "better-auth/crypto";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { type MemberId, type ShopCode, type ShopId, parseShopId } from "@/lib/brand";
@@ -446,44 +446,8 @@ export function demoCredentials(key: Buffer, emailBase: string): DemoCredential[
   });
 }
 
-const TOTP_PERIOD_MS = 30_000;
-
-/** RFC 6238 code (SHA-1, 6 digits, 30 s) over the secret's UTF-8 bytes: what Better Auth's verify-totp checks. */
-export function totpCode(secret: string, at: number = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / TOTP_PERIOD_MS)));
-  const mac = createHmac("sha1", Buffer.from(secret, "utf8")).update(counter).digest();
-  const offset = (mac.at(-1) ?? 0) & 0x0f;
-  const binary = mac.readUInt32BE(offset) & 0x7fffffff;
-  return String(binary % 1_000_000).padStart(6, "0");
-}
-
-const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-function base32(bytes: Buffer): string {
-  let bits = "";
-  for (const byte of bytes) bits += byte.toString(2).padStart(8, "0");
-  let out = "";
-  for (let i = 0; i < bits.length; i += 5) {
-    out += BASE32.charAt(parseInt(bits.slice(i, i + 5).padEnd(5, "0"), 2));
-  }
-  return out;
-}
-
-/** The secret as an authenticator app wants it typed in (base32). */
-export const totpSetupKey = (secret: string): string => base32(Buffer.from(secret, "utf8"));
-
-/** `otpauth://` URI for an authenticator app (QR code or paste). */
-export function totpUri(secret: string, email: string): string {
-  const label = encodeURIComponent(`Moz Rewards:${email}`);
-  const params = new URLSearchParams({
-    secret: totpSetupKey(secret),
-    issuer: "Moz Rewards",
-    algorithm: "SHA1",
-    digits: "6",
-    period: "30",
-  });
-  return `otpauth://totp/${label}?${params.toString()}`;
-}
+// The TOTP helpers live in `@/lib/totp-secret` (P5-07: the break-glass CLI shares them); re-exported for callers.
+export { totpCode, totpSetupKey, totpUri } from "@/lib/totp-secret";
 
 export type DemoSeedConfig = {
   /** `purposeKey("demo-seed")`. */
@@ -1140,7 +1104,7 @@ export async function resetDemo(
 export async function privilegedTotpCheck(
   database: Database,
   opts: { excludeLoadSeed?: boolean } = {},
-): Promise<{ unprotected: string[]; loadSeedLeftOut: number }> {
+): Promise<{ unprotected: string[]; unprotectedIds: string[]; loadSeedLeftOut: number }> {
   const privileged = sql`(
     EXISTS (SELECT 1 FROM ${shopStaff} WHERE ${shopStaff.userId} = ${users.id} AND ${shopStaff.active})
     OR EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id} AND ${adminMembers.active})
@@ -1161,7 +1125,7 @@ export async function privilegedTotpCheck(
                      AND ${shopStaff.shopId}::text NOT LIKE ${loadIdLike("shop")})
   )`;
   const rows = await database
-    .selectDistinct({ email: users.email, loadSeed: loadSeedStaff })
+    .selectDistinct({ id: users.id, email: users.email, loadSeed: loadSeedStaff })
     .from(users)
     .leftJoin(twoFactors, and(eq(twoFactors.userId, users.id), eq(twoFactors.verified, true)))
     .where(
@@ -1173,8 +1137,11 @@ export async function privilegedTotpCheck(
     )
     .orderBy(users.email);
   const leftOut = opts.excludeLoadSeed === true ? rows.filter((r) => r.loadSeed) : [];
+  const flagged = rows.filter((r) => !leftOut.includes(r));
   return {
-    unprotected: rows.filter((r) => !leftOut.includes(r)).map((r) => r.email),
+    unprotected: flagged.map((r) => r.email),
+    // P5-07 (FOLLOWUPS L220): what the seed prints in deploy logs (ids, never emails).
+    unprotectedIds: flagged.map((r) => r.id),
     loadSeedLeftOut: leftOut.length,
   };
 }

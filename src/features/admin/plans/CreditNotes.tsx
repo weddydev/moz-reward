@@ -13,6 +13,7 @@ import { type Column, Table } from "@/components/ui/Table";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { isNetworkError, networkErrorMessage, thrownErrorMessage } from "@/features/auth/network";
+import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { codePoints, CREDIT_NOTE_REASON, creditReasonProblem } from "@/lib/credit-notes";
@@ -270,16 +271,21 @@ function CreditStepUpDialog({
   const [blocked, setBlocked] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const field = useRef<HTMLInputElement>(null);
   const formId = useId();
 
-  async function confirm(): Promise<void> {
-    setBusy(true);
+  async function confirm(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     let confirming = false;
     try {
-      const res = await stepUpForCreditNoteAction({ invoiceId, code });
+      const res = withPasskey
+        ? await proveWithPasskey((proof) => stepUpForCreditNoteAction({ invoiceId, ...proof }))
+        : await stepUpForCreditNoteAction({ invoiceId, code });
       if (!res.ok) {
-        if (res.error.code === "FORBIDDEN") setBlocked(res.error.message);
+        // P5-07: a passkey refusal is said on the field; only "no authenticator" goes to Security settings.
+        if (res.error.code === "FORBIDDEN" && !withPasskey) setBlocked(res.error.message);
         else setError(res.error.fieldErrors?.["code"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
         return;
@@ -293,7 +299,7 @@ function CreditStepUpDialog({
       setError(confirming ? issueLostMessage(err) : thrownErrorMessage(err));
       setTries((n) => n + 1);
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -320,7 +326,7 @@ function CreditStepUpDialog({
             type="submit"
             form={formId}
             loading={busy}
-            disabled={code.length !== 6}
+            disabled={code.length !== 6 || passkeyBusy}
             data-testid="credit-note-step-up-confirm"
           >
             Confirm and issue
@@ -337,8 +343,9 @@ function CreditStepUpDialog({
           id={formId}
           onSubmit={(e) => {
             e.preventDefault();
-            if (code.length === 6 && !busy) void confirm();
+            if (code.length === 6 && !busy && !passkeyBusy) void confirm();
           }}
+          className="flex flex-col gap-3"
         >
           <TextField
             ref={field}
@@ -356,6 +363,21 @@ function CreditStepUpDialog({
             errorKey={tries}
             data-testid="credit-note-step-up-code"
           />
+          {passkey ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size={46}
+              loading={passkeyBusy}
+              disabled={busy}
+              onClick={() => {
+                if (!passkeyBusy) void confirm(true);
+              }}
+              data-testid="credit-note-step-up-passkey"
+            >
+              Use a passkey
+            </Button>
+          ) : null}
         </form>
       )}
     </ResponsiveDialog>

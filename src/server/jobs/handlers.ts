@@ -50,6 +50,7 @@ import { alertLowRating } from "./feedback-alert-job";
 import { checkAward } from "./fraud-award-check";
 import { sendModerationNotices } from "./moderation-notice";
 import { deliverNotificationEmail } from "./notification-email";
+import { sendPasskeyChangedEmail } from "./passkey-email";
 import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
@@ -195,6 +196,7 @@ export const HANDLERS: Handlers = {
     },
     "deletion-confirmed": ({ requestId }) => sendDeletionConfirmedMail(requestId),
     "staff-lockout": ({ userId, reason }) => sendStaffLockoutEmail(userId, reason),
+    "passkey-changed": ({ userId, change }) => sendPasskeyChangedEmail(userId, change),
     "ops-alert": ({ at, ...alert }) => deliverAlertEmail({ ...alert, at: new Date(at) }),
     // P3-12: the weekly owner email (budget class `weekly`: deferred to 09:00 the next day near the cap).
     "weekly-owner": async (payload) => {
@@ -316,6 +318,25 @@ export const HANDLERS: Handlers = {
       ),
     "plan-states": () => timedSweep("plan-states", () => runPlanStates(JOBS_SCOPE)),
     retention: () => timedSweep("retention", () => runRetention(JOBS_SCOPE)),
+    "audit-export": async () => {
+      const { runAuditExport } = await import("@/server/services/audit-export-job");
+      return timedSweep("audit-export", async () => {
+        const r = await runAuditExport(JOBS_SCOPE);
+        return { hours: r.hours, rows: r.rows, lagHours: r.lagHours, skipped: Number(r.skipped) };
+      });
+    },
+    "audit-verify": async () => {
+      const { verifyAuditExport } = await import("@/server/services/audit-export-job");
+      return timedSweep("audit-verify", async () => {
+        const r = await verifyAuditExport(JOBS_SCOPE);
+        return {
+          checked: r.checked,
+          retired: r.retired,
+          objects: r.objects,
+          problems: r.problems.length,
+        };
+      });
+    },
     "plan-state-shop": async ({ shopId }, _job, { scope }) => {
       // Only a renewal queues it (admin owner/finance, recordRenewal); this re-checks the queued scope.
       if (scope.kind !== "admin" || (scope.role !== "owner" && scope.role !== "finance"))

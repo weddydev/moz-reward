@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { getAuth } from "@/server/auth/auth";
 import { isPrivilegedEmail } from "@/server/auth/privileged";
+import { storeStepUpGrant } from "@/server/auth/step-up";
 import { testOwnerDb as db } from "@/server/db/client";
 import { sessions, twoFactors, users } from "@/server/db/schema";
 import {
@@ -182,6 +183,15 @@ describe("[P0-06] staff/admin MFA bypass is closed (audit security #1, #6)", () 
     });
     // Same state a TOTP verification produces (proved in auth-flows.test.ts).
     await db().update(sessions).set({ mfaVerified: true }).where(eq(sessions.userId, staff.id));
+    // P5-07 (HIGH-3): the ceremony also needs a passkey-add step-up grant for this session
+    // (refusal without one: passkey-step-up.test.ts).
+    const [session] = await db().select().from(sessions).where(eq(sessions.userId, staff.id));
+    await storeStepUpGrant({
+      sessionId: session?.id ?? "",
+      userId: staff.id,
+      passkeyTarget: `add:${staff.id}`,
+      purpose: "passkey-add",
+    });
     const res = await registerOptions(cookieHeaderFrom(signedIn));
     expect(res.status).toBe(200);
     const options = (await res.json()) as {

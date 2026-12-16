@@ -32,4 +32,9 @@ export function stubDeployedEnv(appEnv: "staging" | "production"): void {
   // A deployment without an admin IP allowlist (a developer's .env.local may carry a blank one, which a
   // deployed environment refuses).
   vi.stubEnv("ADMIN_IP_ALLOWLIST", undefined);
+  // P5-07: security.txt's config, required in production only (committed in infra/deploy/production.env).
+  if (appEnv === "production") {
+    vi.stubEnv("SECURITY_CONTACT", "mailto:security@test.moz.invalid");
+    vi.stubEnv("SECURITY_TXT_EXPIRES", "2027-12-01T00:00:00Z");
+  }
 }
