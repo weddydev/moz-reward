@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (15:08 IST) — lane A — P5-08 landed (merge `73fc8ed7`)
+- Rebased on P5-07 (merge-steward; FOLLOWUPS/KNOWN_ISSUES both sides). Guard red on 19 step-up chains → passkey client on demand (`auth-client-passkey`, `prove-with-passkey`), guard allowlist gone; unit 264/264 affected, passkeys E2E 3/3 chromium (production build).
+- `gate:task` PASS on `63442dc7` (unit 5655, int 8396, P5-08 E2E 20/0 Linux Chromium); `pnpm check` + SAST on `1d0d56e8`; CI 49761837074 green.
+- Lighthouse after the rebase (13 routes): me-profile 213.6, me-privacy-delete 213.9, sign-in 174.5, dashboard-requests 212.7 KB; LCP ≤ 2.06 s, CLS 0.000. Human accepted dashboard 207.0, -scan 209.7, -offers 199.3, -customers 201.1; `/me` 213.6 (same bytes); judgment entries for 6 in-band routes. Cover bytes option (a).
+- Staging after P5-07's Deploy (`1642003a`): `/`, `/sign-in`, `/vulnerability-disclosure` 200, `security.txt` 404, HSTS/CSP/XFO/COOP set. NOT VERIFIED: P5-08 on staging, full 37-route Lighthouse after the rebase.
+
 ## 2026-12-16 (13:46 IST) — lane B — P5-04 closed (Android app), CI fix landed, P5-09 step A
 - P5-A fixes live: merge `370c2245`, main CI 49716198079, Deploy 49719842767 green; `twa.ts check staging` PASS. H-124: Badshah reports both phones fine (no screenshots). Play part → C-317.
 - Main CI 49730095123 cut at 35 min with 595/595 passed (KI-375) → re-run green, P5-07 deployed (49740531930). Three Chromium shards + apt fix landed `2c997e00`; CI 49743077434 green, shards 16–23 min.
