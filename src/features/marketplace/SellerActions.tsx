@@ -74,11 +74,11 @@ export function SellerActions({
 
   if (!signedIn)
     return (
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="seller-actions">
+      <div className="flex flex-wrap items-center gap-x-6" data-testid="seller-actions">
         <TransitionLink
           href={signIn}
           prefetch={false}
-          className="text-small hit-44 inline-flex items-center gap-1.5 font-semibold underline"
+          className="text-small inline-flex min-h-11 items-center gap-1.5 font-semibold underline"
         >
           <Icon icon={Flag} size={16} /> Sign in to report or block
         </TransitionLink>
@@ -86,10 +86,10 @@ export function SellerActions({
     );
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="seller-actions">
+    <div className="flex flex-wrap items-center gap-x-6" data-testid="seller-actions">
       <button
         type="button"
-        className="text-small hit-44 inline-flex items-center gap-1.5 font-semibold underline"
+        className="text-small inline-flex min-h-11 items-center gap-1.5 font-semibold underline"
         onPointerDown={preloadReportSheet}
         onFocus={preloadReportSheet}
         onClick={() => {
@@ -101,7 +101,7 @@ export function SellerActions({
       </button>
       <button
         type="button"
-        className="text-small hit-44 inline-flex items-center gap-1.5 font-semibold underline"
+        className="text-small inline-flex min-h-11 items-center gap-1.5 font-semibold underline"
         onClick={() => {
           setError(null);
           setOpen("block");

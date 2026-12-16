@@ -71,6 +71,7 @@ export function BroadcastComposer({
   const [fields, setFields] = useState<ComposerFields>(empty);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [tries, setTries] = useState(0);
+  const whenError = useId();
   /** The draft the step-up dialog is confirming (a snapshot: edits after "Send" don't change what is confirmed). */
   const [pending, setPending] = useState<ComposerFields | null>(null);
   const preview = previewText(fields);
@@ -195,6 +196,7 @@ export function BroadcastComposer({
             onChange={(v) => {
               set("when", v);
             }}
+            errorId={fields.when === "now" && errors.when ? whenError : undefined}
           />
           {fields.when === "at" ? (
             <div className="@container" data-testid="broadcast-when">
@@ -222,7 +224,12 @@ export function BroadcastComposer({
               </div>
             </div>
           ) : errors.when ? (
-            <p role="alert" className="text-small text-danger" data-testid="broadcast-when-error">
+            <p
+              id={whenError}
+              role="alert"
+              className="text-small text-danger"
+              data-testid="broadcast-when-error"
+            >
               {errors.when}
             </p>
           ) : null}

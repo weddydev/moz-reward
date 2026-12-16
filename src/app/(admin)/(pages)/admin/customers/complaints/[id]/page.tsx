@@ -76,7 +76,7 @@ export default async function AdminComplaintPage({
             ) : (
               <Link
                 href={`/admin/customers/${c.userId}`}
-                className="font-semibold underline-offset-2 hover:underline"
+                className="hit-44 inline-block font-semibold underline-offset-2 hover:underline"
               >
                 {displayName(c.name ?? "")}
               </Link>

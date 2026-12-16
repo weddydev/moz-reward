@@ -92,7 +92,7 @@ test("[P5-02] one visit to the Wallet is enough: the card and the Wallet show of
   await expect(shops.nth(1)).toContainText(LONG_NAME);
   await expect(shops.nth(2)).toContainText("Taking a break");
   await expect(page.getByTestId("offline-wallet-asof")).toHaveText(
-    /^As of \d\d:\d\d\. 1,320 gold across 3 shops\.$/,
+    /^As of \d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d\. 1,320 gold across 3 shops\.$/,
   );
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });

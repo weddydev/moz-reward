@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { AVAILABILITY_TEXT, totalText } from "@/features/wallet/view";
-import { formatTime } from "@/lib/format-date";
+import { formatDateTime } from "@/lib/format-date";
 import type { WalletSnapshot } from "@/lib/wallet-snapshot";
 import { offlineWallet } from "./card-cache";
 
@@ -37,7 +37,7 @@ export function OfflineWallet(): React.JSX.Element | null {
           Your wallet
         </h2>
         <p className="text-small text-ink-2" data-testid="offline-wallet-asof">
-          As of {formatTime(new Date(kept.receivedAt))}. {totals.gold.toLocaleString("en-GB")}{" "}
+          As of {formatDateTime(new Date(kept.receivedAt))}. {totals.gold.toLocaleString("en-GB")}{" "}
           {totalText(totals.shops)}.
         </p>
       </div>

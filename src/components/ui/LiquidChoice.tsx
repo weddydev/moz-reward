@@ -45,7 +45,7 @@ export function LiquidChoice<T extends string>({
   label: string;
   labelledBy?: string;
   describedBy?: string | undefined;
-  invalid?: boolean;
+  invalid?: boolean | undefined;
   /** Every option off (the group keeps its gold where it is). */
   disabled?: boolean;
   options: ReadonlyArray<LiquidOption<T>>;

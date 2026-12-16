@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-16 — P5-09 C: one shared announcer; 24-hour times on the owner's Overview
+Decision: `src/lib/announce.ts` (started by `ApplyPreferences`) says a status that arrives on the page with its text already in it, and a toast fired behind an open dialog; a component only renders `role="status"`. Where a toast or the celebration already says something, the card beside it is not a live region. The happy-hour card uses 24-hour times, like the request rows on the same screen.
+Why: screen readers skip a live region that arrives filled, and everything behind a modal dialog; before, a saved card was silent and a sent request was said twice.
+Consequence / revisit when: a new result needs `role="status"` and nothing else; what is heard still needs a person (FOLLOWUPS "[P5-09 person check, H-13]"). The Cookie Notice link inside the notice's sentence stays under 44 px (inline text, WCAG 2.5.8 exception).
+
 ## 2026-12-16 — P5-04 closed, Play part carried to P5-14
 Decision: P5-04 is ticked on the staging app (asset-link check PASS, H-124 fine on two phones). The production asset-link check, the Play closed test and the last listing answers move to C-317 (P5-14).
 Why: they need production live (P5-12) and the client's Play account (H-12); the brief already carries the production check to P5-14. The closed test is carried the same way.

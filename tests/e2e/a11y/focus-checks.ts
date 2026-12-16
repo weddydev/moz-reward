@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { markupProblems, smallTargets } from "./markup-checks";
 import { AXE_TAGS, expect } from "../support/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -202,6 +203,10 @@ export async function checkDialog(page: Page, opener: Locator, name: string): Pr
   for (const v of axe.violations)
     if (v.impact === "serious" || v.impact === "critical")
       add(`axe ${v.impact} ${v.id} at ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+
+  for (const m of await markupProblems(page)) add(m);
+  if ((page.viewportSize()?.width ?? 0) < 500)
+    for (const t of await smallTargets(page, "dialog[open]")) add(`target ${t}`);
 
   if (await dialog.evaluate((el) => el.tagName === "DIALOG")) {
     await startWalk(page);

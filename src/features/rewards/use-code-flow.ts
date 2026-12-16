@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Result } from "@/features/offers/call-action";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { celebrate } from "@/lib/motion/press";
@@ -101,7 +101,8 @@ export function useCodeFlow<T extends CodeData>(
 
   const shown =
     state.kind === "code" ? `code:${state.code.codeId}:${String(state.expired)}` : state.kind;
-  useEffect(() => {
+  // In the layout phase: any later, and `keepFocus` has already put the focus on the block round the old button.
+  useLayoutEffect(() => {
     if (shown === "pending" || shown === "idle") return;
     const active = document.activeElement;
     const lost = !active || active === document.body || !root.current?.contains(active);

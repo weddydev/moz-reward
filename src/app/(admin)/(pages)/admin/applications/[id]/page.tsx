@@ -66,7 +66,7 @@ function Outcome({
                 <dd className="text-body">
                   <Link
                     href={`/s/${shop.shopCode}`}
-                    className="font-semibold underline underline-offset-2"
+                    className="hit-44 inline-block font-semibold underline underline-offset-2"
                     data-testid="outcome-shop-link"
                   >
                     {shop.name}

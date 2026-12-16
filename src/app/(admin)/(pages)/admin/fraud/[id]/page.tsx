@@ -59,7 +59,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-const linkClass = "font-semibold underline underline-offset-2";
+const linkClass = "hit-44 inline-block font-semibold underline underline-offset-2";
 
 /**
  * One fraud flag (P4-08 plan §6; PRODUCT §16): the rule in plain words, its evidence numbers, the records it names
@@ -175,21 +175,22 @@ export default async function AdminFraudFlagPage({
           <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {flag.shopId ? (
               <Fact label="Shop">
-                {pages ? (
-                  <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
-                    {flag.shopName ?? "Open the shop"}
+                <span className="flex flex-col items-start">
+                  {pages ? (
+                    <Link href={`/admin/shops/${flag.shopId}`} className={linkClass}>
+                      {flag.shopName ?? "Open the shop"}
+                    </Link>
+                  ) : (
+                    (flag.shopName ?? "—")
+                  )}
+                  <Link
+                    href={`/admin/fraud?shop=${flag.shopId}`}
+                    className="text-small inline-flex min-h-11 items-center underline underline-offset-2"
+                    data-testid="fraud-shop-flags"
+                  >
+                    Other flags about this shop
                   </Link>
-                ) : (
-                  (flag.shopName ?? "—")
-                )}
-                <br />
-                <Link
-                  href={`/admin/fraud?shop=${flag.shopId}`}
-                  className="text-small hit-44 underline underline-offset-2"
-                  data-testid="fraud-shop-flags"
-                >
-                  Other flags about this shop
-                </Link>
+                </span>
               </Fact>
             ) : null}
             {flag.entity === "receipt" ? (

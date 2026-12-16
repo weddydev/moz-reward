@@ -260,15 +260,16 @@ test.describe("[P5-05] cookie notice", () => {
       const nojs = box.getByTestId("consent-nojs");
       await expect(nojs).toBeVisible();
       await expect(nojs).toHaveText("Without JavaScript, analytics stays off.");
-      // The line sits in the space the buttons keep: no empty strip, nothing outside the notice.
-      const slot = await box.locator("[data-consent-actions]").boundingBox();
+      // The line takes the buttons' place: their row is gone, and the notice ends right under the line.
+      await expect(box.locator("[data-consent-actions]")).toBeHidden();
+      expect(await box.locator("[data-consent-actions]").boundingBox()).toBeNull();
       const line = await nojs.boundingBox();
       const outer = await box.boundingBox();
-      expect(slot && line && outer).toBeTruthy();
-      if (slot && line && outer) {
-        expect(line.y).toBeGreaterThanOrEqual(slot.y - 1);
-        expect(line.y + line.height).toBeLessThanOrEqual(slot.y + slot.height + 1);
-        expect(line.y + line.height).toBeLessThanOrEqual(outer.y + outer.height);
+      expect(line && outer).toBeTruthy();
+      if (line && outer) {
+        const below = outer.y + outer.height - (line.y + line.height);
+        expect(below).toBeGreaterThanOrEqual(0);
+        expect(below).toBeLessThanOrEqual(24);
       }
       await page.screenshot({
         path: `.artifacts/screens/P5-05/cookie-notice-nojs-320--${test.info().project.name}.png`,

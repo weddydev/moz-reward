@@ -8,7 +8,7 @@ import {
 } from "@/lib/loyalty/happy-hour";
 
 /**
- * The Overview's happy-hour card body (P3-09, PRODUCT §14): "On now: 2× gold until 5pm", the next window, paused or
+ * The Overview's happy-hour card body (P3-09, PRODUCT §14): "On now: 2× gold until 17:00", the next window, paused or
  * none, on the server's clock in the browser, so it changes at a window's start and end while the page is open.
  */
 export function HappyHourStatus({

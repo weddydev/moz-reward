@@ -145,6 +145,7 @@ export function OfferEditor({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
+  const errorIds = useId();
   const [stage, setStage] = useState<Stage>(null);
   const [uploading, setUploading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -491,6 +492,8 @@ export function OfferEditor({
                         { value: "members", label: "Members" },
                         { value: "segment", label: "A group" },
                       ]}
+                      describedBy={errors["audience"] ? `${errorIds}-audience` : undefined}
+                      invalid={Boolean(errors["audience"])}
                     />
                     <p className="text-small text-ink-2">{AUDIENCE_HINTS[draft.audience]}</p>
                     {draft.audience === "segment" ? (
@@ -513,7 +516,9 @@ export function OfferEditor({
                     {audienceLocked ? (
                       <LockedNote>{OFFER_MESSAGES.audienceLocked}</LockedNote>
                     ) : null}
-                    {errors["audience"] ? <ErrorLine>{errors["audience"]}</ErrorLine> : null}
+                    {errors["audience"] ? (
+                      <ErrorLine id={`${errorIds}-audience`}>{errors["audience"]}</ErrorLine>
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1">
                     <Switch
@@ -524,10 +529,11 @@ export function OfferEditor({
                       disabled={ageLocked}
                       label="18+ only"
                       description="For alcohol and other age-restricted items. Staff check ID when it's used."
+                      errorId={errors["ageRestricted"] ? `${errorIds}-age` : undefined}
                     />
                     {ageLocked ? <LockedNote>{OFFER_MESSAGES.ageLocked}</LockedNote> : null}
                     {errors["ageRestricted"] ? (
-                      <ErrorLine>{errors["ageRestricted"]}</ErrorLine>
+                      <ErrorLine id={`${errorIds}-age`}>{errors["ageRestricted"]}</ErrorLine>
                     ) : null}
                   </div>
                   <div className="flex flex-col gap-1" data-testid="offer-notify">
@@ -597,6 +603,7 @@ export function OfferEditor({
                   title="Offer banner"
                   description="Choose a template or upload your own banner."
                   testId="offer-banner"
+                  errorId={errors["banner"] ? `${errorIds}-banner` : undefined}
                 >
                   <BannerBuilder
                     shopId={shopId}
@@ -634,7 +641,9 @@ export function OfferEditor({
                     onBusy={setUploading}
                   />
                   {errors["banner"] ? (
-                    <ErrorLine testId="offer-banner-error">{errors["banner"]}</ErrorLine>
+                    <ErrorLine id={`${errorIds}-banner`} testId="offer-banner-error">
+                      {errors["banner"]}
+                    </ErrorLine>
                   ) : null}
                 </Section>
               </div>
@@ -817,6 +826,7 @@ function Validity({
   tries: number;
   startLocked: boolean;
 }): React.JSX.Element {
+  const startError = useId();
   if (draft.kind === "daily_drop") {
     return (
       <div
@@ -841,6 +851,7 @@ function Validity({
         }}
         disabled={startLocked}
         label="Start as soon as it's published"
+        errorId={draft.startNow && errors["startsAt"] ? startError : undefined}
       />
       {!draft.startNow ? (
         <div className="grid gap-3 @sm:grid-cols-2">
@@ -868,7 +879,7 @@ function Validity({
           />
         </div>
       ) : errors["startsAt"] ? (
-        <ErrorLine>{errors["startsAt"]}</ErrorLine>
+        <ErrorLine id={startError}>{errors["startsAt"]}</ErrorLine>
       ) : null}
       {startLocked ? <LockedNote>{OFFER_MESSAGES.startLocked}</LockedNote> : null}
       <div className="grid gap-3 @sm:grid-cols-2">
@@ -929,17 +940,25 @@ function Section({
   title,
   description,
   testId,
+  errorId,
   children,
 }: {
   icon: typeof Gift;
   title: string;
   description?: string;
   testId: string;
+  /** The id of the error about the whole section, while there is one. */
+  errorId?: string | undefined;
   children: React.ReactNode;
 }): React.JSX.Element {
   const id = useId();
   return (
-    <section aria-labelledby={id} data-testid={testId} className="min-w-0">
+    <section
+      aria-labelledby={id}
+      aria-describedby={errorId}
+      data-testid={testId}
+      className="min-w-0"
+    >
       <Card className="flex flex-col gap-4 p-4 sm:p-5">
         <SectionHead icon={icon} title={title} description={description} id={id} />
         {children}
@@ -959,13 +978,16 @@ function LockedNote({ children }: { children: React.ReactNode }): React.JSX.Elem
 
 function ErrorLine({
   children,
+  id,
   testId,
 }: {
   children: React.ReactNode;
+  /** Set when the line belongs to one control, which names it in `errorId`. */
+  id?: string;
   testId?: string;
 }): React.JSX.Element {
   return (
-    <p role="alert" className="text-small text-danger" data-testid={testId}>
+    <p id={id} role="alert" className="text-small text-danger" data-testid={testId}>
       {children}
     </p>
   );

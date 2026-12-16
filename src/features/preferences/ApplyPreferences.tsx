@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { watchStatuses } from "@/lib/announce";
 import { keepFocus } from "@/lib/keep-focus";
 import { applyTier } from "@/lib/motion/tier";
 import {
@@ -34,10 +35,12 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
     document.documentElement.dataset.hydrated = "true";
     armSound(); // audio unlocks inside the first tap or key press, never before (DESIGN §9)
     const stopFocus = keepFocus();
+    const stopStatuses = watchStatuses();
     const stopTabs = watchOtherTabs();
     const stopSystem = watchSystemMotion();
     return () => {
       stopFocus();
+      stopStatuses();
       stopTabs();
       stopSystem();
     };

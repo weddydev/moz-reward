@@ -44,7 +44,7 @@ export function QueuePanel({
     <div className="flex flex-col gap-4" data-testid="moderation-queue">
       <OpenByLink />
       <nav aria-label="Queue filters" className="flex flex-col gap-2">
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pt-0.5 pb-1">
           {chip(queueHref({ ...f, kind: null }), "All", params.kind === null, "queue-kind-all")}
           {MODERATION_ITEM_KINDS.map((k) => (
             <span key={k} className="contents">

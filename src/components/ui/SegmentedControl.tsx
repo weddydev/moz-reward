@@ -12,12 +12,24 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  errorId,
 }: {
   label: string;
   options: ReadonlyArray<{ value: T; label: string; detail?: string; disabled?: boolean }>;
   value: T;
   onChange: (value: T) => void;
+  /** The id of the error shown for this choice, while there is one. */
+  errorId?: string | undefined;
 }): React.JSX.Element {
   // The reference's liquid choice, sparks included (C-93, human 25 Nov: every liquid blob sparks as it settles).
-  return <LiquidChoice label={label} options={options} value={value} onChange={onChange} />;
+  return (
+    <LiquidChoice
+      label={label}
+      options={options}
+      value={value}
+      onChange={onChange}
+      describedBy={errorId}
+      invalid={errorId !== undefined}
+    />
+  );
 }

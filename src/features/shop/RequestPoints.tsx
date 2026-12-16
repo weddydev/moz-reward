@@ -146,8 +146,8 @@ export function RequestPoints({
     return (
       <Card
         // A quiet rise where the button was (design review M1): the taller card doesn't just appear.
+        // No live region: the toast has just said the request was sent.
         className="stagger-item flex items-start gap-3 p-5"
-        role="status"
         data-testid="request-pending"
         data-status={open.status}
       >

@@ -372,12 +372,12 @@ describe("[P3-09] Overview status line", () => {
   it("[P3-09] on now, next window, paused or none", () => {
     expect(happyHourStatus(friday, at("2026-12-04T16:00:00Z"))).toEqual({
       kind: "on",
-      text: "2× gold until 5pm",
+      text: "2× gold until 17:00",
     });
     // After Friday's window the next is Monday's.
     expect(happyHourStatus(friday, at("2026-12-04T17:00:00Z"))).toEqual({
       kind: "next",
-      text: "Mon 12pm–1pm · 1.5×",
+      text: "Mon 12:00–13:00 · 1.5×",
     });
     expect(happyHourStatus({ ...friday, paused: true }, at("2026-12-04T16:00:00Z"))).toEqual({
       kind: "paused",

@@ -14,6 +14,7 @@ import { formatIsoDay } from "@/lib/format-date";
 import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { setBoardOptInAction } from "./actions";
 import type { GameShop } from "./types";
+import "./game-board.css";
 
 export type BoardViewRow = { rank: number; display: string; score: number; mine: boolean };
 
@@ -132,7 +133,16 @@ export function GameBoardView({
                 data-testid="board-row"
                 data-mine={r.mine ? "" : undefined}
               >
-                <span className="text-ink-2 w-10 shrink-0 tabular-nums">#{r.rank}</span>
+                {r.rank <= 3 ? (
+                  <span className="w-10 shrink-0">
+                    <span className="m-rank tabular-nums" data-rank={r.rank}>
+                      <span className="sr-only">#</span>
+                      {r.rank}
+                    </span>
+                  </span>
+                ) : (
+                  <span className="text-ink-2 w-10 shrink-0 tabular-nums">#{r.rank}</span>
+                )}
                 <span className="min-w-0 flex-1 truncate">{r.display}</span>
                 {r.mine ? <Badge tone="neutral">You</Badge> : null}
                 <span className="font-semibold tabular-nums">

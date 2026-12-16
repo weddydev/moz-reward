@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ImagePlus, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { precheck, type UploadPhase, uploadListingPhoto } from "@/features/uploads/upload-client";
@@ -125,7 +126,11 @@ export function PhotoSlots({
     });
   }, [shown]);
   return (
-    <fieldset className="flex flex-col gap-2" data-testid="sell-photos" aria-describedby={labelId}>
+    <fieldset
+      className="flex flex-col gap-2"
+      data-testid="sell-photos"
+      aria-describedby={joinIds(labelId, shown && `${labelId}-error`)}
+    >
       <legend className="text-body font-semibold">
         Photos ({String(photos.length)} of {String(LISTING_PHOTOS_MAX)})
       </legend>
@@ -187,6 +192,7 @@ export function PhotoSlots({
               type="button"
               className="m-sell-add"
               onClick={() => input.current?.click()}
+              aria-describedby={shown ? `${labelId}-error` : undefined}
               data-testid="sell-photo-add"
             >
               <Icon icon={ImagePlus} size={24} />
@@ -212,6 +218,7 @@ export function PhotoSlots({
       {shown ? (
         <p
           ref={alertRef}
+          id={`${labelId}-error`}
           role="alert"
           className="text-small text-danger"
           data-testid="sell-photo-error"

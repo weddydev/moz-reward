@@ -2,6 +2,7 @@
 
 import { MapPin } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import type { LngLat } from "@/lib/geo";
 import { MAP_TILES, panBy, roundLngLat, tilesFor } from "@/lib/map-tiles";
@@ -23,6 +24,7 @@ export function PinMap({
   label,
   testId = "pin-map",
   disabled = false,
+  errorId,
 }: {
   centre: LngLat;
   onMove: (centre: LngLat) => void;
@@ -31,6 +33,8 @@ export function PinMap({
   testId?: string;
   /** True while the plan pauses edits (PlanLock): the map shows the saved pin and doesn't move. */
   disabled?: boolean;
+  /** The id of the error shown for the pin, while there is one. */
+  errorId?: string | undefined;
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -114,7 +118,7 @@ export function PinMap({
         role="application"
         aria-roledescription="map"
         aria-label={label}
-        aria-describedby={disabled ? undefined : hintId}
+        aria-describedby={joinIds(errorId, !disabled && hintId)}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? undefined : 0}
         className="bg-surface-2 border-line relative h-60 touch-none overflow-hidden rounded-2xl border select-none focus-visible:outline-2 focus-visible:outline-offset-2 sm:h-72"
@@ -171,13 +175,14 @@ export function PinMap({
           href={MAP_TILES.attributionUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-pearl/85 text-caption text-ink-2 absolute right-0 bottom-0 rounded-tl-lg px-2 py-0.5"
+          // 44 px to tap, the caption's own size to look at.
+          className="text-caption text-ink-2 absolute right-0 bottom-0 flex h-11 items-end"
           onPointerDown={(e) => {
             e.stopPropagation();
           }}
           data-testid="pin-map-attribution"
         >
-          {MAP_TILES.attribution}
+          <span className="bg-pearl/85 rounded-tl-lg px-2 py-0.5">{MAP_TILES.attribution}</span>
         </a>
       </div>
       {disabled ? null : (

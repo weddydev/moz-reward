@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { checkDialog, walk } from "./focus-checks";
+import { markupProblems, smallTargets } from "./markup-checks";
 import { LEGAL_PAGES } from "../../../src/content/legal";
 import { SWEEP_AREAS, type SweepArea } from "../../support/a11y-routes";
 import { apply } from "../support/applications";
@@ -47,6 +48,8 @@ type Scan = {
   undecided: Finding[];
   /** What went wrong for a keyboard user: the walk round the page, and the dialogs opened on it. */
   keyboard: string[];
+  /** Controls too small for a finger, live regions inside one another, errors no field is linked to (step C). */
+  markup: string[];
 };
 
 /**
@@ -156,6 +159,25 @@ async function settle(page: Page): Promise<void> {
   }, 8_000);
 }
 
+/** Touch targets at the sweep's phone width and at 320 (DESIGN §13). A desktop has a pointer. */
+async function targets(page: Page): Promise<string[]> {
+  const size = page.viewportSize();
+  if (!size || size.width > 500) return [];
+  const out: string[] = [];
+  for (const width of [size.width, 320]) {
+    await page.setViewportSize({ ...size, width });
+    await page.evaluate(
+      () =>
+        new Promise((r) => {
+          requestAnimationFrame(() => requestAnimationFrame(r));
+        }),
+    );
+    out.push(...(await smallTargets(page)).map((t) => `target at ${String(width)}: ${t}`));
+  }
+  await page.setViewportSize(size);
+  return out;
+}
+
 async function scan(
   page: Page,
   visit: Visit,
@@ -183,6 +205,7 @@ async function scan(
     openers.splice(openers.indexOf(opener), 1);
     keyboard.push(...(await checkDialog(page, button.first(), opener.name)));
   }
+  const markup = [...(await markupProblems(page)), ...(await targets(page))];
   return {
     route: visit.route,
     state: visit.state ?? "default",
@@ -190,6 +213,7 @@ async function scan(
     findings: axe.violations.map(finding),
     undecided: axe.incomplete.map(finding),
     keyboard,
+    markup,
   };
 }
 
@@ -221,6 +245,12 @@ async function sweep(
     .soft(
       scans.flatMap((s) => s.keyboard.map((k) => `${s.route} (${s.state}) ${k}`)),
       `keyboard at ${String(width)}`,
+    )
+    .toEqual([]);
+  expect
+    .soft(
+      scans.flatMap((s) => s.markup.map((m) => `${s.route} (${s.state}) ${m}`)),
+      `targets, live regions and form errors at ${String(width)}`,
     )
     .toEqual([]);
   expect

@@ -27,6 +27,28 @@ describe("[P0-09] toast", () => {
     vi.useRealTimers();
   });
 
+  it("[P5-09] says a toast inside the dialog that is open, where its own region is inert", () => {
+    vi.useFakeTimers();
+    const page = (sheet: boolean): React.JSX.Element => (
+      <>
+        <Toaster />
+        {sheet ? <dialog open data-state="open" data-testid="sheet" /> : null}
+      </>
+    );
+    const { rerender } = render(page(true));
+    act(() => {
+      toast("That didn't save.", "error");
+    });
+    expect(screen.getByTestId("sheet").querySelector("moz-say")).not.toBeNull();
+    advance(2_000);
+    expect(document.querySelector("moz-say")).toBeNull();
+    rerender(page(false));
+    act(() => {
+      toast("Saved.");
+    });
+    expect(document.querySelector("moz-say")).toBeNull();
+  });
+
   it("shows a toast, announces it politely and removes it after 3.6 s (PD-04)", () => {
     vi.useFakeTimers();
     render(<Toaster />);

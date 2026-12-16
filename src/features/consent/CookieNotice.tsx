@@ -214,13 +214,11 @@ export function CookieNotice({
             </>
           ) : null}
         </p>
-        <div className="relative mt-3">
+        {/* Scripting off, `<noscript>` holds an element (on, only text): its line takes the buttons' place. */}
+        <div className="mt-3 [&>noscript:has(p)+div]:hidden">
           {hydrated ? null : (
             <noscript>
-              <p
-                className="text-small absolute inset-0 flex items-center font-semibold"
-                data-testid="consent-nojs"
-              >
+              <p className="text-small font-semibold" data-testid="consent-nojs">
                 Without JavaScript, analytics stays off.
               </p>
             </noscript>

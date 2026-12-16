@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import { cardClasses } from "@/components/ui/card-classes";
 import { Icon } from "@/components/ui/Icon";
 import { HELP_QUESTIONS } from "@/content/help";
 import { DELETE_ACCOUNT_PATH } from "@/lib/age";
@@ -26,7 +27,7 @@ export default function HelpPage(): React.JSX.Element {
       <Link
         href="/me"
         prefetch={false}
-        className="text-small text-ink-2 hover:text-ink inline-flex min-h-11 items-center gap-1 self-start font-semibold"
+        className="text-small text-ink-2 hover:text-ink inline-flex min-h-11 min-w-11 items-center gap-1 self-start font-semibold"
       >
         <Icon icon={ChevronLeft} size={18} /> Me
       </Link>
@@ -38,7 +39,9 @@ export default function HelpPage(): React.JSX.Element {
         <h2 id="help-questions" className="text-h2">
           Common questions
         </h2>
-        <div className="border-line divide-line flex flex-col divide-y rounded-lg border">
+        <div
+          className={cardClasses("placed", "divide-line flex flex-col divide-y overflow-hidden")}
+        >
           {HELP_QUESTIONS.map((q) => (
             <details key={q.id} className="group" data-testid={`help-${q.id}`}>
               <summary className="text-body flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 font-semibold [&::-webkit-details-marker]:hidden">

@@ -169,7 +169,7 @@ export function MemberShopPage({
       ) : null}
 
       {member && request ? (
-        <div data-rise={4}>
+        <div data-rise={4} className="lg:max-w-md">
           <RequestPoints
             shopId={shop.shopId}
             shopName={shop.name}

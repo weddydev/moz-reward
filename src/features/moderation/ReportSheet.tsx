@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -143,6 +143,7 @@ function ReportForm({
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [problems, setProblems] = useState<Problems>({});
+  const reasonError = useId();
   const [formError, setFormError] = useState<string | null>(null);
   const [token, setToken] = useState("");
   // A Turnstile token is single-use: a refused send mounts a fresh check.
@@ -191,7 +192,10 @@ function ReportForm({
       aria-busy={pending}
       data-testid="report-form"
     >
-      <fieldset className="flex flex-col gap-3">
+      <fieldset
+        className="flex flex-col gap-3"
+        aria-describedby={problems.reason ? reasonError : undefined}
+      >
         <legend className="text-body mb-3 font-semibold">What&apos;s the problem?</legend>
         {/* The legend names the group (one name, read once): plain chips, not a second labelled ChipGroup. */}
         <div className="flex flex-wrap gap-2">
@@ -209,7 +213,12 @@ function ReportForm({
           ))}
         </div>
         {problems.reason ? (
-          <p role="alert" className="text-small text-danger" data-testid="report-reason-error">
+          <p
+            id={reasonError}
+            role="alert"
+            className="text-small text-danger"
+            data-testid="report-reason-error"
+          >
             {problems.reason}
           </p>
         ) : null}

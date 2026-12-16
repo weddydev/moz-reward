@@ -57,7 +57,7 @@ function Block({ block }: { block: LegalBlock }): React.JSX.Element {
       <Link
         href={legalHref(block.slug)}
         prefetch={false}
-        className="hit-44 font-semibold underline underline-offset-2"
+        className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2"
       >
         {block.text}
       </Link>

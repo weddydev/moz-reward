@@ -3,6 +3,7 @@
 import { ImagePlus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { joinIds } from "@/components/ui/field";
 import { Icon } from "@/components/ui/Icon";
 import { Cropper } from "@/features/settings/Cropper";
 import {
@@ -122,7 +123,7 @@ export function RewardPictureField({
             celebrate={false}
             icon={<Icon icon={ImagePlus} size={16} />}
             disabled={phase !== null}
-            aria-describedby={labelId}
+            aria-describedby={joinIds(labelId, shown && `${labelId}-error`)}
             onClick={() => input.current?.click()}
             data-testid="loyalty-reward-picture-choose"
           >
@@ -159,7 +160,7 @@ export function RewardPictureField({
           : "Square, JPEG, PNG, WebP or HEIC up to 8 MB. Members see it after the notice period."}
       </p>
       {shown ? (
-        <p role="alert" className="text-small text-danger">
+        <p id={`${labelId}-error`} role="alert" className="text-small text-danger">
           {shown}
         </p>
       ) : null}

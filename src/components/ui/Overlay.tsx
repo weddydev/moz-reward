@@ -297,7 +297,8 @@ export function Overlay({
   }, [phase, finish]);
 
   // A body that scrolls must be reachable by keyboard (axe scrollable-region-focusable); one that fits is not a stop.
-  // While more of it sits below the fold, `data-overflow` fades its bottom edge as a scroll cue (P1-A DES-M2).
+  // While more of it sits below the fold, `data-overflow` fades its bottom edge as a scroll cue (P1-A DES-M2); once
+  // scrolled, `data-scrolled` fades its top edge too, under the pinned heading (P5-09).
   useEffect(() => {
     const body = bodyRef.current;
     if (phase !== "open" || !body || typeof ResizeObserver === "undefined") return;
@@ -308,6 +309,7 @@ export function Overlay({
         "data-overflow",
         body.scrollTop + body.clientHeight < body.scrollHeight - 1,
       );
+      body.toggleAttribute("data-scrolled", body.scrollTop > 1);
     };
     const observer = new ResizeObserver(update);
     observer.observe(body);

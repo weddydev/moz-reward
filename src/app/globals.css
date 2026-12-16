@@ -452,6 +452,18 @@
   .overlay-body[data-overflow] {
     mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
   }
+  .overlay-body[data-scrolled] {
+    mask-image: linear-gradient(to bottom, transparent, black 20px);
+  }
+  .overlay-body[data-overflow][data-scrolled] {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black 20px,
+      black calc(100% - 32px),
+      transparent
+    );
+  }
   .overlay[data-state="closing"] .overlay-backdrop,
   .overlay[data-state="closing"] .overlay-panel {
     opacity: 0;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { say } from "@/lib/announce";
 import { play } from "@/lib/sound";
 import { type ArrivalRow, freshArrivals } from "./arrivals";
 
@@ -8,7 +9,7 @@ import { type ArrivalRow, freshArrivals } from "./arrivals";
  * Request ids that arrived while the page was open (DESIGN §8.7; the Requests board and the Overview queue), by
  * `freshArrivals`: never on the first render, a tab switch or an older page, and never a row that only moved into
  * view because another left, so only live arrivals slide in (with the soft `tick` when the dashboard tab has focus
- * and sounds are on). `rows` is the whole loaded list; `shown` limits arrivals to the rows drawn.
+ * and sounds are on) and are announced. `rows` is the whole loaded list; `shown` limits arrivals to the rows drawn.
  */
 export function useArrivals(
   rows: readonly ArrivalRow[],
@@ -35,6 +36,9 @@ export function useArrivals(
       return new Set([...kept, ...fresh]);
     });
     if (fresh.length > 0 && document.hasFocus()) play("tick");
+    // One below the rows drawn is news too to someone who can't see the count change.
+    const news = freshArrivals(before.rows, rows).length;
+    if (news > 0) say(news === 1 ? "New request." : `${String(news)} new requests.`);
   }, [rows, key, live, shown]);
   return arrived;
 }

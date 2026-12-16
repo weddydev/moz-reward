@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
@@ -44,6 +44,7 @@ export function AgeCheckForm({
   const [step, setStep] = useState<"ask" | "check">("ask");
   const [refused, setRefused] = useState<AgeRefusal | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
   const [busy, setBusy] = useState(false);
   const born: YearMonth | null =
     month && year ? { month: Number(month), year: Number(year) } : null;
@@ -93,6 +94,8 @@ export function AgeCheckForm({
               placeholder="Month"
               options={MONTHS}
               value={month}
+              aria-invalid={error && !month ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
               onChange={(e) => {
                 setMonth(e.target.value);
                 setError(null);
@@ -107,6 +110,8 @@ export function AgeCheckForm({
                 label: String(y),
               }))}
               value={year}
+              aria-invalid={error && !year ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
               onChange={(e) => {
                 setYear(e.target.value);
                 setError(null);
@@ -121,7 +126,7 @@ export function AgeCheckForm({
         </p>
       ) : null}
       {error ? (
-        <p className="text-small text-danger" role="alert" data-testid="age-error">
+        <p id={errorId} className="text-small text-danger" role="alert" data-testid="age-error">
           {error}
         </p>
       ) : null}
