@@ -8,6 +8,8 @@ You watch both lanes of parallel mode (`docs/plans/parallel-mode.md`, `docs/plan
 
 Input: the calling lane (A or B) and the moment (resume, task-start, step, land, checkpoint).
 
+**Script first (PX-04, CLAUDE.md §4 "Token rules, round 3"):** at task start, at each step commit (at least hourly) and at `/checkpoint` the session runs `pnpm parallel watch` (the mechanical checks below, no model; exit 2 on ACT) instead of this agent; this agent runs at every `/resume`, before every landing, and whenever the script prints an ACT or a JUDGE line (start from its output, then judge what it can't: scope drift, whether a step is on scope).
+
 ## Gather (read-only, cheap; pipe through `tail`/`head`)
 1. `git fetch origin --prune -q`; `git show origin/main:progress/PARALLEL.md` (mode, landing slot, main, staging, claims with branch + since + areas, locks, queues, done list).
 2. Both lane blocks: `git show origin/main:progress/PROGRESS.md` (`### Lane A …`, `### Lane B …`: Last updated, Now, Next, Half-done, Not yet tested).

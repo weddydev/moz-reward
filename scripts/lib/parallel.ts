@@ -36,10 +36,15 @@ const key = (text: string, name: string): string => {
   return "";
 };
 
-/** The table rows (cells trimmed) of the first table under `## <heading>`, header and separator dropped. */
-export function tableRows(text: string, heading: string): string[][] {
+/**
+ * The table rows (cells trimmed) of the first table under `## <heading>`, header and separator dropped. `prefix`:
+ * the heading only starts with `## <heading>` (SIGNALS.md's "## Waiting on (one row per …)").
+ */
+export function tableRows(text: string, heading: string, prefix = false): string[][] {
   const lines = text.split("\n");
-  const start = lines.findIndex((l) => l.trim() === `## ${heading}`);
+  const start = lines.findIndex((l) =>
+    prefix ? l.trim().startsWith(`## ${heading}`) : l.trim() === `## ${heading}`,
+  );
   if (start < 0) return [];
   const rows: string[][] = [];
   let seenHeader = false;
@@ -382,6 +387,26 @@ export function nextFor(
   return help
     ? { kind: "fallback", item: help.item, from: help.from, blockedOn: first, waitingFor: missing }
     : { kind: "idle", blockedOn: first, waitingFor: missing };
+}
+
+/** One line for `pnpm parallel next` and the lane watch. */
+export function describeNext(n: Next): string {
+  switch (n.kind) {
+    case "continue":
+      return `continue ${n.item} on ${n.branch}`;
+    case "start":
+      return n.skipped
+        ? `start ${n.item} (skipping ahead: ${n.skipped} waits for ${(n.waitingFor ?? []).join(", ")})`
+        : `start ${n.item}`;
+    case "fallback":
+      return n.blockedOn
+        ? `fallback: take ${n.item} from lane ${n.from} (${n.blockedOn} waits for ${n.waitingFor.join(", ")})`
+        : `fallback: own queue finished; take ${n.item} from lane ${n.from}`;
+    case "idle":
+      return `nothing startable: ${n.blockedOn} waits for ${n.waitingFor.join(", ")} (do FOLLOWUPS / MEDIUM batches in your area meanwhile)`;
+    case "finished":
+      return "lane finished: nothing left in either queue for you";
+  }
 }
 
 /**
