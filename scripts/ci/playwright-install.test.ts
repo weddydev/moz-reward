@@ -82,7 +82,7 @@ exit 0
     });
   const calls = () => readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
   const read = (rel: string) => readFileSync(path.join(apt, rel), "utf8");
-  return { run, calls, read };
+  return { run, calls, read, apt };
 }
 
 describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirror (KI-204)", () => {
@@ -140,6 +140,26 @@ describe.skipIf(!linux)("[P0-14] CI Playwright install survives a slow apt mirro
     const r = sandbox({}).run("chromium");
     expect(r.status, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).not.toMatch(/apt sources before the retry/);
+  });
+
+  it("[P0-14] Microsoft's apt source is switched off before the first attempt; Ubuntu's stay (KI-204, 403 on 16 Dec)", () => {
+    const s = sandbox({});
+    const list = path.join(s.apt, "sources.list.d");
+    const ms = "deb [arch=amd64] https://packages.microsoft.com/ubuntu/26.04/prod resolute main\n";
+    const mixed =
+      "Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\n\nTypes: deb\nURIs: https://packages.microsoft.com/repos/code\n";
+    writeFileSync(path.join(list, "microsoft-prod.list"), ms);
+    writeFileSync(path.join(list, "mixed.sources"), mixed);
+    const r = s.run("chromium");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("apt source microsoft-prod.list switched off");
+    expect(readdirSync(list).sort()).toEqual([
+      "microsoft-prod.list.disabled",
+      "mixed.sources",
+      "ubuntu.sources",
+    ]);
+    expect(readFileSync(path.join(list, "microsoft-prod.list.disabled"), "utf8")).toBe(ms);
+    expect(readFileSync(path.join(list, "mixed.sources"), "utf8")).toBe(mixed);
   });
 
   it("[P0-14] a mirror list with only the Azure host is rewritten, not emptied", () => {

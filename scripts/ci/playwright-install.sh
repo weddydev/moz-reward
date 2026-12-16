@@ -51,6 +51,20 @@ apt_options() {
   fi
 }
 
+# Switches off the runner image's Microsoft apt source: Playwright's packages all come from Ubuntu, but apt fails as a
+# whole when any source does (packages.microsoft.com answered 403 on 16 Dec, all three attempts). A file that also
+# names an Ubuntu host stays.
+drop_vendor_sources() {
+  local f
+  for f in "$APT_DIR"/sources.list.d/*.list "$APT_DIR"/sources.list.d/*.sources; do
+    [ -f "$f" ] || continue
+    if grep -q 'packages\.microsoft\.com' "$f" && ! grep -q 'ubuntu\.com/' "$f"; then
+      $SUDO mv "$f" "$f.disabled"
+      log "apt source $(basename "$f") switched off (not needed here)"
+    fi
+  done
+}
+
 # Points apt at archive.ubuntu.com instead of the runner's regional mirror: the mirror list GitHub's images use
 # (mirror+file:/etc/apt/apt-mirrors.txt) and any sources file (sources.list, *.list, deb822 *.sources) naming one.
 switch_mirror() {
@@ -136,4 +150,5 @@ retry_deps() {
 
 attempt_loop "browsers ($*)" "$PW_BROWSER_ATTEMPTS" "$PW_BROWSER_SECONDS" "" install "$@"
 apt_options
+drop_vendor_sources
 attempt_loop "system packages ($*)" "$PW_DEPS_ATTEMPTS" "$PW_DEPS_SECONDS" retry_deps install-deps "$@"
