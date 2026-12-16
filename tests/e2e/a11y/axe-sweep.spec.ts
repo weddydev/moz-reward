@@ -156,8 +156,9 @@ async function sweep(
 }
 
 test.describe("[P5-09] axe sweep", () => {
-  // Up to ~20 page loads and scans behind one sign-in: splitting further would repeat the seeding.
-  test.describe.configure({ timeout: 180_000 });
+  // Up to 22 pages behind one sign-in and seeding. axe itself takes ~3.5 s a page (10 s on the settings form): an
+  // area ran 1 min on a warm laptop and 2.6 min on a cold one (16 Dec 2026), so 3 min left a slow runner no room.
+  test.describe.configure({ timeout: 300_000 });
 
   test.beforeEach(async ({ page }, info) => {
     const size = SIZES[info.project.name];
