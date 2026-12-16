@@ -33,5 +33,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | package.json | A | P5-08 | 2026-12-16 11:23 |
-| .github/workflows/ci.yml | B | P5-04 | 2026-12-16 12:01 |
 | src/app/globals.css | B | P5-09 | 2026-12-16 12:52 |
