@@ -716,6 +716,7 @@ test.describe("[P5-09] axe sweep", () => {
           { route: "/terms" },
           { route: "/terms/shop" },
           { route: "/privacy" },
+          { route: "/vulnerability-disclosure" },
           ...Object.keys(LEGAL_PAGES).map((slug) => ({
             route: "/legal/[slug]",
             url: `/legal/${slug}`,

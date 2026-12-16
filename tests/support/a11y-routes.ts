@@ -128,6 +128,7 @@ export const SWEEP_AREAS = {
     "/terms",
     "/terms/shop",
     "/privacy",
+    "/vulnerability-disclosure",
     "/legal/[slug]",
   ],
 } as const satisfies Record<string, readonly string[]>;
