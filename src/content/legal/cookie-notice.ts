@@ -11,8 +11,8 @@ export const COOKIE_NOTICE: LegalPage = {
   title: "Cookie Notice",
   summary:
     "The cookies and storage Moz Rewards uses on your device, why, and how to change your analytics choice.",
-  updated: "15 Dec 2026",
-  version: "2026-12-15",
+  updated: "16 Dec 2026",
+  version: "2026-12-16",
   draft: true,
   sections: [
     {
@@ -41,6 +41,8 @@ export const COOKIE_NOTICE: LegalPage = {
             "Offline member card and Wallet: keeps your member card, its latest QR code and a short copy of your Wallet on your device, so they show without signal. They are used for up to a day, then deleted the next time you open the app. Signing out removes them.",
             "Photo cache: keeps up to 60 of our own sample shop photos so they load faster. Signing out removes them.",
             "moz-push cookie: only if you turn on notifications. It remembers that for up to 30 days, so they keep working if your browser clears its storage while you're signed in.",
+            "Install choice (moz:install): remembers that you installed the app, or the date you said no to installing it, so we don't keep offering. If you said no, we may offer again after 14 days.",
+            "Android app marker (moz:android-app): only in our Android app, until you close it. It hides the Install button, as you already have the app.",
           ],
         },
       ],
