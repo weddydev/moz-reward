@@ -15,6 +15,9 @@
  *                                        it and deploys the newest green main if main moved (scripts/lib/demo.ts).
  *   lock <path> [item] | unlock <path>   Files only one lane may change at a time (LOCK_REQUIRED).
  *   mode on | mode off                   Switch parallel mode (only on the human's word).
+ *   watch [--lane A|B] [--json]          The lane watcher's mechanical checks for both lanes, no model (PX-04,
+ *                                        scripts/lib/parallel-watch.ts): OK/WATCH/ACT lines, JUDGE lines for the
+ *                                        agent, signals to post, a verdict line; exit 2 on ACT. Read-only.
  *
  * Every edit is one commit of progress/PARALLEL.md (plus progress/SIGNALS.md for a demo) made on top of origin/main with git plumbing (the working tree
  * and the current branch are never touched) and pushed straight to main; a rejected push (the other lane moved
@@ -27,15 +30,16 @@ import path from "node:path";
 import { demoEnd, demoStart, type DemoDeps } from "./lib/demo";
 import {
   addRow,
+  describeNext,
   type Finding,
   heldBy,
   idsIn,
+  isDemo,
   isDone,
   laneFor,
   type Lane,
   mainWorktree,
   nextFor,
-  type Next,
   parseItem,
   parseParallel,
   type ParallelState,
@@ -46,8 +50,19 @@ import {
   unmet,
   verdict,
 } from "./lib/parallel";
+import {
+  type BranchReading,
+  type CiReading,
+  exitCode,
+  formatWatch,
+  istTime,
+  watch as watchReport,
+  type WatchFacts,
+} from "./lib/parallel-watch";
 import { DOCS_ONLY_GLOBS } from "./pre-push";
 import { isDirectRun } from "../src/lib/is-direct-run";
+
+export { describeNext };
 
 const FILE = "progress/PARALLEL.md";
 const SIGNALS_FILE = "progress/SIGNALS.md";
@@ -111,25 +126,6 @@ function load(ref = "origin/main"): Ctx {
   const phaseFiles = new Map<string, string>();
   for (const p of phases) phaseFiles.set(p, show(ref, `docs/phases/${p}.md`) ?? "");
   return { user, text, state, me, phasesMd, phaseFiles };
-}
-
-export function describeNext(n: Next): string {
-  switch (n.kind) {
-    case "continue":
-      return `continue ${n.item} on ${n.branch}`;
-    case "start":
-      return n.skipped
-        ? `start ${n.item} (skipping ahead: ${n.skipped} waits for ${(n.waitingFor ?? []).join(", ")})`
-        : `start ${n.item}`;
-    case "fallback":
-      return n.blockedOn
-        ? `fallback: take ${n.item} from lane ${n.from} (${n.blockedOn} waits for ${n.waitingFor.join(", ")})`
-        : `fallback: own queue finished; take ${n.item} from lane ${n.from}`;
-    case "idle":
-      return `nothing startable: ${n.blockedOn} waits for ${n.waitingFor.join(", ")} (do FOLLOWUPS / MEDIUM batches in your area meanwhile)`;
-    case "finished":
-      return "lane finished: nothing left in either queue for you";
-  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -231,10 +227,11 @@ function mainCi(): "green" | "red" | "running" | "unknown" {
 }
 
 function idsOn(ref: string | null): Set<string> {
-  const pattern = String.raw`\b(C|KI|H|T)-[0-9]+\b`;
+  // `-w`, not `\b`: git grep's POSIX ERE on macOS has no `\b` and matched nothing (KI-269).
+  const pattern = "(C|KI|H|T)-[0-9]+";
   const args = ref
-    ? ["grep", "-h", "-o", "-E", pattern, ref, "--", "progress", "docs"]
-    : ["grep", "-h", "-o", "-E", pattern, "--", "progress", "docs"];
+    ? ["grep", "-h", "-o", "-w", "-E", pattern, ref, "--", "progress", "docs"]
+    : ["grep", "-h", "-o", "-w", "-E", pattern, "--", "progress", "docs"];
   return idsIn(git(args).out);
 }
 
@@ -308,6 +305,178 @@ function status(flags: Set<string>): number {
     say(`[parallel] ${v}${flags.has("--land") ? " (landing check)" : ""}`);
   }
   return quick || v !== "BLOCKED" ? 0 : 1;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// watch (PX-04): read-only readings for scripts/lib/parallel-watch.ts
+// ---------------------------------------------------------------------------------------------------------------
+
+function gh(args: string[]): { ok: true; out: string } | { ok: false; error: string } {
+  const r = spawnSync("gh", args, { encoding: "utf8", timeout: 30_000 });
+  if (r.status === 0) return { ok: true, out: r.stdout };
+  const why = (r.stderr || String(r.error ?? "") || `exit ${String(r.status)}`).trim();
+  return { ok: false, error: why.split("\n")[0] ?? why };
+}
+
+/** The newest run of a workflow (optionally on a branch, for one event). */
+export function ciReading(
+  workflow: string,
+  opts: { branch?: string; event?: string } = {},
+  run: typeof gh = gh,
+): CiReading {
+  const args = ["run", "list", "--workflow", workflow, "--limit", "1"];
+  if (opts.branch) args.push("--branch", opts.branch);
+  if (opts.event) args.push("--event", opts.event);
+  const r = run([...args, "--json", "databaseId,status,conclusion,headSha,createdAt"]);
+  if (!r.ok) return { ok: false, error: r.error };
+  try {
+    const [x] = JSON.parse(r.out) as {
+      databaseId: number;
+      status: string;
+      conclusion: string;
+      headSha: string;
+      createdAt: string;
+    }[];
+    return {
+      ok: true,
+      run: x
+        ? {
+            id: x.databaseId,
+            status: x.status,
+            conclusion: x.conclusion,
+            headSha: x.headSha,
+            createdAt: x.createdAt,
+          }
+        : null,
+    };
+  } catch {
+    return { ok: false, error: "unreadable gh output" };
+  }
+}
+
+/** Lines a branch adds in progress/ and docs/ (its own diff from the merge base with origin/main). */
+function addedLines(ref: string): { file: string; line: string }[] {
+  const mb = git(["merge-base", "origin/main", ref]).out;
+  if (!mb) return [];
+  const out: { file: string; line: string }[] = [];
+  let file = "";
+  for (const line of git(["diff", "--unified=0", mb, ref, "--", "progress", "docs"]).out.split(
+    "\n",
+  )) {
+    if (line.startsWith("+++ b/")) file = line.slice(6);
+    else if (line.startsWith("+") && !line.startsWith("+++"))
+      out.push({ file, line: line.slice(1) });
+  }
+  return out;
+}
+
+function watchCmd(flags: Set<string>, args: string[]): number {
+  const fetched = git(["fetch", "--quiet", "origin", "--prune"]);
+  const ctx = load();
+  if (ctx.state.mode !== "parallel") {
+    process.stdout.write("[watch] mode off: no lanes to watch\n[watch] OK\n");
+    return 0;
+  }
+  const { state } = ctx;
+  const laneArg = (
+    [...flags].find((x) => x.startsWith("--lane="))?.slice("--lane=".length) ?? args[0]
+  )?.toUpperCase();
+  const caller = laneArg && state.lanes.some((l) => l.id === laneArg) ? laneArg : ctx.me.id;
+  const open = state.claims.filter((c) => !isDone(parseItem(c.item), ctx.phasesMd, state.done));
+  const branches = new Map<string, BranchReading>();
+  for (const c of open) {
+    if (branches.has(c.branch)) continue;
+    const ref = `origin/${c.branch}`;
+    const head = git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).out || null;
+    branches.set(c.branch, {
+      branch: c.branch,
+      head,
+      committedAt: head ? Number(git(["log", "-1", "--format=%ct", ref]).out) || null : null,
+      files: head ? changedFiles("origin/main", ref) : [],
+      added: head ? addedLines(ref) : [],
+      ci: head ? ciReading("CI", { branch: c.branch }) : { ok: true, run: null },
+    });
+  }
+  const overlaps: WatchFacts["overlaps"] = [];
+  for (const a of open) {
+    for (const b of open) {
+      if (a.lane >= b.lane || !branches.get(a.branch)?.head || !branches.get(b.branch)?.head)
+        continue;
+      overlaps.push({
+        a: a.branch,
+        b: b.branch,
+        files: laneOverlap(`origin/${a.branch}`, `origin/${b.branch}`),
+      });
+    }
+  }
+  const paused = gh(["variable", "get", "STAGING_DEPLOY_PAUSED"]);
+  const deployPaused: WatchFacts["deployPaused"] = paused.ok
+    ? paused.out.trim() === "true"
+      ? "true"
+      : "false"
+    : /not found/i.test(paused.error)
+      ? "false"
+      : { error: paused.error };
+  let demoPushes: number | null = null;
+  const demoSince = isDemo(state.staging) ? istTime(state.staging) : null;
+  if (demoSince !== null) {
+    const r = git([
+      "rev-list",
+      "--count",
+      `--since=${new Date(demoSince).toISOString()}`,
+      "origin/main",
+      "--",
+      ".",
+      ...DOCS_ONLY_GLOBS.map((g) => `:(glob,exclude)${g}`),
+    ]);
+    demoPushes = r.code === 0 ? Number(r.out) : null;
+  }
+  const wip = git([
+    "for-each-ref",
+    "--format=%(refname:lstrip=2)|%(committerdate:unix)|%(authorname)",
+    "refs/remotes/origin/wip/",
+  ])
+    .out.split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [ref = "", ct = "0", author = ""] = line.split("|");
+      const branch = ref.replace(/^origin\//, "");
+      const recent = Date.now() / 1000 - Number(ct) < 3 * 3600;
+      return {
+        branch,
+        committedAt: Number(ct),
+        author,
+        // Only recent ones are checked; is-ancestor costs a call each.
+        merged: recent ? git(["merge-base", "--is-ancestor", ref, "origin/main"]).code === 0 : true,
+      };
+    });
+  const report = watchReport({
+    now: Date.now(),
+    caller,
+    state,
+    progress: show("origin/main", "progress/PROGRESS.md") ?? "",
+    signals: show("origin/main", SIGNALS_FILE) ?? "",
+    phasesMd: ctx.phasesMd,
+    phaseFiles: ctx.phaseFiles,
+    branches,
+    overlaps,
+    mainIds: idsOn("origin/main"),
+    mainMigrations: git(["ls-tree", "--name-only", "origin/main", "drizzle/"])
+      .out.split("\n")
+      .filter((f) => /^drizzle\/\d{4}_[\w-]+\.sql$/.test(f)),
+    mainCi: ciReading("CI", { branch: "main", event: "push" }),
+    deploy: ciReading("Deploy"),
+    deployPaused,
+    demoPushes,
+    wip,
+    fetchError: fetched.code === 0 ? null : fetched.err.split("\n")[0] || "git fetch failed",
+  });
+  process.stdout.write(
+    flags.has("--json")
+      ? `${JSON.stringify(report, null, 2)}\n`
+      : `${formatWatch(report).join("\n")}\n`,
+  );
+  return exitCode(report);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -497,6 +666,8 @@ function run(argv: string[]): number | Promise<number> {
   switch (cmd) {
     case "status":
       return status(flags);
+    case "watch":
+      return watchCmd(flags, args);
     case "next": {
       git(["fetch", "--quiet", "origin"]);
       const ctx = load();
