@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-111 | Read-only usage keys for Cloudflare R2 and UptimeRobot | 16 Dec 2026 | Lane A: the hourly check and its 70% alert test (P5-12) |
 | H-103 | Write-once R2 buckets and keys for the audit-log export | 16 Dec 2026 | Claude: switch the export on (staging with the P5-A close; production in P5-12) |
 | H-46 | Cloudflare rate-limit rule on `/s/*` | 16 Dec 2026 | — |
 | H-109 | Secret scanning and push protection turned on for the public repo | 16 Dec 2026 | Look at the alert page once more on 17 Dec |
@@ -108,6 +109,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-111 | Cloudflare token `moz-usage-readonly` (Account Analytics: Read, the Moz account only) and UptimeRobot's Read-only API key, each checked against its provider before saving (R2 storage usage query; `getMonitors`), stored as `CLOUDFLARE_ANALYTICS_TOKEN_PRODUCTION` and `UPTIMEROBOT_READONLY_KEY_PRODUCTION` (23:11 and 23:13 IST). Never displayed or written to disk. | Badshah | 16 Dec 2026 |
 | H-103 | Buckets `moz-audit-staging` and `moz-audit-production`: lock and lifecycle rules of 760 days on all objects, one Object Read & Write token each. Staging seen in Western Europe; production's location was not seen on a screenshot. Claude's checks 22:50 IST: each key lists its own bucket (200) and is refused on the other (403); on staging a new file is accepted (200), overwrite and delete are refused (409, locked), and the key can't read the lock settings (403). Production's lock not tested by writing (a test file would stay 760 days). Four GitHub secrets set from local files, never displayed. The staging test object `h103-lock-test.txt` stays until it expires. | Badshah | 16 Dec 2026 |
 | H-46 | Rule `moz-shop-lookup` live (Badshah's screenshot). Claude's test from outside, staging, 22:18 IST: 80 requests to `/s/…` in 1.5 s → 58 passed to the site, 22 answered 429 by Cloudflare (error 1015); other pages not blocked; `/s/` open again 15 s later. | Badshah | 16 Dec 2026 |
 | H-109 | Secret Protection and Push protection on in GitHub, seen in Badshah's screenshot of the settings page (16 Dec, about 22:00 IST). Not confirmed with `gh api`: lane B's login isn't a repo admin, so the settings and the alert list are hidden from it. Alert page, Badshah's second screenshot (about 22:08): "No secrets found", 0 open, 0 closed; taken minutes after switching on, so the scan of older commits may not have finished. | Badshah | 16 Dec 2026 |
@@ -210,6 +212,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-111 — usage keys (16 Dec 2026)
+Cloudflare → profile → API tokens → Create token → Start from scratch → Start with an Account policy → the Moz account → Analytics & Logs → Account Analytics: Read. UptimeRobot (account "Mozrewardss") → Integrations & API → API → Read-only API key → copy. A small prompt script checked both and ran `gh secret set`. UptimeRobot's v2 errors repeat the key back (`passed_value`): never log that answer.
 
 ### H-103 — write-once audit buckets (16 Dec 2026)
 R2 → Create bucket, location hint **Western Europe** (Cloudflare suggests Asia Pacific from India; it can't be changed later), default jurisdiction. Settings → Bucket Lock Rules → all objects, **Days 760** (the form starts on Indefinite); Object Lifecycle Rules → delete after 760 days. R2 → Manage API Tokens → Account API token, Object Read & Write, that bucket only; the values are shown once. Saved through a small prompt script into `~/.config/moz/audit-<env>.env` (600), then `gh secret set` from the files.
