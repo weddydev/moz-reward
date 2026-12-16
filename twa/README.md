@@ -26,7 +26,7 @@ Package names can't be changed after the first upload. They are written in `src/
 
 ## Once ever: the upload key
 
-In a terminal, in `twa/`. Claude can start the command; a person types the password at its prompt, so it never passes through a chat:
+**A person runs both commands in their own terminal** (a window Claude didn't open), in `twa/`, and types the password at the prompt. Claude never starts a command that asks for this password:
 
 ```
 keytool -genkeypair -v -keystore moz-rewards-upload.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Moz Rewards"
@@ -39,12 +39,34 @@ Put the SHA-256 line into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.e
 
 ## Every build
 
+**Untested:** steps 1–3 were written from Bubblewrap 1.28.1's source and the tools' documented options; none has been run yet.
+
+**1. Build, unsigned (Claude can run this).** It never asks for the key:
+
 ```
 pnpm tsx scripts/twa.ts generate staging
-cd twa/build/staging && ../../.tools/node_modules/.bin/bubblewrap build
+cd twa/build/staging && ../../.tools/node_modules/.bin/bubblewrap build --skipSigning
 ```
 
-`bubblewrap build` asks for the key's password and leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (to upload). If it offers to **regenerate the project, say no**: that would drop the two changes `scripts/twa.ts` makes (Custom Tabs, then WebView; no cloud backup of the app's data).
+It leaves `app-release-unsigned-aligned.apk` and `app/build/outputs/bundle/release/app-release.aab`. **Never run `bubblewrap build` without `--skipSigning`, and never set `BUBBLEWRAP_KEYSTORE_PASSWORD` or `BUBBLEWRAP_KEY_PASSWORD`:** Bubblewrap then puts the password on the command line of the signing tools, and prints that whole line when signing fails.
+
+**2. Sign (a person, in their own terminal, in `twa/build/staging`).** Both tools ask for the password and don't show it. Don't add a password option to either command, and don't paste the window's output into a chat:
+
+```
+"$ANDROID_HOME/build-tools/36.1.0/apksigner" sign --ks ../../moz-rewards-upload.keystore --ks-key-alias upload --out app-release-signed.apk app-release-unsigned-aligned.apk
+jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore ../../moz-rewards-upload.keystore -signedjar app-release-bundle.aab app/build/outputs/bundle/release/app-release.aab upload
+```
+
+This leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (to upload).
+
+**3. Check the signatures (Claude can run this; no password):**
+
+```
+"$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs app-release-signed.apk
+jarsigner -verify app-release-bundle.aab
+```
+
+The APK's SHA-256 must be the upload key's. If the build in step 1 offers to **regenerate the project, say no**: that would drop the two changes `scripts/twa.ts` makes (Custom Tabs, then WebView; no cloud backup of the app's data).
 
 Each upload needs a higher `appVersionCode` in the `twa-manifest.json`; `appVersion` is what people see.
 
