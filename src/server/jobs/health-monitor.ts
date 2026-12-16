@@ -29,6 +29,7 @@ import {
 } from "@/server/repos/ops";
 import { staleOutbox } from "@/server/repos/outbox";
 import { partitionMonthsAhead } from "@/server/repos/partitions";
+import { deleteStaleSyntheticSessions } from "@/server/repos/sessions";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
@@ -318,6 +319,14 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
     await writeOpsSnapshot(SCOPE, new Date(snapshot.takenAt), snapshot).catch((err: unknown) => {
       log().error({ err }, "health snapshot not stored");
     });
+    // P5-12 step D (design check M1): no synthetic-check session outlives 15 minutes, timer or not.
+    await deleteStaleSyntheticSessions(SCOPE, new Date(snapshot.takenAt))
+      .then((n) => {
+        if (n > 0) log().warn({ sessions: n }, "stale synthetic-check sessions deleted");
+      })
+      .catch((err: unknown) => {
+        log().error({ err }, "stale synthetic-check sessions not deleted");
+      });
   }
   if (snapshot.redis.ok) {
     await redis()

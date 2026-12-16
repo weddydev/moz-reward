@@ -4,6 +4,7 @@ import { authScope } from "@/server/authz/scope";
 import { sessions } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
 import { privilegedSessionMaxMs } from "./privileged";
+import { SYNTHETIC_SESSION_MAX_MS, SYNTHETIC_USER_ID } from "./synthetic-account";
 
 /**
  * Session facts for long-lived realtime streams (P1-10, ARCHITECTURE §7). The stream hub re-checks every open
@@ -38,6 +39,7 @@ export async function validStreamSessions(sessionIds: string[]): Promise<Set<str
  * session's own expiry is checked by `validStreamSessions`.
  */
 export async function streamDeadline(userId: string, sessionCreatedAt: Date): Promise<number> {
+  if (userId === SYNTHETIC_USER_ID) return sessionCreatedAt.getTime() + SYNTHETIC_SESSION_MAX_MS;
   const maxMs = await privilegedSessionMaxMs(userId, STREAMS);
   return maxMs === null ? Number.POSITIVE_INFINITY : sessionCreatedAt.getTime() + maxMs;
 }
