@@ -336,7 +336,7 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(result.checks.some((l) => l.startsWith("rls|pass|"))).toBe(true);
     expect(result.checks.at(-1)).toMatch(/^all\|pass\|/);
     expect(
-      lines.some((l) => /have more than one version in B2: the oldest of each is used$/.test(l)),
+      lines.some((l) => /have more than one version: the oldest of each is used$/.test(l)),
     ).toBe(true);
     expect(lines.some((l) => l.endsWith("every data object is OpenPGP ciphertext"))).toBe(true);
     expect(containerGone()).toBe(true);
