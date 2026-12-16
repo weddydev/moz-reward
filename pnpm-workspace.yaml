@@ -20,3 +20,5 @@ overrides:
   "minimatch@>=11.0.0 <11.0.7": ^11.0.7
   # GHSA-c6wh-w8c3-cv3g + GHSA-qxr8-q827-836c (moderate, ignore patterns), fixed in 14.0.6; via @sentry/bundler-plugins (FOLLOWUPS L126, DECISIONS "P5-07 step G1").
   "glob@>=14.0.0 <14.0.6": ^14.0.6
+  # GHSA-p4f5-76q4-ffq7 (critical, a dev server open to the network runs code), fixed in 8.3.7; via vitest and @vitejs/plugin-react (DECISIONS 17 Dec).
+  "vite@>=8.0.0 <8.3.7": 8.3.7
