@@ -15,6 +15,8 @@ export const ALERT_KINDS = [
   "health.backup",
   /** P0-15 C1b: the staging origin lock's daily refresh failed, alerted or stopped running. */
   "health.origin_firewall",
+  /** P5-12 step D: a synthetic check (public pages, wallet with the test account) failed, or none ran for 30 min. */
+  "health.synthetic",
   "quota.email",
   "quota.email_month",
   "quota.sentry",

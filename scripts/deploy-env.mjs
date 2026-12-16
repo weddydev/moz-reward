@@ -58,6 +58,7 @@ const CONFIG_KEYS = {
     ...STORAGE_CONFIG,
     ...Object.keys(STORAGE.worker),
     "ORIGIN_FIREWALL_ENABLED",
+    "SYNTHETIC_ENABLED",
     "BACKUPS_ENABLED",
     "VAPID_SUBJECT",
   ],

@@ -32,6 +32,7 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
     keyExpiresAt: null,
   },
   originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+  synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
   email: { sentToday: 290, cap: 400 },
   emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
@@ -207,6 +208,28 @@ describe("[P0-13] System page view model", () => {
       label: "Origin firewall",
       ok: false,
       detail: "last refresh failed 10 min ago",
+    });
+  });
+
+  it("[P5-12] the synthetic checks show as a status row only where they run, with the alert's rule", () => {
+    const row = (f: Partial<HealthSnapshot["synthetic"]>) =>
+      systemView(
+        snapshot({ synthetic: { enabled: true, lastOkAt: ago(300), lastFailedAt: null, ...f } }),
+        NOW,
+      ).status.find((s) => s.label === "Synthetic checks");
+    expect(systemView(snapshot(), NOW).status.map((s) => s.label)).not.toContain(
+      "Synthetic checks",
+    );
+    expect(row({})).toEqual({ label: "Synthetic checks", ok: true, detail: "last pass 5 min ago" });
+    expect(row({ lastOkAt: ago(31 * 60) })).toMatchObject({
+      ok: false,
+      detail: "last pass 31 min ago",
+    });
+    expect(row({ lastOkAt: null })).toMatchObject({ ok: false, detail: "last pass never" });
+    expect(row({ lastFailedAt: ago(120) })).toEqual({
+      label: "Synthetic checks",
+      ok: false,
+      detail: "last run failed 2 min ago",
     });
   });
 

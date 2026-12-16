@@ -38,6 +38,7 @@ function healthy(): HealthSnapshot {
       keyExpiresAt: null,
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+    synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 10, cap: 400 },
     emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
@@ -421,6 +422,29 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     });
     expect(cert(-86400)).toMatchObject({ certExpiresInDays: -1 });
     expect(THRESHOLDS.originCertWarnDays).toBe(30);
+  });
+
+  it("[P5-12] health.synthetic: a failure newer than the last success, or no success for 30 min, only when enabled", () => {
+    const synthetic = (
+      f: Partial<HealthSnapshot["synthetic"]>,
+    ): Record<string, unknown> | undefined => {
+      const s = healthy();
+      s.synthetic = { enabled: true, lastOkAt: ago(600), lastFailedAt: null, ...f };
+      return evaluateHealth(s, NOW).find((a) => a.kind === "health.synthetic")?.detail;
+    };
+    const off = healthy();
+    off.synthetic = { enabled: false, lastOkAt: null, lastFailedAt: ago(60) };
+    expect(kinds(off)).toEqual([]);
+    expect(synthetic({})).toBeUndefined();
+    // Exactly 30 minutes is still inside; a second more is not.
+    expect(synthetic({ lastOkAt: ago(30 * 60) })).toBeUndefined();
+    expect(synthetic({ lastOkAt: ago(30 * 60 + 1) })).toEqual({ lastOkAgeMin: 30, failed: false });
+    // Never succeeded (or the container never starts): alerts at once, as health.origin_firewall does.
+    expect(synthetic({ lastOkAt: null })).toEqual({ lastOkAgeMin: null, failed: false });
+    // A failure counts until a newer success.
+    expect(synthetic({ lastFailedAt: ago(60) })).toEqual({ lastOkAgeMin: 10, failed: true });
+    expect(synthetic({ lastFailedAt: ago(900) })).toBeUndefined();
+    expect(THRESHOLDS.syntheticMaxMin).toBe(30);
   });
 
   it("[P0-15] a snapshot stored before the C1b origin-firewall field existed still parses (off)", () => {

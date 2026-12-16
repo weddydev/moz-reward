@@ -71,6 +71,11 @@ export type HealthSnapshot = {
     lastFailedAt: string | null;
     certExpiresAt: string | null;
   };
+  /**
+   * P5-12 step D: the synthetic checks (scripts/synthetic-check.ts, a host timer every 10 min) write
+   * `synthetic:check`, or `synthetic:check-failed` when a page failed. Checked only when SYNTHETIC_ENABLED.
+   */
+  synthetic: { enabled: boolean; lastOkAt: string | null; lastFailedAt: string | null };
   email: { sentToday: number | null; cap: number };
   /** P5-12: emails handed to a provider this UK calendar month vs Resend's free 3,000 (EMAIL_MONTHLY_CAP). */
   emailMonth: { sent: number | null; cap: number };
@@ -147,6 +152,10 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
       certExpiresAt: iso.default(null),
     })
     .default({ enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null }),
+  // Added in P5-12 step D: snapshots stored before then have no such field.
+  synthetic: z
+    .object({ enabled: z.boolean(), lastOkAt: iso, lastFailedAt: iso })
+    .default({ enabled: false, lastOkAt: null, lastFailedAt: null }),
   email: z.object({ sentToday: nn, cap: n }),
   // Added in P5-12: snapshots stored before then have no such field.
   emailMonth: z.object({ sent: nn, cap: n }).default({ sent: null, cap: 3000 }),
@@ -209,6 +218,8 @@ export const THRESHOLDS = {
   originFirewallMaxHours: 36,
   /** infra/host/moz-deploy ORIGIN_MIN_DAYS: the same 30 days (it refuses a certificate with less left). */
   originCertWarnDays: 30,
+  /** Synthetic checks run every 10 min: three missed or failed runs in a row before the "stopped" alert. */
+  syntheticMaxMin: 30,
 } as const;
 
 /**
@@ -420,6 +431,17 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
         lastRefreshAgeHours: okAge === null ? null : Math.floor(okAge / 3600),
         failed,
         certExpiresInDays: certLeftSec === null ? null : Math.floor(certLeftSec / 86400),
+      });
+    }
+  }
+
+  if (s.synthetic.enabled) {
+    const okAge = ageSec(s.synthetic.lastOkAt, now);
+    const failed = failedSinceSuccess(s.synthetic.lastFailedAt, s.synthetic.lastOkAt);
+    if (failed || okAge === null || okAge > THRESHOLDS.syntheticMaxMin * 60) {
+      ops("health.synthetic", {
+        lastOkAgeMin: okAge === null ? null : Math.floor(okAge / 60),
+        failed,
       });
     }
   }

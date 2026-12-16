@@ -72,6 +72,12 @@ export const HOST_HEARTBEATS = {
   originCertExpiry: "host:origin-cert-expiry",
 } as const;
 
+/** Written by the synthetic checks (scripts/synthetic-check.ts, P5-12 step D; value = total ms); health.synthetic. */
+export const SYNTHETIC_HEARTBEATS = {
+  ok: "synthetic:check",
+  failed: "synthetic:check-failed",
+} as const;
+
 /**
  * The archive-off lever (P0-15 D2, RUNBOOK §6): a root-owned file on a read-only mount (`/etc/moz/<env>/backup-lever`
  * on the host). While it exists the Postgres wrapper skips WAL archiving, so health.backup alerts.
@@ -250,6 +256,11 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       lastOkAt: beat(HOST_HEARTBEATS.originFirewall),
       lastFailedAt: beat(HOST_HEARTBEATS.originFirewallFailed),
       certExpiresAt: certExpiry ? new Date(certExpiry * 1000).toISOString() : null,
+    },
+    synthetic: {
+      enabled: e.SYNTHETIC_ENABLED,
+      lastOkAt: beat(SYNTHETIC_HEARTBEATS.ok),
+      lastFailedAt: beat(SYNTHETIC_HEARTBEATS.failed),
     },
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
     emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },

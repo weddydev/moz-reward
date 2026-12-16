@@ -316,6 +316,14 @@ export const serverEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
+    /**
+     * P5-12 step D: the host runs the synthetic checks every 10 min (moz-synthetic@<env>.timer); health.synthetic
+     * alerts on their heartbeats only when this is on (production: from launch, once MAINTENANCE is off).
+     */
+    SYNTHETIC_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     /** Release tag (git SHA, set by the deploy in P0-15): on every Sentry event. Not SENTRY_*: the browser SDK contains that name. */
     APP_RELEASE: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(64).optional()),
     /** Share of error events sent (0–1). Errors stay under ~4,000/month with this and the per-process cap. */

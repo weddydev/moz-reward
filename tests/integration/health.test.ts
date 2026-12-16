@@ -2,12 +2,18 @@ import { sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
-import { mintAdminScope } from "@/server/authz/scope";
+import { mintAdminScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { opsSnapshot } from "@/server/db/schema";
-import { collectHealth, healthTick, monitorKey } from "@/server/jobs/health-monitor";
+import {
+  collectHealth,
+  healthTick,
+  monitorKey,
+  SYNTHETIC_HEARTBEATS,
+} from "@/server/jobs/health-monitor";
 import { createAlerter, deliverAlertEmail } from "@/server/ops/alerts";
 import { checkReady, liveResponse, readyResponse, workerResponse } from "@/server/ops/ready";
+import { recordHeartbeat } from "@/server/repos/jobs";
 import { readOpsSnapshot } from "@/server/repos/ops";
 import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
 import { testEmail } from "../fixtures/auth";
@@ -233,6 +239,37 @@ describe("[P0-15] C1b: the health monitor reads the origin firewall's heartbeats
       expect(raised.map((a) => a.kind)).not.toContain("health.origin_firewall");
     } finally {
       await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'host:%'`);
+    }
+  });
+});
+
+describe("[P5-12] step D: the health monitor reads the synthetic checks' heartbeats", () => {
+  it("[P5-12] synthetic:check and -failed reach the snapshot (off unless SYNTHETIC_ENABLED)", async () => {
+    const alerter = createAlerter({
+      redis: limiterRedis,
+      keyPrefix: `t-${newId()}`,
+      send: () => Promise.resolve(),
+    });
+    try {
+      expect((await healthTick({ alerter })).snapshot.synthetic).toEqual({
+        enabled: false,
+        lastOkAt: null,
+        lastFailedAt: null,
+      });
+      await recordHeartbeat(systemScope("synthetic heartbeat test"), SYNTHETIC_HEARTBEATS.ok, 1234);
+      await recordHeartbeat(
+        systemScope("synthetic heartbeat test"),
+        SYNTHETIC_HEARTBEATS.failed,
+        0,
+      );
+      const { snapshot, raised } = await healthTick({ alerter });
+      expect(snapshot.synthetic.enabled).toBe(false);
+      expect(snapshot.synthetic.lastOkAt).not.toBeNull();
+      expect(snapshot.synthetic.lastFailedAt).not.toBeNull();
+      // Not enabled in the test env: a failure heartbeat raises nothing.
+      expect(raised.map((a) => a.kind)).not.toContain("health.synthetic");
+    } finally {
+      await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'synthetic:%'`);
     }
   });
 });

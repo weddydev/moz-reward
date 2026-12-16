@@ -46,6 +46,7 @@ const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.disk": "Disk filling up",
   "health.backup": "Backups late",
   "health.origin_firewall": "Origin firewall refresh",
+  "health.synthetic": "Synthetic check failed",
   "quota.email": "Email quota",
   "quota.email_month": "Email quota (month)",
   "quota.sentry": "Sentry quota",
@@ -158,6 +159,20 @@ function originFirewallStatus(
   };
 }
 
+/** The synthetic checks every 10 min (P5-12 step D); same rule as health.synthetic. */
+function syntheticStatus(f: HealthSnapshot["synthetic"], now: Date): SystemView["status"][number] {
+  const okAge = ageOf(f.lastOkAt, now);
+  const failed = failedSinceSuccess(f.lastFailedAt, f.lastOkAt);
+  const late = okAge === null || okAge > THRESHOLDS.syntheticMaxMin * 60;
+  return {
+    label: "Synthetic checks",
+    ok: !failed && !late,
+    detail: failed
+      ? `last run failed ${agoText(ageOf(f.lastFailedAt, now))}`
+      : `last pass ${agoText(okAge)}`,
+  };
+}
+
 /** The staging origin certificate (P0-15 C1b, recorded at each release); same rule as health.origin_firewall. */
 function originCertStatus(
   f: HealthSnapshot["originFirewall"],
@@ -217,6 +232,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       ...(s.originFirewall.enabled
         ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
         : []),
+      ...(s.synthetic.enabled ? [syntheticStatus(s.synthetic, now)] : []),
     ],
     queues: s.queues.map((q) => ({
       ...q,
