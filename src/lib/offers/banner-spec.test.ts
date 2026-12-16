@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANNER_CHARSET, normaliseBannerText, unsupportedChars } from "./banner-charset";
-import { BANNER_SPEC, COLOUR_NOT_IN_TEMPLATE } from "./banner-spec";
+import { BANNER_SPEC, COLOUR_NOT_IN_TEMPLATE, parseBannerSpec } from "./banner-spec";
 
 const spec = (over: Record<string, unknown> = {}) => ({
   template: "molten",
@@ -55,5 +55,80 @@ describe("[P3-04] banner spec: only text the fonts can draw", () => {
   it("the charset is printable and has no soft hyphen or ±; unsupportedChars lists each once", () => {
     expect(BANNER_CHARSET).not.toMatch(/[\u0000-\u001f\u007f- ­±]/u);
     expect(unsupportedChars("a☕b☕😀")).toEqual(["☕", "😀"]);
+  });
+});
+
+describe("[P5-08] parseBannerSpec (the browser's check, no zod) agrees with BANNER_SPEC", () => {
+  const cases: [string, unknown][] = [
+    ["valid", spec()],
+    ["normalised text", spec({ headline: "  Two\n\nfor one ", subtext: " Café  crème " })],
+    ["£ € accents quotes", spec({ headline: "Café crème — £3.50 or €4 “today” …" })],
+    ["headline at 60", spec({ headline: "a".repeat(60) })],
+    ["headline at 61", spec({ headline: "a".repeat(61) })],
+    ["empty headline", spec({ headline: "   " })],
+    ["empty and emoji", spec({ headline: " 🎉 " })],
+    ["too long and emoji", spec({ headline: `${"a".repeat(61)}☕` })],
+    ["subtext at 300", spec({ subtext: "é".repeat(300) })],
+    ["subtext at 301", spec({ subtext: "é".repeat(301) })],
+    ["emoji subtext", spec({ subtext: "Party 🎉 tonight 🍕" })],
+    ["colour not in template", spec({ colour: "ink" })],
+    ["colour of another template", spec({ template: "ingot", colour: "ink" })],
+    ["each template's first colour", spec({ template: "crown", colour: "pearl" })],
+    ["headline and colour both wrong", spec({ headline: "", colour: "ink" })],
+    ["align center", spec({ align: "center", style: "headline" })],
+  ];
+  const zodView = (input: unknown) => {
+    const r = BANNER_SPEC.safeParse(input);
+    return r.success
+      ? { ok: true as const, spec: r.data }
+      : {
+          ok: false as const,
+          issues: r.error.issues.map((i) => ({ field: i.path[0] ?? null, message: i.message })),
+        };
+  };
+
+  it.each(cases)("%s: same verdict, output and messages", (_name, input) => {
+    expect(parseBannerSpec(input)).toEqual(zodView(input));
+  });
+
+  it.each<[string, unknown]>([
+    ["unknown template", spec({ template: "neon" })],
+    ["unknown style", spec({ style: "italic" })],
+    ["unknown align", spec({ align: "justify" })],
+    ["extra key", { ...spec(), svg: "<script/>" }],
+    ["number headline", spec({ headline: 5 })],
+    ["missing colour", { ...spec(), colour: undefined }],
+    ["raw text past 4× the limit", spec({ headline: " ".repeat(241) })],
+    ["long colour", spec({ colour: "x".repeat(41) })],
+    ["not an object", "molten"],
+    ["null", null],
+  ])("%s: both refuse (on the same fields)", (_name, input) => {
+    const mine = parseBannerSpec(input);
+    const theirs = zodView(input);
+    expect(mine.ok).toBe(false);
+    expect(theirs.ok).toBe(false);
+    if (!mine.ok && !theirs.ok)
+      expect([...new Set(mine.issues.map((i) => i.field))].sort()).toEqual(
+        [...new Set(theirs.issues.map((i) => i.field))].sort(),
+      );
+  });
+
+  it("keeps the output's key order (the editor's cache key is its JSON)", () => {
+    const r = parseBannerSpec({
+      colour: "pearl",
+      align: "left",
+      style: "display",
+      subtext: "",
+      headline: "Hi",
+      template: "molten",
+    });
+    expect(r.ok && Object.keys(r.spec)).toEqual([
+      "template",
+      "headline",
+      "subtext",
+      "style",
+      "align",
+      "colour",
+    ]);
   });
 });

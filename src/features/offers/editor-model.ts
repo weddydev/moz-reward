@@ -1,4 +1,4 @@
-import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
+import { type BannerSpec, parseBannerSpec } from "@/lib/offers/banner-spec-base";
 import {
   BANNER_TEMPLATES,
   bannerTemplate,
@@ -78,7 +78,7 @@ export const DEFAULT_OFFER_DAYS = 7;
 /** The end time a new shop offer starts with (the UK day's last minute). */
 export const DEFAULT_END_TIME = "23:59";
 
-/** The builder's fields as typed (validated by `BANNER_SPEC` when rendered). */
+/** The builder's fields as typed (checked by `parseBannerSpec` as typed, by the server's `BANNER_SPEC` when rendered). */
 export type BannerSpecDraft = {
   template: BannerTemplateId;
   headline: string;
@@ -311,13 +311,10 @@ export function formProblems(d: Draft, needsBanner: boolean): FieldErrors | null
 export function checkSpec(
   spec: BannerSpecDraft,
 ): { ok: true; spec: BannerSpec; key: string } | { ok: false; errors: FieldErrors } {
-  const parsed = BANNER_SPEC.safeParse(spec);
-  if (parsed.success) return { ok: true, spec: parsed.data, key: JSON.stringify(parsed.data) };
+  const parsed = parseBannerSpec(spec);
+  if (parsed.ok) return { ok: true, spec: parsed.spec, key: JSON.stringify(parsed.spec) };
   const errors: FieldErrors = {};
-  for (const issue of parsed.error.issues) {
-    const field = String(issue.path[0] ?? "headline");
-    errors[field] ??= issue.message;
-  }
+  for (const issue of parsed.issues) errors[issue.field ?? "headline"] ??= issue.message;
   return { ok: false, errors };
 }
 

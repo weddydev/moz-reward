@@ -5,7 +5,7 @@ import {
   isShareCancel,
   type ShareCardKind,
   type ShareNavigator,
-} from "@/lib/share-cards";
+} from "@/lib/share-cards-base";
 
 /**
  * Getting a share card to the customer (P3-12; DESIGN §11): Web Share with the PNG where the browser can share

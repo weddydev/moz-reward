@@ -1,6 +1,6 @@
 "use client";
 
-import { authClient } from "@/lib/auth-client";
+import { endSession } from "@/lib/auth-sign-out";
 import { useHydrated } from "@/lib/use-hydrated";
 import { secondaryButtonClass } from "./AuthCard";
 import { clearAccountDataOnDevice } from "./clear-device";
@@ -21,8 +21,9 @@ export function SignOutButton({ to = "/" }: { to?: string }): React.JSX.Element 
         // ended: a sign-out that failed (offline) keeps them (security review M1 and its re-check, P1-C close). The
         // cached member card goes too, awaited before the page unloads (P1-14, design check H1), and the game's best
         // scores (P5-01, FOLLOWUPS L303).
-        void authClient.signOut().then(async (res) => {
-          if (!res.error) await clearAccountDataOnDevice();
+        // `endSession` loads the plain auth client on press (P5-08 step D: no passkey client in the page's JS).
+        void endSession().then(async (ended) => {
+          if (ended) await clearAccountDataOnDevice();
           window.location.assign(to);
         });
       }}

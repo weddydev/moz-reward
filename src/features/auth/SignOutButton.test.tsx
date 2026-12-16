@@ -6,8 +6,8 @@ import { QUEUE_KEY } from "@/features/shop/request-queue";
 import { bestKey } from "@/lib/game/best";
 import { SignOutButton } from "./SignOutButton";
 
-const signOut = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth-client", () => ({ authClient: { signOut } }));
+const endSession = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth-sign-out", () => ({ endSession }));
 vi.mock("@/features/member-card/card-cache", () => ({ clearCardCache: () => Promise.resolve() }));
 
 const assign = vi.fn();
@@ -37,7 +37,7 @@ afterEach(() => {
  */
 describe("[P3-03] sign-out and this phone's offline queues", () => {
   it("[P3-03] a sign-out that worked clears the queued requests and the queued feedback", async () => {
-    signOut.mockResolvedValue({ error: null });
+    endSession.mockResolvedValue(true);
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
@@ -51,7 +51,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     window.localStorage.setItem(bestKey("user-a"), "42");
     window.localStorage.setItem(bestKey("user-b"), "7");
     window.localStorage.setItem("moz.prefs.sound", "on");
-    signOut.mockResolvedValue({ error: null });
+    endSession.mockResolvedValue(true);
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
@@ -64,7 +64,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
   });
 
   it("[P3-03] a sign-out that failed (offline) keeps both", async () => {
-    signOut.mockResolvedValue({ error: { message: "offline" } });
+    endSession.mockResolvedValue(false);
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {

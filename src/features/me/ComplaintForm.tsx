@@ -17,7 +17,7 @@ import {
   cleanComplaintText,
   complaintReference,
   complaintTextLength,
-} from "@/lib/complaints";
+} from "@/lib/complaints-base";
 import { formatDate } from "@/lib/format-date";
 import { useHydrated } from "@/lib/use-hydrated";
 import { makeComplaintAction } from "./actions";
