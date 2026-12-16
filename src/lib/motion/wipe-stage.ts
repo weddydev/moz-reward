@@ -90,6 +90,7 @@ function stageCopy(
   box: { top: number; left: number },
 ): HTMLElement {
   const copy = content.cloneNode(true) as HTMLElement;
+  dropBelow(content, copy, window.innerHeight);
   copy.removeAttribute("data-route-content");
   for (const n of [copy, ...copy.querySelectorAll("*")]) {
     n.removeAttribute("id");
@@ -108,6 +109,29 @@ function stageCopy(
     margin: "0",
   });
   return copy;
+}
+
+/**
+ * Takes out of a page copy what starts below the screen (KI-378): styling and laying out a long page a second time
+ * costs a phone a long task, and the circle never shows that part. Only trailing
+ * children go, so nothing above them moves, and their container keeps its height.
+ */
+function dropBelow(original: Element, copy: Element, bottom: number): void {
+  let i = original.children.length - 1;
+  for (; i >= 0; i--) {
+    const child = original.children[i];
+    if (!child || child.getBoundingClientRect().top < bottom) break;
+    copy.children[i]?.remove();
+  }
+  if (
+    i < original.children.length - 1 &&
+    copy instanceof HTMLElement &&
+    original instanceof HTMLElement
+  )
+    copy.style.minHeight = `${String(original.offsetHeight)}px`;
+  const last = original.children[i];
+  const lastCopy = copy.children[i];
+  if (last && lastCopy) dropBelow(last, lastCopy, bottom);
 }
 
 const contentEl = (): HTMLElement | null => {
@@ -139,7 +163,29 @@ function hideStage(): void {
   if (m) m.hidden = false;
 }
 
+/** Stops `wipeBack`'s pending `inert`, so it can never land on a page the wipe has already given back. */
+let cancelInert = (): void => undefined;
+
+/**
+ * Makes `content` inert once the next frame is drawn. `inert` is inherited, so it restyles the whole page: with the
+ * closing copy's own first styling that was one 60–69 ms task at 4× CPU on the back press (KI-378).
+ */
+function inertAfterFrame(content: HTMLElement): void {
+  cancelInert();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const frame = requestAnimationFrame(() => {
+    timer = setTimeout(() => {
+      content.inert = true;
+    });
+  });
+  cancelInert = () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}
+
 function unsink(content: HTMLElement | null): void {
+  cancelInert();
   sinking?.cancel();
   sinking = null;
   if (content) {
@@ -405,6 +451,8 @@ export function wipeBack(
   hideStage();
   const box = placeStage(s);
   const rect = content.getBoundingClientRect();
+  // Read before the page is written to: read after, it forces the copy and the page to be styled in this handler.
+  const p = wipePoint(event, button.getBoundingClientRect(), rect);
   const clone = stageCopy(content, rect, box);
   clone.style.background = "var(--pearl)";
   const metal = metalEl();
@@ -415,8 +463,7 @@ export function wipeBack(
   // The real shop underneath hides until the Wallet replaces it, so a slow network shows the page's ground; hidden
   // means untouchable too (code review MED-1, P1-B close): `returnWipe` or `abandon` (via `unsink`) lift it.
   content.style.opacity = "0";
-  content.inert = true;
-  const p = wipePoint(event, button.getBoundingClientRect(), rect);
+  inertAfterFrame(content);
   const vp = viewport();
   const r = wipeRadius(vp.width, vp.height);
   const close = anim(
@@ -453,6 +500,7 @@ export function returnWipe(
   const back = takeWipeBack(pathname, now);
   if (!back) return null;
   clearTimeout(abandonTimer);
+  cancelInert();
   el.style.opacity = "";
   el.inert = false;
   if (reducedMotionNow()) return null;

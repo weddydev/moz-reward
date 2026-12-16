@@ -12,6 +12,12 @@ import {
 } from "./support/animations";
 
 import { medianFrameRate, throttleCpu, LONG_TASK_MS } from "./support/cpu-throttle";
+import {
+  judgeMainThread,
+  type Judged,
+  type MainThread,
+  traceMainThread,
+} from "./support/main-thread";
 import { expect, test, testApiHeaders } from "./support/test";
 
 /**
@@ -446,7 +452,14 @@ type Frame = {
   /** Rendering (style, layout, paint) at the frame's end, ms; 0 when the frame had no render step. */
   render: number;
   /** KI-48's attribution: which inline script or callback, and how much of it was forced style + layout. */
-  scripts: { url: string; duration: number; invoker: string; fn: string; forced: number }[];
+  scripts: {
+    url: string;
+    start: number;
+    duration: number;
+    invoker: string;
+    fn: string;
+    forced: number;
+  }[];
 };
 type LoadProfile = {
   frames: Frame[];
@@ -455,6 +468,7 @@ type LoadProfile = {
   paint: number;
   doc: string;
   morphed: boolean;
+  thread: MainThread;
 };
 
 /** Long animation frames (with their script attribution) and loaded scripts for one throttled load. */
@@ -469,6 +483,7 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
         renderStart: number;
         scripts: {
           sourceURL: string;
+          startTime: number;
           duration: number;
           invoker: string;
           invokerType: string;
@@ -481,6 +496,7 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
           duration: e.duration,
           render: e.renderStart ? Math.round(e.startTime + e.duration - e.renderStart) : 0,
           scripts: e.scripts.map((x) => ({
+            start: x.startTime,
             url: x.sourceURL,
             duration: x.duration,
             invoker: `${x.invokerType}:${x.invoker}`,
@@ -493,6 +509,7 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
   });
   await watchGate(p);
   await throttleCpu(p, info);
+  const stopTrace = await traceMainThread(p);
   await p.goto(url);
   await p.waitForTimeout(4500); // past the 3.28 s gate, slowed down
   const profile = await p.evaluate(() => ({
@@ -508,8 +525,9 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
     morphed: document.getElementById("gilded-gate")?.hasAttribute("data-morph") ?? false,
     doc: location.href,
   }));
+  const thread = await stopTrace();
   await p.close();
-  return profile;
+  return { ...profile, thread };
 }
 
 /*
@@ -540,49 +558,60 @@ test("[PD-09] adds no long task while it plays, 4× CPU throttle (Chromium) @per
     "CPU throttling and long-animation-frame are Chromium-only",
   );
   const { shopCode } = await seedShop(request);
-  const plain = await profileLoad(page, `/s/${shopCode}`);
-  const scanned = await profileLoad(page, `/s/${shopCode}?src=qr`);
-  expect(plain.play).toBeNull();
-  const play = scanned.play;
-  expect(play).not.toBeNull();
-  // The morph is an inline script, so it joins in time even on a 4× slower CPU (design review P1-03).
-  expect(scanned.morphed).toBe(true);
-  const from = play ?? 0;
-  const gateCode = new Set([
-    scanned.doc,
-    ...scanned.scripts.filter((u) => !plain.scripts.includes(u)),
-  ]);
-  const during = scanned.frames.filter(
-    (f) => f.start + f.duration > from && f.start < from + TOTAL_MS,
-  );
-  const report = JSON.stringify({ during, gateCode: [...gateCode] });
-  // The same page without the gate is the control (C-106): its own inline scripts set the floor the gate adds to.
-  const docScripts = (p: LoadProfile): string =>
-    p.frames
-      .flatMap((f) => f.scripts.filter((x) => x.url === p.doc))
-      .map((x) => `${x.duration.toFixed(0)}/${String(x.forced)} ${x.invoker}`)
-      .join(", ") || "none";
-  console.warn(
-    `[gate-trace] ${test.info().project.name} doc scripts ≥ 5 ms (duration/forced invoker): plain ${docScripts(plain)}; scanned ${docScripts(scanned)}`,
-  );
-  for (const f of during) {
-    for (const x of f.scripts) {
-      // The gate's own scripts hold the same limit (C-82: its start runs the canvas in one frame and the beats in
-      // the next, so neither carries both).
-      if (gateCode.has(x.url))
-        expect(x.duration, report).toBeLessThanOrEqual(
-          x.url === scanned.doc ? GATE_SCRIPT_MS : LONG_TASK_MS,
-        );
-      else if (x.duration > LONG_TASK_MS) expect(plain.scripts, report).toContain(x.url);
+  await judgeMainThread(test.info(), async () => {
+    const judged: Judged[] = [];
+    const plain = await profileLoad(page, `/s/${shopCode}`);
+    const scanned = await profileLoad(page, `/s/${shopCode}?src=qr`);
+    expect(plain.play).toBeNull();
+    const play = scanned.play;
+    expect(play).not.toBeNull();
+    // The morph is an inline script, so it joins in time even on a 4× slower CPU (design review P1-03).
+    expect(scanned.morphed).toBe(true);
+    const from = play ?? 0;
+    const gateCode = new Set([
+      scanned.doc,
+      ...scanned.scripts.filter((u) => !plain.scripts.includes(u)),
+    ]);
+    const during = scanned.frames.filter(
+      (f) => f.start + f.duration > from && f.start < from + TOTAL_MS,
+    );
+    const report = JSON.stringify({ during, gateCode: [...gateCode] });
+    // The same page without the gate is the control (C-106): its own inline scripts set the floor the gate adds to.
+    const docScripts = (p: LoadProfile): string =>
+      p.frames
+        .flatMap((f) => f.scripts.filter((x) => x.url === p.doc))
+        .map((x) => `${x.duration.toFixed(0)}/${String(x.forced)} ${x.invoker}`)
+        .join(", ") || "none";
+    console.warn(
+      `[gate-trace] ${test.info().project.name} doc scripts ≥ 5 ms (duration/forced invoker): plain ${docScripts(plain)}; scanned ${docScripts(scanned)}`,
+    );
+    const judge = (start: number, ms: number, limit: number): void => {
+      const { cpu, parts } = scanned.thread.during(start, ms);
+      judged.push({
+        what: `${String(Math.round(start - from))} ms into the gate, ${parts}; ${report}`,
+        ms,
+        cpu,
+        limit,
+      });
+    };
+    for (const f of during) {
+      for (const x of f.scripts) {
+        // The gate's own scripts hold the same limit (C-82: its start runs the canvas in one frame and the beats in
+        // the next, so neither carries both).
+        if (gateCode.has(x.url))
+          judge(x.start, x.duration, x.url === scanned.doc ? GATE_SCRIPT_MS : LONG_TASK_MS);
+        else if (x.duration > LONG_TASK_MS) expect(plain.scripts, report).toContain(x.url);
+      }
+      // Rendering-only frames after first paint (PD-09: the letter forge's weight axis and letter-spacing, the
+      // hand-off's clip-path; ~56–64 ms at 4×) stay within the long-task limit too; the forge's window has its allowance.
+      if (f.scripts.length === 0 && f.start > scanned.paint) {
+        const forging =
+          f.start + f.duration > from + GATE.forge.at && f.start < from + GATE.forge.endCapMs;
+        judge(f.start, f.duration, forging ? FORGE_RENDER_MS : LONG_TASK_MS);
+      }
     }
-    // Rendering-only frames after first paint (PD-09: the letter forge's weight axis and letter-spacing, the
-    // hand-off's clip-path; ~56–64 ms at 4×) stay within the long-task limit too; the forge's window has its allowance.
-    if (f.scripts.length === 0 && f.start > scanned.paint) {
-      const forging =
-        f.start + f.duration > from + GATE.forge.at && f.start < from + GATE.forge.endCapMs;
-      expect(f.duration, report).toBeLessThanOrEqual(forging ? FORGE_RENDER_MS : LONG_TASK_MS);
-    }
-  }
+    return judged;
+  });
 });
 
 /** The beats captured for inspection: spark, converge, late converge, ignite, orbit + forge, forged, the
