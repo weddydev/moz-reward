@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-123 | Android SDK licence accepted; first staging app built and signed (P5-04) | 16 Dec 2026 | H-124 (phone test) |
 | H-122 | Android upload key created, password and key file backed up (P5-04) | 16 Dec 2026 | H-123 (licence, first build) |
 | H-121 | P5-02 on staging, signed in: install, offline card and Wallet, nothing left after sign-out | 16 Dec 2026 | — |
 | H-120 | Staging site login file for lane B's Claude (`~/.config/moz/staging-auth` in WSL) | 14 Dec 2026 | — |
@@ -103,6 +104,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-123 | Badshah installed the command-line tools 19.0 in `~/android-sdk` (WSL) and accepted the SDK licence; Claude built `com.mozrewards.app.staging` 1.0.0 unsigned from `036bf2b2` (first compile, no errors; minSdk 28, target 36); Badshah signed the APK in an own terminal. Claude checked at 08:53 IST: v3 signature valid, certificate = the H-122 fingerprint, aligned (APK SHA-256 `69dbcb9f…77c4`). `twa.ts check staging` still to run after the fingerprint deploys. The `.aab` isn't signed (needed for Play only). | Badshah | 16 Dec 2026 |
 | H-122 | Java 17 (`openjdk-17-jdk-headless`) installed in WSL; upload key created with `keytool` in Badshah's own terminal (`twa/moz-rewards-upload.keystore`, alias `upload`, RSA 4096, git-ignored). Badshah confirmed at 08:35 IST that the password and a copy of the file are in the password manager; Claude never saw the password. Public SHA-256 `23:28:B6:CF:73:C1:3C:7C:94:FB:E7:CC:0C:70:A0:2E:5D:17:4D:05:A1:B3:CB:11:42:D9:FC:40:1B:7B:1F:CD`, set for staging on `wip/P5-A-close`. | Badshah | 16 Dec 2026 |
 | H-121 | P5-02 signed in on staging (release `e5745669`), desktop Chrome: the app installs and opens on the Wallet; offline it shows the member card and the saved Wallet; after sign-out, offline shows neither. Reported by Badshah, 08:25 IST: "all three fine" (Claude can't sign in there). | Badshah | 16 Dec 2026 |
 | H-120 | Marked done by talha.syed (14 Dec 2026) for lane B's laptop. Lane A (Mac) could not check the file; lane B's Claude is asked to confirm it with `curl -u` (401 → 200, nothing printed) and then run its held staging checks (SIGNALS 2026-12-14 13:25). **Confirmed by lane B's Claude 14 Dec 14:10 IST:** `/legal/game-rules`, `/terms`, `/privacy`, `/join` 401 without → 200 with; `/game` 307 to sign-in. | Badshah (file) / talha.syed (closed) | 14 Dec 2026 |
@@ -200,6 +202,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-123 — Android tools, licence, first build (16 Dec 2026)
+`~/android-sdk/cmdline-tools/latest` from `commandlinetools-linux-13114758_latest.zip` (SHA-1 checked); `sdkmanager --sdk_root=$HOME/android-sdk "platform-tools" "platforms;android-36" "build-tools;36.1.0"` and the licence read and accepted by the human. Claude: Bubblewrap 1.28.1 wants `tools/` in the SDK folder (link `tools` → `cmdline-tools/latest`) and `~/.bubblewrap/config.json` with both paths; then `twa/README.md` "Every build".
 
 ### H-122 — Android upload key (16 Dec 2026)
 In the own Ubuntu terminal: `sudo apt install openjdk-17-jdk-headless`; in `twa/` the two `keytool` commands of `twa/README.md` "Once ever" (the password typed at the prompt); the key file and password into the password manager; only the `SHA256:` line to Claude.

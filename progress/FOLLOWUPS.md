@@ -412,10 +412,17 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-13] From the offline-counter flake (LOW, 16 Dec): `src/instrumentation-client.ts` gives up for the page's life (`data-monitoring="failed"`) when the Sentry chunk is cut mid-fetch; consider one more try on the next `online` event (a retry when offline from the start already exists).
 - [P5-13] From P5-04 (LOW, 16 Dec): `public/sw.js` shows push notifications with `badge: /icons/icon-192.png`, an opaque picture; Android paints a badge's opaque pixels white, so the status bar may show a white square. `twa/icons/monochrome-512.png` has the right shape (a copy in `public/icons/` needs staging's `@pwa` list). Look at it on the first real phone.
 - [P5-A close] Reviews 16 Dec (code, security, design; code as of `50659c24`): 0 BLOCK, 0 HIGH, 10 MEDIUM, being fixed in one batch on `wip/P5-A-close`.
-- [P5-13, security LOW] The Android upload key stays trusted in production: drop its fingerprint from `production.env` once only Play-signed builds are used.
+- ~~[P5-13, security LOW] The Android upload key stays trusted in production: drop its fingerprint from `production.env` once only Play-signed builds are used.~~ No longer applies (16 Dec): production never trusts the upload key (`1d9de2c4`).
 - [P5-04, security LOW, before the first signed build] `scripts/twa.ts`: exclude `device-transfer` in `dataExtractionRules`; let `getLaunchingUrl()` accept only our own host in the WebView fallback.
 - [P5-13, security LOW] Bubblewrap's 314 packages aren't locked in git: commit its lockfile under `twa/`, use `npm ci`, add it to OSV.
 - [P5-13, docs LOW] SECURITY.md:200 omits `/offline` and `/.well-known/assetlinks.json` from staging's basic-auth exceptions.
 - [P5-09, code LOW] `OfflineWallet.tsx:40` shows a time without a date: a copy saved yesterday reads "As of 18:00".
 - [P5-09, design LOW] Offline page says "Everything else comes back when you're online" above a saved Wallet (`OfflineView.tsx:17`); ComplaintForm doesn't focus the first bad field, nor the message after success; Help questions sit in a flat bordered box, not the §6.1 card; the iPhone guide in landscape cuts scrolled steps hard under the description.
 - [P5-13, design LOW] Screenshots: listing `4-shop.png` (the dock cuts the offers heading) and `1-wallet.png` (dark first digits); web manifest shots show monogram shops and a Market tab; `landing-install-ios-390--pixel7.png` is blank (`shop-landing.spec.ts:411` probably shoots the wrong page).
+- [P5-13, security LOW] `src/server/ops/sweeps.ts:83`: add `files` to the erasure sweep's audit `changes`, or an hour that only removes leftover files writes no audit row.
+- [P5-13, security LOW] RUNBOOK §28: the erasure sweep takes the oldest 25 accounts; 25 that always fail would hold back newer ones. Also test leftover receipt and listing photos (only exports are covered).
+- [P5-04, security LOW, before the first Play upload] `twa/README.md` step 3: `jarsigner -verify` exits 0 on an unsigned bundle; require "jar verified" and compare `keytool -printcert -jarfile`. Add the SDK folder setup (H-123 steps) to "Once per laptop".
+- [P5-13, docs LOW] ROPA row 27: name postcodes.io as a recipient of a shop application's postcode (check the form's lookup first).
+- [P5-09, design LOW] Me at 320: the "Reduced" animation option breaks as "Reduce / d".
+- [P5-A close] E2E "Me: profile header…" (pixel7) timed out once in `gate:task` and takes ~32 s alone against ~30 s: split or shorten it.
+- [P5-09, LOW] The owner of a closed shop can't delete their own account (policy refuses any seat); probably needs a migration and a security review.
