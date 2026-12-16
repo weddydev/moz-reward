@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-109 | Secret scanning and push protection turned on for the public repo | 16 Dec 2026 | Read the existing alerts (repo owner login only) |
 | H-124 | Staging Android app checked on two real phones (P5-04) | 16 Dec 2026 | H-125 (Play closed test) |
 | H-123 | Android SDK licence accepted; first staging app built and signed (P5-04) | 16 Dec 2026 | H-124 (phone test) |
 | H-122 | Android upload key created, password and key file backed up (P5-04) | 16 Dec 2026 | H-123 (licence, first build) |
@@ -105,6 +106,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-109 | Secret Protection and Push protection on in GitHub, seen in Badshah's screenshot of the settings page (16 Dec, about 22:00 IST). Not confirmed with `gh api`: lane B's login isn't a repo admin, so the settings and the alert list are hidden from it. Whether older commits raised alerts is **not known yet**. | Badshah | 16 Dec 2026 |
 | H-124 | Signed staging app (`com.mozrewards.app.staging` 1.0.0) checked on talha.syed's Poco F7 (HyperOS) and Badshah's vivo V17 Pro (Android 12). Reported by Badshah, 13:46 IST: "done, all fine on both phones". No screenshots sent and the Poco's Android version not given. | Badshah | 16 Dec 2026 |
 | H-123 | Badshah installed the command-line tools 19.0 in `~/android-sdk` (WSL) and accepted the SDK licence; Claude built `com.mozrewards.app.staging` 1.0.0 unsigned from `036bf2b2` (first compile, no errors; minSdk 28, target 36); Badshah signed the APK in an own terminal. Claude checked at 08:53 IST: v3 signature valid, certificate = the H-122 fingerprint, aligned (APK SHA-256 `69dbcb9f…77c4`). `twa.ts check staging` still to run after the fingerprint deploys. The `.aab` isn't signed (needed for Play only). | Badshah | 16 Dec 2026 |
 | H-122 | Java 17 (`openjdk-17-jdk-headless`) installed in WSL; upload key created with `keytool` in Badshah's own terminal (`twa/moz-rewards-upload.keystore`, alias `upload`, RSA 4096, git-ignored). Badshah confirmed at 08:35 IST that the password and a copy of the file are in the password manager; Claude never saw the password. Public SHA-256 `23:28:B6:CF:73:C1:3C:7C:94:FB:E7:CC:0C:70:A0:2E:5D:17:4D:05:A1:B3:CB:11:42:D9:FC:40:1B:7B:1F:CD`, set for staging on `wip/P5-A-close`. | Badshah | 16 Dec 2026 |
@@ -204,6 +206,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-109 — secret scanning and push protection (16 Dec 2026)
+GitHub → the repo → Settings → Advanced Security → bottom of the page, **Secret Protection** → Enable, then **Push protection** → On. Alerts: repo → Security → Secret scanning.
 
 ### H-124 — the app on real phones (16 Dec 2026)
 Copy `twa/build/staging/app-release-signed.apk` to the phone, install, enter the staging login. Asked to check: (1) full screen, no address bar; (2) no notification question at launch, then Me → Notifications and offers → "Turn on notifications" → Android 13+ asks; (3) no Install button; (4) a real push: ask for gold at a shop, staff approve it on a laptop, the notification arrives and opens the right page (there is no "send test" button); (5) Chrome disabled, Firefox default: a toolbar shows, and email-link sign-in, Wallet, a gold request and the member card work; (6) the same without the notification question on Android 12.
