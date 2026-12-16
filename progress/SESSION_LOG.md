@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (09:08 IST) — lane B — P5-A review batch pushed, first Android build signed, autopilot ended
+- P5-A reviews (code, security, design): 0 BLOCK, 0 HIGH, 10 MEDIUM, all fixed on `wip/P5-A-close` `1d9de2c4`; security re-review PASS (4 LOW → FOLLOWUPS). code-review done `50659c24`.
+- `gate:task` **failed** at E2E (97 passed, 2 pixel7 timeouts; unit 5474, int 8285, build, SAST passed), not re-run: one test split (6/6), the other passes alone (~32 s). CI 49701377635 green on `9a7cf095`; CI 49711532489 on `1d9de2c4` pending.
+- P5-04 on staging: asset links 200 `[]` without the login, near misses 401. H-121–H-123 done; signed staging APK matches the upload key.
+- NOT VERIFIED: the batch on WebKit in its final form, the app on a phone (H-124).
+
 ## 2026-12-16 (07:34 IST) — lane B — P5-04 landed without a tick, three test fixes (merge `0399cb33`)
 - P5-04: asset links per environment, Android settings (`twa/`, `scripts/twa.ts`), Play listing, data-safety draft. `gate:task` PASS on `c55cdd14` (unit 5473, int 8281, E2E 6/6); CI 49679409333 green on attempt 2 (attempt 1: Microsoft apt server 403, and the fraud plan test).
 - Test fixes: KI-49 (offline counter), KI-373 (fraud plan), KI-374 (iPhone install prompt). CI 49687367816 green; landing spec on iphone14 ×10 and webkit ×10 green (49687367092, 49687372797).

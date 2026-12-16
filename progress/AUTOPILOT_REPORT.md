@@ -58,9 +58,9 @@ Resumed 05:58 16 Dec on the human's word (the 05:31 stop was not a weekly limit)
 ### Awaiting sign-off
 
 ## Lane B · Badshah
-Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | usage limit | autopilot off | nothing ready>) · restart timers 02:29 (fired, the run was still going) and 07:36 IST (estimated reset 07:30)
+Run: 2026-12-15 night · started 22:18 IST · ended 09:08 (soft stop 09:00) · restart timers 02:29 (fired, the run was still going) and 07:36 (replaced: the limit hit ~06:25, reset 07:20); none pending
 ### Summary
-(written at the end of the run)
+P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit shards on CI, four test fixes (KI-369, KI-49, KI-373, KI-374). P5-A reviews done (code, security, design): 10 MEDIUM fixed on `wip/P5-A-close` `1d9de2c4`, not landed: CI 49711532489 pending; the local `gate:task` failed at E2E on two pixel7 timeouts and was not re-run. In the morning with Badshah: H-121, H-122 and H-123 done; the first Android app is built and signed. Next: land the batch, then the phone test (H-124).
 ### Done
 - Before autopilot (manual): P5-02's red WebKit test root-caused (menu prefetches meet the network cut, KI-129) and fixed, `4b014235`; CI 49591397282 running.
 - 23:39: P5-02 CI 49591397282 cut at 45 min + one flake: root-caused to the test (KI-370), fixed, rebased `4b98c9a8`, CI 49611106697 running.
@@ -71,13 +71,14 @@ Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | 
 - 04:13: **P5-03 landed** — merge `b1401550`, CI 49659407883 green on `bb2f2251`; staging check next. Its first CI run (49645537799) was red on test-only problems, fixed in the spec.
 - **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
 - 07:34: **P5-04 landed, not ticked** — merge `0399cb33`, with three test fixes (offline counter, iPhone install test, fraud plan test). Cut off by the usage limit ~06:25–07:20.
+- 09:08: P5-A review batch pushed (`1d9de2c4`), security re-review PASS; waits for CI.
 ### Parked (needs you)
 - ~~H-121~~ done 08:25 by Badshah: install, offline and sign-out all fine on staging.
-- P5-04 — the Android app is configured but has never been compiled, signed or run: needs the signing key (H-122), the Android licence and first build (H-123), a phone (H-124), and the Play closed test (H-125).
+- P5-04 — the Android app is built and signed (H-122, H-123 done 16 Dec). Still needs the phone test (H-124, once staging trusts the app) and the Play closed test (H-125).
 ### Decisions to review
 - CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
 - P5-03 install button: only "Not now" or Cancel counts as a dismissal; iPhone shows it in Safari only; once installed it never returns on that device; hidden on a phone held sideways (Me's row stays) — PRODUCT is silent — undo: DECISIONS 16 Dec "P5-03".
 - P5-04: package names `com.mozrewards.app` / `.staging`; with no key configured the site trusts no app; the Play text leaves out the Market — undo: DECISIONS 16 Dec "P5-04" (names only until the first Play upload).
 ### Questions
-- H-126: how do Google's reviewers sign in, are the package names right, are "Featured" places paid, does data seen by shops count as "shared"?
+- H-126: how do Google's reviewers sign in, are "Featured" places paid, does data seen by shops count as "shared"? (Package names confirmed 16 Dec.)
 ### Awaiting sign-off
