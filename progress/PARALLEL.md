@@ -3,7 +3,7 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: P5-08 by talha.syed since 2026-12-16 15:08
+Landing: free
 Main: green
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P5-08 | A | wip/P5-08 | 2026-12-16 03:08 | src/app/robots.ts src/app/sitemap.ts tests/perf/ next.config.ts(lock) src/components/ui/image* src/features/**/images drizzle/ src/server/db/schema/ docs/plans/p5-08.md tests/integration/caching-headers* tests/e2e/caching* src/app/robots.test.ts src/app/sitemap.test.ts (widened 16 Dec 03:27, step B:) src/lib/seo/ src/server/repos/sitemap.ts src/server/services/sitemap.ts tests/integration/sitemap* (widened 16 Dec 04:12, step G:) scripts/db-explain.ts scripts/db-explain-seed.ts scripts/lib/explain-report* package.json(script line; lock held under P5-07) scripts/release-db-check.ts(exports only; in P5-07 claim) (widened 16 Dec 04:35, steps E/E2:) src/components/ui/ShopImage.tsx src/components/ui/shop-image.test.tsx src/components/ui/cover-photo.test.tsx tests/e2e/images.spec.ts src/server/repos/shops.ts src/server/repos/wallet.ts src/features/wallet/view.ts src/lib/uploads.ts src/server/images/ src/components/motion/GildedGate.tsx (widened 16 Dec 04:57, E2:) src/server/jobs/images-pipeline.ts tests/integration/uploads.test.ts (widened 16 Dec 06:08, lane watcher:) src/lib/uploads-srcset.test.ts (widened 16 Dec 07:01, step H:) tests/e2e/celebrations.spec.ts (widened 16 Dec 07:31, steps C/D:) scripts/bundle-report.ts scripts/lib/bundle-report* (widened 16 Dec 09:59, step D1:) scripts/lib/client-graph* src/lib/client-bundle.guard.test.ts src/lib/share-cards* src/lib/complaints* src/lib/offers/banner-spec* src/lib/auth-sign-out* src/features/share-cards/{deliver.ts,ShareCardButton.tsx} src/features/me/ComplaintForm.tsx src/features/offers/{editor-model.ts,BannerBuilder.tsx} src/features/auth/SignOutButton* (not src/features/{portal,install,pwa}/: lane B's P5-03) (widened 16 Dec 14:04, P5-07 rebase fix:) src/lib/auth-client.ts src/lib/auth-client-passkey.ts src/features/auth/{passkey-step-up*,prove-with-passkey.ts,PasskeyManager.tsx,passkey-manager.test.tsx,StaffSignInForm.tsx} src/features/admin/{StepUpDialog.tsx,plans/CreditNotes.tsx,applications/ActivationDialogs.tsx} src/features/customers/CustomerExport.tsx src/features/staff/StaffBoard.tsx docs/evidence/P5-08-walk.md |
 | P5-09 | B | wip/P5-09 | 2026-12-16 09:14 | docs/plans/p5-09.md tests/e2e/a11y src/components/ui/ src/components/motion/ src/features/ src/lib/keep-focus* src/lib/focus-invalid* tests/support/a11y-routes* |
 
 ## Shared-file locks
@@ -31,5 +30,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| package.json | A | P5-08 | 2026-12-16 11:23 |
 | src/app/globals.css | B | P5-09 | 2026-12-16 12:52 |
