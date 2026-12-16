@@ -265,7 +265,8 @@ install_file "$HERE/../backup/moz-backup-public.asc" /etc/moz/backup/public.asc 
 units_changed=0
 for unit in moz-backup@.service moz-backup@.timer moz-basebackup@.service moz-basebackup@.timer \
   moz-origin-firewall-refresh.service moz-origin-firewall-refresh.timer \
-  moz-seed-reset.service moz-seed-reset.timer moz-load-test-prune.service moz-load-test-prune.timer; do
+  moz-seed-reset.service moz-seed-reset.timer moz-load-test-prune.service moz-load-test-prune.timer \
+  moz-synthetic@.service moz-synthetic@.timer; do
   install_file "$FILES/systemd/$unit" "/etc/systemd/system/$unit" 0644
   if ((LAST_CHANGED)); then units_changed=1; fi
 done

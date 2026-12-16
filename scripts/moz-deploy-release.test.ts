@@ -45,6 +45,8 @@ compose() {
   for last; do :; done
   if [[ $1 == up ]]; then ! has_fail "up:$sha:$last"; return; fi
   if [[ $1 == run ]]; then
+    [[ -n ${"${SYNTHETIC_BASIC_AUTH:-}"} ]] && echo "auth-env ${"${SYNTHETIC_BASIC_AUTH%%:*}"}:${"${#SYNTHETIC_BASIC_AUTH}"}" >>"$LOG"
+    [[ $* == *synthetic-check* ]] && { ! has_fail synthetic; return; }
     [[ $* == *seed.mjs* ]] && { ! has_fail seed; return; }
     [[ $* == *demo-signin-check* ]] && { ! has_fail signin; return; }
   fi
@@ -71,6 +73,8 @@ docker() {
   echo "docker $*" >>"$LOG"
   case "$1 $2" in
     "image inspect") return 0 ;;
+    # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
+    "run --rm") if [[ $* == *hash-password* ]] && ! has_fail hash; then printf '$2a$14$%s' "$(printf 'a%.0s' {1..53})"; fi ;;
     "image ls") if [[ $* == *CreatedAt* ]]; then cat "$T/images-by-date"; else cut -d'|' -f2 "$T/images-by-date"; fi ;;
   esac
 }
@@ -319,7 +323,12 @@ describe(
     };
 
     it("[P0-15] init-env pins the backup key, sets the archive-off lever, enables both backup timers and (staging) the demo reset timer", () => {
-      units(["moz-backup@.timer", "moz-basebackup@.timer", "moz-seed-reset.timer"]);
+      units([
+        "moz-backup@.timer",
+        "moz-basebackup@.timer",
+        "moz-synthetic@.timer",
+        "moz-seed-reset.timer",
+      ]);
       const r = run("cmd_init_env staging");
       expect(r.stderr).toMatch(/init-env staging: done/);
       expect(r.status).toBe(0);
@@ -331,12 +340,13 @@ describe(
       expect(enabled).toEqual([
         "systemctl enable --now --quiet moz-backup@staging.timer",
         "systemctl enable --now --quiet moz-basebackup@staging.timer",
+        "systemctl enable --now --quiet moz-synthetic@staging.timer",
         "systemctl enable --now --quiet moz-seed-reset.timer",
       ]);
     });
 
     it("[P0-15] init-env leaves the lever alone once wal-g has its keys, and production gets no demo reset timer", () => {
-      units(["moz-backup@.timer", "moz-basebackup@.timer"]);
+      units(["moz-backup@.timer", "moz-basebackup@.timer", "moz-synthetic@.timer"]);
       mkdirSync(path.join(t, "etc", "production", "walg"), { recursive: true });
       writeFileSync(path.join(t, "etc", "production", "walg", "walg.env"), "WALG=1\n");
       const r = run("cmd_init_env production");
@@ -347,12 +357,17 @@ describe(
       expect(r.calls.filter((c) => c.startsWith("systemctl enable"))).toEqual([
         "systemctl enable --now --quiet moz-backup@production.timer",
         "systemctl enable --now --quiet moz-basebackup@production.timer",
+        "systemctl enable --now --quiet moz-synthetic@production.timer",
       ]);
       expect(r.calls).toContain("gen_secret db-umami");
     });
 
     it("[P0-15] init-env refuses when harden.sh has not installed a timer", () => {
       units(["moz-backup@.timer", "moz-basebackup@.timer"]);
+      const none = run("cmd_init_env staging");
+      expect(none.status).toBe(1);
+      expect(none.stderr).toMatch(/moz-synthetic@\.timer is not installed: run harden\.sh first/);
+      units(["moz-synthetic@.timer"]);
       const r = run("cmd_init_env staging");
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/moz-seed-reset\.timer is not installed: run harden\.sh first/);
@@ -618,3 +633,117 @@ describe("[P5-12] moz-deploy: Caddy's access logs readable by the worker (C-305)
     for (const f of readdirSync(dir)) expect(statSync(path.join(dir, f)).mode & 0o777).toBe(0o640);
   });
 });
+
+describe(
+  "[P5-12] moz-deploy synthetic (step D; design check M3, M5, L5)",
+  { timeout: 60_000 },
+  () => {
+    const envFile = (e: string, role: string, body: string): void => {
+      mkdirSync(path.join(t, "etc", e, "env"), { recursive: true });
+      writeFileSync(path.join(t, "etc", e, "env", `${role}.env`), body);
+    };
+    const login = (e: string): void => {
+      writeFileSync(path.join(t, "etc", e, "secrets", "synthetic-auth"), "f".repeat(64));
+      writeFileSync(
+        path.join(t, "etc", e, "secrets", "synthetic-auth.hash"),
+        `$2a$14$${"b".repeat(53)}`,
+      );
+    };
+    const checks = (calls: string[]): string[] =>
+      calls.filter((c) => c.includes("synthetic-check"));
+
+    it("[P5-12] the timer runs the checks on the current release when enabled; staging's run alone gets its own login", () => {
+      setRelease("staging", SHA);
+      envFile("staging", "worker", "SYNTHETIC_ENABLED='true'\n");
+      login("staging");
+      const r = run("cmd_synthetic staging admin");
+      expect(r.status).toBe(0);
+      expect(checks(r.calls)).toEqual([
+        `compose ${SHA} run --rm --no-deps -T -e SYNTHETIC_BASIC_AUTH worker node cli/synthetic-check.mjs`,
+      ]);
+      // `synthetic:` + the 64-character password = 74 characters, in the run's environment only (never argv).
+      expect(r.calls).toContain("auth-env synthetic:74");
+      expect(r.calls.join("\n")).not.toContain("f".repeat(64));
+      expect(r.stderr).toMatch(/synthetic staging: every check passed/);
+    });
+
+    it("[P5-12] production gets no basic-auth login, and the timer skips while the maintenance page is on", () => {
+      setRelease("production", SHA);
+      envFile("production", "worker", "SYNTHETIC_ENABLED='true'\n");
+      envFile("production", "caddy", "MAINTENANCE='on'\n");
+      const skipped = run("cmd_synthetic production admin");
+      expect(skipped.status).toBe(0);
+      expect(checks(skipped.calls)).toEqual([]);
+      expect(skipped.stderr).toMatch(/maintenance page is on, skipped/);
+      // CI's smoke refuses it: deploy.yml checks the maintenance page itself.
+      const ci = run("cmd_synthetic production ci");
+      expect(ci.status).toBe(1);
+      expect(ci.stderr).toMatch(/the maintenance page is on/);
+      envFile("production", "caddy", "MAINTENANCE='off'\n");
+      const live = run("cmd_synthetic production admin");
+      expect(live.status).toBe(0);
+      expect(checks(live.calls)).toEqual([
+        `compose ${SHA} run --rm --no-deps -T worker node cli/synthetic-check.mjs`,
+      ]);
+      expect(live.calls.some((c) => c.startsWith("auth-env"))).toBe(false);
+    });
+
+    it("[P5-12] the timer skips while SYNTHETIC_ENABLED isn't true or there is no release; CI's smoke runs regardless, or fails", () => {
+      const none = run("cmd_synthetic staging admin");
+      expect(none.status).toBe(0);
+      expect(none.stderr).toMatch(/no release yet, skipped/);
+      expect(run("cmd_synthetic staging ci").status).toBe(1);
+      setRelease("staging", SHA);
+      login("staging");
+      envFile("staging", "worker", "SYNTHETIC_ENABLED='false'\n");
+      const off = run("cmd_synthetic staging admin");
+      expect(off.status).toBe(0);
+      expect(checks(off.calls)).toEqual([]);
+      expect(off.stderr).toMatch(/SYNTHETIC_ENABLED is not true, skipped/);
+      expect(checks(run("cmd_synthetic staging ci").calls)).toHaveLength(1);
+    });
+
+    it("[P5-12] a failed check fails the run (the unit fails; health.synthetic alerts from the heartbeat)", () => {
+      setRelease("staging", SHA);
+      envFile("staging", "worker", "SYNTHETIC_ENABLED='true'\n");
+      login("staging");
+      const r = run("cmd_synthetic staging admin", "synthetic");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/synthetic staging: a check failed/);
+    });
+
+    // The gen_secret stub only logs: the password file is written here, as the real one would.
+    const password = (e: string): void => {
+      writeFileSync(path.join(t, "etc", e, "secrets", "synthetic-auth"), "f".repeat(64));
+    };
+
+    it("[P5-12] staging's login is generated once: a password, then its bcrypt hash from Caddy's own image", () => {
+      password("staging");
+      const r = run("ensure_synthetic_auth staging; generated_env staging caddy");
+      expect(r.status).toBe(0);
+      expect(r.calls).toContain("gen_secret synthetic-auth");
+      expect(
+        r.calls.filter((c) =>
+          /^docker run --rm -i --network none caddy:\S+ caddy hash-password$/.test(c),
+        ),
+      ).toHaveLength(1);
+      expect(
+        readFileSync(path.join(t, "etc", "staging", "secrets", "synthetic-auth.hash"), "utf8"),
+      ).toMatch(/^\$2a\$14\$a{53}$/);
+      // Production's Caddy has no basic auth and gets no such value (the call log is cumulative: still one hash).
+      expect(
+        run("generated_env production caddy").calls.filter((c) => c.includes("hash-password")),
+      ).toHaveLength(1);
+    });
+
+    it("[P5-12] no bcrypt hash back from Caddy: nothing is kept and the step fails", () => {
+      password("staging");
+      const r = run("ensure_synthetic_auth staging", "hash");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/caddy hash-password gave no bcrypt hash/);
+      expect(existsSync(path.join(t, "etc", "staging", "secrets", "synthetic-auth.hash"))).toBe(
+        false,
+      );
+    });
+  },
+);
