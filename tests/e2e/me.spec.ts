@@ -245,27 +245,28 @@ test("[P5-01] /delete-account: a signed-in customer goes straight to the confirm
   await staffContext.close();
 });
 
-test("[P5-01] a shop's only owner is told on both pages to transfer or close it first, and nothing is deleted", async ({
-  page,
-  signInAs,
-  shoot,
-}) => {
-  const me = await signInAs("owner");
-  for (const [path, testId] of [
-    ["/delete-account", "delete-account-team"],
-    ["/me/privacy/delete", "delete-team"],
-  ] as const) {
+// One test per page: three sizes of both outlast one test's time limit on a busy laptop.
+for (const [path, testId] of [
+  ["/delete-account", "delete-account-team"],
+  ["/me/privacy/delete", "delete-team"],
+] as const) {
+  test(`[P5-01] ${path}: a shop's only owner is told to transfer or close it first, and nothing is deleted`, async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    const me = await signInAs("owner");
     await page.goto(path);
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(page.getByTestId(testId)).toContainText(
       "You're the only owner of a shop. Transfer ownership or close the shop first",
     );
     await expect(page.getByTestId("delete-confirm")).toHaveCount(0);
+    // Still signed in: nothing was revoked.
+    expect((await session(page.request))?.user.email).toBe(me.email);
     await shootSizes(page, shoot, `${testId}-owner`);
-  }
-  // Still signed in: nothing was revoked.
-  expect((await session(page.request))?.user.email).toBe(me.email);
-});
+  });
+}
 
 test("[P5-01] the confirm asks for a fresh sign-in when the last one is over 15 minutes old", async ({
   page,
