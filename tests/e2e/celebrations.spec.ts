@@ -2,7 +2,7 @@ import { gzipSync } from "node:zlib";
 import { type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { POUR } from "@/lib/motion/ingot";
 import { VAULT } from "@/lib/motion/vault";
-import { medianFrameRate, throttleCpu } from "./support/cpu-throttle";
+import { LONG_TASK_MS, medianFrameRate, throttleCpu } from "./support/cpu-throttle";
 import { relay } from "./support/relay";
 import { expect, test, testApiHeaders } from "./support/test";
 
@@ -592,15 +592,25 @@ test("[P1-15] the moment is its own chunk, ≤ 35 KB gzip, fetched at idle befor
 
 /**
  * The celebration (points credited → reward unlocked) under the calibrated 4× CPU throttle, from the tap on the
- * /dev/motion demo until every animation in the moment has finished.
+ * /dev/motion demo until every animation in the moment has finished. With `idleMs`, the page is then watched, still
+ * throttled, at idle for up to that long (or until 1 s after the first AudioContext, when the caller counts them in
+ * `__ctx`): `idle` lists the long tasks (start after the moment's end, duration) of that time.
  */
-async function celebrationRun(page: Page, info: TestInfo) {
+async function celebrationRun(page: Page, info: TestInfo, idleMs = 0) {
   await page.addInitScript(() => {
-    const w = window as unknown as { __long: number[]; __loaf: string[] };
+    const w = window as unknown as {
+      __long: number[];
+      __longAt: { start: number; ms: number }[];
+      __loaf: string[];
+    };
     w.__long = [];
+    w.__longAt = [];
     w.__loaf = [];
     new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) w.__long.push(e.duration);
+      for (const e of list.getEntries()) {
+        w.__long.push(e.duration);
+        w.__longAt.push({ start: e.startTime, ms: e.duration });
+      }
     }).observe({ type: "longtask", buffered: false });
     // KI-48's attribution for every frame over 50 ms: the script (invoker, function), its forced style + layout,
     // and the frame's own render step, so a CI sighting names its cause in the log (C-130, KI-133).
@@ -671,10 +681,38 @@ async function celebrationRun(page: Page, info: TestInfo) {
       )
         break;
     }
-    return { times, rewarded: card !== null, long: [...w.__long], loaf: [...w.__loaf] };
+    return {
+      times,
+      rewarded: card !== null,
+      long: [...w.__long],
+      loaf: [...w.__loaf],
+      end: performance.now(),
+    };
   });
   await page.getByTestId("demo-celebrate-reward").click();
   const run = await measuring;
+  const idle =
+    idleMs > 0
+      ? await page.evaluate(
+          async ({ ms, end }) => {
+            const w = window as unknown as {
+              __longAt: { start: number; ms: number }[];
+              __ctx?: { at: number }[];
+            };
+            // Up to `ms`, or 1 s after the first AudioContext was built when the caller counts them (`__ctx`).
+            const built = (): boolean => {
+              const at = w.__ctx?.[0]?.at;
+              return at !== undefined && performance.now() - at > 1_000;
+            };
+            while (performance.now() - end < ms && !built())
+              await new Promise(requestAnimationFrame);
+            return w.__longAt
+              .filter((t) => t.start >= end)
+              .map((t) => ({ ...t, start: t.start - end }));
+          },
+          { ms: idleMs, end: run.end },
+        )
+      : [];
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   const frames = run.times;
   // From the first frame after the chunk arrived (the dialog's first paint), the moment itself.
@@ -690,7 +728,7 @@ async function celebrationRun(page: Page, info: TestInfo) {
   console.warn(
     `[celebration-trace] ${info.project.name} frames ${String(frames.length)} fps ${fps.toFixed(1)} p95 ${p95.toFixed(1)} long ${run.long.map((d) => d.toFixed(0)).join(",") || "0"}${run.loaf.length ? ` loaf ${run.loaf.join(" | ")}` : ""}`,
   );
-  return { frames, rewarded: run.rewarded, fps, p95, longest };
+  return { frames, rewarded: run.rewarded, fps, p95, longest, end: run.end, idle };
 }
 
 /**
@@ -712,10 +750,60 @@ test("[P1-15] the celebration plays under 4× CPU throttling with no long task o
   // costly as a custom property set on <html>: ~17 ms for /dev/motion's 460 elements at the calibrated 4×) plus
   // the dialog's own first style and layout. The celebration now opens its dialog in the next frame
   // (`openOnFrame`), so the commit (~7–11 ms) and the restyle (~35–45 ms) are two tasks (KI-133).
-  const run = await celebrationRun(page, test.info());
+  // The idle after the moment (KI-87, 27 Nov: a 229 ms task ~0.2 s after it ended, outside the moment's window):
+  // the tap's sound unlock builds the first AudioContext once the moment releases its hold, at most 10 s after the
+  // hold began (`BUILD_WAIT_MS`, sound.ts; ~6.6 s after the moment's end on the Mac). Since fix-qa-1212 that
+  // constructor opens no output device (1–18 ms); the idle around it holds `LONG_TASK_MS` (P5-08 step H). Counted
+  // from before any page script.
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      __ctx: { at: number; ms: number; ctx: AudioContext }[];
+      AudioContext?: typeof AudioContext;
+    };
+    w.__ctx = [];
+    const Real = w.AudioContext;
+    if (!Real) return;
+    w.AudioContext = class extends Real {
+      constructor(options?: AudioContextOptions) {
+        const t0 = performance.now();
+        super(options);
+        w.__ctx.push({ at: t0, ms: performance.now() - t0, ctx: this });
+      }
+    };
+  });
+  const IDLE_MS = 11_000;
+  const run = await celebrationRun(page, test.info(), IDLE_MS);
   expect(run.rewarded, "the reward moment started").toBe(true);
   expect(run.frames.length).toBeGreaterThan(30);
   expect(run.longest).toBeLessThanOrEqual(CELEBRATION_MOMENT_MS);
+  const ctx = await page.evaluate(() =>
+    (window as unknown as { __ctx: { at: number; ms: number }[] }).__ctx.map((c) => ({
+      at: c.at,
+      ms: c.ms,
+    })),
+  );
+  const first = ctx[0];
+  const trace = `AudioContext ${first ? `built ${String(Math.round(first.at - run.end))} ms after the moment, constructor ${first.ms.toFixed(1)} ms` : "not built"}; idle long tasks ${JSON.stringify(run.idle.map((t) => `${String(Math.round(t.start))}+${String(Math.round(t.ms))}`))}`;
+  test.info().annotations.push({ type: "after the moment", description: trace });
+  console.warn(`[celebration-idle] ${test.info().project.name} ${trace}`);
+  expect(first, "the tap's sound unlock built the first AudioContext").toBeDefined();
+  expect(first?.ms ?? Infinity, "the constructor opens no output device").toBeLessThan(
+    LONG_TASK_MS / 2,
+  );
+  expect(first?.at ?? Infinity, "built inside the watched idle").toBeLessThan(run.end + IDLE_MS);
+  // Where the machine has no output device (CI's runners, the Linux browser container) the switch to the default
+  // output is refused, that context is closed and a plain one built at once, paying the old cost (sound.spec's
+  // shop-entry test): the idle is judged only where the switch landed, as a real device always has an output.
+  const state = (): Promise<string> =>
+    page.evaluate(
+      () => (window as unknown as { __ctx: { ctx: AudioContext }[] }).__ctx[0]?.ctx.state ?? "none",
+    );
+  await expect.poll(state).toMatch(/^(running|closed)$/);
+  if ((await state()) === "closed") {
+    console.warn("[celebration-idle] no output device here: plain fallback, idle not judged");
+    return;
+  }
+  expect(Math.max(0, ...run.idle.map((t) => t.ms)), trace).toBeLessThanOrEqual(LONG_TASK_MS);
 });
 
 test("[P1-15] the celebration holds 60 fps under 4× CPU throttling @fps", async ({
