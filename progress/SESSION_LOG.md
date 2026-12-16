@@ -3010,3 +3010,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - B: infra tests 86/86 (journald 30 days, Caddy daily roll, harden order); retention + compliance tests 30/30 (2.6-24 Met via RUNBOOK §51); storage lifecycle on MinIO 5/5 (`exports/` 2 days).
 - C1: monthly email quota, health-rules + system view 61/61, `usage-month` integration 1/1. `pnpm check` green at step A (5,677 unit).
 - H-110, H-111 on main; P5-08 leftovers verified (main CI 49766083594, Deploy 49770152247, staging robots Disallow + empty sitemap).
+
+## 2026-12-16 (23:20 IST) — lane A — P5-12 code A–E landed (no tick); autopilot night run
+- Step E: ARCHITECTURE §10 cost model (prices read from providers' pages 16 Dec), RUNBOOK §53–56; step I email DNS read (DMARC `mail.` p=none, none on root).
+- Step D task-level security review: no BLOCK/HIGH; MEDIUM M1 (`/api/auth/*` served old synthetic sessions) fixed test-first `7c0459f4`; `SYNTHETIC_ENABLED=true` staging `a0f03b0d`.
+- `gate:task` PASS on `a0f03b0d` (unit 5736, int 8425, e2e P5-12 6/0); rebased on `d080c863` → `a777fcdd`, CI 49854037547 green; merged `7e88c507`.
+- Token rules round 3 in CLAUDE.md (`2eb3c561`, backup 16 Dec); PX-04 built `d68bbe0c`; CodeQL 50/83 dismissed with reasons (`47541153`); CLAUDE.md tidy proposal `68f48e1e` (165/165 lines verbatim).

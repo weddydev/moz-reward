@@ -32,9 +32,17 @@ Run: 2026-12-16 night · started 21:58 IST · soft stop 09:30 · restart timer 1
 ### Summary
 Running: P5-12 (steps A–E built; step D security review done, M1 fixed `7c0459f4`). F, G, H, K wait on H-110 / H-102 (human); then PX-04 (`pnpm parallel watch`) and the CLAUDE.md tidy-up diff (for the human, not committed).
 ### Done
+- P5-12 code A–E landed, no tick — merge `7e88c507`, CI 49854037547 green on `a777fcdd` (security review M1 fixed)
+- CodeQL triage (lane B's row) — `wip/fu-A-codeql` `47541153`: 50 alerts dismissed with reasons, 33 left (below)
+- PX-04 `pnpm parallel watch` built — `wip/PX-04` `d68bbe0c` (gate + landing next)
 ### Parked (needs you)
+- P5-12 F, G, H, K — need H-110 (Tunnel) and H-102 (R2 backup bucket) — who does them, and when?
+- 33 CodeQL alerts `actions/excessive-secrets-exposure` (deploy.yml per-env secrets) — move `_STAGING`/`_PRODUCTION` secrets into GitHub environments (production with required reviewers), or dismiss as "won't fix" — suggested: environments
+- CLAUDE.md tidy-up — review `wip/claude-tidy` `68f48e1e` (4 situational passages moved word for word to `docs/rules/situational.md`; 165/165 lines and 330/330 sentences found verbatim; CLAUDE.md −15%) — approve to land, or say which passage stays
 ### Decisions to review
+- 50 CodeQL dismissals made overnight (23 false positive, 27 used in tests), each with a one-line reason on GitHub — instead of waiting for you — undo: reopen on GitHub (DECISIONS "CodeQL triage")
 ### Questions
+- Your "no deadline" rule (CLAUDE.md, 20 Nov) vs the strict timeline you mentioned — went with: rule unchanged until you say
 ### Awaiting sign-off
 - none
 
