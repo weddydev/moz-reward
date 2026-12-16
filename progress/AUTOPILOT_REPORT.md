@@ -71,8 +71,11 @@ Run: 2026-12-15 night · started 22:18 IST · ended <HH:MM> (<soft stop 09:00 | 
 - **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
 ### Parked (needs you)
 - H-121 — P5-02 signed in on staging (install, offline card and Wallet, sign-out) — 5 min, before the P5-A close.
+- P5-04 — the Android app is configured but has never been compiled, signed or run: needs the signing key (H-122), the Android licence and first build (H-123), a phone (H-124), and the Play closed test (H-125).
 ### Decisions to review
 - CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
 - P5-03 install button: only "Not now" or Cancel counts as a dismissal; iPhone shows it in Safari only; once installed it never returns on that device; hidden on a phone held sideways (Me's row stays) — PRODUCT is silent — undo: DECISIONS 16 Dec "P5-03".
+- P5-04: package names `com.mozrewards.app` / `.staging`; with no key configured the site trusts no app; the Play text leaves out the Market — undo: DECISIONS 16 Dec "P5-04" (names only until the first Play upload).
 ### Questions
+- H-126: how do Google's reviewers sign in, are the package names right, are "Featured" places paid, does data seen by shops count as "shared"?
 ### Awaiting sign-off
