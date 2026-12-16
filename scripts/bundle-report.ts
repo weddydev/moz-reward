@@ -42,7 +42,20 @@ const DIST = ".next";
  * Why each big module stays (tested against the source path and its package; first match wins). A module over the
  * threshold with no entry here is UNJUSTIFIED.
  */
-export const REASONS: readonly (readonly [RegExp, string])[] = [];
+export const REASONS: readonly (readonly [RegExp, string])[] = [
+  [
+    /react-dom-client\.production\.js$/,
+    "framework runtime (React DOM, shipped by Next); every route needs it",
+  ],
+  [
+    /polyfill-nomodule\.js$/,
+    "Next's legacy polyfills, loaded with `<script nomodule>`: browsers with ES modules (every supported one) never download it, so it is not in the measured initial JS",
+  ],
+  [
+    /\/jsqr\//,
+    "the QR decoder for the camera, on the two scan pages only (`/scan`, `/dashboard/scan`): the page's purpose, needed as soon as the camera starts",
+  ],
+];
 
 function analyze(): void {
   const env = e2eServerEnv();

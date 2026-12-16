@@ -78,6 +78,29 @@ const EXPORT = jsonl([
     size: 90 * KB,
     compressed_size: 30 * KB,
   },
+  {
+    type: "group",
+    route: "/(customer)/(pages)/wallet/page",
+    id: 0,
+    kind: "async",
+    outputs: ["static/chunks/lazy.js"],
+  },
+  {
+    type: "part",
+    route: "/(customer)/(pages)/wallet/page",
+    filename: "server/chunks/ssr/wallet.js",
+    source_path: WALLET,
+    size: 40 * KB,
+    compressed_size: 12 * KB,
+  },
+  {
+    type: "part",
+    route: "/(customer)/(pages)/wallet/page",
+    filename: "static/chunks/app.css",
+    source_path: "[project]/src/app/globals.css",
+    size: 90 * KB,
+    compressed_size: 25 * KB,
+  },
   { type: "route", route: "/(customer)/(pages)/vault/[id]/page", entries: [] },
   { type: "route", route: "/(shop)/dashboard/[...rest]/page", entries: [] },
   { type: "route", route: "/(shop)/(pages)/dashboard/requests/page", entries: [] },
@@ -99,7 +122,8 @@ describe("[P5-08] bundle report: analyzer export and route matching", () => {
     const graph = parseAnalyzeExport(EXPORT);
     const wallet = graph.get("/(customer)/(pages)/wallet/page");
     expect(wallet?.outputs.get("static/chunks/bb22.js")?.get(MOTION)).toBe(22 * KB);
-    expect([...(wallet?.outputs.keys() ?? [])]).toHaveLength(3);
+    expect([...(wallet?.outputs.keys() ?? [])]).toHaveLength(5);
+    expect([...(wallet?.asyncOutputs ?? [])]).toEqual(["static/chunks/lazy.js"]);
   });
 
   it("[P5-08] refuses an export schema other than 1", () => {
@@ -148,6 +172,7 @@ describe("[P5-08] bundle report: per-route modules over the threshold", () => {
     const r = routeReport(WALLET_MEASURED, parseAnalyzeExport(EXPORT), reasons);
     expect(r.analyzeRoute).toBe("/(customer)/(pages)/wallet/page");
     expect(r.matchedChunks).toBe(2);
+    expect(r.attribution).toBe("measured");
     expect(r.big.map((m) => [m.pkg, m.gzipBytes, m.reason])).toEqual([
       ["react-dom", 58 * KB, "framework runtime (React DOM)"],
       ["motion-dom", 22 * KB, null],
@@ -177,5 +202,30 @@ describe("[P5-08] bundle report: per-route modules over the threshold", () => {
     expect(md).toContain("| wallet-50 (`/wallet`) | 90.0 KB | 2/2 | 2 |");
     expect(md).toContain("58.0 KB `" + REACT_DOM + "`: framework runtime (React DOM)");
     expect(md).toContain("22.0 KB `" + MOTION + "`: **UNJUSTIFIED**");
+  });
+});
+
+describe("[P5-08] bundle report: the analyzer's own initial chunks when the names don't match", () => {
+  it("[P5-08] other builds' chunk names → the route's initial client JS from the analyzer (no lazy, server or CSS output)", () => {
+    const renamed: MeasuredRoute = {
+      ...WALLET_MEASURED,
+      chunks: [
+        { url: "http://127.0.0.1:3100/_next/static/chunks/zz99.js", gzipBytes: 59 * KB },
+        { url: "http://127.0.0.1:3100/_next/static/chunks/yy88.js", gzipBytes: 31 * KB },
+      ],
+    };
+    const r = routeReport(renamed, parseAnalyzeExport(EXPORT), [[/^react-dom$/, "framework"]]);
+    expect(r.matchedChunks).toBe(0);
+    expect(r.attribution).toBe("analyzer");
+    expect(r.analyzerChunks).toBe(2);
+    expect(r.big.map((m) => m.pkg)).toEqual(["react-dom", "motion-dom"]);
+    expect(r.packages.map((p) => [p.pkg, p.gzipBytes])).toEqual([
+      ["react-dom", 58 * KB],
+      ["motion-dom", 22 * KB],
+      ["app: src/features/wallet", 9 * KB],
+    ]);
+    expect(renderReport([r])).toContain(
+      "| wallet-50 (`/wallet`) | 90.0 KB | analyzer, 2 files | 2 |",
+    );
   });
 });
