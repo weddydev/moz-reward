@@ -59,6 +59,7 @@ Resumed 05:58 16 Dec on the human's word (the 05:31 stop was not a weekly limit)
 
 ## Lane B · Badshah
 Run: 2026-12-15 night · started 22:18 IST · ended 09:08 (soft stop 09:00) · restart timers 02:29 (fired, the run was still going) and 07:36 (replaced: the limit hit ~06:25, reset 07:20); none pending
+Run: 2026-12-16 day · started 09:14 IST · ended <HH:MM> (soft stop 17 Dec 09:00) · restart timer 12:37 IST (estimated reset 12:30)
 ### Summary
 P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit shards on CI, four test fixes (KI-369, KI-49, KI-373, KI-374). P5-A reviews done (code, security, design): 10 MEDIUM fixed on `wip/P5-A-close` `1d9de2c4`, not landed: CI 49711532489 pending; the local `gate:task` failed at E2E on two pixel7 timeouts and was not re-run. In the morning with Badshah: H-121, H-122 and H-123 done; the first Android app is built and signed. Next: land the batch, then the phone test (H-124).
 ### Done
