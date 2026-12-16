@@ -61,7 +61,7 @@ Resumed 05:58, ended 09:16 at the soft stop. **P5-07:** your 4 decisions applied
 
 ## Lane B · Badshah
 Run: 2026-12-15 night · started 22:18 IST · ended 09:08 (soft stop 09:00) · restart timers 02:29 (fired, the run was still going) and 07:36 (replaced: the limit hit ~06:25, reset 07:20); none pending
-Run: 2026-12-16 day · started 09:14 IST · ended <HH:MM> (soft stop 17 Dec 09:00) · restart timer 12:37 IST (estimated reset 12:30)
+Run: 2026-12-16 day · started 09:14 IST · ended <HH:MM> (soft stop 17 Dec 09:00) · restart timers 12:37 (fired, the run was still going), 17:42 IST (estimated reset 17:37)
 ### Summary
 P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit shards on CI, four test fixes (KI-369, KI-49, KI-373, KI-374). P5-A reviews done (code, security, design): 10 MEDIUM fixed on `wip/P5-A-close` `1d9de2c4`, not landed: CI 49711532489 pending; the local `gate:task` failed at E2E on two pixel7 timeouts and was not re-run. In the morning with Badshah: H-121, H-122 and H-123 done; the first Android app is built and signed. Next: land the batch, then the phone test (H-124).
 ### Done
@@ -75,13 +75,17 @@ P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit sh
 - **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
 - 07:34: **P5-04 landed, not ticked** — merge `0399cb33`, with three test fixes (offline counter, iPhone install test, fraud plan test). Cut off by the usage limit ~06:25–07:20.
 - 09:08: P5-A review batch pushed (`1d9de2c4`), security re-review PASS; waits for CI.
+- 16 Dec 11:23: P5-A review fixes live on staging; staging trusts the Android app. P5-09 step A done 12:36 (87 routes, 0 axe findings). 13:19: three Chromium shards + apt fix landed.
+- **P5-04 closed** 13:46 — H-124 fine on both phones; Play part → C-317 (P5-14).
 ### Parked (needs you)
 - ~~H-121~~ done 08:25 by Badshah: install, offline and sign-out all fine on staging.
-- P5-04 — the Android app is built and signed (H-122, H-123 done 16 Dec). Still needs the phone test (H-124, once staging trusts the app) and the Play closed test (H-125).
+- Play closed test (H-125, C-317): needs production live and the client's Play account.
+- Four text contrasts under 4.5:1: may Claude adjust them? (selected choice description, vault "/ 1,000", Wallet "gold across 1 shop", admin "Close shop")
 ### Decisions to review
 - CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
 - P5-03 install button: only "Not now" or Cancel counts as a dismissal; iPhone shows it in Safari only; once installed it never returns on that device; hidden on a phone held sideways (Me's row stays) — PRODUCT is silent — undo: DECISIONS 16 Dec "P5-03".
 - P5-04: package names `com.mozrewards.app` / `.staging`; with no key configured the site trusts no app; the Play text leaves out the Market — undo: DECISIONS 16 Dec "P5-04" (names only until the first Play upload).
+- P5-04 ticked with its Play part carried to P5-14 — instead of leaving it open until launch — undo: untick, drop C-317 (DECISIONS 16 Dec).
 ### Questions
 - H-126: how do Google's reviewers sign in, are "Featured" places paid, does data seen by shops count as "shared"? (Package names confirmed 16 Dec.)
 ### Awaiting sign-off

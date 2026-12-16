@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (13:46 IST) — lane B — P5-04 closed (Android app), CI fix landed, P5-09 step A
+- P5-A fixes live: merge `370c2245`, main CI 49716198079, Deploy 49719842767 green; `twa.ts check staging` PASS. H-124: Badshah reports both phones fine (no screenshots). Play part → C-317.
+- Main CI 49730095123 cut at 35 min with 595/595 passed (KI-375) → re-run green, P5-07 deployed (49740531930). Three Chromium shards + apt fix landed `2c997e00`; CI 49743077434 green, shards 16–23 min.
+- P5-09 step A `945c04c7`: sweep 20 passed, 87 routes, 124 states per size, 0 axe findings; CI 49740605679 red on @perf [PD-08] only.
+- [PD-08] spec-repeat: main 40/40, 15 Dec code 39/40. NOT VERIFIED: its cause.
+
 ## 2026-12-16 (11:22 IST) — lane A — P5-07 landed (merge `28c72be7`)
 - Lane watcher at resume: clear to land (main moved by progress files only since the `b85c2799` rebase). CI 49719478748 green on `2160b006`; main CI 49716198079 and Deploy 49719842767 green before the merge.
 - Landed with carries (human 16 Dec, DECISIONS "P5-07 landing decisions"): C-16, C-118, C-300 closed; C-211 + T-20 → P5-12; new C-227 → P5-14, C-228 + C-229 → P5-12, C-230 → P5-13, C-231 → P5-14 (walk `docs/evidence/P5-07-walk.md`).

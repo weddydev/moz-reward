@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-16 — P5-04 closed, Play part carried to P5-14
+Decision: P5-04 is ticked on the staging app (asset-link check PASS, H-124 fine on two phones). The production asset-link check, the Play closed test and the last listing answers move to C-317 (P5-14).
+Why: they need production live (P5-12) and the client's Play account (H-12); the brief already carries the production check to P5-14. The closed test is carried the same way.
+Consequence / revisit when: the 14-day closed test must start right after P5-12, or it delays launch (H-125).
+
 ## 2026-12-16 — Three Chromium E2E shards in CI (was two)
 Decision: `ci.yml` splits the Chromium projects (pixel7 + desktop1440) over 3 shards; same specs, same 35-minute limit.
 Why: shards took 22–32 min; on a slow runner main's run 49730095123 was cut off at 35 min with every test passed, and the Deploy was skipped (KI-375). P5-09's page sweep adds more.
