@@ -162,6 +162,21 @@ describe("[P0-15] deploy env files", () => {
     expect(staging.get("BACKUPS_ENABLED")).toBe("true");
   });
 
+  it("[P5-12] SYNTHETIC_ENABLED reaches the worker only; staging sets it, production leaves it off", () => {
+    const withFlag = parseConfig("APP_URL=https://staging.example.com\nSYNTHETIC_ENABLED=true");
+    expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(
+      /^SYNTHETIC_ENABLED=true$/m,
+    );
+    for (const role of ["web", "caddy", "backup"])
+      expect(keysOf(buildEnv("staging", role, withFlag, fullSecrets()))).not.toContain(
+        "SYNTHETIC_ENABLED",
+      );
+    const read = (env: string) =>
+      parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
+    expect(read("staging").get("SYNTHETIC_ENABLED")).toBe("true");
+    expect(read("production").get("SYNTHETIC_ENABLED")).not.toBe("true");
+  });
+
   it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {
     for (const env of ["staging", "production"] as const) {
       for (const role of ROLES[env].filter((r) => r !== "origin-tls"))
