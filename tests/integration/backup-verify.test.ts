@@ -107,7 +107,13 @@ const opts = (over: Partial<VerifyOptions> = {}): VerifyOptions => ({
   env: "staging",
   keyFile: path.join(T, "secret.asc"),
   credentials: READER,
-  constants: { endpoint: ENDPOINT, region: "us-east-1", bucket: BUCKET, fingerprint: FPR },
+  constants: {
+    endpoint: ENDPOINT,
+    region: "us-east-1",
+    bucket: BUCKET,
+    fingerprint: FPR,
+    versioned: false,
+  },
   image: IMAGE,
   repoRoot: root,
   maxAgeHours: 26,
@@ -257,7 +263,7 @@ describe("[P0-15] backup:verify end to end (dev Postgres + MinIO)", () => {
       }),
     );
     expect(result.ok).toBe(false);
-    expect(result.error).toMatch(/^B2\/S3: /);
+    expect(result.error).toMatch(/^S3 \(R2\/B2\): /);
   });
 
   it("[P0-15] a restore that fails checks.sql fails and removes the scratch container", async () => {

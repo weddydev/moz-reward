@@ -214,6 +214,10 @@ jobs:
           TUNNEL_TOKEN: ${{ secrets[format('CLOUDFLARE_TUNNEL_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           APP_SECRET: ${{ secrets[format('UMAMI_APP_SECRET_{0}', needs.resolve.outputs.suffix)] }}
           BASIC_AUTH_PASSWORD: ${{ secrets[format('BASIC_AUTH_PASSWORD_{0}', needs.resolve.outputs.suffix)] }}
+          # Backups (H-102): the R2 backup bucket's token (Object Read & Write on that bucket only); the endpoint is
+          # S3_ENDPOINT below. B2's pair only until the R2 token is set (T-1).
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets[format('R2_BACKUP_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets[format('R2_BACKUP_SECRET_ACCESS_KEY_{0}', needs.resolve.outputs.suffix)] }}
           B2_KEY_ID: ${{ secrets[format('B2_BACKUP_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
           B2_APP_KEY: ${{ secrets[format('B2_BACKUP_KEY_{0}', needs.resolve.outputs.suffix)] }}
           # H-08b: object storage (R2). The endpoint and each bucket's own key pair; deploy-env.mjs writes a pair
@@ -244,15 +248,17 @@ jobs:
           else
             roles="web worker caddy cloudflared umami"
           fi
-          # Backups (P0-15 D): the B2 key pair (H-42: GitHub secrets B2_BACKUP_KEY_ID_<ENV> / B2_BACKUP_KEY_<ENV>). Until both secrets exist the role is skipped with a warning;
-          # the host then keeps WAL archiving off (archive-off lever) and the nightly dump fails loudly
-          # (backup:dump-failed). One secret without the other is a mistake: fail.
-          if [ -n "$B2_KEY_ID" ] && [ -n "$B2_APP_KEY" ]; then
+          # Backups (P0-15 D; H-102): R2 when its token is set (R2_BACKUP_ACCESS_KEY_ID_<ENV> /
+          # R2_BACKUP_SECRET_ACCESS_KEY_<ENV>, endpoint S3_ENDPOINT_<ENV>); until then the B2 pair (T-1), with a
+          # warning. Neither: the role is skipped with a warning, the host keeps WAL archiving off (archive-off
+          # lever) and the nightly dump fails loudly (backup:dump-failed). A half-set pair fails in deploy-env.mjs.
+          if [ -n "$R2_BACKUP_ACCESS_KEY_ID$R2_BACKUP_SECRET_ACCESS_KEY" ]; then
             roles="$roles backup"
           elif [ -n "$B2_KEY_ID$B2_APP_KEY" ]; then
-            echo "::error::set both B2_BACKUP_KEY_ID_${ENV^^} and B2_BACKUP_KEY_${ENV^^}, or neither"; exit 1
+            echo "::warning::backups on $ENV still go to Backblaze B2 (T-1): set R2_BACKUP_ACCESS_KEY_ID_${ENV^^} and R2_BACKUP_SECRET_ACCESS_KEY_${ENV^^} (H-102)"
+            roles="$roles backup"
           else
-            echo "::warning::B2_BACKUP_KEY_ID_${ENV^^}/B2_BACKUP_KEY_${ENV^^} are not set (H-42): backups are not configured on $ENV"
+            echo "::warning::R2_BACKUP_ACCESS_KEY_ID_${ENV^^}/R2_BACKUP_SECRET_ACCESS_KEY_${ENV^^} are not set (H-102): backups are not configured on $ENV"
           fi
           for role in $roles; do
             body=$(node scripts/deploy-env.mjs "$ENV" "$role")

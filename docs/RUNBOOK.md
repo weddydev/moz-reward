@@ -112,10 +112,14 @@ When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RT
 host never holds the private key, so only this proves the uploaded dumps decrypt. On an encrypted laptop disk,
 with `pnpm services:up` running:
 ```
-export B2_RESTORE_KEY_ID=… B2_RESTORE_KEY=…      # the read-only moz-backups-restore key, this shell only
+export R2_RESTORE_ENDPOINT=… R2_RESTORE_ACCESS_KEY_ID=… R2_RESTORE_SECRET_ACCESS_KEY=…   # "Moz Rewards: R2 backups", this shell only
 pbpaste | pnpm backup:verify --env staging --key-file -   # key copied from the password manager (not typed: no scrollback)
-unset B2_RESTORE_KEY_ID B2_RESTORE_KEY; pbcopy </dev/null   # Windows: Get-Clipboard | …, then Set-Clipboard $null
+unset R2_RESTORE_ENDPOINT R2_RESTORE_ACCESS_KEY_ID R2_RESTORE_SECRET_ACCESS_KEY; pbcopy </dev/null   # Windows: Get-Clipboard | …, then Set-Clipboard $null
 ```
+The R2 restore token is the bucket's **read-only** token (H-102), never the host's backup token; the endpoint is
+`https://<account id>.r2.cloudflarestorage.com` and the bucket `moz-backups-<env>` follows from `--env`. Until B2
+is closed (H-102 step 5) its old backups are verified with `B2_RESTORE_KEY_ID` / `B2_RESTORE_KEY` instead (no
+`R2_RESTORE_*` set in that shell).
 gpg asks for the key's passphrase. `--env production` (real customer data) refuses unless the disk is encrypted:
 FileVault (macOS) or LUKS (Linux) is checked; on Windows add `--disk-encrypted` only with BitLocker on. It lists `<env>/dumps/`, takes the newest dump (fails if older than 26 h by the server's upload time, or named in the future,
 `--max-age-hours` to change), checks its size, the sha256 recorded at upload and the OpenPGP header, imports the
@@ -130,9 +134,9 @@ base backup finished and its WAL must be archived, so not within the last ~2 min
 pbpaste | pnpm backup:verify --env staging --key-file - --wal --target-time 2026-11-16T09:30:00Z
 ```
 The first run builds the staging/production Postgres image from `infra/postgres` (amd64; a few minutes, emulated
-on Apple silicon). It lists every version under `<env>/wal/`, takes the newest base backup that finished (and was
+on Apple silicon). It lists every object under `<env>/wal/` (on B2 every version), takes the newest base backup that finished (and was
 uploaded) before the target, and fetches its files plus its timeline's WAL up to 30 min after the target, the
-**oldest** version of each object (a note says when a key has more). Every data object must be OpenPGP
+**oldest** version of each object on B2 (a note says when a key has more; R2 keeps no versions). Every data object must be OpenPGP
 ciphertext: a plaintext one fails the run. gpg on the laptop removes the encryption (the key never enters a
 container) and the bytes go straight into a tmpfs of a scratch container with no network, where wal-g unpacks the
 base backup and Postgres replays WAL to the target and promotes; then `checks.sql`. **Worked when:** a
@@ -151,14 +155,25 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 `/usr/local/bin/moz-walg` (wal-g, encrypted to the pinned backup key); a weekly base backup runs Sundays 03:30
 (`moz-basebackup@<env>.timer`). The System page shows "Last WAL archive" (from `pg_stat_archiver`) and "Last base
 backup"; health.backup alerts when WAL is > 10 min old or failing, the base backup is > 8 days old or failed, the
-lever is set, storage reaches 70% of the environment's B2 share, or the key expires within 30 days.
-- **B2 down or the key pair wrong, and `pg_wal` growing** (disk alert, §12): `sudo moz-backup wal-off <env>` sets
+lever is set, storage reaches 70% of the environment's backup share, or the key expires within 30 days.
+- **The bucket unreachable (R2 down) or the key pair wrong, and `pg_wal` growing** (disk alert, §12): `sudo moz-backup wal-off <env>` sets
   the lever (`/etc/moz/<env>/backup-lever/archive-off`, root-owned, mounted read-only into Postgres). Segments are
   then passed over and recycled. Point-in-time recovery has a **gap** from that moment; nightly dumps continue.
-- **As soon as B2 works again:** `sudo moz-backup wal-on <env>`. It removes the lever and takes a base backup at
+- **As soon as the bucket works again:** `sudo moz-backup wal-on <env>`. It removes the lever and takes a base backup at
   once, so point-in-time recovery restarts from there. Never remove the file by hand without that backup.
-- A new environment starts with the lever set (`moz-deploy init-env`): the first deploy with the B2 key pair
-  (H-42) writes `/etc/moz/<env>/walg/walg.env`; then run `wal-on` once.
+- A new environment starts with the lever set (`moz-deploy init-env`): the first deploy with the backup token
+  (H-102) writes `/etc/moz/<env>/walg/walg.env`; then run `wal-on` once.
+- **Moving an environment from B2 to R2 (H-102, once per environment).** The R2 bucket `moz-backups-<env>` exists
+  with its 35-day lifecycle (and the `<env>/dumps/` lock rule), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
+  `R2_BACKUP_SECRET_ACCESS_KEY_<ENV>` are set; `S3_ENDPOINT_<ENV>` is already the account's R2 endpoint. (1) Install
+  the new `moz-backup` and `moz-deploy` on the host **before** a workflow that sends the R2 token runs (they
+  still accept B2): `scp -r infra <you>@<host>:moz-infra`, then `ssh -t <you>@<host> "sudo bash
+  moz-infra/host/harden.sh"`. An old moz-deploy refuses the R2 keys, so that Deploy fails at `write-env … backup`
+  rather than half-switching: install, then re-run it. (2) Run the Deploy: it writes `backup.env` and `walg.env` for R2 (the job log has no "still go to
+  Backblaze B2" warning; `moz-deploy` logs `wrote <env>/walg/walg.env (R2)`). WAL now goes to R2, which has no base
+  backup yet: (3) at once `sudo moz-backup base <env>`, then `sudo moz-backup run <env>`. (4) On a laptop,
+  `backup:verify` with the R2 restore token, dump and `--wal`. **Worked when:** both PASS from R2. B2 keeps the old
+  backups until they age out (35 d); point-in-time recovery to before step (3) reads B2 (`B2_RESTORE_*`).
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).

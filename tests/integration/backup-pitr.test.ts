@@ -166,6 +166,8 @@ const opts = (over: Partial<PitrOptions> = {}): PitrOptions => ({
     region: "us-east-1",
     bucket: BUCKET,
     fingerprint: FPR,
+    // B2's versioned listing (the oldest version of each key); R2's plain listing is unit-tested (listWalObjects).
+    versioned: true,
   },
   image: IMAGE,
   repoRoot: root,

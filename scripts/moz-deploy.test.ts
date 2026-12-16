@@ -9,6 +9,10 @@ import { findBash } from "./lib/find-bash";
  * sudo, request in SSH_ORIGINAL_COMMAND). These tests source it in bash and drive its pure functions: request
  * validation (the allowlist) and env-file rendering (what a caller may put in a root-only env file).
  */
+/** An R2 S3 endpoint and key pair in R2's formats (made up; the account id is 32 hex, the secret 64). */
+const R2_ENDPOINT = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com";
+const R2_ID = "a".repeat(32);
+const R2_SECRET = "b".repeat(64);
 const root = path.resolve(import.meta.dirname, "..");
 const helper = path
   .resolve(import.meta.dirname, "..", "infra", "host", "moz-deploy")
@@ -220,6 +224,7 @@ describe("[P0-15] moz-deploy env files", () => {
   });
 
   const B2 = "B2_KEY_ID=003a1b2c3d4e5f60000000009\nB2_APP_KEY=K003abcdefghijklmnopqrstuvwxyzABCD\n";
+  const R2 = `R2_ENDPOINT=${R2_ENDPOINT}\nR2_ACCESS_KEY_ID=${R2_ID}\nR2_SECRET_ACCESS_KEY=${R2_SECRET}\n`;
 
   it.each(["staging", "production"])(
     "[P0-15] %s/backup takes exactly the B2 key pair (D1)",
@@ -236,14 +241,58 @@ describe("[P0-15] moz-deploy env files", () => {
   );
 
   it.each([
-    ["S3_ENDPOINT=https://evil.example\n", "the endpoint is fixed in moz-backup"],
-    ["S3_BUCKET=other\n", "the bucket is fixed in moz-backup"],
+    ["S3_ENDPOINT=https://evil.example\n", "the endpoint is R2_ENDPOINT, checked"],
+    ["S3_BUCKET=other\n", "the bucket is fixed on the host"],
+    ["R2_BUCKET=other\n", "the bucket is fixed on the host"],
     ["WALG_S3_PREFIX=s3://other\n", "wal-g settings are built on the host"],
     ["PGP_KEY=x\n", "the key is pinned on the host"],
   ])("[P0-15] backup refuses %j (%s)", (line) => {
-    const result = render("staging", "backup", B2 + line);
+    for (const keys of [B2, R2]) {
+      const result = render("staging", "backup", keys + line);
+      expect(result.status).toBe(EX_INPUT);
+      expect(result.stderr).toMatch(
+        /backup takes only R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY/,
+      );
+    }
+  });
+
+  it.each(["staging", "production"])(
+    "[P5-12] %s/backup takes the R2 endpoint and the bucket's key pair (H-102)",
+    (env) => {
+      const result = render(env, "backup", R2);
+      expect(result.stderr).toBe("");
+      expect(result.stdout.split("\n").slice(1)).toEqual([
+        `R2_ENDPOINT='${R2_ENDPOINT}'`,
+        `R2_ACCESS_KEY_ID='${R2_ID}'`,
+        `R2_SECRET_ACCESS_KEY='${R2_SECRET}'`,
+        "",
+      ]);
+      const eu = R2.replace(".r2.", ".eu.r2.");
+      expect(render(env, "backup", eu).status).toBe(0);
+    },
+  );
+
+  it.each([
+    [R2.replace(R2_ENDPOINT, "https://evil.example"), "R2_ENDPOINT is not an R2 S3 endpoint"],
+    [
+      R2.replace(R2_ENDPOINT, `${R2_ENDPOINT}.evil.example`),
+      "R2_ENDPOINT is not an R2 S3 endpoint",
+    ],
+    [
+      R2.replace(R2_ENDPOINT, `${R2_ENDPOINT}/other-bucket`),
+      "R2_ENDPOINT is not an R2 S3 endpoint",
+    ],
+    [R2.replace("https://", "http://"), "R2_ENDPOINT is not an R2 S3 endpoint"],
+    [R2.replace(R2_ID, "not-hex"), "R2_ACCESS_KEY_ID is malformed"],
+    [R2.replace(R2_SECRET, R2_SECRET.slice(1)), "R2_SECRET_ACCESS_KEY is malformed"],
+    [R2.replace(/^R2_SECRET.*\n/m, ""), "R2_SECRET_ACCESS_KEY is required"],
+    [R2.replace(/^R2_ENDPOINT.*\n/m, ""), "R2_ENDPOINT is required"],
+    [R2 + B2, "the R2 keys or the B2 pair, not both"],
+  ])("[P5-12] backup refuses %j", (input, message) => {
+    const result = render("staging", "backup", input);
     expect(result.status).toBe(EX_INPUT);
-    expect(result.stderr).toMatch(/only B2_KEY_ID and B2_APP_KEY/);
+    expect(result.stderr).toContain(message);
+    expect(result.stderr).not.toContain(R2_SECRET);
   });
 
   it.each([
@@ -265,7 +314,7 @@ describe("[P0-15] moz-deploy env files", () => {
   });
 });
 
-describe("[P0-15] D2: wal-g settings are built on the host from the B2 key pair alone", () => {
+describe("[P0-15] D2: wal-g settings are built on the host from the key pair (and R2's endpoint) alone", () => {
   const ID = "003a1b2c3d4e5f60000000009";
   const KEY = "K003abcdefghijklmnopqrstuvwxyzABCD";
 
@@ -298,10 +347,41 @@ describe("[P0-15] D2: wal-g settings are built on the host from the B2 key pair 
 
   it("[P0-15] the settings file moz-deploy writes is exactly what moz-walg accepts", () => {
     const walg = readFileSync(path.join(root, "infra", "postgres", "moz-walg"), "utf8");
-    const written = run('walg_env staging "$1" "$2"', [ID, KEY]).stdout;
-    for (const key of [...written.matchAll(/^([A-Z0-9_]+)=/gm)].map((m) => m[1] ?? "")) {
-      expect(walg).toContain(`      ${key}) W_`);
+    for (const written of [
+      run('walg_env staging "$1" "$2"', [ID, KEY]).stdout,
+      run('walg_env staging "$1" "$2" "$3"', [R2_ID, R2_SECRET, R2_ENDPOINT]).stdout,
+    ]) {
+      const keys = [...written.matchAll(/^([A-Z0-9_]+)=/gm)].map((m) => m[1] ?? "");
+      expect(keys).toHaveLength(6);
+      for (const key of keys) expect(walg).toContain(`      ${key}) W_`);
     }
+  });
+
+  it.each(["staging", "production"])(
+    "[P5-12] %s on R2: the endpoint sent, region auto, the environment's own bucket, path style",
+    (env) => {
+      const r = run('walg_env "$1" "$2" "$3" "$4"', [env, R2_ID, R2_SECRET, R2_ENDPOINT]);
+      expect(r.status).toBe(0);
+      expect(r.stdout.split("\n").slice(1)).toEqual([
+        `AWS_ACCESS_KEY_ID='${R2_ID}'`,
+        `AWS_SECRET_ACCESS_KEY='${R2_SECRET}'`,
+        `AWS_ENDPOINT='${R2_ENDPOINT}'`,
+        "AWS_REGION='auto'",
+        "AWS_S3_FORCE_PATH_STYLE='true'",
+        `WALG_S3_PREFIX='s3://moz-backups-${env}/${env}/wal'`,
+        "",
+      ]);
+    },
+  );
+
+  it.each([
+    ["https://evil.example", R2_ID, R2_SECRET],
+    [R2_ENDPOINT, ID, R2_SECRET],
+    [R2_ENDPOINT, R2_ID, KEY],
+  ])("[P5-12] R2: refuses endpoint %s or a key pair in another format", (endpoint, id, key) => {
+    const r = run('walg_env staging "$1" "$2" "$3"', [id, key, endpoint]);
+    expect(r.status).toBe(1);
+    expect(r.stdout).not.toContain("AWS_SECRET_ACCESS_KEY");
   });
 
   it("[P0-15] endpoint, region, bucket and pinned key are the same in moz-deploy and moz-backup", () => {
@@ -313,9 +393,17 @@ describe("[P0-15] D2: wal-g settings are built on the host from the B2 key pair 
         .map((l) => l.replace(/^readonly /, ""))
         .find((l) => l.startsWith(`${name}=`))
         ?.slice(name.length + 1) ?? "";
-    expect(value(deploy, "B2_ENDPOINT")).toBe(value(backup, "S3_ENDPOINT"));
-    expect(value(deploy, "B2_REGION")).toBe(value(backup, "S3_REGION"));
-    expect(value(deploy, "B2_BUCKET")).toBe(value(backup, "S3_BUCKET"));
+    for (const name of [
+      "R2_REGION",
+      "R2_BUCKET_PREFIX",
+      "R2_ENDPOINT_RE",
+      "B2_ENDPOINT",
+      "B2_REGION",
+      "B2_BUCKET",
+    ]) {
+      expect(value(deploy, name), name).not.toBe("");
+      expect(value(deploy, name), name).toBe(value(backup, name));
+    }
     expect(value(deploy, "BACKUP_KEY_FPR")).toBe(value(backup, "PUBKEY_FPR"));
     expect(value(deploy, "BACKUP_PUBKEY")).toBe(value(backup, "PUBKEY"));
     expect(value(deploy, "BACKUP_KEY_FPR")).toMatch(/^[0-9A-F]{40}$/);

@@ -22,8 +22,11 @@ const CONFIG = parseConfig(
   ].join("\n"),
 );
 
+const R2_ENDPOINT_URL = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com";
 const fullSecrets = (): Record<string, string> => ({
   ...Object.fromEntries(ALL_SECRET_KEYS.map((k) => [k, `value-of-${k}`])),
+  // The backup role takes the account from an R2 endpoint (H-102).
+  S3_ENDPOINT: R2_ENDPOINT_URL,
   // origin-tls is PEM (the root helper does the full validation).
   CLOUDFLARE_ORIGIN_CERT: "-----BEGIN CERTIFICATE-----\nvalue\n-----END CERTIFICATE-----",
   CLOUDFLARE_ORIGIN_KEY: "-----BEGIN PRIVATE KEY-----\nvalue\n-----END PRIVATE KEY-----",
@@ -327,17 +330,62 @@ describe("[P0-15] deploy env files", () => {
     expect(keysOf(buildEnv("production", "umami", CONFIG, fullSecrets()))).toEqual(["APP_SECRET"]);
   });
 
-  it("[P0-15] backup gets exactly the B2 key pair, in both environments (D2)", () => {
+  it("[P5-12] backup gets R2's endpoint and the backup token, in both environments (H-102)", () => {
     for (const env of ["staging", "production"] as const) {
       expect(ROLES[env]).toContain("backup");
-      expect(keysOf(buildEnv(env, "backup", CONFIG, fullSecrets()))).toEqual([
-        "B2_KEY_ID",
-        "B2_APP_KEY",
-      ]);
+      expect(buildEnv(env, "backup", CONFIG, fullSecrets())).toBe(
+        `R2_ENDPOINT=${R2_ENDPOINT_URL}\nR2_ACCESS_KEY_ID=value-of-R2_BACKUP_ACCESS_KEY_ID\nR2_SECRET_ACCESS_KEY=value-of-R2_BACKUP_SECRET_ACCESS_KEY\n`,
+      );
     }
-    expect(() =>
-      buildEnv("staging", "backup", CONFIG, { ...fullSecrets(), B2_APP_KEY: "" }),
-    ).toThrow("B2_APP_KEY_STAGING is not set");
+    const eu = R2_ENDPOINT_URL.replace(".r2.", ".eu.r2.");
+    expect(buildEnv("staging", "backup", CONFIG, { ...fullSecrets(), S3_ENDPOINT: eu })).toContain(
+      `R2_ENDPOINT=${eu}\n`,
+    );
+  });
+
+  it.each([
+    [{ R2_BACKUP_SECRET_ACCESS_KEY: "" }, "R2_BACKUP_SECRET_ACCESS_KEY_STAGING is not set"],
+    [{ R2_BACKUP_ACCESS_KEY_ID: "" }, "R2_BACKUP_ACCESS_KEY_ID_STAGING is not set"],
+    [{ S3_ENDPOINT: "" }, "S3_ENDPOINT_STAGING is not set"],
+    [{ S3_ENDPOINT: "http://127.0.0.1:9000" }, "S3_ENDPOINT_STAGING is not an R2 S3 endpoint"],
+    [{ S3_ENDPOINT: `${R2_ENDPOINT_URL}.evil.example` }, "is not an R2 S3 endpoint"],
+  ])(
+    "[P5-12] backup with R2 refuses %j (a half-set token fails the deploy, not B2)",
+    (patch, message) => {
+      expect(() => buildEnv("staging", "backup", CONFIG, { ...fullSecrets(), ...patch })).toThrow(
+        message,
+      );
+    },
+  );
+
+  it("[P5-12] without the R2 token, backup falls back to the B2 key pair (T-1, until H-102 step 4)", () => {
+    const b2Only = {
+      ...fullSecrets(),
+      R2_BACKUP_ACCESS_KEY_ID: "",
+      R2_BACKUP_SECRET_ACCESS_KEY: "",
+    };
+    expect(keysOf(buildEnv("production", "backup", CONFIG, b2Only))).toEqual([
+      "B2_KEY_ID",
+      "B2_APP_KEY",
+    ]);
+    expect(() => buildEnv("staging", "backup", CONFIG, { ...b2Only, B2_APP_KEY: "" })).toThrow(
+      "B2_APP_KEY_STAGING is not set",
+    );
+  });
+
+  it("[P5-12] the deploy workflow writes backup with the R2 token, else B2 with a warning, else none", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    for (const secret of ["R2_BACKUP_ACCESS_KEY_ID", "R2_BACKUP_SECRET_ACCESS_KEY"])
+      expect(workflow).toContain(
+        `${secret}: \${{ secrets[format('${secret}_{0}', needs.resolve.outputs.suffix)] }}`,
+      );
+    const r2 = workflow.indexOf(
+      'if [ -n "$R2_BACKUP_ACCESS_KEY_ID$R2_BACKUP_SECRET_ACCESS_KEY" ]; then',
+    );
+    const b2 = workflow.indexOf('elif [ -n "$B2_KEY_ID$B2_APP_KEY" ]; then');
+    expect(r2).toBeGreaterThan(0);
+    expect(b2).toBeGreaterThan(r2);
+    expect(workflow.slice(b2, b2 + 400)).toMatch(/::warning::.*Backblaze B2/);
   });
 
   it("[P0-15] origin-tls (staging) is the certificate then the key, CRs dropped, and refuses anything else", () => {

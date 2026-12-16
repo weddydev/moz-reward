@@ -2,10 +2,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { ListObjectsV2Command, ListObjectVersionsCommand } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
 import {
   baseFile,
   chooseBase,
+  listWalObjects,
   LiteralBody,
   oldestVersions,
   parseSentinel,
@@ -220,5 +222,71 @@ describe("[P0-15] backup:verify --wal pure parts", () => {
     expect(() => parseArgs([...base, "--wal", "--target-time", "2026-11-17T08:30:00Z"], now)).toThrow(/in the future/); // prettier-ignore
     expect(() => parseArgs([...base, "--target-time", "2026-11-16T08:30:00Z"], now)).toThrow("--target-time needs --wal"); // prettier-ignore
     expect(() => parseArgs([...base, "--wal", "--target-time", "2026-11-16T08:30:00Z", "--max-age-hours", "5"], now)).toThrow(/not --wal/); // prettier-ignore
+  });
+});
+
+describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => {
+  /** A stand-in S3 client: answers each command type from canned pages and records what was asked. */
+  const fake = (pages: Record<string, unknown[]>) => {
+    const asked: { name: string; input: unknown }[] = [];
+    return {
+      asked,
+      client: {
+        send: (cmd: { constructor: { name: string }; input: unknown }) => {
+          asked.push({ name: cmd.constructor.name, input: cmd.input });
+          const next = pages[cmd.constructor.name]?.shift();
+          if (!next) throw new Error(`${cmd.constructor.name} is not implemented`);
+          return Promise.resolve(next);
+        },
+      } as unknown as Parameters<typeof listWalObjects>[0],
+    };
+  };
+  const when = new Date("2026-12-17T01:00:00Z");
+
+  it("[P5-12] R2: ListObjectsV2 pages (never ListObjectVersions), one entry per object, no version id", async () => {
+    const { asked, client } = fake({
+      ListObjectsV2Command: [
+        {
+          Contents: [{ Key: "staging/wal/wal_005/a.zst", Size: 10, LastModified: when }],
+          IsTruncated: true,
+          NextContinuationToken: "t1",
+        },
+        {
+          Contents: [{ Key: "staging/wal/wal_005/b.zst", Size: 20, LastModified: when }],
+          IsTruncated: false,
+        },
+      ],
+    });
+    const got = await listWalObjects(client, "moz-backups-staging", "staging/wal/", false);
+    expect(got).toEqual([
+      { key: "staging/wal/wal_005/a.zst", size: 10, lastModified: when },
+      { key: "staging/wal/wal_005/b.zst", size: 20, lastModified: when },
+    ]);
+    expect(asked.map((a) => a.name)).toEqual([
+      ListObjectsV2Command.name,
+      ListObjectsV2Command.name,
+    ]);
+    expect(asked[1]?.input).toMatchObject({
+      Bucket: "moz-backups-staging",
+      ContinuationToken: "t1",
+    });
+  });
+
+  it("[P5-12] B2: still every version (the oldest of each key is used)", async () => {
+    const { asked, client } = fake({
+      ListObjectVersionsCommand: [
+        {
+          Versions: [
+            { Key: "staging/wal/wal_005/a.zst", VersionId: "v1", Size: 10, LastModified: when },
+          ],
+          IsTruncated: false,
+        },
+      ],
+    });
+    const got = await listWalObjects(client, "b", "staging/wal/", true);
+    expect(got).toEqual([
+      { key: "staging/wal/wal_005/a.zst", versionId: "v1", size: 10, lastModified: when },
+    ]);
+    expect(asked.map((a) => a.name)).toEqual([ListObjectVersionsCommand.name]);
   });
 });
