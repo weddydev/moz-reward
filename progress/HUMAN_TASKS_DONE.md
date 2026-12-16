@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-122 | Android upload key created, password and key file backed up (P5-04) | 16 Dec 2026 | H-123 (licence, first build) |
 | H-121 | P5-02 on staging, signed in: install, offline card and Wallet, nothing left after sign-out | 16 Dec 2026 | — |
 | H-120 | Staging site login file for lane B's Claude (`~/.config/moz/staging-auth` in WSL) | 14 Dec 2026 | — |
 | H-100 | Approval given for the demo listing photos (free Pexels photos, or generated); the work is Claude's | 14 Dec 2026 | — (Claude's work: C-224, P5-14) |
@@ -102,6 +103,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-122 | Java 17 (`openjdk-17-jdk-headless`) installed in WSL; upload key created with `keytool` in Badshah's own terminal (`twa/moz-rewards-upload.keystore`, alias `upload`, RSA 4096, git-ignored). Badshah confirmed at 08:35 IST that the password and a copy of the file are in the password manager; Claude never saw the password. Public SHA-256 `23:28:B6:CF:73:C1:3C:7C:94:FB:E7:CC:0C:70:A0:2E:5D:17:4D:05:A1:B3:CB:11:42:D9:FC:40:1B:7B:1F:CD`, set for staging on `wip/P5-A-close`. | Badshah | 16 Dec 2026 |
 | H-121 | P5-02 signed in on staging (release `e5745669`), desktop Chrome: the app installs and opens on the Wallet; offline it shows the member card and the saved Wallet; after sign-out, offline shows neither. Reported by Badshah, 08:25 IST: "all three fine" (Claude can't sign in there). | Badshah | 16 Dec 2026 |
 | H-120 | Marked done by talha.syed (14 Dec 2026) for lane B's laptop. Lane A (Mac) could not check the file; lane B's Claude is asked to confirm it with `curl -u` (401 → 200, nothing printed) and then run its held staging checks (SIGNALS 2026-12-14 13:25). **Confirmed by lane B's Claude 14 Dec 14:10 IST:** `/legal/game-rules`, `/terms`, `/privacy`, `/join` 401 without → 200 with; `/game` 307 to sign-in. | Badshah (file) / talha.syed (closed) | 14 Dec 2026 |
 | H-100 | Closed by talha.syed (14 Dec 2026): approval was given ("either generate them, do whichever is free, easy and less token consuming"), so nothing is left for a human. Claude fetches free Pexels photos (or generates them if the download is refused again) under C-224 (P5-14) or as an idle item. | talha.syed (approval) | 14 Dec 2026 |
@@ -198,6 +200,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-122 — Android upload key (16 Dec 2026)
+In the own Ubuntu terminal: `sudo apt install openjdk-17-jdk-headless`; in `twa/` the two `keytool` commands of `twa/README.md` "Once ever" (the password typed at the prompt); the key file and password into the password manager; only the `SHA256:` line to Claude.
 
 ### H-121 — P5-02 signed in on staging (16 Dec 2026)
 1. Desktop Chrome, `https://staging.mozrewards.com`, demo customer by email link, Wallet, address bar → Install: opens in its own window on the Wallet. **Fine.**
