@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-46 | Cloudflare rate-limit rule on `/s/*` | 16 Dec 2026 | — |
 | H-109 | Secret scanning and push protection turned on for the public repo | 16 Dec 2026 | Look at the alert page once more on 17 Dec |
 | H-124 | Staging Android app checked on two real phones (P5-04) | 16 Dec 2026 | H-125 (Play closed test) |
 | H-123 | Android SDK licence accepted; first staging app built and signed (P5-04) | 16 Dec 2026 | H-124 (phone test) |
@@ -106,6 +107,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-46 | Rule `moz-shop-lookup` live (Badshah's screenshot). Claude's test from outside, staging, 22:18 IST: 80 requests to `/s/…` in 1.5 s → 58 passed to the site, 22 answered 429 by Cloudflare (error 1015); other pages not blocked; `/s/` open again 15 s later. | Badshah | 16 Dec 2026 |
 | H-109 | Secret Protection and Push protection on in GitHub, seen in Badshah's screenshot of the settings page (16 Dec, about 22:00 IST). Not confirmed with `gh api`: lane B's login isn't a repo admin, so the settings and the alert list are hidden from it. Alert page, Badshah's second screenshot (about 22:08): "No secrets found", 0 open, 0 closed; taken minutes after switching on, so the scan of older commits may not have finished. | Badshah | 16 Dec 2026 |
 | H-124 | Signed staging app (`com.mozrewards.app.staging` 1.0.0) checked on talha.syed's Poco F7 (HyperOS) and Badshah's vivo V17 Pro (Android 12). Reported by Badshah, 13:46 IST: "done, all fine on both phones". No screenshots sent and the Poco's Android version not given. | Badshah | 16 Dec 2026 |
 | H-123 | Badshah installed the command-line tools 19.0 in `~/android-sdk` (WSL) and accepted the SDK licence; Claude built `com.mozrewards.app.staging` 1.0.0 unsigned from `036bf2b2` (first compile, no errors; minSdk 28, target 36); Badshah signed the APK in an own terminal. Claude checked at 08:53 IST: v3 signature valid, certificate = the H-122 fingerprint, aligned (APK SHA-256 `69dbcb9f…77c4`). `twa.ts check staging` still to run after the fingerprint deploys. The `.aab` isn't signed (needed for Play only). | Badshah | 16 Dec 2026 |
@@ -206,6 +208,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-46 — Cloudflare rate-limit backstop on `/s/*`
+Cloudflare dashboard → mozrewards.com → Security → WAF → Rate limiting rules → Create: name `moz-shop-lookup`; expression `starts_with(http.request.uri.path, "/s/")`; characteristics **IP**; **50 requests per 10 seconds**; action **Block**, duration 10 s → Deploy. Tell Claude when done (Claude checks it from outside). Details: RUNBOOK §17. Note (P2-16 K): our own limiter now also aggregates IPv6 per /48 (10× the per-/64 allowance), so this rule is only the edge backstop for floods that never should reach the VPS.
 
 ### H-109 — secret scanning and push protection (16 Dec 2026)
 GitHub → the repo → Settings → Advanced Security → bottom of the page, **Secret Protection** → Enable, then **Push protection** → On. Alerts: repo → Security → Secret scanning.
