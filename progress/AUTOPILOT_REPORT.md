@@ -29,6 +29,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 
 ## Lane A · talha.syed
 Run: 2026-12-15 night · started 22:16 IST · ended <HH:MM> (<soft stop 09:30 | usage limit | autopilot off | nothing ready>) · usage limit ~00:00–02:20 (H3 cut off, resumed) · next restart timer 07:25 IST (reset 07:20)
+Resumed 16 Dec 05:58 IST by the human ("keep working on autopilot"); soft stop 09:30; restart timer 11:03.
 ### Summary
 Run ended 05:31 IST 16 Dec by the **weekly usage limit** (resets 17 Dec 09:30 IST; only a weekly limit ends a run). P5-07: rebased onto main as `a7becfa7`, CI 49667461991 green, **ready to land once you decide the Parked items**. P5-08 (`wip/P5-08` `b65b6fbd`): steps A, B, F, G, E, E2, E3 done; H (motion FOLLOWUPS) next; C/D after lane B's P5-03 lands; one decision below (1920 cover bytes). Signals to lane B posted (P5-03 claim, P5-04 claim/overlap with P5-07).
 ### Done
