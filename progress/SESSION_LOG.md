@@ -3016,3 +3016,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Step D task-level security review: no BLOCK/HIGH; MEDIUM M1 (`/api/auth/*` served old synthetic sessions) fixed test-first `7c0459f4`; `SYNTHETIC_ENABLED=true` staging `a0f03b0d`.
 - `gate:task` PASS on `a0f03b0d` (unit 5736, int 8425, e2e P5-12 6/0); rebased on `d080c863` → `a777fcdd`, CI 49854037547 green; merged `7e88c507`.
 - Token rules round 3 in CLAUDE.md (`2eb3c561`, backup 16 Dec); PX-04 built `d68bbe0c`; CodeQL 50/83 dismissed with reasons (`47541153`); CLAUDE.md tidy proposal `68f48e1e` (165/165 lines verbatim).
+
+## 2026-12-17 (04:32 IST) — lane A — PX-04 landed; staging host scripts updated
+- PX-04 `pnpm parallel watch`: 29 unit tests [PX-04]; `gate:task` PASS on `6bcbfe5b` (unit 5809, int 8425; no E2E specs); CI 49918386736 green; KI-269 (macOS `git grep -E` has no `\b`).
+- Staging host: `harden.sh` from main `b191bf4b` (moz-deploy/moz-backup sha match main), `moz-deploy init-env staging` enabled `moz-synthetic@staging.timer`; journald `60-moz.conf` in.
+- P5-12 step H (`265c49b4`): `gate:task` PASS (unit 5843, int 8427, e2e 6/0); security review HIGH 1 fixed (H-102 lock rule), HIGH 2 → C-232/T-22, MEDIUM canary fixed.
