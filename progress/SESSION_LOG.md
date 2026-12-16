@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (07:01 IST) — lane A — autopilot resumed; P5-07 decisions applied (step I); P5-08 step H
+- Merge-steward rebased `wip/P5-07` → `4ce159e4` (CI 49685930084 green) and `wip/P5-08` → `12e258e0`; no migration renumber.
+- Human decided P5-07 (~06:30): land with carries, CSP kept, recovery-code option A, staging demo owner exempt from passkey (T-21). Step I `6cc43b63`: exemption keyed on demo admin-owner id + APP_ENV local/test/staging (`src/server/authz/demo-passkey.ts`), unit 48/48; security review no BLOCK/HIGH, 6 LOW (step J fixes them).
+- P5-08 step H `c82b7e9f`: 5 motion FOLLOWUPS closed on CI/local numbers; local 5-project @perf/@fps 45 passed / 0 failed (14.5 min); KI-266 (lane B's fraud int test, red once on 49687291726).
+- Human tasks handed to Badshah (`b8060099`); rule: record finished human tasks at once (`7d17bce4`). NOT VERIFIED: CI 49693041970, step J gate.
+
 ## 2026-12-16 (04:13 IST) — lane B — P5-03 install flows landed (merge `b1401550`)
 - One install flow for the header/rail chip, Me's row and the shop page; animated iPhone guide; prompt caught before hydration. Decisions: DECISIONS 16 Dec.
 - `gate:task` PASS on `bb2f2251` (unit 5451, int 8272, P5-03 E2E 60/60 Linux Chromium); CI 49659407883 green (WebKit + iphone14 40/40). First CI 49645537799 red on spec-only problems (KI-10), fixed.
