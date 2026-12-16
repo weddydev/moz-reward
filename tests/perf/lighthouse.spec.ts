@@ -75,6 +75,31 @@ const GAME_CHUNK_GZIP_BYTES = 40 * 1024;
  * (27 Nov, landing 162), H-87 (8 Dec, offers 200, wallet-50 202.5, shop-page 228.5, dashboard 202), P3-14 (8 Dec,
  * offer detail 204); see DECISIONS. */
 const P508 = "DECISIONS 2026-12-16 P5-08 initial JS ceilings raised (human)";
+const P508_D = "DECISIONS 2026-12-16 P5-08 step D ceilings for the remaining routes (human)";
+/** Initial-JS ceilings (KB gzip) the human accepted after step D's trims (16 Dec), at the measured size. */
+const P508_D_CEILINGS: Readonly<Record<string, number>> = {
+  scan: 195.7,
+  "notifications-settings": 195.9,
+  "listing-detail": 196.7,
+  game: 196.9,
+  "market-home": 198.2,
+  "offers-saved": 199.3,
+  "market-seller": 202.1,
+  vault: 203.7,
+  "market-sell": 208.6,
+  "market-sell-edit": 208.6,
+  "market-appeal": 211.4,
+  "market-mine": 213.3,
+  me: 213.5,
+  "me-privacy-delete": 215.6,
+  "me-profile": 215.8,
+  "dashboard-offers": 199.1,
+  "dashboard-customers": 200.5,
+  "dashboard-scan": 209.5,
+  "dashboard-requests": 214.2,
+  "me-security": 195.2,
+  "me-privacy-complaint": 195.0,
+};
 
 const MARKET_ITEMS = [
   ["Road bike 54 cm", 12_000, "sports"],
@@ -523,6 +548,12 @@ const ROUTES: Route[] = [
   dashboardPage("dashboard-scan", "/dashboard/scan"),
   dashboardPage("dashboard-offers", "/dashboard/offers"),
 ];
+
+for (const route of ROUTES) {
+  const kb = P508_D_CEILINGS[route.name];
+  if (kb !== undefined)
+    route.accepted = { ...route.accepted, jsGzipBytes: { max: kb * 1024, by: P508_D } };
+}
 
 /**
  * The on-demand scripts a route fetches after its HTML's own (a fresh, unthrottled page): those whose body contains
