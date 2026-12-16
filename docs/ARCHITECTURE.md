@@ -243,7 +243,7 @@ The human creates accounts; you write the integration and document the exact env
 
 | Service | Purpose | Plan at launch | Limit we watch | When the quota runs out |
 |---|---|---|---|---|
-| Hostinger KVM 4 (UK) | Production + staging host (§9) | Paid VPS (promo term, renewal price higher — budgeted by the client, H-21) | CPU, RAM, disk (80%) | Scale path §12.2 |
+| Hostinger KVM 4 (UK) | Production + staging host (§9) | Paid VPS: £9.99/month promo (24 months), £24.99/month at renewal (budgeted by the client, H-21; cost model below) | CPU, RAM, disk (80%) | Scale path §12.2 |
 | Cloudflare | DNS, CDN (static + `cdn.` only), Tunnel, Turnstile, free WAF managed rules + rate-limit rule (backstop; our Redis limits are the real control) | Free | — | — |
 | Cloudflare R2 | Uploads bucket + backup bucket (separate scoped tokens) | Free tier: 10 GB-month, 1M Class A, 10M Class B, zero egress | Storage ≥ 70% of 10 GB (every bucket of the account), and Class A or B operations ≥ 70% this month: read hourly from Cloudflare's GraphQL usage API with a read-only token (`provider-usage` sweep, P5-12; H-111) | Overage is billed per GB; the alert lets us prune or accept a small bill — never stop backups |
 | Resend (primary) / Brevo (failover) | Email | Free: Resend 100/day, 3,000/month; Brevo 300/day | Combined daily cap (≈ 400/day): alert at 70% (≈ 280/day); Resend's 3,000 a month at 70% (`EMAIL_MONTHLY_CAP`, P5-12). Our own send counters in `redis-queue` | Drop order below |
@@ -264,7 +264,33 @@ The human creates accounts; you write the integration and document the exact env
 - Near the cap, mail is shed in this order: weekly owner email first (not sent that day: deferred to 09:00 UK the next day, and dropped for that week if still unsent when the next Monday's batch is due; DECISIONS 7 Dec "P3-12") → plan reminders (dropped; the dashboard banner still shows them) → data-request notices, staff invites and shop-account mail are queued to the next day, never dropped (data requests have a one-month legal deadline) → auth/security mail (sign-in, lockout, recovery) and ops alerts are **never** dropped or delayed.
 - Resend → Brevo failover and the drop order are both tested.
 
-- Cost: a cost model (VPS at renewal price, optional GitHub Pro, R2 overage, and the cost of each scale-path step) is maintained in P5-12.
+**Cost model (P5-12 step E).** Prices read from each provider's own pricing page on **16 Dec 2026** (Hostinger in GBP, the rest in USD as published). Check them again before quoting a figure to the client; never budget from this table alone.
+
+| Item | Now (launch) | Price today | When it changes |
+|---|---|---|---|
+| Hostinger KVM 4 (4 vCPU, 16 GB, 200 GB NVMe, 16 TB transfer) | The one paid item | **£9.99/month** promo on a 24-month term (£239.76 up front) | **£24.99/month at renewal** (£299.88/year; the client accepted it, DECISIONS "plan v5 launch tier") |
+| Cloudflare (DNS, CDN, WAF managed rules, Turnstile) + Zero Trust (Tunnel, Access for Umami) | Free | Zero Trust Free: $0, up to 50 users, Tunnel included | Over 50 Access users: $7/user/month (we have 2) |
+| Cloudflare R2 | Free tier | 10 GB-month, 1M Class A, 10M Class B a month; egress free | Overage $0.015/GB-month (**$0.0185 from 15 Mar 2027** for existing accounts, 1 Jan 2027 for new ones), Class A $4.50/M, Class B $0.36/M. A 20 GB month costs about $0.15–0.19: backups are never stopped to save it |
+| Resend | Free: 3,000/month, 100/day | Pro $20/month for 50,000/month (overage $0.90 per 1,000) | Only if mail outgrows the drop order above for weeks (DECISIONS + client) |
+| Brevo (failover) | Free (300/day per the plan) | **Not checked 16 Dec:** the pricing page didn't load for an automated reader; read it in the Brevo account before relying on it | — |
+| Sentry | Developer (free): 5,000 errors/month, 1 user, **no spend cap**: over quota it drops events, never bills | Team $29/month ($26 billed yearly): 50,000 errors, any number of users, a spend cap | Only on the human's approval (CLAUDE.md "free-tier discipline") |
+| UptimeRobot | Free: 50 monitors, 5-minute checks, commercial use allowed | Solo $10/month ($9 yearly): 60-second checks | If 5-minute detection proves too slow (DECISIONS + client) |
+| GitHub | Free, public repository: Actions not billed (`GITHUB_MODE=free`) | Private on Free: 2,000 Linux minutes/month ($12 credit at $0.006/min); Pro: $18 credit (≈ 3,000 Linux minutes), Pro's price isn't on GitHub's public pages; Team $4/user/month | If the repository goes private: `pnpm ci:usage` starts reading real numbers (70% alert) |
+| Google Play Console | One-time fee, paid | — | — |
+| Gemini | Not used | — | — |
+
+**What launch costs:** £9.99/month for the 24-month promo term, then £24.99/month; every other line is £0 while usage stays under the free tiers, and each tier has its 70% alert (table above). The first likely bill is R2 storage past 10 GB (cents a month).
+
+**Cost of each scale step (§12.2).** Taken only when its trigger holds, each with a DECISIONS entry and the client's yes:
+
+| Step | Trigger (§12.2) | Price today |
+|---|---|---|
+| 1 Bigger VPS | CPU > 70% or RAM > 80% sustained 1 h at peak | Hostinger KVM 8 (8 vCPU, 32 GB, 400 GB NVMe): £18.99/month promo on 24 months, **£39.99/month at renewal** (+£15/month over KVM 4's renewal) |
+| 2 Managed Postgres | DB CPU > 70% sustained, or DB size > 60% of disk | Priced when the trigger holds (provider choice, UK region, HA + point-in-time recovery); not estimated here |
+| 3 Second app host | p95 over target at peak after step 1 | A second VPS at its own renewal price (a KVM 4: £24.99/month) |
+| 4 PgBouncer + read replica | Connections > 80% of `max_connections`, or analytics slow the primary | PgBouncer £0 (on the host); the replica priced with step 2 |
+| Paid tiers | A quota alert that pruning can't fix | Resend Pro $20, Sentry Team $29, UptimeRobot Solo $10 a month (table above) |
+
 - Every metered provider (R2) has a budget alert to both developers.
 - Grafana Cloud free may be added later for dashboards; it must never become a dependency.
 

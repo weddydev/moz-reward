@@ -1164,3 +1164,45 @@ Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: 
 - **By hand:** `sudo moz-deploy synthetic staging` (runs even when disabled; prints the same lines).
 - **Staging login rotation:** the checks use their own basic-auth user `synthetic`, generated on the host. To rotate: `sudo rm /etc/moz/staging/secrets/synthetic-auth /etc/moz/staging/secrets/synthetic-auth.hash`, then redeploy staging (the deploy's `write-env staging caddy` makes a new pair and Caddy restarts with it).
 - **Never** give the test account a password, passkey, Google sign-in, membership, staff or admin role: the database refuses it (0144), and the check refuses to run if it ever happens.
+
+## 53. Host reboot window: 04:30 UK (T-4)
+
+The human chose to keep the automatic reboot (16 Dec 2026, DECISIONS "P5-12 start"). `unattended-upgrades` installs security updates once a day (Ubuntu's `apt-daily-upgrade.timer`; Ubuntu and Docker's repository, `infra/host/files/apt/52moz-unattended-upgrades`) and, **only when an update needs it** (a kernel or libc update writes `/var/run/reboot-required`), schedules a reboot for the next **04:30** host time (Europe/London). Production and staging are down together for the reboot, usually 1–3 minutes.
+
+- **What comes back by itself:** every container (`restart: unless-stopped`), the Tunnel (`cloudflared` reconnects), the origin firewall (applied as Docker starts, `docker-moz-origin.conf`), and every Persistent timer that missed a run while the host was down (backups, the weekly base backup, the seed reset, the load-test prune). The synthetic timer isn't Persistent: its next run is at most 10 minutes away.
+- **What to expect in the mail:** often nothing. Sometimes one synthetic-check failure or one UptimeRobot "down" between 04:30 and 04:45 while the containers start. Check with `last reboot | head -3` and `journalctl -b -1 -u unattended-upgrades | tail` (the update that asked for it). A failure that is still there at 04:50 is a real fault: follow its section (§1, §13, §52).
+- **What a reboot can cut:** the Sunday base backup (starts 03:30) when it runs long, and Monday's staging seed reset (04:30, same minute): see §56. The nightly dump (02:30) is normally done by then.
+- **Hold the reboot for a night** (a demo, a launch, a migration being watched): `sudo shutdown --show` says whether one is scheduled; `sudo shutdown -c` cancels it and `sudo systemctl stop apt-daily-upgrade.timer` stops new updates; `sudo systemctl start apt-daily-upgrade.timer` the next day (the next update run schedules the reboot again). Note it in SESSION_LOG. Reboot by hand at a quiet time with `sudo systemctl reboot` if `/var/run/reboot-required` has been there for more than 3 days (harden.sh prints it too).
+- **Change the time:** edit `Automatic-Reboot-Time` in `infra/host/files/apt/52moz-unattended-upgrades`, keep it outside 02:15–04:15 (dump, base backup) and away from 04:30 Monday if the seed reset moves, re-run `harden.sh` (it checks the value is loaded); DECISIONS line.
+
+## 54. Tunnel cut-over: staging and production behind Cloudflare Tunnel (T-5, C-44)
+
+Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's published 443 (three walls, §13); production has no public origin at all. After it, **both reach Caddy only through `cloudflared`**: no published port, 80 and 443 closed to everyone (SECURITY §11). Done once, in P5-12 step F, inside `pnpm parallel staging freeze`; kept here for a rebuild (§14) or a tunnel that has to be re-created.
+
+**Before:** H-110 done (Zero Trust Free plan; tunnels `moz-production` and `moz-staging`, each with one public hostname → `http://caddy:80`, catch-all 404; tokens as the GitHub secrets `CLOUDFLARE_TUNNEL_TOKEN_PRODUCTION` / `_STAGING`; Umami behind Access). Note the current staging release and Deploy run (the way back).
+
+1. **Staging first.** Deploy staging with its tunnel (the release that drops staging's published 443 and starts `cloudflared`). Adding the public hostname in the dashboard makes Cloudflare point `staging` at the tunnel (a proxied CNAME to `<tunnel id>.cfargotunnel.com`); check it in DNS, and that no A record for `staging` is left.
+2. Zero Trust → Networks → Tunnels: `moz-staging` **Healthy**, connectors on the VPS. `curl -u <staging login> https://staging.mozrewards.com/api/health/ready` → 200; the deploy's smoke and one `sudo moz-deploy synthetic staging` pass (§52).
+3. **Close the origin:** `sudo moz-origin-firewall check` (System page "Origin firewall") reports 80/443 closed; from a laptop, `curl -m 10 https://<VPS IP>` and `curl -m 10 http://<VPS IP>` both time out (exit 28), and an outside port scan of 80/443 shows them filtered.
+4. **Cache:** `curl -sI` on `/`, `/sign-in`, `/wallet` shows `cf-cache-status` absent or `DYNAMIC`/`BYPASS`, **never `HIT`** on HTML (nonce CSP, §10); static files and `cdn.` may be HIT.
+5. **Then production** the same way: maintenance page through the tunnel (503 + `Retry-After`), `moz-production` Healthy, origin closed, cache check.
+6. **Afterwards:** Authenticated Origin Pulls and the staging origin certificate (§13) are no longer the walls; leave AOP on until the TEMPORARY T-5 line is closed and SECURITY §11 says what replaced it. Close T-5 and C-44 with the evidence (step F).
+
+**If the tunnel won't come up** (step 2 fails): roll staging back to the noted release (§5) and put the DNS record back as a **proxied A record** to the VPS IPv4 (no AAAA); §13's three walls apply again. Production simply stays on the maintenance page. **Worked when:** steps 2–4 pass for both environments and UptimeRobot is green.
+
+## 55. A deploy while a backup runs (and the other way round)
+
+`moz-deploy` and `moz-backup` share one lock (`/run/lock/moz-deploy.lock`), so a release's migrations never run while a dump or base backup is being taken.
+- **Deploy during a dump:** the deploy waits up to **15 minutes** for the lock, then fails with `another moz-deploy is still running`. Nothing was changed (the lock is taken before any step). Re-run the Deploy workflow once the backup has finished (`journalctl -u moz-backup@<env> -f`, or `-u moz-basebackup@<env>` on Sunday). A nightly dump takes minutes; a long wait points at a stuck upload (§1 health.backup).
+- **Backup during a deploy:** the backup waits up to **1 hour**, then fails and writes `backup:dump-failed` (health.backup mails at once). Run it by hand after the deploy: `sudo moz-backup run <env>` (or `base <env>`).
+- **Synthetic checks** never wait: a run that finds the lock taken skips (§52). **WAL archiving** is not behind the lock and goes on during both.
+- **Worked when:** the deploy's smoke is green and the backup's heartbeat is fresh (System page "Backups").
+
+## 56. Host reboot in the middle of a backup
+
+A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills a running `moz-backup`.
+- **What is left behind:** no partial backup. Each object is one single-part upload that either exists whole or not at all, and a dump is only counted when the stored size and ETag were checked. The work folder (`/var/lib/moz/<env>/backup-work`, ciphertext only) is emptied at the end of the next run. Usually **no heartbeat** is written for the killed run: neither `dump` nor `dump-failed`.
+- **What alerts:** health.backup when the last good dump is older than **26 hours**, or the last base backup older than **8 days**. A killed base backup is not re-run at boot (the timer already counts it as run), so nothing alerts for up to a week.
+- **Do, after any reboot between 02:30 and 05:00:** `journalctl -b -1 -u moz-backup@production -u moz-basebackup@production | tail` (and staging). A run with no "dumps uploaded and checked" (or "base backup") line was cut: run it again by hand, `sudo moz-backup run <env>` / `sudo moz-backup base <env>`. A cut Monday seed reset: `sudo moz-deploy seed-reset staging`.
+- **WAL:** Postgres retries an interrupted `wal-push` after it starts again, so the archive has no gap; health.backup alerts if no WAL segment has arrived for 10 minutes.
+- **Worked when:** System page "Backups" shows a dump from today and a base backup from the last 7 days.
