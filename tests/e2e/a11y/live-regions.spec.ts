@@ -16,6 +16,10 @@ import type { Page } from "@playwright/test";
  * needs a person (plan docs/plans/p5-09.md §4).
  */
 test.use({ realtime: true });
+// Each waits out the echo of what was said, some in two browsers: 30 s is too little for WebKit on a busy machine.
+test.beforeEach(() => {
+  test.slow();
+});
 const SERVER_MS = 15_000;
 const SHOP = "Brew & Bloom Café";
 

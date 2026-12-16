@@ -64,8 +64,8 @@ export function keepFocus(): () => void {
     if (dialog && from !== dialog && !(from && dialog.contains(openers.get(from)?.el ?? null))) {
       const trigger = currentTrigger();
       const opener = used ?? (trigger && !dialog.contains(trigger) ? placeOf(trigger) : null);
+      // Nothing in use: focus only came back from the browser's own controls (a date picker). The opener stands.
       if (opener) openers.set(dialog, opener);
-      else openers.delete(dialog);
     }
     used = el instanceof Element ? placeOf(el) : null;
   };

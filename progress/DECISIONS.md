@@ -18,7 +18,7 @@ Why: screen readers skip a live region that arrives filled, and everything behin
 Consequence / revisit when: a new result needs `role="status"` and nothing else; what is heard still needs a person (FOLLOWUPS "[P5-09 person check, H-13]"). The Cookie Notice link inside the notice's sentence stays under 44 px (inline text, WCAG 2.5.8 exception).
 
 ## 2026-12-16 — P5-09 C: what a page needs only after hydration is one chunk
-Decision: `src/features/preferences/after-hydration.ts` holds the accessibility watchers of P5-09, the profile sync of the preferences, the other-tabs and system-motion listeners and the effect tier check. `ApplyPreferences` fetches it once the page works. `lib/preferences.ts` keeps only what a page reads at once; the rest is `lib/preferences-account.ts`.
+Decision: `src/features/preferences/after-hydration.ts` holds the accessibility watchers of P5-09, the profile sync of the preferences, and the other-tabs and system-motion listeners. `ApplyPreferences` fetches it once the page works. The effect tier is no longer set a second time after hydration: the pre-paint script's answer stands. `lib/preferences.ts` keeps only what a page reads at once; the rest is `lib/preferences-account.ts`.
 Why: the watchers put 24 routes 0.4 to 1.0 KB gzip over P5-08's ceilings, which are the human's; now every route is under, about 0.7 KB less each.
 Consequence / revisit when: until the chunk arrives on a slow line, a control that goes away drops focus and a saved card isn't announced. A listener every page needs, but not for its first paint or tap, goes there.
 

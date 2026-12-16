@@ -50,6 +50,18 @@ it("[P5-09] nothing of it is left on the page: focus goes nowhere, not to the he
   expect(document.activeElement).toBe(document.body);
 });
 
+it("[P5-09] an overlay its parent takes away: back to what opened it, also after a trip to a date picker", async () => {
+  el("ask").focus();
+  el("main").insertAdjacentHTML("beforeend", `<dialog open id="d"><input id="date"></dialog>`);
+  el("date").focus();
+  el("date").blur();
+  await seen();
+  el("date").focus();
+  el("d").remove();
+  await seen();
+  expect(document.activeElement).toBe(el("ask"));
+});
+
 it("[P5-09] its whole card goes too: the next thing out that is still there", async () => {
   el("ask").focus();
   el("card").remove();

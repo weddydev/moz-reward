@@ -78,9 +78,24 @@ test("[P1-02] first visit: the notice text is in the server HTML, its buttons on
   await expect(notice(page)).toBeVisible();
   await expect(notice(page).getByText("We use strictly necessary cookies")).toBeVisible();
   await expect(notice(page).getByRole("button")).toHaveCount(0);
-  const reserved = await notice(page).locator("[data-consent-actions]").boundingBox();
-  expect(reserved?.height ?? 0).toBeGreaterThan(30);
+  // JavaScript off for good: the buttons can never work, and a line takes their place (P5-09).
+  await expect(notice(page).locator("[data-consent-actions]")).toBeHidden();
+  await expect(notice(page).getByTestId("consent-nojs")).toBeVisible();
   await context.close();
+
+  // JavaScript on but still loading: the row keeps its height, so nothing moves when the buttons appear.
+  const loading = await browser.newContext({
+    ...(baseURL ? { baseURL } : {}),
+    ...(extraHTTPHeaders ? { extraHTTPHeaders } : {}),
+  });
+  await loading.route(/\/_next\/static\/.*\.js/, (route) => route.abort());
+  const early = await loading.newPage();
+  await early.goto("/sign-in");
+  await expect(notice(early)).toBeVisible();
+  await expect(notice(early).getByRole("button")).toHaveCount(0);
+  const reserved = await notice(early).locator("[data-consent-actions]").boundingBox();
+  expect(reserved?.height ?? 0).toBeGreaterThan(30);
+  await loading.close();
 
   // With a stored choice the server renders no notice at all (no flash for returning visitors).
   const decided = await browser.newContext({

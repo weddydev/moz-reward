@@ -4,7 +4,7 @@ import { LITE_CLASS, type Tier } from "./current-tier";
  * Device effect tier (DESIGN v2 §7.2): `lite` when the device has ≤ 4 cores, ≤ 4 GB memory or Save-Data is on
  * (half the particles, no goo filter, no glass blur, no light glides); everyone else gets `full`. The same test
  * as the Molten reference (unknown values count as 8, as its `|| 8` does), marked as `<html class="lite">` like
- * the reference: `TIER_PREPAINT_SCRIPT` sets it before first paint, `applyTier()` keeps it right afterwards.
+ * the reference: `TIER_PREPAINT_SCRIPT` sets it before first paint, for the life of the page (a test keeps its rule and this one the same).
  * `/dev/motion` can override the tier for this tab (sessionStorage), so lite can be checked on any machine.
  */
 

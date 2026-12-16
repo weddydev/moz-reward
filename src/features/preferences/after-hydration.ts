@@ -1,5 +1,4 @@
 import { watchA11y } from "@/lib/a11y-watch";
-import { applyTier } from "@/lib/motion/tier";
 import type { AccountState } from "@/lib/preferences";
 import { connectAccount, watchOtherTabs, watchSystemMotion } from "@/lib/preferences-account";
 import { savePreferences } from "./actions";
@@ -8,7 +7,6 @@ import { savePreferences } from "./actions";
  * What every page runs once it works, in a chunk of its own so no first load carries it (P5-09). The watchers start
  * when the module loads, once, and run until the page goes.
  */
-applyTier(); // the pre-paint script set it; this keeps it right (and honours a /dev/motion override)
 watchOtherTabs();
 watchSystemMotion();
 watchA11y();
