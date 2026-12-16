@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P5-09 | B | wip/P5-09 | 2026-12-16 09:14 | docs/plans/p5-09.md tests/e2e/a11y src/components/ui/ src/components/motion/ src/features/ src/lib/keep-focus* src/lib/focus-invalid* tests/support/a11y-routes* |
+| P5-09 | B | wip/P5-09 | 2026-12-16 09:14 | docs/plans/p5-09.md tests/e2e/a11y src/components/ui/ src/components/motion/ src/features/ src/lib/keep-focus* src/lib/focus-invalid* tests/support/a11y-routes* tests/e2e/portal-shells.spec.ts src/app/ |
 | P5-12 | A | wip/P5-12 | 2026-12-16 15:30 | infra/ scripts/backup* scripts/deploy* scripts/moz-* scripts/synthetic* scripts/lib/quota* docs/RUNBOOK.md docs/plans/p5-12.md src/server/ops/ src/server/jobs/route-stats* src/server/jobs/health-monitor* src/app/(admin)/(pages)/admin/system/ src/lib/retention* src/lib/route-stats* tests/integration/route-stats* tests/integration/ops* |
 
 ## Shared-file locks
