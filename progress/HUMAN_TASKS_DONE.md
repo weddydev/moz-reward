@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-107 | `security@mozrewards.com` receives mail | 16 Dec 2026 | — |
 | H-111 | Read-only usage keys for Cloudflare R2 and UptimeRobot | 16 Dec 2026 | Lane A: the hourly check and its 70% alert test (P5-12) |
 | H-103 | Write-once R2 buckets and keys for the audit-log export | 16 Dec 2026 | Claude: switch the export on (staging with the P5-A close; production in P5-12) |
 | H-46 | Cloudflare rate-limit rule on `/s/*` | 16 Dec 2026 | — |
@@ -109,6 +110,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-107 | Cloudflare Email Routing on for `mozrewards.com`: `security@` forwards to the project's shared Gmail (one inbox both developers can open, instead of two forwards: Cloudflare forwards an address to one destination), catch-all off. Checked from outside: 3 MX and the SPF record live on the main domain; the app's sending records on `mail.mozrewards.com` still there. Test email sent by Badshah at 23:30 IST arrived in the inbox within a minute (screenshot). | Badshah | 16 Dec 2026 |
 | H-111 | Cloudflare token `moz-usage-readonly` (Account Analytics: Read, the Moz account only) and UptimeRobot's Read-only API key, each checked against its provider before saving (R2 storage usage query; `getMonitors`), stored as `CLOUDFLARE_ANALYTICS_TOKEN_PRODUCTION` and `UPTIMEROBOT_READONLY_KEY_PRODUCTION` (23:11 and 23:13 IST). Never displayed or written to disk. | Badshah | 16 Dec 2026 |
 | H-103 | Buckets `moz-audit-staging` and `moz-audit-production`: lock and lifecycle rules of 760 days on all objects, one Object Read & Write token each. Staging seen in Western Europe; production's location was not seen on a screenshot. Claude's checks 22:50 IST: each key lists its own bucket (200) and is refused on the other (403); on staging a new file is accepted (200), overwrite and delete are refused (409, locked), and the key can't read the lock settings (403). Production's lock not tested by writing (a test file would stay 760 days). Four GitHub secrets set from local files, never displayed. The staging test object `h103-lock-test.txt` stays until it expires. | Badshah | 16 Dec 2026 |
 | H-46 | Rule `moz-shop-lookup` live (Badshah's screenshot). Claude's test from outside, staging, 22:18 IST: 80 requests to `/s/…` in 1.5 s → 58 passed to the site, 22 answered 429 by Cloudflare (error 1015); other pages not blocked; `/s/` open again 15 s later. | Badshah | 16 Dec 2026 |
@@ -212,6 +214,9 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-107 — security mailbox (16 Dec 2026)
+Cloudflare → Email Service → Email Routing → Onboard Domain → `mozrewards.com` (no subdomain) → check the records are for the main domain only → Activate. Destination addresses → the shared Gmail, verified. Routing rules → Create: `security` @ `mozrewards.com`, Send to an email. Not "Email Sending".
 
 ### H-111 — usage keys (16 Dec 2026)
 Cloudflare → profile → API tokens → Create token → Start from scratch → Start with an Account policy → the Moz account → Analytics & Logs → Account Analytics: Read. UptimeRobot (account "Mozrewardss") → Integrations & API → API → Read-only API key → copy. A small prompt script checked both and ran `gh secret set`. UptimeRobot's v2 errors repeat the key back (`passed_value`): never log that answer.
