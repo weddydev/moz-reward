@@ -65,6 +65,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "queue-lag",
         "relay",
         "seed",
+        "synthetic-check",
         "worker",
       ].sort(),
     );

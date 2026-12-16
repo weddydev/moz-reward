@@ -37,6 +37,8 @@ export const CLI_ENTRIES = {
   /** P5-07 step E: the sealed break-glass owner, `create` (stdin) / `remove --confirm` (RUNBOOK "Break-glass account"). */
   "break-glass": "scripts/break-glass.ts",
   "demo-signin-check": "scripts/demo-signin-check.ts",
+  /** P5-12 step D: the synthetic checks (`moz-deploy synthetic <env>`, its timer, the production smoke). */
+  "synthetic-check": "scripts/synthetic-check.ts",
 } as const;
 
 /**
