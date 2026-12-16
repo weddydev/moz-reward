@@ -136,7 +136,10 @@ export function StaffSignInForm(): React.JSX.Element {
   async function signInWithPasskey() {
     setBusy(true);
     setError(null);
-    const call = await withNetworkGuard(() => authClient.signIn.passkey());
+    const call = await withNetworkGuard(async () => {
+      const { passkeyAuthClient } = await import("@/lib/auth-client-passkey");
+      return passkeyAuthClient.signIn.passkey();
+    });
     if (!call.ok) {
       setBusy(false);
       setError(call.message);

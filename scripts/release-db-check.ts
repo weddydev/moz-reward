@@ -244,7 +244,7 @@ export function devPostgresImage(compose: string): string {
   return m[1];
 }
 
-function run(
+export function run(
   cmd: string,
   args: string[],
   opts: SpawnSyncOptions & { input?: string } = {},
@@ -262,7 +262,7 @@ function run(
   return r.stdout ?? "";
 }
 
-function waitReady(name: string): void {
+export function waitReady(name: string): void {
   // The postgis image restarts once after its init scripts: wait for "init process complete", then a query.
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {

@@ -11,15 +11,19 @@ const mocks = vi.hoisted(() => ({
   removePasskeyAction: vi.fn(),
 }));
 vi.mock("@simplewebauthn/browser", () => ({
-  browserSupportsWebAuthn: () => mocks.supported,
   startAuthentication: vi.fn(),
 }));
+// The support check reads `PublicKeyCredential` itself (the package loads only for a prompt; P5-08).
+Object.defineProperty(globalThis, "PublicKeyCredential", {
+  configurable: true,
+  get: () => (mocks.supported ? function PublicKeyCredential(): void {} : undefined),
+});
 vi.mock("next/navigation", () => ({
   usePathname: () => "/staff/security",
   useRouter: () => ({ refresh: mocks.refresh, push: () => undefined }),
 }));
-vi.mock("@/lib/auth-client", () => ({
-  authClient: { passkey: { addPasskey: mocks.addPasskey } },
+vi.mock("@/lib/auth-client-passkey", () => ({
+  passkeyAuthClient: { passkey: { addPasskey: mocks.addPasskey } },
 }));
 vi.mock("./passkey-actions", () => ({
   stepUpForPasskeyAddAction: mocks.stepUpForPasskeyAddAction,

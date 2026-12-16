@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { Button, type ButtonSize, type ButtonVariant } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { SignInAgain } from "@/features/auth/SignInAgain";
-import type { CardSize, ShareCardKind } from "@/lib/share-cards";
+import type { CardSize, ShareCardKind } from "@/lib/share-cards-base";
 import { deliverCard, downloadFile, fetchCardFile, ShareCardFetchError } from "./deliver";
 
 /** What the button says after the click, in its status line (a share needs no words: the sheet showed). */

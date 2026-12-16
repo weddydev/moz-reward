@@ -10,7 +10,7 @@ import { Cropper } from "@/features/settings/Cropper";
 import { precheck, uploadImage, type UploadPhase } from "@/features/uploads/upload-client";
 import type { BannerTemplateTexts } from "@/lib/content-settings";
 import { cx } from "@/lib/cx";
-import { BANNER_LIMITS } from "@/lib/offers/banner-spec";
+import { BANNER_LIMITS } from "@/lib/offers/banner-spec-base";
 import { BANNER_TEMPLATES, bannerTemplate } from "@/lib/offers/banner-templates";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";
 import {

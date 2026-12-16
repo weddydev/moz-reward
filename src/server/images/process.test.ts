@@ -3,6 +3,7 @@ import { crc32, deflateSync } from "node:zlib";
 import sharp, { type Sharp } from "sharp";
 import { describe, expect, it } from "vitest";
 import {
+  encoderOptions,
   ImageRejected,
   MAX_UPLOAD_BYTES,
   processImage,
@@ -156,8 +157,9 @@ describe("[P2-05] image pipeline: accepted inputs are re-encoded and stripped", 
     // C-61: the reward picture is square too, whatever the browser sent.
     const reward = await processImage(big, "image/jpeg", "reward");
     for (const v of reward.variants) expect(v.height).toBe(v.width);
+    // P5-08 E2: plus a 192 for its 44–96 px boxes (a 3x phone's 56 px box).
     expect([...new Set(reward.variants.map((v) => v.width))].sort((a, b) => a - b)).toEqual([
-      512, 1024,
+      192, 512, 1024,
     ]);
   }, 30_000);
 
@@ -286,5 +288,51 @@ describe("[P2-05] image pipeline: rejected inputs", () => {
   it("an image too small to show", async () => {
     const tiny = await gradient(8, 8).png().toBuffer();
     expect(await rejection(processImage(tiny, "image/png", "logo"))).toBe("too_small");
+  });
+});
+
+describe("[P5-08] image pipeline: encoder settings per width", () => {
+  it("a cover's large widths are encoded smaller: AVIF 4:2:0 at q45 (1280) and q40 (1920), WebP q65 effort 6", () => {
+    // Step E3 (plan §9): the widths a 3x phone or a 2x desktop picks, within the 120 KB cover budget where the
+    // photo allows; the 640 a 1x screen picks keeps the step-E settings.
+    expect(encoderOptions("cover", 640, "avif")).toEqual({
+      quality: 55,
+      effort: 4,
+      chromaSubsampling: "4:4:4",
+    });
+    expect(encoderOptions("cover", 640, "webp")).toEqual({ quality: 78, effort: 4 });
+    expect(encoderOptions("cover", 1280, "avif")).toEqual({
+      quality: 45,
+      effort: 4,
+      chromaSubsampling: "4:2:0",
+    });
+    expect(encoderOptions("cover", 1280, "webp")).toEqual({ quality: 65, effort: 6 });
+    // A source narrower than 1920 gives a top width in between: the 1280 tier.
+    expect(encoderOptions("cover", 1500, "avif")).toEqual(encoderOptions("cover", 1280, "avif"));
+    expect(encoderOptions("cover", 1920, "avif")).toEqual({
+      quality: 40,
+      effort: 4,
+      chromaSubsampling: "4:2:0",
+    });
+    expect(encoderOptions("cover", 1920, "webp")).toEqual({ quality: 65, effort: 6 });
+  });
+
+  it("every other purpose keeps the step-E settings at every width (banners carry text; receipts are read)", () => {
+    const others = [
+      ["logo", 512],
+      ["gallery", 1280],
+      ["reward", 1024],
+      ["receipt", 1600],
+      ["offer_banner", 1280],
+      ["listing", 1280],
+    ] as const;
+    for (const [purpose, width] of others) {
+      expect(encoderOptions(purpose, width, "avif"), purpose).toEqual({
+        quality: 55,
+        effort: 4,
+        chromaSubsampling: "4:4:4",
+      });
+      expect(encoderOptions(purpose, width, "webp"), purpose).toEqual({ quality: 78, effort: 4 });
+    }
   });
 });

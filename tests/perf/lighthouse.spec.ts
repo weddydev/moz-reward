@@ -70,13 +70,61 @@ type Route = {
 /** DESIGN §12: the game chunk (gzip), loaded on demand. */
 const GAME_CHUNK_GZIP_BYTES = 40 * 1024;
 
-/** C-91 (human, 27 Nov 2026): initial JS as measured after the trims, held as the ceiling (DECISIONS). */
-const C91 = "DECISIONS 2026-11-27 C-91 initial JS accepted (human)";
-/** H-87 (human, 8 Dec 2026): the four routes first raised at P2-16 (6 Dec), grown 3–5.5 KB by P3 features, held at
- * the new measured size (one-off). */
-const H87 = "DECISIONS 2026-12-08 H-87 initial JS ceilings raised (human)";
-/** P3-14 (human, 8 Dec 2026): offer detail's initial JS held at the measured size, for this route only. */
-const P314 = "DECISIONS 2026-12-08 P3-14 offer detail initial JS accepted (human)";
+/** P5-08 (human, 16 Dec 2026): the six routes with a human ceiling, held at the step C measured size (one-off, this
+ * case only; routes without a ceiling still follow the 15% judgment zone). Earlier ceilings on these routes: C-91
+ * (27 Nov, landing 162), H-87 (8 Dec, offers 200, wallet-50 202.5, shop-page 228.5, dashboard 202), P3-14 (8 Dec,
+ * offer detail 204); see DECISIONS. */
+const P508 = "DECISIONS 2026-12-16 P5-08 initial JS ceilings raised (human)";
+const P508_D = "DECISIONS 2026-12-16 P5-08 step D ceilings for the remaining routes (human)";
+/** Initial-JS ceilings (KB gzip) the human accepted after step D's trims (16 Dec), at the measured size. */
+const P508_D_CEILINGS: Readonly<Record<string, number>> = {
+  scan: 195.7,
+  "notifications-settings": 195.9,
+  "listing-detail": 196.7,
+  game: 196.9,
+  "market-home": 198.2,
+  "offers-saved": 199.3,
+  "market-seller": 202.1,
+  vault: 203.7,
+  "market-sell": 208.6,
+  "market-sell-edit": 208.6,
+  "market-appeal": 211.4,
+  "market-mine": 213.3,
+  me: 213.5,
+  "me-privacy-delete": 215.6,
+  "me-profile": 215.8,
+  "dashboard-offers": 199.1,
+  "dashboard-customers": 200.5,
+  "dashboard-scan": 209.5,
+  "dashboard-requests": 214.2,
+  "me-security": 195.2,
+  "me-privacy-complaint": 195.0,
+};
+
+/**
+ * Ceilings the human accepted after the P5-07 rebase (16 Dec, "accept this one also"): P5-07's passkey step-up
+ * provider in the shop layout, left after the on-demand passkey client; `/me` only re-states its 213.5 at the
+ * measured bytes (213.53, unchanged). Rounded up to 0.1 KB so the measured size itself passes. Overrides P508_D.
+ */
+const P508_R = "DECISIONS 2026-12-16 P5-08 ceilings after the P5-07 rebase (human)";
+const P508_R_CEILINGS: Readonly<Record<string, number>> = {
+  dashboard: 207.0,
+  "dashboard-scan": 209.7,
+  "dashboard-offers": 199.3,
+  "dashboard-customers": 201.1,
+  me: 213.6,
+};
+
+/** Routes inside the 15% judgment zone on initial JS (CLAUDE.md §3: Claude's call, one DECISIONS line). */
+const P508_JUDGMENT_BY = "DECISIONS 2026-12-16 P5-08 judgment-zone routes";
+const P508_JUDGMENT: ReadonlySet<string> = new Set([
+  "sign-in",
+  "offline",
+  "notifications",
+  "game-leaderboard",
+  "me-privacy",
+  "dashboard-analytics",
+]);
 
 const MARKET_ITEMS = [
   ["Road bike 54 cm", 12_000, "sports"],
@@ -89,16 +137,89 @@ const MARKET_ITEMS = [
 
 /** One seller's live Market listings (the `market-listings` test hook); their ids, newest last. */
 async function seedListings(request: APIRequestContext, count: number): Promise<string[]> {
+  return (await seedListingsFor(request, undefined, count)).ids;
+}
+
+/** Live Market listings for one seller (a given customer, or a new "Aisha Khan"); the seller's code and the ids. */
+async function seedListingsFor(
+  request: APIRequestContext,
+  sellerUserId: string | undefined,
+  count: number,
+): Promise<{ sellerCode: string; ids: string[] }> {
   const listings = Array.from({ length: count }, (_, i) => {
     const [title, pricePence, category] = MARKET_ITEMS[i % MARKET_ITEMS.length] ?? MARKET_ITEMS[0];
     return { title: `${title} ${String(i + 1)}`, pricePence, category };
   });
   const res = await request.post("/api/test/market-listings", {
-    data: { sellerName: "Aisha Khan", listings },
+    data: { sellerName: "Aisha Khan", ...(sellerUserId && { sellerUserId }), listings },
     headers: testApiHeaders(),
   });
   expect(res.ok()).toBe(true);
-  return ((await res.json()) as { ids: string[] }).ids;
+  return (await res.json()) as { sellerCode: string; ids: string[] };
+}
+
+/** The `session` test hook's cookie header (every `Set-Cookie`, name=value only). */
+async function signIn(
+  request: APIRequestContext,
+  data: { role: "customer" } | { role: "owner"; shopId: string },
+): Promise<{ userId: string; cookie: string }> {
+  const session = await request.post("/api/test/session", { data, headers: testApiHeaders() });
+  expect(session.ok()).toBe(true);
+  const { userId } = (await session.json()) as { userId: string };
+  const cookie = session
+    .headersArray()
+    .filter((h) => h.name.toLowerCase() === "set-cookie")
+    .map((h) => h.value.split(";")[0])
+    .join("; ");
+  expect(cookie).not.toBe("");
+  return { userId, cookie };
+}
+
+/** A shop through the `shop` test hook; its id and code. */
+async function seedShop(
+  request: APIRequestContext,
+  data: Record<string, unknown>,
+): Promise<{ shopId: string; shopCode: string }> {
+  const res = await request.post("/api/test/shop", {
+    data: { status: "active", name: "Brew & Bloom Café", details: true, ...data },
+    headers: testApiHeaders(),
+  });
+  expect(res.ok()).toBe(true);
+  return (await res.json()) as { shopId: string; shopCode: string };
+}
+
+/** P5-08: a signed-in customer page with no data of its own beyond one joined shop (the shell's real state). */
+function customerPage(name: string, routePath: string): Route {
+  return {
+    name,
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      await seedShop(request, { programme: "sample", memberUserId: userId });
+      return { path: routePath, headers: { cookie } };
+    },
+  };
+}
+
+/** P5-08: a public page, signed out, no data. */
+function publicPage(name: string, routePath: string, budget: Budget = CUSTOMER_BUDGET): Route {
+  return { name, task: "P5-08", budget, setup: () => Promise.resolve({ path: routePath }) };
+}
+
+/** P5-08: a key dashboard page (plan decision 4), the owner of a shop with the sample programme and three members,
+ * each with an open request. */
+function dashboardPage(name: string, routePath: string): Route {
+  return {
+    name,
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { shopId } = await seedShop(request, { programme: "sample", openRequests: 3 });
+      const { cookie } = await signIn(request, { role: "owner", shopId });
+      return { path: routePath, headers: { cookie } };
+    },
+  };
 }
 
 const ROUTES: Route[] = [
@@ -135,7 +256,7 @@ const ROUTES: Route[] = [
       return { path: "/offers" };
     },
     judgment: { jsGzipBytes: "DECISIONS 2026-12-04 P3-05 offers feed JS" },
-    accepted: { jsGzipBytes: { max: 200 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 203.1 * 1024, by: P508 } },
   },
   {
     name: "landing",
@@ -152,14 +273,14 @@ const ROUTES: Route[] = [
     },
     // Next 16 + React 19's own runtime is ~131 KB gzip, over the 130 KB landing budget by itself.
     judgment: { jsGzipBytes: "DECISIONS 2026-11-17 landing JS" },
-    accepted: { jsGzipBytes: { max: 162 * 1024, by: C91 } },
+    accepted: { jsGzipBytes: { max: 171.4 * 1024, by: P508 } },
   },
   {
     // P1-07 edge case: 50 memberships stay within the LCP budget (one fixed-count read, server-rendered list).
     name: "wallet-50",
     task: "P1-07",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 202.5 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 205 * 1024, by: P508 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -252,7 +373,7 @@ const ROUTES: Route[] = [
     name: "offer-detail",
     task: "P3-14",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 204 * 1024, by: P314 } },
+    accepted: { jsGzipBytes: { max: 211.5 * 1024, by: P508 } },
     setup: async (request) => {
       const shop = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true },
@@ -280,7 +401,7 @@ const ROUTES: Route[] = [
     name: "shop-page",
     task: "P1-18",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 228.5 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 236 * 1024, by: P508 } },
     setup: async (request) => {
       const session = await request.post("/api/test/session", {
         data: { role: "customer" },
@@ -316,7 +437,7 @@ const ROUTES: Route[] = [
     name: "dashboard",
     task: "P2-16",
     budget: CUSTOMER_BUDGET,
-    accepted: { jsGzipBytes: { max: 202 * 1024, by: H87 } },
+    accepted: { jsGzipBytes: { max: 206.8 * 1024, by: P508 } },
     setup: async (request) => {
       const res = await request.post("/api/test/shop", {
         data: { status: "active", name: "Brew & Bloom Café", details: true, programme: "sample" },
@@ -338,7 +459,131 @@ const ROUTES: Route[] = [
       return { path: "/dashboard", headers: { cookie } };
     },
   },
+  // P5-08 criterion 3: every other customer route (every page of `(customer)/(pages)`) and the public pages a
+  // visitor reaches by link (plan decision 4), then the key dashboard routes.
+  publicPage("home", "/"),
+  publicPage("sign-in", "/sign-in"),
+  publicPage("help", "/help"),
+  publicPage("legal", "/legal/cookie-notice"),
+  publicPage("offline", "/offline"),
+  customerPage("me", "/me"),
+  customerPage("me-profile", "/me/profile"),
+  customerPage("me-security", "/me/security"),
+  customerPage("me-privacy", "/me/privacy"),
+  customerPage("me-privacy-complaint", "/me/privacy/complaint"),
+  customerPage("me-privacy-delete", "/me/privacy/delete"),
+  customerPage("notifications", "/notifications"),
+  customerPage("notifications-settings", "/notifications/settings"),
+  customerPage("offers-saved", "/offers/saved"),
+  customerPage("scan", "/scan"),
+  customerPage("game-leaderboard", "/game/leaderboard"),
+  {
+    // The member's Gold Vault at one shop (screen 5): the sample programme, progress part-way, three visits.
+    name: "vault",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      const { shopId } = await seedShop(request, {
+        programme: "sample",
+        memberUserId: userId,
+        member: { purchaseCount: 3, progressGold: 720 },
+        visits: 3,
+      });
+      return { path: `/vault/${shopId}`, headers: { cookie } };
+    },
+  },
+  {
+    // The customer's own listings (three live), signed in.
+    name: "market-mine",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      await seedListingsFor(request, userId, 3);
+      return { path: "/market/mine", headers: { cookie } };
+    },
+  },
+  {
+    // The sell form for a customer who confirmed 18+ (the form, not the confirmation).
+    name: "market-sell",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      const adult = await request.post("/api/test/market-adult", {
+        data: { userId },
+        headers: testApiHeaders(),
+      });
+      expect(adult.ok()).toBe(true);
+      return { path: "/market/sell", headers: { cookie } };
+    },
+  },
+  {
+    // Editing one of the customer's own listings.
+    name: "market-sell-edit",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      const adult = await request.post("/api/test/market-adult", {
+        data: { userId },
+        headers: testApiHeaders(),
+      });
+      expect(adult.ok()).toBe(true);
+      const { ids } = await seedListingsFor(request, userId, 1);
+      return { path: `/market/sell/${ids[0] ?? ""}`, headers: { cookie } };
+    },
+  },
+  {
+    // A seller's profile with their six live listings, seen by another signed-in customer.
+    name: "market-seller",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { sellerCode } = await seedListingsFor(request, undefined, 6);
+      const { cookie } = await signIn(request, { role: "customer" });
+      return { path: `/market/sellers/${sellerCode}`, headers: { cookie } };
+    },
+  },
+  {
+    // A removed listing's decision and appeal page, for its seller.
+    name: "market-appeal",
+    task: "P5-08",
+    budget: CUSTOMER_BUDGET,
+    setup: async (request) => {
+      const { userId, cookie } = await signIn(request, { role: "customer" });
+      const { ids } = await seedListingsFor(request, userId, 1);
+      const res = await request.post("/api/test/moderation-decide", {
+        data: {
+          listingId: ids[0],
+          action: "remove",
+          reason: "Vapes and e-cigarettes can't be sold on the Marketplace.",
+        },
+        headers: testApiHeaders(),
+      });
+      expect(res.ok()).toBe(true);
+      const { actionId } = (await res.json()) as { actionId: string };
+      return { path: `/market/appeals/${actionId}`, headers: { cookie } };
+    },
+  },
+  dashboardPage("dashboard-requests", "/dashboard/requests"),
+  dashboardPage("dashboard-customers", "/dashboard/customers"),
+  dashboardPage("dashboard-analytics", "/dashboard/analytics"),
+  dashboardPage("dashboard-scan", "/dashboard/scan"),
+  dashboardPage("dashboard-offers", "/dashboard/offers"),
 ];
+
+for (const route of ROUTES) {
+  const kb = P508_D_CEILINGS[route.name];
+  if (kb !== undefined)
+    route.accepted = { ...route.accepted, jsGzipBytes: { max: kb * 1024, by: P508_D } };
+  const rebased = P508_R_CEILINGS[route.name];
+  if (rebased !== undefined)
+    route.accepted = { ...route.accepted, jsGzipBytes: { max: rebased * 1024, by: P508_R } };
+  if (P508_JUDGMENT.has(route.name))
+    route.judgment = { ...route.judgment, jsGzipBytes: P508_JUDGMENT_BY };
+}
 
 /**
  * The on-demand scripts a route fetches after its HTML's own (a fresh, unthrottled page): those whose body contains
@@ -397,8 +642,8 @@ function freePort(): Promise<number> {
 
 for (const route of ROUTES) {
   // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
-  // dashboard is P2-16, game is P4-06, market-home and listing-detail are P4-10 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06][P4-10] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  // dashboard is P2-16, game is P4-06, market-home and listing-detail are P4-10, the rest P5-08 (`route.task`).
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06][P4-10][P5-08] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {
@@ -456,12 +701,14 @@ for (const route of ROUTES) {
       expect(html.ok()).toBe(true);
       const scripts = htmlScriptUrls(await html.text(), url);
       expect(scripts.length).toBeGreaterThan(0);
-      let jsGzipBytes = 0;
+      // Step D (P5-08 criterion 4): each initial chunk's gzip size, joined with `next analyze` by bundle-report.
+      const chunks: { url: string; gzipBytes: number }[] = [];
       for (const src of scripts) {
         const body = await request.get(src);
         expect(body.ok(), src).toBe(true);
-        jsGzipBytes += gzipSync(await body.body()).length;
+        chunks.push({ url: src, gzipBytes: gzipSync(await body.body()).length });
       }
+      const jsGzipBytes = chunks.reduce((n, c) => n + c.gzipBytes, 0);
       const lazy = route.lazyChunk
         ? await lazyChunkBytes(browser, url, headers, scripts, route.lazyChunk.marker)
         : null;
@@ -476,6 +723,10 @@ for (const route of ROUTES) {
 
       mkdirSync(OUT, { recursive: true });
       writeFileSync(path.join(OUT, `${route.name}.html`), kept.result.report as string);
+      writeFileSync(
+        path.join(OUT, `${route.name}-chunks.json`),
+        JSON.stringify({ route: route.name, url: routePath, jsGzipBytes, chunks }, null, 2),
+      );
       const lcpRuns = runs.map((r) => Math.round(r.lcpMs));
       writeFileSync(
         path.join(OUT, `${route.name}.json`),

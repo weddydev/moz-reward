@@ -2,12 +2,19 @@ import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { GALLERY_MAX, incomingKeyOf, type UploadPurpose, variantPrefixOf } from "@/lib/uploads";
+import {
+  GALLERY_MAX,
+  incomingKeyOf,
+  photoSrcSets,
+  type UploadPurpose,
+  variantPrefixOf,
+} from "@/lib/uploads";
 import { mintShopScope, type ShopScope, systemScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { outbox, shopGallery, shops, uploads } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
+import { publicImageKey } from "@/server/images/cdn";
 import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import { runImageJob, sweepUploads } from "@/server/jobs/images-job";
 import { publishIn, writeVariants } from "@/server/jobs/images-pipeline";
@@ -220,6 +227,22 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     const shop = await shopRow(t.shopId);
     expect(shop.logoUploadId).toBe(issued.uploadId);
     expect(shop.logoUrl).toMatch(/\/public\/shops\/.+\.webp$/);
+    // P5-08 E2: the one stored URL (the largest WebP) names its set, so a page serves the size shown: each format's
+    // srcset lists exactly the files the job wrote, and each one is in storage.
+    const sets = photoSrcSets(shop.logoUrl ?? "");
+    expect(shop.logoUrl).toMatch(/-aw_128_256_300-300\.webp$/);
+    for (const format of ["avif", "webp"] as const) {
+      const listed = (sets?.[format] ?? "").split(", ").map((e) => {
+        const [url = "", w = ""] = e.split(" ");
+        return { key: publicImageKey(url), w };
+      });
+      const written = variants
+        .filter((v) => v.format === format)
+        .sort((a, b) => a.width - b.width)
+        .map((v) => ({ key: v.key, w: `${String(v.width)}w` }));
+      expect(listed, format).toEqual(written);
+      for (const l of listed) expect(await storage.get(l.key ?? "")).not.toBeNull();
+    }
     expect(await incomingStorage.head(key)).toBeNull();
     expect(await readUploadState(t.owner, issued.uploadId)).toMatchObject({
       status: "ready",

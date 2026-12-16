@@ -1,7 +1,13 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import decodeHeic from "heic-decode";
-import sharp, { type Metadata, type Sharp, type SharpOptions } from "sharp";
+import sharp, {
+  type AvifOptions,
+  type Metadata,
+  type Sharp,
+  type SharpOptions,
+  type WebpOptions,
+} from "sharp";
 import {
   MAX_UPLOAD_BYTES,
   UPLOAD_CONTENT_TYPES,
@@ -61,13 +67,37 @@ const SIZES: Record<
   logo: { widths: [128, 256, 512], aspect: 1, formats: ["avif", "webp"] },
   cover: { widths: [640, 1280, 1920], formats: ["avif", "webp"] },
   gallery: { widths: [640, 1280], formats: ["avif", "webp"] },
-  reward: { widths: [512, 1024], aspect: 1, formats: ["avif", "webp"] },
+  // P5-08 E2: 192 for the 44–96 px boxes rewards are shown in (a 3x phone's 56 px box), beside the larger two.
+  reward: { widths: [192, 512, 1024], aspect: 1, formats: ["avif", "webp"] },
   receipt: { widths: [1600], formats: ["webp"] },
   // P3-04: 16:9 offer banners (rendered 1600 × 900 or cropped to it), shown uncropped on every surface.
   offer_banner: { widths: [640, 1280], aspect: 16 / 9, formats: ["avif", "webp"] },
   // P4-01: marketplace photos as the shop gallery (card 640, detail 1280), uncropped (DECISIONS 10 Dec).
   listing: { widths: [640, 1280], formats: ["avif", "webp"] },
 };
+
+/** Step-E settings: every output but a cover's large widths (banners carry text, receipts are read). */
+const AVIF_BASE = { quality: 55, effort: 4, chromaSubsampling: "4:4:4" } as const;
+const WEBP_BASE = { quality: 78, effort: 4 } as const;
+
+/**
+ * The encoder settings of one output (P5-08 E3, plan §9). A cover's 1280 is what a 3x phone picks and its 1920 what
+ * a 2x desktop (and Safari on a 430–440 px 3x phone) picks; at those widths a detailed photo was 153 / 345 KB AVIF.
+ * There the AVIF is 4:2:0 at a lower quality (the extra pixels are shown smaller than 1:1 or at 2x, where the loss
+ * doesn't show; crops compared at the displayed size) and the WebP, which no supported browser picks over the AVIF,
+ * q65 at effort 6. Effort stays 4 for AVIF: 6 took 2.5× the time for ~2% fewer bytes. Every value is set here.
+ */
+export function encoderOptions(purpose: ImagePurpose, width: number, format: "avif"): AvifOptions;
+export function encoderOptions(purpose: ImagePurpose, width: number, format: "webp"): WebpOptions;
+export function encoderOptions(
+  purpose: ImagePurpose,
+  width: number,
+  format: "avif" | "webp",
+): AvifOptions | WebpOptions {
+  if (purpose !== "cover" || width < 1280) return format === "avif" ? AVIF_BASE : WEBP_BASE;
+  if (format === "webp") return { quality: 65, effort: 6 };
+  return { quality: width >= 1920 ? 40 : 45, effort: 4, chromaSubsampling: "4:2:0" };
+}
 
 /** HEIC still images only: the major brand, or `mif1` with a HEVC brand among the compatible ones (not AVIF). */
 const HEIC_MAJOR = new Set(["heic", "heix"]);
@@ -231,8 +261,8 @@ export async function processImage(
     for (const format of spec.formats) {
       const { data, info } = await (
         format === "avif"
-          ? resized.clone().avif({ quality: 55, effort: 4 })
-          : resized.clone().webp({ quality: 78, effort: 4 })
+          ? resized.clone().avif(encoderOptions(purpose, width, "avif"))
+          : resized.clone().webp(encoderOptions(purpose, width, "webp"))
       ).toBuffer({ resolveWithObject: true });
       variants.push({
         format,

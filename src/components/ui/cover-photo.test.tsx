@@ -9,7 +9,7 @@ afterEach(() => {
 
 describe("[PD-11] CoverPhoto: a cover that can't load gives way to the ground (FOLLOWUPS, PD-A QA)", () => {
   it("[PD-11] shows the photo, and removes it when it fails to load", () => {
-    render(<CoverPhoto src="https://cdn.example/cover.webp" testId="cover" eager />);
+    render(<CoverPhoto src="https://cdn.example/cover.webp" sizes="100vw" testId="cover" eager />);
     const img = screen.getByTestId("cover");
     expect(img.tagName).toBe("IMG");
     act(() => {
@@ -21,14 +21,18 @@ describe("[PD-11] CoverPhoto: a cover that can't load gives way to the ground (F
   it("[PD-11] a photo that failed before hydration (complete, no pixels) is removed at mount", () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
-    render(<CoverPhoto src="https://cdn.example/missing.webp" testId="cover" eager />);
+    render(
+      <CoverPhoto src="https://cdn.example/missing.webp" sizes="100vw" testId="cover" eager />,
+    );
     expect(screen.queryByTestId("cover")).toBeNull();
   });
 
   it("[PD-11] a loaded photo stays; a new src gets its own chance", () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     const width = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1200);
-    const { rerender } = render(<CoverPhoto src="https://cdn.example/a.webp" testId="cover" />);
+    const { rerender } = render(
+      <CoverPhoto src="https://cdn.example/a.webp" sizes="100vw" testId="cover" />,
+    );
     expect(screen.getByTestId("cover")).toBeTruthy();
     act(() => {
       fireEvent.error(screen.getByTestId("cover"));
@@ -36,7 +40,7 @@ describe("[PD-11] CoverPhoto: a cover that can't load gives way to the ground (F
     expect(screen.queryByTestId("cover")).toBeNull();
     width.mockReturnValue(0);
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(false);
-    rerender(<CoverPhoto src="https://cdn.example/b.webp" testId="cover" />);
+    rerender(<CoverPhoto src="https://cdn.example/b.webp" sizes="100vw" testId="cover" />);
     expect(screen.getByTestId("cover").getAttribute("src")).toBe("https://cdn.example/b.webp");
   });
 });

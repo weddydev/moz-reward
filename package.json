@@ -37,6 +37,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/server/db/migrate.ts",
     "db:release-check": "tsx scripts/release-db-check.ts",
+    "db:explain": "tsx --import ./scripts/server-only-hook.mjs scripts/db-explain.ts",
     "db:rls-bench": "tsx scripts/rls-bench.ts",
     "db:migrate:test": "tsx src/server/db/migrate.ts --test",
     "db:seed": "tsx --conditions=react-server src/server/db/seed.ts",
