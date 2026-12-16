@@ -6,6 +6,8 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 
 **These rules apply only while autopilot is on.** Everything in CLAUDE.md still applies: the same gates, reviews, findings policy, tests, acceptance criteria, progress files, commits, sounds and evidence rules. What changes: who holds the context (one fresh subagent per step), no stops for `/clear`, and how decisions and blockers are handled while nobody is watching. The normal (manual) process is unchanged.
 
+**Read first (16 Dec 2026):** `docs/rules/situational.md` §1 in full (the Autopilot mode passage, moved word for word from CLAUDE.md §1) at start-up and at every restart; in parallel mode also §2 (Parallel mode, Lane watcher, Demo stop, Lanes don't wait on each other).
+
 **Why subagents:** each step re-reads the whole conversation, so one long session costs ~10× the tokens of the same work in fresh contexts and hits the 5-hour limit (audit 14 Nov). A fresh subagent per step starts small and returns only a summary.
 
 ## Start-up (once)

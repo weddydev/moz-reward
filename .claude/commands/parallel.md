@@ -6,6 +6,8 @@ Parallel mode is on when **origin/main's** `progress/PARALLEL.md` says `Mode: pa
 
 Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or empty (show status and the next step).
 
+**Read first (16 Dec 2026):** `docs/rules/situational.md` §2 in full (the Parallel mode passage with Lane watcher, Demo stop and Lanes don't wait on each other, moved word for word from CLAUDE.md §1).
+
 ## A. Resume (replaces `/resume` steps 3, 4 and 6 while parallel mode is on)
 
 1. `git fetch origin --prune`; bring main up to date as `/resume` step 1 says. Your lane: `pnpm parallel status`. If it says your git name matches no lane, stop: "Decision needed: your git name is <x>; which lane is yours?" (fix the Lanes table's Match column with the human's answer through a normal progress commit on main).
