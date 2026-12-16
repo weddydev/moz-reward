@@ -31,7 +31,6 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| src/styles/molten.css | B | P5-09 | 2026-12-16 15:49 |
 | .github/workflows/deploy.yml | A | P5-12 | 2026-12-16 16:39 |
 | .github/workflows/scheduled.yml | A | P5-12 | 2026-12-16 16:45 |
 | CLAUDE.md | A | P5-12 | 2026-12-16 21:50 |
