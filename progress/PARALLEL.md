@@ -4,7 +4,7 @@ _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md
 
 Mode: parallel
 Landing: free
-Main: RED by talha.syed — osv gate: new critical vite advisory GHSA-p4f5-76q4-ffq7 (8.3.6, fix 8.3.7) on main CI 49863926658; lane A fixing
+Main: RED by talha.syed — osv gate: vite GHSA-p4f5-76q4-ffq7 (8.3.6 → 8.3.7) on main CI 49863926658; lane B fixing on wip/P5-A-close-2 (signal 01:01)
 Staging: open
 Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213
 
