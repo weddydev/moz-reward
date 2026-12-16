@@ -12,6 +12,7 @@ import {
 } from "./support/animations";
 
 import { medianFrameRate, throttleCpu, LONG_TASK_MS } from "./support/cpu-throttle";
+import { taskLine, traceMainThread } from "./support/main-thread";
 import { expect, test, testApiHeaders } from "./support/test";
 
 /**
@@ -493,8 +494,12 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
   });
   await watchGate(p);
   await throttleCpu(p, info);
+  const stopTrace = await traceMainThread(p);
   await p.goto(url);
   await p.waitForTimeout(4500); // past the 3.28 s gate, slowed down
+  console.warn(
+    `[a1] gate ${url.includes("qr") ? "scanned" : "plain"} ${(await stopTrace()).map((x) => taskLine(x)).join(" || ")}`,
+  );
   const profile = await p.evaluate(() => ({
     frames: (window as unknown as { __frames: Frame[] }).__frames,
     scripts: performance

@@ -13,6 +13,7 @@ import {
   type StartedAnimation,
 } from "./support/animations";
 import { LONG_TASK_MS, throttleCpu } from "./support/cpu-throttle";
+import { taskLine, traceMainThread } from "./support/main-thread";
 import { expect, test, testApiHeaders } from "./support/test";
 
 /**
@@ -674,6 +675,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await page.goto("/wallet");
     await expect(card(page)).toBeVisible();
     await throttleCpu(page, test.info());
+    const stopTrace = await traceMainThread(page);
     // Each long task keeps its start time: the observer delivers entries later, in a task of its own, so the
     // navigation commit's entry can arrive after the shop content has already taken the wipe (KI-230). Which side
     // of that moment a task belongs to is decided by when it started, not by when it was reported.
@@ -759,6 +761,8 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await page.getByTestId("shop-back").click();
     await expect(card(page)).toBeVisible({ timeout: 15_000 });
     await settled(page);
+    const traced = await stopTrace();
+    console.warn(`[a1] wipe ${traced.map((x) => taskLine(x, took)).join(" || ")}`);
     const all = await page.evaluate(() => {
       const w = window as unknown as {
         __long: { start: number; ms: number }[];

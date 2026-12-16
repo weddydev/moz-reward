@@ -10,6 +10,7 @@ import {
   type StartedAnimation,
 } from "./support/animations";
 import { throttleCpu, LONG_TASK_MS, medianFrameRate } from "./support/cpu-throttle";
+import { taskLine, traceMainThread } from "./support/main-thread";
 import { expect, test } from "./support/test";
 
 /**
@@ -459,6 +460,7 @@ async function stressRun(page: Page, info: TestInfo) {
   });
   const idleGaps = idleTimes.slice(1).map((t, i) => t - (idleTimes[i] ?? t));
   const idleFps = (1000 * idleGaps.length) / idleGaps.reduce((s, g) => s + g, 0);
+  const stopTrace = await traceMainThread(page);
   const run = await page.evaluate(async () => {
     const w = window as unknown as { __mozFx: Hook; __long: number[]; __loaf: string[] };
     const times: number[] = [];
@@ -477,6 +479,7 @@ async function stressRun(page: Page, info: TestInfo) {
     }
     return { times, peak, fired, long: w.__long, loaf: w.__loaf };
   });
+  console.warn(`[a1] fx ${(await stopTrace()).map((x) => taskLine(x)).join(" || ")}`);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   const { times } = run;
   const gaps = times.slice(1).map((t, i) => t - (times[i] ?? t));
