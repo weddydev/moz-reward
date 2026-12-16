@@ -693,6 +693,16 @@ describe("[P2-16] moz-deploy load-test-ip (step N, design check 7 Dec)", () => {
     }
   });
 
+  it("[P5-07] write-env can never set APP_ENV (baked into the image; an env_file would beat the image ENV)", () => {
+    for (const env of ["staging", "production"]) {
+      for (const role of ["web", "worker"]) {
+        const r = render(env, role, `APP_URL=https://x\nREDIS_KEY_PREFIX=p:\nAPP_ENV=${env}\n`);
+        expect(r.status, `${env}/${role}`).toBe(EX_INPUT);
+        expect(r.stderr).toMatch(/APP_ENV is set by the host/);
+      }
+    }
+  });
+
   it("[P2-16] the prune timer runs every 15 min and at boot, hardened, installed and enabled by harden.sh", () => {
     const unit = (name: string): string =>
       readFileSync(path.join(root, "infra", "host", "files", "systemd", name), "utf8");

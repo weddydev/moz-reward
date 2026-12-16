@@ -21,7 +21,7 @@ import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import { loadPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, outbox, passkeys, sessions } from "@/server/db/schema";
+import { adminMembers, auditLogs, outbox, passkeys, sessions, users } from "@/server/db/schema";
 import { DEMO_OTHER_ACCOUNT_IDS } from "@/server/demo-ids";
 import { isAppError } from "@/server/errors";
 import { limiterRedis } from "@/server/security/rate-limit";
@@ -496,5 +496,34 @@ describe("[P5-07] an admin owner without a passkey reaches only enrolment (MED-1
       clientIp: "203.0.113.7",
     });
     expect(demo.demoPasskeyExempt).toBe(true);
+  });
+
+  it('[P5-07] T-21: requireAdminRole(["owner"]) admits the seeded demo admin owner with no passkey (demo env; staging = test, demo-passkey.test.ts (a))', async () => {
+    const demoId = DEMO_OTHER_ACCOUNT_IDS.adminOwner;
+    // The demo seed's row, with its fixed id (a worker DB may already hold it from a seed test).
+    await db()
+      .insert(users)
+      .values({
+        id: demoId,
+        email: "demo-admin-owner@example.test",
+        name: "Demo Owner",
+        emailVerified: true,
+      })
+      .onConflictDoNothing();
+    await db().insert(adminMembers).values({ userId: demoId, role: "owner" }).onConflictDoNothing();
+    await db().delete(passkeys).where(eq(passkeys.userId, demoId));
+    const demo = await loadPrincipal({
+      userId: demoId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+      sessionId: newId(),
+      clientIp: "203.0.113.7",
+    });
+    expect(demo.hasPasskey).toBe(false);
+    expect(demo.adminRole).toBe("owner");
+    await expect(requireAdminRole(["owner"], demo)).resolves.toMatchObject({ userId: demoId });
+    // MFA still applies to the exempt owner.
+    const noMfa = { ...demo, mfaVerified: false };
+    expect(await codeOf(() => requireAdminRole(["owner"], noMfa))).toBe("MFA_REQUIRED");
   });
 });

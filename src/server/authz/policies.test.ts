@@ -278,6 +278,15 @@ describe("[P0-07] decideAdminRole", () => {
           reason: "forbidden",
         });
     });
+    it("[P5-07] the demo admin owner's passkey exemption (T-21) never lifts the allowlist", () => {
+      const demo = { ...admin("203.0.113.7"), hasPasskey: false, demoPasskeyExempt: true };
+      expect(decideAdminRole(demo, ["owner"], NOW, allowlist)).toMatchObject({ ok: true });
+      for (const ip of ["203.0.113.8", "2001:db8:2::5", ""])
+        expect(decideAdminRole({ ...demo, clientIp: ip }, ["owner"], NOW, allowlist), ip).toEqual({
+          ok: false,
+          reason: "forbidden",
+        });
+    });
     it("an off-list admin is forbidden before MFA or session age are looked at (no redirect to enrol)", () => {
       const p = { ...admin("203.0.113.8"), mfaVerified: false, sessionCreatedAt: new Date(0) };
       expect(decideAdminRole(p, ["owner"], NOW, allowlist)).toEqual({
