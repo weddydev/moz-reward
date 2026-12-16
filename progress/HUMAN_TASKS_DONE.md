@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-121 | P5-02 on staging, signed in: install, offline card and Wallet, nothing left after sign-out | 16 Dec 2026 | — |
 | H-120 | Staging site login file for lane B's Claude (`~/.config/moz/staging-auth` in WSL) | 14 Dec 2026 | — |
 | H-100 | Approval given for the demo listing photos (free Pexels photos, or generated); the work is Claude's | 14 Dec 2026 | — (Claude's work: C-224, P5-14) |
 | H-13 | Real-device demo checks (closed by the human; last round 13–14 Dec) | 14 Dec 2026 | — (P5-14's round rides on `/phase-complete` and C-224) |
@@ -148,6 +149,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-55 | Demo 2 walkthrough (P0 + P1) on staging, after the 27 Nov 16:31 UTC `seed-reset` (release `36ac629`): the human confirmed it done at `/resume` on 28 Nov, no findings reported. Closes C-49 (demo half). | talha.syed (human) | 28 Nov 2026 |
 | H-54 | Side-by-side of C-92 (Button coin), C-93 (fluid-tabs spark, every variant and direction) and C-94 (/dev/ui components and states) on staging against `design/reference/molten/index.html`: the human confirmed OK at `/resume` on 28 Nov. Closes C-92, C-93, C-94. | talha.syed (human) | 28 Nov 2026 |
 |---|---|---|---|
+| H-121 | P5-02 on staging, signed in | Done by Badshah on staging (release `e5745669`), desktop Chrome, 08:25 IST: "all three fine" (his report; Claude can't sign in there). | 16 Dec 2026 |
 | H-71 | Badshah ran `OUT=.artifacts/P3-14/gate-staging VPS_SSH_USER=badeshah bash scripts/gate-staging-run.sh --load-test-ip --load-seed` from `~/moz-main-B` (9 Dec, ~23:55–00:20 IST, staging frozen by lane B 22:36–00:21; `moz_admin` key via `ssh-agent`; demo admin cookie via `cli/demo-credentials.mjs` on the host; Cloudflare skip rule for 175.101.33.4, Bot Fight Mode off). Result: ZAP PASS (FAIL-NEW 0, WARN-NEW 10: Permissions-Policy ×12, Spectre isolation ×10, ZAP out of date), reconciliation PASS (CLI 50,013 memberships 0 issues; System page 0), rollback PASS (N-1 `ad22e69` 405 s, N `39a0cf0` 383 s, smoke passed), k6 smoke FAIL (indicative: 3,563 requests at 9.6/s of ~30 offered, failed 2.30%; 503/502 and request timeouts under saturation, 7 × approve `UNAVAILABLE` = C-209's busy answer, **0 INTERNAL**; queue lag 0 s; `k6-claims` ok 0 → claims NOT VERIFIED; **corrected 10 Dec 06:50:** the cause was the k6 script parsing no offer ids from `/offers/saved` (KI-236, fixed by lane A on `wip/P3-14-L`), not saturation; local medium-load claims pass clean, lane A). Load offers seed PASS 500/500; cleanup clean (seed removed, exemption off, 429 back after 61 lookups). Claude: `pnpm test:live` storage PASS, primary + fallback email skipped (no keys) → NOT VERIFIED. Reports on Badshah's laptop `~/moz-main-B/.artifacts/P3-14/gate-staging/`. Skip rule deletion asked of the human. | Badshah | 9 Dec 2026 |
 | H-84 | The human (talha.syed) watched the 23 Demo 3 videos lane B recorded (local production build of main `785f6781`, `Demo3` folder sent by Badshah; SIGNALS 11:55) and said (9 Dec, ~12:46 IST): "I have watched videos, it's okay; if I feel something is off in the demo I'll flag it." | talha.syed | 9 Dec 2026 |
 | H-87 | Taken over by lane A (human 8 Dec 21:50 IST) and run by Claude on the Mac, not the human: local gate on main `f42767d1` (check, int 6017/6017, build, bundle, coverage, @fps, @visual + mutation after `wip/H-87-fix`), Lighthouse under the human ceilings after the JS trim (`acbe6e88`), every-spec CI run 48188243421 green on `a14a2cfa`. Verdict PASS, live email NOT VERIFIED (no keys): `docs/evidence/H-87-verdict.md`. | Claude (lane A) | 9 Dec 2026 |
@@ -196,6 +198,11 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-121 — P5-02 signed in on staging (16 Dec 2026)
+1. Desktop Chrome, `https://staging.mozrewards.com`, demo customer by email link, Wallet, address bar → Install: opens in its own window on the Wallet. **Fine.**
+2. Wallet and Me opened once, Wi-Fi off, reload: member card and "Your wallet, as of …". **Fine.**
+3. Wi-Fi on, Me → Signed-in devices → Sign out, Wi-Fi off, reload: no card, no Wallet. **Fine.**
 
 ### H-120 / H-100 / H-13 / H-14 / H-26b — rows as they stood when closed (14 Dec 2026)
 
