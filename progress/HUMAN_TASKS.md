@@ -11,6 +11,8 @@ Claude keeps this list current. It is reviewed and updated at every sub-phase an
 
 **Secrets rule (SECURITY, plan v5).** Laptops hold **dev-only** keys (`.env.local`, shared through the password-manager note). **Staging and production secrets go only into GitHub secrets (you run `gh secret set NAME` and paste the value into your own terminal) and the password manager.** Never paste a staging or production secret into chat, and never give one to Claude — Claude never needs to see it.
 
+**Record a finished task at once (human talha.syed, 16 Dec 2026; both lanes).** The moment a developer says a human task is done (or partly done), that lane's Claude records it in the same session, before any other work: the row moves to `progress/HUMAN_TASKS_DONE.md` (index + log + the steps as followed, date, who) or its row says exactly which part is done; any value Claude must act on (a bucket name, a public fingerprint, a reply from the client) is written where it belongs; a CARRIED row or task it unblocks is updated; the lane block says so; and a SIGNALS row tells the other lane when the task was handed over by it or unblocks it. Commit and push to main straight away (docs/progress-only). Nothing waits for a checkpoint, so nothing is lost if the session ends.
+
 **Order now (no deadlines, CLAUDE.md "Pace"):** H-12 early (Google verification takes days), then the rest as each "Needed by" comes up. Finished tasks live in **`progress/HUMAN_TASKS_DONE.md`** (index + full log + the steps as followed).
 
 ## Open
