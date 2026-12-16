@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-16 (11:22 IST) — lane A — P5-07 landed (merge `28c72be7`)
+- Lane watcher at resume: clear to land (main moved by progress files only since the `b85c2799` rebase). CI 49719478748 green on `2160b006`; main CI 49716198079 and Deploy 49719842767 green before the merge.
+- Landed with carries (human 16 Dec, DECISIONS "P5-07 landing decisions"): C-16, C-118, C-300 closed; C-211 + T-20 → P5-12; new C-227 → P5-14, C-228 + C-229 → P5-12, C-230 → P5-13, C-231 → P5-14 (walk `docs/evidence/P5-07-walk.md`).
+- `gh variable set STAGING_URL` (staging host); `BASIC_AUTH_PASSWORD_STAGING` already set, so Monday's ZAP runs past basic auth. H-24 status line written.
+- NOT VERIFIED: main CI + Deploy for the merge, the first CodeQL run, the signed-in staging ZAP (C-228).
+
 ## 2026-12-16 (10:33 IST) — lane A — P5-08 step D done (trims, bundle report, ceilings accepted); P5-07 rebased
 - Lane watcher at resume: took 3 lane B signals (KI-266 → fda14c4f/KI-373), signal to lane B (P5-09 overlap). merge-steward rebased P5-07 → `2160b006`, `pnpm check` 5562 green, CI 49719478748 running.
 - P5-08 D1 `26ecde92`: guard `src/lib/client-bundle.guard.test.ts` failed first (12 zod chains + SignOutButton passkey), green after zod-free `*-base` modules, `parseBannerSpec` parity tests, lazy `endSession`; Lighthouse me 260.4 → 213.5, me-security 211.4 → 195.2, me-privacy-complaint 225.4 → 195.0, dashboard-offers 229.2 → 199.1 KB. CI 49718533838 green.

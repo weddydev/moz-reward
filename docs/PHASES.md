@@ -243,7 +243,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 
 **P5-C · Quality gates**
 
-- [ ] P5-07 · Security checklist completion
+- [x] P5-07 · Security checklist completion (16 Dec, lane A; landed with carries, human 16 Dec: C-16, C-118, C-300 closed; C-211 + C-228 + C-229 → P5-12, C-230 → P5-13, C-227 + C-231 → P5-14; merge `28c72be7`, CI 49719478748 green on `2160b006`)
 - [ ] P5-08 · Performance pass
 - [ ] P5-09 · Accessibility pass
 - [ ] P5-10 · Visual regression baselines
