@@ -364,6 +364,7 @@ test("[P5-01] Privacy and data: asking for a copy shows it being prepared, once"
   await expect(page.getByRole("heading", { level: 1, name: "Privacy and data" })).toBeVisible();
   await axeClean(page);
   await shootSizes(page, shoot, "me-privacy");
+  await expect(page.getByTestId("privacy-export-ask")).toHaveText("Download my data");
   await page.getByTestId("privacy-export-ask").click();
   await expect(page.getByTestId("privacy-export-pending")).toContainText(
     "We're preparing your copy",

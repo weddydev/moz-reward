@@ -169,6 +169,15 @@ test.describe("[P2-13] emailed link pages", () => {
     await expect(notice).toContainText("Your data is ready");
     await expect(notice).toContainText("5 downloads left.");
     await shootWidths(page, shoot, "me-export-ready");
+    // Privacy and data shows the same notice above the button that asks for a new copy: two names, two things.
+    await page.goto("/me/privacy");
+    await expect(page.getByRole("button", { name: "Download my data", exact: true })).toHaveCount(
+      1,
+    );
+    await expect(page.getByTestId("me-export-download")).toHaveText("Download my data");
+    await expect(page.getByTestId("privacy-export-ask")).toHaveText("Ask for a new copy");
+    await shootWidths(page, shoot, "me-privacy-export-ready");
+    await page.goto("/me");
     const download = page.waitForEvent("download");
     await page.getByTestId("me-export-download").click();
     expect((await download).suggestedFilename()).toMatch(ZIP_NAME);

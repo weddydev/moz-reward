@@ -49,6 +49,9 @@ test("[P4-10] two tabs: the stale tab's Profile save is refused (reload), never 
   signInAs,
   shoot,
 }) => {
+  // Four loads, three shots and three toasts waited out (3.6 s each) ran past 30 s on pixel7 beside other workers
+  // (KI-10). Every wait inside keeps its own limit.
+  test.setTimeout(60_000);
   // Live resizes for the shots on Chromium only (KI-104): WebKit shoots the size it loaded at.
   const chromium = browserName === "chromium";
   await signInAs("owner");

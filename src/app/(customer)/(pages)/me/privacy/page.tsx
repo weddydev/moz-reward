@@ -59,6 +59,7 @@ export default async function PrivacyAndDataPage(): Promise<React.JSX.Element> {
       ) : null}
       <ExportCard
         pendingSince={notices.exportPending ? formatDate(notices.exportPending.requestedAt) : null}
+        ready={notices.dataExport !== null}
         fileDays={DSAR_FILE_DAYS}
       />
       <Card className="flex flex-col gap-3 p-5 sm:p-6" data-testid="privacy-delete">

@@ -783,7 +783,15 @@ test("[PD-06] slider rapid input never queues: 40 quick steps end on the last va
   await expect(input).toHaveValue("400");
   await expect(sliderTile(page).locator(".m-bubble")).toHaveText("400");
   await expect.poll(() => notchLog(page)).toBe("240");
-  await expect.poll(() => lean(page).then(Math.abs), { timeout: 3_000 }).toBeLessThan(0.5);
+  // The slider lets go of the lean at once: nothing queued keeps asking for one.
+  const asked = (): Promise<string> =>
+    sliderTile(page)
+      .locator(".m-bubble")
+      .evaluate((b) => b.style.getPropertyValue("--tilt"));
+  await expect.poll(asked, { timeout: 3_000 }).toBe("0deg");
+  // The spring upright (.5 s) has to be drawn, and a busy Linux WebKit may draw no frame for seconds (KI-10): 23° of
+  // it was left after 3 s once (CI 49877142479, iphone14). So its end state gets the end-state limit.
+  await expect.poll(() => lean(page).then(Math.abs), { timeout: 15_000 }).toBeLessThan(0.5);
 });
 
 test("[PD-06] slider under reduced motion: the value moves, the bubble never leans", async ({
