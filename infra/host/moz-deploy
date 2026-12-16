@@ -8,6 +8,7 @@
 #       load <env> <sha>            stdin: `docker save | zstd` of moz-rewards-<env>:<sha>
 #       release <env> <sha>        stdin: the migration owner's password (one line)
 #       rollback <env>
+#       synthetic <env>            the synthetic checks once (P5-12 step D: the production post-deploy smoke)
 #       write-env <env> <role>     stdin: KEY=value lines (role: web worker caddy backup; production also
 #                                  cloudflared umami); for `write-env staging origin-tls` the Cloudflare Origin
 #                                  CA certificate followed by its unencrypted PKCS#8 key (PEM)
@@ -15,7 +16,8 @@
 #       init-env <env>  bootstrap-db <env>  status <env>  seed-reset staging
 #       load-test-ip staging <a-b-c-d>|off|prune   (P2-16 step N: the staging load-test IP exemption; `prune` is
 #                                                   also moz-load-test-prune.timer)
-#     (`seed-reset staging` is also the weekly moz-seed-reset.timer, as root: demo data back to its seeded state)
+#     (`seed-reset staging` is also the weekly moz-seed-reset.timer, as root: demo data back to its seeded state;
+#     `synthetic <env>` is also moz-synthetic@<env>.timer every 10 min, which skips while another moz-deploy runs)
 # <env> is staging|production, <sha> 40 lower-case hex. Secrets arrive on stdin only: never argv, -e, --env-file
 # or a host file for the owner password, and nothing secret is ever printed.
 set -Eeuo pipefail
@@ -63,6 +65,11 @@ readonly LOAD_BACKSTOP_TIMER=moz-load-seed-backstop.timer
 # caller); the file is dropped once it is within LOAD_TEST_MARGIN_MIN of UNTIL (prune timer, release, rollback).
 readonly LOAD_TEST_HOURS=6
 readonly LOAD_TEST_MARGIN_MIN=15
+# P5-12 step D (design check M3): staging's Caddy basic auth has a second user for the synthetic checks, with a
+# random password generated here (secrets/synthetic-auth) and its bcrypt hash for Caddy (secrets/synthetic-auth.hash),
+# so the developers' login never sits on the host. The same image Caddy runs computes the hash (compose.yml).
+readonly SYNTHETIC_AUTH_USER=synthetic
+readonly CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 die() {
   printf 'moz-deploy: %s\n' "$*" >&2
@@ -123,6 +130,9 @@ check_request() {
     rollback)
       if ! { ((n == 2)) && is_env "${w[1]}"; }; then usage_error "usage: rollback <env>"; fi
       ;;
+    synthetic)
+      if ! { ((n == 2)) && is_env "${w[1]}"; }; then usage_error "usage: synthetic <env>"; fi
+      ;;
     write-env)
       if ! { ((n == 3)) && is_env "${w[1]}" && is_role "${w[2]}"; }; then usage_error "usage: write-env <env> <role>"; fi
       [[ ${w[2]} != umami || ${w[1]} == production ]] || usage_error "umami runs in production only"
@@ -161,7 +171,7 @@ check_request() {
 # argument baked into the image: an env_file value would beat the image ENV, so it is refused here too (P5-07 J).
 readonly RESERVED_KEYS=" APP_ENV DATABASE_URL DATABASE_URL_AUTH DATABASE_URL_WORKER DATABASE_URL_MIGRATIONS DATABASE_URL_TEST \
 REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_ENV APP_RELEASE PATH HOME BASH_ENV ENV \
-LOAD_TEST_IP LOAD_TEST_UNTIL "
+LOAD_TEST_IP LOAD_TEST_UNTIL SYNTHETIC_AUTH_HASH SYNTHETIC_BASIC_AUTH "
 
 required_keys() {
   case $1/$2 in
@@ -364,6 +374,11 @@ cmd_init_env() {
     systemctl enable --now --quiet "$unit@$env.timer"
   done
   log "backup timers enabled (dump 02:30 daily, base backup Sun 03:30, Europe/London)"
+  # Synthetic checks every 10 min (P5-12 step D): each run skips until the worker env has SYNTHETIC_ENABLED='true'
+  # (production: from launch, with MAINTENANCE off).
+  [[ -f $SYSTEMD_DIR/moz-synthetic@.timer ]] || die "moz-synthetic@.timer is not installed: run harden.sh first"
+  systemctl enable --now --quiet "moz-synthetic@$env.timer"
+  log "synthetic check timer enabled (every 10 min, while SYNTHETIC_ENABLED is true)"
   if [[ $env == staging ]]; then
     # Weekly demo reset (C-38); it finds no release on a brand-new host and fails loudly until the first deploy.
     [[ -f $SYSTEMD_DIR/moz-seed-reset.timer ]] || die "moz-seed-reset.timer is not installed: run harden.sh first"
@@ -460,7 +475,28 @@ generated_env() {
       echo "REDIS_CACHE_URL='rediss://$role:$(secret "$env" "redis-cache-$role")@redis-cache:6379'"
       ;;
     umami) echo "DATABASE_URL='postgresql://umami:$(secret "$env" db-umami)@$db/umami'" ;;
+    caddy)
+      if [[ $env == staging ]]; then
+        ensure_synthetic_auth "$env"
+        echo "SYNTHETIC_AUTH_HASH='$(secret "$env" synthetic-auth.hash)'"
+      fi
+      ;;
   esac
+}
+
+# ensure_synthetic_auth staging: the synthetic checks' own basic-auth password and its bcrypt hash (P5-12 step D,
+# M3). Generated once; to rotate, delete both files and redeploy (RUNBOOK "Synthetic checks"). The password reaches
+# `caddy hash-password` on stdin, never in argv, and the hash is checked before it is kept.
+ensure_synthetic_auth() {
+  local env=$1 dir hash
+  dir=$(etc_dir "$env")/secrets
+  gen_secret "$dir/synthetic-auth"
+  [[ -s $dir/synthetic-auth.hash ]] && return 0
+  hash=$(docker run --rm -i --network none "$CADDY_IMAGE" caddy hash-password <"$dir/synthetic-auth") ||
+    die "could not hash the synthetic checks' basic-auth password"
+  [[ $hash =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || die "caddy hash-password gave no bcrypt hash"
+  printf '%s' "$hash" | write_file "$dir/synthetic-auth.hash" 0600 root:root
+  log "generated the synthetic checks' basic-auth login"
 }
 
 # The origin certificate's expiry for health.origin_firewall (0019), as the superuser over the socket.
@@ -592,7 +628,7 @@ compose() {
   [[ -d $infra ]] || die "release $sha has no infra directory"
   env -i PATH="$SAFE_PATH" HOME=/root \
     MOZ_TAG="$sha" MOZ_IMAGE="$(image_ref "$env" "$sha")" MOZ_PG_IMAGE="$(pg_image "$infra")" MOZ_ETC="$(etc_dir "$env")" MOZ_DATA="$(data_dir "$env")" \
-    MOZ_INFRA="$infra" \
+    MOZ_INFRA="$infra" ${SYNTHETIC_BASIC_AUTH:+"SYNTHETIC_BASIC_AUTH=$SYNTHETIC_BASIC_AUTH"} \
     docker compose --progress quiet -p "moz-$env" -f "$infra/compose/compose.yml" -f "$infra/compose/$env.yml" "$@"
 }
 
@@ -696,12 +732,22 @@ put_back() {
   done
 }
 
+# P5-12 (C-305): Caddy creates its access log 0600 unless `mode 0640` (common.caddy) is set, and a roll copies the
+# old file's mode; the worker (gid 1000) reads the log for the System page, so existing files are made readable.
+access_logs_readable() {
+  local dir
+  dir="$(data_dir "$1")/caddy-logs"
+  [[ -d $dir ]] || return 0
+  find "$dir" -maxdepth 1 -type f ! -perm 0640 -exec chmod 0640 {} +
+}
+
 # Worker, then the edge services, on <sha>. ROLLED lists every service it has started to replace, so the EXIT
 # trap armed by cmd_release/cmd_rollback (put_back_on_exit) puts exactly those back, with both web replicas, when
 # any step fails or dies (worker `up --wait`, the origin firewall, Caddy, the mTLS probe).
 roll_rest() {
   local env=$1 sha=$2 svc
   ROLLED=()
+  access_logs_readable "$env"
   # The worker drains for 60 s on SIGTERM (stop_grace_period 90 s, C-27).
   ROLLED+=(worker)
   compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker || return 1
@@ -1028,6 +1074,41 @@ cmd_bootstrap_db() {
   log "bootstrap-db $env: done"
 }
 
+# synthetic <env> (P5-12 step D; DECISIONS "P5-12 step D"): the synthetic checks once, in a one-off worker
+# container on the current release (scripts/synthetic-check.ts: the public URL through Cloudflare, then the
+# synthetic:check heartbeat and an audit row). The timer (admin mode) runs them only when the worker env has
+# SYNTHETIC_ENABLED='true' and skips while production shows the maintenance page; CI's post-deploy smoke always runs
+# them and refuses the maintenance page (deploy.yml checks that page instead). On staging the run alone gets the
+# checks' own basic-auth login, in its environment (design check M3): never argv, never the worker env file.
+cmd_synthetic() {
+  local env=$1 mode=$2 etc cur SYNTHETIC_BASIC_AUTH=""
+  etc=$(etc_dir "$env")
+  cur=$(current_release "$env")
+  if [[ -z $cur ]]; then
+    [[ $mode != ci ]] || die "synthetic $env: no release"
+    log "synthetic $env: no release yet, skipped"
+    return 0
+  fi
+  if [[ $env == production ]] && grep -qx "MAINTENANCE='on'" "$etc/env/caddy.env" 2>/dev/null; then
+    [[ $mode != ci ]] || die "synthetic $env: the maintenance page is on (deploy.yml checks the page instead)"
+    log "synthetic $env: the maintenance page is on, skipped"
+    return 0
+  fi
+  if [[ $mode != ci ]] && ! grep -qx "SYNTHETIC_ENABLED='true'" "$etc/env/worker.env" 2>/dev/null; then
+    log "synthetic $env: SYNTHETIC_ENABLED is not true, skipped"
+    return 0
+  fi
+  local -a pass=()
+  if [[ $env == staging ]]; then
+    ensure_synthetic_auth "$env"
+    SYNTHETIC_BASIC_AUTH="$SYNTHETIC_AUTH_USER:$(secret "$env" synthetic-auth)"
+    pass=(-e SYNTHETIC_BASIC_AUTH)
+  fi
+  compose "$env" "$cur" run --rm --no-deps -T ${pass[@]+"${pass[@]}"} worker node cli/synthetic-check.mjs >&2 ||
+    die "synthetic $env: a check failed (journal above; health.synthetic alerts)"
+  log "synthetic $env: every check passed"
+}
+
 cmd_status() {
   local env=$1 cur
   cur=$(current_release "$env")
@@ -1061,7 +1142,16 @@ main() {
   set -- "${REQ[@]}"
 
   exec 9>/run/lock/moz-deploy.lock
-  flock -w 900 9 || die "another moz-deploy is still running"
+  # The synthetic timer never queues behind a release or a backup (design check M5): it skips, and the next run
+  # is 10 minutes away. CI's post-deploy smoke waits like every other command.
+  if [[ $1 == synthetic && $mode == admin ]]; then
+    flock -n 9 || {
+      log "synthetic $2: another moz-deploy is running, skipped"
+      exit 0
+    }
+  else
+    flock -w 900 9 || die "another moz-deploy is still running"
+  fi
   log "$mode ${SUDO_USER:-root}: $1 ${2:-} ${3:-}"
   case $1 in
     load) cmd_load "$2" "$3" ;;
@@ -1073,6 +1163,7 @@ main() {
     status) cmd_status "$2" ;;
     seed-reset) cmd_seed_reset "$2" ;;
     load-test-ip) cmd_load_test_ip "$2" "$3" ;;
+    synthetic) cmd_synthetic "$2" "$mode" ;;
   esac
 }
 

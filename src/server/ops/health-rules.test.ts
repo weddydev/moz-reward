@@ -38,8 +38,22 @@ function healthy(): HealthSnapshot {
       keyExpiresAt: null,
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+    synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 10, cap: 400 },
+    emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
+    providers: {
+      r2: {
+        checkedAt: ago(1800),
+        storageBytes: 1_000_000_000,
+        storageCap: 10_000_000_000,
+        classA: 10_000,
+        classACap: 1_000_000,
+        classB: 50_000,
+        classBCap: 10_000_000,
+      },
+      uptime: { checkedAt: ago(1800), monitors: 6, cap: 50 },
+    },
     sse: { connections: null },
     sweeps: [
       { name: "points-expiry", lastRunAt: ago(5 * 3600), lastRunMs: 1_200 },
@@ -133,6 +147,80 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     s.email = { sentToday: 280, cap: 400 };
     s.sentry = { sentThisMonth: 3500, quota: 5000 };
     expect(kinds(s)).toEqual(["quota.email", "quota.sentry"]);
+  });
+
+  it("[P5-12] email per month (Resend's 3,000) at exactly 70%; unknown never alerts", () => {
+    const s = healthy();
+    s.emailMonth = { sent: 2099, cap: 3000 };
+    expect(kinds(s)).toEqual([]);
+    s.emailMonth = { sent: 2100, cap: 3000 };
+    expect(kinds(s)).toEqual(["quota.email_month"]);
+    s.emailMonth = { sent: null, cap: 3000 };
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] R2 storage alerts at exactly 70% of the free 10 GB, not one byte below", () => {
+    const s = healthy();
+    s.providers.r2.storageBytes = 6_999_999_999;
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.storageBytes = 7_000_000_000;
+    expect(kinds(s)).toEqual(["quota.r2_storage"]);
+    s.providers.r2.storageBytes = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] R2 operations alert at exactly 70% of either class this month", () => {
+    const s = healthy();
+    s.providers.r2.classA = 699_999;
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.classA = 700_000;
+    expect(kinds(s)).toEqual(["quota.r2_ops"]);
+    s.providers.r2.classA = 10;
+    s.providers.r2.classB = 7_000_000;
+    expect(evaluateHealth(s, NOW)).toEqual([
+      expect.objectContaining({
+        kind: "quota.r2_ops",
+        detail: { classA: 10, classACap: 1_000_000, classB: 7_000_000, classBCap: 10_000_000 },
+      }),
+    ]);
+  });
+
+  it("[P5-12] an operations reading from last month is ignored (the totals restart on the 1st, UTC)", () => {
+    const s = healthy();
+    s.providers.r2.classA = 900_000;
+    s.providers.r2.checkedAt = "2026-10-31T23:30:00Z";
+    expect(kinds(s)).toEqual([]);
+    s.providers.r2.checkedAt = "2026-11-01T00:17:00Z";
+    expect(kinds(s)).toEqual(["quota.r2_ops"]);
+    s.providers.r2.checkedAt = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] UptimeRobot monitors alert at exactly 70% of 50 (35)", () => {
+    const s = healthy();
+    s.providers.uptime.monitors = 34;
+    expect(kinds(s)).toEqual([]);
+    s.providers.uptime.monitors = 35;
+    expect(kinds(s)).toEqual(["quota.uptime_monitors"]);
+    s.providers.uptime.monitors = null;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] a snapshot stored before the provider readings parses as not checked", () => {
+    const { providers: _drop, ...old } = healthy();
+    const parsed = healthSnapshotSchema.parse(old);
+    expect(parsed.providers.r2).toMatchObject({
+      checkedAt: null,
+      storageBytes: null,
+      classA: null,
+    });
+    expect(parsed.providers.uptime).toEqual({ checkedAt: null, monitors: null, cap: 50 });
+  });
+
+  it("[P5-12] a snapshot stored before the monthly counter still parses (cap default, count unknown)", () => {
+    const { emailMonth: _drop, ...old } = healthy();
+    const parsed = healthSnapshotSchema.parse(old);
+    expect(parsed.emailMonth).toEqual({ sent: null, cap: 3000 });
   });
 
   /** Every backup check fresh and passing (enabled). */
@@ -334,6 +422,29 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     });
     expect(cert(-86400)).toMatchObject({ certExpiresInDays: -1 });
     expect(THRESHOLDS.originCertWarnDays).toBe(30);
+  });
+
+  it("[P5-12] health.synthetic: a failure newer than the last success, or no success for 30 min, only when enabled", () => {
+    const synthetic = (
+      f: Partial<HealthSnapshot["synthetic"]>,
+    ): Record<string, unknown> | undefined => {
+      const s = healthy();
+      s.synthetic = { enabled: true, lastOkAt: ago(600), lastFailedAt: null, ...f };
+      return evaluateHealth(s, NOW).find((a) => a.kind === "health.synthetic")?.detail;
+    };
+    const off = healthy();
+    off.synthetic = { enabled: false, lastOkAt: null, lastFailedAt: ago(60) };
+    expect(kinds(off)).toEqual([]);
+    expect(synthetic({})).toBeUndefined();
+    // Exactly 30 minutes is still inside; a second more is not.
+    expect(synthetic({ lastOkAt: ago(30 * 60) })).toBeUndefined();
+    expect(synthetic({ lastOkAt: ago(30 * 60 + 1) })).toEqual({ lastOkAgeMin: 30, failed: false });
+    // Never succeeded (or the container never starts): alerts at once, as health.origin_firewall does.
+    expect(synthetic({ lastOkAt: null })).toEqual({ lastOkAgeMin: null, failed: false });
+    // A failure counts until a newer success.
+    expect(synthetic({ lastFailedAt: ago(60) })).toEqual({ lastOkAgeMin: 10, failed: true });
+    expect(synthetic({ lastFailedAt: ago(900) })).toBeUndefined();
+    expect(THRESHOLDS.syntheticMaxMin).toBe(30);
   });
 
   it("[P0-15] a snapshot stored before the C1b origin-firewall field existed still parses (off)", () => {

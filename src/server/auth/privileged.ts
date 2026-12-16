@@ -8,6 +8,7 @@ import {
 import { type AuthScope, authScope, type SystemScope } from "@/server/authz/scope";
 import { accounts, adminMembers, shopStaff, users } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
+import { SYNTHETIC_SESSION_MAX_MS, SYNTHETIC_USER_ID } from "./synthetic-account";
 
 /** Identity lookups run before any user scope exists, as `moz_auth` (P0-20). */
 const IDENTITY = authScope(
@@ -98,7 +99,8 @@ export async function isPrivilegedEmail(email: string): Promise<boolean> {
 }
 
 /**
- * Whether a session has outlived its role's limit (break-glass 30 min, admin 2 h, staff 12 h; customers never).
+ * Whether a session has outlived its role's limit (break-glass 30 min, admin 2 h, staff 12 h; the synthetic checks'
+ * account 15 min; other customers never).
  * Only sessions older than the shortest limit need a role lookup, so most requests cost nothing extra.
  */
 export async function sessionPastRoleLimit(
@@ -107,6 +109,8 @@ export async function sessionPastRoleLimit(
   now: number = Date.now(),
 ): Promise<boolean> {
   const age = now - createdAt.getTime();
+  // P5-12 step D (design check M1): the synthetic checks' account, whatever its session row's expiry says.
+  if (userId === SYNTHETIC_USER_ID) return age > SYNTHETIC_SESSION_MAX_MS;
   if (age <= BREAK_GLASS_SESSION_MAX_MS) return false;
   const maxMs = await privilegedSessionMaxMs(userId);
   return maxMs !== null && age > maxMs;

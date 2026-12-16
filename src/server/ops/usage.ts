@@ -25,6 +25,9 @@ export const applicationMailKey = (day: string): string =>
   `${env().REDIS_KEY_PREFIX}usage:email-application:${day}`;
 const onceKey = (name: string, day: string): string =>
   `${env().REDIS_KEY_PREFIX}usage:once:${name}:${day}`;
+/** P5-12: the same count per UK calendar month (Resend's free plan is 3,000 a month). */
+const emailMonthKey = (month: string): string =>
+  `${env().REDIS_KEY_PREFIX}usage:email-month:${month}`;
 const sentryKey = (month: string): string => `${env().REDIS_KEY_PREFIX}usage:sentry:${month}`;
 const monthOf = (date: Date): string => londonDay(date).slice(0, 7);
 
@@ -41,6 +44,7 @@ function bump(key: string, ttlSec: number, redis: Redis): void {
 
 export function countEmailSent(now = new Date(), redis: Redis = limiterRedis()): void {
   bump(emailKey(londonDay(now)), DAY_TTL_SEC, redis);
+  bump(emailMonthKey(monthOf(now)), MONTH_TTL_SEC, redis);
 }
 
 /** P2-11: one weekly owner email sent today (on top of `countEmailSent`). */
@@ -68,9 +72,17 @@ export function countSentryEvent(now = new Date(), redis: Redis = limiterRedis()
 export async function readUsage(
   now = new Date(),
   redis: Redis = limiterRedis(),
-): Promise<{ emailToday: number; sentryMonth: number }> {
-  const [email, sentry] = await redis.mget(emailKey(londonDay(now)), sentryKey(monthOf(now)));
-  return { emailToday: Number(email ?? 0), sentryMonth: Number(sentry ?? 0) };
+): Promise<{ emailToday: number; emailMonth: number; sentryMonth: number }> {
+  const [email, emailMonth, sentry] = await redis.mget(
+    emailKey(londonDay(now)),
+    emailMonthKey(monthOf(now)),
+    sentryKey(monthOf(now)),
+  );
+  return {
+    emailToday: Number(email ?? 0),
+    emailMonth: Number(emailMonth ?? 0),
+    sentryMonth: Number(sentry ?? 0),
+  };
 }
 
 /** 00:00 Europe/London after `now`, in Unix seconds. */

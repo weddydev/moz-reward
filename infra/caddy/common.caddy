@@ -10,8 +10,13 @@
 (access_log) {
 	log {
 		output file /var/log/caddy/access.log {
+			# P5-12: group-readable for the worker (gid 1000) that aggregates it; Caddy's default is 0600.
+			mode 0640
 			roll_size 50MiB
-			roll_keep 30
+			# C-315: a new file at least daily, so roll_keep_for drops whole days past 30 (a size-only roll kept
+			# staging's file from 15 Nov to 16 Dec).
+			roll_interval 24h
+			roll_keep 31
 			roll_keep_for 720h
 		}
 		format filter {

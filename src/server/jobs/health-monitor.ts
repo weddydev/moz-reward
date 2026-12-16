@@ -11,6 +11,11 @@ import {
   type HealthSnapshot,
   parseRedisMemory,
 } from "@/server/ops/health-rules";
+import {
+  PROVIDER_HEARTBEATS,
+  R2_FREE,
+  UPTIMEROBOT_FREE_MONITORS,
+} from "@/server/ops/provider-usage";
 import { SWEEP_NAMES, sweepHeartbeat } from "@/server/ops/sweeps";
 import { readUsage } from "@/server/ops/usage";
 import { realtimeConnections } from "@/server/realtime/presence";
@@ -24,6 +29,7 @@ import {
 } from "@/server/repos/ops";
 import { staleOutbox } from "@/server/repos/outbox";
 import { partitionMonthsAhead } from "@/server/repos/partitions";
+import { deleteStaleSyntheticSessions } from "@/server/repos/sessions";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
@@ -65,6 +71,12 @@ export const HOST_HEARTBEATS = {
   originFirewall: "host:origin-firewall",
   originFirewallFailed: "host:origin-firewall-failed",
   originCertExpiry: "host:origin-cert-expiry",
+} as const;
+
+/** Written by the synthetic checks (scripts/synthetic-check.ts, P5-12 step D; value = total ms); health.synthetic. */
+export const SYNTHETIC_HEARTBEATS = {
+  ok: "synthetic:check",
+  failed: "synthetic:check-failed",
 } as const;
 
 /**
@@ -246,8 +258,30 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       lastFailedAt: beat(HOST_HEARTBEATS.originFirewallFailed),
       certExpiresAt: certExpiry ? new Date(certExpiry * 1000).toISOString() : null,
     },
+    synthetic: {
+      enabled: e.SYNTHETIC_ENABLED,
+      lastOkAt: beat(SYNTHETIC_HEARTBEATS.ok),
+      lastFailedAt: beat(SYNTHETIC_HEARTBEATS.failed),
+    },
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
+    emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },
     sentry: { sentThisMonth: usageValue?.sentryMonth ?? null, quota: e.SENTRY_MONTHLY_QUOTA },
+    providers: {
+      r2: {
+        checkedAt: beat(PROVIDER_HEARTBEATS.r2Storage),
+        storageBytes: measured(PROVIDER_HEARTBEATS.r2Storage),
+        storageCap: R2_FREE.storageBytes,
+        classA: measured(PROVIDER_HEARTBEATS.r2ClassA),
+        classACap: R2_FREE.classA,
+        classB: measured(PROVIDER_HEARTBEATS.r2ClassB),
+        classBCap: R2_FREE.classB,
+      },
+      uptime: {
+        checkedAt: beat(PROVIDER_HEARTBEATS.uptimeMonitors),
+        monitors: measured(PROVIDER_HEARTBEATS.uptimeMonitors),
+        cap: UPTIMEROBOT_FREE_MONITORS,
+      },
+    },
     sse: { connections: valueOr(sse, null) },
     partitions: {
       notificationsMonthsAhead: valueOr(partitions, null),
@@ -285,6 +319,14 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
     await writeOpsSnapshot(SCOPE, new Date(snapshot.takenAt), snapshot).catch((err: unknown) => {
       log().error({ err }, "health snapshot not stored");
     });
+    // P5-12 step D (design check M1): no synthetic-check session outlives 15 minutes, timer or not.
+    await deleteStaleSyntheticSessions(SCOPE, new Date(snapshot.takenAt))
+      .then((n) => {
+        if (n > 0) log().warn({ sessions: n }, "stale synthetic-check sessions deleted");
+      })
+      .catch((err: unknown) => {
+        log().error({ err }, "stale synthetic-check sessions not deleted");
+      });
   }
   if (snapshot.redis.ok) {
     await redis()

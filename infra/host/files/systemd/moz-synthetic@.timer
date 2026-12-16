@@ -1,0 +1,12 @@
+# Every 10 minutes (TESTING §10, P5-12 brief). Not Persistent: a run missed while the host was down is not worth
+# catching up; health.synthetic alerts when no run has passed for 30 minutes.
+[Unit]
+Description=Moz Rewards synthetic checks every 10 minutes (%i)
+
+[Timer]
+OnCalendar=*:0/10
+RandomizedDelaySec=60
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

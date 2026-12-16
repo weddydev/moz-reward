@@ -24,6 +24,8 @@ const UP = `${NAME}-up`;
 const APP = "app.test";
 const USER = "moz";
 const PASSWORD = "caddy-mtls-test-password";
+// P5-12 step D (design check M3): the synthetic checks' own login (user `synthetic`, hash from moz-deploy).
+const SYNTHETIC_PASSWORD = "synthetic-check-test-password-0123";
 const bash = findBash();
 
 let dir = "";
@@ -72,6 +74,10 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     ["run", "--rm", "-i", "--network", "none", CADDY, "caddy", "hash-password"],
     `${PASSWORD}\n`,
   );
+  const syntheticHash = docker(
+    ["run", "--rm", "-i", "--network", "none", CADDY, "caddy", "hash-password"],
+    SYNTHETIC_PASSWORD,
+  );
   docker(["network", "create", NET]);
   docker(["create", "--name", UP, "--network", NET, "--network-alias", "web-1", "--network-alias", "web-2", CADDY, "caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]); // prettier-ignore
   docker(["cp", path.join(dir, "up", "Caddyfile"), `${UP}:/etc/caddy/Caddyfile`]);
@@ -91,6 +97,8 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     `BASIC_AUTH_USER=${USER}`,
     "-e",
     `BASIC_AUTH_HASH=${hash}`,
+    "-e",
+    `SYNTHETIC_AUTH_HASH=${syntheticHash}`,
     CADDY,
     "caddy",
     "run",
@@ -131,6 +139,8 @@ type Opts = {
   auth?: boolean;
   path?: string;
   method?: string;
+  /** `user:password` for basic auth (the synthetic checks' own login), instead of the developers'. */
+  basic?: string;
   /** A raw Authorization header (e.g. a Bearer token), instead of the basic-auth password. */
   authorization?: string | string[];
 };
@@ -151,6 +161,7 @@ function request(o: Opts, attempt = 0): Promise<Outcome> {
         headers: {
           Host: o.host ?? o.sni,
           ...(o.auth ? { Authorization: `Basic ${btoa(`${USER}:${PASSWORD}`)}` } : {}),
+          ...(o.basic ? { Authorization: `Basic ${btoa(o.basic)}` } : {}),
           ...(o.authorization ? { Authorization: o.authorization } : {}),
         },
         ...(client ? { cert: file(`${client}.crt`), key: file(`${client}.key`) } : {}),
@@ -186,6 +197,17 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
   it("[P0-15] with the origin-pull certificate, the app's name reaches basic auth (401), then the app, which never sees the password", async () => {
     expect(await request({ sni: APP })).toEqual({ status: 401 });
     expect(await request({ sni: APP, auth: true })).toEqual({ status: 200, body: echoed("", "/") });
+  }, 30_000);
+
+  it("[P5-12] the synthetic checks' own login passes basic auth (the app never sees it); a wrong one doesn't", async () => {
+    expect(await request({ sni: APP, basic: `synthetic:${SYNTHETIC_PASSWORD}` })).toEqual({
+      status: 200,
+      body: echoed("", "/"),
+    });
+    expect(await request({ sni: APP, basic: `synthetic:${PASSWORD}` })).toEqual({ status: 401 });
+    expect(await request({ sni: APP, basic: `${USER}:${SYNTHETIC_PASSWORD}` })).toEqual({
+      status: 401,
+    });
   }, 30_000);
 
   // 1a (human, 16 Nov): UptimeRobot checks the status-only health URLs without the staging password (production

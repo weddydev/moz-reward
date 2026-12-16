@@ -58,6 +58,7 @@ const CONFIG_KEYS = {
     ...STORAGE_CONFIG,
     ...Object.keys(STORAGE.worker),
     "ORIGIN_FIREWALL_ENABLED",
+    "SYNTHETIC_ENABLED",
     "BACKUPS_ENABLED",
     "VAPID_SUBJECT",
   ],
@@ -93,6 +94,8 @@ const SECRET_KEYS = {
   worker: {
     ...APP_SECRETS,
     required: [...APP_SECRETS.required, "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"],
+    // P5-12 (H-111): read-only usage tokens for the hourly provider-usage check, which only the worker runs.
+    optional: [...APP_SECRETS.optional, "CLOUDFLARE_ANALYTICS_TOKEN", "UPTIMEROBOT_READONLY_KEY"],
     stagingRequired: ["DEMO_EMAIL_BASE"],
   },
   // Bcrypt of the staging basic-auth password, hashed in the job (never the password itself).

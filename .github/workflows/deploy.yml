@@ -207,6 +207,9 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets[format('GOOGLE_CLIENT_ID_{0}', needs.resolve.outputs.suffix)] }}
           GOOGLE_CLIENT_SECRET: ${{ secrets[format('GOOGLE_CLIENT_SECRET_{0}', needs.resolve.outputs.suffix)] }}
           SENTRY_DSN: ${{ secrets[format('SENTRY_DSN_{0}', needs.resolve.outputs.suffix)] }}
+          # P5-12 (H-111): read-only usage tokens for the worker's hourly provider-usage check (empty = not checked).
+          CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets[format('CLOUDFLARE_ANALYTICS_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
+          UPTIMEROBOT_READONLY_KEY: ${{ secrets[format('UPTIMEROBOT_READONLY_KEY_{0}', needs.resolve.outputs.suffix)] }}
           DEMO_EMAIL_BASE: ${{ secrets[format('DEMO_EMAIL_BASE_{0}', needs.resolve.outputs.suffix)] }}
           TUNNEL_TOKEN: ${{ secrets[format('CLOUDFLARE_TUNNEL_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           APP_SECRET: ${{ secrets[format('UMAMI_APP_SECRET_{0}', needs.resolve.outputs.suffix)] }}
@@ -266,6 +269,36 @@ jobs:
           set -euo pipefail
           [ -n "$DB_OWNER_PASSWORD" ] || { echo "::error::DB_OWNER_PASSWORD_${ENV^^} is not set"; exit 1; }
           printf '%s\n' "$DB_OWNER_PASSWORD" | ssh -F "$SSH_CONFIG" vps "release $ENV $SHA"
+
+      # P5-12 step D (DECISIONS "P5-12 step D"): production's post-deploy smoke, through the public hostname
+      # (Cloudflare and the Tunnel). Until launch the app host shows the maintenance page: 503, Retry-After and the
+      # page itself, never the app. From launch (MAINTENANCE off) the synthetic checks run once on the host
+      # (`moz-deploy synthetic production`): landing, sign-in, dashboard login, and Wallet + Offers with the
+      # sealed test account; a failed page fails the deploy.
+      - name: smoke via the public hostname (production)
+        if: needs.resolve.outputs.env == 'production'
+        run: |
+          set -euo pipefail
+          host=$(sed -n 's/^APP_HOST=//p' infra/deploy/production.env)
+          maintenance=$(sed -n 's/^MAINTENANCE=//p' infra/deploy/production.env)
+          if [ "$maintenance" = on ]; then
+            page="$RUNNER_TEMP/maintenance.html"
+            head=""
+            for i in $(seq 1 20); do
+              head=$(curl -sS --max-time 15 -D - -o "$page" "https://$host/" | tr -d '\r') && break
+              [ "$i" = 20 ] && { echo "::error::https://$host/ never answered"; exit 1; }
+              sleep 6
+            done
+            code=$(printf '%s\n' "$head" | sed -n '1s/^HTTP\/[0-9.]* \([0-9]*\).*/\1/p')
+            [ "$code" = 503 ] || { echo "::error::maintenance page: status ${code:-none}, expected 503"; exit 1; }
+            printf '%s\n' "$head" | grep -qi '^retry-after: 3600$' ||
+              { echo "::error::maintenance page: no Retry-After: 3600"; exit 1; }
+            grep -q '<title>Moz Rewards — coming soon</title>' "$page" ||
+              { echo "::error::the 503 is not the maintenance page"; exit 1; }
+            echo "maintenance page: 503 with Retry-After"
+          else
+            ssh -F "$SSH_CONFIG" vps "synthetic production"
+          fi
 
       - name: smoke via the public hostname (staging; production shows the maintenance page until launch)
         if: needs.resolve.outputs.env == 'staging'

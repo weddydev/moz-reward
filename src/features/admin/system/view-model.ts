@@ -4,6 +4,7 @@ import {
   failedSinceSuccess,
   type HealthSnapshot,
   redisMemoryPct,
+  sameUtcMonth,
   secondsUntil,
   THRESHOLDS,
 } from "@/server/ops/health-rules";
@@ -45,8 +46,13 @@ const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.disk": "Disk filling up",
   "health.backup": "Backups late",
   "health.origin_firewall": "Origin firewall refresh",
+  "health.synthetic": "Synthetic check failed",
   "quota.email": "Email quota",
+  "quota.email_month": "Email quota (month)",
   "quota.sentry": "Sentry quota",
+  "quota.r2_storage": "R2 storage quota",
+  "quota.r2_ops": "R2 operations quota",
+  "quota.uptime_monitors": "UptimeRobot monitors quota",
 };
 export const alertLabel = (kind: string): string => ALERT_LABELS[kind] ?? kind;
 
@@ -71,6 +77,30 @@ export function quotaView(
   };
 }
 
+/**
+ * A provider reading (P5-12 step C2): used of the free allowance, when it was read, and the alert's own rule for the
+ * warning (unrounded: 69.6% is not yet a warning). Not read = "Not checked yet" (no token, or the hourly check
+ * hasn't run); `bytes` shows sizes (decimal GB) instead of counts.
+ */
+export function providerQuotaView(
+  used: number | null,
+  cap: number,
+  checkedAt: string | null,
+  now: Date,
+  opts: { bytes?: boolean } = {},
+): { text: string; warn: boolean } {
+  if (used === null || checkedAt === null || cap <= 0)
+    return { text: "Not checked yet", warn: false };
+  const share = (used / cap) * 100;
+  // Decimal GB, as Cloudflare states the free 10 GB.
+  const fmt = (v: number): string =>
+    opts.bytes ? `${(v / 1_000_000_000).toFixed(1)} GB` : NUM.format(v);
+  return {
+    text: `${fmt(used)} of ${fmt(cap)} (${String(Math.floor(share))}%) · checked ${agoText(ageOf(checkedAt, now))}`,
+    warn: share >= THRESHOLDS.quotaPct,
+  };
+}
+
 const ageOf = (iso: string | null, now: Date): number | null =>
   iso === null ? null : Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 1000));
 
@@ -86,10 +116,31 @@ export type SystemView = {
   disk: { path: string; text: string; warn: boolean };
   dbSize: string;
   email: ReturnType<typeof quotaView>;
+  emailMonth: ReturnType<typeof quotaView>;
   sentry: ReturnType<typeof quotaView>;
+  /** P5-12 step C2: R2 (whole account) and UptimeRobot, read hourly from their usage APIs. */
+  providers: {
+    r2Storage: ReturnType<typeof providerQuotaView>;
+    r2ClassA: ReturnType<typeof providerQuotaView>;
+    r2ClassB: ReturnType<typeof providerQuotaView>;
+    uptimeMonitors: ReturnType<typeof providerQuotaView>;
+  };
   sse: string;
   alerts: string[];
 };
+
+function providerViews(p: HealthSnapshot["providers"], now: Date): SystemView["providers"] {
+  // Operations restart on the 1st (UTC): a reading from last month is not this month's count.
+  const opsAt = sameUtcMonth(p.r2.checkedAt, now) ? p.r2.checkedAt : null;
+  return {
+    r2Storage: providerQuotaView(p.r2.storageBytes, p.r2.storageCap, p.r2.checkedAt, now, {
+      bytes: true,
+    }),
+    r2ClassA: providerQuotaView(p.r2.classA, p.r2.classACap, opsAt, now),
+    r2ClassB: providerQuotaView(p.r2.classB, p.r2.classBCap, opsAt, now),
+    uptimeMonitors: providerQuotaView(p.uptime.monitors, p.uptime.cap, p.uptime.checkedAt, now),
+  };
+}
 
 /** The staging origin lock's daily refresh (P0-15 C1b); same rule as health.origin_firewall. */
 function originFirewallStatus(
@@ -105,6 +156,20 @@ function originFirewallStatus(
     detail: failed
       ? `last refresh failed ${agoText(ageOf(f.lastFailedAt, now))}`
       : `last refresh ${agoText(okAge)}`,
+  };
+}
+
+/** The synthetic checks every 10 min (P5-12 step D); same rule as health.synthetic. */
+function syntheticStatus(f: HealthSnapshot["synthetic"], now: Date): SystemView["status"][number] {
+  const okAge = ageOf(f.lastOkAt, now);
+  const failed = failedSinceSuccess(f.lastFailedAt, f.lastOkAt);
+  const late = okAge === null || okAge > THRESHOLDS.syntheticMaxMin * 60;
+  return {
+    label: "Synthetic checks",
+    ok: !failed && !late,
+    detail: failed
+      ? `last run failed ${agoText(ageOf(f.lastFailedAt, now))}`
+      : `last pass ${agoText(okAge)}`,
   };
 }
 
@@ -167,6 +232,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
       ...(s.originFirewall.enabled
         ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
         : []),
+      ...(s.synthetic.enabled ? [syntheticStatus(s.synthetic, now)] : []),
     ],
     queues: s.queues.map((q) => ({
       ...q,
@@ -210,7 +276,9 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
     },
     dbSize: bytesText(s.db.sizeBytes),
     email: quotaView(s.email.sentToday, s.email.cap),
+    emailMonth: quotaView(s.emailMonth.sent, s.emailMonth.cap),
     sentry: quotaView(s.sentry.sentThisMonth, s.sentry.quota),
+    providers: providerViews(s.providers, now),
     sse:
       s.sse.connections === null
         ? "Not counted yet (comes with live updates)"

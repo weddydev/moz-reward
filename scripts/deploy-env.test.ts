@@ -69,6 +69,25 @@ describe("[P0-15] deploy env files", () => {
     );
   });
 
+  it("[P5-12] the read-only usage tokens reach the worker only, and only when set", () => {
+    for (const env of ["staging", "production"] as const) {
+      const worker = keysOf(buildEnv(env, "worker", CONFIG, fullSecrets()));
+      expect(worker).toContain("CLOUDFLARE_ANALYTICS_TOKEN");
+      expect(worker).toContain("UPTIMEROBOT_READONLY_KEY");
+      const web = keysOf(buildEnv(env, "web", CONFIG, fullSecrets()));
+      expect(web).not.toContain("CLOUDFLARE_ANALYTICS_TOKEN");
+      expect(web).not.toContain("UPTIMEROBOT_READONLY_KEY");
+    }
+    const without = Object.fromEntries(
+      Object.entries(fullSecrets()).filter(
+        ([k]) => k !== "CLOUDFLARE_ANALYTICS_TOKEN" && k !== "UPTIMEROBOT_READONLY_KEY",
+      ),
+    );
+    expect(keysOf(buildEnv("production", "worker", CONFIG, without))).not.toContain(
+      "UPTIMEROBOT_READONLY_KEY",
+    );
+  });
+
   it("[P3-07] the VAPID pair and subject reach the worker only; the web process never gets the private key", () => {
     const withSubject = new Map([...CONFIG, ["VAPID_SUBJECT", "https://staging.example.com"]]);
     const worker = keysOf(buildEnv("staging", "worker", withSubject, fullSecrets()));
@@ -141,6 +160,21 @@ describe("[P0-15] deploy env files", () => {
       readFileSync(path.join(root, "infra", "deploy", "staging.env"), "utf8"),
     );
     expect(staging.get("BACKUPS_ENABLED")).toBe("true");
+  });
+
+  it("[P5-12] SYNTHETIC_ENABLED reaches the worker only; staging sets it, production leaves it off", () => {
+    const withFlag = parseConfig("APP_URL=https://staging.example.com\nSYNTHETIC_ENABLED=true");
+    expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(
+      /^SYNTHETIC_ENABLED=true$/m,
+    );
+    for (const role of ["web", "caddy", "backup"])
+      expect(keysOf(buildEnv("staging", role, withFlag, fullSecrets()))).not.toContain(
+        "SYNTHETIC_ENABLED",
+      );
+    const read = (env: string) =>
+      parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
+    expect(read("staging").get("SYNTHETIC_ENABLED")).toBe("true");
+    expect(read("production").get("SYNTHETIC_ENABLED")).not.toBe("true");
   });
 
   it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {
@@ -264,6 +298,23 @@ describe("[P0-15] deploy env files", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     for (const key of ALL_SECRET_KEYS)
       expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
+  });
+
+  it("[P5-12] the production deploy smokes the public hostname: the maintenance page until launch, then the synthetic checks", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const at = workflow.indexOf("- name: smoke via the public hostname (production)");
+    expect(at).toBeGreaterThan(workflow.indexOf("- name: release (bootstrap, migrations"));
+    const step = workflow.slice(at, workflow.indexOf("\n      - name:", at + 1));
+    expect(step).toContain("if: needs.resolve.outputs.env == 'production'");
+    expect(step).toContain('[ "$code" = 503 ]');
+    expect(step).toContain("^retry-after: 3600$");
+    expect(step).toContain("<title>Moz Rewards — coming soon</title>");
+    expect(step).toContain('ssh -F "$SSH_CONFIG" vps "synthetic production"');
+    const page = readFileSync(
+      path.join(root, "infra", "caddy", "maintenance", "index.html"),
+      "utf8",
+    );
+    expect(page).toContain("<title>Moz Rewards — coming soon</title>");
   });
 
   it("caddy, cloudflared and umami get only their own keys", () => {

@@ -77,6 +77,40 @@ test("[P0-13] AC3: the admin owner sees status, queues, outbox, backups and quot
   }
 });
 
+test("[P5-12] C-305: the owner sees requests per route for the last hour, by route pattern only", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  await signInAs("admin_owner");
+  await seedSnapshot(page);
+  const res = await page.request.post("/api/test/route-stats", {
+    headers: testApiHeaders(),
+    data: {},
+  });
+  expect(res.status()).toBe(200);
+  expect(((await res.json()) as { samples: number }).samples).toBe(4);
+  await page.goto("/admin/system");
+  const card = page.getByTestId("route-stats");
+  await expect(card.getByRole("heading", { level: 2, name: "Requests, last hour" })).toBeVisible();
+  await expect(card.getByText(/\(read (just now|\d+ s ago)\)/)).toBeVisible();
+  const table = card.getByRole("region", { name: "Requests per route, last hour" });
+  const shopRow = table.getByRole("row").filter({ hasText: "GET /s/[code]" });
+  await expect(shopRow).toBeVisible();
+  await expect(shopRow.getByRole("cell").nth(2)).toHaveText(/^\d+$/);
+  const ready = table.getByRole("row").filter({ hasText: "GET /api/health/ready" });
+  await expect(ready.getByText(/^\d+(\.\d)?%$/)).toBeVisible();
+  // The shop codes in the paths never reach the page (only the pattern does).
+  await expect(page.getByText(/E2ECODE/)).toHaveCount(0);
+  if (test.info().project.name === "chromium") {
+    await card.scrollIntoViewIfNeeded();
+    await shoot("system-page-route-stats");
+    await page.setViewportSize({ width: 320, height: 720 });
+    await card.scrollIntoViewIfNeeded();
+    await shoot("system-page-route-stats-320");
+  }
+});
+
 test.describe("[P2-15] System page: failed jobs and integrity", () => {
   test("the owner retries one dead letter, discards another, can only discard an erased one, and queues a reconciliation", async ({
     page,

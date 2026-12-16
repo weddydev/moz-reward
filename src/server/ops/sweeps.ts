@@ -209,6 +209,16 @@ export const SWEEPS = {
     maxRunSec: 30 * 60,
     audit: { entity: "audit_export_batches", changes: ["objects", "problems"] },
   },
+  /**
+   * P5-12 step C2: hourly at :17; reads R2 and UptimeRobot usage (two HTTP calls, 10 s timeout each) and records the
+   * readings as heartbeats. Changes no business rows, so it writes no audit row.
+   */
+  "provider-usage": {
+    everySec: 3_600,
+    graceSec: 3_600,
+    maxRunSec: 60,
+    audit: { entity: "job_heartbeats", changes: [] },
+  },
   /** P2-15 step D: hourly; dead letters an admin owner retried that never reported back (a handful at most). */
   "failed-jobs-stuck": {
     everySec: 3_600,

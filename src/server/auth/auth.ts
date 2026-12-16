@@ -68,6 +68,7 @@ import {
   isPrivilegedUser,
   privilegedKind,
   privilegedSessionMaxMs,
+  sessionPastRoleLimit,
 } from "./privileged";
 import { DISABLED_PATHS } from "./routes";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
@@ -79,6 +80,7 @@ import {
   finishStaffLogin,
   type GuardFailure,
 } from "./staff-login";
+import { SYNTHETIC_USER_ID } from "./synthetic-account";
 import { ENROL_PATHS, TWO_FACTOR_OPTIONS } from "./two-factor-options";
 import type { Reservation } from "./attempt-guard";
 
@@ -339,6 +341,18 @@ function createAuth() {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // P5-12 security review M1: the synthetic checks' 15-minute limit holds on Better Auth's own endpoints too
+        // (else /get-session would serve it and move its expiry to 30 days, KI-329). Sign-out stays open. HTTP only:
+        // in-process reads go through sessionFromHeaders, which applies the same limit and answers null.
+        if (ctx.request && ctx.path !== "/sign-out") {
+          const current = await getSessionFromCtx(ctx);
+          if (
+            current?.user.id === SYNTHETIC_USER_ID &&
+            (await sessionPastRoleLimit(current.user.id, new Date(current.session.createdAt)))
+          ) {
+            throw new APIError("FORBIDDEN", { message: "This session has ended." });
+          }
+        }
         // Staff/admin sessions: Better Auth's own account endpoints obey the same MFA and role-age rules as our
         // actions (audit security #8). Customers and signed-out callers are not affected.
         if (!isPrivilegedAlwaysPath(ctx.path)) {

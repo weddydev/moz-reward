@@ -291,6 +291,8 @@ export const serverEnvSchema = z
       }),
     /** Combined daily send cap of the email providers (ARCHITECTURE §10: Resend 100 + Brevo 300). */
     EMAIL_DAILY_CAP: z.coerce.number().int().positive().default(400),
+    /** P5-12: Resend's free 3,000 a month; the health job alerts at 70% (Brevo takes over past Resend's cap). */
+    EMAIL_MONTHLY_CAP: z.coerce.number().int().positive().default(3000),
     /**
      * P0-13: `/api/health/ready` returns its per-check detail only with `Authorization: Bearer <this value>`
      * (deploy scripts, the System page); everyone else gets the status alone. Unset = never any detail.
@@ -314,6 +316,14 @@ export const serverEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
+    /**
+     * P5-12 step D: the host runs the synthetic checks every 10 min (moz-synthetic@<env>.timer); health.synthetic
+     * alerts on their heartbeats only when this is on (production: from launch, once MAINTENANCE is off).
+     */
+    SYNTHETIC_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     /** Release tag (git SHA, set by the deploy in P0-15): on every Sentry event. Not SENTRY_*: the browser SDK contains that name. */
     APP_RELEASE: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(64).optional()),
     /** Share of error events sent (0–1). Errors stay under ~4,000/month with this and the per-process cap. */
@@ -322,6 +332,16 @@ export const serverEnvSchema = z
     SENTRY_BROWSER_DAILY_CAP: z.coerce.number().int().min(0).default(60),
     /** Sentry free plan: errors per month (ARCHITECTURE §10); the 70% alert uses our own sent counter. */
     SENTRY_MONTHLY_QUOTA: z.coerce.number().int().positive().default(5000),
+    /**
+     * P5-12 (H-111): read-only usage tokens for the hourly provider-usage check (ops/provider-usage.ts). Unset = that
+     * provider is "not checked". The account id defaults to the one inside an R2 `S3_ENDPOINT`.
+     */
+    CLOUDFLARE_ANALYTICS_TOKEN: optional,
+    CLOUDFLARE_ACCOUNT_ID: optional.refine(
+      (v) => v === undefined || /^[0-9a-f]{32}$/.test(v),
+      "CLOUDFLARE_ACCOUNT_ID: 32 lowercase hex characters",
+    ),
+    UPTIMEROBOT_READONLY_KEY: optional,
   })
   .superRefine((e, ctx) => {
     // Zod 4 still runs object refinements after a field failed; `z.url()` has already reported a bad
@@ -355,6 +375,8 @@ export const serverEnvSchema = z
             ["S3_PRIVATE_SECRET_ACCESS_KEY", e.S3_PRIVATE_SECRET_ACCESS_KEY ?? ""],
             ["AUDIT_S3_SECRET_ACCESS_KEY", e.AUDIT_S3_SECRET_ACCESS_KEY ?? ""],
             ["TURNSTILE_SECRET_KEY", e.TURNSTILE_SECRET_KEY ?? ""],
+            ["CLOUDFLARE_ANALYTICS_TOKEN", e.CLOUDFLARE_ANALYTICS_TOKEN ?? ""],
+            ["UPTIMEROBOT_READONLY_KEY", e.UPTIMEROBOT_READONLY_KEY ?? ""],
           ] as const)),
     ] as const;
     for (let i = 0; i < secrets.length; i++) {

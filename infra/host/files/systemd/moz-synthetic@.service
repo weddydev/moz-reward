@@ -1,0 +1,26 @@
+# Synthetic checks (P5-12 step D; DECISIONS "P5-12 step D"): `moz-deploy synthetic <env>` loads landing, sign-in,
+# the dashboard login, Wallet and Offers through the public URL from a one-off worker container and records the
+# synthetic:check heartbeat (health.synthetic alerts). Skips unless the worker env has SYNTHETIC_ENABLED='true',
+# while production shows the maintenance page, and while another moz-deploy runs. Installed by harden.sh; enabled
+# by `moz-deploy init-env <env>`. Results: `journalctl -u moz-synthetic@<env>`.
+[Unit]
+Description=Moz Rewards synthetic checks (%i)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/moz-deploy synthetic %i
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/moz /run/lock /etc/moz
+ProtectHome=read-only
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+TimeoutStartSec=8min

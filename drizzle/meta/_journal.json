@@ -1009,6 +1009,13 @@
       "when": 1797335848064,
       "tag": "0143_p5_07_break_glass_seal",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797435057316,
+      "tag": "0144_p5_12_synthetic_account",
+      "breakpoints": true
     }
   ]
 }

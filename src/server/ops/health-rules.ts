@@ -71,8 +71,31 @@ export type HealthSnapshot = {
     lastFailedAt: string | null;
     certExpiresAt: string | null;
   };
+  /**
+   * P5-12 step D: the synthetic checks (scripts/synthetic-check.ts, a host timer every 10 min) write
+   * `synthetic:check`, or `synthetic:check-failed` when a page failed. Checked only when SYNTHETIC_ENABLED.
+   */
+  synthetic: { enabled: boolean; lastOkAt: string | null; lastFailedAt: string | null };
   email: { sentToday: number | null; cap: number };
+  /** P5-12: emails handed to a provider this UK calendar month vs Resend's free 3,000 (EMAIL_MONTHLY_CAP). */
+  emailMonth: { sent: number | null; cap: number };
   sentry: { sentThisMonth: number | null; quota: number };
+  /**
+   * P5-12 step C2: provider usage read hourly by the `provider-usage` sweep (ops/provider-usage.ts) and recorded as
+   * measured heartbeats. null = not checked (no token yet) or never read. `checkedAt`: when the reading was taken.
+   */
+  providers: {
+    r2: {
+      checkedAt: string | null;
+      storageBytes: number | null;
+      storageCap: number;
+      classA: number | null;
+      classACap: number;
+      classB: number | null;
+      classBCap: number;
+    };
+    uptime: { checkedAt: string | null; monitors: number | null; cap: number };
+  };
   /** SSE connections (P1-10 adds the counter). */
   sse: { connections: number | null };
   /** P1-10 / P2-13: whole months after the current one with a notifications / audit_logs partition (null = unknown). */
@@ -129,8 +152,40 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
       certExpiresAt: iso.default(null),
     })
     .default({ enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null }),
+  // Added in P5-12 step D: snapshots stored before then have no such field.
+  synthetic: z
+    .object({ enabled: z.boolean(), lastOkAt: iso, lastFailedAt: iso })
+    .default({ enabled: false, lastOkAt: null, lastFailedAt: null }),
   email: z.object({ sentToday: nn, cap: n }),
+  // Added in P5-12: snapshots stored before then have no such field.
+  emailMonth: z.object({ sent: nn, cap: n }).default({ sent: null, cap: 3000 }),
   sentry: z.object({ sentThisMonth: nn, quota: n }),
+  // Added in P5-12: snapshots stored before then have no such field.
+  providers: z
+    .object({
+      r2: z.object({
+        checkedAt: iso,
+        storageBytes: nn,
+        storageCap: n,
+        classA: nn,
+        classACap: n,
+        classB: nn,
+        classBCap: n,
+      }),
+      uptime: z.object({ checkedAt: iso, monitors: nn, cap: n }),
+    })
+    .default({
+      r2: {
+        checkedAt: null,
+        storageBytes: null,
+        storageCap: 10_000_000_000,
+        classA: null,
+        classACap: 1_000_000,
+        classB: null,
+        classBCap: 10_000_000,
+      },
+      uptime: { checkedAt: null, monitors: null, cap: 50 },
+    }),
   sse: z.object({ connections: nn }),
   // Added in P1-10: snapshots stored before then have no such field.
   partitions: z
@@ -163,6 +218,8 @@ export const THRESHOLDS = {
   originFirewallMaxHours: 36,
   /** infra/host/moz-deploy ORIGIN_MIN_DAYS: the same 30 days (it refuses a certificate with less left). */
   originCertWarnDays: 30,
+  /** Synthetic checks run every 10 min: three missed or failed runs in a row before the "stopped" alert. */
+  syntheticMaxMin: 30,
 } as const;
 
 /**
@@ -187,6 +244,16 @@ export const failedSinceSuccess = (failedAt: string | null, okAt: string | null)
 
 const pct = (used: number | null, cap: number): number | null =>
   used === null || cap <= 0 ? null : (used / cap) * 100;
+
+/**
+ * R2 operations are counted per UTC calendar month: a reading taken last month says nothing about this one (the
+ * first run of the month replaces it within the hour), so it is ignored rather than alerting on old totals.
+ */
+export const sameUtcMonth = (iso: string | null, now: Date): boolean => {
+  if (iso === null) return false;
+  const d = new Date(iso);
+  return d.getUTCFullYear() === now.getUTCFullYear() && d.getUTCMonth() === now.getUTCMonth();
+};
 
 /**
  * `used_memory` and `maxmemory` from a Redis `INFO memory` reply (P2-16 K); a field missing or not a whole
@@ -368,13 +435,59 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
     }
   }
 
+  if (s.synthetic.enabled) {
+    const okAge = ageSec(s.synthetic.lastOkAt, now);
+    const failed = failedSinceSuccess(s.synthetic.lastFailedAt, s.synthetic.lastOkAt);
+    if (failed || okAge === null || okAge > THRESHOLDS.syntheticMaxMin * 60) {
+      ops("health.synthetic", {
+        lastOkAgeMin: okAge === null ? null : Math.floor(okAge / 60),
+        failed,
+      });
+    }
+  }
+
   const emailPct = pct(s.email.sentToday, s.email.cap);
   if (emailPct !== null && emailPct >= THRESHOLDS.quotaPct) {
     ops("quota.email", { sentToday: s.email.sentToday, cap: s.email.cap });
   }
+  const emailMonthPct = pct(s.emailMonth.sent, s.emailMonth.cap);
+  if (emailMonthPct !== null && emailMonthPct >= THRESHOLDS.quotaPct) {
+    ops("quota.email_month", { sentThisMonth: s.emailMonth.sent, cap: s.emailMonth.cap });
+  }
   const sentryPct = pct(s.sentry.sentThisMonth, s.sentry.quota);
   if (sentryPct !== null && sentryPct >= THRESHOLDS.quotaPct) {
     ops("quota.sentry", { sentThisMonth: s.sentry.sentThisMonth, quota: s.sentry.quota });
+  }
+
+  const r2 = s.providers.r2;
+  const r2StoragePct = pct(r2.storageBytes, r2.storageCap);
+  if (r2StoragePct !== null && r2StoragePct >= THRESHOLDS.quotaPct) {
+    ops("quota.r2_storage", {
+      storageBytes: r2.storageBytes,
+      cap: r2.storageCap,
+      usedPct: Math.round(r2StoragePct),
+    });
+  }
+  if (sameUtcMonth(r2.checkedAt, now)) {
+    const classAPct = pct(r2.classA, r2.classACap);
+    const classBPct = pct(r2.classB, r2.classBCap);
+    const aOver = classAPct !== null && classAPct >= THRESHOLDS.quotaPct;
+    const bOver = classBPct !== null && classBPct >= THRESHOLDS.quotaPct;
+    if (aOver || bOver) {
+      ops("quota.r2_ops", {
+        classA: r2.classA,
+        classACap: r2.classACap,
+        classB: r2.classB,
+        classBCap: r2.classBCap,
+      });
+    }
+  }
+  const uptimePct = pct(s.providers.uptime.monitors, s.providers.uptime.cap);
+  if (uptimePct !== null && uptimePct >= THRESHOLDS.quotaPct) {
+    ops("quota.uptime_monitors", {
+      monitors: s.providers.uptime.monitors,
+      cap: s.providers.uptime.cap,
+    });
   }
   return out;
 }

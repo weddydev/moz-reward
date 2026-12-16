@@ -79,6 +79,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
+  # P5-12 (criterion 5, ARCHITECTURE §10): the 70% quota alert. ci:usage only logged "WARN", and at 80% the pause
+  # job above succeeds, so neither reached anyone. This job fails at either, which opens (or comments on) the
+  # scheduled-ci issue through `report` below. A public repository always reads "ok" (unbilled runners).
+  budget-alert:
+    name: Actions usage at 70% or more of the free allowance
+    needs: budget
+    if: needs.budget.outputs.state == 'warn' || needs.budget.outputs.state == 'pause'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          STATE: ${{ needs.budget.outputs.state }}
+        run: |
+          echo "::error::GitHub Actions usage is past 70% of the monthly allowance (state: $STATE). ENGINEERING §16: at 80% the scheduled suites pause; push CI continues."
+          exit 1
+
   # The 5-project run is sharded: on one runner it didn't finish in 60 min (48050451415, 48082062138; KI-342).
   # fullyParallel shards by test, so every shard mixes Chromium and WebKit work.
   e2e:
@@ -296,7 +313,7 @@ jobs:
 
   report:
     name: open an issue on failure
-    needs: [budget, pause, e2e, e2e-extra, perf, k6, zap]
+    needs: [budget, pause, budget-alert, e2e, e2e-extra, perf, k6, zap]
     # A job past its timeout-minutes ends "cancelled", not "failed" (KI-342): both open the issue (P2-16 T review).
     # `!cancelled()`, not `always()`: a run cancelled on purpose opens no issue; a job's time-limit cancel doesn't
     # cancel the workflow, so timed-out jobs still do (P2 close review LOW).

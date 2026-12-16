@@ -337,6 +337,11 @@ export const AUDIT_CATALOG = {
   "system.replay": entry("Outbox replayed", "outbox", "system"),
   "integrity.run_requested": entry("Reconciliation run requested", "integrity_issues", "system"),
   "load_seed.run": entry("Load-test data seeded or removed (staging)", "load_seed", "system"),
+  "synthetic.check": entry(
+    "Synthetic check ran (test account session minted and removed)",
+    "synthetic_check",
+    "system",
+  ),
   "demo.seed_as_owner": entry("Demo seed published offers as the demo owner", "shop", "system"),
   "demo.seed_market": entry(
     "Demo seed wrote the Market and the game board as demo people",

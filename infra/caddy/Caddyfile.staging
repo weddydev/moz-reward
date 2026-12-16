@@ -3,7 +3,8 @@
 # (moz-origin-firewall), TLS requires Cloudflare's origin-pull client certificate (Authenticated Origin Pulls),
 # and basic auth covers everything. The server certificate is the Cloudflare Origin CA certificate (SSL Full
 # strict). No Umami on staging. Env (root-only caddy.env, written by `moz-deploy`): APP_HOST, BASIC_AUTH_USER,
-# BASIC_AUTH_HASH (bcrypt from `caddy hash-password`, never the plain password). TLS files: `moz-deploy write-env
+# BASIC_AUTH_HASH (bcrypt from `caddy hash-password`, never the plain password), SYNTHETIC_AUTH_HASH (generated on
+# the host, P5-12 step D). TLS files: `moz-deploy write-env
 # staging origin-tls` → /etc/moz/staging/caddy-tls (mounted read-only at /etc/caddy/tls).
 {
 	admin off
@@ -90,6 +91,9 @@ https://:443 {
 		header X-Robots-Tag "noindex, nofollow"
 		basic_auth {
 			{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+			# P5-12 step D (design check M3): the synthetic checks' own login; moz-deploy generates the password
+			# and this hash on the host (SYNTHETIC_AUTH_HASH), so the developers' password never sits there.
+			synthetic {$SYNTHETIC_AUTH_HASH}
 		}
 		# The app never sees the basic-auth credentials.
 		request_header -Authorization

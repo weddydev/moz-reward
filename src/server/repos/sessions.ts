@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
+import { SYNTHETIC_SESSION_MAX_MS, SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { AuthScope, CustomerScope, SystemScope } from "@/server/authz/scope";
 import { sessions } from "@/server/db/schema";
 import { ownedBy, poolFor, withScope } from "./_base";
@@ -15,6 +16,23 @@ export async function deleteUserSessions(
   const rows = await poolFor(scope)
     .delete(sessions)
     .where(eq(sessions.userId, userId))
+    .returning({ id: sessions.id });
+  return rows.length;
+}
+
+/**
+ * P5-12 step D (design check M1): deletes the synthetic checks' sessions started more than
+ * `SYNTHETIC_SESSION_MAX_MS` ago (the health job, every minute), so a run killed before its own clean-up leaves
+ * nothing behind even while the timer is off. Returns how many.
+ */
+export async function deleteStaleSyntheticSessions(
+  scope: SystemScope,
+  now: Date = new Date(),
+): Promise<number> {
+  const before = new Date(now.getTime() - SYNTHETIC_SESSION_MAX_MS);
+  const rows = await poolFor(scope)
+    .delete(sessions)
+    .where(and(eq(sessions.userId, SYNTHETIC_USER_ID), lt(sessions.createdAt, before)))
     .returning({ id: sessions.id });
   return rows.length;
 }

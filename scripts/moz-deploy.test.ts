@@ -49,6 +49,9 @@ describe("[P0-15] moz-deploy request validation", () => {
     "write-env staging origin-tls",
     "write-env production cloudflared",
     "write-env production umami",
+    // P5-12 step D: the production post-deploy smoke (and staging's, by hand).
+    "synthetic staging",
+    "synthetic production",
   ])("[P0-15] CI may run %s", (request) => {
     const result = check("ci", request);
     expect(result.stderr).toBe("");
@@ -87,6 +90,10 @@ describe("[P0-15] moz-deploy request validation", () => {
     ["rollback", "missing environment"],
     [`load ${"a".repeat(200)}`, "over-long request"],
     ["LOAD " + SHA, "upper-case command"],
+    ["synthetic", "synthetic checks without an environment"],
+    ["synthetic dev", "synthetic checks for an unknown environment"],
+    ["synthetic staging --base", "synthetic checks with an extra argument"],
+    ["synthetic staging now", "synthetic checks with an extra word"],
   ])("[P0-15] CI is refused %j (%s)", (request) => {
     const result = check("ci", request);
     expect(result.status).toBe(EX_USAGE);
@@ -691,6 +698,45 @@ describe("[P2-16] moz-deploy load-test-ip (step N, design check 7 Dec)", () => {
       expect(r.status, key).toBe(EX_INPUT);
       expect(r.stderr).toMatch(new RegExp(`${key} is set by the host`));
     }
+  });
+
+  it("[P5-12] write-env can never set the synthetic checks' basic-auth login or its hash (made on the host)", () => {
+    const hash = `$2a$14$${"a".repeat(53)}`;
+    for (const key of ["SYNTHETIC_AUTH_HASH", "SYNTHETIC_BASIC_AUTH"]) {
+      const caddy = render(
+        "staging",
+        "caddy",
+        `APP_HOST=x\nBASIC_AUTH_USER=moz\nBASIC_AUTH_HASH=${hash}\n${key}=v\n`,
+      );
+      expect(caddy.status, key).toBe(EX_INPUT);
+      expect(caddy.stderr).toMatch(new RegExp(`${key} is set by the host`));
+      const worker = render(
+        "staging",
+        "worker",
+        `APP_URL=https://x\nREDIS_KEY_PREFIX=s:\n${key}=v\n`,
+      );
+      expect(worker.status, key).toBe(EX_INPUT);
+    }
+  });
+
+  it("[P5-12] the synthetic timer runs moz-deploy synthetic <env> every 10 min, hardened, installed by harden.sh", () => {
+    const unit = (name: string): string =>
+      readFileSync(path.join(root, "infra", "host", "files", "systemd", name), "utf8");
+    const service = unit("moz-synthetic@.service");
+    expect(service).toMatch(/^ExecStart=\/usr\/local\/sbin\/moz-deploy synthetic %i$/m);
+    for (const line of [
+      "Type=oneshot",
+      "UMask=0077",
+      "PrivateTmp=yes",
+      "ProtectSystem=strict",
+      "NoNewPrivileges=yes",
+    ])
+      expect(service).toContain(`\n${line}\n`);
+    const timer = unit("moz-synthetic@.timer");
+    expect(timer).toMatch(/^OnCalendar=\*:0\/10$/m);
+    expect(timer).toMatch(/^WantedBy=timers.target$/m);
+    const harden = readFileSync(path.join(root, "infra", "host", "harden.sh"), "utf8");
+    expect(harden).toContain("moz-synthetic@.service moz-synthetic@.timer");
   });
 
   it("[P5-07] write-env can never set APP_ENV (baked into the image; an env_file would beat the image ENV)", () => {

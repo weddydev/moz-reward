@@ -53,6 +53,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 - **Outbox and failed jobs**: rows waiting and the oldest wait; dead-lettered jobs (unresolved, and new in the last 10 min).
 - **Host and backups**: disk use, database size, SSE connections (from P1-10), backups (from P0-15).
 - **Queues**: waiting, active, delayed, failed and the oldest waiting job per queue (amber over 60 s).
+- **Requests, last hour** (P5-12, C-305): per route pattern (`GET /s/[code]`, never a raw path), requests per minute, the total, p95 latency (the upper bound of its band, amber from 1 s) and the share of 5xx answers (amber from 1%; a 4xx isn't ours). The worker reads Caddy's access log (`/var/lib/moz/<env>/caddy-logs/access.log`, no query strings, headers or IPs) once a minute and keeps minute buckets in redis-queue for 3 hours. "Read … ago" over 3 minutes = the worker is down (§8) or can't read the log: the files must be mode 0640, group 1000 (`moz-deploy` fixes old ones at every release; Caddy creates new ones 0640); the worker logs "route stats: access log not read" at most once an hour. Lines written in the minute before Caddy rolls the log (50 MiB) can be missed: a small dip, not an incident. `(static)` = public files, `(other)` = paths no route serves (scanners).
 
 ## 3. Health endpoints
 
@@ -243,7 +244,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - Never logged: tokens, cookies, emails, phone numbers, codes (redaction, SECURITY §12). Better Auth's own logs go through the same logger (`src: "better-auth"`).
 - Repeated identical worker errors (e.g. Redis down) are logged once per 30 s per queue with `repeated: n`, so an outage doesn't flood the log.
 - **Postgres statement logging stays off** (`log_statement=none` in the compose files; `log_min_duration_statement` unset). Before turning on any statement or slow-query logging, even briefly, first set `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0` (`ALTER SYSTEM` + reload), so bound values (for example `customer_confirm_adult(year, month)` arguments or a phone number) never reach the server log; leave both at 0 afterwards (P5-07, FOLLOWUPS L312; DECISIONS 14 Dec "P5-07 step B").
-- Retention: Docker's `json-file` driver with rotation from `infra/docker/daemon.json` (100 MB × 30 files per container ≈ 30 days at launch volumes); installed on the host by P0-15. Spikes rotate out early rather than filling the disk.
+- Retention (P5-12, C-315; COMPLIANCE §2.6 "Application logs — 30 days"): every container logs to journald (Docker's `journald` driver, `infra/docker/daemon.json`; `docker compose logs` works as before), and journald keeps 30 days (`MaxRetentionSec=30day`, files closed daily, `SystemMaxUse=8G` as the disk backstop; `/etc/systemd/journald.conf.d/60-moz.conf` from `infra/host/files/journald/`). Caddy's access log rolls daily and at 50 MiB and keeps 720 h (`infra/caddy/common.caddy`). Check: `journalctl --header | grep -i 'head timestamp'` (no older than 30 days) and `ls -l --time-style=long-iso /var/lib/moz/<env>/caddy-logs/`. The driver change applies to a container when it is next created (every deploy recreates them). Host services (sshd, fail2ban) share the same 30-day journal.
 
 ## 16. Demo accounts on staging
 
@@ -1141,3 +1142,67 @@ asks support to stop one:
 - **k6 smoke** (Tue/Fri) runs only while the repository variable `SCHEDULED_K6` is `on` (`gh variable set SCHEDULED_K6 --body on`; delete it to stop). Off by default: load results are indicative (DECISIONS 8 Dec).
 - **CodeQL** (`codeql.yml`: every push to main, Wednesdays, on demand) writes alerts to *Security → Code scanning* (write access only). A new alert: open it, decide true or false positive; a true one is fixed test-first like any finding of its severity (CLAUDE.md findings policy); a false positive is dismissed in the UI with the reason and a one-line DECISIONS entry.
 - **SBOM:** each production deploy keeps `sbom-production-<sha>` (CycloneDX, components only) as a 90-day run artifact. Locally: `pnpm sbom:image <image>` → `.artifacts/sbom.cdx.json`. When a new CVE is announced, download the shipped release's SBOM and search it for the package.
+
+## 51. Shop invoices and payment records: the 6-year removal (from 1 Jan 2034)
+
+COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 years after the end of the financial year they belong to** (accounting), then removed. No purge rule does it: the rows are immutable by design (`src/server/db/schema/billing.ts`, `credit-notes.ts`) and the first production invoice (2027) can't reach the limit before 2034 (P5-12, C-316; `RETENTION_SCHEDULE` "runbook").
+
+**First due 1 Jan 2034, then every January** (a calendar reminder for both developers):
+1. Confirm the platform's financial year end with the client's accountant, and that no record is under a hold (an HMRC enquiry, a dispute, a solicitor's request). Held records stay; note them.
+2. List what is due: invoices and credit notes whose financial year ended more than 6 years before today, their payment rows, and their PDFs in the private bucket (`invoices/`, `credit-notes/`).
+3. The first run writes and reviews the removal as a one-off, owner-role script (the immutability triggers refuse ordinary deletes), tested on a staging copy first; later Januaries re-run it. Each run is audited (one audit row per run with the counts) and noted in SESSION_LOG.
+4. Re-run the integrity check (§20); invoice numbering stays gap-free for the years kept.
+
+
+## 52. Synthetic checks (P5-12 step D; DECISIONS "P5-12 step D")
+
+Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: a one-off worker container on the current release loads `/`, `/sign-in`, `/staff/sign-in` anonymously and `/wallet`, `/offers` with a 15-minute session of the sealed test account (`synthetic-check@mozrewards.invalid`, migration 0144), through the **public** URL (Cloudflare, then the Tunnel or the origin). It writes `synthetic:check` (or `-failed`) and one `synthetic.check` audit row; **health.synthetic** mails both developers on a failure, or when nothing has passed for 30 minutes. The production deploy runs the same check once as its smoke (until launch it checks the maintenance page instead).
+
+- **Results:** `journalctl -u moz-synthetic@production -n 50` (one line per page: path, verdict, status, ms); System page → "Synthetic checks".
+- **On / off:** a run does nothing until the worker env has `SYNTHETIC_ENABLED=true` (`infra/deploy/<env>.env`, then a deploy). Production: turn it on at launch, in the same change that sets `MAINTENANCE=off`; the timer also skips while the maintenance page is on, and while another `moz-deploy` runs (a release, a backup).
+- **A failure:** read the journal line. `status 307 to /sign-in` on Wallet = the session wasn't accepted (auth or cookie change); `served from Cloudflare's cache` = a cache rule now caches HTML (fix the rule, never the check); `request failed (TimeoutError)` = the site or Cloudflare is slow or down (check UptimeRobot); `session refused: …` = the test account was changed (blocked, or something attached past the seal): find out how before anything else (audit log). Cloudflare challenging the checks (403 on every page): decide with the human; never add a bypass header or rule for them.
+- **By hand:** `sudo moz-deploy synthetic staging` (prints the same lines; like the timer, it skips while `SYNTHETIC_ENABLED` isn't `true` in the worker env; only the CI deploy smoke runs regardless).
+- **Staging login rotation:** the checks use their own basic-auth user `synthetic`, generated on the host. To rotate: `sudo rm /etc/moz/staging/secrets/synthetic-auth /etc/moz/staging/secrets/synthetic-auth.hash`, then redeploy staging (the deploy's `write-env staging caddy` makes a new pair and Caddy restarts with it).
+- **Never** give the test account a password, passkey, Google sign-in, membership, staff or admin role: the database refuses it (0144), and the check refuses to run if it ever happens.
+
+## 53. Host reboot window: 04:30 UK (T-4)
+
+The human chose to keep the automatic reboot (16 Dec 2026, DECISIONS "P5-12 start"). `unattended-upgrades` installs security updates once a day (Ubuntu's `apt-daily-upgrade.timer`; Ubuntu and Docker's repository, `infra/host/files/apt/52moz-unattended-upgrades`) and, **only when an update needs it** (a kernel or libc update writes `/var/run/reboot-required`), schedules a reboot for the next **04:30** host time (Europe/London). Production and staging are down together for the reboot, usually 1–3 minutes.
+
+- **What comes back by itself:** every container (`restart: unless-stopped`), the Tunnel (`cloudflared` reconnects), the origin firewall (applied as Docker starts, `docker-moz-origin.conf`), and every Persistent timer that missed a run while the host was down (backups, the weekly base backup, the seed reset, the load-test prune). The synthetic timer isn't Persistent: its next run is at most 10 minutes away.
+- **What to expect in the mail:** often nothing. Sometimes one synthetic-check failure or one UptimeRobot "down" between 04:30 and 04:45 while the containers start. Check with `last reboot | head -3` and `journalctl -b -1 -u unattended-upgrades | tail` (the update that asked for it). A failure that is still there at 04:50 is a real fault: follow its section (§1, §13, §52).
+- **What a reboot can cut:** the Sunday base backup (starts 03:30) when it runs long, and Monday's staging seed reset (04:30, same minute): see §56. The nightly dump (02:30) is normally done by then.
+- **Hold the reboot for a night** (a demo, a launch, a migration being watched): `sudo shutdown --show` says whether one is scheduled; `sudo shutdown -c` cancels it and `sudo systemctl stop apt-daily-upgrade.timer` stops new updates; `sudo systemctl start apt-daily-upgrade.timer` the next day (the next update run schedules the reboot again). Note it in SESSION_LOG. Reboot by hand at a quiet time with `sudo systemctl reboot` if `/var/run/reboot-required` has been there for more than 3 days (harden.sh prints it too).
+- **Change the time:** edit `Automatic-Reboot-Time` in `infra/host/files/apt/52moz-unattended-upgrades`, keep it outside 02:15–04:15 (dump, base backup) and away from 04:30 Monday if the seed reset moves, re-run `harden.sh` (it checks the value is loaded); DECISIONS line.
+
+## 54. Tunnel cut-over: staging and production behind Cloudflare Tunnel (T-5, C-44)
+
+Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's published 443 (three walls, §13); production has no public origin at all. After it, **both reach Caddy only through `cloudflared`**: no published port, 80 and 443 closed to everyone (SECURITY §11). Done once, in P5-12 step F, inside `pnpm parallel staging freeze`; kept here for a rebuild (§14) or a tunnel that has to be re-created.
+
+**Before:** H-110 done (Zero Trust Free plan; tunnels `moz-production` and `moz-staging`, each with one public hostname → `http://caddy:80`, catch-all 404; tokens as the GitHub secrets `CLOUDFLARE_TUNNEL_TOKEN_PRODUCTION` / `_STAGING`; Umami behind Access). Note the current staging release and Deploy run (the way back).
+
+1. **Staging first.** Deploy staging with its tunnel (the release that drops staging's published 443 and starts `cloudflared`). Adding the public hostname in the dashboard makes Cloudflare point `staging` at the tunnel (a proxied CNAME to `<tunnel id>.cfargotunnel.com`); check it in DNS, and that no A record for `staging` is left.
+2. Zero Trust → Networks → Tunnels: `moz-staging` **Healthy**, connectors on the VPS. `curl -u <staging login> https://staging.mozrewards.com/api/health/ready` → 200; the deploy's smoke and one `sudo moz-deploy synthetic staging` pass (§52).
+3. **Close the origin:** `sudo moz-origin-firewall check` (System page "Origin firewall") reports 80/443 closed; from a laptop, `curl -m 10 https://<VPS IP>` and `curl -m 10 http://<VPS IP>` both time out (exit 28), and an outside port scan of 80/443 shows them filtered.
+4. **Cache:** `curl -sI` on `/`, `/sign-in`, `/wallet` shows `cf-cache-status` absent or `DYNAMIC`/`BYPASS`, **never `HIT`** on HTML (nonce CSP, §10); static files and `cdn.` may be HIT.
+5. **Then production** the same way: maintenance page through the tunnel (503 + `Retry-After`), `moz-production` Healthy, origin closed, cache check.
+6. **Afterwards:** Authenticated Origin Pulls and the staging origin certificate (§13) are no longer the walls; leave AOP on until the TEMPORARY T-5 line is closed and SECURITY §11 says what replaced it. Close T-5 and C-44 with the evidence (step F).
+
+**If the tunnel won't come up** (step 2 fails): roll staging back to the noted release (§5) and put the DNS record back as a **proxied A record** to the VPS IPv4 (no AAAA); §13's three walls apply again. Production simply stays on the maintenance page. **Worked when:** steps 2–4 pass for both environments and UptimeRobot is green.
+
+## 55. A deploy while a backup runs (and the other way round)
+
+`moz-deploy` and `moz-backup` share one lock (`/run/lock/moz-deploy.lock`), so a release's migrations never run while a dump or base backup is being taken.
+- **Deploy during a dump:** the deploy waits up to **15 minutes** for the lock, then fails with `another moz-deploy is still running`. Nothing was changed (the lock is taken before any step). Re-run the Deploy workflow once the backup has finished (`journalctl -u moz-backup@<env> -f`, or `-u moz-basebackup@<env>` on Sunday). A nightly dump takes minutes; a long wait points at a stuck upload (§1 health.backup).
+- **Backup during a deploy:** the backup waits up to **1 hour**, then fails and writes `backup:dump-failed` (health.backup mails at once). Run it by hand after the deploy: `sudo moz-backup run <env>` (or `base <env>`).
+- **Synthetic checks** never wait: a run that finds the lock taken skips (§52). **WAL archiving** is not behind the lock and goes on during both.
+- **Worked when:** the deploy's smoke is green and the backup's heartbeat is fresh (System page "Backups").
+
+## 56. Host reboot in the middle of a backup
+
+A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills a running `moz-backup`.
+- **What is left behind:** no partial backup. Each object is one single-part upload that either exists whole or not at all, and a dump is only counted when the stored size and ETag were checked. The work folder (`/var/lib/moz/<env>/backup-work`, ciphertext only) is emptied at the end of the next run. Usually **no heartbeat** is written for the killed run: neither `dump` nor `dump-failed`.
+- **What alerts:** health.backup when the last good dump is older than **26 hours**, or the last base backup older than **8 days**. A killed base backup is not re-run at boot (the timer already counts it as run), so nothing alerts for up to a week.
+- **Do, after any reboot between 02:30 and 05:00:** `journalctl -b -1 -u moz-backup@production -u moz-basebackup@production | tail` (and staging). A run with no "dumps uploaded and checked" (or "base backup") line was cut: run it again by hand, `sudo moz-backup run <env>` / `sudo moz-backup base <env>`. A cut Monday seed reset: `sudo moz-deploy seed-reset staging`.
+- **WAL:** Postgres retries an interrupted `wal-push` after it starts again, so the archive has no gap; health.backup alerts if no WAL segment has arrived for 10 minutes.
+- **Worked when:** System page "Backups" shows a dump from today and a base backup from the last 7 days.

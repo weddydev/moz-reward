@@ -32,8 +32,22 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
     keyExpiresAt: null,
   },
   originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+  synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
   email: { sentToday: 290, cap: 400 },
+  emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
+  providers: {
+    r2: {
+      checkedAt: null,
+      storageBytes: null,
+      storageCap: 10_000_000_000,
+      classA: null,
+      classACap: 1_000_000,
+      classB: null,
+      classBCap: 10_000_000,
+    },
+    uptime: { checkedAt: null, monitors: null, cap: 50 },
+  },
   sse: { connections: null },
   partitions: { notificationsMonthsAhead: null, auditMonthsAhead: null },
   sweeps: [],
@@ -58,9 +72,76 @@ describe("[P0-13] System page view model", () => {
 
   it("quotas: used of cap with a percentage; 70% or more is a warning; unknown is said so", () => {
     expect(quotaView(290, 400)).toEqual({ text: "290 of 400 (73%)", pct: 73, warn: true });
+    // P5-12: the month counter uses the same view (Resend's 3,000 a month).
+    expect(
+      systemView(snapshot({ emailMonth: { sent: 2_200, cap: 3000 } }), NOW).emailMonth,
+    ).toMatchObject({
+      text: "2,200 of 3,000 (73%)",
+      warn: true,
+    });
     expect(quotaView(10, 400)).toEqual({ text: "10 of 400 (3%)", pct: 3, warn: false });
     expect(quotaView(3500, 5000)).toEqual({ text: "3,500 of 5,000 (70%)", pct: 70, warn: true });
     expect(quotaView(null, 5000)).toEqual({ text: "Not counted yet", pct: null, warn: false });
+  });
+
+  it("[P5-12] provider readings: used of the free tier, when checked, warning on the alert's rule; unread says so", () => {
+    expect(systemView(snapshot(), NOW).providers).toEqual({
+      r2Storage: { text: "Not checked yet", warn: false },
+      r2ClassA: { text: "Not checked yet", warn: false },
+      r2ClassB: { text: "Not checked yet", warn: false },
+      uptimeMonitors: { text: "Not checked yet", warn: false },
+    });
+    const checkedAt = new Date(NOW.getTime() - 20 * 60_000).toISOString();
+    const v = systemView(
+      snapshot({
+        providers: {
+          r2: {
+            checkedAt,
+            storageBytes: 7_000_000_000,
+            storageCap: 10_000_000_000,
+            classA: 699_999,
+            classACap: 1_000_000,
+            classB: 120_000,
+            classBCap: 10_000_000,
+          },
+          uptime: { checkedAt, monitors: 35, cap: 50 },
+        },
+      }),
+      NOW,
+    ).providers;
+    expect(v.r2Storage).toEqual({
+      text: "7.0 GB of 10.0 GB (70%) · checked 20 min ago",
+      warn: true,
+    });
+    // 69.9999% is not yet the alert, though it would round to 70.
+    expect(v.r2ClassA).toEqual({
+      text: "699,999 of 1,000,000 (69%) · checked 20 min ago",
+      warn: false,
+    });
+    expect(v.r2ClassB.warn).toBe(false);
+    expect(v.uptimeMonitors).toEqual({ text: "35 of 50 (70%) · checked 20 min ago", warn: true });
+  });
+
+  it("[P5-12] last month's operations reading shows as not checked this month; storage still shows", () => {
+    const v = systemView(
+      snapshot({
+        providers: {
+          r2: {
+            checkedAt: "2000-01-31T23:17:00Z",
+            storageBytes: 1_000_000_000,
+            storageCap: 10_000_000_000,
+            classA: 900_000,
+            classACap: 1_000_000,
+            classB: 1,
+            classBCap: 10_000_000,
+          },
+          uptime: { checkedAt: null, monitors: null, cap: 50 },
+        },
+      }),
+      NOW,
+    ).providers;
+    expect(v.r2ClassA).toEqual({ text: "Not checked yet", warn: false });
+    expect(v.r2Storage.text).toMatch(/^1\.0 GB of 10\.0 GB \(10%\) · checked /);
   });
 
   it("status rows, lagging queues and a fresh snapshot", () => {
@@ -127,6 +208,28 @@ describe("[P0-13] System page view model", () => {
       label: "Origin firewall",
       ok: false,
       detail: "last refresh failed 10 min ago",
+    });
+  });
+
+  it("[P5-12] the synthetic checks show as a status row only where they run, with the alert's rule", () => {
+    const row = (f: Partial<HealthSnapshot["synthetic"]>) =>
+      systemView(
+        snapshot({ synthetic: { enabled: true, lastOkAt: ago(300), lastFailedAt: null, ...f } }),
+        NOW,
+      ).status.find((s) => s.label === "Synthetic checks");
+    expect(systemView(snapshot(), NOW).status.map((s) => s.label)).not.toContain(
+      "Synthetic checks",
+    );
+    expect(row({})).toEqual({ label: "Synthetic checks", ok: true, detail: "last pass 5 min ago" });
+    expect(row({ lastOkAt: ago(31 * 60) })).toMatchObject({
+      ok: false,
+      detail: "last pass 31 min ago",
+    });
+    expect(row({ lastOkAt: null })).toMatchObject({ ok: false, detail: "last pass never" });
+    expect(row({ lastFailedAt: ago(120) })).toEqual({
+      label: "Synthetic checks",
+      ok: false,
+      detail: "last run failed 2 min ago",
     });
   });
 

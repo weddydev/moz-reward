@@ -1,13 +1,15 @@
 import { Card } from "@/components/ui/Card";
 import { FailedJobsTable } from "@/features/admin/system/FailedJobsTable";
 import { failedJobView, integrityView, workerView } from "@/features/admin/system/ops-view";
+import { routeStatsView } from "@/features/admin/system/route-stats-view";
+import { RouteStatsTable } from "@/features/admin/system/RouteStatsTable";
 import { RunReconciliation } from "@/features/admin/system/RunReconciliation";
 import { SystemView } from "@/features/admin/system/SystemView";
 import { systemView } from "@/features/admin/system/view-model";
 import { healthSnapshotSchema } from "@/server/ops/health-rules";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readOpsSnapshot } from "@/server/repos/ops";
-import { readSystemPage } from "@/server/services/system-page";
+import { readSystemPage, readSystemRouteStats } from "@/server/services/system-page";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "System" };
@@ -37,9 +39,10 @@ export default async function SystemPage({
 }): Promise<React.JSX.Element> {
   const { scope } = await gateAdminRoute("/admin/system");
   const before = (await searchParams)["before"];
-  const [row, data] = await Promise.all([
+  const [row, data, routeStats] = await Promise.all([
     readOpsSnapshot(scope),
     readSystemPage(scope, typeof before === "string" ? before : undefined),
+    readSystemRouteStats(scope),
   ]);
   const now = new Date();
   const parsed = row ? healthSnapshotSchema.safeParse(row.data) : null;
@@ -77,6 +80,8 @@ export default async function SystemPage({
           </p>
         </Card>
       )}
+
+      <RouteStatsTable card={routeStatsView(routeStats, now)} />
 
       <FailedJobsTable
         rows={data.failedJobs.map(failedJobView)}

@@ -166,6 +166,12 @@ if systemctl is-enabled --quiet nftables.service 2>/dev/null || systemctl is-act
 fi
 iptables -V | grep -q '(nf_tables)' || die "iptables is not the nf_tables variant: $(iptables -V)"
 dockerd --validate --config-file "$DAEMON_JSON" >/dev/null
+# P5-12 (C-315): containers log to journald (daemon.json); journald keeps 30 days (RUNBOOK §15). Before Docker's
+# restart, so the new driver writes into a journal that already has the 30-day limit.
+install_file "$FILES/journald/60-moz.conf" /etc/systemd/journald.conf.d/60-moz.conf 0644
+if ((LAST_CHANGED)); then
+  systemctl restart systemd-journald
+fi
 install_file "$DAEMON_JSON" /etc/docker/daemon.json 0644
 if ((LAST_CHANGED)); then
   # live-restore keeps running containers across this restart once it is on.
@@ -259,7 +265,8 @@ install_file "$HERE/../backup/moz-backup-public.asc" /etc/moz/backup/public.asc 
 units_changed=0
 for unit in moz-backup@.service moz-backup@.timer moz-basebackup@.service moz-basebackup@.timer \
   moz-origin-firewall-refresh.service moz-origin-firewall-refresh.timer \
-  moz-seed-reset.service moz-seed-reset.timer moz-load-test-prune.service moz-load-test-prune.timer; do
+  moz-seed-reset.service moz-seed-reset.timer moz-load-test-prune.service moz-load-test-prune.timer \
+  moz-synthetic@.service moz-synthetic@.timer; do
   install_file "$FILES/systemd/$unit" "/etc/systemd/system/$unit" 0644
   if ((LAST_CHANGED)); then units_changed=1; fi
 done
