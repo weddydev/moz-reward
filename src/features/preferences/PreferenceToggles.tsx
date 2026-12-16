@@ -26,12 +26,18 @@ export function PreferenceToggles(): React.JSX.Element {
       inert={!hydrated}
       data-testid="preference-toggles"
     >
-      <SegmentedControl
-        label="Animations"
-        options={MOTION_OPTIONS}
-        value={pref}
-        onChange={setPref}
-      />
+      <div className="flex flex-col gap-2">
+        {/* The control carries the same words as its own name. */}
+        <span aria-hidden="true" className="m-trow-label">
+          Animations
+        </span>
+        <SegmentedControl
+          label="Animations"
+          options={MOTION_OPTIONS}
+          value={pref}
+          onChange={setPref}
+        />
+      </div>
       <p className="text-small text-ink-2" data-testid="motion-result">
         {reduced ? "Animations are reduced." : "Animations are on."}
       </p>

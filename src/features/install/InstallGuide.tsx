@@ -34,7 +34,7 @@ function Step({
 
 /**
  * How to add the app on iPhone and iPad (P5-03, PRODUCT §18): Safari has no install prompt, so the sheet shows the
- * taps. The steps come in one after the other and each picture plays its tap once (expressive tier, install.css);
+ * taps. The steps come in 70 ms apart, then each picture in turn plays its tap once (expressive tier, install.css);
  * under reduced motion the finished pictures are simply there. One per page, outside the header and the rail, so
  * turning the phone (which swaps them) leaves it open.
  */

@@ -3,7 +3,8 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Icon } from "@/components/ui/Icon";
 
 /** The row's look, shared with a row that is a button (Install app, P5-03). */
-export const MENU_ROW = "hover:text-ink flex min-h-14 items-center gap-3 py-2";
+export const MENU_ROW =
+  "pressable touch-manipulation hover:text-ink flex min-h-14 items-center gap-3 py-2";
 
 export function MenuRowBody({
   icon,
