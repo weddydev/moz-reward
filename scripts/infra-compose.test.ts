@@ -293,6 +293,8 @@ describe("[P0-15] Caddy", () => {
     // Caddy writes files 0600 unless told otherwise; the worker runs as gid 1000 on the setgid caddy-logs folder.
     expect(common).toMatch(/output file \/var\/log\/caddy\/access\.log \{[^}]*\n\t\t\tmode 0640\n/);
     expect(common).toMatch(/\n\t\t\troll_keep_for 720h\n/);
+    // A daily roll: a size-only roll can keep a quiet log's lines past 30 days.
+    expect(common).toMatch(/\n\t\t\troll_interval 24h\n/);
   });
 
   it("[P0-15] both envs: admin API and automatic HTTPS off, unknown hosts get 404", () => {
@@ -371,6 +373,33 @@ describe("[P0-15] Caddy", () => {
     expect(production.match(/header_up -Cookie/g)).toHaveLength(2);
     expect(production.match(/header_down -Set-Cookie/g)).toHaveLength(2);
     expect(common).toContain("handle /u/* {\n\t\trespond 404");
+  });
+});
+
+describe("[P5-12] application logs are kept 30 days by time (C-315)", () => {
+  const daemon = JSON.parse(read("infra/docker/daemon.json")) as Record<string, unknown>;
+  const journald = read("infra/host/files/journald/60-moz.conf");
+  const harden = read("infra/host/harden.sh");
+
+  it("[P5-12] every container logs to journald, which drops anything older than 30 days", () => {
+    expect(daemon["log-driver"]).toBe("journald");
+    for (const line of [
+      "Storage=persistent",
+      "MaxRetentionSec=30day",
+      "MaxFileSec=1day",
+      "SystemMaxUse=8G",
+      "RateLimitIntervalSec=0",
+    ]) {
+      expect(journald).toMatch(new RegExp(`^${line}$`, "m"));
+    }
+  });
+
+  it("[P5-12] harden.sh installs the journald limit before Docker's daemon.json (and restarts journald on change)", () => {
+    const journal = harden.indexOf("/etc/systemd/journald.conf.d/60-moz.conf");
+    const docker = harden.indexOf('install_file "$DAEMON_JSON" /etc/docker/daemon.json');
+    expect(journal).toBeGreaterThan(0);
+    expect(journal).toBeLessThan(docker);
+    expect(harden.slice(journal, docker)).toContain("systemctl restart systemd-journald");
   });
 });
 

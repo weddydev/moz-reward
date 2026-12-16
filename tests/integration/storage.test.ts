@@ -47,7 +47,7 @@ describe("[P0-17] object storage (S3 provider against MinIO)", () => {
 });
 
 describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storage)", () => {
-  it("expires raw incoming/ originals within 2 days and nothing else; MinIO carries the committed file", async () => {
+  it("[P5-12] expires raw incoming/ originals and exports/ CSVs (C-117) within 2 days and nothing else; MinIO carries the committed file", async () => {
     const { readFileSync } = await import("node:fs");
     const { GetBucketLifecycleConfigurationCommand, S3Client } = await import("@aws-sdk/client-s3");
     type Rule = {
@@ -59,12 +59,14 @@ describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storag
     const committed = JSON.parse(
       readFileSync("infra/storage/private-bucket-lifecycle.json", "utf8"),
     ) as { Rules: Rule[] };
-    // The file: one enabled rule, scoped to incoming/ (receipts and processed variants must never expire).
-    expect(committed.Rules).toHaveLength(1);
-    const [rule] = committed.Rules;
-    expect(rule).toMatchObject({ Status: "Enabled", Filter: { Prefix: "incoming/" } });
-    expect(rule?.Expiration?.Days).toBeGreaterThan(0);
-    expect(rule?.Expiration?.Days).toBeLessThanOrEqual(2);
+    // The file: two enabled rules, scoped to incoming/ (P2-05, C-127) and exports/ (P5-12, C-117: a backstop to the
+    // 24 h export sweep). Receipts, invoices, processed variants and DSAR zips must never expire by lifecycle.
+    expect(committed.Rules.map((r) => r.Filter?.Prefix)).toEqual(["incoming/", "exports/"]);
+    for (const rule of committed.Rules) {
+      expect(rule.Status).toBe("Enabled");
+      expect(rule.Expiration?.Days).toBeGreaterThan(0);
+      expect(rule.Expiration?.Days).toBeLessThanOrEqual(2);
+    }
 
     // The running MinIO (applied by its healthcheck on `services:up`, locally and on CI) has exactly that rule.
     const endpoint = process.env.S3_ENDPOINT;
@@ -91,14 +93,14 @@ describe("[P2-05] C-127 private bucket lifecycle (MinIO twin of R2, infra/storag
           Prefix: r.Filter?.Prefix,
           Days: r.Expiration?.Days,
         })),
-      ).toEqual([
-        {
-          ID: rule?.ID,
+      ).toEqual(
+        committed.Rules.map((r) => ({
+          ID: r.ID,
           Status: "Enabled",
-          Prefix: "incoming/",
-          Days: rule?.Expiration?.Days,
-        },
-      ]);
+          Prefix: r.Filter?.Prefix,
+          Days: r.Expiration?.Days,
+        })),
+      );
     } finally {
       client.destroy();
     }

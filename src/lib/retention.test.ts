@@ -48,7 +48,7 @@ describe("[P2-13] retention schedule coverage (COMPLIANCE §2.6)", () => {
     ]);
     const jobs = new Set<string>(SWEEP_NAMES);
     for (const [row, h] of Object.entries(RETENTION_SCHEDULE)) {
-      expect(["retention", "job", "later", "kept"], row).toContain(h.by);
+      expect(["retention", "job", "later", "kept", "runbook"], row).toContain(h.by);
       if (h.by === "retention") {
         expect(h.rules.length, row).toBeGreaterThan(0);
         for (const rule of h.rules) expect(rules.has(rule), `${row}: ${rule}`).toBe(true);
@@ -56,6 +56,36 @@ describe("[P2-13] retention schedule coverage (COMPLIANCE §2.6)", () => {
         expect(h.note.trim().length, row).toBeGreaterThan(0);
       }
       if (h.by === "job") expect(jobs.has(h.job), `${row}: ${h.job}`).toBe(true);
+    }
+  });
+});
+
+describe("[P5-12] removals that are a dated RUNBOOK step, not a rule (C-316)", () => {
+  const runbook = readFileSync(join(process.cwd(), "docs/RUNBOOK.md"), "utf8");
+  const headings = runbook.split("\n").filter((l) => l.startsWith("## "));
+
+  it("shop invoices and payment records: a yearly step from Jan 2034, none due before (first production invoices 2027)", () => {
+    const h = RETENTION_SCHEDULE["Shop invoices and payment records"];
+    expect(h?.by).toBe("runbook");
+    if (h?.by !== "runbook") return;
+    expect(h.firstDue).toBe("2034-01-01");
+    expect(h.note).toMatch(/6 years/);
+  });
+
+  it("every RUNBOOK-step row names a section that exists and says its first date in UK form", () => {
+    for (const [row, h] of Object.entries(RETENTION_SCHEDULE)) {
+      if (h.by !== "runbook") continue;
+      const heading = headings.find((l) => l.includes(h.section));
+      expect(heading, row).toBeDefined();
+      const body = runbook.split(heading ?? "")[1]?.split("\n## ")[0] ?? "";
+      const [y, m, d] = h.firstDue.split("-").map(Number);
+      const uk = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1)).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+      expect(body, row).toContain(uk);
     }
   });
 });

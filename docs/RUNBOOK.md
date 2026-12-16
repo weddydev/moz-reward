@@ -244,7 +244,7 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - Never logged: tokens, cookies, emails, phone numbers, codes (redaction, SECURITY §12). Better Auth's own logs go through the same logger (`src: "better-auth"`).
 - Repeated identical worker errors (e.g. Redis down) are logged once per 30 s per queue with `repeated: n`, so an outage doesn't flood the log.
 - **Postgres statement logging stays off** (`log_statement=none` in the compose files; `log_min_duration_statement` unset). Before turning on any statement or slow-query logging, even briefly, first set `log_parameter_max_length=0` and `log_parameter_max_length_on_error=0` (`ALTER SYSTEM` + reload), so bound values (for example `customer_confirm_adult(year, month)` arguments or a phone number) never reach the server log; leave both at 0 afterwards (P5-07, FOLLOWUPS L312; DECISIONS 14 Dec "P5-07 step B").
-- Retention: Docker's `json-file` driver with rotation from `infra/docker/daemon.json` (100 MB × 30 files per container ≈ 30 days at launch volumes); installed on the host by P0-15. Spikes rotate out early rather than filling the disk.
+- Retention (P5-12, C-315; COMPLIANCE §2.6 "Application logs — 30 days"): every container logs to journald (Docker's `journald` driver, `infra/docker/daemon.json`; `docker compose logs` works as before), and journald keeps 30 days (`MaxRetentionSec=30day`, files closed daily, `SystemMaxUse=8G` as the disk backstop; `/etc/systemd/journald.conf.d/60-moz.conf` from `infra/host/files/journald/`). Caddy's access log rolls daily and at 50 MiB and keeps 720 h (`infra/caddy/common.caddy`). Check: `journalctl --header | grep -i 'head timestamp'` (no older than 30 days) and `ls -l --time-style=long-iso /var/lib/moz/<env>/caddy-logs/`. The driver change applies to a container when it is next created (every deploy recreates them). Host services (sshd, fail2ban) share the same 30-day journal.
 
 ## 16. Demo accounts on staging
 
@@ -1142,3 +1142,14 @@ asks support to stop one:
 - **k6 smoke** (Tue/Fri) runs only while the repository variable `SCHEDULED_K6` is `on` (`gh variable set SCHEDULED_K6 --body on`; delete it to stop). Off by default: load results are indicative (DECISIONS 8 Dec).
 - **CodeQL** (`codeql.yml`: every push to main, Wednesdays, on demand) writes alerts to *Security → Code scanning* (write access only). A new alert: open it, decide true or false positive; a true one is fixed test-first like any finding of its severity (CLAUDE.md findings policy); a false positive is dismissed in the UI with the reason and a one-line DECISIONS entry.
 - **SBOM:** each production deploy keeps `sbom-production-<sha>` (CycloneDX, components only) as a 90-day run artifact. Locally: `pnpm sbom:image <image>` → `.artifacts/sbom.cdx.json`. When a new CVE is announced, download the shipped release's SBOM and search it for the package.
+
+## 51. Shop invoices and payment records: the 6-year removal (from 1 Jan 2034)
+
+COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 years after the end of the financial year they belong to** (accounting), then removed. No purge rule does it: the rows are immutable by design (`src/server/db/schema/billing.ts`, `credit-notes.ts`) and the first production invoice (2027) can't reach the limit before 2034 (P5-12, C-316; `RETENTION_SCHEDULE` "runbook").
+
+**First due 1 Jan 2034, then every January** (a calendar reminder for both developers):
+1. Confirm the platform's financial year end with the client's accountant, and that no record is under a hold (an HMRC enquiry, a dispute, a solicitor's request). Held records stay; note them.
+2. List what is due: invoices and credit notes whose financial year ended more than 6 years before today, their payment rows, and their PDFs in the private bucket (`invoices/`, `credit-notes/`).
+3. The first run writes and reviews the removal as a one-off, owner-role script (the immutability triggers refuse ordinary deletes), tested on a staging copy first; later Januaries re-run it. Each run is audited (one audit row per run with the counts) and noted in SESSION_LOG.
+4. Re-run the integrity check (§20); invoice numbering stays gap-free for the years kept.
+

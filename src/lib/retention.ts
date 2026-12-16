@@ -62,7 +62,9 @@ export type RetentionHandling =
     }
   | { by: "job"; job: string; note: string }
   | { by: "later"; task: string; note: string }
-  | { by: "kept"; note: string };
+  | { by: "kept"; note: string }
+  /** A removal no rule can make yet: a dated RUNBOOK step (`section` is its heading text, `firstDue` ISO). */
+  | { by: "runbook"; section: string; firstDue: string; note: string };
 
 /** COMPLIANCE §2.6 "Data" column → who removes it. Keys are the table's first column, word for word. */
 export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
@@ -128,15 +130,23 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   },
   // Whole monthly partitions past 2 years; P5-07 makes the drop wait for the hourly export (CARRIED).
   "Audit logs": { by: "retention", rules: ["auditMonths"] },
-  "Application logs": { by: "kept", note: "infrastructure: log rotation on the host (30 days)" },
+  // P5-12 (C-315): containers → journald (`infra/docker/daemon.json`), MaxRetentionSec=30day
+  // (`infra/host/files/journald/60-moz.conf`); Caddy's access log rolls daily, roll_keep_for 720h (common.caddy).
+  "Application logs": {
+    by: "kept",
+    note: "infrastructure: journald MaxRetentionSec=30day for every container's log, Caddy's access log rolled daily and kept 720 h (RUNBOOK §15)",
+  },
   "Backups (dumps, base backups and WAL)": {
     by: "kept",
     note: "infrastructure: backup pruning (P0-15 / P5-12), 35 days",
   },
+  // P5-12 (C-316): invoices and credit notes are immutable by design (billing.ts), and the first production invoice
+  // (2027) can't be 6 years past its financial year before 2034: a yearly, dated RUNBOOK step, not a purge rule.
   "Shop invoices and payment records": {
-    by: "later",
-    task: "P5-12",
-    note: "kept 6 years; no row reaches it before 2032, the removal rule is added with production infrastructure",
+    by: "runbook",
+    section: "Shop invoices and payment records: the 6-year removal",
+    firstDue: "2034-01-01",
+    note: "kept 6 years after the end of the financial year they belong to; removed each January from 1 Jan 2034 by the RUNBOOK step",
   },
   "Inactive customer accounts": { by: "retention", rules: ["inactiveFlagged"] },
   // C-200 (P3-05's bookmarks): erasure deletes them at once; otherwise 30 days after the offer ends.

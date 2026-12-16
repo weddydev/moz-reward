@@ -5,6 +5,12 @@
       "Status": "Enabled",
       "Filter": { "Prefix": "incoming/" },
       "Expiration": { "Days": 2 }
+    },
+    {
+      "ID": "exports-expiry",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "exports/" },
+      "Expiration": { "Days": 2 }
     }
   ]
 }
