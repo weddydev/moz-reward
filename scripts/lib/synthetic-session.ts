@@ -8,12 +8,8 @@ import {
   SYNTHETIC_USER_ID,
 } from "@/server/auth/synthetic-account";
 import { systemScope } from "@/server/authz/scope";
-import { dbAs } from "@/server/db/client";
-import { SYNTHETIC_HEARTBEATS } from "@/server/jobs/health-monitor";
 import { poolFor } from "@/server/repos/_base";
-import { recordHeartbeat } from "@/server/repos/jobs";
 import { deleteUserSessions } from "@/server/repos/sessions";
-import { recordAudit } from "@/server/services/audit";
 
 /**
  * The synthetic checks' session for their sealed test account (P5-12 step D; DECISIONS "P5-12 step D"; security
@@ -92,23 +88,5 @@ export async function countSyntheticSessions(): Promise<number> {
   return Number([...rows][0]?.n ?? 0);
 }
 
-/**
- * The run's result: the heartbeat health.synthetic reads (value = total ms) and one audit row, counts only
- * (design check M4: SECURITY §3 audits each system-scope run, and the minted session skips the sign-in audit hook).
- */
-export async function recordSyntheticRun(r: {
-  ok: boolean;
-  checks: number;
-  failed: number;
-  ms: number;
-  refused: boolean;
-}): Promise<void> {
-  await recordHeartbeat(SCOPE, r.ok ? SYNTHETIC_HEARTBEATS.ok : SYNTHETIC_HEARTBEATS.failed, r.ms);
-  await recordAudit(dbAs("system"), {
-    actorId: null,
-    actorRole: "system",
-    action: "synthetic.check",
-    entity: "synthetic_check",
-    meta: { ok: r.ok, checks: r.checks, failed: r.failed, refused: r.refused, ms: r.ms },
-  });
-}
+/** The run's heartbeat and audit row (src/server/jobs/synthetic-run.ts), re-exported for the runner. */
+export { recordSyntheticRun } from "@/server/jobs/synthetic-run";
