@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { StepUpDialog } from "@/features/admin/StepUpDialog";
-import { authClient } from "@/lib/auth-client";
 import { cx } from "@/lib/cx";
 import { LAST_OWNER_PASSKEY_MESSAGE } from "@/lib/passkeys";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -89,7 +88,8 @@ export function PasskeyManager({
     setAdding(true);
     setStatus(null);
     try {
-      const res = await authClient.passkey.addPasskey({});
+      const { passkeyAuthClient } = await import("@/lib/auth-client-passkey");
+      const res = await passkeyAuthClient.passkey.addPasskey({});
       if (res.error) {
         setStatus({ tone: "error", text: addErrorText(res.error) });
         return;

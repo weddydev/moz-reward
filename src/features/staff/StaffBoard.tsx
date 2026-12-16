@@ -13,7 +13,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
-import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
+import { usePasskeyStepUp } from "@/features/auth/passkey-step-up";
+import { proveWithPasskey } from "@/features/auth/prove-with-passkey";
 import { PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { formatDate } from "@/lib/format-date";
 import {

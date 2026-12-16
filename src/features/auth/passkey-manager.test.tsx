@@ -22,8 +22,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/staff/security",
   useRouter: () => ({ refresh: mocks.refresh, push: () => undefined }),
 }));
-vi.mock("@/lib/auth-client", () => ({
-  authClient: { passkey: { addPasskey: mocks.addPasskey } },
+vi.mock("@/lib/auth-client-passkey", () => ({
+  passkeyAuthClient: { passkey: { addPasskey: mocks.addPasskey } },
 }));
 vi.mock("./passkey-actions", () => ({
   stepUpForPasskeyAddAction: mocks.stepUpForPasskeyAddAction,

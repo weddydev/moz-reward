@@ -21,8 +21,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
-const { PASSKEY_CANCELLED_MESSAGE, PasskeyStepUpProvider, proveWithPasskey } =
-  await import("./passkey-step-up");
+const { PasskeyStepUpProvider } = await import("./passkey-step-up");
+const { PASSKEY_CANCELLED_MESSAGE, proveWithPasskey } = await import("./prove-with-passkey");
 const { StepUpDialog } = await import("@/features/admin/StepUpDialog");
 
 const OPTIONS = {

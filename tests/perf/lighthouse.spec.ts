@@ -101,6 +101,31 @@ const P508_D_CEILINGS: Readonly<Record<string, number>> = {
   "me-privacy-complaint": 195.0,
 };
 
+/**
+ * Ceilings the human accepted after the P5-07 rebase (16 Dec, "accept this one also"): P5-07's passkey step-up
+ * provider in the shop layout, left after the on-demand passkey client; `/me` only re-states its 213.5 at the
+ * measured bytes (213.53, unchanged). Rounded up to 0.1 KB so the measured size itself passes. Overrides P508_D.
+ */
+const P508_R = "DECISIONS 2026-12-16 P5-08 ceilings after the P5-07 rebase (human)";
+const P508_R_CEILINGS: Readonly<Record<string, number>> = {
+  dashboard: 207.0,
+  "dashboard-scan": 209.7,
+  "dashboard-offers": 199.3,
+  "dashboard-customers": 201.1,
+  me: 213.6,
+};
+
+/** Routes inside the 15% judgment zone on initial JS (CLAUDE.md §3: Claude's call, one DECISIONS line). */
+const P508_JUDGMENT_BY = "DECISIONS 2026-12-16 P5-08 judgment-zone routes";
+const P508_JUDGMENT: ReadonlySet<string> = new Set([
+  "sign-in",
+  "offline",
+  "notifications",
+  "game-leaderboard",
+  "me-privacy",
+  "dashboard-analytics",
+]);
+
 const MARKET_ITEMS = [
   ["Road bike 54 cm", 12_000, "sports"],
   ["PlayStation 5", 32_000, "electronics"],
@@ -553,6 +578,11 @@ for (const route of ROUTES) {
   const kb = P508_D_CEILINGS[route.name];
   if (kb !== undefined)
     route.accepted = { ...route.accepted, jsGzipBytes: { max: kb * 1024, by: P508_D } };
+  const rebased = P508_R_CEILINGS[route.name];
+  if (rebased !== undefined)
+    route.accepted = { ...route.accepted, jsGzipBytes: { max: rebased * 1024, by: P508_R } };
+  if (P508_JUDGMENT.has(route.name))
+    route.judgment = { ...route.judgment, jsGzipBytes: P508_JUDGMENT_BY };
 }
 
 /**

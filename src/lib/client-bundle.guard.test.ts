@@ -7,7 +7,7 @@ import { directiveOf, packagesReached } from "../../scripts/lib/client-graph";
  * P5-08 step D: what customer and shop-dashboard client code may ship (initial JS budgets, DESIGN §12). Read from the
  * source, so a leak fails here before any Lighthouse run. zod (31 KB gzip) is a server-side tool here: client code
  * that needs a limit, a list or a pure helper imports a zod-free module (DECISIONS 14 Dec P4-10, P5-08 step D). The
- * passkey client (`@simplewebauthn`, 17 KB) ships only with the flows that sign in or re-authenticate.
+ * passkey client (`@better-auth/passkey` + `@simplewebauthn`, ~11–17 KB) loads only when a passkey ceremony starts.
  */
 const ROOT = path.resolve(__dirname, "../..");
 const SRC = path.join(ROOT, "src");
@@ -15,16 +15,11 @@ const SRC = path.join(ROOT, "src");
 /** The admin portal (staff-only, desktop, no initial-JS budget) validates forms with the shared schemas. */
 const ZOD_EXEMPT_DIRS = ["src/features/admin/"];
 
-/** Client modules that sign in or re-authenticate, so they carry the full auth client (passkey + 2FA + magic link). */
-const PASSKEY_CLIENT = new Set([
-  "src/features/auth/CustomerSignInForm.tsx",
-  "src/features/auth/StaffSignInForm.tsx",
-  "src/features/auth/EnrolTotp.tsx",
-  "src/features/auth/PasskeyManager.tsx",
-  "src/features/me/DeleteAccountForm.tsx",
-  "src/features/me/FreshSignIn.tsx",
-  "src/features/staff/InviteFlow.tsx",
-]);
+/**
+ * No client module loads the passkey client up front: the two passkey ceremonies (sign-in on `StaffSignInForm`,
+ * enrolment on `PasskeyManager`) import `@/lib/auth-client-passkey` with `import()`, and the step-up prompt imports
+ * `@simplewebauthn/browser` the same way (P5-08, after the P5-07 rebase). A dynamic import is not followed here.
+ */
 
 const clientModules = (): string[] =>
   readdirSync(SRC, { recursive: true, encoding: "utf8" })
@@ -49,18 +44,12 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
     expect(leaks).toEqual([]);
   });
 
-  it("only the sign-in and re-authentication flows reach the passkey client", () => {
-    const reach = modules.flatMap((abs) =>
-      packagesReached(ROOT, abs, ["@better-auth/passkey", "@simplewebauthn/browser"]).map(
-        (r) => r.via,
+  it("no client module reaches the passkey client before a passkey ceremony starts", () => {
+    const leaks = modules.flatMap((abs) =>
+      packagesReached(ROOT, abs, ["@better-auth/passkey", "@simplewebauthn/browser"]).map((r) =>
+        r.via.join(" → "),
       ),
     );
-    expect(
-      reach.filter((via) => !PASSKEY_CLIENT.has(via[0]!)).map((via) => via.join(" → ")),
-    ).toEqual([]);
-    // Every listed flow still exists and still needs it (a stale entry would hide a new leak's lookalike).
-    expect(
-      [...new Set(reach.map((via) => via[0]!))].filter((m) => PASSKEY_CLIENT.has(m)).sort(),
-    ).toEqual([...PASSKEY_CLIENT].sort());
+    expect(leaks).toEqual([]);
   });
 });

@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { TextField } from "@/components/ui/TextField";
-import { proveWithPasskey, usePasskeyStepUp } from "@/features/auth/passkey-step-up";
+import { usePasskeyStepUp } from "@/features/auth/passkey-step-up";
+import { proveWithPasskey } from "@/features/auth/prove-with-passkey";
 import { EXPORT_LIMIT_MESSAGE, EXPORTS_PER_DAY } from "@/lib/customer-export";
 import {
   customerExportStateAction,

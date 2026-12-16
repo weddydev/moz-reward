@@ -1,8 +1,6 @@
 "use client";
 
 import { createContext, useContext, useSyncExternalStore } from "react";
-import type { PasskeyStepUpOptions, StepUpProof } from "@/lib/step-up-proof";
-import type { ActionResult } from "@/server/actionTemplate";
 
 /*
  * Passkey step-up in the browser (P5-07 plan row 6; C-118). Every step-up action takes a proof: a code, or a passkey
@@ -10,8 +8,8 @@ import type { ActionResult } from "@/server/actionTemplate";
  * then the assertion). The portal layouts say whether the signed-in account has a passkey; the dialogs offer
  * "Use a passkey" only then, and only in a browser that has WebAuthn.
  *
- * `@simplewebauthn/browser` (~17 KB gzip) is imported only when a passkey prompt starts, so the shop dashboard and
- * admin pages that offer a step-up don't ship it up front (P5-08 initial-JS budgets, `client-bundle.guard.test.ts`).
+ * This module is only the provider and the hooks (every shop and admin page loads it through the layouts); the
+ * prompt itself is `prove-with-passkey.ts`, loaded by the dialogs that offer it (P5-08 initial-JS ceilings).
  */
 
 const HasPasskey = createContext(false);
@@ -43,38 +41,4 @@ export function usePasskeyStepUp(): boolean {
   const hasPasskey = useContext(HasPasskey);
   const supported = useWebAuthn();
   return hasPasskey && supported;
-}
-
-export const PASSKEY_CANCELLED_MESSAGE =
-  "The passkey check was cancelled. Try again, or use your authenticator code.";
-
-const isOptions = (data: unknown): data is PasskeyStepUpOptions =>
-  typeof data === "object" && data !== null && "passkeyOptions" in data;
-
-/**
- * Runs the two calls: options, the browser's passkey prompt, then the assertion. A prompt the user closes (or the
- * browser refuses) answers VALIDATION with a plain message on the `code` field, never an unhandled rejection.
- * Network failures of the calls themselves are thrown, as from any action.
- */
-export async function proveWithPasskey<T>(
-  call: (proof: StepUpProof) => Promise<ActionResult<T | PasskeyStepUpOptions>>,
-): Promise<ActionResult<T | PasskeyStepUpOptions>> {
-  const first = await call({ passkey: "options" });
-  if (!first.ok || !isOptions(first.data)) return first;
-  let assertion;
-  try {
-    const { startAuthentication } = await import("@simplewebauthn/browser");
-    assertion = await startAuthentication({ optionsJSON: first.data.passkeyOptions });
-  } catch {
-    return {
-      ok: false,
-      error: {
-        code: "VALIDATION",
-        message: PASSKEY_CANCELLED_MESSAGE,
-        fieldErrors: { code: [PASSKEY_CANCELLED_MESSAGE] },
-      },
-    };
-  }
-  const { clientExtensionResults: _ignored, ...rest } = assertion;
-  return call({ passkey: rest });
 }
