@@ -247,6 +247,7 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       certExpiresAt: certExpiry ? new Date(certExpiry * 1000).toISOString() : null,
     },
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
+    emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },
     sentry: { sentThisMonth: usageValue?.sentryMonth ?? null, quota: e.SENTRY_MONTHLY_QUOTA },
     sse: { connections: valueOr(sse, null) },
     partitions: {

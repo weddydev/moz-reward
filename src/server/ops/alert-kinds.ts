@@ -16,6 +16,7 @@ export const ALERT_KINDS = [
   /** P0-15 C1b: the staging origin lock's daily refresh failed, alerted or stopped running. */
   "health.origin_firewall",
   "quota.email",
+  "quota.email_month",
   "quota.sentry",
   /** C-24: an admin account was refused from an address outside ADMIN_IP_ALLOWLIST. */
   "auth.admin_ip_denied",

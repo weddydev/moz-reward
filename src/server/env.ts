@@ -291,6 +291,8 @@ export const serverEnvSchema = z
       }),
     /** Combined daily send cap of the email providers (ARCHITECTURE §10: Resend 100 + Brevo 300). */
     EMAIL_DAILY_CAP: z.coerce.number().int().positive().default(400),
+    /** P5-12: Resend's free 3,000 a month; the health job alerts at 70% (Brevo takes over past Resend's cap). */
+    EMAIL_MONTHLY_CAP: z.coerce.number().int().positive().default(3000),
     /**
      * P0-13: `/api/health/ready` returns its per-check detail only with `Authorization: Bearer <this value>`
      * (deploy scripts, the System page); everyone else gets the status alone. Unset = never any detail.

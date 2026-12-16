@@ -46,6 +46,7 @@ const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.backup": "Backups late",
   "health.origin_firewall": "Origin firewall refresh",
   "quota.email": "Email quota",
+  "quota.email_month": "Email quota (month)",
   "quota.sentry": "Sentry quota",
 };
 export const alertLabel = (kind: string): string => ALERT_LABELS[kind] ?? kind;
@@ -86,6 +87,7 @@ export type SystemView = {
   disk: { path: string; text: string; warn: boolean };
   dbSize: string;
   email: ReturnType<typeof quotaView>;
+  emailMonth: ReturnType<typeof quotaView>;
   sentry: ReturnType<typeof quotaView>;
   sse: string;
   alerts: string[];
@@ -210,6 +212,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
     },
     dbSize: bytesText(s.db.sizeBytes),
     email: quotaView(s.email.sentToday, s.email.cap),
+    emailMonth: quotaView(s.emailMonth.sent, s.emailMonth.cap),
     sentry: quotaView(s.sentry.sentThisMonth, s.sentry.quota),
     sse:
       s.sse.connections === null

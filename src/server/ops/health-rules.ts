@@ -72,6 +72,8 @@ export type HealthSnapshot = {
     certExpiresAt: string | null;
   };
   email: { sentToday: number | null; cap: number };
+  /** P5-12: emails handed to a provider this UK calendar month vs Resend's free 3,000 (EMAIL_MONTHLY_CAP). */
+  emailMonth: { sent: number | null; cap: number };
   sentry: { sentThisMonth: number | null; quota: number };
   /** SSE connections (P1-10 adds the counter). */
   sse: { connections: number | null };
@@ -130,6 +132,8 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
     })
     .default({ enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null }),
   email: z.object({ sentToday: nn, cap: n }),
+  // Added in P5-12: snapshots stored before then have no such field.
+  emailMonth: z.object({ sent: nn, cap: n }).default({ sent: null, cap: 3000 }),
   sentry: z.object({ sentThisMonth: nn, quota: n }),
   sse: z.object({ connections: nn }),
   // Added in P1-10: snapshots stored before then have no such field.
@@ -371,6 +375,10 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
   const emailPct = pct(s.email.sentToday, s.email.cap);
   if (emailPct !== null && emailPct >= THRESHOLDS.quotaPct) {
     ops("quota.email", { sentToday: s.email.sentToday, cap: s.email.cap });
+  }
+  const emailMonthPct = pct(s.emailMonth.sent, s.emailMonth.cap);
+  if (emailMonthPct !== null && emailMonthPct >= THRESHOLDS.quotaPct) {
+    ops("quota.email_month", { sentThisMonth: s.emailMonth.sent, cap: s.emailMonth.cap });
   }
   const sentryPct = pct(s.sentry.sentThisMonth, s.sentry.quota);
   if (sentryPct !== null && sentryPct >= THRESHOLDS.quotaPct) {

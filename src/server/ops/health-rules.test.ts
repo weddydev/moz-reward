@@ -39,6 +39,7 @@ function healthy(): HealthSnapshot {
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
     email: { sentToday: 10, cap: 400 },
+    emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
     sse: { connections: null },
     sweeps: [
@@ -133,6 +134,22 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     s.email = { sentToday: 280, cap: 400 };
     s.sentry = { sentThisMonth: 3500, quota: 5000 };
     expect(kinds(s)).toEqual(["quota.email", "quota.sentry"]);
+  });
+
+  it("[P5-12] email per month (Resend's 3,000) at exactly 70%; unknown never alerts", () => {
+    const s = healthy();
+    s.emailMonth = { sent: 2099, cap: 3000 };
+    expect(kinds(s)).toEqual([]);
+    s.emailMonth = { sent: 2100, cap: 3000 };
+    expect(kinds(s)).toEqual(["quota.email_month"]);
+    s.emailMonth = { sent: null, cap: 3000 };
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-12] a snapshot stored before the monthly counter still parses (cap default, count unknown)", () => {
+    const { emailMonth: _drop, ...old } = healthy();
+    const parsed = healthSnapshotSchema.parse(old);
+    expect(parsed.emailMonth).toEqual({ sent: null, cap: 3000 });
   });
 
   /** Every backup check fresh and passing (enabled). */

@@ -94,6 +94,11 @@ export function SystemView({ view }: { view: View }): React.JSX.Element {
           <dl className="divide-line divide-y">
             <Stat label="Emails sent today" value={view.email.text} warn={view.email.warn} />
             <Stat
+              label="Emails sent this month"
+              value={view.emailMonth.text}
+              warn={view.emailMonth.warn}
+            />
+            <Stat
               label="Sentry errors this month"
               value={view.sentry.text}
               warn={view.sentry.warn}

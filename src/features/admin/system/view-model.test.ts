@@ -33,6 +33,7 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   },
   originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
   email: { sentToday: 290, cap: 400 },
+  emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
   sse: { connections: null },
   partitions: { notificationsMonthsAhead: null, auditMonthsAhead: null },
@@ -58,6 +59,13 @@ describe("[P0-13] System page view model", () => {
 
   it("quotas: used of cap with a percentage; 70% or more is a warning; unknown is said so", () => {
     expect(quotaView(290, 400)).toEqual({ text: "290 of 400 (73%)", pct: 73, warn: true });
+    // P5-12: the month counter uses the same view (Resend's 3,000 a month).
+    expect(
+      systemView(snapshot({ emailMonth: { sent: 2_200, cap: 3000 } }), NOW).emailMonth,
+    ).toMatchObject({
+      text: "2,200 of 3,000 (73%)",
+      warn: true,
+    });
     expect(quotaView(10, 400)).toEqual({ text: "10 of 400 (3%)", pct: 3, warn: false });
     expect(quotaView(3500, 5000)).toEqual({ text: "3,500 of 5,000 (70%)", pct: 70, warn: true });
     expect(quotaView(null, 5000)).toEqual({ text: "Not counted yet", pct: null, warn: false });
