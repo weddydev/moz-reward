@@ -722,6 +722,12 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
         )
         .toBe(true);
       const took = await page.evaluate(() => (window as unknown as { __took: number }).__took);
+      await page.evaluate(() => {
+        setTimeout(() => {
+          const t0 = performance.now();
+          while (performance.now() - t0 < 80);
+        }, 150);
+      });
       await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café", {
         timeout: 15_000,
       });

@@ -468,6 +468,10 @@ async function stressRun(page: Page, info: TestInfo, trace = false) {
       __loaf: string[];
     };
     const times: number[] = [];
+    setTimeout(() => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 80);
+    }, 1000);
     let fired = 0;
     let peak = 0;
     const start = performance.now();

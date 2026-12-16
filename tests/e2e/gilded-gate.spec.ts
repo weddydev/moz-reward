@@ -478,6 +478,11 @@ async function profileLoad(page: Page, url: string): Promise<LoadProfile> {
   await p.addInitScript(() => {
     const w = window as unknown as { __frames: Frame[] };
     w.__frames = [];
+    if (location.search.includes("qr"))
+      setTimeout(() => {
+        const t0 = performance.now();
+        while (performance.now() - t0 < 80);
+      }, 1500);
     new PerformanceObserver((list) => {
       for (const e of list.getEntries() as (PerformanceEntry & {
         renderStart: number;
