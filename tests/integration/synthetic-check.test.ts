@@ -1,10 +1,11 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import * as authRoute from "@/app/api/auth/[...all]/route";
 import { newId } from "@/lib/id";
 import { sessionFromHeaders } from "@/server/auth/session";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, jobHeartbeats } from "@/server/db/schema";
+import { auditLogs, jobHeartbeats, users } from "@/server/db/schema";
 import { SYNTHETIC_HEARTBEATS } from "@/server/jobs/health-monitor";
 import { ensureSyntheticAccount } from "@/server/testing/synthetic";
 import {
@@ -60,6 +61,34 @@ describe("[P5-12] synthetic session (scripts/lib/synthetic-session.ts)", () => {
       expiresInMs: 30 * 86_400_000,
     });
     expect(await sessionFromHeaders(h)).toBeNull();
+  });
+
+  it("[P5-12] past 15 minutes Better Auth's own endpoints refuse it too (security review M1); sign-out still works", async () => {
+    const origin = process.env.APP_URL ?? "http://localhost:3000";
+    const s = await mintSyntheticSession();
+    const cookie = `${s.cookieName}=${s.cookie}`;
+    const call = (method: "GET" | "POST", path: string, body?: unknown) =>
+      (method === "GET" ? authRoute.GET : authRoute.POST)(
+        new Request(`${origin}/api/auth${path}`, {
+          method,
+          headers: { cookie, origin, "content-type": "application/json" },
+          body: body === undefined ? null : JSON.stringify(body),
+        }),
+      );
+    // Fresh: Better Auth serves it as any customer's session.
+    expect((await call("GET", "/get-session")).status).toBe(200);
+    await ageUserSessions(SYNTHETIC_USER_ID, {
+      createdAgoMs: 15 * 60_000 + 1_000,
+      expiresInMs: 30 * 86_400_000,
+    });
+    expect((await call("GET", "/get-session")).status).toBe(403);
+    expect((await call("POST", "/update-user", { name: "Renamed" })).status).toBe(403);
+    const [user] = await db()
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, SYNTHETIC_USER_ID));
+    expect(user?.name).not.toBe("Renamed");
+    expect((await call("POST", "/sign-out", {})).status).toBe(200);
   });
 
   it("[P5-12] a forged or unsigned cookie is not a session", async () => {
