@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { whenOnline } from "@/features/pwa/when-online";
 import { type AccountState, applyMotionPreference } from "@/lib/preferences";
 import { armSound } from "@/lib/sound";
 
@@ -21,14 +22,19 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
 
   // By value: the same answer on a later refresh connects nothing again.
   const answer = JSON.stringify(account);
-  useEffect(() => {
-    import("./after-hydration").then(
-      (m) => {
-        m.connect(JSON.parse(answer) as AccountState);
-      },
-      () => undefined, // no connection: the page works without
-    );
-  }, [answer]);
+  useEffect(
+    () =>
+      // Never asked for offline (KI-369): the page works without, and gets it when the connection is back.
+      whenOnline(() => {
+        import("./after-hydration").then(
+          (m) => {
+            m.connect(JSON.parse(answer) as AccountState);
+          },
+          () => undefined, // the connection went meanwhile
+        );
+      }),
+    [answer],
+  );
 
   return null;
 }
