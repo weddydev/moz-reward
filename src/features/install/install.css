@@ -1,8 +1,8 @@
 /*
  * Install flows (P5-03). The base styles are the end state; motion is added only when it is wanted (`html.rm` is the
  * one reduced-motion signal, set before first paint), so reduced motion shows the finished guide at once.
- * Transform and opacity only (DESIGN §7.2). Chip: quiet tier. Guide: expressive tier (§7.1), each step one
- * `--dur-expressive` after the last and its picture playing once as it lands; never a loop.
+ * Transform and opacity only (DESIGN §7.2). Chip: quiet tier. Guide: expressive tier (§7.1), the rows
+ * 70 ms apart (§7 stagger), then each picture plays once, one `--dur-expressive` after the last; never a loop.
  */
 .install-switch {
   position: relative;
@@ -32,24 +32,20 @@ html:not(.rm) .install-chip {
   animation: install-appear var(--dur-quiet) var(--ease-out) backwards;
 }
 html:not(.rm) .install-step {
-  --at: calc(var(--step) * var(--dur-expressive));
-  animation: install-step var(--dur-expressive) var(--ease-out) var(--at) backwards;
+  --play: calc((var(--step) + 1) * var(--dur-expressive));
+  animation: install-step var(--dur-expressive) var(--ease-out) calc(var(--step) * 70ms) backwards;
 }
 html:not(.rm) .install-share {
-  animation: install-lift var(--dur-expressive) var(--ease-out)
-    calc(var(--at) + var(--dur-expressive)) backwards;
+  animation: install-lift var(--dur-expressive) var(--ease-out) var(--play) backwards;
 }
 html:not(.rm) :is(.install-add, .install-icon) {
-  animation: install-pop var(--dur-expressive) var(--ease-out)
-    calc(var(--at) + var(--dur-expressive)) backwards;
+  animation: install-pop var(--dur-expressive) var(--ease-out) var(--play) backwards;
 }
 html:not(.rm) .install-switch-knob {
-  animation: install-slide var(--dur-expressive) var(--ease-out)
-    calc(var(--at) + var(--dur-expressive)) backwards;
+  animation: install-slide var(--dur-expressive) var(--ease-out) var(--play) backwards;
 }
 html:not(.rm) .install-switch-on {
-  animation: install-appear var(--dur-expressive) var(--ease-out)
-    calc(var(--at) + var(--dur-expressive)) backwards;
+  animation: install-appear var(--dur-expressive) var(--ease-out) var(--play) backwards;
 }
 
 @keyframes install-appear {

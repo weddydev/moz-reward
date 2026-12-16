@@ -39,8 +39,9 @@ export function ProfileHeader({
         </div>
       </div>
       <dl className="border-line grid grid-cols-3 gap-2 border-t pt-4 text-center">
+        {/* Packed to the top, so the three numbers line up when a label wraps (320 px). */}
         {figures.map((f) => (
-          <div key={f.testId} className="flex min-w-0 flex-col-reverse gap-0.5">
+          <div key={f.testId} className="flex min-w-0 flex-col-reverse justify-end gap-0.5">
             <dt className="text-caption text-ink-2">{f.label}</dt>
             <dd className="text-h3 font-semibold tabular-nums" data-testid={f.testId}>
               {nf.format(f.value)}

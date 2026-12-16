@@ -278,13 +278,13 @@ for (const width of [320, 390, 1440]) {
         for (const text of ["Share", "Add to Home Screen", "Open as Web App"])
           await expect(guide.getByText(text, { exact: true })).toBeVisible();
 
-        // Expressive tier (DESIGN §7.1): each step 380 ms after the last, rising 12px as it fades in; its picture after.
+        // Expressive tier (DESIGN §7.1): the rows 70 ms apart, each rising 12px as it fades in; the pictures after, in turn.
         await expect
           .poll(async () => (await started(page, ".install-step")).length)
           .toBeGreaterThanOrEqual(4);
         const steps = await started(page, ".install-step");
         expect(steps.map((a) => [a.name, a.timing.duration, Math.round(a.timing.delay)])).toEqual(
-          [0, 380, 760, 1140].map((at) => ["install-step", 380, at]),
+          [0, 70, 140, 210].map((at) => ["install-step", 380, at]),
         );
         for (const a of steps) {
           expect(a.keyframes[0]).toMatchObject({ opacity: "0", transform: "translateY(12px)" });

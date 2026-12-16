@@ -149,12 +149,16 @@ describe("[P5-04] Play listing", () => {
     expect(full).not.toMatch(/\bmarket(?:place)?\b/i);
   });
 
-  it("[P5-04] data safety: every ROPA row cited exists, and every customer row is covered", () => {
+  it("[P5-04] data safety: every ROPA row cited exists, and every customer and shop row is covered", () => {
     const rows = (md: string): string[] =>
       [...md.matchAll(/^\| (\d+a?) \|/gm)].map((m) => m[1] ?? "");
     const ropa = read("docs/compliance/ROPA.md");
     const customer = rows(
       ropa.slice(ropa.indexOf("## Customers"), ropa.indexOf("## Shops, staff")),
+    );
+    // Shop owners and staff use the same app: applications, plans, staff accounts, recovery (rows 27–33).
+    const shop = rows(ropa.slice(ropa.indexOf("## Shops, staff"))).filter(
+      (row) => Number.parseInt(row, 10) <= 33,
     );
     const table = read("twa/listing/data-safety.md")
       .split("\n")
@@ -167,6 +171,9 @@ describe("[P5-04] Play listing", () => {
     });
     expect(customer.length).toBeGreaterThan(20);
     expect(new Set(rows(ropa))).toEqual(new Set([...rows(ropa), ...cited]));
-    expect(customer.filter((row) => !cited.includes(row))).toEqual([]);
+    expect(shop).toEqual(["27", "28", "29", "30", "31", "32", "33"]);
+    expect([...customer, ...shop].filter((row) => !cited.includes(row))).toEqual([]);
+    // A typed postcode goes to a third party (COMPLIANCE §2.3), so this can't say "shared: No".
+    expect(table.find((l) => l.includes("| Approximate location |"))).toContain("postcodes.io");
   });
 });

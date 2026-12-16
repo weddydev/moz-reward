@@ -167,6 +167,35 @@ describe("[P5-05] the other drafts say what the product does", () => {
       expect(t, words).toContain(words);
   });
 
+  it("Cookie Notice covers every row of the ROPA's device-storage table", () => {
+    const words: Record<string, string> = {
+      "Session cookie": "Session cookie",
+      "`moz_consent` cookie": CONSENT_COOKIE,
+      "Preference storage (sound, reduced motion)": "Preference storage",
+      "Per-shop entry-animation marker (this browser session only)": "Entry animation marker",
+      "Offline member card and last QR token": "latest QR code",
+      "Offline Wallet copy": "copy of your Wallet",
+      "Photo cache": "Photo cache",
+      "`moz-push` cookie": "moz-push cookie",
+      "`moz:install`": "moz:install",
+      "`moz:android-app`": "moz:android-app",
+      "Push subscription": "push address",
+      "Analytics script": "Umami",
+      "Device signals": "Device signals",
+    };
+    const table = ropa.split("## Storage on the person's device")[1]?.split("\n## ")[0] ?? "";
+    const items = [...table.matchAll(/^\| ([^|]+) \|/gm)]
+      .map((m) => m[1]?.trim() ?? "")
+      .filter((item) => item !== "Item" && !item.startsWith("---"));
+    expect(items.length).toBeGreaterThanOrEqual(Object.keys(words).length);
+    const t = text("cookie-notice");
+    for (const item of items) {
+      const key = Object.keys(words).find((k) => item.startsWith(k));
+      expect(key, `"${item}": add it to the Cookie Notice and to this list`).toBeDefined();
+      expect(t, item).toContain(words[key ?? ""]);
+    }
+  });
+
   it("Shop Terms set out the controller roles and data-sharing terms (COMPLIANCE §2.1)", () => {
     const t = text("shop-terms");
     for (const words of ["independent controller", "within 24 hours", "2 working days"])

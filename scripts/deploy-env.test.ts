@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { assetLinks, parseFingerprints } from "@/lib/android-app";
 import { ALL_SECRET_KEYS, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -105,6 +106,26 @@ describe("[P0-15] deploy env files", () => {
       expect(keysOf(buildEnv("staging", role, config, fullSecrets()))).not.toContain(
         "ANDROID_CERT_FINGERPRINTS",
       );
+  });
+
+  it("[P5-04] staging trusts the app signed with our upload key; production's file names no key until Play's", () => {
+    const config = (name: string) =>
+      parseConfig(readFileSync(path.join(root, "infra", "deploy", `${name}.env`), "utf8"));
+    const web = buildEnv("staging", "web", config("staging"), fullSecrets());
+    // The colons survive, and the value is one the app accepts (a bad one fails the boot).
+    const value = /^ANDROID_CERT_FINGERPRINTS=(.+)$/m.exec(web)?.[1];
+    const prints = parseFingerprints(value);
+    expect(prints).toHaveLength(1);
+    expect(assetLinks("staging", prints ?? [])).toMatchObject([
+      {
+        target: {
+          package_name: "com.mozrewards.app.staging",
+          sha256_cert_fingerprints: [value],
+        },
+      },
+    ]);
+    const production = readFileSync(path.join(root, "infra", "deploy", "production.env"), "utf8");
+    expect(production).not.toContain(value);
   });
 
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {

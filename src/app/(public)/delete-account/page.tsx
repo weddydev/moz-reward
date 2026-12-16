@@ -9,6 +9,7 @@ import { DeletionExplainer } from "@/features/me/DeletionExplainer";
 import { DELETE_CONFIRM_PATH, PRIVACY_PATH } from "@/lib/age";
 import { decideAccountDeletion } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
+import { isSoleOwner } from "@/server/authz/sole-owner";
 import { ACCOUNT_DELETION_MESSAGES } from "@/server/services/account-deletion";
 import type { Metadata } from "next";
 
@@ -24,12 +25,13 @@ const SIGN_IN_ELSEWHERE = `/sign-in?returnTo=${encodeURIComponent(DELETE_CONFIRM
  * `/delete-account` (P5-01 plan §2 [13]; PRODUCT §17; listed in Google Play Console by P5-04): public, works in any
  * browser and in an app's WebView, with or without the Android app. Signed out: what is deleted and kept, then an
  * email sign-in link (never Google, which WebViews block) that returns to the deletion confirm; signed in as a
- * customer: straight to the confirm; a shop team or admin account: told to ask support, nothing deleted. It never
+ * customer: straight to the confirm; a shop team or admin account: told to ask support (a shop's only owner: to transfer or close it first), nothing deleted. It never
  * reads its own query string: every way on is a constant.
  */
 export default async function DeleteAccountPage(): Promise<React.JSX.Element> {
   const principal = await currentPrincipal();
   if (principal && decideAccountDeletion(principal).ok) redirect(DELETE_CONFIRM_PATH);
+  const soleOwner = await isSoleOwner(principal);
   return (
     <main
       id="main"
@@ -54,7 +56,9 @@ export default async function DeleteAccountPage(): Promise<React.JSX.Element> {
           className="bg-surface-2 flex flex-col gap-2 rounded-lg p-4"
           data-testid="delete-account-team"
         >
-          <p className="text-body">{ACCOUNT_DELETION_MESSAGES.team}</p>
+          <p className="text-body">
+            {soleOwner ? ACCOUNT_DELETION_MESSAGES.soleOwner : ACCOUNT_DELETION_MESSAGES.team}
+          </p>
           <p className="text-body">
             Email <span className="font-semibold">{OPERATOR.supportEmail}</span> from this
             account&apos;s email address.

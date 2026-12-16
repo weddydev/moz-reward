@@ -26,7 +26,7 @@ Package names can't be changed after the first upload. They are written in `src/
 
 ## Once ever: the upload key
 
-In a terminal, in `twa/`. Claude can start the command; a person types the password at its prompt, so it never passes through a chat:
+**A person runs both commands in their own terminal** (a window Claude didn't open), in `twa/`, and types the password at the prompt. Claude never starts a command that asks for this password:
 
 ```
 keytool -genkeypair -v -keystore moz-rewards-upload.keystore -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Moz Rewards"
@@ -35,16 +35,38 @@ keytool -list -v -keystore moz-rewards-upload.keystore -alias upload    # the li
 
 The password **and a copy of the file** go into the password manager. The key signs both apps. For the production app Google holds the final key (Play App Signing), so a lost upload key can be replaced through Play support; a lost staging one means uninstalling the staging app.
 
-Put the SHA-256 line into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.env` and `production.env`, land it and let it deploy.
+The SHA-256 line goes into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.env` **only** (done 16 Dec 2026): the staging app is installed as we signed it. Production never trusts the upload key, because Play signs that app again with Google's key ("Google Play" below).
 
 ## Every build
 
+**Untested:** steps 1–3 were written from Bubblewrap 1.28.1's source and the tools' documented options; none has been run yet.
+
+**1. Build, unsigned (Claude can run this).** It never asks for the key:
+
 ```
 pnpm tsx scripts/twa.ts generate staging
-cd twa/build/staging && ../../.tools/node_modules/.bin/bubblewrap build
+cd twa/build/staging && ../../.tools/node_modules/.bin/bubblewrap build --skipSigning
 ```
 
-`bubblewrap build` asks for the key's password and leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (to upload). If it offers to **regenerate the project, say no**: that would drop the two changes `scripts/twa.ts` makes (Custom Tabs, then WebView; no cloud backup of the app's data).
+It leaves `app-release-unsigned-aligned.apk` and `app/build/outputs/bundle/release/app-release.aab`. **Never run `bubblewrap build` without `--skipSigning`, and never set `BUBBLEWRAP_KEYSTORE_PASSWORD` or `BUBBLEWRAP_KEY_PASSWORD`:** Bubblewrap then puts the password on the command line of the signing tools, and prints that whole line when signing fails.
+
+**2. Sign (a person, in their own terminal, in `twa/build/staging`).** Both tools ask for the password and don't show it. Don't add a password option to either command, and don't paste the window's output into a chat:
+
+```
+"$ANDROID_HOME/build-tools/36.1.0/apksigner" sign --ks ../../moz-rewards-upload.keystore --ks-key-alias upload --out app-release-signed.apk app-release-unsigned-aligned.apk
+jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore ../../moz-rewards-upload.keystore -signedjar app-release-bundle.aab app/build/outputs/bundle/release/app-release.aab upload
+```
+
+This leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (to upload).
+
+**3. Check the signatures (Claude can run this; no password):**
+
+```
+"$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs app-release-signed.apk
+jarsigner -verify app-release-bundle.aab
+```
+
+The APK's SHA-256 must be the upload key's. If the build in step 1 offers to **regenerate the project, say no**: that would drop the two changes `scripts/twa.ts` makes (Custom Tabs, then WebView; no cloud backup of the app's data).
 
 Each upload needs a higher `appVersionCode` in the `twa-manifest.json`; `appVersion` is what people see.
 
@@ -65,7 +87,7 @@ Install with `adb install app-release-signed.apk`, or copy the file to the phone
 The developer account belongs to the client and is an individual one, so Google asks for a **closed test with at least 12 testers opted in for 14 days in a row** before it allows a production release.
 
 1. Create the app `com.mozrewards.app` in the console: Play App Signing on, listing from `listing/`, data safety, content rating, target age 13 and over.
-2. **App integrity → App signing:** copy the SHA-256 of Google's *app signing key*. Add it to `ANDROID_CERT_FINGERPRINTS` in `production.env` **beside** the upload key's, comma-separated. Deploy, then run `check production` with that fingerprint. Without this step every copy installed from Play shows the address bar.
+2. **App integrity → App signing:** copy the SHA-256 of Google's *app signing key*. Put it, and only it, into `ANDROID_CERT_FINGERPRINTS` in `production.env` (never the upload key's). Deploy, then run `check production` with that fingerprint. Without this step every copy installed from Play shows the address bar.
 3. **Internal testing** (up to 100 people, no waiting): upload the `.aab`, install from the link, repeat the phone check.
 4. **Closed testing:** upload the same build, invite the 12 or more testers by their Google accounts. The 14 days start when the twelfth has opted in. A tester who leaves can stop the count, so invite a few more. It can't start before `mozrewards.com` is live: testers must not be given the staging password.
 5. Write down the start date. **Production unlocks: start + 14 days**, then "Apply for production access" (Google reviews that too).

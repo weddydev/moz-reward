@@ -2,7 +2,7 @@
  * The Play listing's phone screenshots (P5-04), from a local PRODUCTION build with the demo seed only:
  *
  *   pnpm services:up && pnpm db:seed && pnpm build && pnpm start     (in one terminal)
- *   pnpm tsx --conditions=react-server scripts/twa-screenshots.ts    (in another)
+ *   pnpm tsx --conditions=react-server scripts/twa-screenshots.ts     (in another; add names, e.g. 3-offers, to retake only those)
  *
  * Signs in as the demo customer through the real email link (Mailpit). 1080 × 1920: Play refuses a picture more than
  * twice as tall as it is wide, so the web manifest's taller screenshots can't be used. Look at every picture before
@@ -36,7 +36,9 @@ async function signIn(page: Page): Promise<void> {
   await page.waitForURL(`${ORIGIN}/wallet`);
 }
 
-async function main(): Promise<void> {
+async function main(only: readonly string[]): Promise<void> {
+  const unknown = only.filter((name) => !SHOTS.some(([shot]) => shot === name));
+  if (unknown.length > 0) throw new Error(`twa: no such screenshot: ${unknown.join(", ")}`);
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({
@@ -51,14 +53,16 @@ async function main(): Promise<void> {
     const page = await context.newPage();
     await signIn(page);
     for (const [name, path] of SHOTS) {
+      if (only.length > 0 && !only.includes(name)) continue;
       await page.goto(`${ORIGIN}${path}`, { waitUntil: "load" });
       // Below the questions a new member sees first, and past the demo's mulled wine: no alcohol in a 13+ listing.
+      // 8 px above the card, inside the 16 px gap, so the card above doesn't show.
       if (path === "/offers")
         await page
           .getByTestId("feed-offer")
           .filter({ hasText: "sourdough" })
           .evaluate((el) => {
-            window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 24);
+            window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 8);
           });
       await page.waitForTimeout(2_500);
       await page.screenshot({ path: `twa/listing/screenshots/${name}.png` });
@@ -68,4 +72,4 @@ async function main(): Promise<void> {
   }
 }
 
-if (isDirectRun(import.meta.url)) void main();
+if (isDirectRun(import.meta.url)) void main(process.argv.slice(2));

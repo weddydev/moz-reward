@@ -70,7 +70,7 @@ export default async function PrivacyAndDataPage(): Promise<React.JSX.Element> {
         <TransitionLink
           href={DELETE_CONFIRM_PATH}
           direction="forward"
-          className="text-body text-danger flex min-h-12 items-center gap-2 self-start font-semibold"
+          className="pressable text-body text-danger flex min-h-12 touch-manipulation items-center gap-2 self-start font-semibold"
           data-testid="privacy-delete-link"
         >
           <Icon icon={Trash2} size={20} /> Delete my account
@@ -86,7 +86,7 @@ export default async function PrivacyAndDataPage(): Promise<React.JSX.Element> {
         <TransitionLink
           href="/me/privacy/complaint"
           direction="forward"
-          className="text-body flex min-h-12 items-center gap-2 self-start font-semibold"
+          className="pressable text-body flex min-h-12 touch-manipulation items-center gap-2 self-start font-semibold"
           data-testid="privacy-complaint-link"
         >
           <Icon icon={MessageSquareWarning} size={20} /> Make a complaint
