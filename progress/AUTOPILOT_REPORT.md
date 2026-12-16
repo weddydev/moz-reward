@@ -28,36 +28,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-15 night · started 22:16 IST · ended 05:31 (thought weekly limit) · **resumed 05:58 16 Dec** on the human's word · ended 09:16 (soft stop 09:30) · restart timers deleted
-Resumed 16 Dec 05:58 IST by the human ("keep working on autopilot"); soft stop 09:30; restart timer 11:03.
+Run: 2026-12-16 night · started 21:58 IST · soft stop 09:30 · restart timer 17 Dec 02:06 (usage reset ~02:00, human)
 ### Summary
-Resumed 05:58, ended 09:16 at the soft stop. **P5-07:** your 4 decisions applied (step I) + all 6 review LOWs fixed (step J); CI green (after a starved-runner re-run, KI-267); **not landed** because lane B landed P5-04 meanwhile: first job next session is rebase + new CI + landing. **P5-08:** steps H and C done, D partly; **Decision needed** below on initial-JS budgets (after our own trims). Human tasks handed to Badshah; lane B is recording them as done (H-121, H-122, H-123 done this morning).
+Running: P5-12 (steps A–E built; step D security review done, M1 fixed `7c0459f4`). F, G, H, K wait on H-110 / H-102 (human); then PX-04 (`pnpm parallel watch`) and the CLAUDE.md tidy-up diff (for the human, not committed).
 ### Done
-- Before autopilot (22:16, manual): P5-07 KI-350 red CI fixed (`7a4ed6f1`) + static guard; break-glass E2E 2/2; E2 re-review (no BLOCK/HIGH; MED-A fixed `a5a7fffb`); step F1 security.txt + `/vulnerability-disclosure` (`e9990f53`, local until CI 49589268000 reports).
-- 22:48 P5-07 **F2** `6697b9a4` + `a6f2d55c` (CodeQL, ZAP past basic auth, k6 switch, SBOM step, RUNBOOK §50); workflow test 6/6, actionlint clean, `pnpm check` 5420 tests green; CI 49589268000 on `7a4ed6f1` green.
-- 23:21 P5-07 **G1** `43434def`: OSV 0 high/critical (glob override, L126 fixed), Semgrep 0, SECURITY_REPORT rows, dispatched ZAP baseline FAIL 0 / 9 WARN (its public log deleted; console now kept out of the log, MEDIUM fixed test-first).
-- 23:43 P5-07 **H1** gate:task (unit 5421, int 8312, build, sast green; one E2E timing bug in the test fixed) + criteria walk `docs/evidence/P5-07-walk.md`; final task review: no BLOCK/HIGH, 2 MEDIUM fixed test-first in **H2** `b9dadfbf` (re-review running); `ci.yml` lock freed for lane B's WebKit 6-shard ask.
-- 02:20 H2 re-review: no findings (both MEDIUMs closed). CI 49607285000 on `43434def` green.
-- 02:31 P5-07 **H3** `adcc5eca`: SECURITY_REPORT 14 → 83 evidence, 19 deferred (to P5-12/13/14), 13 open (each named: H-103/104/105, H-31b Renovate, SBOM, CodeQL first run, signed-in ZAP, headers, recovery-code compare); 3 new guard tests. **H4** `43e07e62`: recovery-code options explicit (library defaults pinned).
-- 03:09 P5-07 H4 review: no BLOCK/HIGH/MEDIUM; its LOW fixed (`6f5b1c21`, codes proven ciphertext). **Started P5-08** (Performance pass; ready once lane B landed P5-02).
-- 06:00–07:01 (resumed run): steward rebased P5-07 (`4ce159e4`, CI green) + P5-08 (`12e258e0`); P5-07 step I `6cc43b63` (human's 4 decisions, demo exemption test-first, T-21), review no BLOCK/HIGH; P5-08 **step H** `c82b7e9f`; human tasks → Badshah; KI-266 FYI to lane B.
-- 07:01–09:16: P5-07 step J `13516492` (6 LOWs fixed, gate:task green but perf KI-48 76.7 ms), CI red → root cause starved runner (KI-267), re-run green, spec-repeat 16/16; docs `862fbd18`. P5-08 step C `2f844ead` (Lighthouse 37 routes; LCP/CLS pass everywhere; JS over budget) + D scaffold.
 ### Parked (needs you)
-- (none) P5-07 decided ~06:30 16 Dec; its landing waits only on the rebase over P5-04 + green CI (Claude, next session).
 ### Decisions to review
-- DECISIONS "P5-07 step F2": `STAGING_URL` stays unset until P5-07 lands (main's old k6/ZAP-upload jobs would start); base image digest kept; CodeQL pinned to v4.39.6 (v4.39.7 was a day old); script is `pnpm sbom:image`.
-- DECISIONS "P5-07 step F1" item 2: the disclosure policy's promises (reply in 5 working days, 90 days, good-faith promise, no paid bounty); page is a draft for the solicitor.
-- **Recovery-code compare** (SECURITY rows 2.3/14.2): Better Auth checks a recovery code with `codes.includes()` (not constant-time; `node_modules/better-auth/dist/plugins/two-factor/backup-codes/index.mjs:40`). Bounds: 10 codes × ~59.5 bits; 5 tries per challenge, 10 failures → 15-min lock, 10/15 min per IP, per-user backoff. **(A, suggested)** accept with a DECISIONS deferral, revisit on Better Auth upgrades; (B) our own constant-time verify via `storeBackupCodes` hooks / a before-hook (more custom auth code).
-- **19 deferrals** in DECISIONS "P5-07 step H3" (rows → P5-12, P5-13, P5-14): please glance; they become CARRIED rows at landing.
-- DECISIONS "P5-08 step E" / "step E2": covers must state `sizes`; uploaded photos now carry their own size set in the file name (no migration, no backfill pre-launch), served as AVIF/WebP srcsets; reward pictures get a 192 px width. Desktop cover 81–531 KB → 11.5–40 KB; logos ≤ 11.2 KB; rewards ≤ 6.7 KB.
-- DECISIONS "P5-08 step G": `pnpm db:explain` on the launch-tier seed found no seq scan on a table > 10k rows; no index added.
 ### Questions
-- **Answered 16 Dec ~09:40 (human): the 6 ceilings accepted, one-off** (`52870ff7`). Still open after the trims: the 20 routes without a ceiling. **Answered 16 Dec ~10:30: ceilings accepted for the 21 remaining routes** (`5b8a916f`). Was: initial JS (P5-08 step C, Mac Lighthouse, KB gzip).** Over your ceilings: landing 171.4 (162), offers 203.1 (200), wallet-50 205.0 (202.5), shop-page 236.0 (228.5), dashboard 206.8 (202), offer-detail 211.5 (204); 20 more routes past the 15% zone (195.7–260.4; list in `docs/plans/p5-08.md` §9 "Step C"). Claude first fixes leaks that are ours (`/me` 260.4 loads zod + webauthn client-side) and attributes the +4.1 KB shell growth since 14 Dec (likely lane B's P5-02/P5-03 `pwa/`+`install/`); then asks you: new ceilings or more cuts. Nothing raised.
-- **Answered 16 Dec ~11:40 (human: "Claude chooses, least effort"): option (a), accepted for detail-heavy photos** (DECISIONS "P5-08 step E3 cover bytes" on `wip/P5-08`). Was: **Decision needed: 1920 cover bytes (P5-08 step E3, DECISIONS "P5-08 step E3").** After per-width encoder settings, the 1280 cover (what a 3x phone picks) is ≤ 98 KB AVIF on all six detailed samples, but the most detailed sample's 1920 AVIF is **167.7 KB (+40% over the 120 KB per-image budget)**; it goes to 2x desktops on the shop page and (by WebKit's rule, not seen on a device) Safari on 430/440 px iPhones. Options: (a) accept for detail-heavy photos; (b) q35 at 1920 → 131 KB (inside the 15% zone) but visibly smoother at full size; (c) add a 1440 width → those iPhones get ≤ ~124 KB, 2x desktops still get 1920. Suggested: (c) + (a) for 2x desktop. Nothing raised meanwhile; P5-08 continues.
-- (open since 15 Dec ~11:55) Staging demo admin owner needs a passkey after each weekly demo reset: presenter registers a real one (built, secure) or demo accounts exempt on staging?
-- (asked again 16 Dec 11:40, still open) Secret scanning + push protection are **off** on this public repo (F2 subagent, LOW). Suggested: switch both on (repo Settings → Code security; free for public repos). Claude didn't change repo security settings overnight.
-- **Answered 16 Dec ~11:40 (human: kill if not useful): killed** (each `pgrep -f` matched its own command line, so they could never end). Was: Three "wait" loops from 13 Dec still run on this Mac (PIDs 29387, 42933, 46528; they never end). Not started by this run, so left alone: OK to kill?
 ### Awaiting sign-off
+- none
 
 ## Lane B · Badshah
 Run: 2026-12-15 night · started 22:18 IST · ended 09:08 (soft stop 09:00) · restart timers 02:29 (fired, the run was still going) and 07:36 (replaced: the limit hit ~06:25, reset 07:20); none pending
