@@ -39,10 +39,15 @@ function land(places: readonly HTMLElement[]): boolean {
   return true;
 }
 
-/** A control, what is around it, and the page it was on. */
-type Place = { el: Element; places: HTMLElement[]; path: string };
+/** A control, what is around it, the dialog it is in (asked now: once removed it is in none), and its page. */
+type Place = { el: Element; places: HTMLElement[]; dialog: Element | null; path: string };
 
-const placeOf = (el: Element): Place => ({ el, places: around(el), path: location.pathname });
+const placeOf = (el: Element): Place => ({
+  el,
+  places: around(el),
+  dialog: el.closest("dialog"),
+  path: location.pathname,
+});
 
 /**
  * When the control someone just used goes away, their place on the page stays (WCAG 2.4.3; DESIGN §13). "Request
@@ -59,7 +64,7 @@ export function keepFocus(): () => void {
   const onFocus = (e: FocusEvent): void => {
     const el = e.target;
     const dialog = el instanceof Element ? el.closest("dialog") : null;
-    const from = used?.el.closest("dialog");
+    const from = used?.dialog;
     // Into a dialog from outside it, and not back from one that was opened inside it.
     if (dialog && from !== dialog && !(from && dialog.contains(openers.get(from)?.el ?? null))) {
       const trigger = currentTrigger();
@@ -92,7 +97,7 @@ export function keepFocus(): () => void {
     const was = used;
     used = null;
     if (!nowhere()) return;
-    const dialog = was.el.closest("dialog");
+    const { dialog } = was;
     // Another page, or a whole overlay its parent took away: what opened it.
     if (was.path !== location.pathname) back(was);
     else if (dialog && !dialog.isConnected) back(openers.get(dialog));

@@ -62,6 +62,25 @@ it("[P5-09] an overlay its parent takes away: back to what opened it, also after
   expect(document.activeElement).toBe(el("ask"));
 });
 
+it("[P5-09] a step replaced inside an open overlay: what opened it is still what closes it", async () => {
+  el("ask").focus();
+  el("main").insertAdjacentHTML(
+    "beforeend",
+    `<dialog open id="d"><div id="body"><button id="send">Approve</button></div></dialog>`,
+  );
+  el("send").focus();
+  // The answer takes the form's place and the focus in one go, then the list loses the request.
+  el("send").remove();
+  el("body").innerHTML = `<button id="done">Done</button>`;
+  el("done").focus();
+  await seen();
+  el("ask").remove();
+  await seen();
+  el("d").remove();
+  await seen();
+  expect(document.activeElement).toBe(el("slot"));
+});
+
 it("[P5-09] its whole card goes too: the next thing out that is still there", async () => {
   el("ask").focus();
   el("card").remove();

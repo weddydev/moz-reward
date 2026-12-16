@@ -157,6 +157,7 @@ test("[P5-09] the checks see a target too small, a region in a region and an err
   page,
 }) => {
   await page.goto("/dev/guard-check");
+  await page.waitForSelector("html[data-hydrated]"); // not while React still compares the page with its HTML
   await page.evaluate(() => {
     const box = document.createElement("div");
     box.innerHTML = `
@@ -169,9 +170,12 @@ test("[P5-09] the checks see a target too small, a region in a region and an err
   expect(await smallTargets(page, "main")).toEqual([
     expect.stringContaining('20×20 narrow short: button "Tiny"'),
   ]);
-  expect(await markupProblems(page)).toEqual([
-    expect.stringContaining("a live region inside another"),
-    expect.stringContaining('marked invalid with no message linked: input "Amount"'),
-  ]);
+  // Polled: the app's own watcher keeps a region that arrives filled quiet for a moment.
+  await expect
+    .poll(() => markupProblems(page))
+    .toEqual([
+      expect.stringContaining("a live region inside another"),
+      expect.stringContaining('marked invalid with no message linked: input "Amount"'),
+    ]);
   await page.goto("/dev/guard-check"); // a clean page for the guard's closing scan
 });
