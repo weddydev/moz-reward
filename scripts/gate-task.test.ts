@@ -4,7 +4,9 @@ import {
   CI_WEBKIT_PROJECTS,
   GATE_LINUX_PROJECTS,
   nativeWindowsWarning,
+  nextUntickedTask,
   perfE2eArgs,
+  resolveTaskIds,
   taskE2eArgs,
 } from "./gate-task";
 
@@ -54,5 +56,17 @@ describe("[P0-14] perf-budget specs run alone, one worker (process audit, 21 Nov
       "--workers",
       "1",
     ]);
+  });
+});
+
+describe("[DR-02] gate:task knows the demo release phase's task IDs (phase DR, human 17 Dec 2026)", () => {
+  const phases = "- [x] DR-01 · Stop\n- [ ] DR-02 · Staging\n- [ ] P6-01 · Later\n";
+  it("[DR-02] takes a DR ID from arguments, unpushed commits and the branch name", () => {
+    expect(resolveTaskIds(["DR-02"], "", phases).ids).toEqual(["DR-02"]);
+    expect(resolveTaskIds([], "feat(market): DR-02 step B", phases).ids).toEqual(["DR-02"]);
+    expect(resolveTaskIds([], "", phases, "wip/DR-02").ids).toEqual(["DR-02"]);
+  });
+  it("[DR-02] the next unticked task can be a DR task", () => {
+    expect(nextUntickedTask(phases)).toBe("DR-02");
   });
 });

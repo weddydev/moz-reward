@@ -195,7 +195,7 @@ async function expectDraftNotice(page: Page): Promise<void> {
   );
 }
 
-test("[DR-02] the Market, a listing, a seller profile and the sell page show the demo draft-rules notice", async ({
+test("[DR-02] the Market, a listing, a seller profile, the sell page and My listings show the demo draft-rules notice", async ({
   page,
   signInAs,
   shoot,
@@ -222,5 +222,7 @@ test("[DR-02] the Market, a listing, a seller profile and the sell page show the
   });
   expect(adult.ok()).toBe(true);
   await page.goto("/market/sell");
+  await expectDraftNotice(page);
+  await page.goto("/market/mine");
   await expectDraftNotice(page);
 });

@@ -2,6 +2,7 @@ import { Plus } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Icon } from "@/components/ui/Icon";
+import { MarketDraftNotice } from "@/features/marketplace/MarketDraftNotice";
 import { MyListings } from "@/features/marketplace/MyListings";
 import { ActiveCount, NotASellerAccount, SuspensionNotice } from "@/features/marketplace/SellPage";
 import { decisionsByListing } from "@/features/moderation/view";
@@ -61,6 +62,7 @@ export default async function Mine(): Promise<React.JSX.Element> {
           ) : null}
         </div>
       </header>
+      <MarketDraftNotice />
       {moderation.suspension ? (
         <SuspensionNotice actionId={moderation.suspension.actionId} />
       ) : null}

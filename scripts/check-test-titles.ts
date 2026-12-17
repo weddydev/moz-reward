@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 
-const TAG = /\[(?:P\d-\d{2}[a-z]?|PD-\d{2}|PX-\d{2}|S-\d{2}|J\d{1,2})\]/;
+const TAG = /\[(?:P\d-\d{2}[a-z]?|PD-\d{2}|PX-\d{2}|DR-\d{2}|S-\d{2}|J\d{1,2})\]/;
 const TEST_FILE = /\.(test|spec)\.tsx?$/;
 const ROOTS = ["src", "tests"];
 const CALLEES = new Set(["it", "test", "describe"]);
@@ -110,7 +110,7 @@ function main(): void {
     return;
   }
   console.warn(
-    `[titles] ${problems.length} test(s) without [Pn-nn]/[PD-nn]/[PX-nn]/[Jn]/[S-nn] in their title or describe:\n${problems.map((p) => `  ${p}`).join("\n")}`,
+    `[titles] ${problems.length} test(s) without [Pn-nn]/[PD-nn]/[PX-nn]/[DR-nn]/[Jn]/[S-nn] in their title or describe:\n${problems.map((p) => `  ${p}`).join("\n")}`,
   );
   if (strict) process.exit(1);
 }

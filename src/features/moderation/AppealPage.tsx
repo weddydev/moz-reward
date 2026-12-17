@@ -25,6 +25,7 @@ export function AppealPage({
   listingTitle,
   marketOn,
   now,
+  notice = null,
 }: {
   action: OwnActionView;
   /** The removed or warned listing's title, while the seller can still read it. */
@@ -32,6 +33,8 @@ export function AppealPage({
   /** The Market is on: back to My listings; off (the page stays open for appeals), back to Notifications. */
   marketOn: boolean;
   now: number;
+  /** DR-02 (T-24): the server's demo draft-rules notice, while the Market is on. */
+  notice?: React.ReactNode;
 }): React.JSX.Element {
   const view = appealView(action, now);
   const [sent, setSent] = useState(false);
@@ -49,6 +52,7 @@ export function AppealPage({
       >
         <Icon icon={ChevronLeft} size={18} /> {marketOn ? "My listings" : "Notifications"}
       </TransitionLink>
+      {notice}
       <header className="flex flex-col gap-1">
         <h1 className="text-h1">{view.title}</h1>
         <p className="text-body text-ink-2">{view.on}</p>
