@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { __resetUpdateHolds, holdUpdates } from "@/lib/update-hold";
+import { __resetUpdateHolds, holdUpdates, updateStarting } from "@/lib/update-hold";
 
 type Action = { label: string; onPress: () => void; onDismiss: () => void };
 const toasts = new Map<number, Action>();
@@ -108,6 +108,27 @@ describe("[P5-02] update prompt", () => {
     sw.dispatchEvent(new Event("controllerchange"));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(offered()).toBe(0);
+  });
+
+  it("[P5-02] from the tap until the version starts, the old worker is to be left alone (KI-370)", () => {
+    const worker = arrive();
+    expect(updateStarting()).toBe(false);
+    press("onPress");
+    expect(updateStarting()).toBe(true);
+    // Still so when the version is late and the toast is offered again.
+    vi.advanceTimersByTime(APPLY_TIMEOUT_MS);
+    expect(offered()).toBe(1);
+    expect(updateStarting()).toBe(true);
+    takeOver(worker);
+    expect(updateStarting()).toBe(false);
+  });
+
+  it("[P5-02] a tapped version that is replaced frees the old worker again", () => {
+    const worker = arrive();
+    press("onPress");
+    worker.state = "redundant";
+    worker.dispatchEvent(new Event("statechange"));
+    expect(updateStarting()).toBe(false);
   });
 
   it("[P5-02] another tab applied it: the toast goes, this tab never reloads", () => {

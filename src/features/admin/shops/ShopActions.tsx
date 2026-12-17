@@ -143,6 +143,8 @@ export function ShopActions({
             onClick={() => {
               setDialog("close");
             }}
+            // White on the shared flow's lightest band is 3:1 (C-319): this button's flow is the deeper one.
+            className="[--molten-danger-flow:var(--molten-danger-flow-deep)]"
             data-testid="shop-close"
           >
             Close shop

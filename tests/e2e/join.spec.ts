@@ -94,7 +94,10 @@ test("[J1][P1-04] scan → gate → Collect points → email link → profile �
   const memberId = (await page.getByTestId("member-id").textContent())?.trim() ?? "";
   expect(memberId).toMatch(MEMBER_ID);
   // The phone is never shown back on the page, not even masked (the card carries name + member ID only).
-  expect(await page.content()).not.toContain("7400");
+  // Its first digits are looked for in what is shown, the whole number anywhere in the HTML: four digits alone can turn
+  // up by chance in a nonce, an id or a timestamp there (CI 50028574708).
+  expect(await page.locator("body").innerText()).not.toContain("7400");
+  expect(await page.content()).not.toMatch(/7400\D{0,3}123\D{0,3}456/);
   await shoot("shop-page-welcome");
 
   // Re-scan: a member gets their shop page, never the sheet, and no second membership.

@@ -207,7 +207,8 @@ export function LiquidChoice<T extends string>({
           {o.detail ? (
             <>
               {" "}
-              <small>{o.detail}</small>
+              {/* Chosen: the reference's gold-deep is 2.1–3.8:1 on the blob (C-319, human 17 Dec 2026). */}
+              <small className="[--gold-deep:var(--obsidian-2)]">{o.detail}</small>
             </>
           ) : null}
         </button>

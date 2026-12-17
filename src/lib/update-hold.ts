@@ -37,8 +37,21 @@ export function subscribeUpdateHold(listener: () => void): () => void {
   };
 }
 
+let starting = false;
+
+/**
+ * True from the tap on "Update" until the new version starts (or the tap is forgotten). Meanwhile the app sends the old
+ * worker nothing it can do without: in Chromium an event that reaches it just after the tap keeps it running, and the
+ * new version then starts only once the old one has been idle for about half a minute (KI-370).
+ */
+export const updateStarting = (): boolean => starting;
+export function setUpdateStarting(value: boolean): void {
+  starting = value;
+}
+
 /** Test helper. */
 export function __resetUpdateHolds(): void {
   holds.clear();
+  starting = false;
   listeners.clear();
 }

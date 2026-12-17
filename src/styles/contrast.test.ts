@@ -48,6 +48,37 @@ describe("[P0-08] contrast maths (WCAG 2.2)", () => {
   });
 });
 
+describe("[P5-09] text on gradients and moving light (C-319)", () => {
+  /** Every colour stop of a gradient token: contrast with the lightest or darkest stop bounds the whole fill. */
+  const stops = (name: string): string[] => {
+    const value = css.split(`--${name}: `)[1]?.split(";")[0] ?? "";
+    return value.match(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi) ?? [];
+  };
+
+  it.each([
+    ["obsidian-2", "liquid-blob", 4],
+    ["on-danger", "molten-danger-flow-deep", 5],
+  ])("%s is at least 4.5:1 on every stop of %s", (fg, gradient, count) => {
+    const text = parseHex(fg === "on-danger" ? token("surface") : token(fg));
+    const found = stops(gradient);
+    expect(found).toHaveLength(count);
+    for (const stop of found)
+      expect(contrast(text, parseHex(stop)), stop).toBeGreaterThanOrEqual(BODY);
+  });
+
+  it("ink-2 is at least 4.5:1 on the vault's darkest ground", () => {
+    expect(contrast(parseHex(token("ink-2")), parseHex(token("champagne")))).toBeGreaterThanOrEqual(
+      BODY,
+    );
+  });
+
+  it("on-obsidian-3 is at least 4.5:1 where the Wallet total's turning light is brightest", () => {
+    // `.m-total::before`: rgba(255, 206, 74, .35) = --gold-bright at 35% over --obsidian.
+    const lit = resolveColour({ mix: ["gold-bright", 35, "obsidian"] }, token);
+    expect(contrast(parseHex(token("on-obsidian-3")), lit)).toBeGreaterThanOrEqual(BODY);
+  });
+});
+
 describe("[P0-08] token contrast (WCAG AA)", () => {
   it.each(contrastResults(token).map((r) => [colourLabel(r.fg), colourLabel(r.bg), r] as const))(
     "%s on %s meets its minimum",

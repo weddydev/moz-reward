@@ -169,6 +169,10 @@ export const TOKEN_GROUPS: readonly TokenGroup[] = [
       { name: "molten-base", use: "Molten button base under the flowing fill (PD-04)" },
       { name: "molten-flow", use: "Molten button's flowing fill, a 4.5 s loop (PD-04)" },
       { name: "molten-danger-flow", use: "Destructive button's flowing fill (PD-04)" },
+      {
+        name: "molten-danger-flow-deep",
+        use: "The same, its light held to 4.5:1 under white text (C-319)",
+      },
       { name: "coin-face", use: "Coin switch knob, M face (PD-05)" },
       { name: "coin-face-on", use: "Coin switch knob, tick face (PD-05)" },
       { name: "slider-coin", use: "Molten slider coin thumb (PD-06)" },
