@@ -1,8 +1,10 @@
 /**
- * `pnpm backup:verify` (P0-15 D3, H-29): proves on a developer's laptop that the newest encrypted backup in B2
- * can really be restored. The host never holds the private key, so this is the only proof of decryptability.
+ * `pnpm backup:verify` (P0-15 D3, H-29): proves on a developer's laptop that the newest encrypted backup in R2
+ * (B2 until H-102, T-1) can really be restored. The host never holds the private key, so this is the only proof of
+ * decryptability.
  *
- *   export B2_RESTORE_KEY_ID=… B2_RESTORE_KEY=…      # read-only `moz-backups-restore` key, this shell only
+ *   export R2_RESTORE_ENDPOINT=… R2_RESTORE_ACCESS_KEY_ID=… R2_RESTORE_SECRET_ACCESS_KEY=…   # read-only R2 token
+ *     (or, until H-102 step 5, B2_RESTORE_KEY_ID=… B2_RESTORE_KEY=…: the read-only B2 key), this shell only
  *   pnpm backup:verify --key-file <private key .asc | -> [--env staging|production] [--max-age-hours 26]
  *   pnpm backup:verify --key-file … [--env …] --wal --target-time <ISO with zone>   (point in time, D3b: backup-pitr.ts)
  *     [--disk-encrypted]   (production only, where the disk can't be checked: Windows/BitLocker)
@@ -15,8 +17,9 @@
  * infra/backup/checks.sql. Prints `check|pass|detail` lines and PASS/FAIL. The container, the agent, the
  * downloads and the GNUPGHOME are removed on every exit, Ctrl-C included.
  *
- * Bucket, region, endpoint and fingerprint come from infra/host/moz-backup (one source); the CLI takes no
- * overrides. Real customer data is decrypted here: run it only on an encrypted disk (DPIA/ROPA note, SECURITY §11).
+ * Bucket, region, the endpoint's shape and fingerprint come from infra/host/moz-backup (one source); the CLI
+ * takes no overrides (R2's endpoint holds the account id, so the laptop supplies it and the script's pattern
+ * checks it). Real customer data is decrypted here: run it only on an encrypted disk (DPIA/ROPA note, SECURITY §11).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -113,6 +116,50 @@ export function dumpTimeProblem(dump: Dump, now: Date, maxAgeHours: number): str
   return null;
 }
 
+export interface RestoreSource {
+  constants: BackupConstants;
+  credentials: { accessKeyId: string; secretAccessKey: string };
+}
+
+/**
+ * Where the restore reads from, from this shell's environment: R2 (H-102) when any R2_RESTORE_* is set, and then
+ * all three; else B2's read-only key (T-1, until H-102 step 5). Messages name variables, never values.
+ */
+export function restoreSource(
+  script: string,
+  env: BackupEnv,
+  vars: Readonly<Record<string, string | undefined>>,
+): RestoreSource {
+  const r2 = [
+    "R2_RESTORE_ENDPOINT",
+    "R2_RESTORE_ACCESS_KEY_ID",
+    "R2_RESTORE_SECRET_ACCESS_KEY",
+  ] as const;
+  if (r2.some((name) => vars[name])) {
+    const missing = r2.filter((name) => !vars[name]);
+    if (missing.length > 0)
+      throw new Error(`export ${missing.join(" and ")} too (the R2 restore token)`);
+    return {
+      constants: readBackupConstants(script, env, vars.R2_RESTORE_ENDPOINT),
+      credentials: {
+        accessKeyId: vars.R2_RESTORE_ACCESS_KEY_ID ?? "",
+        secretAccessKey: vars.R2_RESTORE_SECRET_ACCESS_KEY ?? "",
+      },
+    };
+  }
+  const accessKeyId = vars.B2_RESTORE_KEY_ID ?? "";
+  const secretAccessKey = vars.B2_RESTORE_KEY ?? "";
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error(
+      `export ${r2.join(", ")} in this shell (the read-only R2 restore token; never in .env.local)`,
+    );
+  }
+  return {
+    constants: readBackupConstants(script, env),
+    credentials: { accessKeyId, secretAccessKey },
+  };
+}
+
 export interface VerifyOptions {
   env: BackupEnv;
   keyFile: string;
@@ -182,7 +229,7 @@ for db in $DBS; do
 done
 scratch_psql -d moz <"$INFRA/backup/checks.sql"`;
 
-/** The restore shell's environment: an allowlist, not the caller's (no B2 key, no BASH_ENV or bash functions). */
+/** The restore shell's environment: an allowlist, not the caller's (no restore key, no BASH_ENV or bash functions). */
 export function restoreEnv(
   o: Pick<VerifyOptions, "env" | "image" | "repoRoot" | "readySeconds" | "testPrelude">,
   work: string,
@@ -393,18 +440,18 @@ async function main(): Promise<number> {
     );
     return 64;
   }
-  const accessKeyId = process.env.B2_RESTORE_KEY_ID ?? "";
-  const secretAccessKey = process.env.B2_RESTORE_KEY ?? "";
-  if (!accessKeyId || !secretAccessKey) {
-    console.error(
-      "backup:verify: export B2_RESTORE_KEY_ID and B2_RESTORE_KEY in this shell (the read-only restore key; never in .env.local)",
+  let source: RestoreSource;
+  try {
+    source = restoreSource(
+      readFileSync(path.join(repoRoot, "infra", "host", "moz-backup"), "utf8"),
+      args.env,
+      process.env,
     );
+  } catch (e) {
+    console.error(`backup:verify: ${(e as Error).message}`);
     return 64;
   }
-  const constants = readBackupConstants(
-    readFileSync(path.join(repoRoot, "infra", "host", "moz-backup"), "utf8"),
-  );
-  const credentials = { accessKeyId, secretAccessKey };
+  const { constants, credentials } = source;
   const log = (line: string) => {
     say(`backup:verify: ${line}`);
   };

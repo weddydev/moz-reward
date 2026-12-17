@@ -161,7 +161,7 @@ describe("[P0-15] moz-backup object keys and listings", () => {
   });
 });
 
-describe("[P0-15] moz-backup checks what B2 stored against what was sent", () => {
+describe("[P0-15] moz-backup checks what was stored against what was sent", () => {
   const stored = (size: number, md5: string, version = "", versions = ""): Run =>
     run('check_stored "$1" "$2" "$3" "$4" "$5" "$6"', [
       KEY,
@@ -231,17 +231,19 @@ describe("[P0-15] moz-backup checks what B2 stored against what was sent", () =>
   });
 });
 
-describe("[P0-15] moz-backup credentials file", () => {
-  const creds = (body: string): Run => {
-    const etc = path.join(tmp, `etc-${String(Math.random()).slice(2)}`);
-    mkdirSync(path.join(etc, "staging", "env"), { recursive: true });
-    writeFileSync(path.join(etc, "staging", "env", "backup.env"), body);
-    return run(
-      'MOZ_ETC_ROOT="$1"; load_creds staging; printf "%s|%s" "${#S3_KEY_ID}" "${#S3_SECRET}"',
-      [etc.replaceAll("\\", "/")],
-    );
-  };
+/** load_creds on a temporary backup.env, then `show` (default: the key pair's lengths). */
+function creds(
+  body: string,
+  env = "staging",
+  show = 'printf "%s|%s" "${#S3_KEY_ID}" "${#S3_SECRET}"',
+): Run {
+  const etc = path.join(tmp, `etc-${String(Math.random()).slice(2)}`);
+  mkdirSync(path.join(etc, env, "env"), { recursive: true });
+  writeFileSync(path.join(etc, env, "env", "backup.env"), body);
+  return run(`MOZ_ETC_ROOT="$1"; load_creds "$2"; ${show}`, [etc.replaceAll("\\", "/"), env]);
+}
 
+describe("[P0-15] moz-backup credentials file", () => {
   it("[P0-15] reads the two keys moz-deploy wrote", () => {
     const r = creds(
       "# Written by moz-deploy write-env (staging/backup). Do not edit by hand.\nB2_KEY_ID='003a1b2c3d4e5f60000000009'\nB2_APP_KEY='K003abcdefghijklmnopqrstuvwxyzABCD'\n",
@@ -264,10 +266,208 @@ describe("[P0-15] moz-backup credentials file", () => {
     expect(r.stderr).toMatch(message);
   });
 
-  it("[P0-15] fails clearly when the file does not exist yet (before H-42)", () => {
+  it("[P0-15] fails clearly when the file does not exist yet (before H-102)", () => {
     const r = run('MOZ_ETC_ROOT="$1"; load_creds staging', [tmp.replaceAll("\\", "/")]);
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/no B2 credentials.*H-42/);
+    expect(r.stderr).toMatch(/no backup credentials.*H-102/);
+  });
+
+  it("[P5-12] B2 key pair: the fixed B2 endpoint, region and bucket (T-1, until H-102 step 4)", () => {
+    const r = creds(
+      `B2_KEY_ID='003a1b2c3d4e5f60000000009'\nB2_APP_KEY='K003abcdefghijklmnopqrstuvwxyzABCD'\n`,
+      "staging",
+      'printf "%s|%s|%s|%s" "$S3_PROVIDER" "$S3_ENDPOINT" "$S3_REGION" "$S3_BUCKET"',
+    );
+    expect(r.stdout).toBe(
+      "b2|https://s3.eu-central-003.backblazeb2.com|eu-central-003|mozrewards-backups-dfd829",
+    );
+  });
+});
+
+describe("[P5-12] moz-backup on R2 (H-102)", () => {
+  const ACCOUNT = "0123456789abcdef0123456789abcdef";
+  const R2_ID = "a".repeat(32);
+  const R2_SECRET = "b".repeat(64);
+  const r2Body = (
+    endpoint = `https://${ACCOUNT}.r2.cloudflarestorage.com`,
+    id = R2_ID,
+    secret = R2_SECRET,
+  ) =>
+    `# Written by moz-deploy write-env (staging/backup). Do not edit by hand.\nR2_ENDPOINT='${endpoint}'\nR2_ACCESS_KEY_ID='${id}'\nR2_SECRET_ACCESS_KEY='${secret}'\n`;
+  const show =
+    'printf "%s|%s|%s|%s|%s|%s" "$S3_PROVIDER" "$S3_ENDPOINT" "$S3_REGION" "$S3_BUCKET" "${#S3_KEY_ID}" "${#S3_SECRET}"';
+
+  it.each(["staging", "production"])(
+    "[P5-12] %s: endpoint from the file, region auto, the environment's own bucket",
+    (env) => {
+      const r = creds(r2Body(), env, show);
+      expect(r.stderr).toBe("");
+      expect(r.stdout).toBe(
+        `r2|https://${ACCOUNT}.r2.cloudflarestorage.com|auto|moz-backups-${env}|32|64`,
+      );
+    },
+  );
+
+  it("[P5-12] accepts the EU jurisdiction endpoint", () => {
+    const r = creds(r2Body(`https://${ACCOUNT}.eu.r2.cloudflarestorage.com`), "staging", show);
+    expect(r.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "another host",
+      r2Body("https://evil.example"),
+      /R2_ENDPOINT missing or not an R2 S3 endpoint/,
+    ],
+    ["plain http", r2Body(`http://${ACCOUNT}.r2.cloudflarestorage.com`), /not an R2 S3 endpoint/],
+    [
+      "a look-alike host",
+      r2Body(`https://${ACCOUNT}.r2.cloudflarestorage.com.evil.example`),
+      /not an R2 S3 endpoint/,
+    ],
+    [
+      "a path after the host",
+      r2Body(`https://${ACCOUNT}.r2.cloudflarestorage.com/other-bucket`),
+      /not an R2 S3 endpoint/,
+    ],
+    ["a short account id", r2Body("https://abc.r2.cloudflarestorage.com"), /not an R2 S3 endpoint/],
+    ["a malformed key id", r2Body(undefined, "not-hex"), /R2_ACCESS_KEY_ID missing or malformed/],
+    [
+      "a malformed secret",
+      r2Body(undefined, R2_ID, "short"),
+      /R2_SECRET_ACCESS_KEY missing or malformed/,
+    ],
+    ["a missing secret", r2Body().replace(/^R2_SECRET.*$/m, ""), /R2_SECRET_ACCESS_KEY missing/],
+    [
+      "R2 and B2 keys together",
+      `${r2Body()}B2_KEY_ID='003a1b2c3d4e5f60000000009'\n`,
+      /both R2 and B2 keys/,
+    ],
+  ])("[P5-12] refuses %s", (_name, body, message) => {
+    const r = creds(body, "staging", show);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(message);
+    expect(r.stdout).toBe("");
+  });
+
+  // put_object with curl replaced by a stub that prints its headers and answers with a version id.
+  const put = (provider: "r2" | "b2"): Run => {
+    const work = mkdtempSync(path.join(tmp, "put-")).replaceAll("\\", "/");
+    const file = path.join(work, "x.gpg").replaceAll("\\", "/");
+    writeFileSync(file, "x");
+    return run(
+      `WORK="$1"; S3_PROVIDER=${provider}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
+       s3() { local a h=""; for a in "$@"; do [[ $a == -D ]] && h=1 && continue; if [[ $h == 1 ]]; then printf 'HTTP/1.1 200 OK\r\nx-amz-version-id: v123\r\n' >"$a"; h=""; fi; done; printf '%s\n' "$@" >"$WORK/args"; }
+       v=$(put_object "$2" k/x.gpg md5b64 sha) || exit 1; printf 'version=%s\n' "$v"; cat "$WORK/args"`,
+      [work, file],
+    );
+  };
+
+  it("[P5-12] R2: the upload is write-once (If-None-Match: *) and no version id is returned", () => {
+    const r = put("r2");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^version=\n/);
+    expect(r.stdout).toContain("\nIf-None-Match: *\n");
+    expect(r.stdout).toContain("\nContent-MD5: md5b64\n");
+  });
+
+  it("[P5-12] B2: no If-None-Match, and the version id is checked as before", () => {
+    const r = put("b2");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/^version=v123\n/);
+    expect(r.stdout).not.toContain("If-None-Match");
+  });
+
+  // check_dump_lock with curl stubbed: listing (canary listed or not), PUT and DELETE are logged to stdout and the
+  // DELETE answers with the given HTTP status.
+  const lockCheck = (
+    deleteCode: string,
+    opts: { provider?: "r2" | "b2"; listed?: boolean } = {},
+  ): Run => {
+    const work = mkdtempSync(path.join(tmp, "lock-")).replaceAll("\\", "/");
+    const canary = "staging/dumps/.lock-canary-2026-12-17";
+    const listing = opts.listed ? listXml([{ key: canary, size: 66, etag: MD5 }]) : listXml([]);
+    return run(
+      `WORK="$1"; S3_PROVIDER=${opts.provider ?? "r2"}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
+       LISTING=$2 CODE=$3
+       s3() {
+         local a prev="" method=GET url=""
+         for a in "$@"; do
+           [[ $prev == -X ]] && method=$a
+           [[ $prev == -T ]] && method=PUT
+           [[ $a == https://* ]] && url=$a
+           prev=$a
+         done
+         echo "$method \${url#https://e.example/}" >>"$WORK/log"
+         case $method in
+           GET) printf '%s' "$LISTING" ;;
+           DELETE) printf '%s' "$CODE"; [[ $CODE == 2* ]] ;;
+         esac
+       }
+       rc=0; (check_dump_lock staging 2026-12-17) || rc=$?; cat "$WORK/log" 2>/dev/null || true; exit "$rc"`,
+      [work, listing, deleteCode],
+    );
+  };
+
+  it("[P5-12] R2 bucket lock: uploads a missing canary, a refused delete (403/409/412) passes", () => {
+    for (const code of ["403", "409", "412"]) {
+      const r = lockCheck(code);
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toBe(
+        [
+          "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-2026-12-17",
+          "PUT b/staging/dumps/.lock-canary-2026-12-17",
+          "DELETE b/staging/dumps/.lock-canary-2026-12-17",
+          "",
+        ].join("\n"),
+      );
+      expect(r.stderr).toContain(`bucket lock on staging/dumps/ holds`);
+    }
+  });
+
+  it("[P5-12] R2 bucket lock: an existing canary is not uploaded again", () => {
+    const r = lockCheck("403", { listed: true });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("PUT ");
+    expect(r.stdout).toContain("DELETE b/staging/dumps/.lock-canary-2026-12-17");
+  });
+
+  it("[P5-12] R2 bucket lock: a delete that succeeds fails the run and puts the canary back", () => {
+    for (const code of ["204", "200"]) {
+      const r = lockCheck(code, { listed: true });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("bucket lock missing on staging/dumps/");
+      expect(r.stdout.trim().split("\n")).toEqual([
+        "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-2026-12-17",
+        "DELETE b/staging/dumps/.lock-canary-2026-12-17",
+        "PUT b/staging/dumps/.lock-canary-2026-12-17",
+      ]);
+    }
+  });
+
+  it("[P5-12] R2 bucket lock: any other answer (no answer, 404, 500) fails: the lock can't be confirmed", () => {
+    for (const code of ["000", "404", "500", "garbage"]) {
+      const r = lockCheck(code, { listed: true });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(
+        /could not check the bucket lock on staging\/dumps\/: .* HTTP (000|404|500)/,
+      );
+    }
+  });
+
+  it("[P5-12] B2: no bucket lock canary (Object Lock answers a delete with a delete marker)", () => {
+    const r = lockCheck("204", { provider: "b2" });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe("");
+  });
+
+  it("[P5-12] R2: a stored object is checked by size and MD5 ETag only (no version listing)", () => {
+    const r = run('check_stored "$1" 100 "$2" "" "$3"', [
+      KEY,
+      MD5,
+      listXml([{ key: KEY, size: 100, etag: MD5 }]),
+    ]);
+    expect(r.status).toBe(0);
   });
 });
 
@@ -492,6 +692,27 @@ describe.skipIf(process.platform === "win32")(
       expect(r.status).toBe(0);
       expect(r.stdout).toBe("dump moz\nheartbeat dump\n");
       expect(r.stderr).toContain("WARNING: could not record the storage total");
+    });
+
+    it("[P5-12] run: a missing bucket lock on <env>/dumps/ after the dumps writes backup:dump-failed", () => {
+      const etc = mkdtempSync(path.join(tmp, "etc-"));
+      const r = run(
+        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2"
+       load_creds() { S3_PROVIDER=r2; }; check_key() { KEY_EXPIRES=0; }
+       backup_db() { echo "dump $2"; }
+       heartbeat() { echo "heartbeat $2"; }
+       list_objects() { echo "<ListBucketResult></ListBucketResult>"; }
+       put_object() { echo "put $2" >&2; }
+       delete_object() { echo 204; }
+       drill_due() { false; }
+       dispatch run staging`,
+        [etc.replaceAll("\\", "/"), mkdtempSync(path.join(tmp, "data-")).replaceAll("\\", "/")],
+      );
+      expect(r.status).toBe(1);
+      expect(r.stdout).toBe("dump moz\nheartbeat dump-failed\n");
+      expect(r.stderr).toMatch(/put staging\/dumps\/\.lock-canary-\d{4}-\d{2}-\d{2}\n/);
+      expect(r.stderr).toContain("bucket lock missing on staging/dumps/");
+      expect(r.stderr).toContain("FAILED: dump (staging)");
     });
 
     it("[P0-15] the base-backup timer fires Sundays 03:30 London time; its service runs moz-backup base", () => {

@@ -1,9 +1,10 @@
 /**
  * `pnpm backup:verify --wal --target-time <ISO with zone>` (P0-15 D3b, AC4): proves on a developer's laptop that
- * the WAL archive in B2 restores the database to a point in time. The host's keys can't read B2 and the host
- * never holds the private key, so like the dump verify (D3) this runs only here.
+ * the WAL archive in R2 (B2 until H-102, T-1) restores the database to a point in time. The host never holds the
+ * private key, so like the dump verify (D3) this runs only here.
  *
- * Steps: list every version under `<env>/wal/` with the read-only restore key; take the newest base backup whose
+ * Steps: list every object under `<env>/wal/` (B2: every version; R2 has none) with the read-only restore key;
+ * take the newest base backup whose
  * stop sentinel finished (and was uploaded) before the target; select that backup's files and the WAL segments
  * of its timeline from its start segment up to those uploaded within 30 min after the target; download the
  * ciphertext (oldest version of each key) into the run's 0700 directory. Every data object must be an OpenPGP
@@ -26,7 +27,12 @@ import { createWriteStream, readFileSync } from "node:fs";
 import path from "node:path";
 import { Transform, type Readable, type TransformCallback } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { GetObjectCommand, ListObjectVersionsCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetObjectCommand,
+  ListObjectsV2Command,
+  ListObjectVersionsCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import {
   asResult,
   type BackupConstants,
@@ -325,7 +331,38 @@ export interface PitrResult extends VerifyResult {
   testOutput?: string | undefined;
 }
 
-async function listVersions(s3: S3Client, bucket: string, prefix: string): Promise<Version[]> {
+/**
+ * Every object under `prefix`: each version where the bucket keeps them (B2), else each current object (R2 has
+ * no versions and no ListObjectVersions; its uploads are write-once or plain overwrites, so there is one each).
+ */
+export async function listWalObjects(
+  s3: Pick<S3Client, "send">,
+  bucket: string,
+  prefix: string,
+  versioned: boolean,
+): Promise<Version[]> {
+  if (versioned) return listVersions(s3, bucket, prefix);
+  const out: Version[] = [];
+  let token: string | undefined;
+  do {
+    const page = await s3.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+    );
+    for (const v of page.Contents ?? []) {
+      if (v.Key && typeof v.Size === "number")
+        out.push({ key: v.Key, size: v.Size, lastModified: v.LastModified });
+    }
+    if (out.length > MAX_LISTED) fail(`more than ${String(MAX_LISTED)} objects under ${prefix}`);
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return out;
+}
+
+async function listVersions(
+  s3: Pick<S3Client, "send">,
+  bucket: string,
+  prefix: string,
+): Promise<Version[]> {
   const out: Version[] = [];
   let keyMarker: string | undefined;
   let versionMarker: string | undefined;
@@ -650,7 +687,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         credentials: o.credentials,
       });
       const { objects, overwritten } = oldestVersions(
-        await listVersions(s3, bucket, `${o.env}/wal/`),
+        await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned),
       );
 
       const sentinels = [...objects.values()]
@@ -677,7 +714,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));
       if (touched.length > 0) {
         log(
-          `${String(touched.length)} of them have more than one version in B2: the oldest of each is used`,
+          `${String(touched.length)} of them have more than one version: the oldest of each is used`,
         );
       }
 

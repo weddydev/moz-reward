@@ -53,7 +53,7 @@ export type HealthSnapshot = {
     lastBaseFailedAt: string | null;
     /** The archive-off lever exists (WAL is not archived: point-in-time recovery has a gap). null = unknown. */
     archiveOff: boolean | null;
-    /** Bytes this environment's prefix holds in B2 (nightly `backup:storage`), and its share of the free 10 GB. */
+    /** Bytes this environment's prefix holds in the backup bucket (nightly `backup:storage`), and its budget. */
     storageBytes: number | null;
     storageBudgetBytes: number;
     /** Expiry of the backup encryption key (nightly `backup:key-expiry`); null = never expires or not known. */
@@ -223,7 +223,8 @@ export const THRESHOLDS = {
 } as const;
 
 /**
- * Each environment's share of Backblaze B2's free 10 GB (one bucket, a prefix per environment; RESOURCES.md).
+ * Each environment's backup budget (RESOURCES.md): its share of the free 10 GB, B2's until H-102 and then R2's,
+ * where the provider-usage check also watches the whole account.
  * health.backup alerts at THRESHOLDS.quotaPct of it.
  */
 export const BACKUP_STORAGE_BUDGET_BYTES = {

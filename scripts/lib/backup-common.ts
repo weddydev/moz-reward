@@ -15,22 +15,47 @@ export interface BackupConstants {
   region: string;
   bucket: string;
   fingerprint: string;
+  /** B2 keeps object versions (read the oldest); R2 has none (no ListObjectVersions: list the objects). */
+  versioned: boolean;
 }
 
-/** The fixed values in infra/host/moz-backup (`S3_ENDPOINT=…` lines). */
-export function readBackupConstants(script: string): BackupConstants {
+/**
+ * The fixed values in infra/host/moz-backup. With an R2 endpoint (the laptop's R2_RESTORE_ENDPOINT, checked
+ * against the script's R2_ENDPOINT_RE): R2, region auto, bucket <R2_BUCKET_PREFIX>-<env>. Without: B2 (T-1).
+ */
+export function readBackupConstants(
+  script: string,
+  env: BackupEnv,
+  r2Endpoint?: string,
+): BackupConstants {
   const value = (name: string, pattern: RegExp): string => {
     const line = script.split("\n").find((l) => l.startsWith(`${name}=`)) ?? "";
-    const found = line.slice(name.length + 1);
+    const found = line.slice(name.length + 1).replace(/^'(.*)'$/, "$1");
     if (!pattern.test(found))
       throw new Error(`infra/host/moz-backup: ${name} is missing or malformed`);
     return found;
   };
+  const fingerprint = value("PUBKEY_FPR", /^[0-9A-F]{40}$/);
+  if (r2Endpoint === undefined) {
+    return {
+      endpoint: value("B2_ENDPOINT", /^https:\/\/[a-z0-9.-]+$/),
+      region: value("B2_REGION", /^[a-z0-9-]+$/),
+      bucket: value("B2_BUCKET", /^[a-z0-9-]{3,63}$/),
+      fingerprint,
+      versioned: true,
+    };
+  }
+  const shape = new RegExp(value("R2_ENDPOINT_RE", /^\^https:.*\$$/));
+  if (!shape.test(r2Endpoint))
+    throw new Error(
+      "R2_RESTORE_ENDPOINT is not an R2 S3 endpoint (https://<account id>.r2.cloudflarestorage.com)",
+    );
   return {
-    endpoint: value("S3_ENDPOINT", /^https:\/\/[a-z0-9.-]+$/),
-    region: value("S3_REGION", /^[a-z0-9-]+$/),
-    bucket: value("S3_BUCKET", /^[a-z0-9-]{3,63}$/),
-    fingerprint: value("PUBKEY_FPR", /^[0-9A-F]{40}$/),
+    endpoint: r2Endpoint,
+    region: value("R2_REGION", /^[a-z0-9-]+$/),
+    bucket: `${value("R2_BUCKET_PREFIX", /^[a-z0-9-]{3,40}$/)}-${env}`,
+    fingerprint,
+    versioned: false,
   };
 }
 
@@ -199,5 +224,5 @@ export function failureReason(stderr: string, status: number | null): string {
 export function asResult(e: unknown): VerifyResult {
   if (e instanceof VerifyError) return { ok: false, checks: [], error: e.message };
   const message = e instanceof Error ? e.message : String(e);
-  return { ok: false, checks: [], error: `B2/S3: ${printable(message)}` };
+  return { ok: false, checks: [], error: `S3 (R2/B2): ${printable(message)}` };
 }

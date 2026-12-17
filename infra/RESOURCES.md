@@ -35,9 +35,11 @@ Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20)
 ## Disk (200 GB)
 
 - Postgres data: production + staging, alert at 80% disk (health job).
-- WAL: archived every minute to Backblaze B2 via wal-g (`infra/postgres/moz-walg`); `pg_wal` only grows while archiving fails. Disk alert at 80% → RUNBOOK §6 archive-off lever (`moz-backup wal-off`), then `wal-on` when B2 works.
+- WAL: archived every minute to the backup bucket (R2 `moz-backups-<env>`; Backblaze B2 until H-102) via wal-g (`infra/postgres/moz-walg`); `pg_wal` only grows while archiving fails. Disk alert at 80% → RUNBOOK §6 archive-off lever (`moz-backup wal-off`), then `wal-on` when the bucket works.
 
-## Backup storage (Backblaze B2, free 10 GB, one bucket)
+## Backup storage (Cloudflare R2 `moz-backups-<env>` from H-102; Backblaze B2's free 10 GB, one bucket, until then)
+
+- On R2 the backups share the account's free 10 GB with the uploads and audit buckets; the hourly provider-usage check (P5-12 step C) alerts at 70% of the account total, and the per-environment budget below still alerts on the backups alone.
 
 - Budget per environment prefix: **production 8 GB, staging 2 GB** (`BACKUP_STORAGE_BUDGET_BYTES`, `src/server/ops/health-rules.ts`); the nightly run records the prefix's total (`backup:storage`) and health.backup alerts at 70%.
 - Estimate: the 1-minute forced switch archives up to 1,440 segments/day per environment. A near-idle segment (the health monitor's writes only) is mostly zeros and compresses to tens of KB; busy ones measured 0.9–2.5 MB (13 Nov spike). At ~50 KB average that is ~70 MB/day → ~2.5 GB for 35 days (production) and ~0.5 GB for 7 days (staging). **Measured on staging 16 Nov (D4):** near-idle objects average ~4 KB (163 objects, 681 KB) → ~6 MB/day, ~0.2 GB for 35 days (staging keeps the bucket's 35-day lock, DECISIONS 16 Nov); busy production segments still to be measured in P5-12. Lever if the 70% alert fires: raise `archive_timeout` to 300 s (RPO ≤ 5 min still holds, ~5× fewer objects), then shorten retention.

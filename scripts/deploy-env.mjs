@@ -102,10 +102,20 @@ const SECRET_KEYS = {
   caddy: { required: [], optional: [], stagingRequired: ["BASIC_AUTH_HASH"] },
   cloudflared: { required: ["TUNNEL_TOKEN"], optional: [], stagingRequired: [] },
   umami: { required: ["APP_SECRET"], optional: [], stagingRequired: [] },
-  // The B2 key pair of the nightly dumps and wal-g (list + write only, H-42). moz-deploy builds every other
-  // backup setting on the host (endpoint, bucket, prefix, key).
-  backup: { required: ["B2_KEY_ID", "B2_APP_KEY"], optional: [], stagingRequired: [] },
+  // The nightly dumps and wal-g: buildBackup (R2, H-102; B2 until then, T-1). moz-deploy builds every other
+  // backup setting on the host (bucket, region, prefix, key).
+  backup: { required: [], optional: [], stagingRequired: [] },
 };
+
+/**
+ * Backups (H-102): the R2 backup bucket's own token (Object Read & Write on that bucket only), from GitHub secrets
+ * R2_BACKUP_ACCESS_KEY_ID_<ENV> / R2_BACKUP_SECRET_ACCESS_KEY_<ENV>; the endpoint is the account's, S3_ENDPOINT_<ENV>.
+ * Until both are set, the B2 pair (T-1; secrets B2_BACKUP_KEY_ID_<ENV> / B2_BACKUP_KEY_<ENV>).
+ */
+const R2_BACKUP_SECRETS = ["R2_BACKUP_ACCESS_KEY_ID", "R2_BACKUP_SECRET_ACCESS_KEY"];
+const B2_BACKUP_SECRETS = ["B2_KEY_ID", "B2_APP_KEY"];
+/** An R2 S3 endpoint and nothing else (the same shape as R2_ENDPOINT_RE in infra/host/moz-backup). */
+export const R2_ENDPOINT = /^https:\/\/[0-9a-f]{32}(\.eu)?\.r2\.cloudflarestorage\.com$/;
 
 /** origin-tls is PEM, not KEY=value: the certificate and its key, from CLOUDFLARE_ORIGIN_{CERT,KEY}_<ENV> (H-40). */
 const ORIGIN_TLS_KEYS = ["CLOUDFLARE_ORIGIN_CERT", "CLOUDFLARE_ORIGIN_KEY"];
@@ -119,8 +129,39 @@ export const ALL_SECRET_KEYS = [
     ]),
     ...ORIGIN_TLS_KEYS,
     ...STORAGE_SECRETS,
+    ...R2_BACKUP_SECRETS,
+    ...B2_BACKUP_SECRETS,
   ]),
 ];
+
+/**
+ * The body for `moz-deploy write-env <env> backup`: R2's endpoint and the backup token when either R2 secret is
+ * set (both then required, and S3_ENDPOINT must be an R2 endpoint), else the B2 pair. The root helper checks
+ * every value's format again. Errors name secrets only.
+ * @param {string} suffix
+ * @param {Readonly<Record<string, string | undefined>>} secrets
+ * @returns {string}
+ */
+export function buildBackup(suffix, secrets) {
+  /** @param {string} name */
+  const get = (name) => {
+    const value = secrets[name] ?? "";
+    if (value === "") throw new Error(`${name}_${suffix} is not set`);
+    if (UNSAFE.test(value)) throw new Error(`${name}_${suffix} has a newline or single quote`);
+    return value;
+  };
+  if (R2_BACKUP_SECRETS.some((name) => (secrets[name] ?? "") !== "")) {
+    const [id, secret] = R2_BACKUP_SECRETS.map(get);
+    const endpoint = get("S3_ENDPOINT");
+    if (!R2_ENDPOINT.test(endpoint))
+      throw new Error(
+        `S3_ENDPOINT_${suffix} is not an R2 S3 endpoint (the backup bucket is in its account)`,
+      );
+    return `R2_ENDPOINT=${endpoint}\nR2_ACCESS_KEY_ID=${String(id)}\nR2_SECRET_ACCESS_KEY=${String(secret)}\n`;
+  }
+  const [id, key] = B2_BACKUP_SECRETS.map(get);
+  return `B2_KEY_ID=${String(id)}\nB2_APP_KEY=${String(key)}\n`;
+}
 
 /**
  * The body for `moz-deploy write-env <env> origin-tls`: the certificate, then the key. Carriage returns are
@@ -177,6 +218,7 @@ export function buildEnv(env, role, config, secrets) {
   if (!ROLES[env].includes(role)) throw new Error(`${role} does not run in ${env}`);
   const suffix = env.toUpperCase();
   if (role === "origin-tls") return buildOriginTls(suffix, secrets);
+  if (role === "backup") return buildBackup(suffix, secrets);
   const lines = [];
   for (const key of CONFIG_KEYS[role]) {
     const value = config.get(key);

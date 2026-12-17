@@ -1,12 +1,13 @@
 #!/bin/bash -p
-# moz-backup: nightly encrypted logical backups to Backblaze B2 and the monthly restore drill (P0-15 D;
-# ARCHITECTURE §9, SECURITY §11, RUNBOOK §6). Installed root-owned at /usr/local/sbin/moz-backup by
-# infra/host/harden.sh from a developer's checkout, never by a release or CI, so its constants (endpoint, bucket,
-# pinned key fingerprint) can't be changed by a deploy.
+# moz-backup: nightly encrypted logical backups to Cloudflare R2 (Backblaze B2 until H-102 step 4, T-1) and the
+# monthly restore drill (P0-15 D; ARCHITECTURE §9, SECURITY §11, RUNBOOK §6). Installed root-owned at
+# /usr/local/sbin/moz-backup by infra/host/harden.sh from a developer's checkout, never by a release or CI, so its
+# constants (bucket names, the shape an endpoint must have, pinned key fingerprint) can't be changed by a deploy.
 #
 #   moz-backup run <env>     every database: pg_dump over the socket | gpg (public key only) → upload → check the
-#                            stored size, ETag and version; heartbeat backup:dump. On the 1st (Europe/London) the
-#                            restore drill follows. Run nightly by moz-backup@<env>.timer.
+#                            stored size and ETag (B2: and version); on R2, check that the bucket lock on
+#                            <env>/dumps/ still refuses a delete (check_dump_lock); heartbeat backup:dump. On the
+#                            1st the restore drill follows. Run nightly by moz-backup@<env>.timer.
 #   moz-backup drill <env>   the restore drill alone: a fresh dump restored into a scratch container with no
 #                            network, then infra/backup/checks.sql; heartbeat backup:restore-drill.
 #   moz-backup base <env>    wal-g base backup through infra/postgres/moz-walg in the Postgres container;
@@ -14,15 +15,16 @@
 #   moz-backup wal-on <env>  remove the archive-off lever and take a base backup at once (RUNBOOK §6).
 #   moz-backup wal-off <env> set the lever: WAL is no longer archived (health.backup alerts until wal-on).
 #
-# The nightly run also records two measurements (0017): backup:storage (bytes under <env>/ in B2) and
+# The nightly run also records two measurements (0017): backup:storage (bytes under <env>/ in the bucket) and
 # backup:key-expiry (the backup key's expiry, 0 = none); health.backup alerts at 70% of the budget and 30 days
 # before expiry.
 #
 # A failed run writes backup:dump-failed / backup:restore-drill-failed, which health.backup alerts on at once.
 # Nothing is ever on disk in clear: the host only has the public key, the drill pipes pg_dump straight into
-# pg_restore, and the restored copy lives in the scratch container's tmpfs. B2 credentials (list + write only,
-# H-42) come from /etc/moz/<env>/env/backup.env (root 0600, `moz-deploy write-env <env> backup`) and reach curl
-# on stdin, never argv or the environment.
+# pg_restore, and the restored copy lives in the scratch container's tmpfs. The credentials come from
+# /etc/moz/<env>/env/backup.env (root 0600, `moz-deploy write-env <env> backup`): the R2 endpoint and the bucket's
+# backup token (H-102), or B2's list + write key pair (H-42) until then; they reach curl on stdin, never argv or
+# the environment.
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C
@@ -34,9 +36,22 @@ readonly EX_USAGE=64
 
 # Fixed at install time. Not readonly only because scripts/moz-backup*.test.ts source this file and point them
 # at MinIO and a temporary directory; main() runs under a scrubbed environment and never reads overrides.
-S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
-S3_REGION=eu-central-003
-S3_BUCKET=mozrewards-backups-dfd829
+# Cloudflare R2 (H-102; DECISIONS 17 Dec "Backups on R2"): one private bucket per environment,
+# <R2_BUCKET_PREFIX>-<env>. The endpoint holds the account id, so it isn't committed: the deploy writes it into
+# backup.env (from S3_ENDPOINT_<ENV>, the uploads' endpoint) and it must have exactly R2's shape. The same values
+# are in infra/host/moz-deploy (scripts/moz-deploy.test.ts keeps them equal).
+R2_REGION=auto
+R2_BUCKET_PREFIX=moz-backups
+R2_ENDPOINT_RE='^https://[0-9a-f]{32}(\.eu)?\.r2\.cloudflarestorage\.com$'
+# Backblaze B2 (T-1): used only while backup.env still holds the B2 key pair (until H-102 step 4).
+B2_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
+B2_REGION=eu-central-003
+B2_BUCKET=mozrewards-backups-dfd829
+# Set by load_creds from backup.env: r2 or b2, and that provider's endpoint, region, bucket and key pair.
+S3_PROVIDER=""
+S3_ENDPOINT=""
+S3_REGION=""
+S3_BUCKET=""
 PUBKEY=/etc/moz/backup/public.asc
 # Full fingerprint of infra/backup/moz-backup-public.asc (H-26; no expiry). Pinned here, not read from a file,
 # so a swapped key file makes every run fail instead of encrypting to someone else.
@@ -178,8 +193,10 @@ xml_versions() {
   return 0
 }
 
-# check_stored <key> <size> <md5 hex> <version id or empty> <list XML> [versions XML]: what B2 stored is what was
-# sent (size, single-part ETag = MD5) and, when versioned, the upload is the key's only version.
+# check_stored <key> <size> <md5 hex> <version id or empty> <list XML> [versions XML]: what was stored is what
+# was sent (size, single-part ETag = MD5) and, when versioned (B2), the upload is the key's only version. R2 has
+# no versions: there the upload is write-once instead (put_object's If-None-Match: *), so nothing else can have
+# been under the key, and the version id is always empty.
 check_stored() {
   local key=$1 size=$2 md5=$3 version=$4 list=$5 versions=${6:-} entry got_size got_etag lines
   entry=$(xml_object "$key" <<<"$list") || die "uploaded object $key is not listed"
@@ -196,25 +213,44 @@ check_stored() {
 # ---------------------------------------------------------------------------------------------------------------
 # Credentials, key, storage
 # ---------------------------------------------------------------------------------------------------------------
-# load_creds <env>: reads B2_KEY_ID / B2_APP_KEY from the root-only file moz-deploy wrote (KEY='value' lines).
+# load_creds <env>: reads the root-only file moz-deploy wrote (KEY='value' lines) and sets the provider, endpoint,
+# region, bucket and key pair: R2 (R2_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY) when the file has any R2
+# key, else B2 (B2_KEY_ID, B2_APP_KEY) on this script's fixed endpoint and bucket. Never both.
 load_creds() {
-  local file line key value
-  file=$MOZ_ETC_ROOT/$1/env/backup.env
-  [[ -r $file ]] || die "no B2 credentials: $file is missing (H-42, then the deploy writes it)"
-  S3_KEY_ID=""
-  S3_SECRET=""
+  local env=$1 file line key value
+  local -A got=()
+  file=$MOZ_ETC_ROOT/$env/env/backup.env
+  [[ -r $file ]] || die "no backup credentials: $file is missing (H-102, then the deploy writes it)"
   while IFS= read -r line || [[ -n $line ]]; do
     [[ -z $line || $line == \#* ]] && continue
     [[ $line =~ ^([A-Z0-9_]+)=\'([^\']*)\'$ ]] || die "$file: unexpected line"
     key=${BASH_REMATCH[1]}
     value=${BASH_REMATCH[2]}
     case $key in
-      B2_KEY_ID) S3_KEY_ID=$value ;;
-      B2_APP_KEY) S3_SECRET=$value ;;
+      B2_KEY_ID | B2_APP_KEY | R2_ENDPOINT | R2_ACCESS_KEY_ID | R2_SECRET_ACCESS_KEY) got[$key]=$value ;;
     esac
   done <"$file"
-  [[ $S3_KEY_ID =~ ^[A-Za-z0-9]{8,64}$ ]] || die "$file: B2_KEY_ID missing or malformed"
-  [[ $S3_SECRET =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || die "$file: B2_APP_KEY missing or malformed"
+  if [[ -n ${got[R2_ENDPOINT]:-}${got[R2_ACCESS_KEY_ID]:-}${got[R2_SECRET_ACCESS_KEY]:-} ]]; then
+    [[ -z ${got[B2_KEY_ID]:-}${got[B2_APP_KEY]:-} ]] || die "$file: holds both R2 and B2 keys"
+    S3_PROVIDER=r2
+    S3_ENDPOINT=${got[R2_ENDPOINT]:-}
+    S3_REGION=$R2_REGION
+    S3_BUCKET=$R2_BUCKET_PREFIX-$env
+    S3_KEY_ID=${got[R2_ACCESS_KEY_ID]:-}
+    S3_SECRET=${got[R2_SECRET_ACCESS_KEY]:-}
+    [[ $S3_ENDPOINT =~ $R2_ENDPOINT_RE ]] || die "$file: R2_ENDPOINT missing or not an R2 S3 endpoint"
+    [[ $S3_KEY_ID =~ ^[0-9a-f]{32}$ ]] || die "$file: R2_ACCESS_KEY_ID missing or malformed"
+    [[ $S3_SECRET =~ ^[0-9a-f]{64}$ ]] || die "$file: R2_SECRET_ACCESS_KEY missing or malformed"
+  else
+    S3_PROVIDER=b2
+    S3_ENDPOINT=$B2_ENDPOINT
+    S3_REGION=$B2_REGION
+    S3_BUCKET=$B2_BUCKET
+    S3_KEY_ID=${got[B2_KEY_ID]:-}
+    S3_SECRET=${got[B2_APP_KEY]:-}
+    [[ $S3_KEY_ID =~ ^[A-Za-z0-9]{8,64}$ ]] || die "$file: B2_KEY_ID missing or malformed"
+    [[ $S3_SECRET =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || die "$file: B2_APP_KEY missing or malformed"
+  fi
 }
 
 # s3 <curl args...>: one signed request. The key pair reaches curl as a config file on stdin (-K -), never argv.
@@ -224,13 +260,16 @@ s3() {
       --aws-sigv4 "aws:amz:$S3_REGION:s3" "$@"
 }
 
-# put_object <file> <key> <md5 b64> <sha256 hex> → prints the version id ("" when the bucket isn't versioned).
+# put_object <file> <key> <md5 b64> <sha256 hex> → prints the version id ("" when the bucket isn't versioned, and
+# always on R2, which has no object versions: there the PUT is write-once instead, If-None-Match: *).
 put_object() {
   local file=$1 key=$2 md5=$3 sha=$4 headers body version
+  local -a once=()
+  [[ $S3_PROVIDER != r2 ]] || once=(-H "If-None-Match: *")
   headers=$(mktemp "$WORK/.headers.XXXXXX")
   body=$(mktemp "$WORK/.body.XXXXXX")
-  # No --retry: a repeated PUT would leave a second version behind.
-  if ! s3 --max-time "$UPLOAD_MAX_SECONDS" -T "$file" -D "$headers" -o "$body" \
+  # No --retry: a repeated PUT would leave a second version behind (B2) or be refused (R2).
+  if ! s3 --max-time "$UPLOAD_MAX_SECONDS" -T "$file" -D "$headers" -o "$body" ${once[@]+"${once[@]}"} \
     -H "Content-Type: application/pgp-encrypted" -H "Content-MD5: $md5" \
     -H "x-amz-content-sha256: $sha" -H "x-amz-meta-sha256: $sha" \
     "$S3_ENDPOINT/$S3_BUCKET/$key"; then
@@ -240,7 +279,9 @@ put_object() {
   fi
   version=$(tr -d '\r' <"$headers" | sed -n 's/^[Xx]-[Aa]mz-[Vv]ersion-[Ii]d: *//p' | tail -n1)
   rm -f "$headers" "$body"
-  [[ -z $version || $version =~ ^[A-Za-z0-9._+=-]{1,256}$ ]] || die "unexpected version id for $key"
+  # R2 lists no versions (no ListObjectVersions): a version header it sends is not one we could check.
+  [[ $S3_PROVIDER != r2 ]] || version=""
+  [[ -z $version || $version =~ ^[A-Za-z0-9._+=-]{1,255}$ ]] || die "unexpected version id for $key"
   printf '%s\n' "$version"
 }
 
@@ -306,6 +347,56 @@ backup_db() {
   check_stored "$key" "$size" "$md5" "$version" "$list" "$versions"
   rm -f "$file"
   log "dump $db: $key, $size bytes, sha256 $sha${version:+, version $version}"
+}
+
+# The bucket lock canary (R2 only; security review 17 Dec, MEDIUM 3): one small object per day under
+# <env>/dumps/, written once like the dumps. The lock rule on <env>/dumps/ keeps objects for 30 days by age, so a
+# canary of today is always inside it (a single long-lived canary would fall out of the lock after 30 days and
+# raise a false alarm); the 35-day lifecycle removes old ones. backup-verify ignores it (no dump name).
+lock_canary_key() { printf '%s/dumps/.lock-canary-%s\n' "$1" "$2"; }
+
+# delete_object <key> → the HTTP status of a DELETE (000 when no answer came).
+delete_object() {
+  local body code
+  body=$(mktemp "$WORK/.body.XXXXXX")
+  code=$(s3 --max-time 60 -X DELETE -o "$body" -w '%{http_code}' "$S3_ENDPOINT/$S3_BUCKET/$1") || true
+  rm -f "$body"
+  [[ $code =~ ^[0-9]{3}$ ]] || code=000
+  printf '%s\n' "$code"
+}
+
+# put_canary <key>: upload the canary (write-once, If-None-Match: * on R2).
+put_canary() {
+  local key=$1 file
+  file=$(mktemp "$WORK/.body.XXXXXX")
+  printf 'moz-backup bucket lock canary: deleting this object must be refused\n' >"$file"
+  put_object "$file" "$key" "$(md5_b64 "$file")" "$(sha256_hex "$file")" >/dev/null ||
+    { rm -f "$file"; return 1; }
+  rm -f "$file"
+}
+
+# check_dump_lock <env> <date>: the bucket lock rule on <env>/dumps/ still exists. Today's canary is uploaded if it
+# isn't listed, then deleted: R2 must refuse (403/409/412). A delete that goes through means the lock is gone:
+# the canary is put back and the run fails (backup:dump-failed, health.backup alerts at once). B2 is skipped: its
+# Object Lock turns a plain DELETE into a delete marker, so a refusal isn't what it answers.
+check_dump_lock() {
+  local env=$1 date=$2 key list code
+  [[ $S3_PROVIDER == r2 ]] || return 0
+  key=$(lock_canary_key "$env" "$date")
+  list=$(list_objects "$key") || die "could not list $key"
+  if ! xml_object "$key" <<<"$list" >/dev/null; then
+    put_canary "$key" || die "could not upload the bucket lock canary $key"
+  fi
+  code=$(delete_object "$key")
+  case $code in
+    403 | 409 | 412) log "bucket lock on $env/dumps/ holds (deleting $key was refused, HTTP $code)" ;;
+    2??)
+      log "bucket lock missing on $env/dumps/: deleting $key succeeded (HTTP $code); restore the lock rule (RUNBOOK §6)"
+      put_canary "$key" || log "could not put the canary $key back"
+      die "bucket lock missing on $env/dumps/"
+      ;;
+    *) die "could not check the bucket lock on $env/dumps/: deleting $key answered HTTP $code" ;;
+  esac
 }
 
 # heartbeat <env> <name>: through record_backup_heartbeat (0016), as the superuser over the socket.
@@ -493,6 +584,7 @@ cmd_run() {
   for db in $(databases "$env"); do
     backup_db "$env" "$db" "$date" "$stamp"
   done
+  check_dump_lock "$env" "$date"
   heartbeat "$env" dump
   log "run $env: dumps uploaded and checked"
   STAGE=""
@@ -518,7 +610,7 @@ cmd_base() {
 cmd_wal_on() {
   local env=$1
   [[ -s $MOZ_ETC_ROOT/$env/walg/walg.env ]] ||
-    die "no wal-g settings for $env yet: the deploy writes them (write-env $env backup, H-42)"
+    die "no wal-g settings for $env yet: the deploy writes them (write-env $env backup, H-102)"
   rm -f "$(lever_file "$env")"
   log "WAL archiving is ON for $env; taking a base backup now (RUNBOOK §6)"
   cmd_base "$env"

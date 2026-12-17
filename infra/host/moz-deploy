@@ -50,8 +50,13 @@ readonly EX_INPUT=65
 # The staging origin certificate (T-5): refused with less than this left; each release warns, and the health
 # monitor alerts (health.origin_firewall), from the same point.
 readonly ORIGIN_MIN_DAYS=30
-# Backups (P0-15 D2). The same values as infra/host/moz-backup (scripts/moz-deploy.test.ts keeps them equal):
-# wal-g's settings are built here, so CI only ever supplies the B2 key pair.
+# Backups (P0-15 D2; H-102). The same values as infra/host/moz-backup (scripts/moz-deploy.test.ts keeps them
+# equal): wal-g's settings are built here, so CI only ever supplies the key pair and, for R2, the endpoint, which
+# must have exactly R2's shape (it holds the account id, so it isn't committed). The bucket is this host's.
+readonly R2_REGION=auto
+readonly R2_BUCKET_PREFIX=moz-backups
+readonly R2_ENDPOINT_RE='^https://[0-9a-f]{32}(\.eu)?\.r2\.cloudflarestorage\.com$'
+# Backblaze B2 (T-1): only while CI still sends the B2 key pair (until H-102 step 4).
 readonly B2_ENDPOINT=https://s3.eu-central-003.backblazeb2.com
 readonly B2_REGION=eu-central-003
 readonly B2_BUCKET=mozrewards-backups-dfd829
@@ -181,8 +186,7 @@ required_keys() {
     production/caddy) echo "APP_HOST UMAMI_HOST MAINTENANCE" ;;
     */cloudflared) echo "TUNNEL_TOKEN" ;;
     */umami) echo "APP_SECRET" ;;
-    # The B2 key pair of moz-backup (list + write only, H-42); endpoint, bucket and key are fixed on the host.
-    */backup) echo "B2_KEY_ID B2_APP_KEY" ;;
+    # backup: the R2 endpoint + key pair, or the B2 key pair (render_env checks which set, complete and unmixed).
   esac
 }
 
@@ -203,11 +207,7 @@ render_env() {
     [[ $RESERVED_KEYS != *" $key "* ]] || input_error "$key is set by the host, not the caller"
     [[ $key != LD_* ]] || input_error "$key is not allowed"
     [[ -z ${seen[$key]:-} ]] || input_error "$key appears twice"
-    if [[ $role == backup ]]; then
-      [[ $key == B2_KEY_ID || $key == B2_APP_KEY ]] || input_error "backup takes only B2_KEY_ID and B2_APP_KEY"
-      [[ $key != B2_KEY_ID || $value =~ ^[A-Za-z0-9]{8,64}$ ]] || input_error "B2_KEY_ID is malformed"
-      [[ $key != B2_APP_KEY || $value =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || input_error "B2_APP_KEY is malformed"
-    fi
+    [[ $role != backup ]] || backup_key_ok "$key" "$value"
     [[ $value != *"'"* ]] || input_error "$key: single quotes are not allowed in values"
     # Caddy's basic_auth takes a bcrypt hash (`caddy hash-password`), never the password itself.
     if [[ $key == BASIC_AUTH_HASH && ! $value =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
@@ -219,6 +219,31 @@ render_env() {
   for key in $(required_keys "$env" "$role"); do
     [[ -n ${seen[$key]:-} ]] || input_error "$key is required for $env/$role"
   done
+  if [[ $role == backup ]]; then
+    # R2 (H-102) when any R2 key is sent, else the B2 pair (T-1): one complete set, never a mix.
+    local -a needed=(B2_KEY_ID B2_APP_KEY)
+    if [[ -n ${seen[R2_ENDPOINT]:-}${seen[R2_ACCESS_KEY_ID]:-}${seen[R2_SECRET_ACCESS_KEY]:-} ]]; then
+      [[ -z ${seen[B2_KEY_ID]:-}${seen[B2_APP_KEY]:-} ]] || input_error "backup takes the R2 keys or the B2 pair, not both"
+      needed=(R2_ENDPOINT R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY)
+    fi
+    for key in "${needed[@]}"; do
+      [[ -n ${seen[$key]:-} ]] || input_error "$key is required for $env/$role"
+    done
+  fi
+}
+
+# backup_key_ok <key> <value>: the only keys write-env backup takes, each in its provider's exact format. The
+# bucket, region, prefix and backup key are the host's own (refused here like anything else).
+backup_key_ok() {
+  local key=$1 value=$2
+  case $key in
+    R2_ENDPOINT) [[ $value =~ $R2_ENDPOINT_RE ]] || input_error "R2_ENDPOINT is not an R2 S3 endpoint" ;;
+    R2_ACCESS_KEY_ID) [[ $value =~ ^[0-9a-f]{32}$ ]] || input_error "R2_ACCESS_KEY_ID is malformed" ;;
+    R2_SECRET_ACCESS_KEY) [[ $value =~ ^[0-9a-f]{64}$ ]] || input_error "R2_SECRET_ACCESS_KEY is malformed" ;;
+    B2_KEY_ID) [[ $value =~ ^[A-Za-z0-9]{8,64}$ ]] || input_error "B2_KEY_ID is malformed" ;;
+    B2_APP_KEY) [[ $value =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || input_error "B2_APP_KEY is malformed" ;;
+    *) input_error "backup takes only R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (or B2_KEY_ID and B2_APP_KEY)" ;;
+  esac
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -358,16 +383,16 @@ cmd_init_env() {
   done
 
   # Nightly backups (infra/host/moz-backup; harden.sh installs it with its units and the public key). Until the
-  # deploy has delivered the B2 key pair (`write-env <env> backup`, H-42) each run fails loudly: journal and the
+  # deploy has delivered the backup keys (`write-env <env> backup`, H-102) each run fails loudly: journal and the
   # backup:dump-failed heartbeat.
   install -d -m 0700 -o root -g root "$data/backup-work"
   pin_backup_key "$env"
-  # WAL archiving starts with the archive-off lever set: without B2 credentials every segment would stay in
+  # WAL archiving starts with the archive-off lever set: without bucket credentials every segment would stay in
   # pg_wal and fill the disk. `moz-backup wal-on <env>` removes it and takes the first base backup (D4).
   install -d -m 0755 -o root -g root "$etc/backup-lever"
   if [[ ! -s $etc/walg/walg.env && ! -e $etc/backup-lever/archive-off ]]; then
     : | write_file "$etc/backup-lever/archive-off" 0644 root:root
-    log "WAL archiving is off until the B2 keys are delivered and 'moz-backup wal-on $env' runs"
+    log "WAL archiving is off until the backup keys are delivered and 'moz-backup wal-on $env' runs"
   fi
   for unit in moz-backup moz-basebackup; do
     [[ -f $SYSTEMD_DIR/$unit@.timer ]] || die "$unit@.timer is not installed: run harden.sh first"
@@ -410,18 +435,30 @@ pin_backup_key() {
   printf '%s\n' "$BACKUP_KEY_FPR" | write_file "$dir/fingerprint" 0644 root:999
 }
 
-# walg_env <env> <key id> <app key>: wal-g's settings for infra/postgres/moz-walg. Only the key pair comes from
-# the caller (already validated by render_env); endpoint, bucket and prefix are this host's constants.
+# walg_env <env> <key id> <secret> [<R2 endpoint>]: wal-g's settings for infra/postgres/moz-walg. Only the key
+# pair and R2's endpoint come from the caller (already validated by render_env, checked again here); region,
+# bucket and prefix are this host's constants. With an endpoint: R2 (region auto, bucket moz-backups-<env>, path
+# style); without: B2 (T-1).
 walg_env() {
-  local env=$1 id=$2 key=$3
-  [[ $id =~ ^[A-Za-z0-9]{8,64}$ && $key =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || die "malformed B2 key pair"
+  local env=$1 id=$2 key=$3 endpoint=${4:-} region bucket
+  if [[ -n $endpoint ]]; then
+    [[ $endpoint =~ $R2_ENDPOINT_RE ]] || die "not an R2 S3 endpoint"
+    [[ $id =~ ^[0-9a-f]{32}$ && $key =~ ^[0-9a-f]{64}$ ]] || die "malformed R2 key pair"
+    region=$R2_REGION
+    bucket=$R2_BUCKET_PREFIX-$env
+  else
+    [[ $id =~ ^[A-Za-z0-9]{8,64}$ && $key =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || die "malformed B2 key pair"
+    endpoint=$B2_ENDPOINT
+    region=$B2_REGION
+    bucket=$B2_BUCKET
+  fi
   printf '# Written by moz-deploy write-env (%s/backup). Read by moz-walg only. Do not edit by hand.\n' "$env"
   printf "AWS_ACCESS_KEY_ID='%s'\n" "$id"
   printf "AWS_SECRET_ACCESS_KEY='%s'\n" "$key"
-  printf "AWS_ENDPOINT='%s'\n" "$B2_ENDPOINT"
-  printf "AWS_REGION='%s'\n" "$B2_REGION"
+  printf "AWS_ENDPOINT='%s'\n" "$endpoint"
+  printf "AWS_REGION='%s'\n" "$region"
   printf "AWS_S3_FORCE_PATH_STYLE='true'\n"
-  printf "WALG_S3_PREFIX='s3://%s/%s/wal'\n" "$B2_BUCKET" "$env"
+  printf "WALG_S3_PREFIX='s3://%s/%s/wal'\n" "$bucket" "$env"
 }
 
 # A server certificate is (re)issued when missing, signed by another CA, or expiring within 60 days.
@@ -554,12 +591,18 @@ cmd_write_env() {
   log "wrote $env/$role.env"
   if [[ $role == backup ]]; then
     # The same key pair for wal-g, readable by the Postgres container's user only (group 999).
-    local id key
-    id=$(sed -n "s/^B2_KEY_ID='\(.*\)'$/\1/p" <<<"$body")
-    key=$(sed -n "s/^B2_APP_KEY='\(.*\)'$/\1/p" <<<"$body")
+    local id key endpoint
+    endpoint=$(sed -n "s/^R2_ENDPOINT='\(.*\)'$/\1/p" <<<"$body")
+    if [[ -n $endpoint ]]; then
+      id=$(sed -n "s/^R2_ACCESS_KEY_ID='\(.*\)'$/\1/p" <<<"$body")
+      key=$(sed -n "s/^R2_SECRET_ACCESS_KEY='\(.*\)'$/\1/p" <<<"$body")
+    else
+      id=$(sed -n "s/^B2_KEY_ID='\(.*\)'$/\1/p" <<<"$body")
+      key=$(sed -n "s/^B2_APP_KEY='\(.*\)'$/\1/p" <<<"$body")
+    fi
     [[ -d $etc/walg ]] || die "run init-env $env first (no walg directory)"
-    walg_env "$env" "$id" "$key" | write_file "$etc/walg/walg.env" 0440 root:999
-    log "wrote $env/walg/walg.env"
+    walg_env "$env" "$id" "$key" "$endpoint" | write_file "$etc/walg/walg.env" 0440 root:999
+    log "wrote $env/walg/walg.env ($([[ -n $endpoint ]] && echo R2 || echo B2))"
   fi
 }
 

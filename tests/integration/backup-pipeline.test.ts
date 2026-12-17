@@ -22,9 +22,11 @@ const fwd = (p: string): string => p.replaceAll("\\", "/");
 const SCRIPT = fwd(path.join(root, "infra", "host", "moz-backup"));
 const PG = "moz-rewards-postgres-1";
 const MINIO = "moz-rewards-minio-1";
-const BUCKET = "moz-backups-test";
-const KEY_ID = "backuptest01";
-const SECRET = "backup-test-secret-not-real-0001";
+// As on R2 (H-102): the bucket is <R2_BUCKET_PREFIX>-<env>, the key pair in R2's formats (made up).
+const BUCKET_PREFIX = "moz-backups-test";
+const BUCKET = `${BUCKET_PREFIX}-staging`;
+const KEY_ID = "0badc0de".repeat(4);
+const SECRET = "5ec2e7".repeat(10) + "0001";
 const SRC_DB = `moz_backup_src_${String(process.pid)}`;
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const bash = findBash();
@@ -60,7 +62,8 @@ const mc = (command: string, input?: string | Buffer): SpawnSyncReturns<Buffer> 
 function host(body: string, extra = ""): { status: number | null; stdout: string; stderr: string } {
   const prelude = `
     source "$SCRIPT"
-    S3_ENDPOINT=http://127.0.0.1:9000 S3_REGION=us-east-1 S3_BUCKET=${BUCKET}
+    # MinIO stands in for R2: its local endpoint passes the endpoint check, its region is us-east-1.
+    R2_ENDPOINT_RE='^http://127\\.0\\.0\\.1:9000$' R2_REGION=us-east-1 R2_BUCKET_PREFIX=${BUCKET_PREFIX}
     PUBKEY="$T/pub.asc" PUBKEY_FPR="$FPR" MOZ_ETC_ROOT="$T/etc" MOZ_DATA_ROOT="$T/data" DRILL_READY_SECONDS=120
     pg_container() { echo ${PG}; }
     pg_exec() { shift; docker exec -i -e PGUSER=moz ${PG} "$@"; }
@@ -110,6 +113,12 @@ const listKeys = (): string[] => {
     .filter((k) => k.endsWith(".dump.gpg"))
     .map((k) => `staging/${k}`);
 };
+const canaries = (): string[] =>
+  mc(`mc ls local/${BUCKET}/staging/dumps/`)
+    .stdout.toString()
+    .split("\n")
+    .map((l) => l.trim().split(/\s+/).pop() ?? "")
+    .filter((k) => k.startsWith(".lock-canary-"));
 
 // Git for Windows' gpg reads `C:\…` home directories as relative paths: this suite runs in CI (Linux) and on macOS.
 const ON_WINDOWS = process.platform === "win32";
@@ -143,7 +152,8 @@ beforeAll(async () => {
   await admin.unsafe(`CREATE DATABASE ${SRC_DB} TEMPLATE ${templateName()}`);
   src = postgres(ownerUrl(SRC_DB), { max: 1, onnotice: () => {} });
 
-  // MinIO: a bucket and a user that may only list and write (no read, no delete), like the H-42 B2 keys.
+  // MinIO: a bucket and a user that may only list and write (no read, no delete): moz-backup needs no more. (R2's
+  // backup token is Object Read & Write, the narrowest R2 has; DECISIONS 14 Dec.)
   const policy = JSON.stringify({
     Version: "2012-10-17",
     Statement: [
@@ -169,7 +179,7 @@ beforeAll(async () => {
   mkdirSync(path.join(T, "etc", "staging", "env"), { recursive: true });
   writeFileSync(
     path.join(T, "etc", "staging", "env", "backup.env"),
-    `# Written by moz-deploy write-env (staging/backup). Do not edit by hand.\nB2_KEY_ID='${KEY_ID}'\nB2_APP_KEY='${SECRET}'\n`,
+    `# Written by moz-deploy write-env (staging/backup). Do not edit by hand.\nR2_ENDPOINT='http://127.0.0.1:9000'\nR2_ACCESS_KEY_ID='${KEY_ID}'\nR2_SECRET_ACCESS_KEY='${SECRET}'\n`,
   );
   const infra = path.join(T, "data", "releases", "staging", SHA, "infra");
   mkdirSync(path.join(infra, "postgres"), { recursive: true });
@@ -217,6 +227,12 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     );
     expect(r.status).toBe(0);
     expect((await heartbeat("backup:dump"))?.getTime()).toBeGreaterThan(before?.getTime() ?? 0);
+    // The bucket lock canary: uploaded, and the delete refused (here by the user's policy, standing in for R2's
+    // bucket lock rule; MinIO's object lock answers a plain DELETE with a delete marker, not a refusal).
+    expect(r.stderr).toMatch(
+      /bucket lock on staging\/dumps\/ holds \(deleting staging\/dumps\/\.lock-canary-\d{4}-\d{2}-\d{2} was refused, HTTP 403\)/,
+    );
+    expect(canaries()).toHaveLength(1);
 
     const keys = listKeys();
     expect(keys).toHaveLength(1);
@@ -251,11 +267,56 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     expect(toc).toMatch(/TABLE public shops/);
   });
 
-  it("[P0-15] the host's B2 user can't read the backup back (list + write only)", () => {
+  it("[P0-15] the host needs no read: a list + write-only user can't read the backup back", () => {
     const r = host(`load_creds staging; s3 -o /dev/null "$S3_ENDPOINT/$S3_BUCKET/${key}"`);
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/403/);
   });
+
+  it("[P5-12] R2 mode: a second upload to an existing key is refused (write-once, If-None-Match: *)", () => {
+    const r = host(
+      `load_creds staging; WORK=$(mktemp -d "$T/put.XXXXXX"); f=$WORK/x.gpg; printf x >"$f"
+       put_object "$f" "${key}" "$(md5_b64 "$f")" "$(sha256_hex "$f")"`,
+    );
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/upload of .* failed: .*PreconditionFailed/);
+    // The original is untouched.
+    expect(mc(`mc cat local/${BUCKET}/${key}`).stdout.equals(cipher)).toBe(true);
+  });
+
+  it("[P5-12] run: a bucket lock that lets the canary be deleted fails the run (backup:dump-failed), canary put back", async () => {
+    const policy = JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [
+        {
+          Effect: "Allow",
+          Action: ["s3:DeleteObject"],
+          Resource: [`arn:aws:s3:::${BUCKET}/staging/dumps/.lock-canary-*`],
+        },
+      ],
+    });
+    const grant = mc(
+      `cat > /tmp/backup-test-delete.json &&
+       mc admin policy create local backup-test-delete /tmp/backup-test-delete.json >/dev/null &&
+       mc admin policy attach local backup-test-delete --user ${KEY_ID} >/dev/null`,
+      policy,
+    );
+    expect(grant.status, grant.stderr.toString()).toBe(0);
+    try {
+      const r = host("dispatch run staging");
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(
+        /bucket lock missing on staging\/dumps\/: deleting .* succeeded \(HTTP 204\)/,
+      );
+      expect(r.stderr).toMatch(/FAILED: dump \(staging\)/);
+      expect((await heartbeat("backup:dump-failed"))?.getTime()).toBeGreaterThan(
+        (await heartbeat("backup:dump"))?.getTime() ?? Infinity,
+      );
+      expect(canaries()).toHaveLength(1);
+    } finally {
+      mc(`mc admin policy detach local backup-test-delete --user ${KEY_ID} >/dev/null`);
+    }
+  }, 120_000);
 
   it("[P0-15] a stored object that differs from what was sent fails the check", () => {
     const size = cipher.length;

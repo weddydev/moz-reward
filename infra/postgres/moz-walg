@@ -8,14 +8,15 @@
 # Nothing leaves the container in clear (design check HIGH 2): before every call the backup public key must be
 # exactly one key whose fingerprint equals the one the host pinned (moz-deploy init-env writes both files), and
 # wal-g gets WALG_PGP_KEY_PATH from this script, never from a file. wal-g runs under `env -i` with an allowlist
-# of settings from walg.env (0440 root:999, written by `moz-deploy write-env <env> backup`): only the B2 key pair
-# comes from CI; endpoint, bucket and prefix are fixed by moz-deploy. Every call runs under `timeout`, so a hang
+# of settings from walg.env (0440 root:999, written by `moz-deploy write-env <env> backup`): only the backup
+# bucket's key pair (and, on R2, the endpoint, which moz-deploy accepts only in R2's shape) comes from CI; bucket
+# and prefix are fixed by moz-deploy. Every call runs under `timeout`, so a hang
 # is a failure Postgres retries and pg_stat_archiver reports (HIGH 3).
 #
 # The archive-off lever (HIGH 3): while /run/moz/backup-lever/archive-off exists (a root-owned read-only mount,
-# not PGDATA), wal-push reports success without uploading, so pg_wal can't fill the disk while B2 is unusable.
-# health.backup alerts for as long as it exists; RUNBOOK §6: `moz-backup wal-on <env>` removes it and takes a
-# base backup at once (point-in-time recovery restarts from there).
+# not PGDATA), wal-push reports success without uploading, so pg_wal can't fill the disk while the backup bucket
+# is unusable. health.backup alerts for as long as it exists; RUNBOOK §6: `moz-backup wal-on <env>` removes it
+# and takes a base backup at once (point-in-time recovery restarts from there).
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C
