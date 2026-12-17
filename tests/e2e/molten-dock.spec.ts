@@ -208,13 +208,33 @@ test.describe("[PD-07] floating dock", () => {
     test.skip(!isPhone(page), "the dock is the phone navigation");
     await signInAs("customer");
     await page.goto("/me");
-    await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    // The page grows after it loads (a row that shows once React runs: 65 px, 0.2–0.6 s later), so scrolling down once
+    // can leave it short of its end. Wait until its height holds, then scroll and measure in one go.
+    const height = (): Promise<number> =>
+      page.evaluate(() => document.documentElement.scrollHeight);
+    let last = 0;
+    await expect
+      .poll(
+        async () => {
+          const now = await height();
+          const held = now === last;
+          last = now;
+          return held;
+        },
+        { intervals: [1_000], timeout: 15_000 },
+      )
+      .toBe(true);
+    const scan = dock(page).getByRole("link", { name: "Scan" });
+    const { content, coin } = await scan.evaluate((el) => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      const all = [...document.querySelectorAll("[data-route-content]")];
+      return {
+        content: all.at(-1)?.getBoundingClientRect().bottom ?? Number.NaN,
+        coin: el.getBoundingClientRect().top,
+      };
     });
-    const content = await page.locator("[data-route-content]").boundingBox();
-    const coin = await dock(page).getByRole("link", { name: "Scan" }).boundingBox();
-    if (!content || !coin) throw new Error("no boxes");
-    expect(content.y + content.height).toBeLessThanOrEqual(coin.y + 1);
+    expect(content).toBeLessThanOrEqual(coin + 1);
   });
 
   test("[PD-07] a shorter viewport (the iOS toolbar showing) keeps the dock 14 px from the bottom", async ({

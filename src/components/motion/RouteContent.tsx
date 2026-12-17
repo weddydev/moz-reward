@@ -10,7 +10,7 @@ import {
   FADE_IN_PLACE_QUERY,
   viewTransitionActive,
 } from "@/lib/motion/route-transitions";
-import { openWipe, returnWipe, settleWipe } from "@/lib/motion/wipe-stage";
+import { liftCover, openWipe, returnWipe, settleWipe } from "@/lib/motion/wipe-stage";
 
 /** Lets a nested `RouteContent` tell its parent it animated this navigation (the innermost one wins). */
 const Claim = createContext<((pathname: string) => void) | null>(null);
@@ -52,6 +52,7 @@ export function RouteContent({
     claimParent?.(pathname);
     const type = takeNavIntent(pathname);
     const el = ref.current;
+    liftCover();
     // Focus went with the old page (the pressed link is gone): give it to the new page's heading, so keyboard
     // and screen reader users carry on from the top of it, not from <body> (P1-B close QA L4). Focus that is
     // still somewhere (the dock, the rail) stays where it is.

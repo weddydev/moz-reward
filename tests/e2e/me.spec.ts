@@ -283,11 +283,7 @@ test("[P5-01] the confirm asks for a fresh sign-in when the last one is over 15 
   await expect(page.getByTestId("delete-confirm")).toHaveCount(0);
 });
 
-test("[P5-01] Me: profile header, stats and menu; layout at 320, 390 and 1440", async ({
-  page,
-  signInAs,
-  shoot,
-}) => {
+test("[P5-01] Me: profile header, stats and menu", async ({ page, signInAs }) => {
   const me = await signInAs("customer");
   await memberShop(page, me.userId, 2);
   await page.goto("/me");
@@ -306,6 +302,15 @@ test("[P5-01] Me: profile header, stats and menu; layout at 320, 390 and 1440", 
   }
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await axeClean(page);
+});
+
+// Its own test: the scan above and three sizes of full-page shots together outlast one test's time limit.
+test("[P5-01] Me: layout at 320, 390 and 1440", async ({ page, signInAs, shoot }) => {
+  const me = await signInAs("customer");
+  await memberShop(page, me.userId, 2);
+  await page.goto("/me");
+  await expect(page.getByTestId("me-profile")).toBeVisible();
+  await expect(page.getByTestId("me-stat-shops")).toHaveText("1");
   await shootSizes(page, shoot, "me");
 
   // Desktop: profile and card on the left, the menu on the right (DESIGN §15 screen 12). A live resize, so Chromium
@@ -359,6 +364,7 @@ test("[P5-01] Privacy and data: asking for a copy shows it being prepared, once"
   await expect(page.getByRole("heading", { level: 1, name: "Privacy and data" })).toBeVisible();
   await axeClean(page);
   await shootSizes(page, shoot, "me-privacy");
+  await expect(page.getByTestId("privacy-export-ask")).toHaveText("Download my data");
   await page.getByTestId("privacy-export-ask").click();
   await expect(page.getByTestId("privacy-export-pending")).toContainText(
     "We're preparing your copy",

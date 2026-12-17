@@ -7,9 +7,12 @@ vi.mock("./fx", () => ({
     burst(...a);
   },
 }));
-vi.mock("./anim", () => ({ anim: () => null, reducedMotionNow: () => false }));
+// The way back's copy stays on the stage only while its animation runs: `playing` hands it one that never ends.
+let playing: object | null = null;
+vi.mock("./anim", () => ({ anim: () => playing, reducedMotionNow: () => false }));
 
-const { registerWipeStage, settleWipe, startWipe } = await import("./wipe-stage");
+const { registerWipeStage, returnWipe, settleWipe, startWipe, wipeBack } =
+  await import("./wipe-stage");
 const { WIPE } = await import("./wipe");
 
 function mount(): HTMLElement {
@@ -50,5 +53,162 @@ describe("[P1-18] gold wipe sparks (FOLLOWUPS, P1-B close code review L4)", () =
     settleWipe();
     vi.advanceTimersByTime(WIPE.sparks.delayMs * 2);
     expect(burst, "the abandoned wipe's sparks were cancelled").not.toHaveBeenCalled();
+  });
+});
+
+describe("[PD-08] the way back keeps its first task small (KI-378)", () => {
+  const rect = (top: number): DOMRect =>
+    ({ top, left: 0, width: 390, height: 100, right: 390, bottom: top + 100 }) as DOMRect;
+
+  /** A shop page: a header with the back button, then a list whose later items start below the screen. */
+  function mountShop(): { content: HTMLElement; back: HTMLElement } {
+    document.body.innerHTML =
+      '<main id="main"><div data-route-content><a id="back">Back</a>' +
+      '<ul id="list"><li>On screen</li><li>Just below</li><li>Below 1</li><li>Below 2</li></ul><footer>Below 3</footer></div></main>' +
+      '<div id="stage" hidden><div class="m-wipe"></div></div>';
+    const stage = document.getElementById("stage")!;
+    const content = document.querySelector<HTMLElement>("[data-route-content]")!;
+    for (const el of [stage, content]) Object.assign(el, { getAnimations: () => [] });
+    const list = document.getElementById("list")!;
+    list.style.display = "grid";
+    Object.defineProperty(list, "offsetHeight", { value: 900 });
+    Object.defineProperty(content, "offsetHeight", { value: 1200 });
+    const below = Math.ceil(window.innerHeight * 1.1);
+    // "Just below" is off the screen, but a Wallet copy sinking to .92 pulls it in (up to 1.061 screens down).
+    const tops = [window.innerHeight - 10, window.innerHeight * 1.06, below, below + 100];
+    document.querySelectorAll("li").forEach((li, i) => {
+      li.getBoundingClientRect = () => rect(tops[i] ?? 0);
+    });
+    document.querySelector("footer")!.getBoundingClientRect = () => rect(below + 200);
+    registerWipeStage(stage);
+    return { content, back: document.getElementById("back")! };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    playing = { onfinish: null, finished: new Promise(() => undefined), cancel: () => undefined };
+  });
+  afterEach(() => {
+    settleWipe();
+    registerWipeStage(null);
+    playing = null;
+    vi.useRealTimers();
+  });
+
+  it("[PD-08] the closing copy holds what is on screen (and what a sink pulls in) and nothing further down; the page itself is whole", () => {
+    const { content, back } = mountShop();
+    expect(wipeBack("/wallet", { clientX: 10, clientY: 10 }, back)).toBe(true);
+    const copy = document.querySelector<HTMLElement>("[data-wipe-clone]")!;
+    expect(copy.textContent).toBe("BackOn screenJust below");
+    expect(content.textContent).toBe("BackOn screenJust belowBelow 1Below 2Below 3");
+    // What lost its end keeps its height, and a grid's rows don't stretch into the spare part of it.
+    const list = copy.querySelector("ul")!;
+    expect([copy.style.minHeight, copy.style.alignContent]).toEqual(["1200px", ""]);
+    expect([list.style.minHeight, list.style.alignContent]).toEqual(["900px", "start"]);
+    expect(content.style.minHeight).toBe("");
+  });
+
+  it("[PD-08] from the press itself the covered page takes no press and no key, and a second press starts nothing", () => {
+    const { content, back } = mountShop();
+    const reached = vi.fn<(type: string) => void>();
+    for (const type of ["pointerdown", "mousedown", "click", "contextmenu", "keydown"])
+      content.addEventListener(type, () => {
+        reached(type);
+      });
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, back);
+    const copy = document.querySelector<HTMLElement>("[data-wipe-clone]")!;
+    const li = content.querySelector("li")!;
+    const send = (el: Element, e: Event): boolean => el.dispatchEvent(e);
+    const opts = { bubbles: true, cancelable: true };
+    for (const type of ["pointerdown", "mousedown", "click", "contextmenu"])
+      expect(send(li, new MouseEvent(type, opts)), `${type} is cancelled`).toBe(false);
+    expect(content.inert, "a press leaves the restyle for after the frame").not.toBe(true);
+    expect(wipeBack("/wallet", { clientX: 10, clientY: 10 }, back), "a second press").toBe(false);
+    expect(document.querySelector("[data-wipe-clone]"), "the first copy closes on").toBe(copy);
+    expect(copy.style.opacity).toBe("");
+
+    expect(send(back, new KeyboardEvent("keydown", { ...opts, key: "Enter" }))).toBe(false);
+    expect(content.inert, "a key brings inert forward").toBe(true);
+    expect(send(back, new KeyboardEvent("keydown", { ...opts, key: "Tab" })), "Tab goes on").toBe(
+      true,
+    );
+    const altLeft = new KeyboardEvent("keydown", { ...opts, key: "ArrowLeft", altKey: true });
+    expect(send(back, altLeft), "browser back by keyboard").toBe(true);
+    expect(reached).not.toHaveBeenCalled();
+
+    const outside = document.getElementById("main")!;
+    expect(send(outside, new MouseEvent("click", opts)), "the rest of the app is live").toBe(true);
+  });
+
+  it("[PD-08] a page that draws no frame goes inert all the same, and not once the Wallet is back", () => {
+    vi.stubGlobal("requestAnimationFrame", () => 1);
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+    const { content, back } = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, back);
+    vi.advanceTimersByTime(WIPE.back.ms);
+    expect(content.inert).toBe(true);
+
+    const again = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, again.back);
+    returnWipe(again.content, "/wallet");
+    vi.advanceTimersByTime(WIPE.ttlMs);
+    expect(again.content.inert).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("[PD-08] focus can't settle on the covered page", () => {
+    const { content, back } = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, back);
+    back.tabIndex = 0;
+    back.focus();
+    expect(document.activeElement).toBe(document.body);
+    expect(content.inert).toBe(true);
+  });
+
+  it("[PD-08] every way out of the wipe back gives the page its input again", () => {
+    const ways: Record<string, (content: HTMLElement, back: HTMLElement) => void> = {
+      "the Wallet returns": (content) => void returnWipe(content, "/wallet"),
+      "another page arrives": () => {
+        settleWipe();
+      },
+      "nothing arrives (failed or offline)": () => vi.advanceTimersByTime(WIPE.ttlMs),
+      "a new wipe starts": (_content, back) =>
+        void startWipe("/shops/1", { clientX: 1, clientY: 1 }, back),
+    };
+    for (const [name, leave] of Object.entries(ways)) {
+      const { content, back } = mountShop();
+      const clicked = vi.fn();
+      content.addEventListener("click", clicked);
+      wipeBack("/wallet", { clientX: 10, clientY: 10 }, back);
+      back.click();
+      expect(clicked, `${name}: covered`).not.toHaveBeenCalled();
+      leave(content, back);
+      back.click();
+      expect(clicked, `${name}: live again`).toHaveBeenCalledTimes(1);
+      settleWipe();
+      expect(wipeBack("/wallet", { clientX: 10, clientY: 10 }, back), `${name}: again`).toBe(true);
+      settleWipe();
+    }
+  });
+
+  it("[PD-08] the page goes inert after the first frame, not in the press; the returning page is never left inert", () => {
+    const { content, back } = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, back);
+    expect(content.style.opacity).toBe("0");
+    expect(content.inert).not.toBe(true);
+    vi.advanceTimersByTime(50);
+    expect(content.inert).toBe(true);
+
+    const again = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, again.back);
+    returnWipe(again.content, "/wallet");
+    vi.advanceTimersByTime(50);
+    expect(again.content.inert, "the page came back before the frame").toBe(false);
+
+    const left = mountShop();
+    wipeBack("/wallet", { clientX: 10, clientY: 10 }, left.back);
+    settleWipe();
+    vi.advanceTimersByTime(50);
+    expect(left.content.inert, "the wipe was abandoned before the frame").toBe(false);
   });
 });

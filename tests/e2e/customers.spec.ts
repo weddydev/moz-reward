@@ -313,6 +313,9 @@ test("[P4-10] at 320 the Customers board never scrolls sideways, at rest or once
     await tabs.nth(i).click();
     await expect(tabs.nth(i)).toHaveAttribute("aria-selected", "true");
     await expect(panels).not.toHaveAttribute("data-sliding", /.*/, { timeout: 5_000 });
+    // WebKit keeps a finished slide's last transform in its styles until the next frame (measured: 26 px, with the
+    // animation already `finished`), and a busy runner can take a while to draw one (KI-10). What is drawn counts.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(drawn)));
     await noHorizontalScroll(page);
   }
 });
