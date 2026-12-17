@@ -1,3 +1,4 @@
+import { updateStarting } from "@/lib/update-hold";
 import type { WalletSnapshot } from "@/lib/wallet-snapshot";
 import { type CardToken, cardKept } from "./qr-state";
 
@@ -212,6 +213,8 @@ export async function registerCardWorker(): Promise<void> {
       scope: "/",
       updateViaCache: "none",
     });
+    // A tapped update is starting, with a shell of its own: the old worker is left to finish (KI-370).
+    if (updateStarting()) return;
     (reg.active ?? navigator.serviceWorker.controller)?.postMessage({ type: "refresh-shell" });
   } catch {
     // Blocked (private mode, a test that blocks workers): the card still works online.

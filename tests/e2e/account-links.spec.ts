@@ -158,7 +158,8 @@ test.describe("[P2-13] emailed link pages", () => {
     signInAs,
     shoot,
   }) => {
-    test.setTimeout(90_000);
+    // Eleven loads and shots on WebKit (~50 s alone), with room for a slow reveal (KI-322).
+    test.setTimeout(150_000);
     const me = await signInAs("customer");
     await page.goto("/me");
     await expect(page.getByTestId("me-export-notice")).toHaveCount(0);
@@ -171,6 +172,8 @@ test.describe("[P2-13] emailed link pages", () => {
     await shootWidths(page, shoot, "me-export-ready");
     // Privacy and data shows the same notice above the button that asks for a new copy: two names, two things.
     await page.goto("/me/privacy");
+    // Roles are found only once React reveals the streamed page; Linux WebKit can be 6 s late (KI-322).
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Download my data", exact: true })).toHaveCount(
       1,
     );
@@ -178,6 +181,7 @@ test.describe("[P2-13] emailed link pages", () => {
     await expect(page.getByTestId("privacy-export-ask")).toHaveText("Ask for a new copy");
     await shootWidths(page, shoot, "me-privacy-export-ready");
     await page.goto("/me");
+    await expect(page.getByTestId("me-export-download")).toBeVisible({ timeout: 15_000 });
     const download = page.waitForEvent("download");
     await page.getByTestId("me-export-download").click();
     expect((await download).suggestedFilename()).toMatch(ZIP_NAME);

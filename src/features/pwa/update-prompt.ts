@@ -1,5 +1,5 @@
 import { dismissToast, toast } from "@/components/ui/Toast";
-import { subscribeUpdateHold, updatesHeld } from "@/lib/update-hold";
+import { setUpdateStarting, subscribeUpdateHold, updatesHeld } from "@/lib/update-hold";
 
 /** An open app looks for a new version when it comes back to the front, at most this often. */
 export const UPDATE_CHECK_MS = 60 * 60_000;
@@ -75,6 +75,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
     if (!worker) return;
     tapped = worker;
     applying = true;
+    setUpdateStarting(true);
     worker.postMessage({ type: "apply-update" });
     offerAgainLater();
   }
@@ -90,6 +91,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   function forget(): void {
     tapped = null;
     applying = false;
+    setUpdateStarting(false);
     clearTimeout(timeout);
   }
 
