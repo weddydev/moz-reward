@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: free (parallel mode off 2026-12-17 17:20 IST; talha.syed's laptop takes it next for DR-02)
+Baton: held by talha.syed since 2026-12-17 21:51 IST (DR-02)
 
 ## Handoff note
 _Serial mode since 17 Dec 17:20 IST (human talha.syed's decision, SIGNALS 15:26; DR-01). Written by lane B (Syedbadeshah76)._
