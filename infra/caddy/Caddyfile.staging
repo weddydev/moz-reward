@@ -1,7 +1,7 @@
 # Staging Caddy (P0-15 C1b; T-5, DECISIONS 14 Nov "Origin lock without the Tunnel until launch"): Cloudflare's
 # proxy reaches this server directly on 443. Three walls: the host firewall admits only Cloudflare's IP ranges
 # (moz-origin-firewall), TLS requires Cloudflare's origin-pull client certificate (Authenticated Origin Pulls),
-# and basic auth covers everything. The server certificate is the Cloudflare Origin CA certificate (SSL Full
+# and (until DR, T-23) basic auth covered everything. The server certificate is the Cloudflare Origin CA certificate (SSL Full
 # strict). No Umami on staging. Env (root-only caddy.env, written by `moz-deploy`): APP_HOST, BASIC_AUTH_USER,
 # BASIC_AUTH_HASH (bcrypt from `caddy hash-password`, never the plain password), SYNTHETIC_AUTH_HASH (generated on
 # the host, P5-12 step D). TLS files: `moz-deploy write-env
@@ -86,16 +86,14 @@ https://:443 {
 		import app_common
 	}
 
+	# DR-02 (TEMPORARY T-23, human 17 Dec 2026): staging is the client's demo for real shop owners, so it has no
+	# basic auth until P6 puts a login back (the BASIC_AUTH_* and SYNTHETIC_AUTH_HASH env stays written for that, and
+	# clients that still send the old login are harmless). noindex, Cloudflare, the origin firewall, Authenticated
+	# Origin Pulls and the app's own sign-in, Turnstile and rate limits stay. Any Authorization header is removed:
+	# the app never takes one on these routes (health detail is the Bearer route above).
 	@app host {$APP_HOST}
 	handle @app {
 		header X-Robots-Tag "noindex, nofollow"
-		basic_auth {
-			{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
-			# P5-12 step D (design check M3): the synthetic checks' own login; moz-deploy generates the password
-			# and this hash on the host (SYNTHETIC_AUTH_HASH), so the developers' password never sits there.
-			synthetic {$SYNTHETIC_AUTH_HASH}
-		}
-		# The app never sees the basic-auth credentials.
 		request_header -Authorization
 		import app_common
 	}

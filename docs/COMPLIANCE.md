@@ -67,7 +67,7 @@ Processors to register:
 | Sentry | Error monitoring | PII scrubbing on; choose the EU data region at sign-up where offered |
 | UptimeRobot | Uptime monitoring | Receives public URLs and the developers' contact details only; no customer data |
 | Google | OAuth sign-in; Business Profile API only if that optional feature is enabled | Review help sends nothing to Google or any other provider (drafts are written on our server, P3-02b) |
-| GitHub | Code and CI only | No production personal data; staging and test data are synthetic |
+| GitHub | Code and CI only | No production personal data; test data is synthetic. Staging data is synthetic except while TEMPORARY T-23 is open (DR, from 17 Dec 2026): the client's demo shop owners and their customers use staging, so it holds real personal data under the same controls as production (never copied into CI, logs, issues or artifacts) |
 
 Umami analytics is self-hosted on our VPS, so it adds no processor. postcodes.io receives postcodes only and OpenStreetMap's tile servers receive map tile requests from the owner's Settings page; both are noted as third parties, not processors.
 

@@ -182,3 +182,47 @@ test("[P4-05] the sell form's Rules box and the report sheet link to the pages i
   await expect(sheet.getByTestId("report-form")).toBeVisible();
   await shoot("report-sheet-policy-link", { fullPage: false });
 });
+
+/** DR-02 (T-24): Marketplace on for the staging demo while its rules are drafts; every Market screen says so. */
+async function expectDraftNotice(page: Page): Promise<void> {
+  const notice = page.getByTestId("market-draft-notice");
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("This is a demo.");
+  await expectLinkTo(
+    page,
+    notice.getByRole("link", { name: "Read the draft rules" }),
+    PAGES[0].path,
+  );
+}
+
+test("[DR-02] the Market, a listing, a seller profile, the sell page and My listings show the demo draft-rules notice", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const { sellerCode, ids } = await seedListing(page, `Tea set ${unique()}`);
+  for (const [w, h] of SIZES) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto("/market");
+    await expectDraftNotice(page);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth))
+      .toBeLessThanOrEqual(0);
+    await shoot(`market-draft-notice-${String(w)}`, { fullPage: false });
+  }
+  await page.goto(`/market/${ids[0] ?? ""}`);
+  await expectDraftNotice(page);
+  await page.goto(`/market/sellers/${sellerCode}`);
+  await expectDraftNotice(page);
+  const customer = await signInAs("customer");
+  const adult = await page.request.post("/api/test/market-adult", {
+    data: { userId: customer.userId },
+    headers: testApiHeaders(),
+  });
+  expect(adult.ok()).toBe(true);
+  await page.goto("/market/sell");
+  await expectDraftNotice(page);
+  await page.goto("/market/mine");
+  await expectDraftNotice(page);
+});

@@ -2,7 +2,7 @@ import { ChevronLeft, FileWarning } from "lucide-react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { LegalBlock, LegalPage } from "@/content/legal/types";
-import { LEGAL_DRAFT_MARKER } from "@/content/legal/types";
+import { LEGAL_DEMO_NOTE, LEGAL_DRAFT_MARKER } from "@/content/legal/types";
 import { CookieSettingsButton } from "@/features/consent/CookieSettingsButton";
 import { clientEnv } from "@/lib/env";
 import {
@@ -106,6 +106,11 @@ export function LegalPageView({
         >
           <Icon icon={FileWarning} size={24} className="mt-0.5 shrink-0" />
           {LEGAL_DRAFT_MARKER}
+        </p>
+      ) : null}
+      {page.draft ? (
+        <p className="text-small text-ink-2" data-testid="legal-demo">
+          {LEGAL_DEMO_NOTE}
         </p>
       ) : null}
       <header className="flex flex-col gap-2">

@@ -7,6 +7,14 @@
 /** Shown at the top of every draft page (COMPLIANCE §8). Never removed by Claude: only after the solicitor signs off. */
 export const LEGAL_DRAFT_MARKER = "Draft — requires legal review";
 
+/**
+ * Under the draft marker while staging is the client's demo (DR-02, human 17 Dec 2026, T-23/T-24): real shop owners
+ * and customers read these drafts, so each says plainly that the site is a demo and the text isn't final. Goes with
+ * the marker when the solicitor signs the page off (H-74).
+ */
+export const LEGAL_DEMO_NOTE =
+  "This is a demo version of Moz Rewards. This page is a draft: its final text will follow a legal review before launch.";
+
 export type LegalBlock =
   | { kind: "p"; text: string }
   | { kind: "list"; items: readonly string[] }

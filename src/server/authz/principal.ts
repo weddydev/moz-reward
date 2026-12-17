@@ -7,7 +7,6 @@ import { adminMembers, passkeys, shopStaff } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { poolFor } from "@/server/repos/_base";
 import { currentAdminAccess } from "@/server/security/admin-access";
-import { demoPasskeyExempt } from "./demo-passkey";
 import { authScope } from "./scope";
 import type { Principal } from "./policies";
 
@@ -51,7 +50,6 @@ export async function loadPrincipal(input: {
     adminRole: adminRows[0]?.role ?? null,
     hasPasskey: passkeyRows.length > 0,
     breakGlass: adminRows[0]?.breakGlass === true,
-    demoPasskeyExempt: demoPasskeyExempt(env().APP_ENV, input.userId),
   };
 }
 

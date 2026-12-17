@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MarketDraftNotice } from "@/features/marketplace/MarketDraftNotice";
 import { NotASellerAccount } from "@/features/marketplace/SellPage";
 import { AppealPage } from "@/features/moderation/AppealPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
@@ -41,6 +42,7 @@ export default async function Appeal({
       listingTitle={listingTitle}
       marketOn={marketOn}
       now={new Date().getTime()}
+      notice={marketOn ? <MarketDraftNotice /> : null}
     />
   );
 }

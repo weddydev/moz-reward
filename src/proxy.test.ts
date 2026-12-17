@@ -74,14 +74,18 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     ).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("/dev/* is a real 404 in production (with headers), and served elsewhere", async () => {
-    stubDeployedEnv("production");
-    for (const path of ["/dev", "/dev/ui", "/dev/guard-check?x=1"]) {
-      const { res } = await run(path);
-      expect(res.status, path).toBe(404);
-      expect(res.headers.get("content-security-policy")).toBeTruthy();
+  it("[DR-02] /dev/* is a real 404 in production and on staging (public while T-23 is open, with headers), and served locally", async () => {
+    for (const deployed of ["production", "staging"] as const) {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      stubDeployedEnv(deployed);
+      for (const path of ["/dev", "/dev/ui", "/dev/guard-check?mode=throw"]) {
+        const { res } = await run(path);
+        expect(res.status, `${deployed} ${path}`).toBe(404);
+        expect(res.headers.get("content-security-policy")).toBeTruthy();
+      }
+      expect((await run("/developers")).res.status).toBe(200);
     }
-    expect((await run("/developers")).res.status).toBe(200);
     vi.unstubAllEnvs();
     vi.resetModules();
     expect((await run("/dev/ui")).res.status).toBe(200);

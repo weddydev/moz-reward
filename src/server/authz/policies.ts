@@ -30,11 +30,6 @@ export type Principal = {
    */
   breakGlass?: boolean;
   /**
-   * TEMPORARY T-21: the seeded demo admin owner on staging/local/test (`demoPasskeyExempt`, set by `loadPrincipal`
-   * only). Exempt from the passkey rule; absent = false, so the rule fails closed.
-   */
-  demoPasskeyExempt?: boolean;
-  /**
    * The request's client address (`clientIp`: an IP, or the "local" / "unknown" placeholders); absent for
    * synthetic principals. Only the admin IP allowlist reads it (C-24), and it refuses a missing one.
    */
@@ -160,14 +155,9 @@ export function decideAdminRole(
   }
   // P5-07 (plan row 6, decision 8; MED-10): the super admin (owner) holds a phishing-resistant factor. Decided here,
   // so pages, actions, route handlers and SSE streams all refuse alike; the gate sends the owner to enrolment. The
-  // break-glass owner is exempt (decision 1): it alerts on every sign-in instead. So is the seeded demo admin owner
-  // outside production (TEMPORARY T-21, human 16 Dec 2026): `demoPasskeyExempt` is true only there.
-  if (
-    p.adminRole === "owner" &&
-    !p.hasPasskey &&
-    p.breakGlass !== true &&
-    p.demoPasskeyExempt !== true
-  ) {
+  // break-glass owner is exempt (decision 1): it alerts on every sign-in instead. No other exemption (the demo admin
+  // owner's T-21 exemption ended with DR-02, 17 Dec 2026: staging is public and keeps its passkeys now).
+  if (p.adminRole === "owner" && !p.hasPasskey && p.breakGlass !== true) {
     return deny("passkey_required");
   }
   return allow({ userId: p.userId, role: p.adminRole });

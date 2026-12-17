@@ -11,15 +11,19 @@ describe("[P0-10] /dev galleries are 404 in production (AC 9)", () => {
     appEnv.value = "test";
   });
 
-  it("renders the gallery outside production", async () => {
-    for (const value of ["local", "test", "staging"]) {
+  it("renders the gallery locally and in tests", async () => {
+    for (const value of ["local", "test"]) {
       appEnv.value = value;
       await expect(DevGate({ children: "gallery" })).resolves.toBeTruthy();
     }
   });
 
-  it("is not found with APP_ENV=production (covers /dev/ui and /dev/motion: one layout)", async () => {
-    appEnv.value = "production";
-    await expect(DevGate({ children: "gallery" })).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404/);
+  it("[DR-02] is not found in production and on staging (public for the demo, T-23), and in an unknown environment", async () => {
+    for (const value of ["production", "staging", "unknown"]) {
+      appEnv.value = value;
+      await expect(DevGate({ children: "gallery" }), value).rejects.toThrow(
+        /NEXT_HTTP_ERROR_FALLBACK;404/,
+      );
+    }
   });
 });

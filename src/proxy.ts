@@ -134,7 +134,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   let response: NextResponse;
   if (
-    (e.APP_ENV === "production" && (pathname === "/dev" || pathname.startsWith("/dev/"))) ||
+    // /dev/*: local and tests only (DR-02: staging is public while T-23 is open; DevGate repeats it).
+    (e.APP_ENV !== "local" &&
+      e.APP_ENV !== "test" &&
+      (pathname === "/dev" || pathname.startsWith("/dev/"))) ||
     (cdnTwin && e.APP_ENV !== "local" && e.APP_ENV !== "test")
   ) {
     response = new NextResponse("Not found", { status: 404 });

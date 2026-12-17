@@ -298,7 +298,7 @@ describe(
   () => {
     it("[P0-15] seed-reset re-seeds with --reset on the current release, then runs the sign-in check on it", () => {
       setRelease("staging", SHA);
-      const r = run("cmd_seed_reset staging");
+      const r = run("DEMO_RESET=on; cmd_seed_reset staging");
       expect(r.status).toBe(0);
       const seed = at(r.calls, new RegExp(`^compose ${SHA} run .*cli/seed\\.mjs --reset$`));
       const check = at(
@@ -310,9 +310,11 @@ describe(
     });
 
     it("[P0-15] seed-reset fails loudly without a release, and when the sign-in check fails", () => {
-      expect(run("cmd_seed_reset staging").stderr).toMatch(/no release recorded for staging/);
+      expect(run("DEMO_RESET=on; cmd_seed_reset staging").stderr).toMatch(
+        /no release recorded for staging/,
+      );
       setRelease("staging", SHA);
-      const failed = run("cmd_seed_reset staging", "signin");
+      const failed = run("DEMO_RESET=on; cmd_seed_reset staging", "signin");
       expect(failed.status).toBe(1);
       expect(failed.stderr).toMatch(/demo sign-in check failed/);
     });
@@ -322,7 +324,15 @@ describe(
       for (const n of names) writeFileSync(path.join(t, "systemd", n), "");
     };
 
-    it("[P0-15] init-env pins the backup key, sets the archive-off lever, enables both backup timers and (staging) the demo reset timer", () => {
+    it("[DR-02] while T-23 is open: seed-reset staging refuses and changes nothing; init-env switches the demo reset timer off", () => {
+      setRelease("staging", SHA);
+      const refused = run("cmd_seed_reset staging");
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toMatch(
+        /the demo reset is off: staging holds the client's demo shops \(TEMPORARY T-23/,
+      );
+      expect(refused.calls.some((c) => c.startsWith("compose "))).toBe(false);
+
       units([
         "moz-backup@.timer",
         "moz-basebackup@.timer",
@@ -330,6 +340,27 @@ describe(
         "moz-seed-reset.timer",
       ]);
       const r = run("cmd_init_env staging");
+      expect(r.status).toBe(0);
+      expect(r.calls).toContain("systemctl disable --now --quiet moz-seed-reset.timer");
+      expect(r.calls).not.toContain("systemctl enable --now --quiet moz-seed-reset.timer");
+      expect(r.stderr).toMatch(/demo reset timer off \(T-23/);
+
+      // A host without the unit (harden.sh not re-run) is fine: there is nothing to switch off.
+      rmSync(path.join(t, "systemd", "moz-seed-reset.timer"));
+      writeFileSync(path.join(t, "calls"), "");
+      const bare = run("cmd_init_env staging");
+      expect(bare.status).toBe(0);
+      expect(bare.calls.some((c) => c.includes("moz-seed-reset"))).toBe(false);
+    });
+
+    it("[P0-15] init-env pins the backup key, sets the archive-off lever, enables both backup timers and (staging) the demo reset timer", () => {
+      units([
+        "moz-backup@.timer",
+        "moz-basebackup@.timer",
+        "moz-synthetic@.timer",
+        "moz-seed-reset.timer",
+      ]);
+      const r = run("DEMO_RESET=on; cmd_init_env staging");
       expect(r.stderr).toMatch(/init-env staging: done/);
       expect(r.status).toBe(0);
       expect(r.calls).toContain("pin_backup_key staging");
@@ -368,7 +399,7 @@ describe(
       expect(none.status).toBe(1);
       expect(none.stderr).toMatch(/moz-synthetic@\.timer is not installed: run harden\.sh first/);
       units(["moz-synthetic@.timer"]);
-      const r = run("cmd_init_env staging");
+      const r = run("DEMO_RESET=on; cmd_init_env staging");
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/moz-seed-reset\.timer is not installed: run harden\.sh first/);
     });
@@ -403,7 +434,7 @@ describe(
 
     it("[P2-16] the weekly seed-reset does the same, with --reset", () => {
       setRelease("staging", SHA);
-      const live = run("cmd_seed_reset staging", "loadrun");
+      const live = run("DEMO_RESET=on; cmd_seed_reset staging", "loadrun");
       expect(live.status).toBe(0);
       expect(live.calls).toContain(
         `compose ${SHA} run --rm --no-deps -T -e LOAD_SEED_ALLOWED=1 worker node cli/seed.mjs --reset`,

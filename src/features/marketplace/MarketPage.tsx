@@ -7,6 +7,7 @@ import type { MarketplaceCategory } from "@/lib/content-settings";
 import type { ListingPage } from "@/lib/marketplace/feed";
 import { categoryIcon } from "./category-icon";
 import { MarketBrowser } from "./MarketBrowser";
+import { MarketDraftNotice } from "./MarketDraftNotice";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { MarketSearch } from "./MarketSearch";
 import { marketHref, type MarketHrefQuery } from "./view";
@@ -105,6 +106,7 @@ export function MarketPage({
         </nav>
         <div className="flex min-w-0 flex-col gap-5">
           <SafetyBanner compact />
+          <MarketDraftNotice />
           <MarketBrowser page={page} query={query} now={now} />
         </div>
       </div>

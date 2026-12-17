@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { findLegalPage } from "@/content/legal";
-import { LEGAL_DRAFT_MARKER } from "@/content/legal/types";
+import { LEGAL_DEMO_NOTE, LEGAL_DRAFT_MARKER } from "@/content/legal/types";
 import { SITE_LEGAL_LINKS } from "@/lib/legal-paths";
 import { LegalPageView } from "./LegalPageView";
 import { legalPageMetadata } from "./metadata";
@@ -31,6 +31,15 @@ describe("[P5-05] policy page view", () => {
     expect(screen.getByRole("link", { name: /Cookie Notice/ }).getAttribute("href")).toBe(
       "/legal/cookie-notice",
     );
+  });
+
+  it("[DR-02] a draft page says the site is a demo and the text awaits review; a signed-off page doesn't", () => {
+    render(<LegalPageView page={load("privacy-policy")} />);
+    expect(screen.getByTestId("legal-demo").textContent).toBe(LEGAL_DEMO_NOTE);
+    cleanup();
+    render(<LegalPageView page={{ ...load("privacy-policy"), draft: false }} />);
+    expect(screen.queryByTestId("legal-demo")).toBeNull();
+    expect(screen.queryByTestId("legal-draft")).toBeNull();
   });
 
   it("a marketplace page keeps the Market's way back and its three policies (P4-05)", () => {

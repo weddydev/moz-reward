@@ -74,6 +74,11 @@ readonly LOAD_TEST_MARGIN_MIN=15
 # random password generated here (secrets/synthetic-auth) and its bcrypt hash for Caddy (secrets/synthetic-auth.hash),
 # so the developers' login never sits on the host. The same image Caddy runs computes the hash (compose.yml).
 readonly SYNTHETIC_AUTH_USER=synthetic
+# DR-02 (TEMPORARY T-23, human 17 Dec 2026): staging holds the client's demo shops from 21 Dec, so the weekly demo
+# reset (moz-seed-reset.timer) and `seed-reset staging` are off: init-env disables the timer instead of enabling it,
+# and seed-reset refuses. P6 sets this back to on when the demo shops leave staging. Not readonly, so the tests can
+# still prove the reset itself; nothing outside this file sets it.
+DEMO_RESET=off
 readonly CADDY_IMAGE=caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 die() {
@@ -404,7 +409,11 @@ cmd_init_env() {
   [[ -f $SYSTEMD_DIR/moz-synthetic@.timer ]] || die "moz-synthetic@.timer is not installed: run harden.sh first"
   systemctl enable --now --quiet "moz-synthetic@$env.timer"
   log "synthetic check timer enabled (every 10 min, while SYNTHETIC_ENABLED is true)"
-  if [[ $env == staging ]]; then
+  if [[ $env == staging && $DEMO_RESET == off ]]; then
+    # T-23: the demo shops on staging are the client's; a timer left on by an older init-env is switched off here.
+    if [[ -f $SYSTEMD_DIR/moz-seed-reset.timer ]]; then systemctl disable --now --quiet moz-seed-reset.timer; fi
+    log "demo reset timer off (T-23: staging holds the client's demo shops)"
+  elif [[ $env == staging ]]; then
     # Weekly demo reset (C-38); it finds no release on a brand-new host and fails loudly until the first deploy.
     [[ -f $SYSTEMD_DIR/moz-seed-reset.timer ]] || die "moz-seed-reset.timer is not installed: run harden.sh first"
     systemctl enable --now --quiet moz-seed-reset.timer
@@ -1019,6 +1028,8 @@ run_demo_seed() {
 # by the current release, then the sign-in check again. Baseline flags/content keep their rows (seed.ts).
 cmd_seed_reset() {
   local env=$1 cur
+  [[ $DEMO_RESET == on ]] ||
+    die "the demo reset is off: staging holds the client's demo shops (TEMPORARY T-23, DR-02); nothing was changed"
   cur=$(current_release "$env")
   [[ -n $cur ]] || die "no release recorded for $env"
   log "demo seed --reset ($cur)"

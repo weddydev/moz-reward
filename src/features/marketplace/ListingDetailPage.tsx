@@ -12,6 +12,7 @@ import { priceLabel } from "@/lib/marketplace/listing-fields";
 import type { ListingDetail, SellerCard } from "@/server/services/listing-reads";
 import { ListingGrid, ListingImage, SellerTypeBadge } from "./ListingCard";
 import { ListingGallery } from "./ListingGallery";
+import { MarketDraftNotice } from "./MarketDraftNotice";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { RevealNumber, type RevealViewer } from "./RevealNumber";
 import { SellerActions } from "./SellerActions";
@@ -125,6 +126,7 @@ export function ListingDetailPage({
       >
         <Icon icon={ChevronLeft} size={18} /> Market
       </TransitionLink>
+      <MarketDraftNotice />
       {listing.own ? (
         <p className="m-note" role="status" data-testid="listing-own-status">
           This is your listing. {OWN_STATUS[listing.status]}

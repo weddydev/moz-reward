@@ -11,8 +11,9 @@ import { findBash } from "../../scripts/lib/find-bash";
  * pinned Caddy image. A test CA stands in for Cloudflare's origin-pull CA (the client side of Authenticated
  * Origin Pulls) and another for the Origin CA (the server side). Caddy must refuse a client without a
  * certificate, or with one from another CA, and TLS 1.1; with the right client certificate, SNI and Host decide:
- * Host ≠ SNI → 421, another name → 404, the app's name → basic auth (401), and with the password the request
- * reaches the (absent) app upstream → 502. The host firewall (moz-origin-firewall) is tested separately.
+ * Host ≠ SNI → 421, another name → 404, the app's name → the app (echo upstream). DR-02 (T-23, human 17 Dec 2026):
+ * staging has no basic auth while it is the client demo environment, so every app path reaches the app, and only
+ * the three health URLs pass a Bearer token on; every other Authorization header is stripped. The host firewall (moz-origin-firewall) is tested separately.
  */
 const root = path.resolve(import.meta.dirname, "..", "..");
 const CADDY =
@@ -130,6 +131,16 @@ const echoed = (auth: string, uri: string): unknown =>
   expect.stringMatching(
     new RegExp(String.raw`^auth=\[${esc(auth)}\] uri=\[${esc(uri)}\] rid=\[[0-9a-f-]{36}\]$`),
   );
+/** The app got the request with no Authorization header at all (whatever URI Caddy passed on). */
+const strippedAuth: unknown = expect.stringMatching(/^auth=\[\] uri=\[.*\] rid=\[[0-9a-f-]{36}\]$/);
+/** DR-02: what a client sends that must never reach the app outside the health URLs. */
+const CREDENTIALS: (string | string[] | undefined)[] = [
+  undefined,
+  `Basic ${btoa(`${USER}:${PASSWORD}`)}`,
+  `Basic ${btoa(`synthetic:${SYNTHETIC_PASSWORD}`)}`,
+  "Bearer health-token-x",
+  ["Bearer health-token-x", `Basic ${btoa(`${USER}:${PASSWORD}`)}`],
+];
 
 type Outcome = { status: number; body?: string } | { error: string };
 type Opts = {
@@ -194,24 +205,24 @@ function request(o: Opts, attempt = 0): Promise<Outcome> {
 }
 
 describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certificate, SNI = Host)", () => {
-  it("[P0-15] with the origin-pull certificate, the app's name reaches basic auth (401), then the app, which never sees the password", async () => {
-    expect(await request({ sni: APP })).toEqual({ status: 401 });
-    expect(await request({ sni: APP, auth: true })).toEqual({ status: 200, body: echoed("", "/") });
+  it("[DR-02] with the origin-pull certificate, the app's name reaches the app without a login (T-23)", async () => {
+    expect(await request({ sni: APP })).toEqual({ status: 200, body: echoed("", "/") });
   }, 30_000);
 
-  it("[P5-12] the synthetic checks' own login passes basic auth (the app never sees it); a wrong one doesn't", async () => {
+  it("[DR-02] the developers' and the synthetic checks' old logins still reach the app, which never sees them", async () => {
+    expect(await request({ sni: APP, auth: true })).toEqual({ status: 200, body: echoed("", "/") });
     expect(await request({ sni: APP, basic: `synthetic:${SYNTHETIC_PASSWORD}` })).toEqual({
       status: 200,
       body: echoed("", "/"),
     });
-    expect(await request({ sni: APP, basic: `synthetic:${PASSWORD}` })).toEqual({ status: 401 });
-    expect(await request({ sni: APP, basic: `${USER}:${SYNTHETIC_PASSWORD}` })).toEqual({
-      status: 401,
+    expect(await request({ sni: APP, basic: `synthetic:${PASSWORD}` })).toEqual({
+      status: 200,
+      body: echoed("", "/"),
     });
   }, 30_000);
 
   // 1a (human, 16 Nov): UptimeRobot checks the status-only health URLs without the staging password (production
-  // serves them publicly too). Exactly these three raw URIs; anything else, near misses included, keeps basic auth.
+  // serves them publicly too). Exactly these three raw URIs pass a Bearer token on; near misses are ordinary app paths (DR-02).
   // The app gets the exact path, Caddy's request id (C-23) and Authorization only as one well-formed Bearer token.
   it.each(["/api/health/live", "/api/health/ready", "/api/health/worker"])(
     "[P0-15] %s reaches the app without the staging password; only a Bearer token is passed on",
@@ -256,9 +267,16 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/api/health/ready?x=1",
     "/api/health/ready;x",
     "/api/health/%72eady",
-  ])("[P0-15] %s still needs the staging password (401)", async (p) => {
-    expect(await request({ sni: APP, path: p })).toEqual({ status: 401 });
-  });
+  ])(
+    "[DR-02] %s is an ordinary app path: no Bearer token or password reaches the app",
+    async (p) => {
+      for (const authorization of CREDENTIALS)
+        expect(
+          await request({ sni: APP, path: p, ...(authorization ? { authorization } : {}) }),
+        ).toEqual({ status: 200, body: strippedAuth });
+    },
+    30_000,
+  );
 
   // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the web app manifest and its icons without credentials, so
   // staging is installable only if these exact files skip basic auth (GET/HEAD). The app never sees a password.
@@ -319,14 +337,23 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/.well-known/security.txt",
     "/.well-known/assetlinks.json/",
     "/.well-known/assetlinks.json?x=1",
-  ])("[P0-15] %s (near a PWA install file) still needs the staging password (401)", async (p) => {
-    expect(await request({ sni: APP, path: p })).toEqual({ status: 401 });
-  });
+  ])(
+    "[DR-02] %s (near a PWA install file) is an ordinary app path: no credentials reach the app",
+    async (p) => {
+      for (const authorization of CREDENTIALS)
+        expect(
+          await request({ sni: APP, path: p, ...(authorization ? { authorization } : {}) }),
+        ).toEqual({ status: 200, body: strippedAuth });
+    },
+    30_000,
+  );
 
   it.each(["POST", "PUT", "DELETE", "OPTIONS"])(
-    "[P0-15] %s /sw.js still needs the staging password (401, not a new 405)",
+    "[DR-02] %s /sw.js reaches the app without credentials (the app answers it, not Caddy)",
     async (method) => {
-      expect(await request({ sni: APP, path: "/sw.js", method })).toEqual({ status: 401 });
+      expect(
+        await request({ sni: APP, path: "/sw.js", method, authorization: "Bearer health-token-x" }),
+      ).toEqual({ status: 200, body: strippedAuth });
     },
   );
 

@@ -79,6 +79,10 @@ for (const { slug, title } of PAGES) {
     expect(res?.status(), path).toBe(200);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
     await expect(page.getByTestId("legal-draft")).toHaveText(DRAFT);
+    // DR-02 (T-23): real demo users read the drafts, so each says the site is a demo.
+    await expect(page.getByTestId("legal-demo")).toContainText(
+      "This is a demo version of Moz Rewards.",
+    );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
     // The site policies link to each other (the page itself is the current one) and back to the start page.
     const nav = page.getByRole("navigation", { name: "Policies" });
