@@ -35,7 +35,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
 | `health.disk` | Disk ≥ 80% on `DISK_PATH`. | §12. |
-| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. | §6 backups; P0-15 backup scripts. |
+| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `backup:dump-failed` can also mean a bucket lock rule is missing (the journal says `bucket lock missing on <env>/<folder>/`; §6). | §6 backups; P0-15 backup scripts. |
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
 | `fraud.flag` | *(P4-08, C-101)* A fraud rule raised a new flag. Detail: `flagId`, `rule`, `severity` only (ids, never names). One email per flag, batched per 5 min; `HIGH severity` in the subject when the batch holds a high flag, which the daily ceiling never holds back (flags it did hold back are counted in the next day's `alert.ceiling` digest). | §38: open `/admin/fraud/<flagId>`. High: the same working day. |
@@ -164,7 +164,7 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - A new environment starts with the lever set (`moz-deploy init-env`): the first deploy with the backup token
   (H-102) writes `/etc/moz/<env>/walg/walg.env`; then run `wal-on` once.
 - **Moving an environment from B2 to R2 (H-102, once per environment).** The R2 bucket `moz-backups-<env>` exists
-  with its 35-day lifecycle (and the `<env>/dumps/` lock rule), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
+  with its 35-day lifecycle (and the `<env>/dumps/` and `<env>/wal/` lock rules, 30 days each), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
   `R2_BACKUP_SECRET_ACCESS_KEY_<ENV>` are set; `S3_ENDPOINT_<ENV>` is already the account's R2 endpoint. (1) Install
   the new `moz-backup` and `moz-deploy` on the host **before** a workflow that sends the R2 token runs (they
   still accept B2): `scp -r infra <you>@<host>:moz-infra`, then `ssh -t <you>@<host> "sudo bash
@@ -177,6 +177,25 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
+- **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
+  each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
+  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it: the journal says `bucket lock on <env>/<folder>/
+  holds (… HTTP 409)`. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
+  `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
+  leak).
+- **A refused WAL re-push** (`moz-walg:` lines with a 403/409/412 on `wal_005/<segment>` in the Postgres log,
+  health.backup "WAL failing"): wal-g pushed a segment R2 had already stored but whose answer never reached it (a crash
+  between upload and `.done`, a network drop, or `moz-walg`'s timeout killing a hung push), and the lock refuses the
+  second upload. Postgres archives in order and retries the same segment, so nothing is lost but archiving is stuck
+  and `pg_wal` grows; a base backup taken now can't finish its WAL either, so don't start one. (a) Confirm it's one
+  segment: `pg_stat_archiver.last_failed_wal` stays the same, and the bucket listing shows
+  `<env>/wal/wal_005/<that segment>.zst` with a LastModified near the first failure (the stored copy is the earlier
+  upload of the same segment). (b) `sudo moz-backup wal-off <env>` only until `last_archived_wal` is past that
+  segment (the lever passes segments over). (c) `sudo moz-backup wal-on <env>` (it takes a fresh base backup, so
+  point-in-time recovery restarts there). (d) Note the gap (from the first failure to the new base backup) in
+  SESSION_LOG. Never delete the stored segment (the lock refuses it anyway) and never remove the lock rule to get past
+  it.
 
 ## 7. Redis loss
 
