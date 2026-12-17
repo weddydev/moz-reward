@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import type * as DbClient from "@/server/db/client";
 import type { PageAnswer } from "./lib/synthetic-check";
 
 vi.mock("./lib/synthetic-session", () => ({
@@ -11,8 +12,15 @@ vi.mock("./lib/synthetic-session", () => ({
   countSyntheticSessions: vi.fn(() => Promise.resolve(0)),
   recordSyntheticRun: vi.fn(() => Promise.resolve()),
 }));
+vi.mock("@/server/db/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof DbClient>()),
+  setDbProcess: vi.fn(() => {
+    throw new Error("stop after setDbProcess");
+  }),
+}));
 const session = await import("./lib/synthetic-session");
-const { checkPages, runSyntheticCheck } = await import("./synthetic-check");
+const { setDbProcess } = await import("@/server/db/client");
+const { checkPages, main, runSyntheticCheck } = await import("./synthetic-check");
 
 const titles: Record<string, string> = {
   "/": "Moz Rewards",
@@ -25,6 +33,14 @@ const page = (path: string, status = 200): PageAnswer => ({
   status,
   headers: new Headers({ "content-type": "text/html", "cache-control": "private, no-store" }),
   body: `<title>${titles[path] ?? ""}</title>`,
+});
+
+describe("[P5-12] synthetic check CLI (step D)", () => {
+  it("[P5-12] marks the process as the worker before anything else: its run row and sessions need the system pool (staging 17 Dec: the web process has none)", async () => {
+    await expect(main()).rejects.toThrow("stop after setDbProcess");
+    expect(setDbProcess).toHaveBeenCalledWith("worker");
+    expect(session.mintSyntheticSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("[P5-12] synthetic check runner (step D)", () => {

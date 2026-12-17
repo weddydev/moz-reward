@@ -12,6 +12,7 @@
  */
 import "./load-env";
 import { isDirectRun } from "@/lib/is-direct-run";
+import { setDbProcess } from "@/server/db/client";
 import { env } from "@/server/env";
 import {
   basicAuthHeader,
@@ -145,7 +146,11 @@ export async function runSyntheticCheck(
   return ok;
 }
 
-async function main(): Promise<void> {
+/** The CLI (`node cli/synthetic-check.mjs` in a one-off worker container). Exported for its unit test. */
+export async function main(): Promise<void> {
+  // Worker pools: the run row and the sealed account's sessions go through the system role, which the web
+  // process doesn't have (P0-20); the same first line as the other worker CLIs (integrity-check, audit-verify).
+  setDbProcess("worker");
   const appEnv = process.env.APP_ENV;
   const at = process.argv.indexOf("--base");
   const base = syntheticBase(
