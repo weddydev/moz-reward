@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import type { SellerProfile } from "@/server/services/listing-reads";
 import { ListingGrid } from "./ListingCard";
 import { SellerCardView } from "./ListingDetailPage";
+import { MarketDraftNotice } from "./MarketDraftNotice";
 import { SafetyBanner } from "./MarketPage";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { SellerActions } from "./SellerActions";
@@ -49,6 +50,7 @@ export function SellerProfilePage({
         )}
       </div>
       <SafetyBanner compact />
+      <MarketDraftNotice />
       <section className="flex flex-col gap-3">
         <h2 className="text-h2">Listings from {seller.name}</h2>
         <ListingGrid listings={listings} now={now} eager testId="seller-listings" />

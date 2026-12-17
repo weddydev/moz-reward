@@ -9,6 +9,7 @@ import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { appealPath } from "@/lib/moderation/notices";
+import { MarketDraftNotice } from "./MarketDraftNotice";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
 import type { SellDraft } from "./sell-model";
@@ -175,6 +176,7 @@ export function SellPage({
         </div>
       </header>
       <SafetyBanner compact />
+      <MarketDraftNotice />
       {body}
     </div>
   );
