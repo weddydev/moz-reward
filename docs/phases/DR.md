@@ -1,6 +1,6 @@
 # Phase DR — Demo release (17–21 Dec 2026)
 
-_Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on 21 Dec (told it is a demo). It runs on **staging**. Bare minimum only: what makes scan → join → earn → redeem and every page work without errors. Everything heavier waits for **P6** (the open P5 work, IDs kept). Normal (serial) mode, one task at a time; parallel mode is off (DECISIONS 17 Dec)._
+_Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on 21 Dec (told it is a demo). It runs on **staging**. Bare minimum only: what makes scan → join → earn → redeem and every page work without errors. Everything heavier waits for **P6** (the open P5 work, IDs kept). Normal (serial) mode, one task at a time; parallel mode is off (DECISIONS 17 Dec). **talha.syed's laptop does all of DR** (budget: about 7 sessions in total; Badshah's account is nearly out, so lane B only finishes its in-flight items). Plan: session 1 DR-01 + DR-02 · session 2 DR-02 deploy + checks · session 3 DR-03 support + DR-04 · session 4 DR-05 · the rest is buffer._
 
 ## How to work this phase
 - Scope test for every item: **does a shop owner or their customer hit it in the demo?** No → FOLLOWUPS or P6, not DR.
@@ -11,7 +11,7 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 ### DR-01 · Wind down parallel mode, park production work
 **Build:** lane B lands `wip/fu-B-contrast` (C-319 + KI-370/KI-322 fixes) if its CI is green and ticks the P5-A close; then `/checkpoint`, `pnpm parallel mode off` (parallel.md §G), Baton `free`, and a Signal row "lane B stopped". Lane A's `wip/P5-12` (`0040c864`, C-232 lock canary, not landed) is **parked** for P6.
 **Acceptance criteria:** PARALLEL.md `Mode: off`; PROGRESS has one Handoff note naming every parked branch (branch + HEAD + what's left); main CI green.
-**Edge cases:** `fu-B-contrast` CI red → park it as well (it is not a demo blocker), note in the handoff.
+**Edge cases:** `fu-B-contrast` CI red → park it as well (it is not a demo blocker), note in the handoff. **Lane B's stop Signal not on main when lane A resumes** (Badshah out of usage) → lane A does §G step 2 itself: `pnpm parallel mode off`, lane B's branches named as parked with their pushed HEADs, P5-A close left for P6 if not ticked. Never wait on lane B.
 **Verify:** `pnpm parallel status`, `pnpm clear:check`.
 
 ### DR-02 · Staging as the demo environment
@@ -32,8 +32,8 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 **Verify:** CI run ids, Deploy id.
 
 ### DR-05 · Demo pack and handover
-**Build:** the client's demo shops set up (activated in admin or through `/join`, H-115 gives names and owner emails); each shop's printable QR from the QR & NFC kit; `docs/DEMO_SHOP_GUIDE.md`, one page for shop owners (staging address, how customers join, how staff approve points and confirm rewards, "this is a demo: data may be reset before launch", what is not in it yet: no Play Store app, legal texts awaiting the solicitor); the handover message to the client.
-**Acceptance criteria:** every demo shop signs in and shows its QR; the guide read end to end; the client has the address and guide by 21 Dec.
-**Verify:** admin shop list, guide file, the human's confirmation it was sent.
+**Build:** onboarding uses the real flow (human 17 Dec): the client sends the `/join` register link to each demo shop owner, the owner applies, a developer approves the application in admin (passkey), the owner signs in; each shop then prints its QR from the QR & NFC kit. Check once with a test application that activation gives a plan that can't lapse during the demo (DR-02 item 5) and that the owner's emails (application received, approved, sign-in) arrive; `docs/DEMO_SHOP_GUIDE.md`, one page for shop owners (staging address, how customers join, how staff approve points and confirm rewards, "this is a demo: data may be reset before launch", what is not in it yet: no Play Store app, legal texts awaiting the solicitor); the handover message to the client.
+**Acceptance criteria:** a test application goes apply → approve → owner signs in → QR printable on staging, emails received; the guide read end to end; the client has the address and guide by 21 Dec.
+**Verify:** the test shop in the admin list, guide file, the human's confirmation it was sent.
 
 - [ ] DR closed: demo handed to the client (human's word); P6 starts.
