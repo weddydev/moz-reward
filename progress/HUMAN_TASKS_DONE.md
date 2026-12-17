@@ -11,6 +11,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
 | H-102 | Backups moved from Backblaze B2 to Cloudflare R2: bucket `moz-backups-staging`, 35-day lifecycle, lock rules on `staging/dumps/` and `staging/wal/`, backup + restore tokens | 17 Dec 2026 | H-102b (delete B2 once its copies age out) |
+| H-66 | "VAPID keys (Web Push)" note in the password manager | 17 Dec 2026 | — |
 | H-113 | Staging private bucket's lifecycle rule read back (`incoming/`, 2 days) | 17 Dec 2026 | — |
 | H-31b | Renovate creates updates | 16 Dec 2026 | First normal updates Monday 21 Dec |
 | H-38, H-61, H-68 | Old branches and two unused secrets deleted | 16 Dec 2026 | Later merged branches aren't on these lists (a new task when wanted) |
@@ -114,6 +115,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-66 | Secure note "Moz Rewards: VAPID keys (Web Push)" saved (Badshah's word): where the pairs live (GitHub secrets only), not recoverable, how they are rotated (RUNBOOK §24). No key value in it. | Badshah | 17 Dec 2026 16:11 |
 | H-113 | `moz-rewards-private-staging` has the rule `incoming-expiry`: prefix `incoming/`, delete uploaded objects after 2 days, enabled (Claude read it from the rule's own edit window in Badshah's screenshot; it matches `infra/storage/private-bucket-lifecycle.json`). Cloudflare's "Default Multipart Abort Rule" is enabled too. | Badshah | 17 Dec 2026 15:13 |
 | H-102 | Steps 1–4 (17 Dec 08:38, Badshah): R2 bucket `moz-backups-staging` (same location as the H-08b buckets), lifecycle delete after 35 days, bucket lock rule `staging/dumps/` 30 days, tokens "backup" (Object Read & Write) and "restore" (Object Read), `R2_BACKUP_*_STAGING` set from WSL through a local tester (list + PUT both 200 before saving, 09:46 re-set after a 403); both pairs in the password manager. Step 2c (17 Dec 13:50, Badshah): second lock rule `lock-wal-30-days` on `staging/wal/` (C-232 option a). Checked by Claude: first R2 dump uploaded and checked, canary delete refused 409, first R2 base backup `base_00000001000000B100000029` (17 Dec 10:32); WAL lock proof after the C-232 canary lands. Leftover: H-102b. | Badshah + Claude | 17 Dec 2026 |
 | H-31b | Cause: Mend's setting for the account was **Silent mode** (it ran, but created nothing). Badshah switched Silent mode off, Automated PRs on, Require config file on, and ran a scan by hand. Checked: GitHub issue #4 "Dependency Dashboard" appeared at 23:59 IST; no PR opened (the rest waits for its Monday schedule; majors wait for approval). Mend's "Hidden Unicode characters" warning is harmless: Claude scanned every tracked file; they are email preview padding in snapshots, test inputs, our own text cleaners and notes about them. | Badshah | 16 Dec 2026 |
@@ -222,6 +224,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-66 — VAPID note (17 Dec 2026)
+
+**Owner: Badshah (talha.syed's word, 17 Dec 15:04 IST; SIGNALS row 17 Dec 15:04).** **Add a "VAPID keys (Web Push)" note to the password manager (P3-07).** Claude generated a separate key pair for staging and for production and set them as GitHub secrets (`VAPID_PRIVATE_KEY_<ENV>`, `VAPID_PUBLIC_KEY_<ENV>`) straight from a temporary file it then deleted: the private keys were never printed, and Claude kept no copy anywhere. GitHub secrets can't be read back, so there is no value to copy. Your part: in the password manager, add a secure note named "Moz Rewards: VAPID keys (Web Push)" saying "Staging and production pairs exist only as GitHub repository secrets VAPID_PRIVATE_KEY_STAGING / _PRODUCTION (+ public keys). Not recoverable: if lost or leaked, Claude rotates them (RUNBOOK §24); devices re-subscribe on their next visit." Tell Claude when done. **Handed to lane B (Badshah) 14 Dec 2026 by the human: SIGNALS row 2026-12-14 13:25.** | **After the P3 close** (human 8 Dec: optional, not needed for demo-ready; was: Before the P3 close (P3-C closed without it, human 6 Dec)) | SECURITY §7 lists the password manager for every secret; for these the honest entry is where they live and how to replace them | 2 min
 
 ### H-113 — private bucket lifecycle rule (17 Dec 2026)
 
