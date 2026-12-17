@@ -3080,3 +3080,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Fixes: caddy-mtls int test for the open staging (CI 50104723160 red → 61/61); `DR-nn` IDs in gate:task, title check, CI WebKit (gate had fallen back to P6-01); security review MEDIUM 1, LOW 4/5.
 - `gate:task` PASS on `9cddee9d` (unit 5909, int 8428, e2e DR-02 3/0); notice inspected at 320/390/1440. CI 50109673566 green (attempt 2; attempt 1 hit a Chainguard 500, KI-344); one confirmed flake → FOLLOWUPS.
 - Landed as merge `3e55b775`; host `moz-seed-reset.timer` disabled + inactive (checked 22:3x).
+
+## 2026-12-18 (00:45 IST) — talha.syed — DR-02 on staging (waits on H-128)
+- Main CI 50119547220 on `af7ff25f`: attempt 1 red (WebKit `pwa-updates.spec:102` P5-02 second-tab toast, failed 5× alone check; FOLLOWUPS), attempt 2 green.
+- Deploy 50132263540: attempt 1 ssh timeout (KI-252, host reachable from the Mac), attempt 2 success.
+- Anonymous staging: `/` 200, health/live 200, noindex on every path, `/dev/ui` 404, `/admin` → staff sign-in, privacy policy demo line, `/market` 404 (flag off); seed-reset timer disabled.
+- H-128 added (talha.syed: passkey + Marketplace on); SIGNALS: Badshah may start Part 0 now.
