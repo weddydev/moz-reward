@@ -1,0 +1,156 @@
+# Phone walk on staging — step by step (H-114, DR-03)
+
+**Who:** Badshah. **When:** after talha.syed (or Claude, in `progress/SIGNALS.md`) says **"DR-02 is on staging"**.
+Not before: until then staging still asks for a login and some features are switched off.
+**Time:** about 45 minutes (Part A 25 min, Part B 20 min).
+**Why:** on 21 Dec the client hands this demo to real shop owners. This walk proves that a customer can scan,
+join, earn and redeem on a real phone, and that every page opens without an error.
+
+The site: **https://staging.mozrewards.com**. It has no login of its own any more: anyone with the address can open it.
+
+---
+
+## What you need
+
+| Thing | Why |
+|---|---|
+| An **Android phone** with Chrome | The customer. An **iPhone** with Safari too if you can borrow one (do Part A again on it). |
+| Your **laptop** | The shop's staff. It shows the shop's QR and approves points. |
+| An **email inbox you can open on the phone** (e.g. your Gmail) | You join as a brand-new customer, signed in by an email link. Use an address that has never been used on staging (a Gmail `+` address works: `yourname+walk1@gmail.com`). |
+| The **demo staff login for Brew & Bloom Café** | Password manager entry **"Moz Rewards staging demo accounts"**, block **"Shop staff, Brew & Bloom Café"** (email, password, and the 6-digit code from your authenticator app). If you don't have that entry, ask talha.syed to share it. Never paste it into chat. |
+| This page, plus a notes file | Fill in the table at the end as you go. |
+
+**Before you start, write down the time** (IST): Claude reads the error log (Sentry) for exactly that window afterwards.
+
+---
+
+## Part A — The core journey (must pass)
+
+Tick each step. If anything looks wrong (an error page, a spinner that never ends, a button that does nothing,
+text cut off, a blank screen), **take a screenshot**, write the step number and time, and carry on if you can.
+
+### A1. Staff signs in on the laptop (3 min)
+1. On the laptop, open **https://staging.mozrewards.com/staff/sign-in**.
+2. Type the staff **Email** and **Password**, press **Continue**.
+3. It asks for a 6-digit code: type the current code from your authenticator app.
+4. ✅ You see the shop dashboard (**Overview**) for **Brew & Bloom Café**.
+
+### A2. Show the shop's QR (2 min)
+1. In the dashboard menu, open **QR & NFC kit**.
+2. ✅ The page shows the shop's QR code and a print file. Open the print file once: it should download or open
+   as a printable page with the QR on it.
+3. Leave the QR big on the laptop screen (or print it).
+
+### A3. Scan the QR with the phone camera (2 min)
+1. On the Android phone, open the normal **Camera** app (not Chrome) and point it at the QR.
+2. Tap the link that pops up.
+3. ✅ The shop page opens: **Brew & Bloom Café**, a short gold "gate" animation the first time, the address,
+   opening hours, **Directions** and **Call**, and a **Collect points** button. No login box appears.
+4. Note which browser it opened in (Chrome, or the camera's own in-app browser). Both must work.
+
+### A4. Sign in as a new customer (4 min)
+1. Tap **Collect points**.
+2. It asks you to sign in: type your fresh email address, tap **Email me a sign-in link**.
+3. ✅ You see **"Check your email"**.
+4. Open the email **"Sign in to Moz Rewards"** on the phone and tap the link in it.
+5. ✅ You are back on Brew & Bloom Café's page, signed in. If the link opened in a different browser from step A3,
+   write that down; it must still work.
+
+### A5. Join the shop (3 min)
+1. The join sheet opens: **"A few details first. You only do this once."**
+2. Fill in **Full name** and **UK mobile number** (any real-looking UK number like `07400 123456`).
+3. Tick **I am 13 or over**. Leave **Get offers and news from Brew & Bloom Café** as you like.
+4. Tap **Join Brew & Bloom Café**.
+5. ✅ You see **"You're a member"** and a **Member ID** like `K7Q-42M`. Write the Member ID down.
+
+### A6. The member card (2 min)
+1. Tap the **Wallet** tab at the bottom.
+2. ✅ The Wallet shows Brew & Bloom Café's card with 0 gold. Tap the card: the shop's own page opens.
+3. Open **Me** (bottom tab): ✅ your member card with its QR code shows.
+
+### A7. Request points (2 min)
+1. On Brew & Bloom Café's page (Wallet → the card), tap **Request points**.
+2. ✅ A message says **"Request sent. The shop will approve it shortly."** The button shows the request is waiting.
+
+### A8. Staff approves on the laptop (3 min)
+1. On the laptop dashboard, the menu shows **Requests (1 awaiting you)**. Open **Requests**.
+2. Under the **Pending** tab, your request shows with your name. Tap **Approve**.
+3. The **Process request** box opens. Type an **Amount spent (£)**, e.g. `25`. Items and Note are optional.
+   Confirm it.
+4. ✅ The request moves to **Approved today**.
+5. ✅ On the phone, **without refreshing**, the gold on Brew & Bloom Café's card goes up (a short animation plays).
+
+### A9. Get a reward ready (3 min)
+1. On the phone's shop page, look at how much gold the next reward needs.
+2. If no reward is ready yet, repeat A7 and A8 with bigger amounts (e.g. `40`) until it says a reward is ready.
+3. ✅ A celebration plays and the reward shows as ready (in the shop's vault and on the Wallet).
+
+### A10. Redeem the reward (4 min)
+1. On the phone, open the ready reward and tap **Redeem**, then **Redeem** in the sheet that opens.
+2. ✅ A 6-character **code** shows, with a 15-minute countdown and your **Member ID** above it.
+3. On the laptop, open **Requests**. In the confirm box, choose **Reward**, type the **Member ID** and the
+   **Customer's code** from the phone, tap **Confirm**.
+4. ✅ The laptop says **"Redeemed: …"**.
+5. ✅ On the phone, without refreshing, the sheet says **Redeemed**, and the reward leaves the list.
+6. Try the same code again on the laptop: ✅ it says **"Already redeemed."**
+
+### A11. Install the app on the phone (3 min)
+1. On the phone, in Chrome, open https://staging.mozrewards.com/wallet.
+2. Either Chrome offers **Install** / **Add to Home screen** itself, or open Chrome's **⋮** menu → **Install app**
+   (or **Add to Home screen**).
+3. ✅ A **Moz Rewards** icon appears on the home screen. Open it: it opens full screen (no address bar), still
+   signed in, on the Wallet.
+4. Inside the installed app, do A7 once more (Request points) and approve it on the laptop: ✅ it still works.
+
+**On an iPhone (if you have one):** repeat A3–A10 in Safari. To install: Safari's **Share** button →
+**Add to Home Screen** (the app also shows a sheet **"Add Moz Rewards to your home screen"** with these steps).
+
+---
+
+## Part B — Every page opens (feature tour, about 20 min)
+
+Stay signed in as your new customer on the phone. Open each page, wait for it to load, scroll to the bottom,
+and tap one thing on it. ✅ = it loads with no error page and nothing looks broken. Note anything odd.
+
+**Customer (phone), bottom tabs and their pages:**
+| # | Page | What to try |
+|---|---|---|
+| B1 | **Wallet** | your shops, rewards ready |
+| B2 | **Offers** | open one offer; save one, then open **Saved offers** |
+| B3 | **Scan** | allow the camera; also tap **Enter a shop code** and type a wrong code: ✅ "We can't find that shop" |
+| B4 | **Market** (the marketplace) | browse, open one listing, open **Sell an item** (you don't have to post), **My listings** |
+| B5 | **Stack the Gold** (the game) and its **Leaderboard** | play one round |
+| B6 | **Notifications** and **Notification settings** | change one setting and back |
+| B7 | **Me**: **Profile**, **Security**, **Privacy** | open each; don't delete the account |
+| B8 | **Help**, **Privacy**, **Terms** (links at the bottom of pages) | open each |
+
+**Shop staff (laptop), the dashboard menu:**
+| # | Page | What to try |
+|---|---|---|
+| B9 | **Overview** | the numbers and the latest requests |
+| B10 | **Requests** (all tabs) | done in Part A |
+| B11 | **Scan** | open it (the laptop camera may ask for permission) |
+| B12 | **Customers** | find yourself, open your customer page |
+| B13 | **Offers** and **New offer** | open the form; you don't have to publish |
+| B14 | **Announcements**, **Suggestions**, **Feedback**, **Analytics** | open each |
+| B15 | **Loyalty programme**, **QR & NFC kit**, **Staff**, **Settings** | open each (some are the owner's only: a "not for staff" message is fine, an error page is not) |
+
+---
+
+## When you are done
+
+1. Write down the **end time** (IST).
+2. Fill in the table below and send it to talha.syed (or add it as a row in `progress/SIGNALS.md` if you are in a
+   Claude session). Screenshots go to talha.syed directly, not into the repo.
+3. Claude then reads Sentry for your time window and fixes anything that breaks scan, join, sign-in, earn, approve
+   or redeem, or shows an error page (DR-04). You may be asked to repeat one step after a fix.
+
+| Step | Phone (Android / iPhone) | OK? | What went wrong (and the time) |
+|---|---|---|---|
+| Start time | | | |
+| A1 … A11 | | | |
+| B1 … B15 | | | |
+| End time | | | |
+
+**Don't:** reset demo data, delete the Brew & Bloom Café shop, or change the shop's loyalty settings: the client's
+shop owners use staging from 21 Dec.
