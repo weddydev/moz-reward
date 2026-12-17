@@ -3074,3 +3074,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `docs/DEMO_WALK_GUIDE.md` (H-114 → Badshah, human 17 Dec); main `a07ef73a`.
 - DR-02 step A `caa607f3` on `wip/DR-02`: unit moz-deploy 206/206, infra-compose 37/37, authz 54/54, proxy+dev-gate 27/27; int passkey-step-up 20/20; typecheck clean. Security design check APPROVE WITH CHANGES (HIGH 1 Marketplace → human).
 - Host: `moz-seed-reset.timer` disabled (was due Mon 21 Dec 04:30 UTC); flags read-only: marketplace off; demo shops have no plans.
+
+## 2026-12-17 (23:30 IST) — talha.syed — DR-02 landed (not ticked)
+- Human: Marketplace on for the demo (T-24, C-320, notice on 6 Market screens); draft legal pages accepted with a demo line; game rewards off (Claude's call).
+- Fixes: caddy-mtls int test for the open staging (CI 50104723160 red → 61/61); `DR-nn` IDs in gate:task, title check, CI WebKit (gate had fallen back to P6-01); security review MEDIUM 1, LOW 4/5.
+- `gate:task` PASS on `9cddee9d` (unit 5909, int 8428, e2e DR-02 3/0); notice inspected at 320/390/1440. CI 50109673566 green (attempt 2; attempt 1 hit a Chainguard 500, KI-344); one confirmed flake → FOLLOWUPS.
+- Landed as merge `3e55b775`; host `moz-seed-reset.timer` disabled + inactive (checked 22:3x).
