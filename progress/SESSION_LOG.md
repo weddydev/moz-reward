@@ -3021,3 +3021,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - PX-04 `pnpm parallel watch`: 29 unit tests [PX-04]; `gate:task` PASS on `6bcbfe5b` (unit 5809, int 8425; no E2E specs); CI 49918386736 green; KI-269 (macOS `git grep -E` has no `\b`).
 - Staging host: `harden.sh` from main `b191bf4b` (moz-deploy/moz-backup sha match main), `moz-deploy init-env staging` enabled `moz-synthetic@staging.timer`; journald `60-moz.conf` in.
 - P5-12 step H (`265c49b4`): `gate:task` PASS (unit 5843, int 8427, e2e 6/0); security review HIGH 1 fixed (H-102 lock rule), HIGH 2 → C-232/T-22, MEDIUM canary fixed.
+
+## 2026-12-17 (06:20 IST) — lane A — P5-12 step H landed (no tick)
+- Backups B2 → R2 code with B2 fallback (`f7f8681c`), review fixes (bucket-lock canary, honest R2 risk text, T-22) `a1bc1d7c`, PITR assertion `265c49b4`; `gate:task` PASS (unit 5843, int 8427, e2e 6/0); rebased `de41bec7`, CI 49935913545 green.
+- Security review: HIGH 1 → H-102 step 2b lock rule; HIGH 2 → C-232/T-22 (human); MEDIUM canary fixed; LOW 4–6 FOLLOWUPS.
+- Host: harden.sh from `de41bec7` (moz-deploy/moz-backup sha match), backups still B2; staging Deploy blocked by KI-252 ssh timeouts (H-112).
