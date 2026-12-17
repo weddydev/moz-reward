@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -14,12 +15,15 @@ vi.mock("./lib/synthetic-session", () => ({
 }));
 vi.mock("@/server/db/client", async (importOriginal) => ({
   ...(await importOriginal<typeof DbClient>()),
-  setDbProcess: vi.fn(() => {
-    throw new Error("stop after setDbProcess");
-  }),
+  setDbProcess: vi.fn(),
+}));
+vi.mock("@/server/boot", () => ({
+  runBootChecks: vi.fn(),
+  bootOrExit: vi.fn(() => Promise.reject(new Error("stop after the boot checks"))),
 }));
 const session = await import("./lib/synthetic-session");
 const { setDbProcess } = await import("@/server/db/client");
+const { bootOrExit, runBootChecks } = await import("@/server/boot");
 const { checkPages, main, runSyntheticCheck } = await import("./synthetic-check");
 
 const titles: Record<string, string> = {
@@ -36,10 +40,27 @@ const page = (path: string, status = 200): PageAnswer => ({
 });
 
 describe("[P5-12] synthetic check CLI (step D)", () => {
-  it("[P5-12] marks the process as the worker before anything else: its run row and sessions need the system pool (staging 17 Dec: the web process has none)", async () => {
-    await expect(main()).rejects.toThrow("stop after setDbProcess");
-    expect(setDbProcess).toHaveBeenCalledWith("worker");
+  it("[P5-12] marks its process kind first, then runs the boot role checks on its two pools, before anything else (KI-272)", async () => {
+    await expect(main()).rejects.toThrow("stop after the boot checks");
+    expect(setDbProcess).toHaveBeenCalledWith("synthetic");
+    expect(bootOrExit).toHaveBeenCalledWith(runBootChecks);
+    expect(vi.mocked(setDbProcess).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(bootOrExit).mock.invocationCallOrder[0] ?? 0,
+    );
     expect(session.mintSyntheticSession).not.toHaveBeenCalled();
+  });
+
+  it("[P5-12] only this CLI (and tests) selects the synthetic process kind", () => {
+    const hits = execFileSync(
+      "git",
+      ["grep", "-l", 'setDbProcess("synthetic")', "--", "src", "scripts"],
+      {
+        encoding: "utf8",
+      },
+    )
+      .split("\n")
+      .filter((f) => f && !/\.test\.ts$/.test(f));
+    expect(hits).toEqual(["scripts/synthetic-check.ts"]);
   });
 });
 

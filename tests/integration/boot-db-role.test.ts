@@ -246,6 +246,11 @@ describe("[P0-20] each pool's role: moz_app and moz_auth never bypass RLS; the w
       ["DATABASE_URL", "moz_app"],
       ["DATABASE_URL_WORKER", "moz_worker"],
     ]);
+    // P5-12 (KI-272): the synthetic checks' CLI, auth + system and no app pool.
+    expect(bootPools("synthetic").map((p) => [p.env, p.role])).toEqual([
+      ["DATABASE_URL_AUTH", "moz_auth"],
+      ["DATABASE_URL_WORKER", "moz_worker"],
+    ]);
     // Swapped URLs (both NOBYPASSRLS, so the bypass check alone would pass them).
     expect(await check("DATABASE_URL_AUTH", false, "moz_app")).toMatch(
       /moz_auth is not a member of moz_app/,

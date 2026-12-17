@@ -6,7 +6,7 @@ One Hostinger KVM 4: **4 vCPU, 16 GB RAM, 200 GB NVMe**. Production and staging 
 
 | Stack | Container | Limit | Notes |
 |---|---|---|---|
-| Production | postgres (17 + PostGIS; app + Umami databases) | 4.5 GB | `shared_buffers` 2 GB, `effective_cache_size` 6 GB, `work_mem` 16 MB, `max_connections` 100 (budget, P0-20 per-role pools: (2 web + 1 deploy overlap) × 14 (app 10 + auth 4) + 1 worker × 12 (app 4 + system 8) + 15 reserved = 69 ≤ 80, checked at boot) |
+| Production | postgres (17 + PostGIS; app + Umami databases) | 4.5 GB | `shared_buffers` 2 GB, `effective_cache_size` 6 GB, `work_mem` 16 MB, `max_connections` 100 (budget, P0-20 per-role pools: (2 web + 1 deploy overlap) × 14 (app 10 + auth 4) + 1 worker × 12 (app 4 + system 8) + 1 synthetic run × 2 (auth 1 + system 1) + 15 reserved = 71 ≤ 80, checked at boot) |
 | Production | web ×2 | 1 GB each (2 GB) | Node `--max-old-space-size=768`; pool 10 each |
 | Production | worker (+ outbox relay) | 1.5 GB | image (sharp) and PDF jobs; pool 10 |
 | Production | redis-queue | 512 MB | `maxmemory 384mb`, `noeviction`, AOF everysec |
@@ -15,7 +15,7 @@ One Hostinger KVM 4: **4 vCPU, 16 GB RAM, 200 GB NVMe**. Production and staging 
 | Production | cloudflared | 128 MB | Tunnel for production hostnames |
 | Production | umami | 384 MB | uses the production Postgres (own database) |
 | **Production total** | | **≈ 9.5 GB** | |
-| Staging | postgres | 1 GB | `shared_buffers` 256 MB, `max_connections` 80 (connection budget, P0-20: (2 web + 1 deploy overlap) × 14 + 1 worker × 12 + 5 reserved = 59 ≤ 64 = 80% — checked at boot; idle connections cost a few MB each) |
+| Staging | postgres | 1 GB | `shared_buffers` 256 MB, `max_connections` 80 (connection budget, P0-20: (2 web + 1 deploy overlap) × 14 + 1 worker × 12 + 1 synthetic run × 2 + 5 reserved = 61 ≤ 64 = 80% — checked at boot; idle connections cost a few MB each) |
 | Staging | web ×2 | 512 MB each (1 GB) | two replicas so rolling deploys are rehearsed on staging |
 | Staging | worker | 768 MB | |
 | Staging | redis-queue | 256 MB | `maxmemory 192mb`, `noeviction`, AOF |
@@ -25,7 +25,7 @@ One Hostinger KVM 4: **4 vCPU, 16 GB RAM, 200 GB NVMe**. Production and staging 
 | Host | OS, Docker, page cache, backup jobs (pg_dump \| gpg, wal-g) | ≈ 3.2 GB headroom | 4 GB swap configured; alert if swap use > 1 GB sustained. The monthly restore drill (1st, ~02:30, minutes) runs a scratch Postgres capped at 1.5 GB with its data in a 1 GB tmpfs inside that cap (`infra/host/moz-backup` DRILL_MEMORY/DRILL_TMPFS); when the app database outgrows ~800 MB, move the scratch data to a disk volume |
 | **Total limits** | | **≈ 12.8 GB of 16 GB** | |
 
-Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20): production web 14 × 2 + worker 12 (+ deploy overlap 14, Umami and admin 15 reserved) = 69 ≤ 80% of 100.
+Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20): production web 14 × 2 + worker 12 (+ deploy overlap 14, synthetic checks' run 2 (auth 1 + system 1, every 10 min, KI-272), Umami and admin 15 reserved) = 71 ≤ 80% of 100.
 
 ## CPU
 

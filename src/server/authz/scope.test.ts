@@ -8,6 +8,7 @@ import {
   mintCustomerScope,
   mintShopScope,
   ownerScopeForJob,
+  assertDemoSeedMint,
   type ShopScope,
   systemScope,
 } from "./scope";
@@ -106,6 +107,17 @@ describe("[P3-12] ownerScopeForJob takes only a real system scope (P3-D close, s
         asProcess(kind, () => ownerScopeForJob(systemScope("weekly owner email KPI read"), v)),
       ).toThrow(/worker/);
     }
+  });
+
+  it("[P5-12] throws in the synthetic checks' process too: the job guards allow worker and test only (KI-272 design check)", () => {
+    expect(() =>
+      asProcess("synthetic", () => ownerScopeForJob(systemScope("weekly owner email KPI read"), v)),
+    ).toThrow(/worker/);
+    expect(() => {
+      asProcess("synthetic", () => {
+        assertDemoSeedMint("demo seed");
+      });
+    }).toThrow(/runs in the worker only/);
   });
 
   it("throws for anything that isn't a system scope (a forged or missing job argument)", () => {

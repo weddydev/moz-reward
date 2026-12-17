@@ -20,4 +20,32 @@ describe("[P0-20] one pool per database role, per process", () => {
     expect(processPoolMax("web")).toBe(14);
     expect(processPoolMax("worker")).toBe(12);
   });
+
+  it("[P5-12] the synthetic checks' CLI opens one auth and one system connection, nothing else (KI-272)", async () => {
+    const { DB_POOL_MAX, DB_SESSION, processPoolMax } = await import("./client");
+    // Better Auth mints its session (auth); the account check, heartbeat and audit row are system. No app pool,
+    // and the long-running worker still has no auth pool.
+    expect(DB_POOL_MAX.synthetic).toEqual({ auth: 1, system: 1 });
+    expect(DB_POOL_MAX.worker).not.toHaveProperty("auth");
+    // A one-off CLI: its 2 connections come out of CONNECTION_BUDGET.reserved (staging 5, production 15).
+    expect(processPoolMax("synthetic")).toBe(2);
+    expect(DB_SESSION.synthetic.statement_timeout).toBe(5_000);
+  });
+
+  it("[P5-12] inside the Next server only the web kind can be set (KI-272 design check)", async () => {
+    const { setDbProcess, dbProcess } = await import("./client");
+    const was = process.env.NEXT_RUNTIME;
+    process.env.NEXT_RUNTIME = "nodejs";
+    try {
+      for (const kind of ["synthetic", "worker"] as const) {
+        expect(() => {
+          setDbProcess(kind);
+        }).toThrow(/the Next.js server is always the web process/);
+      }
+      expect(dbProcess()).toBe("web");
+    } finally {
+      if (was === undefined) delete process.env.NEXT_RUNTIME;
+      else process.env.NEXT_RUNTIME = was;
+    }
+  });
 });

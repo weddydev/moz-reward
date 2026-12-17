@@ -696,3 +696,12 @@ let instance: Auth | undefined;
 
 /** The process's Better Auth instance, created on first use. */
 export const getAuth = (): Auth => (instance ??= createAuth());
+
+/**
+ * Integration tests only (APP_ENV=test): forget the instance, so the next `getAuth()` builds one on the pools the
+ * process has now (a test that runs code with another process kind's pools, P5-12 KI-272).
+ */
+export function resetAuthForTests(): void {
+  if (env().APP_ENV !== "test") throw new Error("resetAuthForTests() is only available in tests");
+  instance = undefined;
+}

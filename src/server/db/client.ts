@@ -13,6 +13,11 @@ type Db = ReturnType<typeof createDb>;
 export const DB_SESSION = {
   web: { statement_timeout: 5_000, idle_in_transaction_session_timeout: 15_000 },
   worker: { statement_timeout: 60_000, idle_in_transaction_session_timeout: 60_000 },
+  /**
+   * The synthetic checks' CLI (P5-12, KI-272; `node cli/synthetic-check.mjs`, a one-off worker container): a
+   * handful of short statements, held to the web limits.
+   */
+  synthetic: { statement_timeout: 5_000, idle_in_transaction_session_timeout: 15_000 },
   /** Integration tests run web and worker code in one process (APP_ENV=test only). */
   test: { statement_timeout: 5_000, idle_in_transaction_session_timeout: 15_000 },
 } as const;
@@ -24,12 +29,16 @@ export type DbProcess = keyof typeof DB_SESSION;
  *   auth   `moz_auth`, Better Auth and identity lookups (src/server/auth only) — DATABASE_URL_AUTH
  *   system `moz_worker` (BYPASSRLS), cross-shop sweeps in the worker and CLI — DATABASE_URL_WORKER
  * The web process opens app + auth; the worker opens app (tenant jobs) + system. Sizes per process feed the
- * connection budget checked at boot (src/server/boot.ts, infra/RESOURCES.md).
+ * connection budget checked at boot (src/server/boot.ts, infra/RESOURCES.md). The synthetic checks' CLI opens one
+ * auth (Better Auth mints the sealed account's session) and one system connection (account check, heartbeat, audit
+ * row) and nothing else; a one-off run, counted as CONNECTION_BUDGET.synthetic (KI-272,
+ * DECISIONS "P5-12 synthetic process"). The long-running worker still has no auth pool.
  */
 export type DbRole = "app" | "auth" | "system";
 export const DB_POOL_MAX: Record<DbProcess, Partial<Record<DbRole, number>>> = {
   web: { app: 10, auth: 4 },
   worker: { app: 4, system: 8 },
+  synthetic: { auth: 1, system: 1 },
   test: { app: 5, auth: 3, system: 4 },
 };
 
@@ -89,6 +98,10 @@ const globalForDb = globalThis as unknown as {
 
 /** The worker calls this first (before any query): its pools then use the worker limits and sizes. */
 export function setDbProcess(kind: DbProcess): void {
+  // P5-12 design check LOW 5: the Next.js server is always web; a worker or synthetic kind can't be chosen there.
+  if (process.env.NEXT_RUNTIME && kind !== "web") {
+    throw new Error(`setDbProcess("${kind}"): the Next.js server is always the web process`);
+  }
   if (kind === "test" && env().APP_ENV !== "test") {
     throw new Error(
       'the "test" database process (all role pools in one process) is for APP_ENV=test only',

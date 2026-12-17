@@ -169,6 +169,11 @@ export function bootPools(kind: DbProcess): {
   bypassRls: boolean;
 }[] {
   if (kind === "test") return bootPools("web").concat(bootPools("worker").slice(1));
+  if (kind === "synthetic")
+    return [
+      { env: "DATABASE_URL_AUTH", role: "moz_auth", bypassRls: false },
+      { env: "DATABASE_URL_WORKER", role: "moz_worker", bypassRls: true },
+    ];
   return kind === "web"
     ? [
         { env: "DATABASE_URL", role: "moz_app", bypassRls: false },
@@ -305,21 +310,26 @@ export async function bootOrExit(
  * connections (Umami's pool, admin/psql, migrations) must fit in 80% of Postgres `max_connections`.
  */
 export const CONNECTION_BUDGET = {
-  production: { web: 2, worker: 1, deployOverlap: 1, reserved: 15 },
-  staging: { web: 2, worker: 1, deployOverlap: 1, reserved: 5 },
+  production: { web: 2, worker: 1, deployOverlap: 1, synthetic: 1, reserved: 15 },
+  staging: { web: 2, worker: 1, deployOverlap: 1, synthetic: 1, reserved: 5 },
 } as const;
 
 export function connectionBudgetProblem(
   maxConnections: number,
-  plan: { web: number; worker: number; deployOverlap: number; reserved: number },
-  pools: { web: number; worker: number } = {
+  plan: { web: number; worker: number; deployOverlap: number; synthetic: number; reserved: number },
+  pools: { web: number; worker: number; synthetic: number } = {
     web: processPoolMax("web"),
     worker: processPoolMax("worker"),
+    synthetic: processPoolMax("synthetic"),
   },
 ): string | null {
-  // The deploy overlap is counted as a web container (the larger of the two).
+  // The deploy overlap is counted as a web container (the larger of the two); `synthetic` is the synthetic checks'
+  // run (every 10 min, a one-off container, P5-12 KI-272).
   const needed =
-    (plan.web + plan.deployOverlap) * pools.web + plan.worker * pools.worker + plan.reserved;
+    (plan.web + plan.deployOverlap) * pools.web +
+    plan.worker * pools.worker +
+    plan.synthetic * pools.synthetic +
+    plan.reserved;
   const allowed = Math.floor(maxConnections * 0.8);
   return needed > allowed
     ? `needs ${String(needed)} connections but 80% of max_connections (${String(maxConnections)}) is ${String(allowed)}`

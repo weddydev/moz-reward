@@ -31,12 +31,15 @@ describe("[P0-19] boot fails closed (QA-6: invalid env exits instead of serving 
 describe("[P0-18][P0-20] connection budget fits 80% of max_connections (infra/RESOURCES.md)", () => {
   it("production (max 100) and staging (max 80) fit with the per-role pools; staging at the old 60 does not", async () => {
     const { CONNECTION_BUDGET, connectionBudgetProblem } = await import("./boot");
-    // (2 web + 1 overlap) × 14 (app 10 + auth 4) + 1 worker × 12 (app 4 + system 8) + reserved.
+    // (2 web + 1 overlap) × 14 (app 10 + auth 4) + 1 worker × 12 (app 4 + system 8) + 1 synthetic run × 2
+    // (auth 1 + system 1, P5-12 KI-272) + reserved.
     expect(connectionBudgetProblem(100, CONNECTION_BUDGET.production)).toBeNull();
     expect(connectionBudgetProblem(80, CONNECTION_BUDGET.staging)).toBeNull();
     expect(connectionBudgetProblem(60, CONNECTION_BUDGET.staging)).toMatch(
-      /needs 59 connections but 80% of max_connections \(60\) is 48/,
+      /needs 61 connections but 80% of max_connections \(60\) is 48/,
     );
+    expect(CONNECTION_BUDGET.production.synthetic).toBe(1);
+    expect(CONNECTION_BUDGET.staging.synthetic).toBe(1);
   });
 });
 
