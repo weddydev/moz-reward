@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-17 (09:23 IST) — lane B — P5-A close code landed; vite 8.3.7
+- `2253d0f1`: CI 49966668398 green. QA found a HIGH regression in our own wipe fix (input reached the hidden shop after back): fixed test first, re-reviewed, its MEDIUMs fixed.
+- `gate:task`: no single green run; on `84bd81c4` all steps passed but E2E (231 passed, 2 failed: slider drag, KI-380); perf and parity re-run separately and passed.
+- vite 8.3.7 (GHSA-p4f5-76q4-ffq7, OSV red on main) landed alone as `acbcedef`, CI 49906938353 green after a Docker Hub sign-in failure was re-run.
+- NOT VERIFIED: staging after this landing, audit export on staging, real devices. H-102 steps 1–4 done (Badshah); H-110 back to talha.syed.
+
 ## 2026-12-16 (22:15 IST) — lane B — P5-09 landed (accessibility pass)
 - `ec086a35`: `gate:task P5-09` PASS (unit 5710, int 8396, E2E 63 passed, 24 skipped); CI 49839212446 green, WebKit included.
 - Sweep: 87 routes, 124 states per size at 390 and 1440, no serious or critical axe finding; journeys 1, 2, 3, 5, 6, 12 and staff approve by keyboard. Criteria walk: `docs/plans/p5-09.md` §9.
