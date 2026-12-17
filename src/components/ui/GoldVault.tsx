@@ -123,7 +123,9 @@ export function GoldVault({
           </p>
         </div>
         <p className="m-v-count">
-          <span ref={count}>{formatCount(gold)}</span> <small>/ {formatCount(size)}</small>
+          <span ref={count}>{formatCount(gold)}</span>{" "}
+          {/* The reference's ink-3 is 3.5:1 here (C-319, human 17 Dec 2026). */}
+          <small className="[--ink-3:var(--ink-2)]">/ {formatCount(size)}</small>
         </p>
       </div>
       <IngotPour

@@ -269,6 +269,15 @@
     #b3432f 26%,
     #8f2f1f 33.333%
   );
+  /* The same flow with its light held back, so white text stays at 4.5:1 all the way along it (C-319). */
+  --molten-danger-flow-deep: linear-gradient(
+    115deg,
+    #8f2f1f 0%,
+    #b3432f 12%,
+    #c04a35 18%,
+    #b3432f 26%,
+    #8f2f1f 33.333%
+  );
   /* Layout */
   --rail-w: 72px;
   --rail-w-open: 220px;

@@ -47,7 +47,10 @@ export function WalletHeader({
         {shops > 0 ? (
           <p className="m-total xl:min-w-0 xl:flex-1" data-testid="wallet-total">
             <span className="m-t-num">{gold.toLocaleString("en-GB")}</span>
-            <span className="m-t-lbl">{totalText(shops)}</span>
+            {/* Lighter than the reference's on-obsidian-2, for where the turning light passes (C-319). */}
+            <span className="m-t-lbl [--on-obsidian-2:var(--on-obsidian-3)]">
+              {totalText(shops)}
+            </span>
           </p>
         ) : null}
         {children}

@@ -178,8 +178,8 @@ export const PARITY_PARTS: readonly ParityPart[] = [
     status: "required",
     tolerance: {
       browser: "all",
-      max: 0.015,
-      why: "the options' second line is ink-2, not the reference's ink-3, which is below AA contrast at 11.5 px (DECISIONS 22 Nov \"PD-05 secondary text\"); measured 1.14% at 390 in Chromium",
+      max: 0.0235,
+      why: "the options' second line is ink-2, not the reference's ink-3 (DECISIONS 22 Nov \"PD-05 secondary text\"), and obsidian-2, not gold-deep, when chosen (C-319, DECISIONS 17 Dec): both below AA contrast at 11.5 px; measured 2.07% (Chromium) and 2.08% (WebKit) at 390, first frame 2.07%",
     },
   },
   {
