@@ -3041,3 +3041,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-17 (09:06 IST) — lane A — autopilot soft stop
 - Deploy 49965450426 green on `a3ae892c` (with KI-272 fix); `moz-deploy synthetic staging` → "the worker process has no auth database pool": needs a design decision (report).
 - First R2 backup (`systemctl start moz-backup@staging`) → PUT 403 AccessDenied on `moz-backups-staging`; signalled lane B (H-102 keys/scope).
+
+## 2026-12-17 (10:31 IST) — lane A — P5-12 synthetic process kind landed (no tick)
+- Human chose the most secure option (a): `synthetic` DbProcess {auth 1, system 1}, set first in the CLI, then boot role checks; guards are worker/test allow-lists; budget counts it (staging 61 ≤ 64, prod 71 ≤ 80).
+- Security design check APPROVE WITH CHANGES (all taken), diff review PASS (3 LOW → FOLLOWUPS). Unit 69/69, int 73/73 locally; CI 49974960956 green on `0acff5df`; merge `f218d834`.
