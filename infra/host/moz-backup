@@ -387,7 +387,10 @@ put_canary() {
 # what it answers.
 check_bucket_lock() {
   local env=$1 folder=$2 date=$3 key list code
-  [[ " $LOCK_FOLDERS " == *" $folder "* ]] || die "unknown lock folder: $folder"
+  case $folder in
+    dumps | wal) ;;
+    *) die "unknown lock folder: $folder" ;;
+  esac
   [[ $S3_PROVIDER == r2 ]] || return 0
   key=$(lock_canary_key "$env" "$folder" "$date")
   list=$(list_objects "$key") || die "could not list $key"

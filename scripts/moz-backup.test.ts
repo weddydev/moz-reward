@@ -478,9 +478,11 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
   });
 
   it("[P5-12] bucket lock: only dumps and wal are lock folders; anything else is refused", () => {
-    const r = run("check_bucket_lock staging basebackups_005 2026-12-17");
-    expect(r.status).toBe(1);
-    expect(r.stderr).toContain("unknown lock folder");
+    for (const folder of ["basebackups_005", "dumps wal", "", "wal/"]) {
+      const r = run('check_bucket_lock staging "$1" 2026-12-17', [folder]);
+      expect(r.status, folder).toBe(1);
+      expect(r.stderr).toContain("unknown lock folder");
+    }
   });
 
   it("[P5-12] B2: no bucket lock canary (Object Lock answers a delete with a delete marker)", () => {
