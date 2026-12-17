@@ -227,7 +227,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 ## DR — Demo release (17–21 Dec 2026; human 17 Dec: runs before everything else)
 Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo on staging (shop owners); heavier work waits for P6. Serial mode.
 
-- [ ] DR-01 · Wind down parallel mode, park production work
+- [x] DR-01 · Wind down parallel mode, park production work (17 Dec, lane B)
 - [ ] DR-02 · Staging as the demo environment
 - [ ] DR-03 · Core journey walk on staging
 - [ ] DR-04 · Fix demo blockers
