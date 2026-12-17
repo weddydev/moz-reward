@@ -5,8 +5,9 @@
 # constants (bucket names, the shape an endpoint must have, pinned key fingerprint) can't be changed by a deploy.
 #
 #   moz-backup run <env>     every database: pg_dump over the socket | gpg (public key only) → upload → check the
-#                            stored size and ETag (B2: and version); on R2, check that the bucket lock on
-#                            <env>/dumps/ still refuses a delete (check_dump_lock); heartbeat backup:dump. On the
+#                            stored size and ETag (B2: and version); on R2, check that the bucket lock rules on
+#                            <env>/dumps/ and <env>/wal/ still refuse a delete (check_bucket_lock; C-232);
+#                            heartbeat backup:dump. On the
 #                            1st the restore drill follows. Run nightly by moz-backup@<env>.timer.
 #   moz-backup drill <env>   the restore drill alone: a fresh dump restored into a scratch container with no
 #                            network, then infra/backup/checks.sql; heartbeat backup:restore-drill.
@@ -349,11 +350,15 @@ backup_db() {
   log "dump $db: $key, $size bytes, sha256 $sha${version:+, version $version}"
 }
 
-# The bucket lock canary (R2 only; security review 17 Dec, MEDIUM 3): one small object per day under
-# <env>/dumps/, written once like the dumps. The lock rule on <env>/dumps/ keeps objects for 30 days by age, so a
-# canary of today is always inside it (a single long-lived canary would fall out of the lock after 30 days and
-# raise a false alarm); the 35-day lifecycle removes old ones. backup-verify ignores it (no dump name).
-lock_canary_key() { printf '%s/dumps/.lock-canary-%s\n' "$1" "$2"; }
+# The bucket lock canary (R2 only; security review 17 Dec, MEDIUM 3; C-232 for wal/): one small object per day
+# in each locked folder, <env>/dumps/ and <env>/wal/ (WAL segments + wal-g base backups), written once like the
+# dumps. Each folder's lock rule keeps objects for 30 days by age, so a canary of today is always inside it (a
+# single long-lived canary would fall out of the lock after 30 days and raise a false alarm); the 35-day lifecycle
+# removes old ones. backup-verify ignores it (no dump name) and so does the PITR check (only basebackups_005/ and
+# wal_005/ are read); wal-g never lists the folder's top level.
+readonly LOCK_FOLDERS="dumps wal"
+# lock_canary_key <env> <folder> <date>
+lock_canary_key() { printf '%s/%s/.lock-canary-%s\n' "$1" "$2" "$3"; }
 
 # delete_object <key> → the HTTP status of a DELETE (000 when no answer came).
 delete_object() {
@@ -375,27 +380,29 @@ put_canary() {
   rm -f "$file"
 }
 
-# check_dump_lock <env> <date>: the bucket lock rule on <env>/dumps/ still exists. Today's canary is uploaded if it
-# isn't listed, then deleted: R2 must refuse (403/409/412). A delete that goes through means the lock is gone:
-# the canary is put back and the run fails (backup:dump-failed, health.backup alerts at once). B2 is skipped: its
-# Object Lock turns a plain DELETE into a delete marker, so a refusal isn't what it answers.
-check_dump_lock() {
-  local env=$1 date=$2 key list code
+# check_bucket_lock <env> <folder> <date>: the bucket lock rule on <env>/<folder>/ (dumps or wal) still exists.
+# Today's canary is uploaded if it isn't listed, then deleted: R2 must refuse (403/409/412). A delete that goes
+# through means the lock is gone: the canary is put back and the run fails (backup:dump-failed, health.backup
+# alerts at once). B2 is skipped: its Object Lock turns a plain DELETE into a delete marker, so a refusal isn't
+# what it answers.
+check_bucket_lock() {
+  local env=$1 folder=$2 date=$3 key list code
+  [[ " $LOCK_FOLDERS " == *" $folder "* ]] || die "unknown lock folder: $folder"
   [[ $S3_PROVIDER == r2 ]] || return 0
-  key=$(lock_canary_key "$env" "$date")
+  key=$(lock_canary_key "$env" "$folder" "$date")
   list=$(list_objects "$key") || die "could not list $key"
   if ! xml_object "$key" <<<"$list" >/dev/null; then
     put_canary "$key" || die "could not upload the bucket lock canary $key"
   fi
   code=$(delete_object "$key")
   case $code in
-    403 | 409 | 412) log "bucket lock on $env/dumps/ holds (deleting $key was refused, HTTP $code)" ;;
+    403 | 409 | 412) log "bucket lock on $env/$folder/ holds (deleting $key was refused, HTTP $code)" ;;
     2??)
-      log "bucket lock missing on $env/dumps/: deleting $key succeeded (HTTP $code); restore the lock rule (RUNBOOK §6)"
+      log "bucket lock missing on $env/$folder/: deleting $key succeeded (HTTP $code); restore the lock rule (RUNBOOK §6)"
       put_canary "$key" || log "could not put the canary $key back"
-      die "bucket lock missing on $env/dumps/"
+      die "bucket lock missing on $env/$folder/"
       ;;
-    *) die "could not check the bucket lock on $env/dumps/: deleting $key answered HTTP $code" ;;
+    *) die "could not check the bucket lock on $env/$folder/: deleting $key answered HTTP $code" ;;
   esac
 }
 
@@ -575,7 +582,7 @@ prepare() {
 }
 
 cmd_run() {
-  local env=$1 date stamp db
+  local env=$1 date stamp db folder
   STAGE=dump
   load_creds "$env"
   check_key
@@ -584,7 +591,9 @@ cmd_run() {
   for db in $(databases "$env"); do
     backup_db "$env" "$db" "$date" "$stamp"
   done
-  check_dump_lock "$env" "$date"
+  for folder in $LOCK_FOLDERS; do
+    check_bucket_lock "$env" "$folder" "$date"
+  done
   heartbeat "$env" dump
   log "run $env: dumps uploaded and checked"
   STAGE=""

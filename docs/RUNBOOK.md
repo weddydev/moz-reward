@@ -164,7 +164,7 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - A new environment starts with the lever set (`moz-deploy init-env`): the first deploy with the backup token
   (H-102) writes `/etc/moz/<env>/walg/walg.env`; then run `wal-on` once.
 - **Moving an environment from B2 to R2 (H-102, once per environment).** The R2 bucket `moz-backups-<env>` exists
-  with its 35-day lifecycle (and the `<env>/dumps/` lock rule), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
+  with its 35-day lifecycle (and the `<env>/dumps/` and `<env>/wal/` lock rules, 30 days each), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
   `R2_BACKUP_SECRET_ACCESS_KEY_<ENV>` are set; `S3_ENDPOINT_<ENV>` is already the account's R2 endpoint. (1) Install
   the new `moz-backup` and `moz-deploy` on the host **before** a workflow that sends the R2 token runs (they
   still accept B2): `scp -r infra <you>@<host>:moz-infra`, then `ssh -t <you>@<host> "sudo bash
@@ -177,6 +177,21 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
+- **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
+  each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
+  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it: the journal says `bucket lock on <env>/<folder>/
+  holds (… HTTP 409)`. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
+  `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
+  leak).
+- **A refused WAL re-push** (`moz-walg:` lines with a 403/409 on `wal_005/<segment>` in the Postgres log, health.backup
+  "WAL failing"): wal-g re-uploads a segment only after an interrupted archive (a crash between upload and `.done`),
+  and the lock refuses the overwrite. Postgres keeps the segment and retries, so nothing is lost, but archiving is
+  stuck on it. Check the stored copy is the same segment: `sudo moz-backup base <env>` takes a fresh base backup
+  (point-in-time recovery restarts from it); if archiving still retries the same segment, `sudo moz-backup wal-off
+  <env>`, wait for `pg_wal` to pass it, `sudo moz-backup wal-on <env>` (another base backup), and note the gap in
+  SESSION_LOG. Never delete the stored segment (the lock refuses it anyway) and never remove the lock rule to get
+  past it.
 
 ## 7. Redis loss
 

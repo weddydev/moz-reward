@@ -113,8 +113,8 @@ const listKeys = (): string[] => {
     .filter((k) => k.endsWith(".dump.gpg"))
     .map((k) => `staging/${k}`);
 };
-const canaries = (): string[] =>
-  mc(`mc ls local/${BUCKET}/staging/dumps/`)
+const canaries = (folder: "dumps" | "wal" = "dumps"): string[] =>
+  mc(`mc ls local/${BUCKET}/staging/${folder}/`)
     .stdout.toString()
     .split("\n")
     .map((l) => l.trim().split(/\s+/).pop() ?? "")
@@ -233,6 +233,11 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
       /bucket lock on staging\/dumps\/ holds \(deleting staging\/dumps\/\.lock-canary-\d{4}-\d{2}-\d{2} was refused, HTTP 403\)/,
     );
     expect(canaries()).toHaveLength(1);
+    // C-232: the same for <env>/wal/ (WAL segments + base backups).
+    expect(r.stderr).toMatch(
+      /bucket lock on staging\/wal\/ holds \(deleting staging\/wal\/\.lock-canary-\d{4}-\d{2}-\d{2} was refused, HTTP 403\)/,
+    );
+    expect(canaries("wal")).toHaveLength(1);
 
     const keys = listKeys();
     expect(keys).toHaveLength(1);
