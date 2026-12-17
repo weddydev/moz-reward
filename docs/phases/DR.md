@@ -6,7 +6,7 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 - Scope test for every item: **does a shop owner or their customer hit it in the demo?** No → FOLLOWUPS or P6, not DR.
 - Each code fix: test first, `pnpm gate:task`, green CI, deploy to staging. No `gate:phase`, no QA agent sweep, no k6, no parity/visual runs, no autopilot (token budget, human 17 Dec).
 - Security-relevant files still get `security-reviewer` on the diff (CLAUDE.md list); COMPLIANCE §1 (no review gating) unchanged.
-- Staging stays behind its basic-auth login; the client passes the login to the demo shop owners.
+- **Staging is opened to the public: its basic-auth login is removed** (human, 17 Dec 2026). `noindex` headers, Cloudflare proxy, Turnstile, rate limits and sign-in stay; admin pages go back to passkeys (T-21 ends).
 
 ### DR-01 · Wind down parallel mode, park production work
 **Build:** lane B lands `wip/fu-B-contrast` (C-319 + KI-370/KI-322 fixes) if its CI is green and ticks the P5-A close; then `/checkpoint`, `pnpm parallel mode off` (parallel.md §G), Baton `free`, and a Signal row "lane B stopped". Lane A's `wip/P5-12` (`0040c864`, C-232 lock canary, not landed) is **parked** for P6.
@@ -15,15 +15,15 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 **Verify:** `pnpm parallel status`, `pnpm clear:check`.
 
 ### DR-02 · Staging as the demo environment
-**Build:** (1) stop the weekly demo-data reset on the staging host (timer disabled; RUNBOOK line) so shop data survives; never run `db:seed --reset` on staging again until P6. (2) Every feature the demo shows switched on (Marketplace flag on; check the others with `pnpm demo:credentials` / admin Content settings). (3) The load-test IP exemption closed if still open (T-30). (4) Staging login rotated (H-53, human) before it goes to the client.
-**Acceptance criteria:** host `systemctl list-timers` shows no demo-reset timer; staging Deploy green; `/api/health/live` 200; feature flags listed on; T-23 written (TEMPORARY).
+**Build:** (1) stop the weekly demo-data reset on the staging host (timer disabled; RUNBOOK line) so shop data survives; never run `db:seed --reset` on staging again until P6. (2) Every feature the demo shows switched on (Marketplace flag on; check the others with `pnpm demo:credentials` / admin Content settings). (3) **Remove staging's basic-auth login** (`infra/caddy/Caddyfile.staging`; deploy.yml / scheduled.yml / gate-staging-run / moz-deploy checks that send or expect it adjusted so nothing asserts a 401) and keep `X-Robots-Tag: noindex`. (4) **Admin passkeys back on staging:** remove the `demoPasskeyExempt` exemption (T-21 resolved; the reset is off, so a registered passkey now survives), the developers register passkeys. (5) Demo shops set on a plan state that can't lapse into read-only or send invoices during the demo (P2-10 state machine; until 31 Mar 2027 unless the human says otherwise). Security-relevant: `security-reviewer` on the diff.
+**Acceptance criteria:** host `systemctl list-timers` shows no demo-reset timer; staging Deploy green; `/api/health/live` 200; feature flags listed on; anonymous `curl -sI https://staging.mozrewards.com/` answers 200 with `X-Robots-Tag: noindex`; `/admin` asks for a passkey; T-11 and T-21 moved to Resolved; T-23 written (TEMPORARY).
 **Edge cases:** a Deploy re-enables the timer (check the deploy script; disable at the source); the reset already ran this week (demo shops created after it).
 **Verify:** host command output, curl with the staging login.
 
 ### DR-03 · Core journey walk on staging
-**Build:** the existing staging smoke, plus a **human phone walk** (H-114, ~20 min): print or show a shop QR → scan with a phone camera → basic-auth prompt → shop page → join → member card → request points → staff approves on the dashboard → reward ready → redeem; install the web app and open it once. Claude then reads Sentry for the walk window.
+**Build:** the existing staging smoke, plus a **human phone walk** (H-114, ~20 min): print or show a shop QR → scan with a phone camera → shop page → join → member card → request points → staff approves on the dashboard → reward ready → redeem; install the web app and open it once. Claude then reads Sentry for the walk window.
 **Acceptance criteria:** every step of the walk done on one Android and (if available) one iPhone; no error page, no console error the walker sees; Sentry shows no new issue from the walk.
-**Edge cases:** the basic-auth prompt inside the installed web app or the camera's in-app browser (if it fails: decision to the human — open the QR in the full browser, or lift basic auth for `/s/*`).
+**Edge cases:** the camera's in-app browser and the installed web app (no login prompt any more; join must still work there).
 **Verify:** H-114 notes, Sentry list.
 
 ### DR-04 · Fix demo blockers
@@ -32,8 +32,8 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 **Verify:** CI run ids, Deploy id.
 
 ### DR-05 · Demo pack and handover
-**Build:** the client's demo shops set up (activated in admin or through `/join`, H-115 gives names and owner emails); each shop's printable QR from the QR & NFC kit; `docs/DEMO_SHOP_GUIDE.md`, one page for shop owners (staging address, login, how customers join, how staff approve points and confirm rewards, "this is a demo: data may be reset before launch", what is not in it yet: no Play Store app, legal texts awaiting the solicitor); the handover message to the client.
-**Acceptance criteria:** every demo shop signs in and shows its QR; the guide read end to end; the client has the address, login and guide by 21 Dec.
+**Build:** the client's demo shops set up (activated in admin or through `/join`, H-115 gives names and owner emails); each shop's printable QR from the QR & NFC kit; `docs/DEMO_SHOP_GUIDE.md`, one page for shop owners (staging address, how customers join, how staff approve points and confirm rewards, "this is a demo: data may be reset before launch", what is not in it yet: no Play Store app, legal texts awaiting the solicitor); the handover message to the client.
+**Acceptance criteria:** every demo shop signs in and shows its QR; the guide read end to end; the client has the address and guide by 21 Dec.
 **Verify:** admin shop list, guide file, the human's confirmation it was sent.
 
 - [ ] DR closed: demo handed to the client (human's word); P6 starts.
