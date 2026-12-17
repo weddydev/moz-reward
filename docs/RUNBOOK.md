@@ -291,7 +291,7 @@ sudo docker exec moz-staging-worker-1 node cli/demo-credentials.mjs --codes   # 
 ```
 Customers sign in by email link (the shared inbox, `inbox+moz-…@`); staff and admins with password + code.
 
-**Demo reset (C-38):** `moz-seed-reset.timer` runs `moz-deploy seed-reset staging` every Monday 04:30 (London): the demo
+**Demo reset off while TEMPORARY T-23 is open (DR-02, 17 Dec 2026):** staging holds the client's demo shops, so `moz-deploy` has `DEMO_RESET=off`: `init-env staging` disables `moz-seed-reset.timer` and `seed-reset staging` refuses; never run `db:seed --reset` on staging until P6. Every release still runs the non-reset demo seed (idempotent): a demo shop deleted by hand comes back on the next deploy. The rest of this paragraph applies again from P6. **Demo reset (C-38):** `moz-seed-reset.timer` runs `moz-deploy seed-reset staging` every Monday 04:30 (London): the demo
 shops and accounts are deleted and re-created (same passwords/keys), then the demo sign-in check runs (the owner's
 password alone must give the two-step challenge and no session; `/two-factor/enable` must answer 401). Every staging
 release runs the same check. **Before a demo**, reset by hand: `sudo systemctl start moz-seed-reset` (waits until done),

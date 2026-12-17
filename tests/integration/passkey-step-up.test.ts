@@ -483,22 +483,7 @@ describe("[P5-07] an admin owner without a passkey reaches only enrolment (MED-1
     });
   });
 
-  it("[P5-07] T-21: the principal marks only the seeded demo admin owner's id as passkey-exempt (APP_ENV=test)", async () => {
-    const owner = await createPasswordUser();
-    await makeAdmin(owner.id, "owner", {}, { passkey: false });
-    const facts = { mfaVerified: true, sessionCreatedAt: new Date(), sessionId: newId() };
-    const other = await loadPrincipal({ userId: owner.id, ...facts, clientIp: "203.0.113.7" });
-    expect(other.demoPasskeyExempt).toBe(false);
-    expect(await codeOf(() => requireAdminRole(["owner"], other))).toBe("FORBIDDEN");
-    const demo = await loadPrincipal({
-      userId: DEMO_OTHER_ACCOUNT_IDS.adminOwner,
-      ...facts,
-      clientIp: "203.0.113.7",
-    });
-    expect(demo.demoPasskeyExempt).toBe(true);
-  });
-
-  it('[P5-07] T-21: requireAdminRole(["owner"]) admits the seeded demo admin owner with no passkey (demo env; staging = test, demo-passkey.test.ts (a))', async () => {
+  it("[DR-02] T-21 ended: the seeded demo admin owner needs a passkey like every owner (APP_ENV=test, as staging)", async () => {
     const demoId = DEMO_OTHER_ACCOUNT_IDS.adminOwner;
     // The demo seed's row, with its fixed id (a worker DB may already hold it from a seed test).
     await db()
@@ -512,18 +497,16 @@ describe("[P5-07] an admin owner without a passkey reaches only enrolment (MED-1
       .onConflictDoNothing();
     await db().insert(adminMembers).values({ userId: demoId, role: "owner" }).onConflictDoNothing();
     await db().delete(passkeys).where(eq(passkeys.userId, demoId));
-    const demo = await loadPrincipal({
-      userId: demoId,
-      mfaVerified: true,
-      sessionCreatedAt: new Date(),
-      sessionId: newId(),
-      clientIp: "203.0.113.7",
-    });
+    const facts = { mfaVerified: true, sessionCreatedAt: new Date(), sessionId: newId() };
+    const demo = await loadPrincipal({ userId: demoId, ...facts, clientIp: "203.0.113.7" });
     expect(demo.hasPasskey).toBe(false);
     expect(demo.adminRole).toBe("owner");
-    await expect(requireAdminRole(["owner"], demo)).resolves.toMatchObject({ userId: demoId });
-    // MFA still applies to the exempt owner.
-    const noMfa = { ...demo, mfaVerified: false };
-    expect(await codeOf(() => requireAdminRole(["owner"], noMfa))).toBe("MFA_REQUIRED");
+    expect("demoPasskeyExempt" in demo).toBe(false);
+    expect(await codeOf(() => requireAdminRole(["owner"], demo))).toBe("FORBIDDEN");
+
+    // Once the presenter registers a passkey, the demo owner is in like any owner.
+    await registerSoftPasskey(demoId, softAuthenticator());
+    const enrolled = await loadPrincipal({ userId: demoId, ...facts, clientIp: "203.0.113.7" });
+    await expect(requireAdminRole(["owner"], enrolled)).resolves.toMatchObject({ userId: demoId });
   });
 });

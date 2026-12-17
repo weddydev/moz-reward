@@ -321,8 +321,15 @@ describe("[P0-15] Caddy", () => {
     );
   });
 
-  it("[P0-15] staging: basic auth, noindex, credentials stripped before the app, no Umami", () => {
-    expect(staging).toContain("basic_auth {");
+  // DR-02 (T-23): staging is open for the client's demo; P6 puts a login back and flips this test.
+  it("[DR-02] staging: no basic auth (T-23), noindex on every handle, credentials stripped before the app, no Umami", () => {
+    expect(staging).not.toContain("basic_auth");
+    const handles = staging.match(/^\thandle @\w+ \{[\s\S]*?^\t\}/gm) ?? [];
+    expect(handles.length).toBeGreaterThanOrEqual(3);
+    for (const h of handles) {
+      expect(h).toContain('header X-Robots-Tag "noindex, nofollow"');
+      expect(h).toMatch(/request_header (@not_bearer )?-Authorization/);
+    }
     expect(staging).toContain('header X-Robots-Tag "noindex, nofollow"');
     expect(staging).toContain("request_header -Authorization");
     expect(staging).not.toContain("umami:3000");
