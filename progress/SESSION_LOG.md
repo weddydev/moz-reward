@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-17 (17:19 IST) — lane B — P5-A closed; C-319 and the P5-A flakes landed
+- `b2c0178f`: CI 50039598535 green (one confirmed flake, axe sweep, in FOLLOWUPS). Four texts ≥ 4.5:1 at 320/390/1440 (`a11y/contrast.spec.ts`, worst 4.60); C-319 closed (human: adjust).
+- P5-02 update flake was a real bug (own warm-up traffic kept the old worker busy, KI-370): stuck 3 of 40 before, 0 of 39 after. Ready-export flake was the test (KI-322). Join spec no longer trips on random digits.
+- Security review of the diff: PASS, 3 LOW in FOLLOWUPS. Parity: vault first-view limit 2.2 → 2.35% (DECISIONS); star rating parity flake logged.
+- P5-A close: staging smoke 10:48, audit export seen in `moz-audit-staging`, Sentry glance (one worker error in the gap after a rolled-back Deploy), Docker tidy. Badshah did H-113, H-66, H-102 step 2c and the restore key.
+- NOT VERIFIED: `gate:task` never green in one run on this laptop (load); the `@visual` token page baseline; this merge on staging; real devices.
+
 ## 2026-12-17 (09:23 IST) — lane B — P5-A close code landed; vite 8.3.7
 - `2253d0f1`: CI 49966668398 green. QA found a HIGH regression in our own wipe fix (input reached the hidden shop after back): fixed test first, re-reviewed, its MEDIUMs fixed.
 - `gate:task`: no single green run; on `84bd81c4` all steps passed but E2E (231 passed, 2 failed: slider drag, KI-380); perf and parity re-run separately and passed.

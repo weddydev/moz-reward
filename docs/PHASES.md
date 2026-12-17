@@ -243,7 +243,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 - [x] P5-02 · PWA: manifest, service worker, offline, updates (16 Dec, lane B)
 - [x] P5-03 · Install flows (16 Dec, lane B)
 - [x] P5-04 · Android app (Trusted Web Activity) and Play listing
-- [ ] P5-A closed with `/subphase-complete`
+- [x] P5-A closed with `/subphase-complete` (17 Dec, lane B)
 
 **P5-B · Legal and compliance completion**
 
