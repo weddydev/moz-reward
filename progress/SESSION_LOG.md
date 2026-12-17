@@ -3026,3 +3026,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Backups B2 → R2 code with B2 fallback (`f7f8681c`), review fixes (bucket-lock canary, honest R2 risk text, T-22) `a1bc1d7c`, PITR assertion `265c49b4`; `gate:task` PASS (unit 5843, int 8427, e2e 6/0); rebased `de41bec7`, CI 49935913545 green.
 - Security review: HIGH 1 → H-102 step 2b lock rule; HIGH 2 → C-232/T-22 (human); MEDIUM canary fixed; LOW 4–6 FOLLOWUPS.
 - Host: harden.sh from `de41bec7` (moz-deploy/moz-backup sha match), backups still B2; staging Deploy blocked by KI-252 ssh timeouts (H-112).
+
+## 2026-12-17 (08:13 IST) — lane A — P5-12 synthetic check fix landed (no tick)
+- Staging Deploy 49948771632 green on `07486a06`; first `moz-deploy synthetic staging` failed: CLI ran with web pools (no "system" pool). Fix `4c66d9ea`: `setDbProcess("worker")` first in `main()` + unit test; KI-272. CI 49954111529 green.
+- Nightly B2 dump 08:00 IST with step H's moz-backup: uploaded and checked (10.7 MB).
+- Restored lane B's Next/Half-done/Not yet tested lines that `b54f030d` overwrote (block-scoped edit now).
