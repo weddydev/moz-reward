@@ -1,11 +1,34 @@
 "use client";
 
+import { Fragment } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { type Column, Table } from "@/components/ui/Table";
 import type { RouteStatsCard, RouteStatsRow } from "./route-stats-view";
 
+/**
+ * A route may wrap only after a "/" (and at the space after the method), never inside a segment: `break-all`
+ * squeezed the column to one letter a line at 320 px (staging, 17 Dec). The words stay whole for screen readers.
+ */
+function RouteText({ route }: { route: string }): React.JSX.Element {
+  const parts = route.split("/");
+  return (
+    <span data-route className="[overflow-wrap:break-word]">
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {part}
+          {i < parts.length - 1 ? (
+            <>
+              /<wbr />
+            </>
+          ) : null}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 const COLUMNS: ReadonlyArray<Column<RouteStatsRow>> = [
-  { key: "route", header: "Route", cell: (r) => <span className="break-all">{r.route}</span> },
+  { key: "route", header: "Route", cell: (r) => <RouteText route={r.route} /> },
   { key: "rate", header: "Per minute", cell: (r) => r.perMinute, align: "right", numeric: true },
   { key: "requests", header: "Requests", cell: (r) => r.requests, align: "right", numeric: true },
   {
