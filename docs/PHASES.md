@@ -9,7 +9,7 @@ Rules (gates are defined once, in TESTING §4):
 - **Sub-phase:** `/subphase-complete` is light — CI green, staging smoke, Sentry, reviews of unreviewed commits, scoped QA if screens changed. No gate may be "pending".
 - **Phase:** `/phase-complete` is the one heavy gate (`pnpm gate:phase`) + DoD + demo; the phase's hardening task is that same run.
 - **Phase start:** a brief review fills missing Edge cases / measurable Acceptance criteria in the phase file before its first task.
-- No dates and no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
+- No dates and no deadline (human, 20 Nov 2026; CLAUDE.md "Pace"), except the **demo release by 21 Dec 2026** (phase DR, human 17 Dec 2026).
 - **Order (human, 20 Nov 2026):** phase **PD (Molten design)** runs first, before every other open task; then the P1-B close and P1-10 onward.
 
 ## P0 — Foundation and design system
@@ -224,6 +224,16 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 - [x] P4 closed with `/phase-complete` (14 Dec, lane A; fast close by the human: no heavy gate, no evidence file, no video; main CI 49200333760 green on `18a9eff2`, Deploy 49204743778 on `337e9625`, staging quick check 200s)
 - [x] P4 definition of done met and demo delivered (14 Dec, human's fast close; the Market/game demo → P5-14 (C-224); open: H-74 solicitor, H-75/H-77 client incl. the OSA risk assessment; production Market stays off until `draft: false`)
 
+## DR — Demo release (17–21 Dec 2026; human 17 Dec: runs before everything else)
+Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo on staging (shop owners); heavier work waits for P6. Serial mode.
+
+- [ ] DR-01 · Wind down parallel mode, park production work
+- [ ] DR-02 · Staging as the demo environment
+- [ ] DR-03 · Core journey walk on staging
+- [ ] DR-04 · Fix demo blockers
+- [ ] DR-05 · Demo pack and handover
+- [ ] DR closed: demo handed to the client (human's word)
+
 ## P5 — Completeness, hardening, PWA, Play Store, release candidate
 Details: [`docs/phases/P5.md`](phases/P5.md)
 
@@ -246,8 +256,14 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 - [x] P5-07 · Security checklist completion (16 Dec, lane A; landed with carries, human 16 Dec: C-16, C-118, C-300 closed; C-211 + C-228 + C-229 → P5-12, C-230 → P5-13, C-227 + C-231 → P5-14; merge `28c72be7`, CI 49719478748 green on `2160b006`)
 - [x] P5-08 · Performance pass (16 Dec, lane A; C-225 closed; robots/sitemap, Lighthouse on 37 routes, bundle report, images, EXPLAIN top 20, caching headers; passkey client on demand after the P5-07 rebase; ceilings accepted by the human; merge `73fc8ed7`, CI 49761837074 green on `1d0d56e8`)
 - [x] P5-09 · Accessibility pass
+- _P5-10 and the P5-C close moved to P6 (human, 17 Dec 2026)._
+
+## P6 — Production and launch (after the demo; human 17 Dec 2026)
+The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CARRIED rows keep their P5 names. Starts after the DR close.
+
 - [ ] P5-10 · Visual regression baselines
 - [ ] P5-C closed with `/subphase-complete`
+- [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23)
 
 **P5-D · Production readiness**
 
