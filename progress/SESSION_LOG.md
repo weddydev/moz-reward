@@ -3069,3 +3069,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-217: CDN WebP 640×480 has no EXIF/XMP/ICC/IPTC (sharp read; test JPEG had GPS + Make); Mark sold → origin 404 (cache-busted) but edge 200 HIT, header `public, max-age=31536000, immutable` (Transform Rule); edge TTL check ~16:45.
 - Staging state: load-seed seeded → removed (0 left; 1 upload row + listing_photos removed by SQL first, FOLLOWUPS); marketplace flag on 14:40 → off 14:45; token, demo-credential and admin-session scratch files deleted.
 - HUMAN_TASKS: H-102 done part → DONE (leftover H-102b), H-113 added (C-127 screenshot).
+
+## 2026-12-17 (22:03 IST) — talha.syed — DR-02 step A (mid-task), phone walk guide
+- `docs/DEMO_WALK_GUIDE.md` (H-114 → Badshah, human 17 Dec); main `a07ef73a`.
+- DR-02 step A `caa607f3` on `wip/DR-02`: unit moz-deploy 206/206, infra-compose 37/37, authz 54/54, proxy+dev-gate 27/27; int passkey-step-up 20/20; typecheck clean. Security design check APPROVE WITH CHANGES (HIGH 1 Marketplace → human).
+- Host: `moz-seed-reset.timer` disabled (was due Mon 21 Dec 04:30 UTC); flags read-only: marketplace off; demo shops have no plans.
