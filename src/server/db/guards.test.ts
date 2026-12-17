@@ -80,6 +80,15 @@ describe("[P3-14] the demo seed runs in local, test and staging, never in the we
       assertDemoSeedRuns("staging", "web");
     }).toThrow(/worker CLI only/);
   });
+
+  it("[P5-12] refuses the synthetic checks' process: worker and test only (KI-272 design check)", () => {
+    expect(() => {
+      assertDemoSeedRuns("staging", "synthetic");
+    }).toThrow(/worker CLI only/);
+    expect(() => {
+      assertDemoSeedRuns("staging", "worker");
+    }).not.toThrow();
+  });
 });
 
 describe("[P0-16] db:seed refuses to leave a password-only staff account on staging (C-07)", () => {

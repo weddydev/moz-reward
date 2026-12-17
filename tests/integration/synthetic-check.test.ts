@@ -2,9 +2,10 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
 import { newId } from "@/lib/id";
+import { resetAuthForTests } from "@/server/auth/auth";
 import { sessionFromHeaders } from "@/server/auth/session";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
-import { testOwnerDb as db } from "@/server/db/client";
+import { closeDbPools, type DbProcess, setDbProcess, testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, jobHeartbeats, users } from "@/server/db/schema";
 import { SYNTHETIC_HEARTBEATS } from "@/server/jobs/health-monitor";
 import { ensureSyntheticAccount } from "@/server/testing/synthetic";
@@ -179,5 +180,60 @@ describe("[P5-12] synthetic session (scripts/lib/synthetic-session.ts)", () => {
       meta: { ok: false, checks: 5, failed: 2, refused: false, ms: 9000 },
     });
     await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'synthetic:%'`);
+  });
+});
+
+/**
+ * Runs `fn` with only the pools a real process of `kind` opens, then puts the test process's pools back. The test
+ * process holds every pool, which hid KI-272 (pattern: asWorkerProcess in fraud-award-check.test.ts).
+ */
+async function asProcess<T>(kind: DbProcess, fn: () => Promise<T>): Promise<T> {
+  const g = globalThis as unknown as { __mozDbs?: unknown; __mozDbProcess?: unknown };
+  const saved = { dbs: g.__mozDbs, kind: g.__mozDbProcess };
+  g.__mozDbs = undefined;
+  g.__mozDbProcess = undefined;
+  // Better Auth keeps its instance (and the auth pool it was built on) per process: build a fresh one on this
+  // process's pools, and drop it again after (design check MEDIUM 1).
+  resetAuthForTests();
+  setDbProcess(kind);
+  try {
+    return await fn();
+  } finally {
+    resetAuthForTests();
+    await closeDbPools();
+    g.__mozDbs = saved.dbs;
+    g.__mozDbProcess = saved.kind;
+  }
+}
+
+/** The role pools this process has opened so far. */
+const openPools = (): string[] =>
+  Object.keys((globalThis as unknown as { __mozDbs?: object }).__mozDbs ?? {}).sort();
+
+describe("[P5-12] the synthetic checks' own process (KI-272)", () => {
+  it("[P5-12] with only its auth + system connections a whole run works: account check, mint, count, record, delete", async () => {
+    await asProcess("synthetic", async () => {
+      expect(await syntheticAccountProblem()).toBeNull();
+      const s = await mintSyntheticSession();
+      expect(s.cookie).toMatch(/\./);
+      expect(await countSyntheticSessions()).toBe(1);
+      await recordSyntheticRun({ ok: true, checks: 5, failed: 0, refused: false, ms: 1200 });
+      expect(await deleteSyntheticSessions()).toBe(1);
+      // Everything went through the two pools this process opened (Better Auth's insert included).
+      expect(openPools()).toEqual(["auth", "system"]);
+    });
+  });
+
+  it("[P5-12] a worker process can't mint it (no auth pool), and a web process can't check the account (no system pool)", async () => {
+    await asProcess("worker", async () => {
+      await expect(mintSyntheticSession()).rejects.toThrow(
+        /the worker process has no "auth" database pool/,
+      );
+    });
+    await asProcess("web", async () => {
+      await expect(syntheticAccountProblem()).rejects.toThrow(
+        /the web process has no "system" database pool/,
+      );
+    });
   });
 });

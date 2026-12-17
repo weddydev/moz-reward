@@ -102,6 +102,15 @@ export function systemScope(reason: string): SystemScope {
 }
 
 /**
+ * The worker, or the integration tests' process (which runs worker code): an allow-list, so a new process kind (the
+ * synthetic checks' CLI, P5-12 KI-272) is refused until someone decides otherwise.
+ */
+const inJobProcess = (): boolean => {
+  const kind = dbProcess();
+  return kind === "worker" || kind === "test";
+};
+
+/**
  * P3-12: the weekly owner email reads its shop's KPIs as that shop's owner (the Analytics page's queries, under RLS
  * and the repeat-visitor definer's live role check), never with BYPASSRLS. Only system work can call it: it takes the
  * job's SystemScope, which no request can hold. The job reads the live owner row first, and the database re-checks
@@ -117,7 +126,7 @@ export function ownerScopeForJob(
     throw new Error("ownerScopeForJob needs the job's system scope");
   }
   // The runtime half of the ESLint rule (P3-D close re-review F-2): never in the web process, whatever reached it.
-  if (dbProcess() === "web") throw new Error("ownerScopeForJob runs in the worker only");
+  if (!inJobProcess()) throw new Error("ownerScopeForJob runs in the worker only");
   return mintShopScope({ userId: v.userId, shopId: v.shopId, role: "owner" });
 }
 
@@ -147,7 +156,7 @@ export function assertDemoSeedMint(fn: string): void {
   if (!DEMO_SEED_ENVS.has(appEnv)) {
     throw new Error(`${fn} is for local, test and staging only (APP_ENV=${appEnv})`);
   }
-  if (dbProcess() === "web") throw new Error(`${fn} runs in the worker only`);
+  if (!inJobProcess()) throw new Error(`${fn} runs in the worker only`);
 }
 
 /**

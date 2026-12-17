@@ -504,7 +504,9 @@ export type DemoSeedResult = {
 export function assertDemoSeedRuns(appEnv: string, proc: DbProcess): void {
   if (!["local", "test", "staging"].includes(appEnv))
     throw new Error(`the demo seed runs in local, test and staging only (APP_ENV=${appEnv})`);
-  if (proc === "web") throw new Error("the demo seed runs from the worker CLI only");
+  // An allow-list (P5-12 KI-272): the synthetic checks' process kind is refused like web.
+  if (proc !== "worker" && proc !== "test")
+    throw new Error("the demo seed runs from the worker CLI only");
 }
 
 export async function runDemoSeed(

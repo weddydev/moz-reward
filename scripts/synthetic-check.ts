@@ -12,6 +12,7 @@
  */
 import "./load-env";
 import { isDirectRun } from "@/lib/is-direct-run";
+import { bootOrExit, runBootChecks } from "@/server/boot";
 import { setDbProcess } from "@/server/db/client";
 import { env } from "@/server/env";
 import {
@@ -148,9 +149,12 @@ export async function runSyntheticCheck(
 
 /** The CLI (`node cli/synthetic-check.mjs` in a one-off worker container). Exported for its unit test. */
 export async function main(): Promise<void> {
-  // Worker pools: the run row and the sealed account's sessions go through the system role, which the web
-  // process doesn't have (P0-20); the same first line as the other worker CLIs (integrity-check, audit-verify).
-  setDbProcess("worker");
+  // Its own pools (P0-20, KI-272): Better Auth mints the session through the auth role, the account check,
+  // heartbeat and audit row go through the system role. Neither web nor worker has both.
+  setDbProcess("synthetic");
+  // The role checks on its two pools, like every worker CLI (design check MEDIUM 2). On staging and production
+  // they also open one short moz_app connection for the budget and marketplace reads; the run itself has no app pool.
+  await bootOrExit(runBootChecks);
   const appEnv = process.env.APP_ENV;
   const at = process.argv.indexOf("--base");
   const base = syntheticBase(
