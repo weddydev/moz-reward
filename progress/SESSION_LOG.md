@@ -3055,3 +3055,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-305 on staging: admin owner (demo, password + TOTP) System page at 1440 + 320: "Requests, last hour" live (8–10 routes, read 41 s ago), synthetic/firewall/cert OK, WAL 90 s, 0 console errors. 320: Route column broke per letter → fixed `7c5d4308` (wrap after "/", test first).
 - C-232/T-22: talha.syed chose security → (a) WAL + base-backup lock 30 d (DECISIONS); dashboard step = H-102 2c; refused re-push alerts via pg_stat_archiver. Signals to lane B: H-110 (talha asks Badshah) + 2c.
 - provider-usage hourly OK since (notConfigured 2: staging tokens optional); two 01:17 "No handler" failures = rollback skew (FOLLOWUPS). NOT VERIFIED: backup:verify from R2 (human later: restore token `moz-restore-staging`), C-100/C-127/C-217.
+
+## 2026-12-17 (15:03 IST) — lane A — route table landed; C-100 PASS on staging; C-217 EXIF ok, edge copy open; C-232 canary built
+- Merge `379d8659` (route table wraps after "/", CI 50015563149 green on `de0ff3ed`). WAL lock canary `0040c864` on `wip/P5-12`: unit `moz-backup.test.ts` 82/82, int `backup-pipeline.test.ts` 11/11; security re-review: no BLOCK/HIGH (M1/M2/L5–L7 fixed, M1 code/M3/L4 → FOLLOWUPS).
+- C-100 (staging, freeze): receipt PDF 200 from both routes (same 3,412 B, `private, no-store`); anonymous me route 401, `cdn-staging…/receipts/<shop>/<id>.pdf` 404, private bucket object + list 400.
+- C-217: CDN WebP 640×480 has no EXIF/XMP/ICC/IPTC (sharp read; test JPEG had GPS + Make); Mark sold → origin 404 (cache-busted) but edge 200 HIT, header `public, max-age=31536000, immutable` (Transform Rule); edge TTL check ~16:45.
+- Staging state: load-seed seeded → removed (0 left; 1 upload row + listing_photos removed by SQL first, FOLLOWUPS); marketplace flag on 14:40 → off 14:45; token, demo-credential and admin-session scratch files deleted.
+- HUMAN_TASKS: H-102 done part → DONE (leftover H-102b), H-113 added (C-127 screenshot).
