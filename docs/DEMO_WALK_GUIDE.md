@@ -2,7 +2,13 @@
 
 **Who:** Badshah. **When:** after talha.syed (or Claude, in `progress/SIGNALS.md`) says **"DR-02 is on staging"**.
 Not before: until then staging still asks for a login and some features are switched off.
-**Time:** about 45 minutes (Part A 25 min, Part B 20 min).
+**How (human talha.syed, 17 Dec 2026): two passes, both by Badshah.**
+1. **Claude drives your Android phone over USB** (Part 0 setup, then Part C): your Claude session walks Part A and
+   Part B on the phone's Chrome, takes a screenshot of every step and collects console errors.
+2. **You walk it yourself** by hand, Part A and Part B, as written below (the camera scan, the email link, the
+   install and how it feels are things only a person can judge).
+
+**Time:** about 1 h 15 min in total (Part 0 15 min once, Part C 15 min, Part A 25 min, Part B 20 min).
 **Why:** on 21 Dec the client hands this demo to real shop owners. This walk proves that a customer can scan,
 join, earn and redeem on a real phone, and that every page opens without an error.
 
@@ -23,6 +29,38 @@ The site: **https://staging.mozrewards.com**. It has no login of its own any mor
 **Before you start, write down the time** (IST): Claude reads the error log (Sentry) for exactly that window afterwards.
 
 ---
+
+## Part 0 — Connect the phone to Claude over USB (about 15 minutes, once)
+
+**On the Android phone:**
+1. **Settings → About phone →** tap **Build number** 7 times until it says "You are now a developer".
+2. **Settings → System → Developer options →** switch on **USB debugging**.
+3. Plug the phone into the laptop with a USB cable that carries data (not a charge-only cable).
+4. The phone asks **"Allow USB debugging?"**: tick **Always allow from this computer**, tap **Allow**.
+
+**On the laptop, in your Claude session:** say "connect my phone for the DR-03 walk". Claude does the rest itself
+and asks you only for what needs your hands:
+- Windows + WSL: Claude installs `usbipd-win` (`winget install usbipd`) and `adb` in WSL (`sudo apt install adb`);
+  you approve the Windows admin prompt once (`usbipd bind`, typed in an admin PowerShell if Claude asks), then Claude
+  attaches the phone to WSL (`usbipd attach --wsl --busid <id>`) each time you plug it in.
+- `adb devices` must list the phone as `device` (not `unauthorized`: then tap **Allow** on the phone again).
+
+## Part C — Claude walks it on your phone (about 15 minutes)
+
+What Claude does (Claude: this is your brief):
+- Drives the phone's own Chrome through `adb` (Playwright's Android support, or `adb forward tcp:9222
+  localabstract:chrome_devtools_remote` + `connectOverCDP`); keeps the phone awake while it runs.
+- Walks **A3 to A11** and **B1 to B8** on the phone: opens the shop's QR link directly (what the camera would open),
+  one screenshot per step (saved in the session's scratch folder, never in the repo), console errors and failed
+  requests collected per page, the start and end time noted for Sentry.
+- **You do by hand when Claude asks:** sign the staff in on the laptop (A1; Claude never reads or types the demo
+  logins: TEMPORARY T-23), and tap the sign-in link in your email on the phone (A4).
+- **Rules (T-23):** only the demo shop (Brew & Bloom Café) and your own new test customer; never open or screenshot
+  a real shop owner's shop or customers; never run `pnpm demo:credentials` for staging; don't reset demo data.
+- Ends with a short report: each step OK or not, screenshots of anything wrong, console errors, times. Claude posts
+  it as a Signals row to talha.syed in `progress/SIGNALS.md` (no screenshots in the repo).
+
+Then do Part A and Part B yourself, by hand, below.
 
 ## Part A — The core journey (must pass)
 
