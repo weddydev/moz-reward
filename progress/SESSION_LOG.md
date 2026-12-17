@@ -3045,3 +3045,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-17 (10:31 IST) — lane A — P5-12 synthetic process kind landed (no tick)
 - Human chose the most secure option (a): `synthetic` DbProcess {auth 1, system 1}, set first in the CLI, then boot role checks; guards are worker/test allow-lists; budget counts it (staging 61 ≤ 64, prod 71 ≤ 80).
 - Security design check APPROVE WITH CHANGES (all taken), diff review PASS (3 LOW → FOLLOWUPS). Unit 69/69, int 73/73 locally; CI 49974960956 green on `0acff5df`; merge `f218d834`.
+
+## 2026-12-17 (10:37 IST) — lane A — checkpoint (human away)
+- H-102 on staging: first R2 dump uploaded + checked (10.7 MB), bucket lock refused canary delete (409), first R2 base backup; lane B signalled. Left: `backup:verify` (restore token).
+- Main CI 49980362064 on `8ab901cd` running at checkpoint; next: Deploy → `moz-deploy synthetic staging` (M6), C-305.
