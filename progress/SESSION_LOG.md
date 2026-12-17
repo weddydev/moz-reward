@@ -3031,3 +3031,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Staging Deploy 49948771632 green on `07486a06`; first `moz-deploy synthetic staging` failed: CLI ran with web pools (no "system" pool). Fix `4c66d9ea`: `setDbProcess("worker")` first in `main()` + unit test; KI-272. CI 49954111529 green.
 - Nightly B2 dump 08:00 IST with step H's moz-backup: uploaded and checked (10.7 MB).
 - Restored lane B's Next/Half-done/Not yet tested lines that `b54f030d` overwrote (block-scoped edit now).
+
+## 2026-12-17 (09:06 IST) — lane A — autopilot soft stop
+- Deploy 49965450426 green on `a3ae892c` (with KI-272 fix); `moz-deploy synthetic staging` → "the worker process has no auth database pool": needs a design decision (report).
+- First R2 backup (`systemctl start moz-backup@staging`) → PUT 403 AccessDenied on `moz-backups-staging`; signalled lane B (H-102 keys/scope).
