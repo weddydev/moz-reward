@@ -136,9 +136,21 @@ async function wipeParts(page: Page): Promise<{
 
 /** Nothing of the wipe is left: the stage hidden and empty, the content box plain. */
 async function settled(page: Page): Promise<void> {
+  // Given back by the commit itself, so first and at once: an abandoned wipe (5 s after the press) heals a page left
+  // hidden or inert, and a later look would pass on that.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const c = [...document.querySelectorAll<HTMLElement>("[data-route-content]")].pop();
+          return c ? { inert: c.inert, opacity: c.style.opacity } : null;
+        }),
+      { timeout: 1_000, message: "the page is live and shown" },
+    )
+    .toEqual({ inert: false, opacity: "" });
   await expect(page.getByTestId("wipe-stage")).toBeHidden();
   await expect(page.locator("[data-wipe-clone]")).toHaveCount(0);
-  // An end state: the rise back may wait seconds for a frame on a busy Linux WebKit (KI-10), so 15 s.
+  // Drawn end state: the rise back may wait seconds for a frame on a busy Linux WebKit (KI-10), so 15 s.
   await expect
     .poll(
       () =>
@@ -562,6 +574,20 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
         const cancel = window.cancelAnimationFrame.bind(window);
         const held = new Map<number, FrameRequestCallback>();
         let id = 1e9;
+        // The cover's own net without frames (`LAND_MS`, 250 ms) too, or a slow machine makes the page inert first.
+        const set = window.setTimeout.bind(window);
+        const clear = window.clearTimeout.bind(window);
+        const timers = new Map<number, () => void>();
+        window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+          if (ms !== 250 || typeof fn !== "function") return set(fn, ms, ...args);
+          timers.set(++id, () => {
+            (fn as (...a: unknown[]) => void)(...args);
+          });
+          return id;
+        }) as typeof window.setTimeout;
+        window.clearTimeout = (n) => {
+          if (typeof n !== "number" || !timers.delete(n)) clear(n);
+        };
         window.requestAnimationFrame = (cb) => {
           held.set(++id, cb);
           return id;
@@ -572,6 +598,13 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
         };
         w.__release = () => {
           window.requestAnimationFrame = raf;
+          window.setTimeout = set;
+          for (const n of timers.keys())
+            set(() => {
+              const fn = timers.get(n);
+              timers.delete(n);
+              fn?.();
+            }, 250);
           for (const n of held.keys())
             raf((t) => {
               const cb = held.get(n);

@@ -12,8 +12,12 @@ import type { Page } from "@playwright/test";
 const OVER = /main-thread work over its limit|the main thread was held up in all/;
 
 /** Long tasks of a throttled page while `act` runs in it, judged against 65 ms. */
-async function measure(page: Page, act: () => Promise<void>): Promise<Judged[]> {
-  const { cdp } = await throttleCpu(page, test.info());
+async function measure(
+  page: Page,
+  { cdp, rate }: Awaited<ReturnType<typeof throttleCpu>>,
+  act: () => Promise<void>,
+): Promise<Judged[]> {
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate });
   const stop = await traceMainThread(page);
   const long = page.evaluate(
     () =>
@@ -48,10 +52,12 @@ test("[PD-08] long-task verdict: 80 ms of our own work fails at 4× CPU @perf", 
 }) => {
   test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
   await page.goto("/sign-in");
+  // Out here, not in the measurement: a host too slow to judge skips, and `rejects` would take that for a verdict.
+  const cpu = await throttleCpu(page, test.info());
   const loops: Judged[] = [];
   await expect(
     judgeMainThread(test.info(), async () => {
-      const judged = await measure(page, () =>
+      const judged = await measure(page, cpu, () =>
         page.evaluate(() => {
           setTimeout(() => {
             const from = performance.now();
@@ -80,9 +86,11 @@ test("[PD-08] long-task verdict: a thread blocked by a synchronous request fails
     await route.fulfill({ body: "ok" });
   });
   await page.goto("/sign-in");
+  // Out here, not in the measurement: a host too slow to judge skips, and `rejects` would take that for a verdict.
+  const cpu = await throttleCpu(page, test.info());
   await expect(
     judgeMainThread(test.info(), () =>
-      measure(page, () =>
+      measure(page, cpu, () =>
         page.evaluate(() => {
           setTimeout(() => {
             const x = new XMLHttpRequest();

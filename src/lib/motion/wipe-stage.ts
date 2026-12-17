@@ -238,6 +238,15 @@ function cover(content: HTMLElement): void {
   };
 }
 
+/**
+ * A new page is in (`RouteContent`, before it gives the page the focus): the cover was for the old one. Both are the
+ * same element, so a cover still on would take the focus off the new page's heading again.
+ */
+export function liftCover(): void {
+  if (covered) covered.inert = false;
+  uncover();
+}
+
 function unsink(content: HTMLElement | null): void {
   uncover();
   sinking?.cancel();

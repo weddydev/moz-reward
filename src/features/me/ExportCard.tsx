@@ -10,9 +10,10 @@ import { requestMyDataExportAction } from "./actions";
 
 /**
  * Privacy and data → "Download my data" (P5-01 plan §3; PRODUCT §17). One open export at a time: while one is being
- * made the card says so with the day it was asked for (asking again answers with that one, never a second job); a
- * ready copy shows Me's download notice above this card, whose own button then asks for a new one, by that name. The refusals (3 in 30 days, a deletion under way)
- * come from the service and are shown as they are. The copy arrives by email and on Me, for `fileDays` days.
+ * made the card says so with the day it was asked for (asking again answers with that one, never a second job). A
+ * ready copy shows Me's download notice above this card, whose own button then asks for a new one, by that name. The
+ * refusals (3 in 30 days, a deletion under way) come from the service and are shown as they are. The copy arrives by
+ * email and on Me, for `fileDays` days.
  */
 export function ExportCard({
   pendingSince,
