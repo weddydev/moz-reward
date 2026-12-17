@@ -42,6 +42,7 @@ Running: P5-12 (steps A–E built; step D security review done, M1 fixed `7c0459
 - H-66 (VAPID note, 1 min), H-106 (your admin passkey on staging, 5 min), H-127 (TalkBack/VoiceOver listen on staging, 10 min) — handed to you by Badshah (lane B row 23:42)
 - P5-12 step H (backups B2 → R2, `wip/P5-12` `59dfdbbe`; security review HIGH 2) — on R2 the host and Postgres container hold a token that can delete or replace WAL and base backups (B2's whole-bucket Object Lock prevented that); dumps are protected by a `<env>/dumps/` lock rule — decide: (a) also lock `<env>/wal/` 7–35 days (a refused re-push shows as an archive-stall alert), or (b) accept the risk (a host compromise can erase point-in-time recovery; fall back to locked nightly dumps, RPO 24 h) — suggested: (a)
 - A client message (Play account, 12 testers, company details, the "Featured" question) goes to the client through you — Badshah's row 23:39 (SIGNALS)
+- **H-112: staging Deploys time out on SSH from GitHub's runners (KI-252)** — 3 failures since 04:00, re-run once as KI-252 says; staging on rolled-back `d7528af4` — check the Hostinger panel firewall/network status (5 min)
 ### Decisions to review
 - 50 CodeQL dismissals made overnight (23 false positive, 27 used in tests), each with a one-line reason on GitHub — instead of waiting for you — undo: reopen on GitHub (DECISIONS "CodeQL triage")
 ### Questions
