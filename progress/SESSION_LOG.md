@@ -3049,3 +3049,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-17 (10:37 IST) — lane A — checkpoint (human away)
 - H-102 on staging: first R2 dump uploaded + checked (10.7 MB), bucket lock refused canary delete (409), first R2 base backup; lane B signalled. Left: `backup:verify` (restore token).
 - Main CI 49980362064 on `8ab901cd` running at checkpoint; next: Deploy → `moz-deploy synthetic staging` (M6), C-305.
+
+## 2026-12-17 (12:50 IST) — lane A — staging Deploy re-run, M6 synthetic + C-305 on staging, C-232 decided
+- Deploy 49983611955 failed on runner ssh (KI-252); re-run inside a staging freeze → green. `moz-deploy synthetic staging`: all 5 pages ok (wallet/offers signed in, no challenge); timer runs 06:10 + 06:20 UTC pass (06:00 fail = pre-deploy code).
+- C-305 on staging: admin owner (demo, password + TOTP) System page at 1440 + 320: "Requests, last hour" live (8–10 routes, read 41 s ago), synthetic/firewall/cert OK, WAL 90 s, 0 console errors. 320: Route column broke per letter → fixed `7c5d4308` (wrap after "/", test first).
+- C-232/T-22: talha.syed chose security → (a) WAL + base-backup lock 30 d (DECISIONS); dashboard step = H-102 2c; refused re-push alerts via pg_stat_archiver. Signals to lane B: H-110 (talha asks Badshah) + 2c.
+- provider-usage hourly OK since (notConfigured 2: staging tokens optional); two 01:17 "No handler" failures = rollback skew (FOLLOWUPS). NOT VERIFIED: backup:verify from R2 (human later: restore token `moz-restore-staging`), C-100/C-127/C-217.
