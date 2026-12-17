@@ -11,7 +11,7 @@ _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on
 ### DR-01 · Wind down parallel mode, park production work
 **Build:** lane B lands `wip/fu-B-contrast` (C-319 + KI-370/KI-322 fixes) if its CI is green and ticks the P5-A close; then `/checkpoint`, `pnpm parallel mode off` (parallel.md §G), Baton `free`, and a Signal row "lane B stopped". Lane A's `wip/P5-12` (`0040c864`, C-232 lock canary, not landed) is **parked** for P6.
 **Acceptance criteria:** PARALLEL.md `Mode: off`; PROGRESS has one Handoff note naming every parked branch (branch + HEAD + what's left); main CI green.
-**Edge cases:** `fu-B-contrast` CI red → park it as well (it is not a demo blocker), note in the handoff. **Lane B's stop Signal not on main when lane A resumes** (Badshah out of usage) → lane A does §G step 2 itself: `pnpm parallel mode off`, lane B's branches named as parked with their pushed HEADs, P5-A close left for P6 if not ticked. Never wait on lane B.
+**Edge cases:** `fu-B-contrast` CI red → park it as well (it is not a demo blocker), note in the handoff. **Lane B's stop Signal not on main** → lane A waits for it (human 17 Dec: don't start before lane B replies); only on the human's word does lane A do §G step 2 itself: `pnpm parallel mode off`, lane B's branches named as parked with their pushed HEADs, P5-A close left for P6 if not ticked.
 **Verify:** `pnpm parallel status`, `pnpm clear:check`.
 
 ### DR-02 · Staging as the demo environment
