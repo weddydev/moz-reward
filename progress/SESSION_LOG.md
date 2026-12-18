@@ -3120,4 +3120,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - 24 photos (8 listings × 3; pushchair and paperbacks partly crops), contact sheet checked (no faces/logos); sharp ≤ 1200 px, ≤ 190 KB, no metadata. Schema takes `stocksnap.io`/`www.rawpixel.com` + `CC0` (test first).
 - Two seed-only int tests timed out (seed now uploads 24 photos) → `listingPhotos: false` there (photo path stays covered in demo-seed.test.ts). `gate:task` PASS (unit 5911, int 8428). CI 50272782006 green on `e1c40be0`, landed on main.
 - Roof bars + garden tools: none yet → T-25, C-321 (by 20 Dec).
-
+- 17:02: main CI 50277644373 green; Deploy 50281990890 attempt 1 ssh timeout (KI-252, host up from the Mac), attempt 2 success, seed "24 listing photos"; staging DB 8 listings × 3; `/market` 390/1440 inspected.
