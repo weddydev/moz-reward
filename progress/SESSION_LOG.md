@@ -3086,3 +3086,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Deploy 50132263540: attempt 1 ssh timeout (KI-252, host reachable from the Mac), attempt 2 success.
 - Anonymous staging: `/` 200, health/live 200, noindex on every path, `/dev/ui` 404, `/admin` → staff sign-in, privacy policy demo line, `/market` 404 (flag off); seed-reset timer disabled.
 - H-128 added (talha.syed: passkey + Marketplace on); SIGNALS: Badshah may start Part 0 now.
+
+## 2026-12-18 (11:30 IST) — talha.syed — plan change: Badshah human tasks only
+- Human 18 Dec: all development by talha.syed's Claude; Badshah gets human tasks only (DECISIONS 18 Dec). His old laptop lost the project.
+- Checked: every lane B branch (fu-B-contrast, fu-B-vite-osv, P5-A-close-2) is 0 commits ahead of main: nothing lost.
+- DEMO_WALK_GUIDE gains "Fresh laptop" light setup (clone, pnpm install, adb; no Docker/DB) so Badshah can do H-114 incl. the USB pass. H-51/H-56 marked moot (old laptop).
+- DR-02 still waits on H-128 (talha.syed: passkey + Marketplace on).

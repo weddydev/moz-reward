@@ -8,7 +8,7 @@ Not before: until then staging still asks for a login and some features are swit
 2. **You walk it yourself** by hand, Part A and Part B, as written below (the camera scan, the email link, the
    install and how it feels are things only a person can judge).
 
-**Time:** about 1 h 15 min in total (Part 0 15 min once, Part C 15 min, Part A 25 min, Part B 20 min).
+**Time:** about 1 h 15 min in total, plus about 20 min once on a fresh laptop (Part 0 15 min once, Part C 15 min, Part A 25 min, Part B 20 min).
 **Why:** on 21 Dec the client hands this demo to real shop owners. This walk proves that a customer can scan,
 join, earn and redeem on a real phone, and that every page opens without an error.
 
@@ -29,6 +29,22 @@ The site: **https://staging.mozrewards.com**. It has no login of its own any mor
 **Before you start, write down the time** (IST): Claude reads the error log (Sentry) for exactly that window afterwards.
 
 ---
+
+## Fresh laptop — light setup for this walk (about 20 minutes, once)
+
+_Human, 18 Dec 2026: Badshah's old laptop no longer has the project. On the new one, set up **only** what this
+walk needs. No Docker, no database, no `.env.local`, no staging login (staging is open since DR-02)._
+
+1. **Install Claude Code** and sign in. Windows: do everything inside **WSL2** (`wsl --install` in an admin
+   PowerShell, one restart, then open "Ubuntu"); if WSL2 isn't there yet, add about 20 minutes.
+2. **Get the code:** `git clone https://github.com/weddydev/moz-reward.git ~/moz-reward` (Claude can do it for you;
+   pushing needs `gh auth login` once, in your browser).
+3. In `~/moz-reward`, start Claude and say: **"light setup for the DR-03 phone walk (DEMO_WALK_GUIDE Fresh laptop)"**.
+   Claude does the rest: Node 24 + pnpm (`corepack enable`), `pnpm install --frozen-lockfile` (this also installs
+   the git hooks), and `adb` (Mac: `brew install android-platform-tools`; WSL/Linux: `sudo apt install adb`; WSL
+   also needs `usbipd-win`, Part 0).
+4. That's all. Claude on this laptop **does no development** (DECISIONS 18 Dec): it only drives the phone (Part C)
+   and posts its report as one row in `progress/SIGNALS.md` (a docs-only push, no gate needed).
 
 ## Part 0 — Connect the phone to Claude over USB (about 15 minutes, once)
 

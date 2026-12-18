@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-18 — All development on talha.syed's laptop; Badshah does human tasks only
+Decision: human talha.syed (18 Dec): from now on every development task (DR, then P6) is done by talha.syed's Claude. Badshah gets **human tasks only** (HUMAN_TASKS owner "Badshah"), no lane, no task IDs, no wip branches.
+Why: Badshah's old laptop no longer has the project; he moves to another laptop with a light setup (clone + `pnpm install` + `adb`, no Docker/DB/WSL services), enough for the DR-03 phone walk incl. the USB pass (DEMO_WALK_GUIDE "Fresh laptop").
+Consequence / revisit when: serial mode stays; the Baton stays with talha.syed; Badshah's Claude may push only progress/SIGNALS rows (docs-only push, no gate). Revisit if the human gives Badshah development work again (then the full setup, H-51 equivalent, comes first).
+
 ## 2026-12-17 — Demo release phase DR; parallel mode off; open P5 work moves to P6
 Decision: human talha.syed (17 Dec ~15:30 IST): the client gives a demo version to a few shop owners on 21 Dec 2026 (told it is a demo), on staging behind its basic-auth login. New phase DR (`docs/phases/DR.md`, bare minimum: scan → join → earn → redeem and every page error free) runs first; P5-10, P5-12 (parked `wip/P5-12` `0040c864`, C-232 not landed, T-22 stays open), P5-11, P5-13, P5-14 and the P5-C/P5-D/P5 closes move unchanged to P6, after the demo. Parallel mode off (lane B finishes `fu-B-contrast` and the P5-A close first); serial mode from DR on.
 Why: Claude usage left is about one session a week; the demo needs no production stack. Heavy checks (gate:phase, QA agent sweeps, k6, parity/visual, autopilot) are deferred, not removed: each DR code fix still has its test, gate:task, green CI and the listed security review; a human phone walk (H-114) replaces the QA sweep.
