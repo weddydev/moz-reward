@@ -3115,3 +3115,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Human: walked DEMO_WALK_GUIDE Parts A + B himself, no issues; Sentry clean; USB parts skipped. H-114, H-129 → DONE. DR-03 ticked.
 - Human request: Market listings need 2–3 photos each. Cause: C-224 photos never fetched (`seed-assets/listings/sources.json` = `[]`). Unsplash fetch refused by the auto-mode check → asks the human.
 
+## 2026-12-18 (16:07 IST) — talha.syed — DR-04 Market photos
+- Unsplash fetch refused twice (auto mode), then approved but Unsplash returned no JSON; Commons public-domain results unusable; Openverse CC0 (StockSnap, rawpixel) worked until a 24 h throttle.
+- 24 photos (8 listings × 3; pushchair and paperbacks partly crops), contact sheet checked (no faces/logos); sharp ≤ 1200 px, ≤ 190 KB, no metadata. Schema takes `stocksnap.io`/`www.rawpixel.com` + `CC0` (test first).
+- Two seed-only int tests timed out (seed now uploads 24 photos) → `listingPhotos: false` there (photo path stays covered in demo-seed.test.ts). `gate:task` PASS (unit 5911, int 8428). CI 50272782006 green on `e1c40be0`, landed on main.
+- Roof bars + garden tools: none yet → T-25, C-321 (by 20 Dec).
+
