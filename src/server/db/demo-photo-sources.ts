@@ -15,7 +15,13 @@ export const DEMO_PHOTO_SOURCES = "sources.json";
 
 /** A plain lower-case file name in the folder itself (no path, no dot files): the seed reads only these. */
 const FILE_NAME = /^[a-z0-9][a-z0-9-]{0,79}\.jpg$/;
-const SOURCE_HOSTS = new Set(["www.pexels.com", "unsplash.com"]);
+/** DR-04 (human 18 Dec): CC0 stock sites too (found through Openverse), as the Pexels/Unsplash fetch was refused. */
+const SOURCE_HOSTS = new Set([
+  "www.pexels.com",
+  "unsplash.com",
+  "stocksnap.io",
+  "www.rawpixel.com",
+]);
 
 export const photoSource = z
   .object({
@@ -24,10 +30,10 @@ export const photoSource = z
     listing: z.string().min(1).max(120),
     /** The photo's own page on the stock site. */
     page: z.url({ protocol: /^https$/ }).refine((u) => SOURCE_HOSTS.has(new URL(u).hostname), {
-      error: "a Pexels or Unsplash page",
+      error: "a Pexels, Unsplash, StockSnap or rawpixel page",
     }),
     photographer: z.string().min(1).max(100),
-    licence: z.enum(["Pexels License", "Unsplash License"]),
+    licence: z.enum(["Pexels License", "Unsplash License", "CC0"]),
     fetched: z.iso.date(),
   })
   .strict();

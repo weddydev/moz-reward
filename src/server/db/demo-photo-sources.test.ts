@@ -46,6 +46,21 @@ describe("[P4-10] demo listing photo sources (step D2)", () => {
     ).toBe(true);
   });
 
+  it("[DR-04] takes a CC0 page from StockSnap or rawpixel (human 18 Dec: any free source)", () => {
+    for (const page of [
+      "https://stocksnap.io/photo/road-bike-ABC123",
+      "https://www.rawpixel.com/image/123/x",
+    ])
+      expect(photoSource.safeParse({ ...ok, page, licence: "CC0" }).success, page).toBe(true);
+    expect(
+      photoSource.safeParse({ ...ok, page: "https://rawpixel.com.evil.test/image/1" }).success,
+    ).toBe(false);
+    expect(
+      photoSource.safeParse({ ...ok, page: "https://stocksnap.io/photo/x", licence: "CC BY" })
+        .success,
+    ).toBe(false);
+  });
+
   it.each([
     ["a path", { file: "../escape.jpg" }],
     ["a folder", { file: "sub/photo.jpg" }],
@@ -140,5 +155,15 @@ describe("[P4-10] demo listing photo sources (step D2)", () => {
   });
 
   // NOT VERIFIED until the photos are committed (the Pexels download needs the human's approval, D2 run log).
-  it.todo("every demo listing has 3–4 committed photos with a source entry");
+  // DR-04 (human 18 Dec: 2–3 photos per listing on the cards): every demo listing a customer can see has its photos.
+  // The two moderation examples (held for review, removed) stay without.
+  it("[DR-04] every live demo listing has 3–4 committed photos with a source entry", async () => {
+    const sources = await readPhotoSources();
+    const moderationOnly = new Set(["Disposable vape bundle", "Designer handbag, brand new"]);
+    // TEMPORARY (T-25, C-321): Openverse throttled this machine for 24 h on 18 Dec before these two were found.
+    const pending = new Set(["Roof bars for a family hatchback", "Garden tools bundle"]);
+    const live = (await demoTitles()).filter((t) => !moderationOnly.has(t) && !pending.has(t));
+    expect(live.length).toBeGreaterThanOrEqual(8);
+    for (const t of live) expect([3, 4], t).toContain(photosFor(sources, t).length);
+  });
 });
