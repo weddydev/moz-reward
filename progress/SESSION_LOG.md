@@ -3098,3 +3098,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - H-128: human registered a passkey on the staging Demo admin owner (2 passkeys in DB); marketplace on (11:50, RUNBOOK §45 SQL; `/market` 200 + demo notice; game_rewards f).
 - DR-02 criteria walked (timer off, Deploy 50132263540, health 200, noindex, T-21 resolved, T-11 open per DECISIONS 17 Dec, T-23/T-24). Ticked.
 - Staging admins: only the four Demo accounts; H-106 rewritten (talha.syed invites Badshah as Owner via Team). SIGNALS "DR-02 is on staging" posted. FOLLOWUPS [P6]: admin flags card.
+
+## 2026-12-18 (12:20 IST) — talha.syed — DR-03 smoke, DR-05 docs
+- Staging smoke (anonymous curls): 33 paths as expected (public 200, signed-in 307 → sign-in, unknown 404), health live/ready 200, noindex, no error text in page bodies.
+- Sentry: Claude has no access → H-129 (talha.syed reads the walk window); DEMO_WALK_GUIDE updated.
+- DR-05: `docs/DEMO_SHOP_GUIDE.md` (labels and email subjects checked against the code) + `docs/DEMO_HANDOVER.md`; activation needs ≥ £0.01 and mails an invoice → demo values £0.01 Other "Demo – no charge", expiry 31 Mar 2027. H-130 test application.
+- Staging read-only: invoice settings set (1 row); 3 leftover rehearsal shops (2 active) → asked the human.

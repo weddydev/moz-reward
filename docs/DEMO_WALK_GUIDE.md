@@ -26,7 +26,7 @@ The site: **https://staging.mozrewards.com**. It has no login of its own any mor
 | The **demo staff login for Brew & Bloom Café** | Password manager entry **"Moz Rewards staging demo accounts"**, block **"Shop staff, Brew & Bloom Café"** (email, password, and the 6-digit code from your authenticator app). If you don't have that entry, ask talha.syed to share it. Never paste it into chat. |
 | This page, plus a notes file | Fill in the table at the end as you go. |
 
-**Before you start, write down the time** (IST): Claude reads the error log (Sentry) for exactly that window afterwards.
+**Before you start, write down the time** (IST): talha.syed reads the error log (Sentry) for exactly that window afterwards (H-129).
 
 ---
 
@@ -196,7 +196,7 @@ and tap one thing on it. ✅ = it loads with no error page and nothing looks bro
 1. Write down the **end time** (IST).
 2. Fill in the table below and send it to talha.syed (or add it as a row in `progress/SIGNALS.md` if you are in a
    Claude session). Screenshots go to talha.syed directly, not into the repo.
-3. Claude then reads Sentry for your time window and fixes anything that breaks scan, join, sign-in, earn, approve
+3. talha.syed reads Sentry for your time window (H-129), and Claude fixes anything that breaks scan, join, sign-in, earn, approve
    or redeem, or shows an error page (DR-04). You may be asked to repeat one step after a fix.
 
 | Step | Phone (Android / iPhone) | OK? | What went wrong (and the time) |
