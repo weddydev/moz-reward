@@ -3092,3 +3092,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Checked: every lane B branch (fu-B-contrast, fu-B-vite-osv, P5-A-close-2) is 0 commits ahead of main: nothing lost.
 - DEMO_WALK_GUIDE gains "Fresh laptop" light setup (clone, pnpm install, adb; no Docker/DB) so Badshah can do H-114 incl. the USB pass. H-51/H-56 marked moot (old laptop).
 - DR-02 still waits on H-128 (talha.syed: passkey + Marketplace on).
+- 11:50 IST: **marketplace flag on, staging** (human asked; no admin switch exists, H-128 was wrong): `UPDATE feature_flags SET enabled=true WHERE key='marketplace'` as postgres on moz-staging-postgres-1 (RUNBOOK §45; no admin audit row, so noted here: talha.syed via Claude). No FLAG_ env override on host. `/market` 200 + demo notice; game_rewards f.
