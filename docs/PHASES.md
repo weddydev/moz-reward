@@ -229,7 +229,7 @@ Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo
 
 - [x] DR-01 · Wind down parallel mode, park production work (17 Dec, lane B)
 - [x] DR-02 · Staging as the demo environment (18 Dec)
-- [ ] DR-03 · Core journey walk on staging
+- [x] DR-03 · Core journey walk on staging (18 Dec)
 - [ ] DR-04 · Fix demo blockers
 - [ ] DR-05 · Demo pack and handover
 - [ ] DR closed: demo handed to the client (human's word)

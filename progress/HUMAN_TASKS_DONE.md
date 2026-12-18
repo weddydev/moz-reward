@@ -10,6 +10,8 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-129 | Sentry read for the DR-03 walk window: no issues | 18 Dec 2026 | — |
+| H-114 | DR-03 walk on staging (Parts A + B of DEMO_WALK_GUIDE; USB Parts 0 + C skipped by the human) | 18 Dec 2026 | — (anything found later: the human pings Claude) |
 | H-128 | DR-02: admin passkey on staging + Marketplace on | 18 Dec 2026 | — |
 | H-102 | Backups moved from Backblaze B2 to Cloudflare R2: bucket `moz-backups-staging`, 35-day lifecycle, lock rules on `staging/dumps/` and `staging/wal/`, backup + restore tokens | 17 Dec 2026 | H-102b (delete B2 once its copies age out) |
 | H-66 | "VAPID keys (Web Push)" note in the password manager | 17 Dec 2026 | — |
@@ -116,6 +118,8 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-129 | Sentry, staging, the walk window: no issues found (talha.syed's word). | talha.syed | 18 Dec 2026 15:03 |
+| H-114 | Walk done by talha.syed (not Badshah) following `docs/DEMO_WALK_GUIDE.md` Parts A + B: "completely done, looks great, couldn't find any issues". Parts 0 + C (USB, Claude drives the phone) skipped on the human's word; device not stated. One request: Market listings need photos, 2–3 per listing (→ C-224 / DR-04). Claude's own checks the same day: staging smoke + browser sweep (DR-04 fix 1, `42c1565a`). | talha.syed | 18 Dec 2026 15:03 |
 | H-128 | Passkey registered on the staging admin owner account (talha.syed's laptop; the account now has 2 passkeys, staging DB count). Marketplace switched on by Claude via one `feature_flags` row (RUNBOOK §45: no admin switch exists; the task's "Feature flags card" step was wrong) | talha.syed + Claude | 18 Dec 2026 |
 | H-66 | Secure note "Moz Rewards: VAPID keys (Web Push)" saved (Badshah's word): where the pairs live (GitHub secrets only), not recoverable, how they are rotated (RUNBOOK §24). No key value in it. | Badshah | 17 Dec 2026 16:11 |
 | H-113 | `moz-rewards-private-staging` has the rule `incoming-expiry`: prefix `incoming/`, delete uploaded objects after 2 days, enabled (Claude read it from the rule's own edit window in Badshah's screenshot; it matches `infra/storage/private-bucket-lifecycle.json`). Cloudflare's "Default Multipart Abort Rule" is enabled too. | Badshah | 17 Dec 2026 15:13 |
@@ -226,6 +230,12 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-114, H-129 — DR-03 walk and Sentry read (18 Dec 2026)
+
+| H-114 | 🟠 | **Owner: Badshah (talha.syed's word, 17 Dec 21:55 IST). Two passes (human 17 Dec 22:19 IST): Badshah's Claude drives his Android phone over USB (guide Part 0 + Part C), and Badshah walks it by hand (Part A core journey, Part B every page). Follow `docs/DEMO_WALK_GUIDE.md`; ~1 h 15 min. New laptop (18 Dec): do the guide's "Fresh laptop" light setup first (~20 min, once).** **DR-03 phone walk on staging (after DR-02 is on staging).** With a real phone (Android; an iPhone too if you have one): show a demo shop's QR on a screen or print it → scan with the camera → shop page → join → member card → request points → approve it on the shop dashboard (second device or laptop) → reward ready → redeem; install the web app and open it once. Note any error page or anything that looks broken, and the time you did it (Claude reads Sentry for that window). | 19 Dec | DR-03: the demo’s core journey proven on a real phone | 1 h 15 min |
+
+| H-129 | 🟠 | **Owner: talha.syed.** **Sentry read for the DR-03 walk** (Claude has no Sentry access). After Badshah's H-114 walk: sentry.io → project → Issues → environment **staging**, **unresolved**, time range = the walk window Badshah wrote down (IST) → paste each new issue's title and last-seen time to Claude (or say "none"). Claude triages: walk-caused → DR-04, older/known → FOLLOWUPS. | DR-03 tick | DR-03 criterion "Sentry shows no new issue from the walk" | 5 min |
 
 ### H-66 — VAPID note (17 Dec 2026)
 

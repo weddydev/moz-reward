@@ -3110,3 +3110,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Test first: `[DR-04]` in `shop-landing.spec.ts` red (badge count 1) → green. `gate:task` PASS (unit 5909, int 8428, e2e DR-04 3/0). CI 50249310171 green on `42c1565a`.
 - Sweep otherwise clean: only Turnstile's cross-origin noise on /join, /sign-in, /delete-account; `/offline` 401 on `/api/me/member-qr` signed out → FOLLOWUPS [P6]. `e2e:dev` hydration-attribute warning on the P1-02 landing test is pre-existing (same without the fix; dev only).
 - Landed: main `42c1565a` (fast-forward); main CI 50252614341 green; Deploy 50256760347 (`3e5657b7`) success; 14:03 staging `/s/GKQW22`, `/s/BREW22`, `/s/PATE22` 200 without the badge, health 200. `wip/DR-04` left on origin (remote delete is the human's).
+
+## 2026-12-18 (15:03 IST) — talha.syed — DR-03 ticked; Market photos next
+- Human: walked DEMO_WALK_GUIDE Parts A + B himself, no issues; Sentry clean; USB parts skipped. H-114, H-129 → DONE. DR-03 ticked.
+- Human request: Market listings need 2–3 photos each. Cause: C-224 photos never fetched (`seed-assets/listings/sources.json` = `[]`). Unsplash fetch refused by the auto-mode check → asks the human.
+
