@@ -3093,3 +3093,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - DEMO_WALK_GUIDE gains "Fresh laptop" light setup (clone, pnpm install, adb; no Docker/DB) so Badshah can do H-114 incl. the USB pass. H-51/H-56 marked moot (old laptop).
 - DR-02 still waits on H-128 (talha.syed: passkey + Marketplace on).
 - 11:50 IST: **marketplace flag on, staging** (human asked; no admin switch exists, H-128 was wrong): `UPDATE feature_flags SET enabled=true WHERE key='marketplace'` as postgres on moz-staging-postgres-1 (RUNBOOK §45; no admin audit row, so noted here: talha.syed via Claude). No FLAG_ env override on host. `/market` 200 + demo notice; game_rewards f.
+
+## 2026-12-18 (11:55 IST) — talha.syed — DR-02 ticked
+- H-128: human registered a passkey on the staging Demo admin owner (2 passkeys in DB); marketplace on (11:50, RUNBOOK §45 SQL; `/market` 200 + demo notice; game_rewards f).
+- DR-02 criteria walked (timer off, Deploy 50132263540, health 200, noindex, T-21 resolved, T-11 open per DECISIONS 17 Dec, T-23/T-24). Ticked.
+- Staging admins: only the four Demo accounts; H-106 rewritten (talha.syed invites Badshah as Owner via Team). SIGNALS "DR-02 is on staging" posted. FOLLOWUPS [P6]: admin flags card.

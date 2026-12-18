@@ -228,7 +228,7 @@ Details: [`docs/phases/P4.md`](phases/P4.md)
 Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo on staging (shop owners); heavier work waits for P6. Serial mode.
 
 - [x] DR-01 · Wind down parallel mode, park production work (17 Dec, lane B)
-- [ ] DR-02 · Staging as the demo environment
+- [x] DR-02 · Staging as the demo environment (18 Dec)
 - [ ] DR-03 · Core journey walk on staging
 - [ ] DR-04 · Fix demo blockers
 - [ ] DR-05 · Demo pack and handover

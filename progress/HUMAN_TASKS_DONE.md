@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-128 | DR-02: admin passkey on staging + Marketplace on | 18 Dec 2026 | — |
 | H-102 | Backups moved from Backblaze B2 to Cloudflare R2: bucket `moz-backups-staging`, 35-day lifecycle, lock rules on `staging/dumps/` and `staging/wal/`, backup + restore tokens | 17 Dec 2026 | H-102b (delete B2 once its copies age out) |
 | H-66 | "VAPID keys (Web Push)" note in the password manager | 17 Dec 2026 | — |
 | H-113 | Staging private bucket's lifecycle rule read back (`incoming/`, 2 days) | 17 Dec 2026 | — |
@@ -115,6 +116,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-128 | Passkey registered on the staging admin owner account (talha.syed's laptop; the account now has 2 passkeys, staging DB count). Marketplace switched on by Claude via one `feature_flags` row (RUNBOOK §45: no admin switch exists; the task's "Feature flags card" step was wrong) | talha.syed + Claude | 18 Dec 2026 |
 | H-66 | Secure note "Moz Rewards: VAPID keys (Web Push)" saved (Badshah's word): where the pairs live (GitHub secrets only), not recoverable, how they are rotated (RUNBOOK §24). No key value in it. | Badshah | 17 Dec 2026 16:11 |
 | H-113 | `moz-rewards-private-staging` has the rule `incoming-expiry`: prefix `incoming/`, delete uploaded objects after 2 days, enabled (Claude read it from the rule's own edit window in Badshah's screenshot; it matches `infra/storage/private-bucket-lifecycle.json`). Cloudflare's "Default Multipart Abort Rule" is enabled too. | Badshah | 17 Dec 2026 15:13 |
 | H-102 | Steps 1–4 (17 Dec 08:38, Badshah): R2 bucket `moz-backups-staging` (same location as the H-08b buckets), lifecycle delete after 35 days, bucket lock rule `staging/dumps/` 30 days, tokens "backup" (Object Read & Write) and "restore" (Object Read), `R2_BACKUP_*_STAGING` set from WSL through a local tester (list + PUT both 200 before saving, 09:46 re-set after a 403); both pairs in the password manager. Step 2c (17 Dec 13:50, Badshah): second lock rule `lock-wal-30-days` on `staging/wal/` (C-232 option a). Checked by Claude: first R2 dump uploaded and checked, canary delete refused 409, first R2 base backup `base_00000001000000B100000029` (17 Dec 10:32); WAL lock proof after the C-232 canary lands. Leftover: H-102b. | Badshah + Claude | 17 Dec 2026 |
