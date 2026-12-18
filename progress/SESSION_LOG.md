@@ -3104,3 +3104,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Sentry: Claude has no access → H-129 (talha.syed reads the walk window); DEMO_WALK_GUIDE updated.
 - DR-05: `docs/DEMO_SHOP_GUIDE.md` (labels and email subjects checked against the code) + `docs/DEMO_HANDOVER.md`; activation needs ≥ £0.01 and mails an invoice → demo values £0.01 Other "Demo – no charge", expiry 31 Mar 2027. H-130 test application.
 - Staging read-only: invoice settings set (1 row); 3 leftover rehearsal shops (2 active) → asked the human.
+
+## 2026-12-18 (13:28 IST) — talha.syed — DR-04 fix 1: no "Closed" on a shop without hours
+- Found by Claude's DR-03 browser sweep (Chromium + WebKit, 22 public paths at 320/390/1440, screenshots inspected): every demo shop's QR landing `/s/<code>` read "Closed" with "Opening hours not added yet" (`ShopLanding` used `statusLabel`, not `knownStatusLabel`). Every new demo shop starts without hours.
+- Test first: `[DR-04]` in `shop-landing.spec.ts` red (badge count 1) → green. `gate:task` PASS (unit 5909, int 8428, e2e DR-04 3/0). CI 50249310171 green on `42c1565a`.
+- Sweep otherwise clean: only Turnstile's cross-origin noise on /join, /sign-in, /delete-account; `/offline` 401 on `/api/me/member-qr` signed out → FOLLOWUPS [P6]. `e2e:dev` hydration-attribute warning on the P1-02 landing test is pre-existing (same without the fix; dev only).
+- Landed: main `42c1565a` (fast-forward); main CI + staging Deploy follow (NOT VERIFIED yet).
