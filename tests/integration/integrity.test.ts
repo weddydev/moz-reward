@@ -102,6 +102,8 @@ describe("[P1-17] clean data reads clean", () => {
       authSecret: env().AUTH_SECRET,
       // P4-10 D1: the game board's plays wait real game time and move no gold; not needed for the ledger check.
       board: false,
+      // DR-04: the committed listing photos move no gold and take > 15 s through the image pipeline.
+      listingPhotos: false,
     };
     await runDemoSeed(dbAs("system"), cfg);
     const seeded = await db()
