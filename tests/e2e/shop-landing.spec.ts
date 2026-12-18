@@ -194,6 +194,18 @@ test("[P1-02] missing cover, logo, hours and contact details; a 60-character nam
   await shoot("shop-landing-fallbacks");
 });
 
+test('[DR-04] a shop with no opening hours shows no open or closed badge (unknown hours aren\'t "Closed")', async ({
+  page,
+  request,
+}) => {
+  // DR-03 staging smoke: every new demo shop starts without hours, and its QR landing read "Closed".
+  const { shopCode } = await seedShop(request, { status: "active" });
+  await page.goto(`/s/${shopCode}`);
+  await expect(page.getByTestId("landing-name")).toBeVisible();
+  await expect(page.getByText("Opening hours not added yet.")).toBeVisible();
+  await expect(page.getByTestId("landing-status")).toHaveCount(0);
+});
+
 test("[PD-11] a cover that can't load gives way to the cover's ground (no broken-image glyph)", async ({
   page,
   request,

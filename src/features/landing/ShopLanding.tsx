@@ -7,13 +7,12 @@ import { Icon } from "@/components/ui/Icon";
 import { Ingot } from "@/components/ui/Ingot";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
-import { openStatus } from "@/lib/open-status";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { InstallButton } from "./InstallButton";
 import { SocialIcons } from "./SocialIcons";
-import { addressLine, areaLine, statusLabel, weekRows } from "./view";
+import { addressLine, areaLine, knownStatusLabel, weekRows } from "./view";
 
 type Live = Extract<ShopLandingData, { kind: "live" }>;
 
@@ -58,7 +57,8 @@ export function ShopLanding({
   const { shop } = data;
   /** The cards row rises in reading order: reward 4 (when shown), then hours, then Find us. */
   const after = data.reward ? 5 : 4;
-  const status = statusLabel(openStatus(data, now), londonDate(now));
+  // DR-04: unknown hours aren't "Closed" (no badge until the shop sets its hours), as on the member page.
+  const status = knownStatusLabel(data, now);
   const address = addressLine([shop.addressLine1, shop.addressLine2, shop.town, shop.postcode]);
   const directions = directionsUrl(shop.location);
   const tel = telHref(shop.phone);
@@ -90,9 +90,11 @@ export function ShopLanding({
         <section className="flex flex-col gap-5 pt-5 pb-8 lg:py-0">
           <div className="flex flex-col gap-3" {...rise(2)}>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={status.tone}>
-                <span data-testid="landing-status">{status.text}</span>
-              </Badge>
+              {status ? (
+                <Badge tone={status.tone}>
+                  <span data-testid="landing-status">{status.text}</span>
+                </Badge>
+              ) : null}
               {member ? <Badge tone="happy-hour">You&rsquo;re a member</Badge> : null}
             </div>
             {shop.description ? <p className="text-body text-ink-2">{shop.description}</p> : null}
