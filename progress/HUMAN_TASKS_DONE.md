@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-112 | Hostinger panel checked for the staging SSH timeouts (KI-252): no panel firewall, no Anti-DDoS events | 20 Dec 2026 | Claude's part (Deploy re-run + P5-12 M6 synthetic check) goes with P6 |
 | H-56 | wsl --shutdown once on the WSL laptop (KI-97) | 20 Dec 2026 | — |
 | H-132 | Demo message (DEMO_HANDOVER §1, signed by Badshah) + shop guide PDF sent to the client | 20 Dec 2026 | — |
 | H-130 | DR-05 test application on staging: apply, activate, owner emails, owner sign-in, QR & NFC kit print file | 20 Dec 2026 | — (test shop ends 20 Jan 2027, see log) |
@@ -123,6 +124,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-112 | Badshah's screenshots of hPanel → VPS 2150840 → Security: **Firewall** has none set up ("Create a firewall to protect your VPS"), **Anti-DDoS events**: "No DDoS events detected". So nothing at Hostinger's panel level drops port 22; KI-252 stays an upstream/route drop (GitHub runners → VPS). Deploys still pass on a re-run (Deploy 50281990890, attempt 2). | Badshah | 20 Dec 2026 22:02 |
 | H-56 | Run on Badshah's old laptop (back since 20 Dec) before C-321's local gate (Badshah's word, 21:26 IST). | Badshah | 20 Dec 2026 21:26 |
 | H-132 | Sent to the client (Badshah's word, reported 21:23 IST): DEMO_HANDOVER §1 message signed by Badshah, with `docs/DEMO_SHOP_GUIDE.md` as a 2-page A4 PDF Claude rendered (marked + Chromium; local file, not in the repo). | Badshah | 20 Dec 2026 21:23 |
 | H-130 | All four steps completed (Badshah's word, 21:14 IST): /join application + received email; activated in staging admin with DEMO_HANDOVER §2 values; approval + invoice emails; owner account set up and signed in at /staff/sign-in; QR & NFC kit print file opens; DEMO_SHOP_GUIDE read. **Checked by Claude 21:21 IST** from Badshah's screenshot of the owner's Settings → Plan (shop "cake bakery", landon): Active, **Monthly plan · ends on 20 Jan 2027**, not 31 Mar 2027: the activation form's Expires box (default one month ahead) was left as it was. DR-05's criteria don't need the date; DEMO_HANDOVER §2 now says to change the box by hand and check after. | Badshah | 20 Dec 2026 21:14 |
@@ -240,6 +242,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-112 — Hostinger panel look for KI-252 (20 Dec 2026)
+
+| H-112 | 🟠 | **Owner: Badshah (talha.syed's word, 17 Dec 15:04 IST; SIGNALS row 17 Dec 15:04).** **Staging Deploys can't reach the VPS over SSH from GitHub's runners (KI-252, again 17 Dec):** Deploy 49931161933 timed out at its first ssh step on both attempts (05:0x and 05:3x IST), and 49920911979 before it; the laptops connect at once, ufw/fail2ban show no drop or ban, sshd logs nothing (the SYN is dropped before the host). Staging is stuck on the rolled-back release `d7528af4` (no P5-09/P5-12 code). Your part: Hostinger panel → the VPS → **Firewall** (any panel-level rule or DDoS filter on port 22?) and **network/status** page (incident?); tell Claude what you see. Claude's part: re-runs the Deploy, then the synthetic check (M6). | Now (staging deploys for both lanes) | Staging gets the landed code; P5-12 M6 proof | 5 min |
 
 ### H-56 — wsl --shutdown (20 Dec 2026)
 
