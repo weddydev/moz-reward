@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-133 | VPS SSH access from Badshah's old laptop (key `badeshah-wsl`) | 20 Dec 2026 | — |
 | H-112 | Hostinger panel checked for the staging SSH timeouts (KI-252): no panel firewall, no Anti-DDoS events | 20 Dec 2026 | Claude's part (Deploy re-run + P5-12 M6 synthetic check) goes with P6 |
 | H-56 | wsl --shutdown once on the WSL laptop (KI-97) | 20 Dec 2026 | — |
 | H-132 | Demo message (DEMO_HANDOVER §1, signed by Badshah) + shop guide PDF sent to the client | 20 Dec 2026 | — |
@@ -124,6 +125,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-133 | talha.syed added the `badeshah-wsl` key (SHA256:Nnm6lJrG…) to `badeshah`'s authorized_keys. Claude's check 23:55 IST: `ssh -v` showed "Server accepts key" but denied in BatchMode (the key has a passphrase); Badshah loaded it into the agent at `~/.ssh/moz-agent.sock` (`SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`); then `ssh badeshah@72.61.17.208` → `badeshah` on `srv2150840`, `sudo -n` works. After a WSL restart: Badshah re-runs that `ssh-add`. | Badshah, talha.syed | 20 Dec 2026 23:55 |
 | H-112 | Badshah's screenshots of hPanel → VPS 2150840 → Security: **Firewall** has none set up ("Create a firewall to protect your VPS"), **Anti-DDoS events**: "No DDoS events detected". So nothing at Hostinger's panel level drops port 22; KI-252 stays an upstream/route drop (GitHub runners → VPS). Deploys still pass on a re-run (Deploy 50281990890, attempt 2). | Badshah | 20 Dec 2026 22:02 |
 | H-56 | Run on Badshah's old laptop (back since 20 Dec) before C-321's local gate (Badshah's word, 21:26 IST). | Badshah | 20 Dec 2026 21:26 |
 | H-132 | Sent to the client (Badshah's word, reported 21:23 IST): DEMO_HANDOVER §1 message signed by Badshah, with `docs/DEMO_SHOP_GUIDE.md` as a 2-page A4 PDF Claude rendered (marked + Chromium; local file, not in the repo). | Badshah | 20 Dec 2026 21:23 |
@@ -242,6 +244,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-133 — VPS SSH access from Badshah's laptop (20 Dec 2026)
+
+| H-133 | 🟢 | **Badshah's part done 20 Dec 22:41 IST: public key sent to talha.syed. talha.syed's part done 20 Dec 23:52 IST (talha.syed's Claude, human's yes): key appended to `/home/badeshah/.ssh/authorized_keys` on the VPS (fingerprint matches; old `syed-laptop` key kept; backup `authorized_keys.bak-20261220`; file 600, `.ssh` 700, owner badeshah; sshd AllowUsers includes badeshah). Left: Badshah's Claude tests `ssh badeshah@72.61.17.208` from the old laptop, then moves this row to DONE.** The key for the old laptop (back since 20 Dec; the VPS refused it, `Permission denied (publickey)` as `badeshah`): `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJWRqT+Rf/LW1EFxpt23cCljcZpQSLGjxhy9CP8FzOx1 badeshah-wsl` (SHA256:Nnm6lJrGk2Rgi43xJkPfsn3fEXPWTqTWpxdqxcvpBLQ). The November key `~/.ssh/moz_admin` is not on this laptop and not in Badshah's password manager. A `badeshah@wsl-dell` key (`…AAAAIMIwRT…`) is another machine's, not this laptop's. **talha.syed (on the VPS, sudo):** append that line to `/home/badeshah/.ssh/authorized_keys`; his Claude then asks Badshah's Claude to test `ssh badeshah@72.61.17.208`. **Owner: Badshah, then talha.syed's Claude.** **VPS SSH access from Badshah's laptop** (on 18 Dec his WSL had only the `badeshah-wsl` key, which the VPS refuses; KI-132: never guess a user). Badshah: send his public key (`cat ~/.ssh/*.pub` in WSL; public part only, never the private key) to talha.syed; talha.syed's Claude adds it to the VPS user's `authorized_keys` and checks `ssh` from Badshah's side. Not needed for the demo (Deploys run in GitHub Actions); needed for host steps and staging DB reads (P6). | P6 start | Lane B can't run host steps or read the staging DB | 5 min |
 
 ### H-112 — Hostinger panel look for KI-252 (20 Dec 2026)
 
