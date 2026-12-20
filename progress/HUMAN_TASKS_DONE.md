@@ -120,7 +120,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
-| H-131 | (1) https://staging.mozrewards.com/s/GKQW22: no "Closed" badge; the Opening hours card says "Opening hours not added yet." (Badshah's two screenshots, 1440 wide, read by Claude). (2) /market: "fine" (Badshah's word; roof bars + garden tools still without photos until C-321). Leftover test shops question not answered: left as they are (Claude's default). | Badshah | 20 Dec 2026 14:45 |
+| H-131 | (1) https://staging.mozrewards.com/s/GKQW22: no "Closed" badge; the Opening hours card says "Opening hours not added yet." (Badshah's two screenshots, 1440 wide, read by Claude). (2) /market: "fine" (Badshah's word; roof bars + garden tools still without photos until C-321). Leftover test shops question not answered: left as they are (Claude's default). | Badshah | 20 Dec 2026 14:41 |
 | H-106 | Accepted the Owner invite talha.syed sent (13:29 IST): password, authenticator, passkey registered on his laptop (Badshah's word). Approving applications on staging no longer depends on talha.syed's laptop. | Badshah | 20 Dec 2026 14:37 |
 | H-129 | Sentry, staging, the walk window: no issues found (talha.syed's word). | talha.syed | 18 Dec 2026 15:03 |
 | H-114 | Walk done by talha.syed (not Badshah) following `docs/DEMO_WALK_GUIDE.md` Parts A + B: "completely done, looks great, couldn't find any issues". Parts 0 + C (USB, Claude drives the phone) skipped on the human's word; device not stated. One request: Market listings need photos, 2–3 per listing (→ C-224 / DR-04). Claude's own checks the same day: staging smoke + browser sweep (DR-04 fix 1, `42c1565a`). | talha.syed | 18 Dec 2026 15:03 |
