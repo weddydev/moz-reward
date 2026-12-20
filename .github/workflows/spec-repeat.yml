@@ -2,7 +2,8 @@
 # For root-causing a Linux-WebKit-only (or CI-only) failure in ~5–8 min instead of a full CI round: a laptop’s
 # WebKit is no evidence (Docker WebKit ~1 fps, DECISIONS 22 Nov). Run it on the branch under test:
 #   gh workflow run spec-repeat.yml --ref wip/<task> -f spec=tests/e2e/<name>.spec.ts -f project=webkit -f repeat=5
-#   (optional: -f grep="<test title part>"  -f perf=true for @perf/@fps specs)
+#   (optional: -f grep="<test title part>"  -f perf=true for @perf/@fps specs  -f visual=true for @visual specs,
+#   compared with the committed `-linux` baselines; snapshots are never updated here, P5-10)
 #   Molten parity (PD-01): -f spec=tests/parity/<name>.spec.ts -f project=parity-webkit (or parity-chromium); runs
 #   through `pnpm test:parity` (PARITY=1), the same command as CI and the scheduled run.
 # A fix attempt goes to a scratch branch `wip/dbg-<task>-<n>` (no CI run there, so the task branch's own run isn't
@@ -35,6 +36,11 @@ on:
         type: string
       perf:
         description: "Run @perf/@fps specs (PERF=1 FPS=1, one worker)"
+        required: false
+        default: false
+        type: boolean
+      visual:
+        description: "Run @visual specs (VISUAL=1) against the committed -linux baselines"
         required: false
         default: false
         type: boolean
@@ -101,10 +107,13 @@ jobs:
           REPEAT: ${{ inputs.repeat }}
           GREP: ${{ inputs.grep }}
           PERF_RUN: ${{ inputs.perf }}
+          VISUAL_RUN: ${{ inputs.visual }}
         run: |
           args=("$SPEC" --project "$PROJECT" --repeat-each "$REPEAT" --retries 0)
           [[ -n "$GREP" ]] && args+=(--grep "$GREP")
           if [[ "$PERF_RUN" == "true" ]]; then export PERF=1 FPS=1; args+=(--workers 1); fi
+          # @visual tests are left out unless VISUAL is set (playwright.config); compared, never updated.
+          if [[ "$VISUAL_RUN" == "true" ]]; then export VISUAL=1; fi
           # Parity projects exist only with PARITY=1: `pnpm test:parity` sets it (the caller's --project wins).
           if [[ "$PROJECT" == parity-* ]]; then pnpm test:parity "${args[@]}"; else pnpm e2e "${args[@]}"; fi
       - name: artefacts on failure (small, 7 days)

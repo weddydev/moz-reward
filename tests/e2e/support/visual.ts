@@ -8,7 +8,7 @@
  *   text the server renders from its own clock is masked by the spec (E2E can't move the server's clock);
  * - data: seeded through the test API with fixed names; anything a factory randomises (shop codes, emails) is
  *   masked, or marked `data-visual-mask` in the app where no locator reaches it;
- * - fonts: `document.fonts.ready` and every `<img>` decoded before the shot;
+ * - fonts: `document.fonts.ready` and every drawn `<img>` loaded (lazy ones made eager) and decoded before the shot;
  * - motion: reduced motion emulated and Playwright's `animations: "disabled"` (finite animations jump to their
  *   end, infinite ones back to their start); the caret hidden;
  * - live data: SSE off (`/api/sse/**` requests are held unanswered, so no event can change the page mid-shot).
@@ -87,25 +87,79 @@ export async function prepareVisual(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Masked on every screen: `data-visual-mask`, and the member card's member ID (a factory's random code) and its
+ * "since <month>" line (the server's month at seeding).
+ */
+export const VISUAL_ALWAYS_MASKED = "[data-visual-mask], .m-mc-id, .m-mc-since";
+
 /** Waits for web fonts and every image on the page, then compares the page with its baseline. */
 export async function expectScreen(
   page: Page,
   n: number,
-  opts: { state?: string; mask?: Locator[]; fullPage?: boolean } = {},
+  opts: {
+    state?: string;
+    mask?: Locator[];
+    /** Left out of the shot (display: none): parts whose presence follows the shared database, e.g. "Show more". */
+    hide?: Locator[];
+    fullPage?: boolean;
+    stylePath?: string;
+  } = {},
 ): Promise<void> {
+  for (const part of opts.hide ?? [])
+    await part.evaluateAll((els) => {
+      for (const el of els) (el as HTMLElement).style.setProperty("display", "none", "important");
+    });
   await page.evaluate(async () => {
     await document.fonts.ready;
+    // Only images that are drawn (a hidden card's never loads); a lazy one below the fold is loaded now, since a
+    // full-page shot draws it and its decode would otherwise wait for a scroll that never comes.
+    const drawn = [...document.images].filter((img) => img.getClientRects().length > 0);
+    for (const img of drawn) if (img.loading === "lazy") img.loading = "eager";
     await Promise.all(
-      [...document.images].map((img) =>
-        img.complete ? Promise.resolve() : img.decode().catch(() => undefined),
-      ),
+      drawn.map((img) => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))),
     );
   });
   await expect(page).toHaveScreenshot(visualShotName(n, opts.state), {
     animations: "disabled",
     caret: "hide",
+    // Linux WebKit can draw no frame for seconds after a load (KI-10); one shot (two when a baseline is made) must
+    // fit, so 5 s is too short there.
+    timeout: 30_000,
     fullPage: opts.fullPage ?? true,
     maxDiffPixelRatio: VISUAL_THRESHOLD,
-    mask: [page.locator("[data-visual-mask]"), ...(opts.mask ?? [])],
+    mask: [page.locator(VISUAL_ALWAYS_MASKED), ...(opts.mask ?? [])],
+    ...(opts.stylePath ? { stylePath: opts.stylePath } : {}),
   });
+}
+
+/**
+ * Indexes of the cards to keep on a list the whole E2E database feeds (the offers feed, the Market grid): the first
+ * card whose text holds each seeded title, in page order. Every other spec's cards, and the copies other projects or
+ * repeats seeded, are hidden, so the shot shows this test's cards only. A missing title throws: the shot would
+ * otherwise pass on a list without the screen's own data.
+ */
+export function seededCardIndexes(texts: readonly string[], titles: readonly string[]): number[] {
+  const keep = titles.map((title) => {
+    const i = texts.findIndex((t) => t.includes(title));
+    if (i < 0) throw new Error(`seeded card "${title}" is not on the page`);
+    return i;
+  });
+  return [...new Set(keep)].sort((a, b) => a - b);
+}
+
+/**
+ * Hides every card of `cards` but the first of each seeded title (`seededCardIndexes`); a card inside a list item hides
+ * with its item, so the list's gaps close up. Hidden, not removed: React still owns the nodes.
+ */
+export async function showSeededOnly(cards: Locator, titles: readonly string[]): Promise<void> {
+  const texts = await cards.evaluateAll((els) => els.map((el) => el.textContent));
+  const keep = seededCardIndexes(texts, titles);
+  await cards.evaluateAll((els, kept) => {
+    els.forEach((el, i) => {
+      if (kept.includes(i)) return;
+      const item = el.closest("li") ?? el;
+      (item as HTMLElement).style.setProperty("display", "none", "important");
+    });
+  }, keep);
 }
