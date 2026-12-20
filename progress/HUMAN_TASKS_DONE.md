@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-106 | Badshah is a staging admin Owner with a passkey (can approve applications) | 20 Dec 2026 | — |
 | H-129 | Sentry read for the DR-03 walk window: no issues | 18 Dec 2026 | — |
 | H-114 | DR-03 walk on staging (Parts A + B of DEMO_WALK_GUIDE; USB Parts 0 + C skipped by the human) | 18 Dec 2026 | — (anything found later: the human pings Claude) |
 | H-128 | DR-02: admin passkey on staging + Marketplace on | 18 Dec 2026 | — |
@@ -118,6 +119,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-106 | Accepted the Owner invite talha.syed sent (13:29 IST): password, authenticator, passkey registered on his laptop (Badshah's word). Approving applications on staging no longer depends on talha.syed's laptop. | Badshah | 20 Dec 2026 14:37 |
 | H-129 | Sentry, staging, the walk window: no issues found (talha.syed's word). | talha.syed | 18 Dec 2026 15:03 |
 | H-114 | Walk done by talha.syed (not Badshah) following `docs/DEMO_WALK_GUIDE.md` Parts A + B: "completely done, looks great, couldn't find any issues". Parts 0 + C (USB, Claude drives the phone) skipped on the human's word; device not stated. One request: Market listings need photos, 2–3 per listing (→ C-224 / DR-04). Claude's own checks the same day: staging smoke + browser sweep (DR-04 fix 1, `42c1565a`). | talha.syed | 18 Dec 2026 15:03 |
 | H-128 | Passkey registered on the staging admin owner account (talha.syed's laptop; the account now has 2 passkeys, staging DB count). Marketplace switched on by Claude via one `feature_flags` row (RUNBOOK §45: no admin switch exists; the task's "Feature flags card" step was wrong) | talha.syed + Claude | 18 Dec 2026 |
@@ -230,6 +232,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-106 — Staging admin Owner for Badshah (20 Dec 2026)
+
+| H-106 | 🔴 | **talha.syed's part done 20 Dec 13:29 IST: Owner invite sent to Badshah's own email (talha.syed's word; link valid 72 h). Left: Badshah's part below.** **Demo blocker: nobody else can approve shop applications on staging** (owners must sign in with a passkey; the Demo admin owner's passkey is on talha.syed's laptop). **talha.syed, before stopping (20 Dec):** staging https://staging.mozrewards.com/admin (passkey) → **Team** → **Invite an admin** → Email address = Badshah's own email, Role = **Owner** → **Continue** → confirm with your passkey when asked → the invite shows under **Open invites** (link valid 72 h). **Badshah:** open the email "You're invited to the Moz Rewards admin team" on his laptop → set a password (12+ characters, password manager) → authenticator code → register a **passkey** when asked → tell Claude "H-106 done". | Now (before H-130 and before shop owners apply on 21 Dec) | Approving applications (H-130 and every demo shop) needs an admin Owner | 2 min + 5 min |
 
 ### H-114, H-129 — DR-03 walk and Sentry read (18 Dec 2026)
 
