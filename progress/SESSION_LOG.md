@@ -3133,3 +3133,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-321: 6 CC0 photos (rawpixel, StockSnap via Openverse; roof-bars-2 cropped, roof-bars-1 badge/plate blurred; DECISIONS 20 Dec), `pending` removed (test red → green 20/20), T-25 resolved.
 - `gate:task` PASS on `816111db` (unit 5922, int 8428, build, SAST, e2e DR-04 3/0); rebased `dc69d4b8`, CI 50653062871 green; merged to main.
 - Laptop: WSL needs `bash -lic` for nvm's node in hooks; `pnpm install`, services, migrations done.
+
+## 2026-12-20 (23:34 IST) — Badshah — DR-04 and DR-05 ticked
+- main `0feccea5`: CI green; Deploy 50658995265 success on attempt 1 (seed: "6 listing photos" added, 30 in all).
+- `/market` on staging in Chromium at 390 and 1440: roof bars + garden tools cards show their photos, 0 broken images, 0 console errors; Badshah's look on his phone: "market fine".
+- DR-04: both fixes have failing-then-passing tests, green CI, a Deploy and the human re-check (H-131 + this look). DR-05: H-130, guide read, H-132 sent.
