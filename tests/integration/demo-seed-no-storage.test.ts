@@ -48,7 +48,7 @@ const seed = () =>
     key: m.keys.purposeKey("demo-seed"),
     emailBase: "demo@mozrewards.test",
     authSecret: m.envMod.env().AUTH_SECRET,
-    // DR-04: the committed listing photos (24 through the image pipeline) aren't this file's subject; demo-seed.test.ts.
+    // DR-04: the committed listing photos (30 through the image pipeline) aren't this file's subject; demo-seed.test.ts.
     listingPhotos: false,
   });
 const brewId = () => m.demo.DEMO_SHOPS[0].id;

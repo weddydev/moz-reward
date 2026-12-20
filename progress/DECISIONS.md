@@ -3312,3 +3312,8 @@ Decision: talha.syed stops on 20 Dec 13:25 IST; **Badshah continues DR on his ol
 Why: talha.syed is away from 20 Dec; the demo is on 21 Dec.
 Consequence / revisit when: talha.syed resumes (`/resume` reads Badshah's handoff). H-106 had to be done by talha.syed first: only an admin Owner with a passkey can approve applications.
 
+
+## 2026-12-20 — DR-04 / C-321: last two listings' photos, one cropped and one blurred (Claude)
+Decision: roof bars and garden tools get 3 CC0 photos each from Openverse (rawpixel, StockSnap; no CC0 "roof rack" close-up exists there, so two are 4x4s with roof racks and one a car roof with rails). `roof-bars-2` is cropped to the rack (a tour company's door decal left out); `roof-bars-1` has its tailgate (maker badge, model name, number plate) softly blurred. CC0 allows both edits.
+Why: no brand logos or plates on demo photos; DR-04 wants every live listing with photos by the 21 Dec demo.
+Consequence / revisit when: `roof-bars-2` is 625×410 (the crop of a 1024 px source), smaller than the others (740–1024 px); swap it if a better CC0 roof-rack photo turns up.
