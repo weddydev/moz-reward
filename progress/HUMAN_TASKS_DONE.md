@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-56 | wsl --shutdown once on the WSL laptop (KI-97) | 20 Dec 2026 | — |
 | H-132 | Demo message (DEMO_HANDOVER §1, signed by Badshah) + shop guide PDF sent to the client | 20 Dec 2026 | — |
 | H-130 | DR-05 test application on staging: apply, activate, owner emails, owner sign-in, QR & NFC kit print file | 20 Dec 2026 | — (test shop ends 20 Jan 2027, see log) |
 | H-131 | DR-04 human re-check on staging: no "Closed" badge on Glow Studio; Market photos fine | 20 Dec 2026 | — |
@@ -122,6 +123,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-56 | Run on Badshah's old laptop (back since 20 Dec) before C-321's local gate (Badshah's word, 21:26 IST). | Badshah | 20 Dec 2026 21:26 |
 | H-132 | Sent to the client (Badshah's word, reported 21:23 IST): DEMO_HANDOVER §1 message signed by Badshah, with `docs/DEMO_SHOP_GUIDE.md` as a 2-page A4 PDF Claude rendered (marked + Chromium; local file, not in the repo). | Badshah | 20 Dec 2026 21:23 |
 | H-130 | All four steps completed (Badshah's word, 21:14 IST): /join application + received email; activated in staging admin with DEMO_HANDOVER §2 values; approval + invoice emails; owner account set up and signed in at /staff/sign-in; QR & NFC kit print file opens; DEMO_SHOP_GUIDE read. **Checked by Claude 21:21 IST** from Badshah's screenshot of the owner's Settings → Plan (shop "cake bakery", landon): Active, **Monthly plan · ends on 20 Jan 2027**, not 31 Mar 2027: the activation form's Expires box (default one month ahead) was left as it was. DR-05's criteria don't need the date; DEMO_HANDOVER §2 now says to change the box by hand and check after. | Badshah | 20 Dec 2026 21:14 |
 | H-131 | (1) https://staging.mozrewards.com/s/GKQW22: no "Closed" badge; the Opening hours card says "Opening hours not added yet." (Badshah's two screenshots, 1440 wide, read by Claude). (2) /market: "fine" (Badshah's word; roof bars + garden tools still without photos until C-321). Leftover test shops question not answered: left as they are (Claude's default). | Badshah | 20 Dec 2026 14:41 |
@@ -238,6 +240,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-56 — wsl --shutdown (20 Dec 2026)
+
+| H-56 | 🟢 | **Old laptop gone (18 Dec): moot unless the new laptop is Windows + WSL and gets the full setup.** **Owner: Badshah (talha.syed's word, 17 Dec 15:04 IST; SIGNALS row 17 Dec 15:04).** **WSL laptop: `wsl --shutdown` once** (KI-97, host Chromium draws no frames): when Claude says the session is finished, run `wsl --shutdown` in Windows PowerShell and reopen WSL; tell Claude "H-56 done". (The `.env.local` part is done: the human added `S3_PRIVATE_BUCKET=moz-rewards-private` 8 Dec, `grep -c` = 1; Claude's read of `.env.local` is denied by settings.) | Next local `gate:task` | Linux Chromium in WSL needs a fresh start after the KI-97 fix | 1 min |
 
 ### H-132 — Demo message to the client (20 Dec 2026)
 

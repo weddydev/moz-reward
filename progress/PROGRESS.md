@@ -25,7 +25,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-20 21:23 IST, Badshah (H-132 sent: demo human tasks done; next H-56, then Claude: C-321, DR-04/DR-05 ticks)
+- **Last updated:** 2026-12-20 21:26 IST, Badshah (H-56 done; Claude on C-321, then DR-04/DR-05 ticks)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
