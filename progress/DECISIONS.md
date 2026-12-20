@@ -3307,3 +3307,8 @@ Decision: the demo listings' photos (C-224, H-100) come from free **CC0** stock 
 Why: the human (18 Dec) asked for 2–3 photos on every Market card, "any free source, fast, fewest tokens". CC0 needs no credit; `sources.json` still records page and photographer.
 Consequence / revisit when: production's demo data (none planned) or a change of photo source: add the host here and in `SOURCE_HOSTS`.
 
+## 2026-12-20 — DR handed to Badshah's Claude (human talha.syed)
+Decision: talha.syed stops on 20 Dec 13:25 IST; **Badshah continues DR on his old laptop** (he has it back): first the demo's human tasks (H-106, H-131, H-130, H-132), then his Claude finishes the demo work (C-321 photos, DR-04/DR-05 ticks, DR close on the human's word), then the rest of the human tasks. Reverses DECISIONS 18 Dec "Badshah does human tasks only". Serial mode, baton free.
+Why: talha.syed is away from 20 Dec; the demo is on 21 Dec.
+Consequence / revisit when: talha.syed resumes (`/resume` reads Badshah's handoff). H-106 had to be done by talha.syed first: only an admin Owner with a passkey can approve applications.
+

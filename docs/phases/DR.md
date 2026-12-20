@@ -2,6 +2,8 @@
 
 _Human, 17 Dec 2026: the client hands a **demo version** to a few shop owners on 21 Dec (told it is a demo). It runs on **staging**. Bare minimum only: what makes scan → join → earn → redeem and every page work without errors. Everything heavier waits for **P6** (the open P5 work, IDs kept). Normal (serial) mode, one task at a time; parallel mode is off (DECISIONS 17 Dec). **talha.syed's laptop does all of DR** (budget: about 7 sessions in total; Badshah's account is nearly out, so lane B only finishes its in-flight items). Plan: session 1 DR-01 + DR-02 · session 2 DR-02 deploy + checks · session 3 DR-03 support + DR-04 · session 4 DR-05 · the rest is buffer._
 
+_**20 Dec 2026 (human talha.syed): handed to Badshah's laptop** (old laptop back): the demo's human tasks first, then his Claude finishes DR (DECISIONS 20 Dec; PROGRESS handoff note)._
+
 ## How to work this phase
 - Scope test for every item: **does a shop owner or their customer hit it in the demo?** No → FOLLOWUPS or P6, not DR.
 - Each code fix: test first, `pnpm gate:task`, green CI, deploy to staging. No `gate:phase`, no QA agent sweep, no k6, no parity/visual runs, no autopilot (token budget, human 17 Dec).

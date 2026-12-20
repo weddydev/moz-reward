@@ -3121,3 +3121,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Two seed-only int tests timed out (seed now uploads 24 photos) → `listingPhotos: false` there (photo path stays covered in demo-seed.test.ts). `gate:task` PASS (unit 5911, int 8428). CI 50272782006 green on `e1c40be0`, landed on main.
 - Roof bars + garden tools: none yet → T-25, C-321 (by 20 Dec).
 - 17:02: main CI 50277644373 green; Deploy 50281990890 attempt 1 ssh timeout (KI-252, host up from the Mac), attempt 2 success, seed "24 listing photos"; staging DB 8 listings × 3; `/market` 390/1440 inspected.
+
+## 2026-12-20 (13:25 IST) — talha.syed — handoff to Badshah
+- Human: talha.syed stops; Badshah continues on his old laptop: demo human tasks (H-106, H-131, H-130, H-132), then his Claude (C-321 photos, DR-04/DR-05 ticks, DR close), then the rest (DECISIONS 20 Dec).
+- H-106 🔴 (only an admin Owner with a passkey can approve applications; the Demo owner's passkey is on talha.syed's laptop); H-130 → Badshah; H-131 (staging look), H-132 (client message), H-133 (VPS key) added.
+- State: main `645ef75e` code = `e1c40be0` (gate:task PASS, CI 50277644373 green); Scheduled 50464529100 green; Deploy 50281990890 success. Nothing uncommitted; no open wip branch (merged `wip/DR-04`, `wip/DR-04-photos` left on origin for the human to delete).
+
