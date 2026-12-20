@@ -15,6 +15,7 @@
  *
  * Unit test: tests/support/e2e-visual.test.ts (outside tests/e2e, which Playwright collects `*.test.ts` from).
  */
+import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 /** DESIGN §15's screen table, in order (the unit test checks the names against the doc). */
@@ -93,7 +94,18 @@ export async function prepareVisual(page: Page): Promise<void> {
  */
 export const VISUAL_ALWAYS_MASKED = "[data-visual-mask], .m-mc-id, .m-mc-since";
 
-/** Waits for web fonts and every image on the page, then compares the page with its baseline. */
+/**
+ * Every full-page shot: the fixed dock pinned to the foot of the page (a fixed element lands where the viewport ended,
+ * mid-page, over the content; P5-10 design review).
+ */
+export const VISUAL_FULL_PAGE_CSS = path.join(__dirname, "visual-full-page.css");
+
+/**
+ * Waits for every mask's element and for web fonts and every image on the page, then compares the page with its
+ * baseline. A mask is drawn only over elements on the page when the shot starts, so each `mask` locator must show
+ * first (P5-10 design review: baselines taken before the member card arrived kept its random ID). The always-masked
+ * parts count only where they show: a hidden one (`visibility: hidden` under a sheet) gets no box over the sheet.
+ */
 export async function expectScreen(
   page: Page,
   n: number,
@@ -106,6 +118,12 @@ export async function expectScreen(
     stylePath?: string;
   } = {},
 ): Promise<void> {
+  for (const part of opts.mask ?? []) await expect(part.first()).toBeVisible({ timeout: 15_000 });
+  const fullPage = opts.fullPage ?? true;
+  const stylePath = [
+    ...(fullPage ? [VISUAL_FULL_PAGE_CSS] : []),
+    ...(opts.stylePath ? [opts.stylePath] : []),
+  ];
   for (const part of opts.hide ?? [])
     await part.evaluateAll((els) => {
       for (const el of els) (el as HTMLElement).style.setProperty("display", "none", "important");
@@ -126,10 +144,10 @@ export async function expectScreen(
     // Linux WebKit can draw no frame for seconds after a load (KI-10); one shot (two when a baseline is made) must
     // fit, so 5 s is too short there.
     timeout: 30_000,
-    fullPage: opts.fullPage ?? true,
+    fullPage,
     maxDiffPixelRatio: VISUAL_THRESHOLD,
-    mask: [page.locator(VISUAL_ALWAYS_MASKED), ...(opts.mask ?? [])],
-    ...(opts.stylePath ? { stylePath: opts.stylePath } : {}),
+    mask: [page.locator(VISUAL_ALWAYS_MASKED).filter({ visible: true }), ...(opts.mask ?? [])],
+    ...(stylePath.length ? { stylePath } : {}),
   });
 }
 

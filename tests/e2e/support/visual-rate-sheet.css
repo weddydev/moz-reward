@@ -1,0 +1,13 @@
+/*
+ * P5-10 screen 6 (the rate sheet over the shop page): the page under the sheet shows its open/closed line, hours and
+ * member card, which follow the server's clock or a factory. Hidden, not masked: a Playwright mask is drawn above
+ * everything, the sheet included (the design review found mask boxes over "Outstanding" and "Quick service").
+ */
+[data-testid="shop-status"],
+[data-testid="shop-hours"],
+[data-testid="landing-status"],
+[data-testid="landing-hours"],
+.m-mc-id,
+.m-mc-since {
+  visibility: hidden !important;
+}

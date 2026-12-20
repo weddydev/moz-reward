@@ -91,15 +91,64 @@ const ingotDone = (page: Page) =>
     timeout: 15_000,
   });
 
-/** A request's member ID (a factory's random code), when it was asked and how long it has waited. */
+/**
+ * A request's member ID (a factory's random code) and when it was asked. Open requests show Approve and Reject, not a
+ * "waiting" line, so there is none to mask (every mask must show, `expectScreen`).
+ */
 const requestMasks = (page: Page) => [
   page.getByTestId("request-member-id"),
   page.locator("[data-testid=request-row] time"),
-  page.getByTestId("request-waiting"),
 ];
 
 /** A member of the sample shop (DESIGN §15: ingot 720/1,000, reward "Free coffee & cake"). */
 const SAMPLE_MEMBER = { purchaseCount: 12, progressGold: 720, ingotsCompleted: 2 };
+
+/** Offers of the sample shop, titled so no other spec's offer matches (the feed is every shop's). */
+const OFFERS = {
+  featured: "2-for-1 brunch at Brew & Bloom",
+  plain: "Free cookie with any Brew & Bloom coffee",
+  drop: "Half-price Brew & Bloom cake today",
+};
+
+/**
+ * The shop pages' own offers (screens 1 and 4: "today's offer", the offers carousel), titled apart from `OFFERS` so
+ * the offers feed's shot (screen 7), which keeps the first card of each of its titles, never picks one of these.
+ * Not featured: the Featured slots (max 3) stay the feed's.
+ */
+const SHOP_OFFERS = [
+  { title: "Brew & Bloom flat white for £1 today", kind: "daily_drop" },
+  { title: "Free pastry with any Brew & Bloom latte" },
+];
+
+/**
+ * The sample shop (or `shop`) with its offers (DESIGN §15's three by default). The featured booking can be refused
+ * when the three projects book at the same moment (the test API trims older bookings, then inserts, and the max-3
+ * guard sees the others' rows), so a refused seed is tried again with a new shop; a half-seeded shop's cards are the
+ * same and hidden as copies.
+ */
+async function seedOffers(
+  page: Page,
+  shop: Partial<ShopBody> = {},
+  offers: readonly Record<string, unknown>[] = [
+    { title: OFFERS.featured, featured: true },
+    { title: OFFERS.plain },
+    { title: OFFERS.drop, kind: "daily_drop" },
+  ],
+): Promise<{ ids: string[]; shopId: string; shopCode: string }> {
+  let seeded = { ids: [] as string[], shopId: "", shopCode: "" };
+  await expect(async () => {
+    const { shopId, shopCode } = await seedShop(page.request, {
+      status: "active",
+      name: SHOP,
+      details: true,
+      programme: "sample",
+      ...shop,
+    });
+    const { ids } = await api<{ ids: string[] }>(page.request, "offers", { shopId, offers });
+    seeded = { ids, shopId, shopCode };
+  }).toPass({ timeout: 20_000 });
+  return seeded;
+}
 
 test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
   test.beforeEach(async ({ page }, testInfo) => {
@@ -109,20 +158,21 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await prepareVisual(page);
   });
 
-  test("[P5-10] screen 1 shop landing looks as approved", async ({ page, request }) => {
-    const { shopCode } = await seedShop(request, {
-      status: "active",
-      name: SHOP,
-      details: true,
-      cover: true,
-    });
+  test("[P5-10] screen 1 shop landing looks as approved", async ({ page }) => {
+    // DESIGN §15: the reward preview (a programme) and today's offer.
+    const { shopCode } = await seedOffers(page, { cover: true }, SHOP_OFFERS);
     await serveCover(page);
     // No `?src=`: the entry gate plays only for a scan, and the screen is the page under it.
     await page.goto(`/s/${shopCode}`);
     await expect(page.getByTestId("landing-name")).toHaveText(SHOP);
+    await expect(page.getByTestId("landing-reward")).toBeVisible();
     await expectScreen(page, 1, {
-      // Open/closed and today's row of the hours follow the server's clock, which E2E can't fix.
-      mask: [page.getByTestId("landing-status"), page.getByTestId("landing-hours")],
+      // Open/closed, today's row of the hours (`data-visual-mask`) and the offer's last day follow the server's clock,
+      // which E2E can't fix.
+      mask: [
+        page.getByTestId("landing-status"),
+        page.getByTestId("landing-offer").locator("span.text-small"),
+      ],
     });
   });
 
@@ -168,15 +218,12 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
 
   test("[P5-10] screen 4 shop page looks as approved", async ({ page, signInAs }) => {
     const me = await signInAs("customer");
-    const { shopId } = await seedShop(page.request, {
-      status: "active",
-      name: SHOP,
-      details: true,
-      cover: true,
-      programme: "sample",
-      memberUserId: me.userId,
-      member: SAMPLE_MEMBER,
-    });
+    // DESIGN §15: the offers carousel.
+    const { shopId } = await seedOffers(
+      page,
+      { cover: true, memberUserId: me.userId, member: SAMPLE_MEMBER },
+      SHOP_OFFERS,
+    );
     await serveCover(page);
     await page.goto(`/shops/${shopId}`);
     await expect(page.getByRole("heading", { level: 1, name: SHOP })).toBeVisible();
@@ -184,7 +231,14 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await hydrated(page);
     await parkPointer(page);
     await expectScreen(page, 4, {
-      mask: [page.getByTestId("shop-status"), page.getByTestId("shop-hours")],
+      // Open/closed, today's row of the hours (`data-visual-mask`) and the member card's random ID and month.
+      mask: [
+        page.getByTestId("shop-status"),
+        page.locator(".m-mc-id"),
+        page.locator(".m-mc-since"),
+        // The offers' countdowns ("Ends in 3h 56m", "Ends 25 Dec"): the server's clock, whole line (its width varies).
+        page.getByTestId("shop-offers").locator("p:has(> [data-testid=offer-ends])"),
+      ],
     });
   });
 
@@ -238,48 +292,11 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     // The sheet over the page: the viewport the person sees.
     await expectScreen(page, 6, {
       fullPage: false,
-      // The page under the sheet: its open/closed line and hours follow the server's clock.
-      mask: [
-        page.getByTestId("shop-status"),
-        page.getByTestId("shop-hours"),
-        page.getByTestId("landing-status"),
-        page.getByTestId("landing-hours"),
-      ],
+      // The page under the sheet: its open/closed line, hours and member card follow the server's clock or a factory.
+      // Hidden, not masked: a mask is drawn over the sheet too.
+      stylePath: path.join(__dirname, "support", "visual-rate-sheet.css"),
     });
   });
-
-  /** Offers of the sample shop, titled so no other spec's offer matches (the feed is every shop's). */
-  const OFFERS = {
-    featured: "2-for-1 brunch at Brew & Bloom",
-    plain: "Free cookie with any Brew & Bloom coffee",
-    drop: "Half-price Brew & Bloom cake today",
-  };
-
-  /**
-   * The sample shop with its three offers. The featured booking can be refused when the three projects book at the
-   * same moment (the test API trims older bookings, then inserts, and the max-3 guard sees the others' rows), so a
-   * refused seed is tried again with a new shop; a half-seeded shop's cards are the same and hidden as copies.
-   */
-  async function seedOffers(page: Page): Promise<string[]> {
-    let ids: string[] = [];
-    await expect(async () => {
-      const { shopId } = await seedShop(page.request, {
-        status: "active",
-        name: SHOP,
-        details: true,
-        programme: "sample",
-      });
-      ({ ids } = await api<{ ids: string[] }>(page.request, "offers", {
-        shopId,
-        offers: [
-          { title: OFFERS.featured, featured: true },
-          { title: OFFERS.plain },
-          { title: OFFERS.drop, kind: "daily_drop" },
-        ],
-      }));
-    }).toPass({ timeout: 20_000 });
-    return ids;
-  }
 
   test("[P5-10] screen 7 offers feed looks as approved", async ({ page }) => {
     await serveBanners(page);
@@ -306,23 +323,32 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     });
   });
 
-  test("[P5-10] screen 8 offer detail looks as approved", async ({ page }) => {
-    await serveBanners(page);
-    const [, plainId] = await seedOffers(page);
-    await page.goto(`/offers/${plainId ?? ""}`);
-    await expect(page.getByRole("heading", { level: 1, name: OFFERS.plain })).toBeVisible();
-    await hydrated(page);
-    await parkPointer(page);
-    await expectScreen(page, 8, {
-      // The validity date, the countdowns and the shop's open/closed badge (the third line beside its logo) follow
-      // the server's clock.
-      mask: [
-        page.getByTestId("offer-page-validity"),
-        page.getByTestId("offer-ends"),
-        page.getByTestId("offer-shop").locator("div > :nth-child(3)"),
-      ],
+  for (const signedIn of [false, true])
+    test(`[P5-10] screen 8 offer detail${signedIn ? " (signed in)" : ""} looks as approved`, async ({
+      page,
+      signInAs,
+    }) => {
+      // Signed in: a member of the shop, so the page offers Claim (DESIGN §15), not "Join … to claim".
+      const me = signedIn ? await signInAs("customer") : null;
+      await serveBanners(page);
+      const {
+        ids: [, plainId],
+      } = await seedOffers(page, me ? { memberUserId: me.userId } : {});
+      await page.goto(`/offers/${plainId ?? ""}`);
+      await expect(page.getByRole("heading", { level: 1, name: OFFERS.plain })).toBeVisible();
+      await hydrated(page);
+      await parkPointer(page);
+      await expectScreen(page, 8, {
+        ...(signedIn ? { state: "signed-in" } : {}),
+        // The validity date, the countdowns and the shop's open/closed badge (the third line beside its logo) follow
+        // the server's clock.
+        mask: [
+          page.getByTestId("offer-page-validity"),
+          page.getByTestId("offer-ends"),
+          page.getByTestId("offer-shop").locator("div > :nth-child(3)"),
+        ],
+      });
     });
-  });
 
   /** Market listings with fixed titles, sold by DESIGN §15's sample customer. */
   const LISTINGS = [
@@ -507,12 +533,9 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await expect(page.getByTestId("offer-editor")).toBeVisible({ timeout: 15_000 });
     await hydrated(page);
     await expectScreen(page, 17, {
-      // The default dates (a week from the server's today) in the form and the live preview.
-      mask: [
-        page.getByTestId("offer-start-date"),
-        page.getByTestId("offer-end-date"),
-        page.getByTestId("offer-validity"),
-      ],
+      // The default end date (a week from the server's today) in the form and the live preview. The start date shows
+      // only when "Start as soon as it's published" is off (on by default).
+      mask: [page.getByTestId("offer-end-date"), page.getByTestId("offer-validity")],
     });
   });
 

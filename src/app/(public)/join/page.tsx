@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { JoinForm } from "@/features/registration/JoinForm";
+import { JoinPhoneMock } from "@/features/registration/JoinPhoneMock";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import type { Metadata } from "next";
 
@@ -32,7 +33,8 @@ const BENEFITS = [
 
 /**
  * Public shop registration (P2-08, PRODUCT §15, DESIGN §15 screen 14): hero and benefits, then the application
- * card. Mobile stacks them; from 1024 px the benefits sit left of the form card. No account is needed to apply.
+ * card. Mobile stacks them; from 1024 px the benefits and a phone mock sit left of the form card. No account is
+ * needed to apply.
  */
 export default function JoinPage(): React.JSX.Element {
   return (
@@ -89,6 +91,9 @@ export default function JoinPage(): React.JSX.Element {
               </li>
             ))}
           </ul>
+          <div className="mt-4 hidden lg:block">
+            <JoinPhoneMock />
+          </div>
         </section>
 
         <Card gilded className="rounded-[var(--r-lg)] p-5 sm:p-8" data-testid="join-card">

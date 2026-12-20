@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthCard, noticeClass } from "@/features/auth/AuthCard";
 import { CustomerSignInForm } from "@/features/auth/CustomerSignInForm";
+import { SignInAside } from "@/features/auth/SignInAside";
 import { safeReturnTo } from "@/lib/return-to";
 import { shopCodeFromReturnTo } from "@/lib/shop-return";
 import { isAndroidWebView } from "@/lib/webview";
@@ -45,7 +46,11 @@ export default function SignInPage({
   searchParams: SearchParams;
 }): React.JSX.Element {
   return (
-    <AuthCard title="Sign in" subtitle="Collect gold with every visit. No password needed.">
+    <AuthCard
+      title="Sign in"
+      subtitle="Collect gold with every visit. No password needed."
+      aside={<SignInAside />}
+    >
       <Suspense fallback={null}>
         <ShopContext searchParams={searchParams} />
       </Suspense>

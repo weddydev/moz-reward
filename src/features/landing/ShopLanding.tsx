@@ -127,8 +127,19 @@ export function ShopLanding({
             <dl className="text-small grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               {weekRows(data.hours).map((row, i) => (
                 <div key={row.day} className="contents">
-                  <dt className={i === today ? "font-semibold" : "text-ink-2"}>{row.day}</dt>
-                  <dd className={i === today ? "font-semibold" : "text-ink-2"}>{row.times}</dd>
+                  {/* Today's row follows the server's clock: masked in the visual baselines (P5-10). */}
+                  <dt
+                    className={i === today ? "font-semibold" : "text-ink-2"}
+                    data-visual-mask={i === today ? "" : undefined}
+                  >
+                    {row.day}
+                  </dt>
+                  <dd
+                    className={i === today ? "font-semibold" : "text-ink-2"}
+                    data-visual-mask={i === today ? "" : undefined}
+                  >
+                    {row.times}
+                  </dd>
                 </div>
               ))}
             </dl>

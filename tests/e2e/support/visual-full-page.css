@@ -1,0 +1,14 @@
+/*
+ * P5-10 full-page visual shots (support/visual.ts `expectScreen`): a full-page shot draws a `position: fixed` element
+ * where the viewport ended, mid-page, over the content (the customer dock covered "Request points" on the shop page and
+ * the first wallet card). Pinned to the foot of the page instead, as it sits once a person scrolls to the end.
+ */
+html {
+  position: relative !important;
+  /* The root's `h-full` (the viewport's height) would pin it to the first screen again. */
+  height: auto !important;
+  min-height: 100% !important;
+}
+.m-dock[data-placement="fixed"] {
+  position: absolute !important;
+}

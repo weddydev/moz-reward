@@ -379,8 +379,19 @@ function DetailsCard({ details, today }: { details: Live; today: string }): Reac
           >
             {weekRows(details.hours).map((row, i) => (
               <div key={row.day} className="contents">
-                <dt className={i === todayIndex ? "font-semibold" : "text-ink-2"}>{row.day}</dt>
-                <dd className={i === todayIndex ? "font-semibold" : "text-ink-2"}>{row.times}</dd>
+                {/* Today's row follows the server's clock: masked in the visual baselines (P5-10). */}
+                <dt
+                  className={i === todayIndex ? "font-semibold" : "text-ink-2"}
+                  data-visual-mask={i === todayIndex ? "" : undefined}
+                >
+                  {row.day}
+                </dt>
+                <dd
+                  className={i === todayIndex ? "font-semibold" : "text-ink-2"}
+                  data-visual-mask={i === todayIndex ? "" : undefined}
+                >
+                  {row.times}
+                </dd>
               </div>
             ))}
           </dl>
