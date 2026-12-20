@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: talha.syed, since 2026-12-21 00:16 IST (human's word; autopilot overnight, lane A soft stop 09:30; Badshah on human tasks only)
+Baton: talha.syed, since 2026-12-21 00:16 IST (human's word; autopilot overnight, soft stop 12:00 IST for this run only (human, 21 Dec; normally 09:30); Badshah on human tasks only)
 
 ## Handoff note
 _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed): Badshah's Claude continues DR on his old laptop (he has it back; DECISIONS 20 Dec, reverses 18 Dec's "human tasks only").** Demo with shop owners on **21 Dec 2026**, on staging._

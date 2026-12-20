@@ -28,7 +28,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-21 night · started 00:16 IST · soft stop 09:30 · restart timer 21 Dec 02:55 IST (usage reset 02:50, human)
+Run: 2026-12-21 night · started 00:16 IST · soft stop 12:00 (this run only, human 00:20; normally 09:30) · restart timer 21 Dec 02:55 IST (usage reset 02:50, human)
 ### Summary
 Started: baton taken (human's word), DR closed on the human's word (demo handed over), standing rule "Staging stays unbroken" added. P6 starts with P5-10.
 ### Done
