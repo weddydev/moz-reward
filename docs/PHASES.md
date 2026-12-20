@@ -232,7 +232,7 @@ Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo
 - [x] DR-03 · Core journey walk on staging (18 Dec)
 - [x] DR-04 · Fix demo blockers (20 Dec)
 - [x] DR-05 · Demo pack and handover (20 Dec)
-- [ ] DR closed: demo handed to the client (human's word)
+- [x] DR closed: demo handed to the client (human's word, 21 Dec)
 
 ## P5 — Completeness, hardening, PWA, Play Store, release candidate
 Details: [`docs/phases/P5.md`](phases/P5.md)

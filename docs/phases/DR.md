@@ -38,4 +38,4 @@ _**20 Dec 2026 (human talha.syed): handed to Badshah's laptop** (old laptop back
 **Acceptance criteria:** a test application goes apply → approve → owner signs in → QR printable on staging, emails received; the guide read end to end; the client has the address and guide by 21 Dec.
 **Verify:** the test shop in the admin list, guide file, the human's confirmation it was sent.
 
-- [ ] DR closed: demo handed to the client (human's word); P6 starts.
+- [x] DR closed: demo handed to the client (human's word, 21 Dec 2026); P6 starts.

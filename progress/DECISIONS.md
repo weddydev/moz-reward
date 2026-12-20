@@ -3317,3 +3317,8 @@ Consequence / revisit when: talha.syed resumes (`/resume` reads Badshah's handof
 Decision: roof bars and garden tools get 3 CC0 photos each from Openverse (rawpixel, StockSnap; no CC0 "roof rack" close-up exists there, so two are 4x4s with roof racks and one a car roof with rails). `roof-bars-2` is cropped to the rack (a tour company's door decal left out); `roof-bars-1` has its tailgate (maker badge, model name, number plate) softly blurred. CC0 allows both edits.
 Why: no brand logos or plates on demo photos; DR-04 wants every live listing with photos by the 21 Dec demo.
 Consequence / revisit when: `roof-bars-2` is 625×410 (the crop of a 1024 px source), smaller than the others (740–1024 px); swap it if a better CC0 roof-rack photo turns up.
+
+## 2026-12-21 — DR closed; staging becomes a live service (human talha.syed)
+Decision: DR closed on the human's word (demo handed to the client); talha.syed's Claude takes the baton and starts P6 on autopilot; new standing rule "Staging stays unbroken" (CLAUDE.md §1).
+Why: the client and shop owners test on staging continuously from 21 Dec; a broken Deploy now hits real users.
+Consequence / revisit when: every landing keeps gate:task + green CI, backward-compatible migrations, a post-Deploy staging check with rollback; no staging resets without the human's word. Revisit when production takes over (P6).

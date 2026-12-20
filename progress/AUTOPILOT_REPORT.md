@@ -28,32 +28,14 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-16 night · started 21:58 IST · soft stop 09:30 · restart timer 17 Dec 02:06 (usage reset ~02:00, human) · soft stop reached 09:06 IST 17 Dec
+Run: 2026-12-21 night · started 00:16 IST · soft stop 09:30 · restart timer 21 Dec 02:55 IST (usage reset 02:50, human)
 ### Summary
-P5-12 code A–H on main (no tick), PX-04 landed, staging Deploy green again (49948771632, 49965450426). Two things block the P5-12 staging proof: the synthetic check needs an "auth" database pool the worker process doesn't have (design decision, below), and R2 refuses the new backup keys (403, lane B re-checks H-102). P5-12 F, G, I–L wait on H-110 / your decisions.
+Started: baton taken (human's word), DR closed on the human's word (demo handed over), standing rule "Staging stays unbroken" added. P6 starts with P5-10.
 ### Done
-- P5-12 code A–E landed, no tick — merge `7e88c507`, CI 49854037547 green on `a777fcdd` (security review M1 fixed)
-- CodeQL triage (lane B's row) — `wip/fu-A-codeql` `47541153`: 50 alerts dismissed with reasons, 33 left (below)
-- PX-04 `pnpm parallel watch` built — `wip/PX-04` `d68bbe0c` (gate + landing next)
-- P5-12 step H landed — merge `2df1e3ad`, CI 49935913545 green on `de41bec7` (security review: HIGH 1 fixed, HIGH 2 → C-232/T-22)
-- PX-04 landed (`pnpm parallel watch`), CodeQL triage landed `b8a8637b`
-- KI-272 fix landed `c4ddf0c7` (synthetic CLI marks itself a worker process), CI 49954111529 green
-- Staging Deploy green on `07486a06` and `a3ae892c` (KI-252 timeouts didn't recur); 08:00 IST nightly B2 dump with the new moz-backup ok (10.7 MB)
-- Slip, fixed: my 06:20 progress commit `b54f030d` overwrote lane B's Next / Half-done / Not yet tested lines; restored in `c4ddf0c7`, lane B told (SIGNALS 08:13)
+- DR closed (human's word, 21 Dec 00:16); CLAUDE.md "Staging stays unbroken" (backup `docs/backup/CLAUDE.md.2026-12-21.bak`)
 ### Parked (needs you)
-- P5-12 F (Tunnel) needs H-110 — back with you (Badshah 08:46 signal; nothing set up yet)
-- 33 CodeQL alerts `actions/excessive-secrets-exposure` (deploy.yml per-env secrets) — move `_STAGING`/`_PRODUCTION` secrets into GitHub environments (production with required reviewers), or dismiss as "won't fix" — suggested: environments
-- CLAUDE.md tidy-up — review `wip/claude-tidy` `68f48e1e` (4 situational passages moved word for word to `docs/rules/situational.md`; 165/165 lines and 330/330 sentences found verbatim; CLAUDE.md −15%) — approve to land, or say which passage stays
-- H-66 (VAPID note, 1 min), H-106 (your admin passkey on staging, 5 min), H-127 (TalkBack/VoiceOver listen on staging, 10 min) — handed to you by Badshah (lane B row 23:42)
-- P5-12 step H (backups B2 → R2, `wip/P5-12` `59dfdbbe`; security review HIGH 2) — on R2 the host and Postgres container hold a token that can delete or replace WAL and base backups (B2's whole-bucket Object Lock prevented that); dumps are protected by a `<env>/dumps/` lock rule — decide: (a) also lock `<env>/wal/` 7–35 days (a refused re-push shows as an archive-stall alert), or (b) accept the risk (a host compromise can erase point-in-time recovery; fall back to locked nightly dumps, RPO 24 h) — suggested: (a)
-- A client message (Play account, 12 testers, company details, the "Featured" question) goes to the client through you — Badshah's row 23:39 (SIGNALS)
-- **H-112** (staging Deploy ssh timeouts): two green Deploys since 07:00 — suggested: close it; reopen if KI-252 returns
-- **Answered (human 17 Dec ~09:40: "the most secure and recommended"): option (a) built and landed `f218d834`.** P5-12 M6 synthetic check can't run on the host: it mints its session through Better Auth (the "auth" pool) and writes its run row through the "system" pool; no process kind has both (P0-20: web = app+auth, worker = app+system). The worker container already holds `DATABASE_URL_AUTH`. Options: (a) a narrow `synthetic` process kind {auth 1, system 1} used only by this CLI (+ connection budget, DB_SESSION, demo-seed guard) — suggested; (b) give the worker auth; (c) mint the session row through the system pool without Better Auth. Needs a security design check before building.
-- **Answered (human: handled with Badshah; key reset 09:47).** R2 backups refuse the keys (H-102): first R2 run 09:04 IST → PUT `403 AccessDenied` on `moz-backups-staging` (keys present on the host, 32/64 chars, account endpoint). B2 keys are gone from backup.env, so **the next nightly staging backup (08:00 IST) fails** until the keys work (health.backup alert; earlier dumps stay). Signalled to lane B: check both tokens are scoped to `moz-backups-staging` in the same account as the uploads bucket, then set the two secrets again.
 ### Decisions to review
-- 50 CodeQL dismissals made overnight (23 false positive, 27 used in tests), each with a one-line reason on GitHub — instead of waiting for you — undo: reopen on GitHub (DECISIONS "CodeQL triage")
 ### Questions
-- Your "no deadline" rule (CLAUDE.md, 20 Nov) vs the strict timeline you mentioned — went with: rule unchanged until you say
 ### Awaiting sign-off
 - none
 

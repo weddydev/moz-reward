@@ -3138,3 +3138,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - main `0feccea5`: CI green; Deploy 50658995265 success on attempt 1 (seed: "6 listing photos" added, 30 in all).
 - `/market` on staging in Chromium at 390 and 1440: roof bars + garden tools cards show their photos, 0 broken images, 0 console errors; Badshah's look on his phone: "market fine".
 - DR-04: both fixes have failing-then-passing tests, green CI, a Deploy and the human re-check (H-131 + this look). DR-05: H-130, guide read, H-132 sent.
+
+## 2026-12-21 (00:16 IST) — talha.syed — baton taken, DR closed, P6 starts (autopilot)
+- Human's word: demo handed to the client → DR closed (PHASES, DR.md ticked); baton from Badshah (human tasks only; Signal row posted).
+- CLAUDE.md: standing rule "Staging stays unbroken" (backup 2026-12-21). Autopilot on, restart timer 02:55 IST, soft stop 09:30.
