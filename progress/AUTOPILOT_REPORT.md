@@ -33,8 +33,12 @@ Run: 2026-12-21 night · started 00:16 IST · soft stop 12:00 (this run only, hu
 Started: baton taken (human's word), DR closed on the human's word (demo handed over), standing rule "Staging stays unbroken" added. P6 starts with P5-10.
 ### Done
 - DR closed (human's word, 21 Dec 00:16); CLAUDE.md "Staging stays unbroken" (backup `docs/backup/CLAUDE.md.2026-12-21.bak`)
+- P5-10 steps A–C on `wip/P5-10` (not landed): harness + 20 key screens × 3 projects, darwin + linux baselines; spec-repeat ×5 green (50671271336/50671274012/50671276490, 100/100 each); design-reviewer: 1 HIGH + 4 MEDIUM fixed, LOWs to FOLLOWUPS; C-226 `e2e:visual` 73/73 darwin + linux. CI A 50665399830 green, B 50671260335 green.
+- Usage limit hit ~02:2x; restarted 02:55 by timer, step C resumed; next timer 08:02.
 ### Parked (needs you)
 ### Decisions to review
+- P5-10: text the server renders from its own clock (open/closed, today's hours row) is masked in screenshots, instead of a test-only server clock in the app (DECISIONS 21 Dec, on the branch).
+- P5-10 design fixes change what shop owners see on staging once landed: desktop sign-in gets an ivory panel with the static ingot (≥ 768 px), `/join` gets a static phone mock under the benefits (≥ 1024 px); phones unchanged (DESIGN §15).
 ### Questions
 ### Awaiting sign-off
 - none
