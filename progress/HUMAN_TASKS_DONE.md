@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-131 | DR-04 human re-check on staging: no "Closed" badge on Glow Studio; Market photos fine | 20 Dec 2026 | — |
 | H-106 | Badshah is a staging admin Owner with a passkey (can approve applications) | 20 Dec 2026 | — |
 | H-129 | Sentry read for the DR-03 walk window: no issues | 18 Dec 2026 | — |
 | H-114 | DR-03 walk on staging (Parts A + B of DEMO_WALK_GUIDE; USB Parts 0 + C skipped by the human) | 18 Dec 2026 | — (anything found later: the human pings Claude) |
@@ -119,6 +120,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-131 | (1) https://staging.mozrewards.com/s/GKQW22: no "Closed" badge; the Opening hours card says "Opening hours not added yet." (Badshah's two screenshots, 1440 wide, read by Claude). (2) /market: "fine" (Badshah's word; roof bars + garden tools still without photos until C-321). Leftover test shops question not answered: left as they are (Claude's default). | Badshah | 20 Dec 2026 14:45 |
 | H-106 | Accepted the Owner invite talha.syed sent (13:29 IST): password, authenticator, passkey registered on his laptop (Badshah's word). Approving applications on staging no longer depends on talha.syed's laptop. | Badshah | 20 Dec 2026 14:37 |
 | H-129 | Sentry, staging, the walk window: no issues found (talha.syed's word). | talha.syed | 18 Dec 2026 15:03 |
 | H-114 | Walk done by talha.syed (not Badshah) following `docs/DEMO_WALK_GUIDE.md` Parts A + B: "completely done, looks great, couldn't find any issues". Parts 0 + C (USB, Claude drives the phone) skipped on the human's word; device not stated. One request: Market listings need photos, 2–3 per listing (→ C-224 / DR-04). Claude's own checks the same day: staging smoke + browser sweep (DR-04 fix 1, `42c1565a`). | talha.syed | 18 Dec 2026 15:03 |
@@ -232,6 +234,10 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-131 — DR-04 staging look (20 Dec 2026)
+
+| H-131 | 🟠 | **Owner: Badshah.** **2-min staging look (DR-04's human re-check).** (1) https://staging.mozrewards.com/s/GKQW22 (Glow Studio): no "Closed" badge next to the description (the shop has no opening hours set). (2) https://staging.mozrewards.com/market: the cards show photos (roof bars and garden tools only after C-321). Tell Claude "H-131: both fine" or what looks wrong. Also answer: close the 2 leftover test shops on staging (Rehearsal Café One, testing shop 1)? | 21 Dec, before the demo | DR-04 tick needs the walk step re-done by a human | 2 min |
 
 ### H-106 — Staging admin Owner for Badshah (20 Dec 2026)
 
