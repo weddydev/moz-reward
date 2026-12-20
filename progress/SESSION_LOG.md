@@ -3127,3 +3127,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - H-106 🔴 (only an admin Owner with a passkey can approve applications; the Demo owner's passkey is on talha.syed's laptop); H-130 → Badshah; H-131 (staging look), H-132 (client message), H-133 (VPS key) added.
 - State: main `645ef75e` code = `e1c40be0` (gate:task PASS, CI 50277644373 green); Scheduled 50464529100 green; Deploy 50281990890 success. Nothing uncommitted; no open wip branch (merged `wip/DR-04`, `wip/DR-04-photos` left on origin for the human to delete).
 - 13:29: talha.syed sent the staging admin Owner invite to Badshah (H-106 talha.syed's part); SIGNALS row posted.
+
+## 2026-12-20 (22:51 IST) — Badshah — demo human tasks done; C-321 photos landed
+- Human tasks: H-106 (admin Owner + passkey), H-131 (no Closed badge, Market fine), H-130 (test application end to end; plan Monthly but ends 20 Jan 2027: Expires box left at default, DEMO_HANDOVER §2 now warns), H-132 (client message + guide PDF sent), H-56, H-112 (no hPanel firewall, no DDoS events; KI-252), H-133 Badshah's part (key to talha.syed).
+- C-321: 6 CC0 photos (rawpixel, StockSnap via Openverse; roof-bars-2 cropped, roof-bars-1 badge/plate blurred; DECISIONS 20 Dec), `pending` removed (test red → green 20/20), T-25 resolved.
+- `gate:task` PASS on `816111db` (unit 5922, int 8428, build, SAST, e2e DR-04 3/0); rebased `dc69d4b8`, CI 50653062871 green; merged to main.
+- Laptop: WSL needs `bash -lic` for nvm's node in hooks; `pnpm install`, services, migrations done.
