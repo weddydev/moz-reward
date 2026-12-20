@@ -29,16 +29,20 @@ pasted), and the steps a developer follows when a demo shop applies.
 > If an owner hits a problem, please send us what they were doing, roughly when, and a screenshot if they have one.
 >
 > Thanks,
-> talha.syed
+> badeshah
 
 ## 2. Approving a demo shop (developers)
 
 1. Staging admin (passkey) → **Applications** → open the application → check the details look real (not spam).
 2. Activate with these values (DR-02 item 5: the plan must not lapse or send reminders during the demo):
    - **Plan:** Monthly, **starts** today, **expires 31 Mar 2027** (reminders start 14 days before, after the demo).
+     **Change the Expires box by hand:** it starts one month ahead, and leaving it gives a plan that ends a month
+     from today (found 20 Dec with the test shop, which ended up on 20 Jan 2027). It can't be set to an exact date
+     after activation: admin → Plans → **Renew** only adds whole months and sends another invoice email.
+   - **Check after activating:** admin → Plans (or the owner's Settings → Plan) shows "ends on 31 Mar 2027".
    - **Payment:** amount **£0.01** (the form needs at least 1p), method **Other**, reference **Demo – no charge**,
      paid on today.
 3. **Activate shop**. The owner gets "<shop> is approved: welcome to Moz Rewards" (invite link valid 7 days) and
    "Moz Rewards invoice <number>" (the guide tells them there's nothing to pay).
 4. If the owner's invite expires: the application → **Re-send owner invite**.
-5. Moderation: while the Marketplace is on, talha.syed checks **/admin/moderation** daily (T-24).
+5. Moderation: while the Marketplace is on, badeshah checks **/admin/moderation** daily (T-24).
