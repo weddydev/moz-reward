@@ -3322,3 +3322,8 @@ Consequence / revisit when: `roof-bars-2` is 625×410 (the crop of a 1024 px sou
 Decision: DR closed on the human's word (demo handed to the client); talha.syed's Claude takes the baton and starts P6 on autopilot; new standing rule "Staging stays unbroken" (CLAUDE.md §1).
 Why: the client and shop owners test on staging continuously from 21 Dec; a broken Deploy now hits real users.
 Consequence / revisit when: every landing keeps gate:task + green CI, backward-compatible migrations, a post-Deploy staging check with rollback; no staging resets without the human's word. Revisit when production takes over (P6).
+
+## 2026-12-21 — P5-10 visual harness: three projects, fixed page clock, server-clock text masked
+Decision: the key-screen baselines (`tests/e2e/visual-screens.spec.ts`, harness `tests/e2e/support/visual.ts`) run on `iphone14` (mobile WebKit), `pixel7` (mobile Chromium) and `desktop1440`, full page at CSS scale, 0.2%; the page clock is frozen at Mon 7 Dec 2026 10:30 London (`setFixedTime`, timers still run), SSE requests are held unanswered, reduced motion is emulated. Text the server renders from its own clock (open/closed status, today's row of the hours) is masked, as E2E can't move the server's clock (`src/server/testing/offers.ts` notes the same limit).
+Why: the simplest way to make every shot independent of the run's date without a test-only server clock in the app.
+Consequence / revisit when: a screen whose layout (not only a label) changes with the server's date needs a seeded date in its fixture instead of a mask; step B/C list each mask in the spec beside the screen.
