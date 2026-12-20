@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: free — last held by talha.syed, 2026-12-20 13:24 IST (handed to Badshah)
+Baton: Badshah, since 2026-12-20 14:32 IST (demo human tasks first: H-106 → H-131 → H-130 → H-132)
 
 ## Handoff note
 _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed): Badshah's Claude continues DR on his old laptop (he has it back; DECISIONS 20 Dec, reverses 18 Dec's "human tasks only").** Demo with shop owners on **21 Dec 2026**, on staging._
@@ -25,7 +25,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
-- **Last updated:** 2026-12-20 13:24 IST, talha.syed
+- **Last updated:** 2026-12-20 14:32 IST, Badshah (baton taken; working the demo human tasks)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
