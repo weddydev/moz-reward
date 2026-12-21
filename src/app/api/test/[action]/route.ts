@@ -5,6 +5,7 @@ import { parseShopId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
 import { COUNTRY_CODES } from "@/lib/countries";
 import { happyHourProblems } from "@/lib/loyalty/happy-hour";
+import { CURRENCIES } from "@/lib/money";
 import { addDays, londonDate, londonWeekStart } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
 import { beginStaffLogin } from "@/server/auth/staff-login";
@@ -242,6 +243,17 @@ const shopInput = z
     country: z.enum(COUNTRY_CODES).optional(),
     /** Address, phone, location, Google Place ID, description and a full week of hours. */
     details: z.boolean().default(false),
+    /**
+     * DI-03: every day's one window instead of the week's default hours (`closes <= opens` runs overnight), on the
+     * shop's own clock. Needs details.
+     */
+    hours: z
+      .object({
+        opens: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        closes: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      })
+      .strict()
+      .optional(),
     /** P1-09: one special closure this many days from today (London), noted "Staff training". Needs details. */
     closureInDays: z.number().int().min(0).max(6).optional(),
     /** A cover at a same-origin path the spec serves with `page.route` (tests/e2e/fixtures/shop-cover.jpg). */
@@ -273,6 +285,8 @@ const shopInput = z
      * owner through the approvals service (ledger, counters, rewards, receipt). Needs a member and a programme.
      */
     visits: z.number().int().min(0).max(12).default(0),
+    /** DI-03: each visit's amount spent, in the shop's minor units (a "per_pound" programme needs one). */
+    visitAmountPence: z.number().int().min(1).max(10_000_000).optional(),
     /**
      * P2-A close (code review M1): this many other members ("Member 1"…), each with one open request, Member 1
      * the oldest (asked n minutes ago, the last 1 minute ago).
@@ -516,6 +530,8 @@ const marketListingsInput = z
             title: z.string().min(1).max(70),
             description: z.string().min(1).max(1000).optional(),
             pricePence: z.number().int().min(0).max(10_000_000),
+            /** DI-03: the listing's currency (default GBP); `pricePence` is in its minor units. */
+            currency: z.enum(CURRENCIES).optional(),
             category: z.string().min(1).max(40),
             district: z.enum(["NW1", "E14", "LE1"]).optional(),
             status: z.enum(["active", "pending_review", "sold", "ended"]).optional(),
@@ -943,12 +959,14 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         name,
         country,
         details,
+        hours,
         cover,
         memberUserId,
         member,
         programme,
         closureInDays,
         visits,
+        visitAmountPence,
         celebrate,
         quickPicks,
         openRequests,
@@ -957,6 +975,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         referralBonus,
       } = parsed.data;
       if (visits > 0 && (!memberUserId || !programme)) return invalid();
+      if (hours && !details) return invalid();
       if ((openRequests > 0 || requestsAgoMinutes.length > 0) && !programme) return invalid();
       if (happyHours && (!programme || happyHourProblems(happyHours.windows).length > 0))
         return invalid();
@@ -966,26 +985,42 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         ...(country ? { country } : {}),
         ...(cover ? { coverUrl: E2E_COVER_PATH } : {}),
         ...(quickPicks ? { quickPicks } : {}),
-        ...(details
-          ? {
-              description: "Small-batch coffee, fresh bakes and a warm welcome on the high street.",
-              addressLine1: "12 High Street",
-              town: "Shoreditch",
-              postcode: "E1 6AN",
-              phone: "+442071234567",
-              location: { lng: -0.0754, lat: 51.5245 },
+        ...(details && country && country !== "GB"
+          ? // DI-03: a shop outside the UK gets an address there (a Riyadh one for every demo country is enough).
+            {
+              description: "Small-batch coffee, fresh bakes and a warm welcome on King Fahd Road.",
+              addressLine1: "King Fahd Road",
+              town: "Riyadh",
+              postcode: "12271",
+              phone: "+966112345678",
+              location: { lng: 46.6753, lat: 24.7136 },
               googlePlaceId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
             }
-          : {}),
+          : details
+            ? {
+                description:
+                  "Small-batch coffee, fresh bakes and a warm welcome on the high street.",
+                addressLine1: "12 High Street",
+                town: "Shoreditch",
+                postcode: "E1 6AN",
+                phone: "+442071234567",
+                location: { lng: -0.0754, lat: 51.5245 },
+                googlePlaceId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
+              }
+            : {}),
       });
       if (details) {
         await makeShopHours(
           shop.id,
-          [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
-            weekday,
-            opens: weekday === 7 ? "10:00" : "07:30",
-            closes: weekday >= 5 ? "23:00" : "18:00",
-          })),
+          [1, 2, 3, 4, 5, 6, 7].map((weekday) =>
+            hours
+              ? { weekday, ...hours }
+              : {
+                  weekday,
+                  opens: weekday === 7 ? "10:00" : "07:30",
+                  closes: weekday >= 5 ? "23:00" : "18:00",
+                },
+          ),
           closureInDays === undefined
             ? []
             : [{ date: addDays(londonDate(new Date()), closureInDays), note: "Staff training" }],
@@ -1017,7 +1052,11 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
             : { streakWeeks, streakLastWeekStart: londonWeekStart(new Date()) }),
         });
         membershipId = membership.id;
-        for (let i = 0; i < visits; i += 1) await approvedVisit(membership, { seen: !celebrate });
+        for (let i = 0; i < visits; i += 1)
+          await approvedVisit(membership, {
+            seen: !celebrate,
+            ...(visitAmountPence === undefined ? {} : { amountPence: visitAmountPence }),
+          });
       }
       for (let i = 1; i <= openRequests; i += 1)
         await openRequestFrom(shop.id, `Member ${String(i)}`, (openRequests - i + 1) * 60_000);

@@ -76,8 +76,20 @@ export function KpiCard({
   );
 }
 
-/** "£1,234,567.89" → "£1," <wbr> "234," <wbr> "567.89": the only places the value may wrap. */
+/**
+ * "£1,234,567.89" → "£1," <wbr> "234," <wbr> "567.89": the only places the value may wrap. A currency code's no-break
+ * space ("SAR 1,290.00", DI-03) is one more: at 320 px "SAR 90.00" is wider than a two-column card.
+ */
 function breakAfterSeparators(value: string): React.ReactNode {
+  const code = /^[A-Z]{3}\u00a0/.exec(value)?.[0];
+  if (code)
+    return (
+      <>
+        {code}
+        <wbr />
+        {breakAfterSeparators(value.slice(code.length))}
+      </>
+    );
   const parts = value.split(",");
   if (parts.length === 1) return value;
   return parts.map((part, i) => (

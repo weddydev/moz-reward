@@ -98,4 +98,21 @@ describe("[P2-07] analytics view", () => {
       niceMax([3001]),
     ]).toEqual([0, 0, 10, 20, 250, 5000]);
   });
+
+  it("[DI-03] a shop outside the UK reads its days as London time, never 'UK' (the days are UK days, T-31)", () => {
+    const { days } = analyticsWindow(new Date("2026-09-10T10:00:00Z"), 7);
+    const report = analyticsReport({
+      days,
+      daily: new Map(),
+      membersAtStart: 0,
+      range: { visitors: 0, returning: 0 },
+    });
+    expect(analyticsView(report, 7, "SA").heading).toBe(
+      "Last 7 days: 4 Sep 2026 to 10 Sep 2026, London time.",
+    );
+    expect(analyticsView(report, 7, "GB").heading).toBe(
+      "Last 7 days: 4 Sep 2026 to 10 Sep 2026, UK time.",
+    );
+    expect(JSON.stringify(analyticsView(report, 7, "PK"))).not.toMatch(/\bUK\b/);
+  });
 });

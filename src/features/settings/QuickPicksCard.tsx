@@ -110,7 +110,8 @@ export function QuickPicksCard({
                 }}
               />
               <TextField
-                className="w-32 shrink-0"
+                // DI-03: "Price (SAR)" is wider than "Price (£)"; a UK shop's field keeps its width.
+                className={currency === "GBP" ? "w-32 shrink-0" : "w-40 shrink-0"}
                 label={`Price (${CURRENCY_INFO[currency].sign})`}
                 inputMode="decimal"
                 value={r.price}

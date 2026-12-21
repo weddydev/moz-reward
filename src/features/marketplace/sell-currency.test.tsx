@@ -80,4 +80,14 @@ describe("[DI-03] the sell form's currency", () => {
     );
     expect(screen.getByLabelText("Price (₹)")).toBeTruthy();
   });
+
+  it("the area hint names no postcode for a price in another currency; pounds keep today's hint", () => {
+    show({ currencies: CURRENCIES });
+    const hint = "A town or postcode district, like Camden or NW1. Never your full address.";
+    expect(screen.getByText(hint)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "SAR" } });
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(screen.getByText("Your town or district. Never your full address.")).toBeTruthy();
+    expect(screen.getByTestId("sell-form").textContent).not.toMatch(/postcode|\bUK\b/i);
+  });
 });

@@ -54,6 +54,7 @@ export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
         />
       }
       currency={currencyOf(country)}
+      country={country}
       {...historyView(versions, new Date(), currencyOf(country))}
     />
   );

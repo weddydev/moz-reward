@@ -9,6 +9,7 @@ import {
   offeredCountries,
   phoneHomeOf,
   pinInCountry,
+  ruleClock,
 } from "./countries";
 
 describe("[DI-01] country registry", () => {
@@ -106,5 +107,12 @@ describe("[DI-02] the country a shop's phone numbers are read as", () => {
   it("reads naturally in a sentence", () => {
     expect(countryInText("GB")).toBe("the UK");
     expect(countryInText("PK")).toBe("Pakistan");
+  });
+});
+
+describe("[DI-03] the clock a UK-time rule is named on", () => {
+  it("says UK time at a UK shop and London time at a shop elsewhere (the rule runs on UK time, T-31)", () => {
+    expect(ruleClock("GB")).toBe("UK time");
+    for (const code of ["SA", "IN", "PK"] as const) expect(ruleClock(code)).toBe("London time");
   });
 });

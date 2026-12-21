@@ -267,7 +267,12 @@ export function SellForm({
                 onChange={(e) => {
                   set("area", e.target.value);
                 }}
-                hint="A town or postcode district, like Camden or NW1. Never your full address."
+                // DI-03: a price in another currency is a seller outside the UK: no postcode district to give.
+                hint={
+                  draft.currency === "GBP"
+                    ? "A town or postcode district, like Camden or NW1. Never your full address."
+                    : "Your town or district. Never your full address."
+                }
                 // Room to paste and see the "too long" words (QA Q5), as the other fields allow twice their limit.
                 maxLength={AREA_MAX * 2}
                 error={errors.area}

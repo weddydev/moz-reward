@@ -9,6 +9,7 @@ import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
+import type { Currency } from "@/lib/money";
 import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles, listings, marketplaceSellers } from "@/server/db/schema";
 import { sealField } from "@/server/security/field-crypto";
@@ -39,6 +40,8 @@ export type SeedListing = {
   /** P4-03: the contact number (UK, E.164), sealed as the sell form seals it; none when left out. */
   phone?: string | undefined;
   phoneHidden?: boolean | undefined;
+  /** DI-03: default GBP. */
+  currency?: Currency | undefined;
 };
 
 export type SeededSeller = { sellerUserId: string; sellerCode: string; ids: string[] };
@@ -83,6 +86,7 @@ export async function seedMarketListings(input: {
         title: l.title,
         description: l.description ?? "Collection only. Ask for more photos.",
         pricePence: l.pricePence,
+        currency: l.currency ?? "GBP",
         category: l.category,
         areaLabel: `Camden, ${district}`,
         areaDistrict: district,

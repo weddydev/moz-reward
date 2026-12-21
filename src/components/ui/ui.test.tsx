@@ -241,6 +241,15 @@ describe("[P0-09] KpiCard", () => {
     expect(container.textContent).toContain("£1,234,567.89");
   });
 
+  it("[DI-03] a value in riyals or rupees may wrap after its currency code, never inside the number", () => {
+    render(<KpiCard label="Total spend" value={"SAR\u00a01,290.00"} />);
+    const value = screen.getByText(
+      (_, el) => el?.tagName === "P" && el.textContent === "SAR\u00a01,290.00",
+    );
+    expect(value.querySelectorAll("wbr")).toHaveLength(2);
+    expect(value.innerHTML).toBe("SAR&nbsp;<wbr>1,<wbr>290.00");
+  });
+
   it("leaves a value without separators as plain text", () => {
     render(<KpiCard label="Visits today" value="38" />);
     expect(screen.getByText("38").querySelectorAll("wbr")).toHaveLength(0);

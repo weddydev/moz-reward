@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { PlanLock } from "@/features/dashboard/PlanLock";
+import { type CountryCode, ruleClock } from "@/lib/countries";
 import {
   canonicalHappyHours,
   HAPPY_HOUR_LIMITS,
@@ -49,12 +50,15 @@ export function HappyHourEditor({
   version,
   happyHours,
   planLock = null,
+  country = "GB",
 }: {
   shopId: string;
   /** The programme version the editor was opened on (0 = no programme yet: the editor waits for one). */
   version: number;
   happyHours: HappyHours;
   planLock?: string | null;
+  /** DI-03: the shop's country: the windows run on UK time (T-31), named "London time" outside the UK. */
+  country?: CountryCode;
 }): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -150,8 +154,8 @@ export function HappyHourEditor({
                 Happy hour
               </h2>
               <p className="text-small text-ink-2">
-                Extra gold at quiet times. UK time; a window starts and ends on the same day. A
-                request counts at the time the customer sent it.
+                Extra gold at quiet times. {ruleClock(country)}; a window starts and ends on the
+                same day. A request counts at the time the customer sent it.
               </p>
             </div>
 
@@ -262,7 +266,7 @@ export function HappyHourEditor({
             />
             <Switch
               label="Tell members when it starts"
-              description="A notice to members who accept offers from you. It uses one of your 2 notices a week. No push between 9pm and 8am."
+              description={`A notice to members who accept offers from you. It uses one of your 2 notices a week. No push between 9pm and 8am${country === "GB" ? "" : `, ${ruleClock(country)}`}.`}
               checked={draft.notify}
               onCheckedChange={(notify) => {
                 setDraft((d) => ({ ...d, notify }));

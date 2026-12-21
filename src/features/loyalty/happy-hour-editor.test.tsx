@@ -55,3 +55,17 @@ describe("[P3-14] happy hour editor (P3-D close follow-ups)", () => {
     );
   });
 });
+
+describe("[DI-03] happy hour editor at a shop outside the UK", () => {
+  it("[DI-03] names the windows' clock as London time, never 'UK'; a UK shop keeps UK time", async () => {
+    const { HappyHourEditor } = await import("./HappyHourEditor");
+    const { container, unmount } = render(
+      <HappyHourEditor shopId={SHOP} version={3} happyHours={everyDay} country="SA" />,
+    );
+    expect(container.textContent).toContain("London time");
+    expect(container.textContent).not.toMatch(/\bUK\b/);
+    unmount();
+    await renderEditor(everyDay);
+    expect(screen.getByText(/UK time; a window starts/)).toBeTruthy();
+  });
+});

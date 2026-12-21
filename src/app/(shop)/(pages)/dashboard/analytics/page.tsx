@@ -25,6 +25,7 @@ import { cx } from "@/lib/cx";
 import { parseRange } from "@/lib/dashboard/analytics";
 import { gateShopRoute } from "@/server/portal/gate";
 import type { TopCustomer } from "@/server/repos/analytics";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import {
   loadAnalytics,
   loadTopCustomers,
@@ -60,15 +61,16 @@ export default async function ShopAnalyticsPage({
   const { shopId, scope, role } = await gateShopRoute("/dashboard/analytics");
   const range = parseRange((await searchParams).range);
   const now = new Date();
-  const [report, top] = await Promise.all([
+  const [report, top, country] = await Promise.all([
     loadAnalytics(scope, range, now),
     role !== "owner"
       ? Promise.resolve(null)
       : scope.kind === "viewas"
         ? loadTopCustomersInView(scope, range, now)
         : loadTopCustomers(shopId, range, now),
+    readShopCountry(scope),
   ]);
-  const view = analyticsView(report, range);
+  const view = analyticsView(report, range, country);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 lg:py-8">

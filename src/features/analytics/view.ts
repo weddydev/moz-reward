@@ -2,6 +2,7 @@
  * The Analytics page's view (P2-07, PRODUCT §14): KPI cards, chart series and the axis ticks, built from the
  * report. Pure, so the labels, the tick spacing and the empty states are unit-tested; the page renders.
  */
+import { type CountryCode, ruleClock } from "@/lib/countries";
 import type { AnalyticsDay, AnalyticsRange, AnalyticsReport } from "@/lib/dashboard/analytics";
 import { formatIsoDay, formatIsoDayMonth, formatIsoWeekdayDay } from "@/lib/format-date";
 
@@ -76,7 +77,12 @@ export type AnalyticsView = {
   quiet: boolean;
 };
 
-export function analyticsView(report: AnalyticsReport, range: AnalyticsRange): AnalyticsView {
+/** `country`: the shop's (DI-03); its days are UK days (T-31), named "London time" outside the UK. */
+export function analyticsView(
+  report: AnalyticsReport,
+  range: AnalyticsRange,
+  country: CountryCode = "GB",
+): AnalyticsView {
   const { days, summary: s } = report;
   const first = days[0]?.date;
   const last = days.at(-1)?.date;
@@ -87,8 +93,8 @@ export function analyticsView(report: AnalyticsReport, range: AnalyticsRange): A
   return {
     heading:
       first && last
-        ? `Last ${String(range)} days: ${fullDate(first)} to ${fullDate(last)}, UK time.`
-        : `Last ${String(range)} days, UK time.`,
+        ? `Last ${String(range)} days: ${fullDate(first)} to ${fullDate(last)}, ${ruleClock(country)}.`
+        : `Last ${String(range)} days, ${ruleClock(country)}.`,
     kpis: [
       {
         key: "visits",

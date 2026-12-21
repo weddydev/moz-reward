@@ -15,6 +15,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import { type CountryCode, ruleClock } from "@/lib/countries";
 import { formatDate } from "@/lib/format-date";
 import {
   describeEarn,
@@ -132,6 +133,7 @@ export function LoyaltySettings({
   rewardPicture,
   planLock = null,
   currency = "GBP",
+  country = "GB",
   referral = null,
   game = null,
 }: {
@@ -146,6 +148,8 @@ export function LoyaltySettings({
   planLock?: string | null;
   /** DI-03: the shop's currency, from its row. */
   currency?: Currency;
+  /** DI-03: the shop's country, from its row: UK-time rules are named "London time" outside the UK. */
+  country?: CountryCode;
 } & LoyaltyView): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -413,7 +417,7 @@ export function LoyaltySettings({
                   <h2 className="text-h3">Streak, tiers and expiry</h2>
                   <Switch
                     label="Weekly streak bonus"
-                    description="Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, UK time). Default — client to confirm."
+                    description={`Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, ${ruleClock(country)}). Default — client to confirm.`}
                     checked={draft.streakOn}
                     onCheckedChange={(on) => {
                       set("streakOn", on);
@@ -528,6 +532,7 @@ export function LoyaltySettings({
             version={version}
             happyHours={happyHours}
             planLock={planLock}
+            country={country}
           />
           {referral}
           {game}
