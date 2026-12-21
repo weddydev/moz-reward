@@ -3175,3 +3175,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Commits `b54875b1`, `a98078f1` on `wip/DI-01` (docs, DECISIONS, PHASES list, KNOWN_ISSUES); `pnpm check` green on `a98078f1` (5963 unit).
 - Next (exact): `/resume` → `git switch wip/DI-01` (HEAD `a98078f1`) → CI on it → `pnpm gate:task` alone → E2E `join-countries.spec.ts` + `/join` screenshots → land DI-01 → Deploy + staging check → DI-02.
 - Handoff 22:25 IST (talha.syed): baton free; CI 50819163001 on `4e614f5f` green; `a98078f1` docs-only (no CI run); next as above.
+- 22:40 IST (human): DI-06 simplified (CSS-only motion from existing Molten parts, no signature intro; DECISIONS). `wip/DI-01` HEAD `d1ece64a` (docs only).
