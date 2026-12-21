@@ -34,11 +34,14 @@ type Card = {
 
 const card = (page: Page) => page.getByTestId("member-card");
 // Enter turns the card (a tap does too); the keyboard way, because on touch screens the card sways while idle,
-// so it is never "stable" for a pointer click.
+// so it is never "stable" for a pointer click. The back shows through a `visibility` transition (KI-12) that Linux
+// WebKit can hold at `currentTime 0` for seconds with no frame drawn (KI-10: 2–5.3 s measured): wait for the face
+// itself with the 15 s end-state limit, not only for `data-face`.
 const flipToQr = async (page: Page): Promise<void> => {
   await card(page).locator(".m-mcard").focus();
   await page.keyboard.press("Enter");
   await expect(card(page).locator(".m-mcard")).toHaveAttribute("data-face", "back");
+  await expect(card(page).locator(".m-mface.m-back")).toBeVisible({ timeout: 15_000 });
 };
 
 /**
