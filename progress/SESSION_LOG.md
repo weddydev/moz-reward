@@ -3148,3 +3148,11 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Full runs after the fix: `pnpm e2e:visual` darwin 73/0; `pnpm e2e:linux --visual` 52/0 + 21/0 (iphone14/webkit `--workers 1`). gate:task PASS on `7db9c7c7` (unit 5921, int 8428, build, SAST).
 - CI on `7db9c7c7`: wip 50699451575 green (visual 73/0, after London midnight) and main 50704225247 green: two consecutive, no snapshot update. spec-repeat ×5 visual: iphone14 50699473919, pixel7 50699478249, desktop1440 50699482155, 105/105 each.
 - Criteria: 21 shots × 3 projects × 2 OSes (63 + 63 key-screen baselines), 0.2% (`VISUAL_THRESHOLD`); design-review findings fixed in C1 or in FOLLOWUPS (`[P5-10 design review]`); C-226 closed (CARRIED_LATER row removed).
+
+## 2026-12-21 (10:30 IST) — talha.syed — autopilot: P5-10 landed, P5-C closed
+- P5-10 `7db9c7c7` (wip CI 50699451575 + main 50704225247 green, spec-repeat ×5 50699473919/78249/82155); Deploy 50708963754 success; staging /sign-in + /join 390/1440 inspected.
+- P5-C close reviews: code APPROVE WITH FIXES (M1 sign-out deploy skew, M2 after-hydration chunk) → fixed `a30f8cb4` (gate:task PASS unit 5932, CI 50718218248 + main 50721702747 green); security PASS (P5-08..P5-10) and PASS (re-review of `a30f8cb4`); LOWs → FOLLOWUPS.
+- QA (qa-engineer, staging, Chromium + WebKit, 320/390/1440, nothing submitted): 0 majors, 5 minors → FOLLOWUPS (market listing carousel axe serious → P5-14).
+- Confirmed flake [P1-14] member card root-caused (KI-10 visibility transition stalls on Linux WebKit) → `14f4e787`; spec-repeat webkit 50723350312 + iphone14 50723354469 10/10; main CI 50728999342 green.
+- Deploy 50724498055 of `a30f8cb4` success; staging 200s; C-217 edge check 404/DYNAMIC. code-review done 7db9c7c7, security-reviewed a30f8cb4. Sentry for the release: NOT VERIFIED (no Sentry access from this session).
+

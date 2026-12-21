@@ -34,9 +34,15 @@ Started: baton taken (human's word), DR closed on the human's word (demo handed 
 ### Done
 - DR closed (human's word, 21 Dec 00:16); CLAUDE.md "Staging stays unbroken" (backup `docs/backup/CLAUDE.md.2026-12-21.bak`)
 - P5-10 steps A–C on `wip/P5-10` (not landed): harness + 20 key screens × 3 projects, darwin + linux baselines; spec-repeat ×5 green (50671271336/50671274012/50671276490, 100/100 each); design-reviewer: 1 HIGH + 4 MEDIUM fixed, LOWs to FOLLOWUPS; C-226 `e2e:visual` 73/73 darwin + linux. CI A 50665399830 green, B 50671260335 green.
-- Usage limit hit ~02:2x; restarted 02:55 by timer, step C resumed; next timer 08:02.
+- Usage limit hit ~02:2x; restarted 02:55 by timer, step C resumed; 08:02 timer fired with the run still going; next timer 13:07.
+- **P5-10 landed** `7db9c7c7` (CI visual job on every push; two green runs; spec-repeat ×5 green; Deploy 50708963754, staging checked).
+- **P5-C closed**: 2 MEDIUM fixed `a30f8cb4` (sign-out survives deploy skew and never pretends to sign out; after-hydration chunk retried + reported), flake fixed `14f4e787`, security PASS ×2, QA 0 majors; Deploy 50724498055, staging 200s.
 ### Parked (needs you)
+- **P6-01** (demo shops' data at launch) — the client must choose: move staging data to production or start fresh — ask them (H-134) — suggested: fresh.
+- **P5-12 steps F–L** (Tunnel, production up, backups on, edge/email/alerts, staging carries, rehearsal) — need you (H-110 Cloudflare Zero Trust + tunnels, H-105, H-102, H-104) and host steps on the VPS that also runs the live staging — pick a quiet-hour window; Claude then runs them inside a staging freeze with the undo written first.
 ### Decisions to review
+- Sign-out that fails now stays on the page with a message (before: went to the home page still signed in). Undo: revert `a30f8cb4`'s SignOutButton part.
+- P5-13 started before P5-11 (its dependency), code/doc parts only, since P5-12/P5-11 wait on you.
 - P5-10: text the server renders from its own clock (open/closed, today's hours row) is masked in screenshots, instead of a test-only server clock in the app (DECISIONS 21 Dec, on the branch).
 - P5-10 design fixes change what shop owners see on staging once landed: desktop sign-in gets an ivory panel with the static ingot (≥ 768 px), `/join` gets a static phone mock under the benefits (≥ 1024 px); phones unchanged (DESIGN §15).
 ### Questions

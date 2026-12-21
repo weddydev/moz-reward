@@ -262,7 +262,7 @@ Details: [`docs/phases/P5.md`](phases/P5.md)
 The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CARRIED rows keep their P5 names. Starts after the DR close.
 
 - [x] P5-10 · Visual regression baselines
-- [ ] P5-C closed with `/subphase-complete`
+- [x] P5-C closed with `/subphase-complete` (21 Dec, autopilot)
 - [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23)
 
 **P5-D · Production readiness**
