@@ -87,6 +87,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   "/dashboard/suggestions",
   "/delete-account",
   "/delete-account/done",
+  "/demo-terms",
   "/dev-cdn/[...key]",
   "/dev/guard-check",
   "/dev/molten",

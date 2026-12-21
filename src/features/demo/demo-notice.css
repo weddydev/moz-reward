@@ -1,0 +1,37 @@
+/*
+ * The demo badge (DI-04): a small pill centred in its own row at the top of the page (the root layout puts it before
+ * the page). In the page's flow, not floating, so it never sits on a button, a nav or the dock at any width
+ * (DECISIONS 22 Dec: a floating pill covered controls at 320/390). No motion of its own.
+ */
+.demo-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding: max(8px, env(safe-area-inset-top, 0px)) 12px 0;
+}
+.demo-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--gold-deep);
+  background: var(--obsidian);
+  color: var(--champagne);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: var(--shadow-lift-sm);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A 44 px tap target around the 32 px pill (DESIGN §13). */
+.demo-badge::before {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}

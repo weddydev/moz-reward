@@ -3401,3 +3401,9 @@ Consequence / revisit when: before any real non-UK launch (T-32); plan `docs/pla
 Decision: `overrides: "parse5@>=8.0.0 <8.1.1": ^8.1.1` for GHSA-wp8c-jm64-5g84 (high, denial of service on malformed surrogate pairs). Dev only, via jsdom (unit tests); 8.1.1 is from 7 Nov, past the 3-day age rule.
 Why: the advisory turned main's CI red on 22 Dec with DI-02's landing (`5242cc69`), so the Deploy was skipped; no app code was at fault (KI-118).
 Consequence / revisit when: remove the line once jsdom requires ≥ 8.1.1.
+
+## 2026-12-22 — DI-04: demo notice build choices (Claude, autopilot)
+Decision: (1) the notice's words live only in `src/lib/demo-notice.ts`; the local storage key is `moz:demo-notice:<FNV-1a of the text>`, so a wording change re-shows it once without a manual version bump. (2) The notice opens in `ResponsiveDialog` (BottomSheet on phones and tablets, Modal from lg; DESIGN §6's split), not a bottom sheet at 1440. (3) The badge is a small pill in its own row at the top of the page, in the page's flow, not floating: a floating pill bottom right at `--fixed-bottom` covered controls at 320/390 (the shop page's Play, Me's age row, `/join` inputs), against AC 2; the row covers nothing at any width (only with `DEMO_MODE` on; off, no page changes). (4) `/demo-terms` names the legal pages' contact (`OPERATOR.supportEmail`, still the H-15 placeholder). (5) `DEMO_MODE=1` is **not** set on staging yet: the human approves the text first (docs/plans/DI-04.md "Waiting for the human").
+Why: one-line wording edits; DESIGN's dialog split; nothing the badge covers; the brief's approval step (nobody awake on 22 Dec night).
+Consequence / revisit when: the human approves (or edits) the text and gives the contact address → the one-line `staging.env` change, Deploy, C-322's staging checks.
+

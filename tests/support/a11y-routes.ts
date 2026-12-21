@@ -140,6 +140,8 @@ const DEV_PAGE = "developer page: a 404 outside development and test, never show
 /** Pages the sweep leaves out, each with its reason. Keep it short: a page a person can see belongs to an area. */
 export const SWEEP_EXEMPT: Readonly<Record<string, string>> = {
   "/portal": "renders nothing: redirects to the user's home or the sign-in page (both swept)",
+  "/demo-terms":
+    "a 404 unless DEMO_MODE is on (off on the sweep's server); axe-checked with demo mode on in tests/e2e/demo-notice.spec.ts (DI-04)",
   "/dev/ui": DEV_PAGE,
   "/dev/molten": DEV_PAGE,
   "/dev/guard-check": DEV_PAGE,
