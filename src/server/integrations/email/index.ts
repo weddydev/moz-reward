@@ -55,6 +55,14 @@ function sendableHeaders(message: EmailMessage): Record<string, string> | undefi
   });
 }
 
+/**
+ * nodemailer resolves a host name with DNS queries (A and AAAA), not the hosts file. When only the AAAA query for
+ * `localhost` is answered it dials ::1 alone, and Mailpit is published on 127.0.0.1 only: ECONNREFUSED, reported
+ * as ESOCKET (KI-387). An address needs no lookup.
+ */
+const smtpHost = (host: string | undefined): string | undefined =>
+  host === "localhost" ? "127.0.0.1" : host;
+
 let smtpTransport: Transporter | undefined;
 
 /** SMTP (Mailpit in local/test; any SMTP relay elsewhere). */
@@ -63,7 +71,7 @@ const smtpProvider: EmailProvider = {
     const e = env();
     const headers = sendableHeaders(message);
     smtpTransport ??= nodemailer.createTransport({
-      host: e.SMTP_HOST,
+      host: smtpHost(e.SMTP_HOST),
       port: e.SMTP_PORT ?? 1025,
       secure: false,
       connectionTimeout: TIMEOUT_MS,
