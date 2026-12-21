@@ -3196,3 +3196,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - DI-02 staging check: health ready + worker, `/`, `/market`, `/sign-in`, `/join`, `/s/S9P63H`, `/s/V3K9GS` 200; no Country field (switch off).
 - DI-03 A `12bca1ef` (open status, announcements) and B `70935a23` (requests, receipts, offers, customers) on the shop's clock, pushed on `wip/DI-03`; step B's touched int + authz 1175/1175.
 - NOT VERIFIED: CI on `70935a23`; Sentry, host logs (H-137); signed-in screens on staging.
+
+## 2026-12-22 05:13 IST — Badshah (autopilot) — DI-03 landed
+- DI-03 on main `b6a44a07` (code `ef210e0d`): `gate:task` PASS (unit 6111, int 8503, E2E 12/0, release-check, SAST); CI 50923438192 green incl. the visual job, no snapshot updates.
+- Steps: A shop clock (open status, announcements), B requests/receipts/offers/customers, C money + `listings.currency` (migration 0146, expand-only; limits scaled per currency), D wording ("London time"), E2E `local-time-money.spec.ts`; screens 320/390/1440 viewed.
+- DI-04 started on `wip/DI-04` (notice text awaits the human; staging switch held back).
+- NOT VERIFIED: DI-03's Deploy + staging check; Sentry (H-137).

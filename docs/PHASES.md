@@ -239,7 +239,7 @@ Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English onl
 
 - [x] DI-01 · Shop country and sign-up outside the UK (22 Dec)
 - [x] DI-02 · Mobile numbers from the four countries (22 Dec)
-- [ ] DI-03 · Local time, money and wording
+- [x] DI-03 · Local time, money and wording (22 Dec)
 - [ ] DI-04 · Demo notice and demo terms
 - [ ] DI-06 · Install pages: one for customers, one for shops (human 21 Dec; before DI-05)
 - [ ] DI-07 · Scanner: ask for the camera again after a "Block" (human 21 Dec; before DI-05)

@@ -57,10 +57,13 @@ _Run in progress._
 ### Done
 - DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
 - DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS, live on staging (public pages checked)
+- DI-03 Local time, money and wording: main `b6a44a07`, CI 50923438192 (staging check pending)
 - Main red 01:50–02:41 on a new `parse5` advisory (test tools only): fixed, `bd1d0923`
 ### Parked (needs you)
+- DI-04: approve the demo notice text (DI.md DI-04, drafted 21 Dec) — then Claude adds `DEMO_MODE=1` to staging (one line, `docs/plans/DI-04.md`), which opens non-UK sign-up and the badge on staging; DI-05 waits on it. Suggested: approve as written.
 - H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
+- DI-03: loyalty limits scale per currency at about £1 = SAR 5 = ₹100 = PKR 200 (award cap, gold per unit, quick picks, starter rewards: "£15 off" → "SAR 75 off"); without it a PKR 500 cap and earning rates would break earning in the demo. UK unchanged. Receipt PDFs write "INR" (no ₹ in the PDF fonts). (DECISIONS 22 Dec "DI-03 step C")
 - Autopilot used for phase DI although `docs/phases/DI.md` says none, on Badshah's command.
 - Moderation speed test fails above 6 ms instead of 5 (one gate run measured 5.01 ms under load; the budget stays 5 ms) — undo: revert `0decb461` (DECISIONS 21 Dec).
 - DI-02: with `DEMO_MODE` off again, foreign members keep their account but can't use phone-based recovery or be found by phone (member ID or email instead).
