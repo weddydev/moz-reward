@@ -2,6 +2,8 @@
 
 For the two developers on call (best effort, business hours; ARCHITECTURE §11). Each procedure says **when** to use it, **steps**, and **how you know it worked**. Steps marked *(P0-15)* need the VPS and staging stack, which P0-15 builds; until then they are the plan, not yet rehearsed. Every phase extends this file for what it added.
 
+**Alert and Owner lines (P5-13):** every procedure starts with them; `scripts/runbook.test.ts` checks it (§1–3 and §15 are reference, not procedures). **Alert** names what tells us: an alert kind from §1 (emailed by the worker's health monitor), an UptimeRobot monitor, a GitHub issue, or "none (…)" with how the problem is found instead. **Owner** is who acts: **developers** = both developers, best effort in business hours, uptime alerts to both phones, no 24/7 rota (ARCHITECTURE §11); **platform team** = whoever holds the named admin role in `/admin`. Post-launch support is a separate agreement with the client: until the human confirms the support model (HUMAN_TASKS H-24), "developers" means the two of us during the build.
+
 Sections: [1 Alerts](#1-alerts-what-each-email-means) · [2 System page](#2-reading-the-system-page) · [3 Health endpoints](#3-health-endpoints) · [4 Deploy](#4-deploy) · [5 Rollback](#5-rollback) · [6 Restore and outbox replay](#6-restore-and-outbox-replay) · [7 Redis loss](#7-redis-loss) · [8 Worker down](#8-worker-down) · [9 Key leak](#9-key-leak) · [10 Email outage or quota](#10-email-provider-outage-or-quota) · [11 Free-tier quota exhausted](#11-free-tier-quota-exhausted) · [12 Disk full](#12-disk-nearly-full) · [13 Tunnel down](#13-cloudflare-tunnel-down) · [14 VPS rebuild](#14-full-vps-rebuild) · [15 Logs](#15-logs) · [18 Data key](#18-rotate-the-data-encryption-key-data_encryption_key) · [20 Integrity issues](#20-integrity-issues-reconciliation-triage) · [21 Stuck outbox or receipts](#21-stuck-outbox-rows-or-receipt-pdfs) · [22 SSE storms](#22-sse-reconnect-storms) · [23 Review help](#23-review-help-on-off-and-the-daily-number) · [24 VAPID keys](#24-vapid-keys-web-push-rotate-or-recover) · [25 Activation failures](#25-shop-activation-failures) · [26 Invoice re-issue](#26-invoice-re-issue-missing-pdf-lost-email-wrong-invoice) · [27 Uploads](#27-upload-pipeline-failures-shop-photos-logos-banners-receipt-photos) · [28 Data requests](#28-data-requests-export-dsar-and-deletion) · [29 Retention alarm](#29-retention-purge-alarm) · [30 View-as audit](#30-view-as-shop-auditing-what-an-admin-saw)
 
 Ground rules: rotate or contain first, investigate second. Never paste a secret into chat, a ticket or a log. Record what happened in `progress/SESSION_LOG.md` (and a DECISIONS entry if you changed how something works).
@@ -69,6 +71,9 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 
 ## 4. Deploy
 
+**Alert:** none (a planned operation; a failure shows as a red Deploy run, and the previous release keeps serving).
+**Owner:** developers (a production tag is started by one of us).
+
 *(P0-15)* Staging deploys on every green push to `main`; production on a `v*` tag, started by a human.
 1. Check CI is green on the commit (`gh run list --limit 1`) and the System page shows no open alerts.
 2. Production: `gh workflow run deploy.yml -f tag=vX.Y.Z` (GitHub Free mode refuses a tag without a green CI run).
@@ -89,12 +94,18 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 
 ## 5. Rollback
 
+**Alert:** none of its own (found by a red deploy smoke, new Sentry issues or `error.unexpected` for the release, or UptimeRobot right after a release).
+**Owner:** developers.
+
 *(P0-15)* When a release misbehaves and a fix isn't minutes away.
 1. `gh workflow run deploy.yml -f tag=<previous tag>` — the host keeps the last 3 images, so no rebuild.
 2. Migrations are expand-only, so the previous image runs on the new schema; never roll a migration back by hand.
 3. **Worked when:** as §4, with `APP_RELEASE` back to the previous SHA. Write down why in SESSION_LOG.
 
 ## 6. Restore and outbox replay
+
+**Alert:** `health.backup` for a broken backup chain; lost or corrupted data has no alert (found by a report, `integrity.issue` or a failed release).
+**Owner:** developers (the restore key is in the password manager).
 
 When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RTO ≤ 2 h.
 1. *(P0-15)* Stop the web and worker containers (keep Postgres): no writes during the restore.
@@ -199,6 +210,9 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 
 ## 7. Redis loss
 
+**Alert:** `health.redis`, `health.redis_memory`, `outbox.lost` (§1); UptimeRobot on `/api/health/ready`.
+**Owner:** developers.
+
 **redis-queue** (BullMQ, rate limits, alert dedup, email/Sentry counters; AOF everysec, `noeviction`).
 - Symptoms: `health.redis`, `/api/health/ready` 503, actions needing a rate limit return "temporarily unavailable" (fail-closed), sign-in limits closed. Alerts still arrive (the worker dedups in memory while Redis is down).
 1. `docker compose ps redis-queue` and its logs: OOM, disk, AOF corruption (`redis-check-aof --fix` on a copy first).
@@ -212,6 +226,9 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 
 ## 8. Worker down
 
+**Alert:** `health.scheduler`, `outbox.stale`, `health.queue_lag` (§1); UptimeRobot on `/api/health/worker`.
+**Owner:** developers.
+
 Symptoms: `/api/health/worker` 503, stale System page banner, `health.scheduler`, `outbox.stale`, `health.queue_lag`.
 1. `docker compose ps worker`; logs: look for `worker.start_failed` (env or database role refused at boot — the message names the variable) or crashes (Sentry, `process: worker`).
 2. Restart it. It re-registers schedules idempotently and the relay picks up waiting outbox rows.
@@ -219,6 +236,9 @@ Symptoms: `/api/health/worker` 503, stale System page banner, `health.scheduler`
 - Locally: `pnpm worker` (needs `pnpm services:up`).
 
 ## 9. Key leak
+
+**Alert:** none (found by a report, a provider's notice, or an alert that points at misuse, e.g. `auth.break_glass_sign_in`, `broadcast.scheduled`, `auth.admin_ip_denied`).
+**Owner:** developers (rotate first; a key held only in a provider dashboard needs that account's holder).
 
 Rotate first, investigate second. Inventory and rotation consequences: SECURITY §7.
 1. Identify the secret and every environment that used it (each environment has its own values).
@@ -230,11 +250,17 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 
 ## 10. Email provider outage or quota
 
+**Alert:** `quota.email`, `quota.email_month`; `health.failed_jobs` once both providers fail (§1).
+**Owner:** developers.
+
 - **Resend down or over its cap**: sends fail over to Brevo automatically (P0-19); logs show `email provider failed; sending through the fallback`. Nothing to do unless both fail.
 - **Both failing**: auth emails fail; the action shows a retry message. Check status pages; if a key was revoked, see §9. Jobs retry with backoff, then dead-letter (`health.failed_jobs`); re-run them from the System page later (P2) or re-dispatch with §6 step 4.
 - **`quota.email` (≥ 70% of the daily cap)**: until P2-11 adds the drop order, check what is sending (logs `kind`), stop any non-critical bulk send. Ops alerts and sign-in/security mail are never dropped (ARCHITECTURE §10). Counter resets at UK midnight.
 
 ## 11. Free-tier quota exhausted
+
+**Alert:** `quota.sentry`, `quota.email`, `quota.email_month`, `quota.r2_storage`, `quota.r2_ops`, `quota.uptime_monitors` (health monitor emails); Actions minutes: the scheduled `budget-alert` job, which opens the `scheduled-ci` issue at 70%.
+**Owner:** developers.
 
 | Service | What happens | Do |
 |---|---|---|
@@ -244,12 +270,18 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 
 ## 12. Disk nearly full
 
+**Alert:** `health.disk` (≥ 80%; §1).
+**Owner:** developers.
+
 `health.disk` at 80%.
 1. `df -h`, `docker system df`; largest: Postgres volume, `pg_wal` (WAL archiving stuck? → `health.backup`), Docker logs (rotation should cap them, §15), old images (deploy keeps 3).
 2. `docker image prune` (keeps tagged releases), clear old build cache; never delete files inside the Postgres volume by hand.
 3. **Worked when:** usage below 80% and the alert stops.
 
 ## 13. Cloudflare Tunnel down
+
+**Alert:** UptimeRobot "down" on the health monitors while the containers are healthy on the host; `health.synthetic`; `health.origin_firewall` for the origin lock.
+**Owner:** developers.
 
 *(P0-15)* Site unreachable from outside, UptimeRobot alerts, but the containers are healthy on the host.
 1. `docker compose logs cloudflared`; Cloudflare dashboard → Zero Trust → Tunnels: connector status.
@@ -263,6 +295,9 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - **Worked when:** the deploy's smoke (200 via the hostname) and its direct-IP probes (curl exit 28 on 443 and 80) both pass.
 
 ## 14. Full VPS rebuild
+
+**Alert:** none of its own (every UptimeRobot monitor down and `health.synthetic` with the host unreachable, or a decision that the host can't be trusted).
+**Owner:** developers (the Hostinger account needs its holder).
 
 *(P0-15; rehearsed once in P5)* When the VPS is lost or untrustworthy. RTO target 2 h.
 1. New Hostinger VPS (UK), add both developers' SSH keys (HUMAN_TASKS H-06).
@@ -281,6 +316,9 @@ Rotate first, investigate second. Inventory and rotation consequences: SECURITY 
 - Retention (P5-12, C-315; COMPLIANCE §2.6 "Application logs — 30 days"): every container logs to journald (Docker's `journald` driver, `infra/docker/daemon.json`; `docker compose logs` works as before), and journald keeps 30 days (`MaxRetentionSec=30day`, files closed daily, `SystemMaxUse=8G` as the disk backstop; `/etc/systemd/journald.conf.d/60-moz.conf` from `infra/host/files/journald/`). Caddy's access log rolls daily and at 50 MiB and keeps 720 h (`infra/caddy/common.caddy`). Check: `journalctl --header | grep -i 'head timestamp'` (no older than 30 days) and `ls -l --time-style=long-iso /var/lib/moz/<env>/caddy-logs/`. The driver change applies to a container when it is next created (every deploy recreates them). Host services (sshd, fail2ban) share the same 30-day journal.
 
 ## 16. Demo accounts on staging
+
+**Alert:** none (a planned task: before a demo or after `db:seed --reset`).
+**Owner:** developers (run in your own terminal, never through Claude).
 
 *(P0-16, H-36)* Sign-in details are derived on the host, never stored. Run in **your own terminal** (never through
 Claude), then copy the output into the password manager entry "Moz Rewards staging demo accounts":
@@ -303,6 +341,9 @@ a failed check means a password-only sign-in path exists: stop the demo prep and
 seed added). After a release that changes the demo data, run the reset above before the next demo.
 
 ## 17. Shop-code lookups (`/s/<code>`)
+
+**Alert:** none (found by a shop's or customer's report of the 429 page, or 429s in the Caddy log, §15).
+**Owner:** developers.
 **Our limit is the real control (P1-02, C-15):** 60 lookups per minute per client IP (the address Caddy saw, never a
 client header), in redis-queue (`shop-lookup` key). Over the limit → a friendly 429 page with `Retry-After`; no
 database read. It **fails open** (a public page): with Redis down, landings still render and only this limit is off.
@@ -321,6 +362,9 @@ limit is the only one on `/s/*`; nothing Cloudflare-side answers a lookup flood 
   60/min limit is too low for that site: record it in DECISIONS and raise `LANDING_LIMIT` (src/server/security/landing-limit.ts).
 
 ## 18. Rotate the data encryption key (`DATA_ENCRYPTION_KEY`)
+
+**Alert:** none (a planned rotation, or step 1 of §9 after a leak).
+**Owner:** developers.
 
 *(P1-04)* Phone numbers (and every later `*_enc` column) are sealed with AES-256-GCM under `DATA_ENCRYPTION_KEY`;
 each value stores the **key id**, which is derived from the key itself (`k` + 10 hex characters, `keyIdOf`), so an id
@@ -363,6 +407,9 @@ a key leak (§9) or on a schedule. One environment at a time, staging first.
 
 ## 19. Switch off the service worker (kill switch)
 
+**Alert:** none (found by reports of stale or offline pages while online, or Sentry issues for a new worker release).
+**Owner:** developers.
+
 *(P1-14)* `public/sw.js` is served `Cache-Control: no-cache` and registered with `updateViaCache: "none"`, so every
 visit re-checks it. If a worker release misbehaves (pages served from the offline shell while online, stale files),
 replace the file's whole content with the version below, deploy, and keep it until a fixed worker ships:
@@ -387,6 +434,9 @@ keeps the old version and tries again on a later visit; when that can't be accep
 flag (it calls `skipWaiting()` itself).
 
 ## 20. Integrity issues (reconciliation triage)
+
+**Alert:** `integrity.issue`; `health.sweep` when the integrity run is late (§1).
+**Owner:** developers.
 
 *(P1-17, P1-18)* The nightly run (04:00 UK, `sweep:integrity-check`) compares each membership's ledger, replayed
 through the loyalty engine, with its cached counters, and checks receipts, rewards and requests. It is read-only:
@@ -425,6 +475,9 @@ no longer finds it marks it resolved. The System page lists them from P2; until 
 
 ## 21. Stuck outbox rows or receipt PDFs
 
+**Alert:** `outbox.stale`, `outbox.lost`, `health.failed_jobs` (§1).
+**Owner:** developers.
+
 *(P0-18, P1-12, P1-18)* Every side effect (jobs, realtime events, emails, receipt PDFs) is an `outbox` row written in
 the same transaction as the data; the relay inside the worker dispatches it to redis-queue and the worker marks it
 complete. Alerts: `outbox.stale` (waiting > 2 min), `outbox.lost` (dispatched but gone from Redis, re-sent
@@ -462,6 +515,9 @@ automatically), `health.failed_jobs` (dead-lettered).
 
 ## 22. SSE reconnect storms
 
+**Alert:** none of its own (found on the System page's "Live connections (SSE)", 503s on `/api/sse/*` in the Caddy log, or Sentry for the release).
+**Owner:** developers.
+
 *(P1-10, P1-18)* Live updates use Server-Sent Events (`/api/sse/me`, `/api/sse/shop/<id>`) through Cloudflare and
 Caddy to both web replicas. Built-in brakes: clients reconnect with exponential backoff and full jitter (1 s
 doubling to 30 s, `src/lib/realtime/backoff.ts`); a deploy or shutdown sends each stream a jittered `retry:` before
@@ -487,6 +543,9 @@ and pages poll every 15 s instead.
 
 ## 23. Review help: on, off and the daily number
 
+**Alert:** none (a setting the admin owner changes on `/admin/content`; `health.redis` if the daily count can't be read).
+**Owner:** platform team (admin owner); developers for anything on the host.
+
 *(P3-02, P3-02b)* "Help me write it" in the review sheet writes a short draft on our own server from the customer's
 stars, phrases and note. Nothing is sent to any outside service and nothing costs money. Reviews never depend on it:
 when it is off the button is hidden, and when a draft can't be made the customer types their own words.
@@ -502,6 +561,9 @@ whatever the card says; `true` does nothing. Production stays off until launch (
 count fails closed (log line "Review help counter unavailable"). Fix redis-queue (`health.redis`); nothing else to do.
 
 ## 24. VAPID keys (Web Push): rotate or recover
+
+**Alert:** `push.refused` with 403 from every push service (§1).
+**Owner:** developers.
 
 *(P3-07, SECURITY §7)* Each environment has its own pair: `VAPID_PRIVATE_KEY_<ENV>` and `VAPID_PUBLIC_KEY_<ENV>`
 (worker env; the deploy job also builds the image with `VAPID_PUBLIC_KEY_<ENV>` as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, so the
@@ -525,6 +587,9 @@ lost or leaked key is never recovered, it is replaced.
 match (e.g. one secret updated by hand). Re-run the rotation above for that environment.
 
 ## 25. Shop activation failures
+
+**Alert:** none for a refused activation (the admin sees the error on the page); `health.failed_jobs` for its invoice PDF or email job.
+**Owner:** platform team (admin owner or finance); developers for a failed job.
 
 *(P2-09, P2-12)* An admin owner or finance activates an approved application on `/admin/applications/<id>`: one
 transaction creates the shop, its plan and payment, the owner invite, the invoice (next gap-free number) and the outbox
@@ -557,6 +622,9 @@ dashboard, and the invoice downloads from `/admin/plans`.
 
 ## 26. Invoice re-issue: missing PDF, lost email, wrong invoice
 
+**Alert:** `health.failed_jobs` for `pdf:invoice` or the invoice email; otherwise a shop's request.
+**Owner:** platform team (admin owner or finance); developers for a failed job.
+
 *(P2-09, P2-12; COMPLIANCE §2.6)* Invoices and payments are append-only money records: no one, not even the database
 owner role through the app, can change or delete an issued invoice. Keep that in mind for each case:
 
@@ -579,6 +647,9 @@ owner role through the app, can change or delete an issued invoice. Keep that in
 **Worked when:** the PDF downloads, and a credit note shows under "Latest credit notes" with its own PDF.
 
 ## 27. Upload pipeline failures (shop photos, logos, banners, receipt photos)
+
+**Alert:** `health.failed_jobs` (`images` queue) and `health.queue_lag` (§1); otherwise a shop's report.
+**Owner:** developers.
 
 *(P2-05, P3-04)* The browser uploads the original to the incoming bucket with a short-lived signed URL; the
 `images` job checks and re-encodes it (sharp in a worker thread; offer banners render in a child process), writes the variants to the public bucket (served by
@@ -619,6 +690,9 @@ the app origin, lifecycle `incoming-expiry` 2 days; never public). Names, region
 
 ## 28. Data requests: export (DSAR) and deletion
 
+**Alert:** `dsar.failed`, `erasure.refused`, `erasure.overdue` (§1); the requests list is the daily signal.
+**Owner:** platform team (admin owner and support), inside the one-month deadline; developers for a failed job.
+
 *(P2-13; COMPLIANCE §2.7, PRODUCT §16–17)* The legal deadline is **one calendar month** from the request (`due_at` on
 the row). Open requests: Admin → Customers → Data requests (`/admin/customers/requests`, admin owner and support).
 
@@ -651,6 +725,9 @@ SELECT kind, status, source, due_at, failure FROM data_requests
 
 ## 29. Retention purge alarm
 
+**Alert:** `health.sweep` naming `retention`; `health.failed_jobs` for `scheduled:retention` (§1).
+**Owner:** developers.
+
 *(P2-13 step F; COMPLIANCE §2.6)* `scheduled:retention` runs daily at 04:15 (London) as the worker: it deletes rows
 past their period in batches of 1,000 for each rule in `src/lib/retention.ts` (sessions, verifications, device
 signals, closed requests, reveal logs, fraud flags, rejected applications, finished recoveries and data requests,
@@ -673,6 +750,9 @@ Every run is idempotent and picks up where the last stopped, so a missed day nee
 **Worked when:** the next run's `system.sweep` audit row shows counts and `health.sweep` stops naming `retention`.
 
 ## 30. View as shop: auditing what an admin saw
+
+**Alert:** none (an audit question: a shop asks, or a review of admin access).
+**Owner:** platform team (admin owner); developers for an audit export (§47).
 
 *(P2-12; SECURITY §12)* An admin owner or support can open a shop's dashboard read-only from `/admin/shops/<id>` →
 View as shop (a banner shows while it lasts). A view lasts 30 minutes, ends on Exit, sign-out, a new view or the admin
@@ -698,6 +778,9 @@ Every view is on record: `view_as.start` and `view_as.end` (entity `shop`) and o
 
 ## 31. Staging load-test data left behind (P2-16)
 
+**Alert:** none (after a staging load run that was cut short).
+**Owner:** developers.
+
 The load seed (shops prefixed for load tests, `@load.invalid` members, their sessions) exists only during a staging load run (`scripts/gate-staging-run.sh --load-seed`, DECISIONS 7 Dec "P2-16 M–S"). The wrapper removes it at exit, and a one-shot host timer `moz-load-seed-backstop` removes it 6 h later if that cleanup failed. **A host reboot drops that timer**, and the sessions refresh to 30 days on use (KI-329). So after a reboot or a killed run, from a VPS admin shell:
 
 ```
@@ -709,6 +792,9 @@ sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
 
 ## 32. Staging load-test IP exemption (P2-16 step N)
 
+**Alert:** none (a planned step of a staging load run).
+**Owner:** developers.
+
 A load run comes from one laptop, so staging's per-IP limits on the public reads (`/s/<code>` and `/t/<id>`, `/offers*`, SSE connects, the member QR) would refuse it. While `LOAD_TEST_IP` + `LOAD_TEST_UNTIL` are set on web-1/web-2, refusals for exactly that IPv4 on those four scopes are let through and counted (log `load_test.ip_skips`, counts per scope only; boot sends a Sentry warning "Load-test IP exemption active"). Per-user, per-staff, per-shop, auth, mail and action limits, Turnstile and fail-closed on a Redis outage are untouched. Production refuses to boot with either variable.
 
 - **On:** `scripts/gate-staging-run.sh --load-test-ip …` (operator's terminal, admin SSH) reads the laptop's IPv4 from Cloudflare (`/cdn-cgi/trace`), asks for the Cloudflare skip rule (H-83), then runs `sudo moz-deploy load-test-ip staging <a-b-c-d>`: a root-only `/etc/moz/staging/env/load-test.env` with an end 6 h ahead, web-1 then web-2 recreated and checked. k6 and sse-hold stop before sending load if Cloudflare sees another address.
@@ -717,6 +803,9 @@ A load run comes from one laptop, so staging's per-IP limits on the public reads
 - **Backstops:** after its end the app ignores the values without a restart (a boot with an expired value logs and sends "…expired, ignored"); `moz-load-test-prune.timer` (every 15 min, Persistent) removes the file and recreates web once it is within 15 min of its end; `release` and `rollback` drop a stale file before web rolls (a valid one survives a deploy). Check: `sudo ls /etc/moz/staging/env/load-test.env` (absent = off); `sudo docker inspect moz-staging-web-1-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -c '^LOAD_TEST_IP='` (0 = off; never print the values).
 
 ## 33. Push provider failure (Web Push)
+
+**Alert:** `push.refused` (§1); otherwise customers report missing pings (the inbox still has every notice).
+**Owner:** developers.
 
 *(P3-07, P3-14; `src/server/jobs/push-dispatch.ts`, `src/server/notifications/push-status.ts`)* Push is best effort:
 every notice also lands in the customer's inbox, so a push outage loses nothing but the ping.
@@ -733,6 +822,9 @@ every notice also lands in the customer's inbox, so a push outage loses nothing 
 - **Worked when:** the next `push fan-out done` line shows `sent` > 0 and no new `push.refused` alert.
 
 ## 34. Announcement stuck in fan-out
+
+**Alert:** none of its own (found by the owner's report or the stuck-row query below; `health.failed_jobs` for a dead-lettered `notifications:announcement`, `outbox.stale` if the relay is stuck).
+**Owner:** developers.
 
 *(P3-08; `src/server/services/announcements.ts`)* An owner's announcement goes out page by page (`status` `scheduled` →
 `sending` → `sent`), each page in its own transaction behind `send_cursor`; the minute sweep `announcements-send` (and
@@ -753,6 +845,9 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 
 ## 35. Email: provider failover and the budget near the cap
 
+**Alert:** `quota.email`, `quota.email_month` (§1).
+**Owner:** developers.
+
 *(P0-19, P2-11, P3-12; `src/server/emails/budget.ts`)* The general outage steps are §10; this is what P2/P3 added.
 
 - **Failover:** Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
@@ -771,6 +866,9 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 
 ## 36. Review help: kill switch and spend
 
+**Alert:** none (a decision; the switch is the admin owner's card).
+**Owner:** platform team (admin owner).
+
 *(P3-02b)* Review help runs on our own server: no outside AI provider, no API key, nothing billed (DECISIONS 5 Dec
 "P3-02b"), so there is no spend cap to watch. The **kill switch** is the admin owner's "Review help" card on
 `/admin/content` (§23), or `FLAG_AI_REVIEW_HELP=false` in the environment, which forces it off whatever the card says.
@@ -778,6 +876,9 @@ Customers then don't see the button and write their own words; reviews never dep
 back only as a new adapter with its own budget, processor row and security review (DECISIONS "P3-02b").
 
 ## 37. Announcement fan-out 10k on staging (P3-14 criterion 4)
+
+**Alert:** none (a planned staging test run).
+**Owner:** developers.
 
 *(P3-14; `scripts/staging-fanout-run.sh`, `scripts/lib/load-fanout.ts`; DECISIONS 9 Dec "P3-14 fan-out seed" / "fan-out
 timer")* One announcement fanned out to 10,000 seeded members must complete in < 10 min, push + inbox only (zero email
@@ -818,6 +919,9 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
   deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).
 
 ## 38. Fraud monitor: flag review and actions (P4-08)
+
+**Alert:** `fraud.flag` (§1); the Overview's "Fraud flags" tile; the daily review.
+**Owner:** platform team (admin owner, support, moderator; money and team actions owner/support only).
 
 **When:** a `fraud.flag` alert email (§1), the Overview's "Fraud flags" tile shows open flags, or the daily review.
 Nothing happens to a customer, a team member or an award until an admin acts on the flag (DPIA: review first).
@@ -925,6 +1029,9 @@ with the note "fraud:latency probe".
 
 ## 39. Broadcasts: cancel, stuck sends, resend, emergency stop (P4-09)
 
+**Alert:** `broadcast.scheduled` (§1); `health.sweep` if the send sweep is late.
+**Owner:** platform team (admin owner); developers when neither of us scheduled it (§9).
+
 *(P4-09; `src/server/services/broadcasts.ts` (admin side), `src/server/services/broadcast-send.ts` (the send))* An
 admin owner's platform broadcast reaches the team (owners and staff) of every shop whose plan is active, expiring or in
 grace (PRODUCT §15, `platform-broadcast`): an inbox notice ("All" tab), a push to devices with push on, and the
@@ -967,6 +1074,9 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
 
 ## 40. Customers search index after a Postgres upgrade (P4-10)
 
+**Alert:** none (after a Postgres major upgrade or an `unaccent.rules` change, or a report that search misses accented names).
+**Owner:** developers.
+
 - **When:** after a Postgres major upgrade, a change to `unaccent.rules`, or when the shop Customers search stops
   finding "Zoe" for "Zoë" (the index and `public.moz_fold` disagree).
 - **Why:** `customer_profiles_full_name_fold_trgm_idx` indexes `public.moz_fold(full_name)` (NFKC, unaccent, lower;
@@ -979,6 +1089,9 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   rows with `SET enable_bitmapscan = off` and without.
 
 ## 41. Moderation backlog and a missed 48-hour review (P4-04)
+
+**Alert:** none by email: the admin Overview's "past the 48-hour review time" tile and the "Past 48 hours" tab are the signal.
+**Owner:** platform team (moderators; admin owner).
 
 - **When:** the admin Overview says "N moderation items are past the 48-hour review time", or `/admin/moderation`'s
   "Past 48 hours (N)" tab is not empty. There is no email alert for it: the Overview tile is the signal, so the daily
@@ -999,6 +1112,9 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
 - **Worked when:** the "Past 48 hours" count is 0 and the Overview line has gone.
 
 ## 42. Illegal content: take it down and keep the records (Online Safety Act)
+
+**Alert:** none (a report, a keyword hold or a moderator's own find).
+**Owner:** platform team (moderators; admin owner); developers to keep the records.
 
 - **When:** a report, a keyword hold or a moderator's own find shows content that looks illegal (COMPLIANCE §4's
   prohibited list is wider: illegal is the subset that is a crime to offer, e.g. weapons, drugs, stolen goods, child
@@ -1024,6 +1140,9 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
 
 ## 43. Fraud: a high-severity flag (P4-08)
 
+**Alert:** `fraud.flag` with "HIGH severity" in the subject (§1).
+**Owner:** platform team (admin owner, support); developers if an account looks taken over (§9).
+
 The everyday flag review is §38; this is the faster path for a **high** flag. High means: an award far over the
 shop's average or a team member's many awards to one member (`award_over_shop_average`, `staff_customer_weekly` over
 their high bounds), an award shared with a device seen outside the shop (`award_same_device`), an award to a team
@@ -1046,6 +1165,9 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
   (SESSION_LOG or the client's) says what was done and why.
 
 ## 44. Game exploit: rewards paid for scores that weren't played fairly (P4-06, P4-07)
+
+**Alert:** `fraud.flag` for the `game_score_implausible` / `game_score_pattern` rules (§1); otherwise a shop's report.
+**Owner:** platform team (admin owner, support); developers for the game code.
 
 - **When:** several `game_score_implausible` / `game_score_pattern` flags at once, a weekly board topped by scores
   no one could play, or a shop reporting game rewards it didn't expect.
@@ -1071,6 +1193,9 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
 
 ## 45. Marketplace kill switch (P4-01, P4-05)
 
+**Alert:** none (a decision: a flood of bad listings, a backlog §41 can't clear, a security problem, or an instruction).
+**Owner:** platform team (admin owner).
+
 - **When:** the Market must stop at once: a flood of illegal or scam listings, a moderation backlog that can't keep
   up (§41), a security problem in a Market page, or the client's or solicitor's instruction.
 - **Do:** turn **`marketplace` off**. There is no switch for it on the admin pages yet: as the database owner,
@@ -1092,6 +1217,9 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
 
 ## 46. A shop asks to end a private offer early (H-79)
 
+**Alert:** none (a shop's request to support).
+**Owner:** platform team (support or admin owner).
+
 A shop can send a private offer but has no button to end it early (human's decision (a), 14 Dec 2026). When a shop
 asks support to stop one:
 - **Check:** the request comes from the shop's owner or a manager (reply to the address on the shop account), and
@@ -1102,6 +1230,9 @@ asks support to stop one:
 - **Worked when:** the offer is gone from the Live offers list.
 
 ## 47. Audit log export and verification (P5-07, SECURITY §12)
+
+**Alert:** `audit.export_lag`, `audit.integrity`, `audit.drop_refused` (health monitor emails).
+**Owner:** developers.
 - **What runs:** `scheduled:audit-export` hourly at :12 writes each finished UTC hour of `audit_logs` to the
   write-once audit bucket (`moz-audit-<env>` on R2 with a bucket lock rule, H-103; `moz-audit` in MinIO locally with
   object lock) as one hash-chained NDJSON object, `audit/<chain>/YYYY/MM/DD/HH.ndjson`: one line per row (every stored
@@ -1132,6 +1263,9 @@ asks support to stop one:
   (the chain's anchors).
 
 ## 48. Break-glass admin account (P5-07, SECURITY §15)
+
+**Alert:** `auth.break_glass_sign_in`, `auth.break_glass_failed`, `auth.break_glass_changed` (security alerts to both of us).
+**Owner:** developers (the sealed credentials are in the password manager).
 - **What it is:** one sealed admin **owner** per environment, for when no owner can sign in (lost passkeys and
   authenticators, an owner gone). Password + TOTP only (no passkey, exempt from the owner passkey rule); credentials
   live only in the password manager. Its session lasts **30 minutes** from sign-in, obeys the admin IP allowlist and
@@ -1169,15 +1303,24 @@ asks support to stop one:
   `@removed.invalid` address) for the audit history. Rotate yearly, and whenever anyone who could read it leaves.
 
 ## 49. Renewing security.txt (P5-07, RFC 9116)
+
+**Alert:** none by email: `pnpm check` turns red 60 days before `Expires` (`src/lib/security-txt.test.ts`).
+**Owner:** developers.
 `/.well-known/security.txt` is served in production only; its `Expires` is the fixed `SECURITY_TXT_EXPIRES` in `infra/deploy/production.env`. The unit test `src/lib/security-txt.test.ts` turns `pnpm check` red **60 days before** it lapses. To renew: set a new date at most 365 days ahead (UTC, `YYYY-MM-DDT00:00:00Z`), check the contact mailbox still reaches both developers (H-107), commit, and deploy production. Check after the deploy: `curl -s https://mozrewards.com/.well-known/security.txt` shows the new `Expires`. A new contact address changes `SECURITY_CONTACT` the same way (the disclosure page reads it too).
 
 ## 50. Weekly ZAP, CodeQL alerts and SBOMs (P5-07, SECURITY §10)
+
+**Alert:** a failed ZAP run opens the `scheduled-ci` issue; CodeQL alerts wait in Security → Code scanning (no email of ours).
+**Owner:** developers.
 - **ZAP** (`scheduled.yml`, Mondays 04:41 UTC, or *Run workflow* → suite `zap`): a passive baseline of staging past its basic auth (header built from `BASIC_AUTH_PASSWORD_STAGING`, masked, sent to the staging host only). Only the counts (high / medium / low / informational, ZAP's exit code) appear in the run's **job summary**; no report is uploaded (public repo). A failed run opens an issue with no alert detail. To see the alerts, re-run the baseline from a laptop into the git-ignored `.artifacts/` (P5-07 step G command), fix test-first, or record an accepted risk in DECISIONS. The job is dormant while the `STAGING_URL` repository variable is unset.
 - **k6 smoke** (Tue/Fri) runs only while the repository variable `SCHEDULED_K6` is `on` (`gh variable set SCHEDULED_K6 --body on`; delete it to stop). Off by default: load results are indicative (DECISIONS 8 Dec).
 - **CodeQL** (`codeql.yml`: every push to main, Wednesdays, on demand) writes alerts to *Security → Code scanning* (write access only). A new alert: open it, decide true or false positive; a true one is fixed test-first like any finding of its severity (CLAUDE.md findings policy); a false positive is dismissed in the UI with the reason and a one-line DECISIONS entry.
 - **SBOM:** each production deploy keeps `sbom-production-<sha>` (CycloneDX, components only) as a 90-day run artifact. Locally: `pnpm sbom:image <image>` → `.artifacts/sbom.cdx.json`. When a new CVE is announced, download the shipped release's SBOM and search it for the package.
 
 ## 51. Shop invoices and payment records: the 6-year removal (from 1 Jan 2034)
+
+**Alert:** none (a calendar date: from 1 Jan 2034).
+**Owner:** developers (or whoever runs the platform by then).
 
 COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 years after the end of the financial year they belong to** (accounting), then removed. No purge rule does it: the rows are immutable by design (`src/server/db/schema/billing.ts`, `credit-notes.ts`) and the first production invoice (2027) can't reach the limit before 2034 (P5-12, C-316; `RETENTION_SCHEDULE` "runbook").
 
@@ -1190,6 +1333,9 @@ COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 y
 
 ## 52. Synthetic checks (P5-12 step D; DECISIONS "P5-12 step D")
 
+**Alert:** `health.synthetic` (a check failed, or none ran for 30 min).
+**Owner:** developers.
+
 Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: a one-off worker container on the current release loads `/`, `/sign-in`, `/staff/sign-in` anonymously and `/wallet`, `/offers` with a 15-minute session of the sealed test account (`synthetic-check@mozrewards.invalid`, migration 0144), through the **public** URL (Cloudflare, then the Tunnel or the origin). It writes `synthetic:check` (or `-failed`) and one `synthetic.check` audit row; **health.synthetic** mails both developers on a failure, or when nothing has passed for 30 minutes. The production deploy runs the same check once as its smoke (until launch it checks the maintenance page instead).
 
 - **Results:** `journalctl -u moz-synthetic@production -n 50` (one line per page: path, verdict, status, ms); System page → "Synthetic checks".
@@ -1201,6 +1347,9 @@ Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: 
 
 ## 53. Host reboot window: 04:30 UK (T-4)
 
+**Alert:** none (a planned nightly window; one `health.synthetic` or UptimeRobot "down" between 04:30 and 04:45 is expected).
+**Owner:** developers.
+
 The human chose to keep the automatic reboot (16 Dec 2026, DECISIONS "P5-12 start"). `unattended-upgrades` installs security updates once a day (Ubuntu's `apt-daily-upgrade.timer`; Ubuntu and Docker's repository, `infra/host/files/apt/52moz-unattended-upgrades`) and, **only when an update needs it** (a kernel or libc update writes `/var/run/reboot-required`), schedules a reboot for the next **04:30** host time (Europe/London). Production and staging are down together for the reboot, usually 1–3 minutes.
 
 - **What comes back by itself:** every container (`restart: unless-stopped`), the Tunnel (`cloudflared` reconnects), the origin firewall (applied as Docker starts, `docker-moz-origin.conf`), and every Persistent timer that missed a run while the host was down (backups, the weekly base backup, the seed reset, the load-test prune). The synthetic timer isn't Persistent: its next run is at most 10 minutes away.
@@ -1210,6 +1359,9 @@ The human chose to keep the automatic reboot (16 Dec 2026, DECISIONS "P5-12 star
 - **Change the time:** edit `Automatic-Reboot-Time` in `infra/host/files/apt/52moz-unattended-upgrades`, keep it outside 02:15–04:15 (dump, base backup) and away from 04:30 Monday if the seed reset moves, re-run `harden.sh` (it checks the value is loaded); DECISIONS line.
 
 ## 54. Tunnel cut-over: staging and production behind Cloudflare Tunnel (T-5, C-44)
+
+**Alert:** none (a planned change, T-5).
+**Owner:** developers.
 
 Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's published 443 (three walls, §13); production has no public origin at all. After it, **both reach Caddy only through `cloudflared`**: no published port, 80 and 443 closed to everyone (SECURITY §11). Done once, in P5-12 step F, inside `pnpm parallel staging freeze`; kept here for a rebuild (§14) or a tunnel that has to be re-created.
 
@@ -1226,6 +1378,9 @@ Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's publis
 
 ## 55. A deploy while a backup runs (and the other way round)
 
+**Alert:** none of its own (the Deploy run fails with `another moz-deploy is still running`; a dump held up too long shows as `health.backup`).
+**Owner:** developers.
+
 `moz-deploy` and `moz-backup` share one lock (`/run/lock/moz-deploy.lock`), so a release's migrations never run while a dump or base backup is being taken.
 - **Deploy during a dump:** the deploy waits up to **15 minutes** for the lock, then fails with `another moz-deploy is still running`. Nothing was changed (the lock is taken before any step). Re-run the Deploy workflow once the backup has finished (`journalctl -u moz-backup@<env> -f`, or `-u moz-basebackup@<env>` on Sunday). A nightly dump takes minutes; a long wait points at a stuck upload (§1 health.backup).
 - **Backup during a deploy:** the backup waits up to **1 hour**, then fails and writes `backup:dump-failed` (health.backup mails at once). Run it by hand after the deploy: `sudo moz-backup run <env>` (or `base <env>`).
@@ -1233,6 +1388,9 @@ Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's publis
 - **Worked when:** the deploy's smoke is green and the backup's heartbeat is fresh (System page "Backups").
 
 ## 56. Host reboot in the middle of a backup
+
+**Alert:** `health.backup` (§1).
+**Owner:** developers.
 
 A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills a running `moz-backup`.
 - **What is left behind:** no partial backup. Each object is one single-part upload that either exists whole or not at all, and a dump is only counted when the stored size and ETag were checked. The work folder (`/var/lib/moz/<env>/backup-work`, ciphertext only) is emptied at the end of the next run. Usually **no heartbeat** is written for the killed run: neither `dump` nor `dump-failed`.

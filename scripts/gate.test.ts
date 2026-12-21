@@ -6,7 +6,16 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { level, mapLimit, minutesFromBilling, minutesFromJobs, needsMinutes } from "./ci-usage";
+import {
+  boundedLevel,
+  level,
+  mapLimit,
+  mapLimitWithin,
+  minutesFromBilling,
+  minutesFromJobs,
+  needsMinutes,
+  timeBoxMs,
+} from "./ci-usage";
 import { buildFingerprint } from "./e2e";
 import {
   cpuSkips,
@@ -297,6 +306,58 @@ describe("[P0-14] ci:usage", () => {
     expect(needsMinutes("public", ["--minutes"])).toBe(true);
     expect(needsMinutes("private", [])).toBe(true);
     expect(needsMinutes("internal", [])).toBe(true);
+  });
+
+  it("[P5-13] stops the estimate at its time box and returns only what finished inside it", async () => {
+    const wait = (ms: number, signal: AbortSignal) =>
+      new Promise<number>((resolve) => {
+        const t = setTimeout(() => {
+          resolve(ms);
+        }, ms);
+        signal.addEventListener("abort", () => {
+          clearTimeout(t);
+          resolve(-1);
+        });
+      });
+    const started = Date.now();
+    const partial = await mapLimitWithin([5, 5, 5, 5, 400, 400, 400, 400], 2, 60, wait);
+    expect(Date.now() - started).toBeLessThan(300);
+    expect(partial.complete).toBe(false);
+    expect(partial.total).toBe(8);
+    expect(partial.results).toEqual([5, 5, 5, 5]);
+
+    const whole = await mapLimitWithin([3, 1, 2], 2, 1_000, wait);
+    expect([...whole.results].sort()).toEqual([1, 2, 3]);
+    expect(whole).toMatchObject({ total: 3, complete: true });
+    expect(await mapLimitWithin([], 16, 10, wait)).toEqual({
+      results: [],
+      total: 0,
+      complete: true,
+    });
+  });
+
+  it("[P5-13] holds the time box even when a call ignores the abort signal", async () => {
+    const stuck = () => new Promise<number>(() => {});
+    const started = Date.now();
+    const r = await mapLimitWithin([1, 2, 3], 3, 50, stuck);
+    expect(Date.now() - started).toBeLessThan(300);
+    expect(r).toEqual({ results: [], total: 3, complete: false });
+  });
+
+  it("[P5-13] raises an unfinished estimate to warn (a partial count is only a lower bound)", () => {
+    expect(boundedLevel(100, 2000, "private", true)).toBe("ok");
+    expect(boundedLevel(100, 2000, "private", false)).toBe("warn");
+    expect(boundedLevel(1400, 2000, "private", false)).toBe("warn");
+    // Already past the pause line on the partial count: the full count can only be higher.
+    expect(boundedLevel(1600, 2000, "private", false)).toBe("pause");
+    expect(boundedLevel(100, 2000, "public", false)).toBe("ok");
+  });
+
+  it("[P5-13] keeps the time box inside the budget job's 10 min limit", () => {
+    expect(timeBoxMs({})).toBe(6 * 60_000);
+    expect(timeBoxMs({ CI_USAGE_TIME_BOX_MS: "90000" })).toBe(90_000);
+    for (const bad of ["0", "-5", "abc", "", "600000"])
+      expect(timeBoxMs({ CI_USAGE_TIME_BOX_MS: bad })).toBe(6 * 60_000);
   });
 });
 
