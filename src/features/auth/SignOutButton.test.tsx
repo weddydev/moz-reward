@@ -28,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   Object.defineProperty(window, "location", { configurable: true, value: realLocation });
   window.localStorage.clear();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -67,10 +68,26 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     endSession.mockResolvedValue(false);
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("alert");
+    expect(window.localStorage.getItem(QUEUE_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(FEEDBACK_QUEUE_KEY)).not.toBeNull();
+  });
+
+  // P5-C close MEDIUM: going on to the sign-in page still signed in looked like a sign-out that worked (a shared
+  // phone keeps the session). The page stays, says so, and the button can be pressed again.
+  it("[P5-08] a sign-out that failed stays on the page and says so; a second press can still sign out", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    endSession.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    render(<SignOutButton to="/sign-in" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "You're offline. Check your connection and try again.",
+    );
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
       expect(assign).toHaveBeenCalledWith("/sign-in");
     });
-    expect(window.localStorage.getItem(QUEUE_KEY)).not.toBeNull();
-    expect(window.localStorage.getItem(FEEDBACK_QUEUE_KEY)).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -50,3 +50,69 @@ export function useLazyModule<M>(
   }, [needed, load]);
   return mod?.value ?? null;
 }
+
+/**
+ * Loads a module after the page and hands it to `use`, for code the page fetches on its own (no press to try again;
+ * P5-C close MEDIUM). A failed load is never dropped (ENGINEERING §17): it goes to `window.reportError`, which the
+ * browser Sentry's global handler captures, named by `what` with the import's error as the cause, and the load is
+ * tried once more on the next `online` event or the next time the tab becomes visible while online (a tab left open
+ * across a deploy that removed the chunk, or a connection that dropped mid-fetch). A second failure is reported too
+ * and left: no loop; the next page load tries again. Returns the cancel (listeners removed, a late load not used).
+ */
+export function loadWithOneRetry<M>(
+  load: () => Promise<M>,
+  use: (mod: M) => void,
+  what: string,
+): () => void {
+  let live = true;
+  let stopWaiting = (): void => undefined;
+
+  const report = (err: unknown, attempt: number): void => {
+    const error = new Error(`${what} failed to load (attempt ${String(attempt)})`, { cause: err });
+    if (typeof globalThis.reportError === "function") globalThis.reportError(error);
+    else
+      setTimeout(() => {
+        throw error;
+      }, 0);
+  };
+
+  const attempt = (n: number): void => {
+    load()
+      .then(
+        (mod) => {
+          if (live) use(mod);
+        },
+        (err: unknown) => {
+          if (!live) return;
+          report(err, n);
+          if (n === 1) waitThenRetry();
+        },
+      )
+      .catch(reportUnlessChunkLoad); // `use` itself threw: a bug, reported
+  };
+
+  const waitThenRetry = (): void => {
+    const onOnline = (): void => {
+      retry();
+    };
+    const onVisible = (): void => {
+      if (document.visibilityState === "visible" && navigator.onLine) retry();
+    };
+    const retry = (): void => {
+      stopWaiting();
+      attempt(2);
+    };
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisible);
+    stopWaiting = () => {
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  };
+
+  attempt(1);
+  return () => {
+    live = false;
+    stopWaiting();
+  };
+}

@@ -95,6 +95,9 @@ export function watchSystemMotion(): () => void {
     applyMotionPreference();
   };
   mql.addEventListener("change", onChange);
+  // It starts in the after-hydration chunk, which can land after a system change (CI 50712707062) or, after a failed
+  // load, much later (P5-C close): catch up first.
+  onChange();
   return () => {
     mql.removeEventListener("change", onChange);
   };

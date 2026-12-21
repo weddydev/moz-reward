@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { whenOnline } from "@/features/pwa/when-online";
+import { loadWithOneRetry } from "@/lib/lazy-module";
 import { type AccountState, applyMotionPreference } from "@/lib/preferences";
 import { armSound } from "@/lib/sound";
 
@@ -22,19 +23,24 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
 
   // By value: the same answer on a later refresh connects nothing again.
   const answer = JSON.stringify(account);
-  useEffect(
-    () =>
-      // Never asked for offline (KI-369): the page works without, and gets it when the connection is back.
-      whenOnline(() => {
-        import("./after-hydration").then(
-          (m) => {
-            m.connect(JSON.parse(answer) as AccountState);
-          },
-          () => undefined, // the connection went meanwhile
-        );
-      }),
-    [answer],
-  );
+  useEffect(() => {
+    let stopLoad = (): void => undefined;
+    // Never asked for offline (KI-369): the page works without, and gets it when the connection is back. A failed
+    // load (the connection went meanwhile, or a deploy removed the chunk: KI-384) is reported and tried once more.
+    const stopWait = whenOnline(() => {
+      stopLoad = loadWithOneRetry(
+        () => import("./after-hydration"),
+        (m) => {
+          m.connect(JSON.parse(answer) as AccountState);
+        },
+        "after-hydration",
+      );
+    });
+    return () => {
+      stopWait();
+      stopLoad();
+    };
+  }, [answer]);
 
   return null;
 }

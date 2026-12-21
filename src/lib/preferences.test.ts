@@ -226,6 +226,19 @@ describe("[PD-03] one reduced-motion signal: <html class=rm>", () => {
     expect(rm()).toBe(false);
   });
 
+  // CI 50712707062 (fx.spec reduced motion, pixel7, 1 in 5): the watcher comes in the after-hydration chunk, which
+  // can land after a system change (or, after a failed load, much later: P5-C close); it catches up as it starts.
+  it("[PD-03] a system change before the watcher started is applied when it starts", () => {
+    const system = mockSystem(false);
+    applyMotionPreference();
+    expect(rm()).toBe(false);
+    system.set(true); // nobody watching yet
+    expect(rm()).toBe(false);
+    const stop = watchSystemMotion();
+    expect(rm()).toBe(true);
+    stop();
+  });
+
   it("[PD-03] storage blocked: the pre-paint script still follows the system", () => {
     mockSystem(true);
     blockStorage();

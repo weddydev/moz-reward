@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const signOut = vi.hoisted(() => vi.fn());
 const createAuthClient = vi.hoisted(() => vi.fn(() => ({ signOut })));
@@ -38,5 +38,43 @@ describe("[P5-08] endSession: sign-out through the plain client, loaded on press
   it("loads no auth client until it is called", async () => {
     await import("./auth-sign-out");
     expect(createAuthClient).not.toHaveBeenCalled();
+  });
+
+  describe("[P5-08] the client's code can't be fetched (a tab left open across a deploy: P5-C close)", () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    beforeEach(() => {
+      vi.doMock("better-auth/client", () => {
+        throw new TypeError("Failed to fetch dynamically imported module: client.js");
+      });
+      vi.stubGlobal("fetch", fetchMock);
+    });
+    afterEach(() => {
+      vi.doUnmock("better-auth/client");
+      vi.unstubAllGlobals();
+      fetchMock.mockReset();
+    });
+
+    it("signs out with a plain same-origin POST to the sign-out endpoint, true when it answered ok", async () => {
+      fetchMock.mockResolvedValue(new Response(JSON.stringify({ success: true }), { status: 200 }));
+      const { endSession } = await import("./auth-sign-out");
+      await expect(endSession()).resolves.toBe(true);
+      expect(fetchMock).toHaveBeenCalledOnce();
+      const [url, init] = fetchMock.mock.calls[0] ?? [];
+      expect(url).toBe("/api/auth/sign-out");
+      expect(init).toMatchObject({ method: "POST", credentials: "same-origin", cache: "no-store" });
+      expect(new Headers(init?.headers).get("content-type")).toBe("application/json");
+    });
+
+    it("false when the endpoint refused (the session is not known to have ended)", async () => {
+      fetchMock.mockResolvedValue(new Response("{}", { status: 403 }));
+      const { endSession } = await import("./auth-sign-out");
+      await expect(endSession()).resolves.toBe(false);
+    });
+
+    it("false when the fallback fetch fails too (offline)", async () => {
+      fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+      const { endSession } = await import("./auth-sign-out");
+      await expect(endSession()).resolves.toBe(false);
+    });
   });
 });
