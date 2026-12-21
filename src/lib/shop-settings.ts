@@ -201,6 +201,8 @@ export const ukPhoneE164 = (input: string): string | null => phoneE164(input, "G
 /** The profile card. Empty optional fields are stored as null; the field that failed is named for the form. */
 export function validateProfile(
   input: ProfileInput,
+  /** DI-01: the shop's country (from its row, never the client); its phone is checked in that country. */
+  country: CountryCode = "GB",
 ): { ok: true; value: Profile } | { ok: false; error: "profile_invalid"; field: ProfileField } {
   const bad = (field: ProfileField) => ({
     ok: false as const,
@@ -216,7 +218,7 @@ export function validateProfile(
   if (description.length > PROFILE_LIMITS.description) return bad("description");
   let phone: string | null = null;
   if (input.phone.trim() !== "") {
-    phone = ukPhoneE164(input.phone);
+    phone = phoneE164(input.phone, country);
     if (!phone) return bad("phone");
   }
   return {

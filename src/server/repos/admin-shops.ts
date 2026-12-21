@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
+import { countryName } from "@/lib/countries";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -370,6 +371,7 @@ export async function readAdminShopProfile(
           addressLine2: shops.addressLine2,
           town: shops.town,
           postcode: shops.postcode,
+          country: shops.country,
           phone: shops.phone,
           status: shops.status,
           createdAt: shops.createdAt,
@@ -382,14 +384,19 @@ export async function readAdminShopProfile(
     tx,
   );
   if (!row) return null;
-  const { addressLine1, addressLine2, town, postcode, ...rest } = row;
+  const { addressLine1, addressLine2, town, postcode, country, ...rest } = row;
   return {
     ...rest,
     id: String(row.id),
     shopCode: String(row.shopCode),
-    address: [addressLine1, addressLine2, town, postcode].filter((l): l is string =>
-      Boolean(l && l.trim()),
-    ),
+    // DI-01: a shop outside the UK shows its country as the address's last line.
+    address: [
+      addressLine1,
+      addressLine2,
+      town,
+      postcode,
+      country === "GB" ? null : countryName(country),
+    ].filter((l): l is string => Boolean(l && l.trim())),
   };
 }
 

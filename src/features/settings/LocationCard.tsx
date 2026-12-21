@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { TextField } from "@/components/ui/TextField";
+import { COUNTRIES, type CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import { findPostcodeAction, saveLocationAction } from "./actions";
 import { PinMap } from "./PinMap";
@@ -16,6 +17,8 @@ export type LocationView = {
   addressLine2: string;
   town: string;
   postcode: string;
+  /** DI-01: the shop's country code (the UK when absent). */
+  country?: CountryCode;
   location: LngLat | null;
 };
 
@@ -56,7 +59,10 @@ export function LocationCard({
   const [note, setNote] = useState<string | null>(null);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
   const pinError = useId();
-  const centre = pin ?? found;
+  const country = initial.country ?? "GB";
+  const uk = country === "GB";
+  // Outside the UK there is no lookup: the map opens on the country's centre (DI-01).
+  const centre = pin ?? found ?? (uk ? null : COUNTRIES[country].centre);
   const unavailable = (): string => (centre ? FIND_MESSAGES.unavailable : UNAVAILABLE_NO_PIN);
 
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -143,38 +149,52 @@ export function LocationCard({
           errorKey={attempt}
           onChange={set("town")}
         />
-        <div className="flex items-start gap-3">
+        {uk ? (
+          <div className="flex items-start gap-3">
+            <TextField
+              className="min-w-0 flex-1"
+              label="Postcode"
+              autoComplete="postal-code"
+              autoCapitalize="characters"
+              enterKeyHint="search"
+              value={form.postcode}
+              error={errors["postcode"]}
+              errorKey={attempt}
+              onChange={set("postcode")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void find();
+                }
+              }}
+              data-testid="settings-postcode"
+            />
+            <Button
+              className="mt-1.5"
+              variant="orbit"
+              size={46}
+              celebrate={false}
+              loading={finding}
+              icon={<Icon icon={Search} size={16} />}
+              onClick={find}
+              data-testid="settings-postcode-find"
+            >
+              Find
+            </Button>
+          </div>
+        ) : (
           <TextField
-            className="min-w-0 flex-1"
-            label="Postcode"
+            label={COUNTRIES[country].postal.label}
+            hint={`Optional. Like ${COUNTRIES[country].postal.example}.`}
             autoComplete="postal-code"
-            autoCapitalize="characters"
-            enterKeyHint="search"
+            inputMode="numeric"
             value={form.postcode}
             error={errors["postcode"]}
             errorKey={attempt}
             onChange={set("postcode")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void find();
-              }
-            }}
             data-testid="settings-postcode"
           />
-          <Button
-            className="mt-1.5"
-            variant="orbit"
-            size={46}
-            celebrate={false}
-            loading={finding}
-            icon={<Icon icon={Search} size={16} />}
-            onClick={find}
-            data-testid="settings-postcode-find"
-          >
-            Find
-          </Button>
-        </div>
+        )}
       </div>
       {note ? (
         <p role="status" className="text-small text-ink-2" data-testid="settings-postcode-note">

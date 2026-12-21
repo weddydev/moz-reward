@@ -83,6 +83,7 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
               town: shop.town ?? "",
               postcode: shop.postcode ?? "",
               location: shop.location,
+              country: shop.country,
             }}
           />
           <HoursCard shopId={shopId} initial={hours} />

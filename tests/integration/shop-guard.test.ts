@@ -32,7 +32,17 @@ const DENIED = "42501";
 const CLASSIFIED = {
   // closed_at (P1-16): stamped by the shops_closed_at trigger from status; a value the web role sends is replaced.
   // archived_at (P2-12): the worker's archive stamp only (shops_status_guard, 0059).
-  adminOnly: ["id", "slug", "shop_code", "status", "created_at", "closed_at", "archived_at"],
+  // country (DI-01, 0145): set at approval from applications.country; the shop's team never changes it.
+  adminOnly: [
+    "id",
+    "slug",
+    "shop_code",
+    "status",
+    "created_at",
+    "closed_at",
+    "archived_at",
+    "country",
+  ],
   // P2-05: the images job sets a photo's URL and upload together (worker); the owner may only clear a pair.
   workerPhotos: ["logo_url", "logo_upload_id", "cover_url", "cover_upload_id"],
   ownerWritable: [
@@ -92,6 +102,7 @@ const ADMIN_ONLY_SETS: ShopSet[] = [
   { slug: "taken-over" },
   { createdAt: new Date("2020-01-01T00:00:00Z") },
   { name: "Renamed", status: "closed" },
+  { country: "SA" },
 ];
 
 describe("[P1-02] shops: who may change which column (P1-A close, security review SEC-M2)", () => {

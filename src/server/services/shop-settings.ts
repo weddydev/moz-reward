@@ -1,5 +1,7 @@
 import "server-only";
+import { type CountryCode, normalisePostalCode, pinInCountry } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
+import { outsideUkMessages, PIN_REQUIRED } from "@/lib/registration";
 import type { QuickPick } from "@/lib/requests";
 import {
   type ClosureInput,
@@ -31,6 +33,7 @@ import {
   readGallery,
   readHours,
   readProfileFields,
+  readShopCountry,
   readSettingsShop,
   readUpcomingClosures,
   releaseShopUploads,
@@ -159,8 +162,16 @@ export async function saveProfile(
   input: ProfileInput & { expected?: ProfileFields; ip: string },
 ): Promise<{ saved: true; profile: ProfileFields }> {
   ownerOnly(scope);
-  const checked = validateProfile(input);
-  if (!checked.ok) throw invalid(checked.field, SETTINGS_MESSAGES[checked.field]);
+  const country = await readShopCountry(scope);
+  const checked = validateProfile(input, country);
+  if (!checked.ok) {
+    throw invalid(
+      checked.field,
+      checked.field === "phone" && country !== "GB"
+        ? outsideUkMessages(country).phone
+        : SETTINGS_MESSAGES[checked.field],
+    );
+  }
   const expected = input.expected;
   return write(scope, async (tx) => {
     if (expected) {
@@ -239,6 +250,9 @@ export async function saveLocation(
     throw invalid("addressLine1", SETTINGS_MESSAGES.addressLine1);
   if (line2.length > ADDRESS_MAX) throw invalid("addressLine2", SETTINGS_MESSAGES.addressPart);
   if (town.length > ADDRESS_MAX) throw invalid("town", SETTINGS_MESSAGES.addressPart);
+  const country = await readShopCountry(scope);
+  if (country !== "GB")
+    return saveLocationOutsideUk(scope, { ...input, line1, line2, town, country });
   const postcode = normalisePostcode(input.postcode);
   if (!postcode) throw invalid("postcode", SETTINGS_MESSAGES.postcode);
 
@@ -274,6 +288,52 @@ export async function saveLocation(
       entity: "shops",
       entityId: scope.shopId,
       meta: { pinMoved: input.pin !== null, lookup: lookup.kind },
+      ip: input.ip,
+    });
+    return { saved: true as const, location };
+  });
+}
+
+/**
+ * DI-01: a shop outside the UK (demo mode). No postcodes.io: the postal code is optional (the country's shape when
+ * typed) and the pin, required, must be inside the country. The country comes from the shop's row.
+ */
+async function saveLocationOutsideUk(
+  scope: ShopScope,
+  input: LocationInput & {
+    ip: string;
+    line1: string;
+    line2: string;
+    town: string;
+    country: Exclude<CountryCode, "GB">;
+  },
+): Promise<{ saved: true; location: LngLat }> {
+  const words = outsideUkMessages(input.country);
+  const typed = input.postcode.trim();
+  const postcode = typed === "" ? null : normalisePostalCode(typed, input.country);
+  if (typed !== "" && !postcode) throw invalid("postcode", words.postcode);
+  const location = input.pin;
+  if (!location) throw invalid("pin", PIN_REQUIRED);
+  if (!pinInCountry(location, input.country)) throw invalid("pin", words.pinOutside);
+
+  return write(scope, async (tx) => {
+    await updateShopSettings(
+      scope,
+      {
+        addressLine1: input.line1,
+        addressLine2: input.line2 || null,
+        town: input.town || null,
+        postcode,
+        location,
+      },
+      tx,
+    );
+    await audit(tx, {
+      actor: scope,
+      action: "shop.settings.location",
+      entity: "shops",
+      entityId: scope.shopId,
+      meta: { pinMoved: true, lookup: "none", country: input.country },
       ip: input.ip,
     });
     return { saved: true as const, location };

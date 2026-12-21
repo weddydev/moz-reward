@@ -29,6 +29,11 @@ describe("[P0-17] test title checker", () => {
     expect(untaggedTests("g.test.ts", `it("[DR-2] notice", () => {});`)).toHaveLength(1);
   });
 
+  it("[DI-01] accepts the international demo phase's task IDs (phase DI, human 21 Dec 2026)", () => {
+    expect(untaggedTests("f.test.ts", `it("[DI-01] country", () => {});`)).toEqual([]);
+    expect(untaggedTests("f.test.ts", `it("[DI-1] country", () => {});`)).toHaveLength(1);
+  });
+
   it("ignores hooks and configuration calls", () => {
     const src = `test.beforeEach(() => {}); test.use({ guardAllow: [] }); describe("[P0-01] x", () => { it("y", () => {}); });`;
     expect(untaggedTests("c.spec.ts", src)).toEqual([]);

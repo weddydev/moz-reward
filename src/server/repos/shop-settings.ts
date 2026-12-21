@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
+import type { CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import type { QuickPick } from "@/lib/requests";
 import type { ClosureInput, HoursInput } from "@/lib/shop-settings";
@@ -8,7 +9,7 @@ import type { UploadVariant } from "@/lib/uploads";
 import type { ShopScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopClosures, shopGallery, shopHours, shops, uploads } from "@/server/db/schema";
-import { type Executor, inShop } from "./_base";
+import { type Executor, inShop, withScope } from "./_base";
 import { ownerShopNameSql } from "./weekly-owner-emails";
 
 /**
@@ -31,6 +32,8 @@ export type SettingsShopRow = {
   addressLine2: string | null;
   town: string | null;
   postcode: string | null;
+  /** DI-01: the shop's country code (set at approval; the settings rules follow it). */
+  country: CountryCode;
   location: LngLat | null;
   googlePlaceId: string | null;
   vatNumber: string | null;
@@ -61,6 +64,7 @@ export async function readSettingsShop(
       addressLine2: shops.addressLine2,
       town: shops.town,
       postcode: shops.postcode,
+      country: shops.country,
       location: shops.location,
       googlePlaceId: shops.googlePlaceId,
       vatNumber: shops.vatNumber,
@@ -145,6 +149,20 @@ export async function lockSettingsShop(
  * The profile fields as the Settings form shows them (empty text for none), read inside the save's transaction after
  * `lockSettingsShop`: the stale-tab check compares them with what the form was loaded with (P4-10, FOLLOWUPS L130).
  */
+/**
+ * DI-01 (security design check M3): the shop's country, read from its row for the settings rules (location, profile
+ * phone). Never taken from the client. A shop the scope can't see reads as the UK; the save then finds no row.
+ */
+export async function readShopCountry(scope: ShopReadScope): Promise<CountryCode> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ country: shops.country })
+      .from(shops)
+      .where(eq(shops.id, shopId(scope))),
+  );
+  return row?.country ?? "GB";
+}
+
 export async function readProfileFields(
   scope: ShopScope,
   tx: Transaction,
