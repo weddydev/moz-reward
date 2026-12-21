@@ -192,6 +192,15 @@ describe("[P0-02] server env", () => {
     );
   });
 
+  it('[DI-01] DEMO_MODE: only "1", staging may set it, a production boot with it set fails', () => {
+    expect(parseServerEnv(base).DEMO_MODE).toBeUndefined();
+    expect(parseServerEnv({ ...prod, APP_ENV: "staging", DEMO_MODE: "1" }).DEMO_MODE).toBe("1");
+    expect(() => parseServerEnv({ ...prod, DEMO_MODE: "1" })).toThrow(/DEMO_MODE/);
+    for (const bad of ["true", "0", "yes", ""]) {
+      expect(() => parseServerEnv({ ...base, DEMO_MODE: bad }), bad).toThrow(/DEMO_MODE/);
+    }
+  });
+
   it("[P4-08] FRAUD_DEVICE_FINGERPRINT: off unless set to on (H1: option b), anything else refused", () => {
     expect(parseServerEnv(base).FRAUD_DEVICE_FINGERPRINT).toBe("off");
     expect(parseServerEnv(prod).FRAUD_DEVICE_FINGERPRINT).toBe("off");

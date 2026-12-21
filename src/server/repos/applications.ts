@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import type { CountryCode } from "@/lib/countries";
 import type { ApplicationPayload } from "@/lib/registration-fields";
 import type { PublicScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -28,21 +29,23 @@ export async function insertApplication(
   row: {
     id: string;
     submissionId: string;
+    /** DI-01: the shop's country (applications.country, CHECK-constrained; default the UK); the approval copies it. */
+    country?: CountryCode;
     payload: ApplicationPayload;
     termsAcceptedAt: Date;
     /** The Shop Terms version agreed (P5-05, C-132). Required here, not yet by the database: narrowing the web role's INSERT policy to need it is C-313 (P5-14). */
     termsVersion: string;
   },
 ): Promise<void> {
-  // Only the form's columns: the web role has INSERT on those alone (0052, 0137), so status, times and the confirmation
+  // Only the form's columns: the web role has INSERT on those alone (0052, 0137, 0145), so status, times and the confirmation
   // stamp can only be their defaults. Drizzle's insert lists every column, hence the explicit statement.
   await withScope(
     scope,
     (q) =>
       q.execute(sql`
         INSERT INTO ${applications}
-          (id, email, business_name, plan, payload, submission_id, terms_accepted_at, terms_version)
-        VALUES (${row.id}, ${row.payload.email}, ${row.payload.businessName}, ${row.payload.plan},
+          (id, country, email, business_name, plan, payload, submission_id, terms_accepted_at, terms_version)
+        VALUES (${row.id}, ${row.country ?? "GB"}, ${row.payload.email}, ${row.payload.businessName}, ${row.payload.plan},
           ${JSON.stringify(row.payload)}::jsonb, ${row.submissionId}, ${row.termsAcceptedAt.toISOString()},
           ${row.termsVersion})`),
     tx,

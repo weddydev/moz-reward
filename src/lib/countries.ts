@@ -1,0 +1,128 @@
+/**
+ * The shop countries (DI-01, the international demo; DECISIONS 21 Dec "International demo"). The one registry: every
+ * per-country value (name, time zone, money, dialling code, postal code, company number, map) lives here. Client-safe
+ * and dependency-free. The UK is the only country outside demo mode (`DEMO_MODE`, staging only; production refuses
+ * it); the server decides which countries a request may use, never the form.
+ */
+import { normalisePostcode } from "./postcode";
+import { COUNTRY_TIME_ZONES } from "./time";
+import type { LngLat } from "./geo";
+
+export const COUNTRY_CODES = ["GB", "SA", "IN", "PK"] as const;
+export type CountryCode = (typeof COUNTRY_CODES)[number];
+
+/** Rough, generous bounding box: catches a pin dropped in the wrong country, not a border dispute. */
+type Box = { south: number; north: number; west: number; east: number };
+
+export type Country = {
+  name: string;
+  timeZone: string;
+  currency: "GBP" | "SAR" | "INR" | "PKR";
+  dialCode: string;
+  postal: {
+    label: string;
+    /** UK only: the postcode is looked up (postcodes.io) and the pin checked against it. */
+    required: boolean;
+    example: string;
+  };
+  companyNumber: { label: string; hint: string };
+  /** An example business phone in the country's own format, for the field's message. */
+  phoneExample: string;
+  centre: LngLat;
+  box: Box;
+};
+
+export const COUNTRIES: Record<CountryCode, Country> = {
+  GB: {
+    name: "United Kingdom",
+    timeZone: COUNTRY_TIME_ZONES.GB,
+    currency: "GBP",
+    dialCode: "+44",
+    postal: { label: "Postcode", required: true, example: "NW1 7JR" },
+    companyNumber: {
+      label: "Companies House number",
+      hint: "Optional. Companies House, 8 characters, like 01234567.",
+    },
+    phoneExample: "07911 123456 or 020 7946 0018",
+    centre: { lat: 51.5074, lng: -0.1278 },
+    // The same box the UK pin rule has always used (src/lib/shop-settings.ts).
+    box: { south: 49.0, north: 61.0, west: -8.8, east: 1.9 },
+  },
+  SA: {
+    name: "Saudi Arabia",
+    timeZone: COUNTRY_TIME_ZONES.SA,
+    currency: "SAR",
+    dialCode: "+966",
+    postal: { label: "Postal code", required: false, example: "12271" },
+    companyNumber: {
+      label: "Company registration number",
+      hint: "Optional. Your Commercial Registration (CR) number.",
+    },
+    phoneExample: "011 234 5678 or 050 123 4567",
+    centre: { lat: 24.7136, lng: 46.6753 },
+    box: { south: 16.0, north: 32.3, west: 34.4, east: 55.8 },
+  },
+  IN: {
+    name: "India",
+    timeZone: COUNTRY_TIME_ZONES.IN,
+    currency: "INR",
+    dialCode: "+91",
+    postal: { label: "PIN code", required: false, example: "110001" },
+    companyNumber: {
+      label: "Company registration number",
+      hint: "Optional. Your company's registration number (CIN), if it has one.",
+    },
+    phoneExample: "011 2345 6789 or 98765 43210",
+    centre: { lat: 28.6139, lng: 77.209 },
+    box: { south: 6.5, north: 35.7, west: 68.0, east: 97.5 },
+  },
+  PK: {
+    name: "Pakistan",
+    timeZone: COUNTRY_TIME_ZONES.PK,
+    currency: "PKR",
+    dialCode: "+92",
+    postal: { label: "Postal code", required: false, example: "75500" },
+    companyNumber: {
+      label: "Company registration number",
+      hint: "Optional. Your company's registration number, if it has one.",
+    },
+    phoneExample: "021 3456 7890 or 0301 2345678",
+    centre: { lat: 24.8607, lng: 67.0011 },
+    box: { south: 23.6, north: 37.1, west: 60.8, east: 77.9 },
+  },
+};
+
+/** Exact match only: "sa", " GB" or "US" are not codes. */
+export const isCountryCode = (v: unknown): v is CountryCode =>
+  typeof v === "string" && (COUNTRY_CODES as readonly string[]).includes(v);
+
+/** The countries a shop may be in: the UK, plus the demo countries while demo mode is on. */
+export const offeredCountries = (demoMode: boolean): readonly CountryCode[] =>
+  demoMode ? COUNTRY_CODES : ["GB"];
+
+/** The country's name; anything that isn't a code reads as the UK (every shop before DI-01 is GB). */
+export const countryName = (code: string): string =>
+  COUNTRIES[isCountryCode(code) ? code : "GB"].name;
+
+/** The pin is a finite point inside the country's box. */
+export function pinInCountry(pin: LngLat, code: CountryCode): boolean {
+  const b = COUNTRIES[code].box;
+  return (
+    Number.isFinite(pin.lat) &&
+    Number.isFinite(pin.lng) &&
+    pin.lat >= b.south &&
+    pin.lat <= b.north &&
+    pin.lng >= b.west &&
+    pin.lng <= b.east
+  );
+}
+
+/** Digits only, per country: Saudi Arabia and Pakistan 5, India 6 (a PIN code). */
+const POSTAL_DIGITS: Record<Exclude<CountryCode, "GB">, number> = { SA: 5, IN: 6, PK: 5 };
+
+/** The postal code in the country's shape (spaces ignored; the UK keeps "NW1 7JR" spelling); null otherwise. */
+export function normalisePostalCode(input: string, code: CountryCode): string | null {
+  if (code === "GB") return normalisePostcode(input);
+  const compact = input.replace(/\s+/g, "");
+  return new RegExp(`^\\d{${String(POSTAL_DIGITS[code])}}$`).test(compact) ? compact : null;
+}

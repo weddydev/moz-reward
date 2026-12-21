@@ -25,7 +25,14 @@ export async function admin(role: AdminRole, email?: string): Promise<AdminScope
 
 let appSeq = 0;
 export async function makeApplication(
-  over: { email?: string; businessName?: string } = {},
+  over: {
+    email?: string;
+    businessName?: string;
+    /** DI-01: the applications.country column (default the UK, as every row before DI-01). */
+    country?: "GB" | "SA" | "IN" | "PK";
+    /** DI-01: extra payload keys (e.g. a hand-written `country` that must have no effect). */
+    payload?: Record<string, unknown>;
+  } = {},
 ): Promise<{ id: string; email: string }> {
   const id = newId();
   appSeq += 1;
@@ -46,10 +53,11 @@ export async function makeApplication(
     googleBusinessLink: null,
     companiesHouseNumber: null,
     plan: "monthly",
+    ...over.payload,
   };
   await db().execute(sql`
-    INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at)
-    VALUES (${id}, ${email}, ${businessName}, 'monthly', ${JSON.stringify(payload)}::jsonb, ${newId()}, now())`);
+    INSERT INTO applications (id, country, email, business_name, plan, payload, submission_id, terms_accepted_at)
+    VALUES (${id}, ${over.country ?? "GB"}, ${email}, ${businessName}, 'monthly', ${JSON.stringify(payload)}::jsonb, ${newId()}, now())`);
   return { id, email };
 }
 

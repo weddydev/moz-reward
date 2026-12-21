@@ -21,6 +21,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { MemberId, ShopCode, ShopId } from "@/lib/brand";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import type { QuickPick } from "@/lib/requests";
 import {
@@ -121,6 +122,8 @@ export const shops = pgTable(
     addressLine2: text(),
     town: text(),
     postcode: text(),
+    /** DI-01: the shop's country (src/lib/countries.ts); set at approval only, never by the shop's team. */
+    country: text().$type<CountryCode>().notNull().default("GB"),
     location: geographyPoint(),
     googlePlaceId: text(),
     phone: text(),
@@ -193,6 +196,7 @@ export const shops = pgTable(
     }),
     check("shops_shop_code_format", sql`${t.shopCode} ~ '^[2-9A-HJKMNP-TV-Z]{6}$'`),
     // P1-01: the Call button dials this (src/lib/shop-links.ts). Added NOT VALID in 0015 (locking rules).
+    check("shops_country", sql`${t.country} IN ('GB', 'SA', 'IN', 'PK')`),
     check("shops_phone_e164", sql`${t.phone} ~ '^\\+[1-9][0-9]{6,14}$'`),
     // P2-02: added NOT VALID in 0039 (locking rules); validated in 0045 (P2-05).
     check(

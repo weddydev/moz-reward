@@ -6,6 +6,7 @@
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
 import { QUICK_PICKS, type QuickPick } from "./requests";
 import { isShopCategory, type ShopCategory } from "./shop-categories";
+import type { CountryCode } from "./countries";
 import type { LngLat } from "./geo";
 
 export { isShopCategory, SHOP_CATEGORIES, type ShopCategory } from "./shop-categories";
@@ -176,12 +177,26 @@ type ProfileField = keyof ProfileInput;
 
 const oneLine = (s: string): string => s.trim().replace(/\s+/g, " ");
 
-/** A UK (or Crown Dependency) phone number, landline or mobile, as E.164; null when it isn't one. */
-export function ukPhoneE164(input: string): string | null {
-  const parsed = parsePhoneNumberFromString(input.trim(), "GB");
-  if (!parsed?.isValid() || !["GB", "GG", "JE", "IM"].includes(parsed.country ?? "")) return null;
+/** The regions a shop's phone may be from: the UK takes its Crown Dependencies too. */
+const PHONE_REGIONS: Record<CountryCode, readonly string[]> = {
+  GB: ["GB", "GG", "JE", "IM"],
+  SA: ["SA"],
+  IN: ["IN"],
+  PK: ["PK"],
+};
+
+/**
+ * A business phone (landline or mobile) from the shop's country, as E.164; null when it isn't one (DI-01). A
+ * local-format number is read with the shop's country; one typed with another country's code is refused.
+ */
+export function phoneE164(input: string, country: CountryCode): string | null {
+  const parsed = parsePhoneNumberFromString(input.trim(), country);
+  if (!parsed?.isValid() || !PHONE_REGIONS[country].includes(parsed.country ?? "")) return null;
   return parsed.number;
 }
+
+/** A UK (or Crown Dependency) phone number, landline or mobile, as E.164; null when it isn't one. */
+export const ukPhoneE164 = (input: string): string | null => phoneE164(input, "GB");
 
 /** The profile card. Empty optional fields are stored as null; the field that failed is named for the form. */
 export function validateProfile(

@@ -44,10 +44,14 @@ export const APPLICATION_LIMITS = {
   postcode: 16,
   googleBusinessLink: 300,
   companiesHouseNumber: 16,
+  /** DI-01: a company registration number outside the UK (an Indian CIN has 21 characters). */
+  companyNumberOutsideUk: 30,
 } as const;
 
 /** What the form sends (raw strings; the server trims and checks everything). */
 export type ApplicationInput = {
+  /** DI-01: the shop's country code; missing = the UK (the form sends it only while it offers a choice). */
+  country?: string | undefined;
   businessName: string;
   tradingName: string;
   category: string;
@@ -79,8 +83,8 @@ export type ApplicationPayload = {
   addressLine1: string;
   addressLine2: string | null;
   town: string;
-  /** "NW1 7JR" spelling. */
-  postcode: string;
+  /** UK: "NW1 7JR" spelling, always set. Outside the UK (DI-01): digits, or null when not given. */
+  postcode: string | null;
   pin: LngLat | null;
   googleBusinessLink: string | null;
   companiesHouseNumber: string | null;

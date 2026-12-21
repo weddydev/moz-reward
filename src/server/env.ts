@@ -241,6 +241,11 @@ export const serverEnvSchema = z
      */
     LOAD_SEED_ALLOWED: z.literal("1").optional(),
     /**
+     * DI-01 (phase DI, the international demo): "1" opens the demo countries (Saudi Arabia, India, Pakistan) and,
+     * from DI-04, the demo notice. Staging only: a production boot with it set fails (below).
+     */
+    DEMO_MODE: z.literal("1").optional(),
+    /**
      * P2-16 step N (F1, H-83): staging only. While now < LOAD_TEST_UNTIL, refused per-IP hits from exactly this
      * public IPv4 on the public-read scopes are let through and counted (security/load-test-ip.ts). Set and removed
      * only by `moz-deploy load-test-ip` (a root-only env file of web-1/web-2); refused here outside staging, malformed,
@@ -564,6 +569,13 @@ export const serverEnvSchema = z
             message: "required in production (security.txt)",
           });
       }
+    }
+    if (e.APP_ENV === "production" && e.DEMO_MODE !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["DEMO_MODE"],
+        message: "must not be set in production (the international demo is staging-only)",
+      });
     }
     if (e.APP_ENV === "production" && e.LOAD_SEED_ALLOWED !== undefined) {
       ctx.addIssue({

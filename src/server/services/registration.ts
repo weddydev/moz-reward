@@ -1,15 +1,18 @@
 import "server-only";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import {
   APPLICATION_MESSAGES,
   type ApplicationField,
   type ApplicationInput,
+  resolveCountry,
   validateApplication,
 } from "@/lib/registration";
 import { validatePin } from "@/lib/shop-settings";
 import { publicScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
+import { allowedCountries, demoMode } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
 import { lookupPostcode } from "@/server/integrations/postcodes";
 import { writeOutbox } from "@/server/jobs/outbox";
@@ -114,6 +117,8 @@ export async function submitApplication(
     limiter?: Limiter;
     verify?: typeof verifyTurnstile;
     now?: Date;
+    /** DI-01: the countries this request may use (the action passes the request's demo mode); default from env. */
+    countries?: readonly CountryCode[];
   },
 ): Promise<SubmitOutcome> {
   const limiter = ctx.limiter ?? limit;
@@ -121,7 +126,8 @@ export async function submitApplication(
     ipLimit("registration-attempt", ctx.ip, REGISTRATION_LIMITS.attemptsPerIp),
   ]);
 
-  const checked = validateApplication(input);
+  const countries = ctx.countries ?? allowedCountries(demoMode());
+  const checked = validateApplication(input, { countries });
   const errors: Partial<Record<ApplicationField, string>> = checked.ok ? {} : { ...checked.errors };
   // An unticked box keeps its own message; a ticked one must be for the wording in force now.
   if (!errors.termsAccepted && input.termsVersion !== SHOP_TERMS_VERSION) {
@@ -129,6 +135,8 @@ export async function submitApplication(
   }
   if (!checked.ok || Object.keys(errors).length > 0) throw fieldError(errors);
   const app = checked.value;
+  // validateApplication refused any country outside `countries`, so this is the same answer, never null here.
+  const country = resolveCountry(input.country, countries) ?? "GB";
 
   const human = await (ctx.verify ?? verifyTurnstile)(ctx.turnstileToken, ctx.ip);
   if (!human.ok) {
@@ -140,8 +148,12 @@ export async function submitApplication(
     throw new AppError("VALIDATION", REGISTRATION_MESSAGES.turnstile);
   }
 
-  // The postcode must exist; postcodes.io down → the application goes ahead on the typed address (manual entry).
-  const lookup = await lookupPostcode(app.postcode);
+  // UK only: the postcode must exist; postcodes.io down → the application goes ahead on the typed address (manual
+  // entry). Outside the UK there is no lookup (DI-01): the pin, required and inside the country, places the shop.
+  const lookup =
+    country === "GB" && app.postcode
+      ? await lookupPostcode(app.postcode)
+      : { kind: "skipped" as const };
   if (lookup.kind === "not_found" || lookup.kind === "invalid") {
     throw fieldError({ postcode: REGISTRATION_MESSAGES.postcodeNotFound });
   }
@@ -173,13 +185,14 @@ export async function submitApplication(
       await insertApplication(scope, tx, {
         id: applicationId,
         submissionId: input.submissionId,
+        country,
         payload: app,
         termsAcceptedAt: ctx.now ?? new Date(),
         termsVersion: SHOP_TERMS_VERSION,
       });
       await writeOutbox(scope, tx, "email", "application-received", { applicationId });
     });
-    log().info({ applicationId, plan: app.plan }, "shop application received");
+    log().info({ applicationId, plan: app.plan, country }, "shop application received");
     return { status: "received" };
   } catch (err) {
     const { code, constraint } = pgError(err);

@@ -9,6 +9,8 @@ import {
   SHOP_CATEGORIES,
   validateClosures,
   validateHours,
+  phoneE164,
+  ukPhoneE164,
   validatePin,
   validatePlaceId,
   validateProfile,
@@ -345,5 +347,44 @@ describe("[P2-05] map pin", () => {
     expect(d).toBeGreaterThan(3_300);
     expect(d).toBeLessThan(3_400);
     expect(distanceMetres({ lat: 51.5713, lng: -0.1466 }, centre)).toBeCloseTo(d, 6);
+  });
+});
+
+describe("[DI-01] a business phone in the shop's country", () => {
+  it("reads a local-format number with the shop's country, landline or mobile, as E.164", () => {
+    expect(phoneE164("011 234 5678", "SA")).toBe("+966112345678");
+    expect(phoneE164("050 123 4567", "SA")).toBe("+966501234567");
+    expect(phoneE164("98765 43210", "IN")).toBe("+919876543210");
+    expect(phoneE164("011 2345 6789", "IN")).toBe("+911123456789");
+    expect(phoneE164("0301 2345678", "PK")).toBe("+923012345678");
+    expect(phoneE164("021 3456 7890", "PK")).toBe("+922134567890");
+  });
+
+  it("refuses a number from another country, even with its code typed", () => {
+    expect(phoneE164("+44 7911 123456", "SA")).toBeNull();
+    expect(phoneE164("+966 50 123 4567", "IN")).toBeNull();
+    expect(phoneE164("+1 202 555 0143", "PK")).toBeNull();
+    expect(phoneE164("+966 50 123 4567", "GB")).toBeNull();
+  });
+
+  it("keeps the UK rule exactly (Crown Dependencies included)", () => {
+    for (const n of [
+      "07911 123456",
+      "020 7946 0018",
+      "+44 7911 123456",
+      "01481 712345",
+      "12",
+      "",
+    ]) {
+      expect(phoneE164(n, "GB")).toBe(ukPhoneE164(n));
+    }
+    expect(phoneE164("07911 123456", "GB")).toBe("+447911123456");
+  });
+
+  it("refuses rubbish and too-short numbers", () => {
+    for (const code of ["SA", "IN", "PK"] as const) {
+      expect(phoneE164("12", code)).toBeNull();
+      expect(phoneE164("call me", code)).toBeNull();
+    }
   });
 });

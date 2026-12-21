@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
+import type { CountryCode } from "@/lib/countries";
 import type { ApplicationPayload } from "@/lib/registration-fields";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -225,7 +226,7 @@ export async function approvePendingApplication(
   scope: AdminScope,
   tx: Transaction,
   v: { id: string; shopId: string },
-): Promise<{ email: string; payload: ApplicationPayload } | null> {
+): Promise<{ email: string; country: CountryCode; payload: ApplicationPayload } | null> {
   const [row] = await withScope(
     scope,
     (db) =>
@@ -238,7 +239,12 @@ export async function approvePendingApplication(
           reviewedAt: sql`now()`,
         })
         .where(and(eq(applications.id, v.id), eq(applications.status, "pending")))
-        .returning({ email: applications.email, payload: applications.payload }),
+        .returning({
+          email: applications.email,
+          // DI-01: the column (CHECK-constrained) is the country's one source, never the payload (M2).
+          country: applications.country,
+          payload: applications.payload,
+        }),
     tx,
   );
   return row ?? null;

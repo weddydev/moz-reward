@@ -2,6 +2,7 @@
 
 import { defineAction } from "@/server/actionTemplate";
 import { publicScope } from "@/server/authz/scope";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { lookupPostcode } from "@/server/integrations/postcodes";
 import { submitApplication } from "@/server/services/registration";
 import { applicationInput, joinPostcodeInput } from "./input";
@@ -20,8 +21,13 @@ export const submitApplicationAction = defineAction({
   public: true,
   input: applicationInput,
   authorize: visitor,
-  handler: ({ turnstileToken, ...input }, _scope, { ip }) =>
-    submitApplication(input, { ip, turnstileToken: turnstileToken || null }),
+  handler: async ({ turnstileToken, ...input }, _scope, { ip }) =>
+    submitApplication(input, {
+      ip,
+      turnstileToken: turnstileToken || null,
+      // DI-01: the server decides the countries (demo mode on this request), never the form.
+      countries: allowedCountries(await demoModeForRequest()),
+    }),
 });
 
 export type JoinPostcodeAnswer =

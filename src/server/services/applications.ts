@@ -41,6 +41,8 @@ import { audit } from "./audit";
 
 export const APPLICATION_MESSAGES = {
   handled: "This application has already been handled.",
+  /** DI-01 (L8): a shop outside the UK is demo data only; production refuses it. */
+  demoCountryOnly: "Shops outside the UK are part of the demo only and can't be approved here.",
   adminEmail:
     "This email belongs to a member of the Moz Rewards team. Ask the applicant for another email address.",
   tagTaken: "That NFC tag is already registered to a shop. Use a new tag.",

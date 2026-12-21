@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { COUNTRY_CODES, type CountryCode } from "./countries";
 import { normalisePostcode } from "./postcode";
 import {
   APPLICATION_LIMITS,
+  APPLICATION_MESSAGES,
+  COMPANY_NUMBER_MESSAGE,
+  PIN_REQUIRED,
+  resolveCountry,
   NAME_NO_LINK,
   type ApplicationInput,
   normaliseApplicationEmail,
@@ -217,4 +222,133 @@ describe("[P2-08] names carry no web address (SR-M2: the confirmation mail repea
       expect(validateApplication(valid({ businessName })).ok).toBe(true);
     },
   );
+});
+
+describe("[DI-01] a shop outside the UK (demo mode)", () => {
+  const ALL = COUNTRY_CODES;
+  const riyadh = { lat: 24.7136, lng: 46.6753 };
+  const saudi = (over: Partial<ApplicationInput> = {}): ApplicationInput =>
+    valid({
+      country: "SA",
+      phone: "011 234 5678",
+      postcode: "",
+      pin: riyadh,
+      companiesHouseNumber: "",
+      ...over,
+    });
+  const check = (input: ApplicationInput, countries: readonly CountryCode[] = ALL) =>
+    validateApplication(input, { countries });
+  const errs = (input: ApplicationInput, countries: readonly CountryCode[] = ALL) => {
+    const r = check(input, countries);
+    return r.ok ? {} : r.errors;
+  };
+
+  it("accepts a Saudi, Indian and Pakistani application with no postal code and a pin in the country", () => {
+    const cases = [
+      { country: "SA", phone: "050 123 4567", pin: riyadh, e164: "+966501234567" },
+      {
+        country: "IN",
+        phone: "98765 43210",
+        pin: { lat: 28.6139, lng: 77.209 },
+        e164: "+919876543210",
+      },
+      {
+        country: "PK",
+        phone: "0301 2345678",
+        pin: { lat: 24.8607, lng: 67.0011 },
+        e164: "+923012345678",
+      },
+    ] as const;
+    for (const c of cases) {
+      const r = check(saudi({ country: c.country, phone: c.phone, pin: c.pin }));
+      expect(r.ok, c.country).toBe(true);
+      if (!r.ok) continue;
+      expect(r.value).toMatchObject({ phone: c.e164, postcode: null, pin: c.pin });
+      expect(resolveCountry(c.country, ALL)).toBe(c.country);
+    }
+  });
+
+  it("refuses every country but the UK when demo mode is off, and a tampered code always", () => {
+    expect(errs(saudi(), ["GB"])).toMatchObject({ country: APPLICATION_MESSAGES.country });
+    for (const bad of ["US", "sa", "", " GB", "GBR"]) {
+      expect(errs(saudi({ country: bad })), bad).toMatchObject({
+        country: APPLICATION_MESSAGES.country,
+      });
+    }
+  });
+
+  it("reads a missing country as the UK (a page from before DI-01)", () => {
+    const { country: _c, ...noCountry } = valid();
+    expect(validateApplication(noCountry as ApplicationInput).ok).toBe(true);
+    expect(resolveCountry(undefined)).toBe("GB");
+    expect(resolveCountry(undefined, ALL)).toBe("GB");
+    expect(resolveCountry("SA")).toBeNull();
+    expect(resolveCountry("sa", ALL)).toBeNull();
+  });
+
+  it("asks for the pin, and refuses one outside the country", () => {
+    expect(errs(saudi({ pin: null }))).toEqual({ pin: PIN_REQUIRED });
+    expect(errs(saudi({ pin: { lat: 51.5074, lng: -0.1278 } }))).toEqual({
+      pin: "The pin isn't in Saudi Arabia.",
+    });
+    expect(errs(saudi({ country: "PK", phone: "0301 2345678" }))).toEqual({
+      pin: "The pin isn't in Pakistan.",
+    });
+  });
+
+  it("format-checks a postal code only when one is typed", () => {
+    const r = check(saudi({ postcode: " 12271 " }));
+    expect(r.ok && r.value.postcode).toBe("12271");
+    expect(errs(saudi({ postcode: "1227" }))).toEqual({
+      postcode: "Enter a 5-digit postal code, like 12271, or leave it empty.",
+    });
+    expect(
+      errs(
+        saudi({
+          country: "IN",
+          phone: "98765 43210",
+          pin: { lat: 28.6, lng: 77.2 },
+          postcode: "NW1 7JR",
+        }),
+      ),
+    ).toEqual({
+      postcode: "Enter a 6-digit PIN code, like 110001, or leave it empty.",
+    });
+  });
+
+  it("takes the business phone in the shop's country only", () => {
+    expect(errs(saudi({ phone: "07911 123456" }))).toEqual({
+      phone: "Enter a Saudi Arabia phone number, like 011 234 5678 or 050 123 4567.",
+    });
+  });
+
+  it("takes a company registration number as free text, upper-cased, up to 30 characters", () => {
+    const cin = "u72900ka2010ptc123456";
+    const r = check(
+      saudi({
+        country: "IN",
+        phone: "98765 43210",
+        pin: { lat: 28.6, lng: 77.2 },
+        companiesHouseNumber: cin,
+      }),
+    );
+    expect(r.ok && r.value.companiesHouseNumber).toBe("U72900KA2010PTC123456");
+    expect(errs(saudi({ companiesHouseNumber: "1".repeat(31) }))).toEqual({
+      companiesHouseNumber: COMPANY_NUMBER_MESSAGE,
+    });
+    expect(errs(saudi({ companiesHouseNumber: "<b>1010</b>" }))).toEqual({
+      companiesHouseNumber: COMPANY_NUMBER_MESSAGE,
+    });
+  });
+
+  it("keeps the UK rules when the country goes back to the UK", () => {
+    expect(errs(valid({ country: "GB", postcode: "" }))).toEqual({
+      postcode: APPLICATION_MESSAGES.postcode,
+    });
+    expect(errs(valid({ country: "GB", pin: riyadh }))).toEqual({ pin: APPLICATION_MESSAGES.pin });
+    expect(errs(valid({ country: "GB", phone: "050 123 4567" }))).toEqual({
+      phone: APPLICATION_MESSAGES.phone,
+    });
+    expect(check(valid({ country: "GB" })).ok).toBe(true);
+  });
 });

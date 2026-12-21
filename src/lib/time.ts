@@ -4,6 +4,16 @@
  * and the cache never read a hidden clock. Stored times stay UTC (timestamptz).
  */
 export const LONDON_TZ = "Europe/London";
+/**
+ * DI-01: the demo countries' zones (this module stays the one that names zones). Visible shop times use them from
+ * DI-03; background rules stay on UK time (T-31).
+ */
+export const COUNTRY_TIME_ZONES = {
+  GB: LONDON_TZ,
+  SA: "Asia/Riyadh",
+  IN: "Asia/Kolkata",
+  PK: "Asia/Karachi",
+} as const;
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

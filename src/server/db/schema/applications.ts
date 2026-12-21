@@ -12,6 +12,7 @@
  */
 import { sql } from "drizzle-orm";
 import { check, index, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import type { CountryCode } from "@/lib/countries";
 import type { ApplicationPayload, PlanChoice } from "@/lib/registration-fields";
 import { id, timestamps, tz } from "./_columns";
 
@@ -20,6 +21,8 @@ export const applications = pgTable(
   {
     id: id(),
     /** Trimmed and lower-cased by the service; the CHECK keeps it so (the 24-hour rule compares it exactly). */
+    /** DI-01: the shop's country, the one source the approval copies (never the payload). */
+    country: text().$type<CountryCode>().notNull().default("GB"),
     email: text().notNull(),
     businessName: text().notNull(),
     plan: text().$type<PlanChoice>().notNull(),
@@ -55,6 +58,7 @@ export const applications = pgTable(
     check("applications_email_lower", sql`${t.email} = lower(btrim(${t.email}))`),
     check("applications_email_length", sql`length(${t.email}) BETWEEN 3 AND 254`),
     check("applications_business_name_length", sql`length(${t.businessName}) BETWEEN 1 AND 80`),
+    check("applications_country", sql`${t.country} IN ('GB', 'SA', 'IN', 'PK')`),
     check("applications_plan", sql`${t.plan} IN ('monthly', 'lifetime')`),
     check("applications_status", sql`${t.status} IN ('pending', 'approved', 'rejected')`),
     check(

@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  COUNTRIES,
+  COUNTRY_CODES,
+  countryName,
+  isCountryCode,
+  normalisePostalCode,
+  offeredCountries,
+  pinInCountry,
+} from "./countries";
+
+describe("[DI-01] country registry", () => {
+  it("lists the four demo countries, the UK first", () => {
+    expect(COUNTRY_CODES).toEqual(["GB", "SA", "IN", "PK"]);
+    expect(COUNTRIES.SA).toMatchObject({
+      name: "Saudi Arabia",
+      timeZone: "Asia/Riyadh",
+      currency: "SAR",
+      dialCode: "+966",
+    });
+    expect(COUNTRIES.IN.timeZone).toBe("Asia/Kolkata");
+    expect(COUNTRIES.PK.timeZone).toBe("Asia/Karachi");
+    expect(COUNTRIES.GB.timeZone).toBe("Europe/London");
+  });
+
+  it("matches a code exactly: lower case, unknown and empty codes are refused", () => {
+    for (const code of COUNTRY_CODES) expect(isCountryCode(code)).toBe(true);
+    for (const bad of ["sa", "Gb", "US", "", " GB", "GBR", null, undefined, 1, {}]) {
+      expect(isCountryCode(bad)).toBe(false);
+    }
+  });
+
+  it("offers only the UK unless demo mode is on", () => {
+    expect(offeredCountries(false)).toEqual(["GB"]);
+    expect(offeredCountries(true)).toEqual(["GB", "SA", "IN", "PK"]);
+  });
+
+  it("names a country, and an unknown code falls back to the UK", () => {
+    expect(countryName("IN")).toBe("India");
+    expect(countryName("XX")).toBe("United Kingdom");
+  });
+
+  it("puts each country's map centre inside its own box", () => {
+    for (const code of COUNTRY_CODES) {
+      expect(pinInCountry(COUNTRIES[code].centre, code)).toBe(true);
+    }
+  });
+
+  it("places Riyadh, Delhi and Karachi in their countries, and London outside them", () => {
+    expect(pinInCountry({ lat: 24.7136, lng: 46.6753 }, "SA")).toBe(true);
+    expect(pinInCountry({ lat: 28.6139, lng: 77.209 }, "IN")).toBe(true);
+    expect(pinInCountry({ lat: 24.8607, lng: 67.0011 }, "PK")).toBe(true);
+    const london = { lat: 51.5074, lng: -0.1278 };
+    expect(pinInCountry(london, "GB")).toBe(true);
+    for (const code of ["SA", "IN", "PK"] as const) expect(pinInCountry(london, code)).toBe(false);
+    expect(pinInCountry({ lat: 24.7136, lng: 46.6753 }, "GB")).toBe(false);
+  });
+
+  it("refuses a pin that isn't a finite number", () => {
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(pinInCountry({ lat: bad, lng: 46.6 }, "SA")).toBe(false);
+      expect(pinInCountry({ lat: 24.7, lng: bad }, "SA")).toBe(false);
+    }
+  });
+});
+
+describe("[DI-01] postal codes outside the UK", () => {
+  it("accepts each country's shape, spaces ignored", () => {
+    expect(normalisePostalCode("12271", "SA")).toBe("12271");
+    expect(normalisePostalCode(" 110 001 ", "IN")).toBe("110001");
+    expect(normalisePostalCode("75500", "PK")).toBe("75500");
+  });
+
+  it("refuses the wrong length or letters", () => {
+    expect(normalisePostalCode("1227", "SA")).toBeNull();
+    expect(normalisePostalCode("122711", "SA")).toBeNull();
+    expect(normalisePostalCode("11000", "IN")).toBeNull();
+    expect(normalisePostalCode("7550A", "PK")).toBeNull();
+    expect(normalisePostalCode("NW1 7JR", "SA")).toBeNull();
+  });
+
+  it("keeps the UK postcode rule for GB", () => {
+    expect(normalisePostalCode("nw17jr", "GB")).toBe("NW1 7JR");
+    expect(normalisePostalCode("12271", "GB")).toBeNull();
+  });
+
+  it("labels the field per country", () => {
+    expect(COUNTRIES.GB.postal.label).toBe("Postcode");
+    expect(COUNTRIES.GB.postal.required).toBe(true);
+    expect(COUNTRIES.IN.postal.label).toBe("PIN code");
+    for (const code of ["SA", "IN", "PK"] as const)
+      expect(COUNTRIES[code].postal.required).toBe(false);
+  });
+});

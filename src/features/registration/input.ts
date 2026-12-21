@@ -11,6 +11,8 @@ const text = (max: number) => z.string().max(max + 20);
 export const applicationInput = z
   .object({
     submissionId: z.uuid(),
+    /** DI-01: sent only while the form offers a choice; the service checks it against the request's countries. */
+    country: z.string().max(8).optional(),
     businessName: text(APPLICATION_LIMITS.businessName),
     tradingName: text(APPLICATION_LIMITS.tradingName),
     category: z.string().max(40),
@@ -23,7 +25,8 @@ export const applicationInput = z
     postcode: text(APPLICATION_LIMITS.postcode),
     pin: z.object({ lat: z.number(), lng: z.number() }).strict().nullable(),
     googleBusinessLink: text(APPLICATION_LIMITS.googleBusinessLink),
-    companiesHouseNumber: text(APPLICATION_LIMITS.companiesHouseNumber),
+    // Outside the UK a company number may be up to 30 characters (DI-01), the UK's own rule is 8.
+    companiesHouseNumber: text(APPLICATION_LIMITS.companyNumberOutsideUk),
     plan: z.enum(PLAN_CHOICES),
     termsAccepted: z.boolean(),
     /** The Shop Terms version the page showed (P5-05, C-132); the service compares it with the current one. */

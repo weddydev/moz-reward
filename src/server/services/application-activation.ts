@@ -8,6 +8,7 @@ import {
   shopSlug,
 } from "@/lib/billing";
 import type { ShopId } from "@/lib/brand";
+import { countryName } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { londonDate } from "@/lib/time";
@@ -15,6 +16,7 @@ import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
+import { env } from "@/server/env";
 import { AppError, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
@@ -96,6 +98,10 @@ export async function activateApplication(
         throw new AppError("VALIDATION", APPLICATION_MESSAGES.adminEmail);
       }
       const p = approved.payload;
+      // DI-01 (security design check L8): shops outside the UK are demo data only, never in production (fail closed).
+      if (approved.country !== "GB" && env().APP_ENV === "production") {
+        throw new AppError("VALIDATION", APPLICATION_MESSAGES.demoCountryOnly);
+      }
 
       // 2. The shop, live from today. The applicant's own phone is not the shop's public number (the owner sets
       //    that in Settings; DECISIONS 3 Dec "P2-09 build").
@@ -111,6 +117,7 @@ export async function activateApplication(
           addressLine2: p.addressLine2,
           town: p.town,
           postcode: p.postcode,
+          country: approved.country,
           location: p.pin ?? null,
           status: "active",
         },
@@ -156,7 +163,13 @@ export async function activateApplication(
         settings,
         customer: {
           legalName: p.businessName,
-          address: joinAddress([p.addressLine1, p.addressLine2, p.town, p.postcode]),
+          address: joinAddress([
+            p.addressLine1,
+            p.addressLine2,
+            p.town,
+            p.postcode,
+            approved.country === "GB" ? null : countryName(approved.country),
+          ]),
         },
         billingEmail: email,
       });
