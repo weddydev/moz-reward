@@ -5,12 +5,14 @@ import { FxCanvas } from "@/components/motion/FxCanvas";
 import { GooFilter } from "@/components/motion/GooFilter";
 import { LivingBackground } from "@/components/motion/LivingBackground";
 import { CookieNotice } from "@/features/consent/CookieNotice";
+import { DemoNotice } from "@/features/demo/DemoNotice";
 import { CardOwnerGuard } from "@/features/member-card/card-owner";
 import { ApplyPreferences } from "@/features/preferences/ApplyPreferences";
 import { loadAccountPreferences } from "@/features/preferences/load";
 import { parseConsent } from "@/lib/consent";
 import { clientEnv } from "@/lib/env";
 import { HEAD_SCRIPT } from "@/lib/head-script";
+import { demoModeForRequest } from "@/server/demo-mode";
 import { fraunces, manrope } from "@/styles/fonts";
 import { colourTokens } from "@/styles/tokens";
 import type { Metadata, Viewport } from "next";
@@ -40,6 +42,8 @@ export default async function RootLayout({
   await connection();
   const requestHeaders = await headers();
   const nonce = requestHeaders.get("x-nonce") ?? undefined;
+  // DI-04: decided here, not streamed, so the demo row never shifts the page in after first paint.
+  const demo = await demoModeForRequest();
   return (
     // suppressHydrationWarning: the pre-paint script sets data-reduce-motion and the rm / lite classes on <html>
     // before React hydrates.
@@ -73,6 +77,8 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <CardOwnerGuard />
         </Suspense>
+        {/* The international demo's badge and notice, only while DEMO_MODE is on (DI-04): a row above the page. */}
+        {demo ? <DemoNotice /> : null}
         {children}
         {/* The shared particle canvas, outside every route transition (DESIGN §7; PD-03). */}
         <FxCanvas />
