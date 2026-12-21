@@ -3156,3 +3156,6 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Confirmed flake [P1-14] member card root-caused (KI-10 visibility transition stalls on Linux WebKit) → `14f4e787`; spec-repeat webkit 50723350312 + iphone14 50723354469 10/10; main CI 50728999342 green.
 - Deploy 50724498055 of `a30f8cb4` success; staging 200s; C-217 edge check 404/DYNAMIC. code-review done 7db9c7c7, security-reviewed a30f8cb4. Sentry for the release: NOT VERIFIED (no Sentry access from this session).
 
+## 2026-12-21 (11:42 IST) — talha.syed — autopilot soft stop
+- P5-C close: main CI 50728999342 green on `14f4e787`; close commit `4cb3fc21`. P5-13 step A `015e4712` on `wip/P5-13` (CI 50740435653 queued, NOT VERIFIED).
+

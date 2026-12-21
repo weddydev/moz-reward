@@ -28,14 +28,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-21 night · started 00:16 IST · soft stop 12:00 (this run only, human 00:20; normally 09:30) · restart timer 21 Dec 02:55 IST (usage reset 02:50, human)
+Run: 2026-12-21 night · started 00:16 IST · soft stop 12:00 (this run only, human 00:20; normally 09:30) · ended 11:42 (soft stop: nothing else could reach a clean point by 12:00) · restart timer 21 Dec 02:55 IST (usage reset 02:50, human)
 ### Summary
-Started: baton taken (human's word), DR closed on the human's word (demo handed over), standing rule "Staging stays unbroken" added. P6 starts with P5-10.
+DR closed on your word; rule "Staging stays unbroken" added. **P5-10 landed** (visual baselines for the 20 key screens, CI checks them on every push) and **P5-C closed** (2 MEDIUM fixes incl. a safer sign-out, a flake fixed, QA clean); staging checked after both Deploys, all 200. P5-13 step A is on `wip/P5-13` (`015e4712`, CI 50740435653 running). Stopped at the 12:00 soft stop. P6-01 and P5-12's host steps need you (Parked). An internet drop at ~11:10 cut one step; its commit was checked and pushed.
 ### Done
 - DR closed (human's word, 21 Dec 00:16); CLAUDE.md "Staging stays unbroken" (backup `docs/backup/CLAUDE.md.2026-12-21.bak`)
 - P5-10 steps A–C on `wip/P5-10` (not landed): harness + 20 key screens × 3 projects, darwin + linux baselines; spec-repeat ×5 green (50671271336/50671274012/50671276490, 100/100 each); design-reviewer: 1 HIGH + 4 MEDIUM fixed, LOWs to FOLLOWUPS; C-226 `e2e:visual` 73/73 darwin + linux. CI A 50665399830 green, B 50671260335 green.
 - Usage limit hit ~02:2x; restarted 02:55 by timer, step C resumed; 08:02 timer fired with the run still going; next timer 13:07.
 - **P5-10 landed** `7db9c7c7` (CI visual job on every push; two green runs; spec-repeat ×5 green; Deploy 50708963754, staging checked).
+- P5-13 step A on `wip/P5-13` `015e4712` (RUNBOOK Alert/Owner lines + heading test, time-boxed `ci:usage`), CI 50740435653 queued at the stop.
 - **P5-C closed**: 2 MEDIUM fixed `a30f8cb4` (sign-out survives deploy skew and never pretends to sign out; after-hydration chunk retried + reported), flake fixed `14f4e787`, security PASS ×2, QA 0 majors; Deploy 50724498055, staging 200s.
 ### Parked (needs you)
 - **P6-01** (demo shops' data at launch) — the client must choose: move staging data to production or start fresh — ask them (H-134) — suggested: fresh.
