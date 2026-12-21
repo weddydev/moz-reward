@@ -100,6 +100,8 @@ export async function countApplications(
 
 export type ApplicationDetail = {
   id: string;
+  /** DI-01: the shop's country (the column the approval copies). */
+  country: CountryCode;
   email: string;
   businessName: string;
   plan: PlanType;
@@ -124,6 +126,7 @@ export async function readApplication(
       db
         .select({
           id: applications.id,
+          country: applications.country,
           email: applications.email,
           businessName: applications.businessName,
           plan: applications.plan,

@@ -12,7 +12,7 @@ import { londonDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { InstallButton } from "./InstallButton";
 import { SocialIcons } from "./SocialIcons";
-import { addressLine, areaLine, knownStatusLabel, weekRows } from "./view";
+import { addressLine, areaLine, knownStatusLabel, shopAddressParts, weekRows } from "./view";
 
 type Live = Extract<ShopLandingData, { kind: "live" }>;
 
@@ -59,7 +59,7 @@ export function ShopLanding({
   const after = data.reward ? 5 : 4;
   // DR-04: unknown hours aren't "Closed" (no badge until the shop sets its hours), as on the member page.
   const status = knownStatusLabel(data, now);
-  const address = addressLine([shop.addressLine1, shop.addressLine2, shop.town, shop.postcode]);
+  const address = addressLine(shopAddressParts(shop));
   const directions = directionsUrl(shop.location);
   const tel = telHref(shop.phone);
   const todayDate = londonDate(now);

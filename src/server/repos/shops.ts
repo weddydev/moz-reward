@@ -169,6 +169,8 @@ export type ShopLandingData =
         addressLine2: string | null;
         town: string | null;
         postcode: string | null;
+        /** DI-01: the shop's country code; outside the UK its name ends the address. */
+        country: string;
         location: LngLat | null;
         googlePlaceId: string | null;
         phone: string | null;
@@ -223,6 +225,7 @@ export async function readShopLanding(
         addressLine2: shops.addressLine2,
         town: shops.town,
         postcode: shops.postcode,
+        country: shops.country,
         location: shops.location,
         googlePlaceId: shops.googlePlaceId,
         phone: shops.phone,

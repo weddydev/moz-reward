@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { noticeClass } from "@/features/auth/AuthCard";
 import { networkErrorMessage } from "@/features/auth/network";
 import { PreparingHint } from "@/features/auth/PreparingHint";
+import { COUNTRIES, type CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import type { ApplicationField, PlanChoice } from "@/lib/registration-fields";
 import { useHydrated } from "@/lib/use-hydrated";
@@ -15,6 +16,7 @@ import { findJoinPostcodeAction, submitApplicationAction } from "./actions";
 import {
   AddressFields,
   BusinessFields,
+  CountryField,
   type FieldBinding,
   LinkFields,
   TermsField,
@@ -45,6 +47,7 @@ const FIELD_ORDER: readonly ApplicationField[] = [
   "ownerName",
   "email",
   "phone",
+  "country",
   "addressLine1",
   "addressLine2",
   "town",
@@ -74,7 +77,14 @@ const FIND_MESSAGES = {
  * page showed (rendered on the server, P5-05 C-132): sent with the answers, so an agreement to an earlier wording is
  * refused rather than recorded against the new one.
  */
-export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.Element {
+export function JoinForm({
+  termsVersion,
+  countries = ["GB"],
+}: {
+  termsVersion: string;
+  /** DI-01: the countries the server offers this request (the UK alone unless demo mode is on). */
+  countries?: readonly CountryCode[];
+}): React.JSX.Element {
   const ids = {
     form: useId(),
     error: useId(),
@@ -84,6 +94,7 @@ export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.
   const hydrated = useHydrated();
   const [submissionId] = useState(() => crypto.randomUUID());
   const [terms, setTerms] = useState(false);
+  const [country, setCountry] = useState<CountryCode>("GB");
   const [pin, setPin] = useState<LngLat | null>(null);
   const [found, setFound] = useState<LngLat | null>(null);
   const [finding, setFinding] = useState(false);
@@ -102,7 +113,21 @@ export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.
   const sendOnToken = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const focusFirst = useRef<ApplicationField | null>(null);
-  const centre = pin ?? found;
+  // Outside the UK there is no lookup: the map opens on the country's centre and the pin is required (DI-01).
+  const centre = pin ?? found ?? (country === "GB" ? null : COUNTRIES[country].centre);
+
+  /** A new country: its own rules from scratch (back to the UK, the postcode lookup runs again). */
+  function chooseCountry(next: CountryCode) {
+    if (next === country) return;
+    setCountry(next);
+    setPin(null);
+    setFound(null);
+    setPostcodeNote(null);
+    setErrors(
+      ({ country: _c, postcode: _p, pin: _q, phone: _f, companiesHouseNumber: _n, ...rest }) =>
+        rest,
+    );
+  }
 
   /** Typing in a field clears its message (the value itself lives in the input). */
   const clear = (key: TextFieldName) => () => {
@@ -202,6 +227,8 @@ export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.
       res = await submitApplicationAction({
         ...fields,
         submissionId,
+        // Sent only while the form offers a choice: a UK-only page sends exactly what it always has.
+        ...(countries.length > 1 ? { country } : {}),
         pin,
         termsAccepted: terms,
         termsVersion,
@@ -257,9 +284,21 @@ export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.
         className="mt-6 flex flex-col gap-5"
         data-testid="join-form"
       >
-        <BusinessFields field={field} />
+        <BusinessFields field={field} country={country} />
         <AddressFields
           field={field}
+          country={country}
+          countryField={
+            countries.length > 1 ? (
+              <CountryField
+                countries={countries}
+                country={country}
+                onCountry={chooseCountry}
+                error={errors.country}
+                errorKey={attempt}
+              />
+            ) : null
+          }
           hydrated={hydrated}
           finding={finding}
           onFind={() => void find()}
@@ -271,7 +310,7 @@ export function JoinForm({ termsVersion }: { termsVersion: string }): React.JSX.
           }}
           pinError={errors.pin}
         />
-        <LinkFields field={field} />
+        <LinkFields field={field} country={country} />
 
         <div data-field="plan">
           <PlanCards error={errors.plan} errorId={ids.plan} />

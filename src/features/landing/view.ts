@@ -1,3 +1,4 @@
+import { countryName } from "@/lib/countries";
 import { type HoursRow, openStatus, type OpenStatus } from "@/lib/open-status";
 import { isShopCategory, SHOP_CATEGORIES } from "@/lib/shop-categories";
 import { londonDate } from "@/lib/time";
@@ -78,6 +79,18 @@ export const areaLine = (category: string, town: string | null): string => {
 };
 
 /** One-line postal address from the parts that are set. */
+/** DI-01: a shop's address parts, with its country's name last when it isn't in the UK. */
+export function shopAddressParts(shop: {
+  addressLine1: string | null;
+  addressLine2: string | null;
+  town: string | null;
+  postcode: string | null;
+  country?: string;
+}): (string | null)[] {
+  const parts = [shop.addressLine1, shop.addressLine2, shop.town, shop.postcode];
+  return shop.country && shop.country !== "GB" ? [...parts, countryName(shop.country)] : parts;
+}
+
 export function addressLine(parts: (string | null)[]): string | null {
   const set = parts.map((p) => p?.trim()).filter((p): p is string => Boolean(p));
   return set.length ? set.join(", ") : null;

@@ -20,7 +20,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { MiniVault } from "@/components/ui/MiniVault";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
-import { addressLine, areaLine, knownStatusLabel, weekRows } from "@/features/landing/view";
+import {
+  addressLine,
+  areaLine,
+  knownStatusLabel,
+  shopAddressParts,
+  weekRows,
+} from "@/features/landing/view";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { owedText, type VaultView } from "@/features/vault/view";
 import { AVAILABILITY_TEXT } from "@/features/wallet/view";
@@ -363,7 +369,7 @@ function VaultCard({
 /** Opening hours (today in bold), special closures from today on, address and about (PRODUCT §4). */
 function DetailsCard({ details, today }: { details: Live; today: string }): React.JSX.Element {
   const { shop } = details;
-  const address = addressLine([shop.addressLine1, shop.addressLine2, shop.town, shop.postcode]);
+  const address = addressLine(shopAddressParts(shop));
   const closures = upcomingClosures(details.closures, today);
   const todayIndex = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
   return (

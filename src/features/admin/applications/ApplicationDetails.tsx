@@ -13,6 +13,8 @@ export type ApplicationDetailsView = {
   address: string[];
   googleLink: string | null;
   companiesHouse: string | null;
+  /** DI-01: "Companies House number" for a UK shop, the country's registration label otherwise. */
+  companyNumberLabel?: string;
   plan: "Monthly" | "Lifetime";
   /** "3 Dec 2026". */
   applied: string;
@@ -96,7 +98,7 @@ export function ApplicationDetails({ view }: { view: ApplicationDetailsView }): 
               "—"
             )}
           </Row>
-          <Row label="Companies House number">
+          <Row label={view.companyNumberLabel ?? "Companies House number"}>
             <span className="font-mono">{view.companiesHouse ?? "—"}</span>
           </Row>
         </dl>

@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { PinMap } from "@/features/settings/PinMap";
+import { COUNTRIES, type CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import { PRIVACY_PATH, SHOP_TERMS_PATH } from "@/lib/legal-paths";
 import { APPLICATION_LIMITS, type ApplicationField } from "@/lib/registration-fields";
@@ -33,7 +34,14 @@ export type FieldBinding = (name: TextFieldName) => {
  * The `/join` form's field groups (P2-08, DESIGN §15 screen 14). Each field sits in a `data-field` wrapper, so the
  * form can focus the first one to fix. The form owns every value and message; these only lay the fields out.
  */
-export function BusinessFields({ field }: { field: FieldBinding }): React.JSX.Element {
+export function BusinessFields({
+  field,
+  country = "GB",
+}: {
+  field: FieldBinding;
+  /** DI-01: outside the UK the phone hint shows the country's own format. */
+  country?: CountryCode;
+}): React.JSX.Element {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div data-field="businessName">
@@ -90,6 +98,7 @@ export function BusinessFields({ field }: { field: FieldBinding }): React.JSX.El
       <div data-field="phone">
         <TextField
           label="Phone *"
+          {...(country === "GB" ? {} : { hint: `Like ${COUNTRIES[country].phoneExample}.` })}
           type="tel"
           inputMode="tel"
           autoComplete="tel"
@@ -103,8 +112,43 @@ export function BusinessFields({ field }: { field: FieldBinding }): React.JSX.El
 }
 
 /** The address, the postcode lookup and the optional map pin. */
+/** DI-01: the shop's country, shown only while more than one is offered (demo mode); the UK first. */
+export function CountryField({
+  countries,
+  country,
+  onCountry,
+  error,
+  errorKey,
+}: {
+  countries: readonly CountryCode[];
+  country: CountryCode;
+  onCountry: (code: CountryCode) => void;
+  error: string | undefined;
+  errorKey: number;
+}): React.JSX.Element {
+  return (
+    <div data-field="country">
+      <Select
+        label="Country *"
+        name="country"
+        options={countries.map((code) => ({ value: code, label: COUNTRIES[code].name }))}
+        value={country}
+        onChange={(e) => {
+          const next = countries.find((c) => c === e.currentTarget.value);
+          if (next) onCountry(next);
+        }}
+        error={error}
+        errorKey={errorKey}
+        data-testid="join-country"
+      />
+    </div>
+  );
+}
+
 export function AddressFields({
   field,
+  country = "GB",
+  countryField,
   hydrated,
   finding,
   onFind,
@@ -114,6 +158,9 @@ export function AddressFields({
   pinError,
 }: {
   field: FieldBinding;
+  /** DI-01: outside the UK the postal code is optional, there is no lookup, and the map opens on the country. */
+  country?: CountryCode;
+  countryField?: React.ReactNode;
   hydrated: boolean;
   finding: boolean;
   onFind: () => void;
@@ -126,6 +173,7 @@ export function AddressFields({
   return (
     <fieldset className="flex flex-col gap-4">
       <legend className="text-h3 mb-3">Business address</legend>
+      {countryField}
       <div className="grid gap-4 sm:grid-cols-2">
         <div data-field="addressLine1">
           <TextField
@@ -155,39 +203,53 @@ export function AddressFields({
             data-testid="join-town"
           />
         </div>
-        <div className="flex items-start gap-3" data-field="postcode">
-          <TextField
-            className="min-w-0 flex-1"
-            label="Postcode *"
-            autoComplete="postal-code"
-            autoCapitalize="characters"
-            enterKeyHint="search"
-            maxLength={APPLICATION_LIMITS.postcode}
-            {...field("postcode")}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                onFind();
-              }
-            }}
-            data-testid="join-postcode"
-          />
-          <Button
-            className="mt-1.5"
-            variant="orbit"
-            size={46}
-            celebrate={false}
-            loading={finding}
-            disabled={!hydrated}
-            icon={<Icon icon={Search} size={16} />}
-            onClick={onFind}
-            aria-label="Find postcode"
-            data-testid="join-postcode-find"
-          >
-            {/* Icon only on the narrowest phones, so the postcode label keeps its room. */}
-            <span className="max-[380px]:sr-only">Find</span>
-          </Button>
-        </div>
+        {country === "GB" ? (
+          <div className="flex items-start gap-3" data-field="postcode">
+            <TextField
+              className="min-w-0 flex-1"
+              label="Postcode *"
+              autoComplete="postal-code"
+              autoCapitalize="characters"
+              enterKeyHint="search"
+              maxLength={APPLICATION_LIMITS.postcode}
+              {...field("postcode")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onFind();
+                }
+              }}
+              data-testid="join-postcode"
+            />
+            <Button
+              className="mt-1.5"
+              variant="orbit"
+              size={46}
+              celebrate={false}
+              loading={finding}
+              disabled={!hydrated}
+              icon={<Icon icon={Search} size={16} />}
+              onClick={onFind}
+              aria-label="Find postcode"
+              data-testid="join-postcode-find"
+            >
+              {/* Icon only on the narrowest phones, so the postcode label keeps its room. */}
+              <span className="max-[380px]:sr-only">Find</span>
+            </Button>
+          </div>
+        ) : (
+          <div data-field="postcode">
+            <TextField
+              label={COUNTRIES[country].postal.label}
+              hint={`Optional. Like ${COUNTRIES[country].postal.example}.`}
+              autoComplete="postal-code"
+              inputMode="numeric"
+              maxLength={APPLICATION_LIMITS.postcode}
+              {...field("postcode")}
+              data-testid="join-postcode"
+            />
+          </div>
+        )}
       </div>
       {postcodeNote ? (
         <p role="status" className="text-small text-ink-2" data-testid="join-postcode-note">
@@ -198,7 +260,7 @@ export function AddressFields({
         <div className="flex flex-col gap-2" data-field="pin">
           <PinMap
             centre={centre}
-            label="Your shop's location"
+            label={country === "GB" ? "Your shop's location" : "Your shop's location *"}
             onMove={onPinMove}
             testId="join-pin-map"
             errorId={pinError ? pinErrorId : undefined}
@@ -224,7 +286,15 @@ export function AddressFields({
 }
 
 /** The optional Google Business link and Companies House number. */
-export function LinkFields({ field }: { field: FieldBinding }): React.JSX.Element {
+export function LinkFields({
+  field,
+  country = "GB",
+}: {
+  field: FieldBinding;
+  /** DI-01: outside the UK the company number is the country's registration number, free text. */
+  country?: CountryCode;
+}): React.JSX.Element {
+  const uk = country === "GB";
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div data-field="googleBusinessLink">
@@ -242,11 +312,13 @@ export function LinkFields({ field }: { field: FieldBinding }): React.JSX.Elemen
       </div>
       <div data-field="companiesHouseNumber">
         <TextField
-          label="Company number"
-          hint="Optional. Companies House, 8 characters, like 01234567."
+          label={uk ? "Company number" : COUNTRIES[country].companyNumber.label}
+          hint={COUNTRIES[country].companyNumber.hint}
           autoCapitalize="characters"
           spellCheck={false}
-          maxLength={APPLICATION_LIMITS.companiesHouseNumber}
+          maxLength={
+            uk ? APPLICATION_LIMITS.companiesHouseNumber : APPLICATION_LIMITS.companyNumberOutsideUk
+          }
           {...field("companiesHouseNumber")}
           data-testid="join-companies-house"
         />

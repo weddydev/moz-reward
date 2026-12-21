@@ -13,6 +13,7 @@ import { ApplicationReview } from "@/features/admin/applications/ApplicationRevi
 import { ResendOwnerInvite } from "@/features/admin/applications/ResendOwnerInvite";
 import { templateFor } from "@/features/admin/billing-view";
 import { formatDay } from "@/lib/billing";
+import { COUNTRIES, countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { londonDate } from "@/lib/time";
 import { isAppError } from "@/server/errors";
@@ -145,11 +146,18 @@ export default async function AdminApplicationPage({
     ownerName: p.ownerName,
     email: a.email,
     phone: p.phone,
-    address: [p.addressLine1, p.addressLine2, p.town, p.postcode].filter((l): l is string =>
-      Boolean(l && l.trim()),
-    ),
+    // DI-01: a shop outside the UK shows its country as the address's last line.
+    address: [
+      p.addressLine1,
+      p.addressLine2,
+      p.town,
+      p.postcode,
+      a.country === "GB" ? null : countryName(a.country),
+    ].filter((l): l is string => Boolean(l && l.trim())),
     googleLink: p.googleBusinessLink,
     companiesHouse: p.companiesHouseNumber,
+    companyNumberLabel:
+      a.country === "GB" ? "Companies House number" : COUNTRIES[a.country].companyNumber.label,
     plan: a.plan === "lifetime" ? "Lifetime" : "Monthly",
     applied: formatDate(a.createdAt),
   };
