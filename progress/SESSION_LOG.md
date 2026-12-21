@@ -3177,3 +3177,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Handoff 22:25 IST (talha.syed): baton free; CI 50819163001 on `4e614f5f` green; `a98078f1` docs-only (no CI run); next as above.
 - 22:40 IST (human): DI-06 simplified (CSS-only motion from existing Molten parts, no signature intro; DECISIONS). `wip/DI-01` HEAD `d1ece64a` (docs only).
 - 22:50 IST (human): next session starts DI-01 by fixing KI-387 (Mailpit ESOCKET flake) before `gate:task`; other token-saving ideas (CLAUDE.md move, PROGRESS trim, two tasks per session) declined.
+
+## 2026-12-22 00:24 IST — Badshah (autopilot) — DI-01 landed; DI-02 step A
+- DI-01 on main `0decb461`: CI 50869374438 green; `gate:task` PASS (unit 5976, int 8441, E2E 9/0, release-check, SAST); `/join` for Saudi Arabia inspected at 320/390/1440.
+- KI-387 fixed `8710d7f0`: nodemailer can pick `::1` for `localhost` when the A answer is missing; Mailpit listens on 127.0.0.1 only. Reproduced with controlled DNS answers; that the Mac hit this is inferred.
+- First gate run failed on `matcher.test.ts` (5.01 ms against 5, load noise): fail line now 6 ms, budget stays 5 ms (DECISIONS 21 Dec).
+- DI-02: security design check PASS WITH CHANGES (1 HIGH, 4 MEDIUM, 5 LOW, all in `docs/plans/DI-02.md`); step A `754334d2` pushed on `wip/DI-02`.
+- NOT VERIFIED: main CI 50874260552, Deploy, staging check, Sentry.

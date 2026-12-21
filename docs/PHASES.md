@@ -237,7 +237,7 @@ Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo
 ## DI — International demo (Saudi Arabia, India, Pakistan; human 21 Dec 2026: runs before P6 continues)
 Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English only, behind `DEMO_MODE`; aim 23 Dec 2026. Serial mode.
 
-- [ ] DI-01 · Shop country and sign-up outside the UK
+- [x] DI-01 · Shop country and sign-up outside the UK (22 Dec)
 - [ ] DI-02 · Mobile numbers from the four countries
 - [ ] DI-03 · Local time, money and wording
 - [ ] DI-04 · Demo notice and demo terms

@@ -51,35 +51,19 @@ DR closed on your word; rule "Staging stays unbroken" added. **P5-10 landed** (v
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-15 night · started 22:18 IST · ended 09:08 (soft stop 09:00) · restart timers 02:29 (fired, the run was still going) and 07:36 (replaced: the limit hit ~06:25, reset 07:20); none pending
-Run: 2026-12-16 day · started 09:14 IST · ended 17 Dec 17:20 (past the soft stop on Badshah's word) (soft stop 17 Dec 09:00) · restart timers 12:37 (fired, the run was still going), 17:42 IST (estimated reset 17:37)
+Run: 2026-12-21 night · started 22:30 IST · soft stop 22 Dec 09:00 · restart timer 04:40 (usage reset 04:30, human) · serial mode, phase DI
 ### Summary
-P5-02 and P5-03 closed, P5-04 (Android app) landed without a tick, six WebKit shards on CI, four test fixes (KI-369, KI-49, KI-373, KI-374). P5-A reviews done (code, security, design): 10 MEDIUM fixed on `wip/P5-A-close` `1d9de2c4`, not landed: CI 49711532489 pending; the local `gate:task` failed at E2E on two pixel7 timeouts and was not re-run. In the morning with Badshah: H-121, H-122 and H-123 done; the first Android app is built and signed. Next: land the batch, then the phone test (H-124).
+_Run in progress._
 ### Done
-- Before autopilot (manual): P5-02's red WebKit test root-caused (menu prefetches meet the network cut, KI-129) and fixed, `4b014235`; CI 49591397282 running.
-- 23:39: P5-02 CI 49591397282 cut at 45 min + one flake: root-caused to the test (KI-370), fixed, rebased `4b98c9a8`, CI 49611106697 running.
-- 00:20: **P5-02 landed** — merge `08696086`, CI 49611106697 green on `4b98c9a8`; staging install check next.
-- 01:08: KI-369 flake root-caused (the spec cut the network before the offline warm-up had its code; test fix `9e2cda38`, 160/160 local). Main CI for the P5-02 merge cut at 45 min in one shard → re-run; Deploy waits for it.
-- 01:55: main CI re-run green, P5-02 deployed to staging (Deploy 49638078522). `wip/ci-webkit-6` landed as `71991178` (6 WebKit shards, KI-369 test fix; CI 49631961597, 26 min instead of 45).
-- **P5-02 closed** 01:57 — merge `08696086`, Deploy 49638078522, installed on staging.
-- 04:13: **P5-03 landed** — merge `b1401550`, CI 49659407883 green on `bb2f2251`; staging check next. Its first CI run (49645537799) was red on test-only problems, fixed in the spec.
-- **P5-03 closed** 05:00 — merge `b1401550`, main CI 49666178396 and Deploy 49672209074 green, install button and iPhone guide checked on staging. P5-04 (Android app) started 04:14.
-- 07:34: **P5-04 landed, not ticked** — merge `0399cb33`, with three test fixes (offline counter, iPhone install test, fraud plan test). Cut off by the usage limit ~06:25–07:20.
-- 09:08: P5-A review batch pushed (`1d9de2c4`), security re-review PASS; waits for CI.
-- 16 Dec 11:23: P5-A review fixes live on staging; staging trusts the Android app. P5-09 step A done 12:36 (87 routes, 0 axe findings). 13:19: three Chromium shards + apt fix landed.
-- **P5-04 closed** 13:46 — H-124 fine on both phones; Play part → C-317 (P5-14).
-- **P5-09 landed** 22:15 — accessibility pass; screen-reader check → C-318 (H-127), four contrasts → C-319 (both P5-14).
-- 17 Dec: vite 8.3.7 landed 03:32 (`acbcedef`); P5-A close code landed 09:24 (`be9441dc`); `wip/fu-B-contrast` landed (`6e5eb2b2`: C-319, KI-370 fix); **P5-A closed**; parallel mode off.
+- DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438 (staging check pending)
 ### Parked (needs you)
-- ~~H-121~~ done 08:25 by Badshah: install, offline and sign-out all fine on staging.
-- Play closed test (H-125, C-317): needs production live and the client's Play account.
-- ~~Four text contrasts~~ done 17 Dec (Badshah: darken them): may Claude adjust them? (selected choice description, vault "/ 1,000", Wallet "gold across 1 shop", admin "Close shop")
+- none
 ### Decisions to review
-- CI WebKit: 6 shards on pushes instead of 5 (shard 3 was cut at 45 min) — instead of re-running cut shards — undo: the matrix line in `ci.yml` (DECISIONS 15 Dec). CLAUDE.md §4 still says "5 shards"; left for you, as it is your file.
-- P5-03 install button: only "Not now" or Cancel counts as a dismissal; iPhone shows it in Safari only; once installed it never returns on that device; hidden on a phone held sideways (Me's row stays) — PRODUCT is silent — undo: DECISIONS 16 Dec "P5-03".
-- P5-04: package names `com.mozrewards.app` / `.staging`; with no key configured the site trusts no app; the Play text leaves out the Market — undo: DECISIONS 16 Dec "P5-04" (names only until the first Play upload).
-- P5-09 ticked with the screen-reader check and the four contrasts carried to P5-14 — instead of leaving it open for a person — undo: untick, drop C-318 and C-319.
-- P5-04 ticked with its Play part carried to P5-14 — instead of leaving it open until launch — undo: untick, drop C-317 (DECISIONS 16 Dec).
+- Autopilot used for phase DI although `docs/phases/DI.md` says none, on Badshah's command.
+- Moderation speed test fails above 6 ms instead of 5 (one gate run measured 5.01 ms under load; the budget stays 5 ms) — undo: revert `0decb461` (DECISIONS 21 Dec).
+- DI-02: with `DEMO_MODE` off again, foreign members keep their account but can't use phone-based recovery or be found by phone (member ID or email instead).
+- DI-02: a mistyped mobile when joining a shop now counts towards the 30 joins an hour limit, UK users too.
 ### Questions
-- H-126: how do Google's reviewers sign in, are "Featured" places paid, does data seen by shops count as "shared"? (Package names confirmed 16 Dec.)
+- none
 ### Awaiting sign-off
+- none
