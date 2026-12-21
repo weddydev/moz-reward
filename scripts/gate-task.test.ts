@@ -70,3 +70,15 @@ describe("[DR-02] gate:task knows the demo release phase's task IDs (phase DR, h
     expect(nextUntickedTask(phases)).toBe("DR-02");
   });
 });
+
+describe("[DI-01] gate:task knows the international demo phase's task IDs (phase DI, human 21 Dec 2026)", () => {
+  const phases = "- [ ] DI-01 · Shop country\n- [ ] DI-02 · Mobiles\n- [ ] P6-01 · Later\n";
+  it("[DI-01] takes a DI ID from arguments, unpushed commits and the branch name", () => {
+    expect(resolveTaskIds(["DI-01"], "", phases).ids).toEqual(["DI-01"]);
+    expect(resolveTaskIds([], "feat(registration): DI-01 step A", phases).ids).toEqual(["DI-01"]);
+    expect(resolveTaskIds([], "", phases, "wip/DI-01").ids).toEqual(["DI-01"]);
+  });
+  it("[DI-01] the next unticked task can be a DI task", () => {
+    expect(nextUntickedTask(phases)).toBe("DI-01");
+  });
+});
