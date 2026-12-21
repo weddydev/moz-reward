@@ -3169,3 +3169,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Local: `pnpm check` on main green (5932 unit); new unit + int (registration-countries 9, settings-countries 4) green; existing registration/activation/authz/guard unchanged and green.
 - `gate:task` run 1 FAIL: 3 Mailpit `smtp: ESOCKET` int tests (pass alone, KI-387) and gate picked P6-01 (fixed: DI-nn IDs). Run 2 stopped on the human's word. KI-386: ESLint heap limit in the pre-push hook when run beside other jobs.
 - Next: CI on `4e614f5f` → `pnpm gate:task` alone → E2E `join-countries.spec.ts` + `/join` screenshots 320/390/1440 → land → Deploy + staging check → DI-02.
+
+## 2026-12-21 (22:20 IST) — talha.syed — DI plan: DI-06 install pages, DI-07 camera re-ask (human)
+- Human: added **DI-06** (`/install` + `/install/shops`, one-tap install, shop manifest opening `/dashboard`, Molten signature design) and **DI-07** (scanner re-asks for the camera; per-browser steps after a Chrome "Block", auto-start on permission change; KI-388). Plan only, nothing built. Both before DI-05; H-136 walk extended (~30 min).
+- Commits `b54875b1`, `a98078f1` on `wip/DI-01` (docs, DECISIONS, PHASES list, KNOWN_ISSUES); `pnpm check` green on `a98078f1` (5963 unit).
+- Next (exact): `/resume` → `git switch wip/DI-01` (HEAD `a98078f1`) → CI on it → `pnpm gate:task` alone → E2E `join-countries.spec.ts` + `/join` screenshots → land DI-01 → Deploy + staging check → DI-02.
