@@ -12,6 +12,7 @@ import {
 } from "@/lib/loyalty/engine";
 import { happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
+import { type Currency, CURRENCY_INFO, currencyOf, earnUnit, formatMoneyShort } from "@/lib/money";
 import { scheduleInShopSignal } from "@/server/auth/device-signal";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -37,7 +38,7 @@ import {
   memberAccountOpen,
   nextReceiptNumber,
   type NewReward,
-  readAwardCap,
+  readAwardTerms,
   readOwnName,
   readOwnStaffRow,
   readReceiptShop,
@@ -84,6 +85,8 @@ export const MEMBER_UNAVAILABLE =
 export const NOT_ON_TEAM = "You're no longer on this shop's team.";
 export const OWNER_ONLY = "This award is waiting for the owner's approval.";
 export const AMOUNT_REQUIRED = "Enter the amount spent. This shop gives gold per £1.";
+const amountRequired = (currency: Currency): string =>
+  AMOUNT_REQUIRED.replace("£1", earnUnit(currency));
 export const NO_GOLD = "That amount doesn't earn any gold. Check the amount spent.";
 export const NO_PROGRAMME = "Set up your loyalty programme before awarding gold.";
 export const RECEIPT_NOT_FOUND = "We couldn't find that receipt.";
@@ -96,8 +99,11 @@ export const REVERSAL_TOO_LATE =
 /** A staff member may reverse their own award for this long (PRODUCT §5). */
 export const STAFF_REVERSAL_WINDOW_MS = 15 * 60 * 1000;
 
-export const capMessage = (cap: { pence: number; gold: number }): string =>
-  `That's over the limit for one award (£${(cap.pence / 100).toLocaleString("en-GB")} or ${cap.gold.toLocaleString("en-GB")} gold). Split it or ask support.`;
+export const capMessage = (
+  cap: { pence: number; gold: number },
+  currency: Currency = "GBP",
+): string =>
+  `That's over the limit for one award (${currency === "GBP" ? `£${(cap.pence / 100).toLocaleString("en-GB")}` : formatMoneyShort(cap.pence, currency)} or ${cap.gold.toLocaleString("en-GB")} gold). Split it or ask support.`;
 
 export type AwardInput = {
   requestId: string;
@@ -189,15 +195,20 @@ async function priceAward(
 ): Promise<Award> {
   const rules = versionActiveAt(input.versions, locked.request.requestedAt);
   if (!rules) throw new AppError("FORBIDDEN", NO_PROGRAMME);
-  if (rules.earnMode === "per_pound" && input.amountPence === null)
-    throw new AppError("VALIDATION", AMOUNT_REQUIRED, { amountPence: [AMOUNT_REQUIRED] });
-  const cap = await readAwardCap(scope, tx);
+  // DI-03: the amount is in the shop's own currency (its row's country), and so are the cap and the earn rate.
+  const { cap, country } = await readAwardTerms(scope, tx);
+  const currency = currencyOf(country);
+  if (rules.earnMode === "per_pound" && input.amountPence === null) {
+    const message = amountRequired(currency);
+    throw new AppError("VALIDATION", message, { amountPence: [message] });
+  }
   if (input.amountPence !== null && input.amountPence > cap.pence)
-    throw new AppError("LIMIT_REACHED", capMessage(cap));
+    throw new AppError("LIMIT_REACHED", capMessage(cap, currency));
   const amount: Pence | null = input.amountPence === null ? null : pence(input.amountPence);
   const award = calculateAward({
     versions: input.versions,
     amountPence: amount,
+    perPound: CURRENCY_INFO[currency].perPound,
     requestedAt: locked.request.requestedAt,
     // P3-09: the happy hour in force at the request's server `requestedAt` (a scan award: its own time).
     multipliers: happyHourMultipliers(input.versions, locked.request.requestedAt),
@@ -207,7 +218,7 @@ async function priceAward(
     },
   });
   if (award.earned <= 0) throw new AppError("VALIDATION", NO_GOLD, { amountPence: [NO_GOLD] });
-  if (award.total > cap.gold) throw new AppError("LIMIT_REACHED", capMessage(cap));
+  if (award.total > cap.gold) throw new AppError("LIMIT_REACHED", capMessage(cap, currency));
   return award;
 }
 

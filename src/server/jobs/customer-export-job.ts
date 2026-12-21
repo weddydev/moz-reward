@@ -1,6 +1,7 @@
 import "server-only";
 import type { AuditAction } from "@/lib/audit-catalog";
 import { customerExportHead, customerExportLine } from "@/lib/customer-export";
+import { currencyOf } from "@/lib/money";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import { privateStorage } from "@/server/integrations/storage";
 import { log } from "@/server/log";
@@ -9,6 +10,7 @@ import {
   customerExportKey,
   type ExportCursor,
   exportBatch,
+  exportShopCountry,
   exportsToSweep,
   failExport,
   failStaleExports,
@@ -74,7 +76,9 @@ export async function runCustomerExportJob(
     return { exportId, failed: "requester_not_owner" };
   }
 
-  const parts: string[] = [customerExportHead()];
+  const parts: string[] = [
+    customerExportHead(currencyOf(await exportShopCountry(sys, row.shopId))),
+  ];
   let after: ExportCursor | null = null;
   let rows = 0;
   for (;;) {

@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { parsePounds } from "@/features/requests/view";
+import { type Currency, CURRENCY_INFO } from "@/lib/money";
 import { QUICK_PICKS, type QuickPick } from "@/lib/requests";
 import { saveQuickPicksAction } from "./actions";
 import { SettingsCard } from "./SettingsCard";
@@ -24,9 +25,12 @@ const priceText = (pence: number | null): string =>
 export function QuickPicksCard({
   shopId,
   initial,
+  currency = "GBP",
 }: {
   shopId: string;
   initial: QuickPick[];
+  /** DI-03: the shop's currency, from its row. */
+  currency?: Currency;
 }): React.JSX.Element {
   const [rows, setRows] = useState<Row[]>(() =>
     initial.map((p, i) => ({ key: i, label: p.label, price: priceText(p.pricePence) })),
@@ -42,7 +46,7 @@ export function QuickPicksCard({
   };
 
   async function onSave(): Promise<unknown> {
-    const parsed = rows.map((r) => ({ r, p: parsePounds(r.price) }));
+    const parsed = rows.map((r) => ({ r, p: parsePounds(r.price, currency) }));
     const bad: Record<number, string> = {};
     for (const { r, p } of parsed) if (!p.ok) bad[r.key] = p.message;
     setPriceErrors(bad);
@@ -107,7 +111,7 @@ export function QuickPicksCard({
               />
               <TextField
                 className="w-32 shrink-0"
-                label="Price (£)"
+                label={`Price (${CURRENCY_INFO[currency].sign})`}
                 inputMode="decimal"
                 value={r.price}
                 error={priceErrors[r.key]}

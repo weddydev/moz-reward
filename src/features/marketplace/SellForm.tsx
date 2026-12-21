@@ -26,6 +26,7 @@ import {
   type SellerType,
   TITLE_MAX,
 } from "@/lib/marketplace/listing-fields";
+import { type Currency, CURRENCY_INFO } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
 import { createListingAction, editListingAction } from "./actions";
 import { ListingCard, SellerTypeBadge } from "./ListingCard";
@@ -59,10 +60,13 @@ export function SellForm({
   categories,
   initial,
   edit,
+  currencies = [],
   now,
 }: {
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
+  /** DI-03: the currencies a new listing may be priced in; the field shows only when there is a choice. */
+  currencies?: readonly Currency[];
   /** Editing one of the seller's listings: its id and the version this form read. */
   edit?: { listingId: string; version: number };
   now: number;
@@ -80,7 +84,13 @@ export function SellForm({
     setDraft((d) => ({ ...d, [key]: value }));
     // A field the seller changes drops its old message (the next save asks the server again).
     const names: readonly string[] =
-      key === "price" ? ["price", "pricePence"] : key === "photos" ? ["photoIds"] : [key];
+      key === "price"
+        ? ["price", "pricePence"]
+        : key === "currency"
+          ? ["currency", "price", "pricePence", "phone"]
+          : key === "photos"
+            ? ["photoIds"]
+            : [key];
     setErrors((e) =>
       names.some((n) => n in e)
         ? Object.fromEntries(Object.entries(e).filter(([k]) => !names.includes(k)))
@@ -126,7 +136,8 @@ export function SellForm({
     router.push("/market/mine");
   }
 
-  const price = parsePrice(draft.price);
+  const price = parsePrice(draft.price, draft.currency);
+  const { sign } = CURRENCY_INFO[draft.currency];
   const priceError = errors.pricePence ?? errors.price;
   const business = draft.sellerType === "business";
   const firstPhoto = draft.photos[0];
@@ -183,8 +194,28 @@ export function SellForm({
               data-testid="sell-description"
             />
             <div className="grid gap-5 sm:grid-cols-2">
+              {!edit && currencies.length > 1 ? (
+                <Select
+                  label="Currency"
+                  name="currency"
+                  className="sm:col-span-2"
+                  value={draft.currency}
+                  options={currencies.map((c) => ({
+                    value: c,
+                    label: `${CURRENCY_INFO[c].name} (${CURRENCY_INFO[c].sign})`,
+                  }))}
+                  onChange={(e) => {
+                    const picked = currencies.find((c) => c === e.target.value);
+                    if (picked) set("currency", picked);
+                  }}
+                  hint="You can't change it after you publish."
+                  error={errors.currency}
+                  errorKey={tries}
+                  data-testid="sell-currency"
+                />
+              ) : null}
               <TextField
-                label="Price (£)"
+                label={`Price (${sign})`}
                 name="price"
                 inputMode="decimal"
                 value={draft.price}
@@ -358,7 +389,7 @@ export function SellForm({
           <ListingCard
             preview
             now={now}
-            priceText={price === null ? "£" : priceLabel(price)}
+            priceText={price === null ? sign : priceLabel(price, draft.currency)}
             listing={{
               id: edit?.listingId ?? "preview",
               title: draft.title.trim() || "Your title",

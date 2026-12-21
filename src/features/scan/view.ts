@@ -1,7 +1,7 @@
 import { formatDate } from "@/lib/format-date";
 import { type EarnMode, versionActiveAt, type VersionDates } from "@/lib/loyalty/programme";
 import type { MemberQrVerify } from "@/server/services/member-qr";
-import type { QueueRow } from "../requests/view";
+import { countryOutsideUk, type QueueRow } from "../requests/view";
 
 /**
  * The scanner's words and the award panel's row (P2-02). A scan award is a new request decided on the spot, so the
@@ -69,5 +69,6 @@ export function scanRow(
     proposal: null,
     canDecide: true,
     waiting: null,
+    ...countryOutsideUk(country),
   };
 }

@@ -6,14 +6,17 @@
 import type { BadgeTone } from "@/components/ui/Badge";
 import { formatDate } from "@/lib/format-date";
 import type { ListingStatus, SellerType } from "@/lib/marketplace/listing-fields";
+import { type Currency, stripSign } from "@/lib/money";
 
 export type SellPhoto = { uploadId: string; url: string };
 
 export type SellDraft = {
   title: string;
   description: string;
-  /** Pounds as typed ("120", "12.50", "£1,200", "Free"). */
+  /** The price as typed, in `currency` ("120", "12.50", "£1,200", "Free"). */
   price: string;
+  /** DI-03: chosen on a new listing where more than one is offered (demo mode); fixed after that. */
+  currency: Currency;
   category: string;
   /** Blank on an edit keeps the number already given (the form never receives it). */
   phone: string;
@@ -31,6 +34,7 @@ export const emptyDraft = (): SellDraft => ({
   title: "",
   description: "",
   price: "",
+  currency: "GBP",
   category: "",
   phone: "",
   phoneHidden: false,
@@ -44,11 +48,16 @@ export const emptyDraft = (): SellDraft => ({
 
 const PRICE = /^(\d{1,9})(?:\.(\d{1,2}))?$/;
 
-/** Pence from what the seller typed, or null when it isn't a price ("Free" and 0 are free). */
-export function parsePrice(text: string): number | null {
-  const t = text.trim().replace(/^£\s*/, "");
+/** "1,200", and for rupees the lakh grouping too ("1,20,000"). */
+const THOUSANDS = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/;
+const LAKHS = /^\d{1,3}(?:,\d{2})+,\d{3}(?:\.\d{1,2})?$/;
+
+/** Minor units from what the seller typed, or null when it isn't a price ("Free" and 0 are free). */
+export function parsePrice(text: string, currency: Currency = "GBP"): number | null {
+  const t = stripSign(text, currency);
   if (/^free$/i.test(t)) return 0;
-  const plain = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(t) ? t.replace(/,/g, "") : t;
+  const rupees = currency === "INR" || currency === "PKR";
+  const plain = THOUSANDS.test(t) || (rupees && LAKHS.test(t)) ? t.replace(/,/g, "") : t;
   const m = PRICE.exec(plain);
   if (!m) return null;
   const pounds = Number(m[1]);
@@ -70,6 +79,8 @@ export type ListingPayload = {
   title: string;
   description: string;
   pricePence: number;
+  /** Sent only when it isn't pounds (the server reads none as GBP). */
+  currency?: Currency;
   category: string;
   area: string;
   sellerType: SellerType;
@@ -91,7 +102,7 @@ export function listingPayload(
   const body: ListingPayload = {
     title: d.title,
     description: d.description,
-    pricePence: parsePrice(d.price) ?? Number.NaN,
+    pricePence: parsePrice(d.price, d.currency) ?? Number.NaN,
     category: d.category,
     area: d.area,
     sellerType: d.sellerType,
@@ -99,6 +110,7 @@ export function listingPayload(
     photoIds: d.photos.map((p) => p.uploadId),
     rulesAccepted: d.rulesAccepted,
   };
+  if (d.currency !== "GBP") body.currency = d.currency;
   if (d.sellerType === "business") {
     body.businessName = d.businessName;
     body.businessAddress = d.businessAddress;

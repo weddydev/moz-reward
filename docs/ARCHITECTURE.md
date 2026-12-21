@@ -116,7 +116,7 @@ Core tables (snake_case). Columns abbreviated; add `created_at`, `updated_at` ev
 - **referrals**: id, shop_id, referrer_user_id, referee_user_id, status, rewarded_at
 - **suggestions**: id, shop_id, kind (birthday/winback), user_id, draft (jsonb), status (pending/sent/skipped), created_at
 - **game_scores**: id, user_id, shop_id, score, duration_ms, rewarded, created_at
-- **listings**: id, user_id, title, description, price_pence, category, area, contact_phone_enc, seller_type, business_name, status (pending_review/live/expired/removed), expires_at · **listing_photos** · **listing_reveals** (listing_id, viewer_id, at)
+- **listings**: id, user_id, title, description, price_pence, currency (GBP default; set on create only, DI-03), category, area, contact_phone_enc, seller_type, business_name, status (pending_review/live/expired/removed), expires_at · **listing_photos** · **listing_reveals** (listing_id, viewer_id, at)
 - **reports**: id, target_type, target_id, reporter_id, reason, status · **moderation_actions**
 - **applications**: id, payload (jsonb), status, reviewed_by · **plans** (shop_id, type monthly/lifetime, starts_at, expires_at) · **payments** (shop_id, amount_pence, method, reference, paid_at, recorded_by) · **invoices**
 - **featured_slots**: id, shop_id, starts_at, ends_at

@@ -257,6 +257,25 @@ export async function readAwardCap(
   return { pence: row.pence, gold: row.gold };
 }
 
+/** The cap one approval in this shop is held to, with the shop's country (whose currency the amount is in; DI-03). */
+export async function readAwardTerms(
+  scope: ShopScope,
+  tx: Transaction,
+): Promise<{ cap: { pence: number; gold: number }; country: CountryCode }> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ pence: number; gold: number; country: CountryCode | null }>(
+        sql`SELECT c.pence, c.gold, (SELECT s.country FROM shops s WHERE s.id = ${scope.shopId}::uuid) AS country
+              FROM award_cap() c`,
+      ),
+    tx,
+  );
+  const row = rows[0];
+  if (!row) throw new Error("readAwardTerms: no row");
+  return { cap: { pence: row.pence, gold: row.gold }, country: row.country ?? "GB" };
+}
+
 /** What the receipt snapshot needs about the shop (no customer data). */
 export async function readReceiptShop(
   scope: ShopScope,

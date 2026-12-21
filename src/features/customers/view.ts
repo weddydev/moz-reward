@@ -3,7 +3,7 @@ import type { CustomerSegment, CustomerSort } from "@/lib/customers";
 import { formatDate } from "@/lib/format-date";
 import { initialsOf } from "@/lib/initials";
 import { ingotPercent } from "@/lib/loyalty/ingot";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 import { shopDate } from "@/lib/time";
 import type { CustomerRow } from "@/server/repos/customers";
 
@@ -99,6 +99,7 @@ export function customerView(row: CustomerRow, now: Date, country?: string): Cus
   const status: CustomerStatus = row.erased ? "erased" : row.leftAt ? "left" : "active";
   const name = row.erased ? "Former member" : (row.name ?? "Member");
   const size = row.ingotSize;
+  const currency = currencyOf(country);
   return {
     id: row.membershipId,
     name,
@@ -110,10 +111,10 @@ export function customerView(row: CustomerRow, now: Date, country?: string): Cus
     visits: count.format(row.visits),
     lastVisit: row.lastVisitAt ? formatDate(row.lastVisitAt, country) : "No visits yet",
     lastVisitAgo: row.lastVisitAt ? daysAgoLabel(row.lastVisitAt, now, country) : null,
-    spend: formatPence(row.totalSpendPence),
+    spend: formatMoney(row.totalSpendPence, currency),
     averageSpend:
       row.visits > 0 && row.totalSpendPence > 0
-        ? formatPence(Math.round(row.totalSpendPence / row.visits))
+        ? formatMoney(Math.round(row.totalSpendPence / row.visits), currency)
         : "—",
     progressPercent: size ? ingotPercent(row.progressGold, size) : 0,
     progressLabel: size

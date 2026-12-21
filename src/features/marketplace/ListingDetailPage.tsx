@@ -145,7 +145,7 @@ export function ListingDetailPage({
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <p className="text-display font-display" data-testid="listing-detail-price">
-              {priceLabel(listing.pricePence)}
+              {priceLabel(listing.pricePence, listing.currency)}
             </p>
             <h1 className="text-h1 [overflow-wrap:anywhere]">{listing.title}</h1>
             <span>

@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { z } from "zod";
 import { COUNTRY_CODES } from "@/lib/countries";
 import { formatDate, formatTime } from "@/lib/format-date";
+import { currencyOf, formatMoney } from "@/lib/money";
 import type { ReceiptData } from "@/server/db/schema";
 
 /**
@@ -84,7 +85,9 @@ export function parseReceiptData(data: unknown): ReceiptData | null {
   return parsed.success ? parsed.data : null;
 }
 
-const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+/** The amount in the shop's currency. The PDF's standard fonts have no rupee sign, so rupees read "INR 25.00" there. */
+const amountText = (minor: number, country: string | undefined): string =>
+  formatMoney(minor, currencyOf(country)).replace("₹", "INR ").replace("\u00a0", " ");
 const count = (n: number): string => n.toLocaleString("en-GB");
 
 /** The label/value lines of a receipt, in order (pure; the PDF draws exactly these). */
@@ -99,7 +102,7 @@ export function receiptLines(number: number, data: ReceiptData): [string, string
     .map((i) => pdfText(i, MAX.item))
     .filter(Boolean);
   if (items.length > 0) lines.push(["Items", items.join("\n")]);
-  if (data.amountPence !== null) lines.push(["Amount", gbp.format(data.amountPence / 100)]);
+  if (data.amountPence !== null) lines.push(["Amount", amountText(data.amountPence, data.country)]);
   lines.push(["Gold earned", count(data.goldEarned)]);
   if (data.bonusGold > 0) {
     lines.push(["Streak bonus", count(data.bonusGold)]);

@@ -88,6 +88,11 @@ export type AwardInput = {
   versions: readonly ProgrammeVersion[];
   /** The amount spent; required for per-pound programmes, ignored (receipt only) for per-visit ones. */
   amountPence: Pence | null;
+  /**
+   * DI-03: how many units of the shop's currency the "gold per £1" rate counts as one (`CURRENCY_INFO.perPound`: 5 for
+   * riyals, 100 for rupees). Left out: 1, the pound.
+   */
+  perPound?: number;
   /** Server receipt time of the request (PRODUCT §5), never the client's clock. */
   requestedAt: Date;
   multipliers: readonly Multiplier[];
@@ -160,7 +165,7 @@ export function calculateAward(input: AwardInput): Award {
       if (input.amountPence === null)
         throw new RangeError("a per-pound award needs the amount spent");
       numerator = BigInt(input.amountPence) * BigInt(v.earnRate);
-      denominator = 100n;
+      denominator = 100n * BigInt(input.perPound ?? 1);
       break;
     default: {
       const never: never = v.earnMode;

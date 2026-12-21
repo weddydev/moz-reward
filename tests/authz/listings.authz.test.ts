@@ -27,6 +27,11 @@ import { authzMatrix, ROLES, type Role } from "./harness";
  * tests/integration/listings.test.ts.
  */
 
+/** `createListing` and `editListing` read the request (demo mode, DI-03): a plain one, no test flags. */
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+}));
+
 const ALLOWED: Role[] = ["customer", "staff_own_shop_inactive"];
 
 beforeAll(() => {

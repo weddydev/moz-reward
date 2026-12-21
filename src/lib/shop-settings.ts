@@ -4,7 +4,8 @@
  */
 
 import { parsePhoneNumberFromString } from "libphonenumber-js/min";
-import { QUICK_PICKS, type QuickPick } from "./requests";
+import { type Currency, CURRENCY_INFO } from "./money";
+import { AMOUNT_PENCE_MAX, QUICK_PICKS, type QuickPick } from "./requests";
 import { isShopCategory, type ShopCategory } from "./shop-categories";
 import type { CountryCode } from "./countries";
 import type { LngLat } from "./geo";
@@ -237,10 +238,14 @@ export function validateProfile(
 
 /** Over £10,000 is a typo, not a usual price. */
 export const QUICK_PICK_PRICE_MAX_PENCE = 1_000_000;
+/** DI-03: the same bound in the shop's currency, never above what one award may carry. */
+export const quickPickPriceMax = (currency: Currency): number =>
+  Math.min(QUICK_PICK_PRICE_MAX_PENCE * CURRENCY_INFO[currency].perPound, AMOUNT_PENCE_MAX);
 
 /** The approve form's quick picks (P2-02): ≤ QUICK_PICKS.max, labels unique ignoring case, prices whole pence. */
 export function validateQuickPicks(
   picks: readonly QuickPick[],
+  currency: Currency = "GBP",
 ): ValueResult<
   QuickPick[],
   "quick_picks_too_many" | "quick_pick_invalid" | "quick_pick_duplicate"
@@ -255,7 +260,7 @@ export function validateQuickPicks(
       return { ok: false, error: "quick_pick_invalid" };
     if (
       price !== null &&
-      (!Number.isInteger(price) || price < 1 || price > QUICK_PICK_PRICE_MAX_PENCE)
+      (!Number.isInteger(price) || price < 1 || price > quickPickPriceMax(currency))
     )
       return { ok: false, error: "quick_pick_invalid" };
     const key = label.toLowerCase();

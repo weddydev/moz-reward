@@ -47,6 +47,7 @@ export default async function EditListing({
         title: values.title,
         description: values.description,
         price: priceInputOf(values.pricePence),
+        currency: values.currency,
         category: values.category,
         phone: "",
         phoneHidden: values.phoneHidden,

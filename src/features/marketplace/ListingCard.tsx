@@ -79,7 +79,7 @@ export function ListingCard({
           category={listing.category}
         />
         <span className="m-listing-price" data-testid="listing-price">
-          {priceText ?? priceLabel(listing.pricePence)}
+          {priceText ?? priceLabel(listing.pricePence, listing.currency)}
         </span>
       </span>
       <div className="m-offer-body flex flex-1 flex-col gap-1">

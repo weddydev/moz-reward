@@ -163,7 +163,7 @@ function Content({
           </Row>
         ) : null}
         {target.pricePence !== null ? (
-          <Row term="Price">{priceLabel(target.pricePence)}</Row>
+          <Row term="Price">{priceLabel(target.pricePence, target.currency ?? "GBP")}</Row>
         ) : null}
         {target.category ? (
           <Row term="Category">

@@ -1,5 +1,6 @@
 import { type IngotFill, ingotFill } from "@/lib/loyalty/ingot";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
+import { currencyOf, earnUnit } from "@/lib/money";
 import { addDays, londonWeekStart } from "@/lib/time";
 
 /**
@@ -61,6 +62,8 @@ export type VaultInput = {
   /** Gold reversed beyond the progress there was (`gold_shortfall`, P1-12). */
   goldShortfall: number;
   versions: readonly ProgrammeVersion[];
+  /** DI-03: the shop's country: "gold for every £1" is said in its currency (none: the UK). */
+  country?: string;
 };
 
 const gb = (n: number): string => n.toLocaleString("en-GB");
@@ -159,7 +162,7 @@ export function vaultView(input: VaultInput, now: Date): VaultView | null {
   const earn =
     current.earnMode === "per_visit"
       ? `Collect ${gb(current.earnRate)} gold on every visit.`
-      : `Collect ${gb(current.earnRate)} gold for every £1 you spend.`;
+      : `Collect ${gb(current.earnRate)} gold for every ${earnUnit(currencyOf(input.country))} you spend.`;
   return {
     ingot,
     steps,

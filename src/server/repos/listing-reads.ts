@@ -3,6 +3,7 @@ import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { LngLat } from "@/lib/geo";
 import type { FeedCursor, NearCursor } from "@/lib/marketplace/cursor";
 import type { ListingStatus, SellerType } from "@/lib/marketplace/listing-fields";
+import type { Currency } from "@/lib/money";
 import type { UploadVariant } from "@/lib/uploads";
 import type { CustomerScope, PublicScope } from "@/server/authz/scope";
 import { listings, userBlocks } from "@/server/db/schema";
@@ -45,6 +46,7 @@ export type ListingCardRow = {
   sellerId: string;
   title: string;
   pricePence: number;
+  currency: Currency;
   category: string;
   areaLabel: string;
   sellerType: SellerType;
@@ -60,6 +62,7 @@ const CARD = {
   sellerId: listings.sellerId,
   title: listings.title,
   pricePence: listings.pricePence,
+  currency: listings.currency,
   category: listings.category,
   areaLabel: listings.areaLabel,
   sellerType: listings.sellerType,

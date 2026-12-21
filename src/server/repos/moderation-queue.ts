@@ -9,6 +9,7 @@ import type {
   ReportReason,
   ReportStatus,
 } from "@/lib/moderation/policy";
+import type { Currency } from "@/lib/money";
 import type { PageCursor } from "@/lib/page-cursor";
 import type { UploadVariant } from "@/lib/uploads";
 import type { AdminScope } from "@/server/authz/scope";
@@ -205,6 +206,8 @@ export type ListingTarget = {
   title: string;
   description: string;
   pricePence: number | null;
+  /** DI-03: the listing's own currency; null when it is gone. */
+  currency: Currency | null;
   category: string | null;
   areaLabel: string | null;
   sellerType: string | null;
@@ -251,6 +254,7 @@ export async function readTarget(
           title: string;
           description: string;
           price_pence: number;
+          currency: Currency;
           category: string;
           area_label: string;
           seller_type: string;
@@ -258,7 +262,7 @@ export async function readTarget(
           created_at: Date | string;
           expires_at: Date | string;
           photos: string[] | null;
-        }>(sql`SELECT l.status, l.title, l.description, l.price_pence, l.category, l.area_label, l.seller_type,
+        }>(sql`SELECT l.status, l.title, l.description, l.price_pence, l.currency, l.category, l.area_label, l.seller_type,
                       l.business_name, l.created_at, l.expires_at,
                       (SELECT array_agg(p.upload_id ORDER BY p.position) FROM public.listing_photos p
                         WHERE p.listing_id = l.id) AS photos
@@ -271,6 +275,7 @@ export async function readTarget(
             title: l.title,
             description: l.description,
             pricePence: l.price_pence,
+            currency: l.currency,
             category: l.category,
             areaLabel: l.area_label,
             sellerType: l.seller_type,
@@ -290,6 +295,7 @@ export async function readTarget(
           title: s.title,
           description: s.description,
           pricePence: null,
+          currency: null,
           category: null,
           areaLabel: null,
           sellerType: null,

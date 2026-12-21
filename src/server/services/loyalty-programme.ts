@@ -16,6 +16,7 @@ import {
   rulesOf,
   sameRules,
 } from "@/lib/loyalty/programme";
+import { currencyOf } from "@/lib/money";
 import { displayVariant } from "@/lib/uploads";
 import type { ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -26,6 +27,7 @@ import {
   listProgrammeVersions,
   lockProgrammeSaves,
 } from "@/server/repos/loyalty";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { attachRewardImage, readUpload } from "@/server/repos/uploads";
 import { assertPlanAllows } from "./plan-guard";
 
@@ -134,7 +136,7 @@ export async function saveProgramme(
     version: saved.version,
     activeFrom: saved.activeFrom,
     rewardsFrom: saved.rewardsFrom,
-    changes: describeChanges(latest, rules),
+    changes: describeChanges(latest, rules, currencyOf(await readShopCountry(scope, tx))),
   };
 }
 

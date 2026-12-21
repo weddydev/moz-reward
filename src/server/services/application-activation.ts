@@ -10,7 +10,8 @@ import {
 import type { ShopId } from "@/lib/brand";
 import { countryName } from "@/lib/countries";
 import { newId } from "@/lib/id";
-import { TEMPLATES } from "@/lib/loyalty/programme";
+import { templateRules } from "@/lib/loyalty/programme";
+import { currencyOf } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
@@ -126,7 +127,11 @@ export async function activateApplication(
 
       // 3–5. NFC tag, loyalty programme v1, plan.
       const tag = await registerNfcTag(scope, { shopId, tagUid }, tx);
-      await insertFirstProgramme(scope, tx, { shopId, rules: TEMPLATES[input.template].rules });
+      await insertFirstProgramme(scope, tx, {
+        shopId,
+        // DI-03: "£15 off your bill" reads in the shop's own currency.
+        rules: templateRules(input.template, currencyOf(approved.country)),
+      });
       await insertPlan(scope, tx, {
         shopId,
         type: input.plan,

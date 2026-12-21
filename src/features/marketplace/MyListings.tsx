@@ -17,6 +17,7 @@ import { appealView, type OwnActionView } from "@/features/moderation/view";
 import { callAction, type Result } from "@/features/offers/call-action";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
 import { appealPath } from "@/lib/moderation/notices";
+import type { Currency } from "@/lib/money";
 import {
   deleteListingAction,
   markListingSoldAction,
@@ -31,6 +32,7 @@ export type MyListingItem = {
   status: "pending_review" | "active" | "sold" | "ended" | "removed";
   title: string;
   pricePence: number;
+  currency?: Currency;
   expiresAt: string;
   endedAt: string | null;
   /** P4-03: the seller hid their number on this listing. */
@@ -163,7 +165,9 @@ export function MyListings({
                       <Badge tone={v.tone} data-testid="my-listing-state">
                         {v.label}
                       </Badge>
-                      <span className="text-body font-semibold">{priceLabel(l.pricePence)}</span>
+                      <span className="text-body font-semibold">
+                        {priceLabel(l.pricePence, l.currency)}
+                      </span>
                     </span>
                     <TransitionLink
                       href={`/market/${l.id}`}

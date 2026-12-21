@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { LngLat } from "@/lib/geo";
 import type { ListingStatus, SellerType } from "@/lib/marketplace/listing-fields";
+import type { Currency } from "@/lib/money";
 import type { UploadStatus } from "@/lib/uploads";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -155,6 +156,8 @@ export type NewListingRow = {
   title: string;
   description: string;
   pricePence: number;
+  /** DI-03: what `pricePence` counts (minor units of this currency). */
+  currency: Currency;
   category: string;
   areaLabel: string;
   areaDistrict: string | null;
@@ -223,6 +226,7 @@ export type OwnListingForChange = ListingWritten & {
   photoIds: string[];
   title: string;
   description: string;
+  currency: Currency;
 };
 
 /** The caller's listing, locked for this change, with its photos in order; null when it isn't theirs or is gone. */
@@ -235,7 +239,12 @@ export async function lockOwnListing(
     scope,
     async (q) => {
       const [row] = await q
-        .select({ ...WRITTEN, title: listings.title, description: listings.description })
+        .select({
+          ...WRITTEN,
+          title: listings.title,
+          description: listings.description,
+          currency: listings.currency,
+        })
         .from(listings)
         .where(and(eq(listings.id, id), ownedBy(listings.sellerId, scope)))
         .limit(1)
@@ -254,7 +263,8 @@ export async function lockOwnListing(
 
 export type ListingContent = Omit<
   NewListingRow,
-  "id" | "contactPhoneEnc" | "contactPhoneKeyId" | "contactPhoneHidden"
+  // The currency is set when the listing is created and never changes (DI-03; moz_app may not update it).
+  "id" | "currency" | "contactPhoneEnc" | "contactPhoneKeyId" | "contactPhoneHidden"
 > & {
   contactPhone: { enc: string; keyId: string } | null;
 };
@@ -421,6 +431,8 @@ export type OwnListingRow = {
   status: ListingStatus;
   title: string;
   pricePence: number;
+  /** DI-03: what `pricePence` counts (minor units of this currency). */
+  currency: Currency;
   category: string;
   areaLabel: string;
   sellerType: SellerType;
@@ -443,6 +455,7 @@ const OWN_CONTENT = {
   status: listings.status,
   title: listings.title,
   pricePence: listings.pricePence,
+  currency: listings.currency,
   category: listings.category,
   areaLabel: listings.areaLabel,
   sellerType: listings.sellerType,

@@ -648,6 +648,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       "title",
       "description",
       "price_pence",
+      "currency",
       "category",
       "area",
       "seller_type",
@@ -663,7 +664,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       "ended_at",
     ],
     query: (userId) => sql`
-      SELECT l.id, l.title, l.description, l.price_pence, l.category, l.area_label AS area, l.seller_type,
+      SELECT l.id, l.title, l.description, l.price_pence, l.currency, l.category, l.area_label AS area, l.seller_type,
              l.business_name, l.business_address, l.contact_phone_enc, l.contact_phone_key_id,
              l.contact_phone_hidden AS number_hidden,
              (SELECT count(*)::int FROM public.listing_photos p WHERE p.listing_id = l.id) AS photos,

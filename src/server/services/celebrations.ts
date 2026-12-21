@@ -31,6 +31,7 @@ export async function claimCelebration(
     shop: { id: vault.shopId, name: vault.name, logoUrl: vault.logoUrl, code: vault.shopCode },
     gold: approval.gold,
     amountPence: approval.amountPence,
+    ...(vault.country === "GB" ? {} : { country: vault.country }),
     ingot: {
       from: approval.progressBefore,
       to: approval.progressAfter,

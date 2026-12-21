@@ -4,6 +4,7 @@
  * and dependency-free. The UK is the only country outside demo mode (`DEMO_MODE`, staging only; production refuses
  * it); the server decides which countries a request may use, never the form.
  */
+import { COUNTRY_CURRENCIES, type Currency } from "./money";
 import { normalisePostcode } from "./postcode";
 import { COUNTRY_TIME_ZONES } from "./time";
 import type { LngLat } from "./geo";
@@ -17,7 +18,7 @@ type Box = { south: number; north: number; west: number; east: number };
 export type Country = {
   name: string;
   timeZone: string;
-  currency: "GBP" | "SAR" | "INR" | "PKR";
+  currency: Currency;
   dialCode: string;
   postal: {
     label: string;
@@ -36,7 +37,7 @@ export const COUNTRIES: Record<CountryCode, Country> = {
   GB: {
     name: "United Kingdom",
     timeZone: COUNTRY_TIME_ZONES.GB,
-    currency: "GBP",
+    currency: COUNTRY_CURRENCIES.GB,
     dialCode: "+44",
     postal: { label: "Postcode", required: true, example: "NW1 7JR" },
     companyNumber: {
@@ -51,7 +52,7 @@ export const COUNTRIES: Record<CountryCode, Country> = {
   SA: {
     name: "Saudi Arabia",
     timeZone: COUNTRY_TIME_ZONES.SA,
-    currency: "SAR",
+    currency: COUNTRY_CURRENCIES.SA,
     dialCode: "+966",
     postal: { label: "Postal code", required: false, example: "12271" },
     companyNumber: {
@@ -65,7 +66,7 @@ export const COUNTRIES: Record<CountryCode, Country> = {
   IN: {
     name: "India",
     timeZone: COUNTRY_TIME_ZONES.IN,
-    currency: "INR",
+    currency: COUNTRY_CURRENCIES.IN,
     dialCode: "+91",
     postal: { label: "PIN code", required: false, example: "110001" },
     companyNumber: {
@@ -79,7 +80,7 @@ export const COUNTRIES: Record<CountryCode, Country> = {
   PK: {
     name: "Pakistan",
     timeZone: COUNTRY_TIME_ZONES.PK,
-    currency: "PKR",
+    currency: COUNTRY_CURRENCIES.PK,
     dialCode: "+92",
     postal: { label: "Postal code", required: false, example: "75500" },
     companyNumber: {
@@ -95,6 +96,10 @@ export const COUNTRIES: Record<CountryCode, Country> = {
 /** Exact match only: "sa", " GB" or "US" are not codes. */
 export const isCountryCode = (v: unknown): v is CountryCode =>
   typeof v === "string" && (COUNTRY_CODES as readonly string[]).includes(v);
+
+/** The country whose money this is: a listing priced in it reads a number typed without a country code as local. */
+export const countryOfCurrency = (currency: Currency): CountryCode =>
+  COUNTRY_CODES.find((c) => COUNTRY_CURRENCIES[c] === currency) ?? "GB";
 
 /** The countries a shop may be in: the UK, plus the demo countries while demo mode is on. */
 export const offeredCountries = (demoMode: boolean): readonly CountryCode[] =>

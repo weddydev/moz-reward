@@ -15,6 +15,14 @@ import { cx } from "@/lib/cx";
 import type { StreakState } from "@/lib/loyalty/engine";
 import { multiplierLabel } from "@/lib/loyalty/happy-hour";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
+import {
+  type Currency,
+  CURRENCY_INFO,
+  currencyOf,
+  earnUnit,
+  formatMoney,
+  stripSign,
+} from "@/lib/money";
 import { useUpdateHold } from "@/lib/use-update-hold";
 import type { ActionResult } from "@/server/actionTemplate";
 import type { ScanAwardResult } from "@/server/services/scan-awards";
@@ -84,7 +92,10 @@ const PAD_LABEL: Readonly<Record<PadKey, string>> = {
 
 const goldText = (n: number): string => `+${n.toLocaleString("en-GB")} gold`;
 
-function previewNote(p: GoldPreview): string {
+const amountNeeded = (currency: Currency): string =>
+  `Enter the amount spent. This shop gives gold per ${earnUnit(currency)}.`;
+
+function previewNote(p: GoldPreview, currency: Currency): string {
   switch (p.kind) {
     case "gold":
       if (p.toOwner) return "Over your limit for one award: the owner will approve it.";
@@ -96,7 +107,7 @@ function previewNote(p: GoldPreview): string {
         ? `Includes ${goldText(p.streakBonus)} streak bonus.`
         : "Worked out from your loyalty programme.";
     case "needs-amount":
-      return "Enter the amount spent. This shop gives gold per £1.";
+      return amountNeeded(currency);
     case "no-gold":
       return "That amount doesn't earn any gold yet.";
     case "over-cap":
@@ -109,6 +120,10 @@ function previewNote(p: GoldPreview): string {
     }
   }
 }
+
+/** A quick pick's price on its chip; pounds have no thousands comma there, as before. */
+const quickPickPrice = (minor: number, currency: Currency): string =>
+  currency === "GBP" ? `£${(minor / 100).toFixed(2)}` : formatMoney(minor, currency);
 
 /**
  * Approve a request (P1-12; P2-02 full form, PRODUCT §5, DESIGN §15 screen 18): amount spent, the shop's item
@@ -167,7 +182,9 @@ export function ApproveForm({
     setAmountError(undefined);
   };
 
-  const pounds = parsePounds(pick.amount);
+  // DI-03: amounts are in the shop's own currency (the row's country comes from the shop's row on the server).
+  const currency = currencyOf(row.country);
+  const pounds = parsePounds(pick.amount, currency);
   const gold: GoldPreview | null =
     preview && streak && pounds.ok
       ? previewGold(
@@ -176,6 +193,7 @@ export function ApproveForm({
             requestedAt: new Date(row.requestedIso),
             streak,
             cap: preview.cap,
+            currency,
             limit: row.status === "awaiting_owner" ? null : preview.limit,
           },
           pounds.pence,
@@ -186,13 +204,7 @@ export function ApproveForm({
     once(async () => {
       const list = parseItems(items);
       const missing = pounds.ok && pounds.pence === null && row.amountRequired;
-      setAmountError(
-        !pounds.ok
-          ? pounds.message
-          : missing
-            ? "Enter the amount spent. This shop gives gold per £1."
-            : undefined,
-      );
+      setAmountError(!pounds.ok ? pounds.message : missing ? amountNeeded(currency) : undefined);
       setItemsError(list.ok ? undefined : list.message);
       if (!pounds.ok || !list.ok || missing) {
         setTries((n) => n + 1);
@@ -300,19 +312,19 @@ export function ApproveForm({
         </p>
       ) : null}
       <TextField
-        label="Amount spent (£)"
+        label={`Amount spent (${CURRENCY_INFO[currency].sign})`}
         name="amount"
         inputMode={pad ? "none" : "decimal"}
         autoComplete="off"
         placeholder={pad ? "0" : "12.50"}
         value={pick.amount}
         onChange={(e) => {
-          const v = e.target.value.trim().replace(/^£\s*/, "");
+          const v = stripSign(e.target.value, currency);
           if (TYPING.test(v)) setAmount(v);
         }}
         hint={
           row.amountRequired
-            ? "Required: this shop gives gold per £1."
+            ? `Required: this shop gives gold per ${earnUnit(currency)}.`
             : "Optional for a visit-based programme."
         }
         error={amountError}
@@ -356,7 +368,9 @@ export function ApproveForm({
                   setAmountError(undefined);
                 }}
               >
-                {p.pricePence === null ? p.label : `${p.label} £${(p.pricePence / 100).toFixed(2)}`}
+                {p.pricePence === null
+                  ? p.label
+                  : `${p.label} ${quickPickPrice(p.pricePence, currency)}`}
               </Chip>
             ))}
           </ChipGroup>
@@ -400,7 +414,7 @@ export function ApproveForm({
               />
               Calculated gold
             </p>
-            <p className="text-small text-ink-2">{previewNote(gold)}</p>
+            <p className="text-small text-ink-2">{previewNote(gold, currency)}</p>
           </div>
           {gold.kind === "gold" ? (
             <p className="text-h2 tabular text-gold-deep shrink-0" data-testid="approve-gold-value">

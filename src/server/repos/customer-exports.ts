@@ -1,9 +1,10 @@
 import "server-only";
 import { and, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import type { ShopId } from "@/lib/brand";
 import type { CustomerExportRow } from "@/lib/customer-export";
 import type { ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { customerExports, shopStaff } from "@/server/db/schema";
+import { customerExports, shops, shopStaff } from "@/server/db/schema";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -190,6 +191,16 @@ export async function isActiveOwner(
     )
     .limit(1);
   return row !== undefined;
+}
+
+/** The shop's country, from its row (DI-03: the file's spend column is in its currency). */
+export async function exportShopCountry(scope: SystemScope, shopId: string): Promise<string> {
+  const [row] = await poolFor(scope)
+    .select({ country: shops.country })
+    .from(shops)
+    .where(eq(shops.id, shopId as ShopId))
+    .limit(1);
+  return row?.country ?? "GB";
 }
 
 export type ExportCursor = { joinedAt: Date; id: string };

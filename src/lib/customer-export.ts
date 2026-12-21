@@ -5,6 +5,7 @@
  */
 import { CSV_BOM, csvRow } from "./csv";
 import { formatDate } from "./format-date";
+import { type Currency, CURRENCY_INFO } from "./money";
 import { LONDON_TZ } from "./time";
 
 /** Exports per shop per 24 hours (a failed one counts too: the dialog says so, fix-qa-1212 M5). */
@@ -58,8 +59,9 @@ export function customerExportLine(row: CustomerExportRow): string {
   ]);
 }
 
-/** The first bytes of the file: the BOM and the header row. */
-export const customerExportHead = (): string => `${CSV_BOM}${csvRow(CUSTOMER_EXPORT_HEADER)}`;
+/** The first bytes of the file: the BOM and the header row, whose spend column names the shop's currency (DI-03). */
+export const customerExportHead = (currency: Currency = "GBP"): string =>
+  `${CSV_BOM}${csvRow(CUSTOMER_EXPORT_HEADER.map((h) => h.replace("£", CURRENCY_INFO[currency].sign)))}`;
 
 /** `customers-2026-11-29.csv`: the download's file name (the export's request date, UK time). */
 export function customerExportFileName(requestedAt: Date): string {

@@ -10,7 +10,7 @@ import {
 import { cx } from "@/lib/cx";
 import { formatDateTime } from "@/lib/format-date";
 import { longestWord } from "@/lib/longest-word";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import "./receipt.css";
 
@@ -112,7 +112,7 @@ export function ReceiptCard({
         {receipt.amountPence !== null ? (
           <div>
             <dt>Amount</dt>
-            <dd>{formatPence(receipt.amountPence)}</dd>
+            <dd>{formatMoney(receipt.amountPence, currencyOf(receipt.country))}</dd>
           </div>
         ) : null}
         <div>

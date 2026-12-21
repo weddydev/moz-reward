@@ -10,6 +10,7 @@ import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
 import { type CustomerScope, type PublicScope, publicScope } from "@/server/authz/scope";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import {
   blockSeller,
   findNearListings,
@@ -50,7 +51,8 @@ export const createListingAction = defineAction({
   input: listingInput,
   authorize: (_input, p) => requireMarketplaceCustomer(p),
   rateLimit: BURST,
-  handler: (input, scope) => createListing(scope, input),
+  handler: async (input, scope) =>
+    createListing(scope, input, new Date(), allowedCountries(await demoModeForRequest())),
 });
 
 export const editListingAction = defineAction({
@@ -58,7 +60,8 @@ export const editListingAction = defineAction({
   input: listingEditInput,
   authorize: (_input, p) => requireMarketplaceCustomer(p),
   rateLimit: BURST,
-  handler: (input, scope) => editListing(scope, input),
+  handler: async (input, scope) =>
+    editListing(scope, input, allowedCountries(await demoModeForRequest())),
 });
 
 export const renewListingAction = defineAction({

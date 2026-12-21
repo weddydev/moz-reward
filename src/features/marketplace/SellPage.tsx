@@ -9,6 +9,7 @@ import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
 import { appealPath } from "@/lib/moderation/notices";
+import type { Currency } from "@/lib/money";
 import { MarketDraftNotice } from "./MarketDraftNotice";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
@@ -107,6 +108,7 @@ export function SellPage({
   categories,
   initial,
   edit,
+  currencies,
   age,
   now,
 }: {
@@ -115,6 +117,8 @@ export function SellPage({
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
   edit?: { listingId: string; version: number };
+  /** DI-03: the currencies a new listing may use (pounds only outside demo mode). */
+  currencies?: readonly Currency[];
   /** P4-03: for a new listing, this London month and any under-18 answer still locking the question. */
   age?: { today: YearMonth; refusal: AgeRefusal | null };
   now: number;
@@ -148,7 +152,13 @@ export function SellPage({
     );
   else
     body = (
-      <SellForm categories={categories} initial={initial} {...(edit ? { edit } : {})} now={now} />
+      <SellForm
+        categories={categories}
+        initial={initial}
+        {...(edit ? { edit } : {})}
+        {...(currencies ? { currencies } : {})}
+        now={now}
+      />
     );
   return (
     <div

@@ -1,9 +1,13 @@
 import "server-only";
 import { randomInt } from "node:crypto";
+import type { CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import { newId } from "@/lib/id";
 import {
   ACTIVE_LISTINGS_MAX,
+  contactPhoneAllowed,
+  currencyAllowed,
+  LISTING_MESSAGES,
   type ListingEditInput,
   type ListingInput,
   type ListingPhoneHiddenInput,
@@ -62,6 +66,7 @@ export const LISTING_ERRORS = {
   photoInUse: "One of these photos is already on another listing.",
   stale: "This listing changed elsewhere. Reload to see the latest, then try again.",
   closed: "This listing has ended, so it can't be changed.",
+  currencyFixed: "A listing keeps the currency it was posted in. Reload the page and try again.",
   notLive: "Only a live listing can be renewed or marked sold. This one is waiting for review.",
   suspended:
     "Your Market account is suspended, so you can't post, edit or renew listings. You can still end them or mark them sold.",
@@ -108,6 +113,24 @@ async function checkPlace(input: {
     throw new AppError("UNAVAILABLE", LISTING_ERRORS.areaUnavailable);
   if (found.kind === "not_found") throw fieldError("area", LISTING_ERRORS.districtUnknown);
   return { lng: found.centre.lng, lat: found.centre.lat };
+}
+
+/** Outside demo mode a listing has a UK number and a price in pounds; the form only offers what is allowed. */
+const UK_ONLY: readonly CountryCode[] = ["GB"];
+
+/**
+ * DI-03: the currency a new listing asks for and the number it gives, against the countries this request may use
+ * (`countries`, decided by the server from demo mode). A tampered form is refused under the field's own name.
+ */
+function checkCountries(
+  input: { currency?: ListingInput["currency"]; phone?: string | undefined },
+  countries: readonly CountryCode[],
+  o: { creating: boolean },
+): void {
+  if (o.creating && !currencyAllowed(input.currency ?? "GBP", countries))
+    throw fieldError("currency", LISTING_MESSAGES.currency);
+  if (input.phone !== undefined && !contactPhoneAllowed(input.phone, countries))
+    throw fieldError("phone", LISTING_MESSAGES.phone);
 }
 
 /**
@@ -228,7 +251,9 @@ export async function createListing(
   scope: CustomerScope,
   input: ListingInput,
   now: Date = new Date(),
+  countries: readonly CountryCode[] = UK_ONLY,
 ): Promise<ListingChangeResult> {
+  checkCountries(input, countries, { creating: true });
   const areaPoint = await checkPlace(input);
   const heldTerms = await heldTermsOf(input.title, input.description);
   const id = newId();
@@ -243,6 +268,7 @@ export async function createListing(
         {
           id,
           ...contentOf(input, areaPoint),
+          currency: input.currency ?? "GBP",
           contactPhoneEnc: phone.enc,
           contactPhoneKeyId: phone.keyId,
           contactPhoneHidden: input.phoneHidden,
@@ -294,7 +320,9 @@ async function lockOpen(
 export async function editListing(
   scope: CustomerScope,
   input: ListingEditInput,
+  countries: readonly CountryCode[] = UK_ONLY,
 ): Promise<ListingChangeResult> {
+  checkCountries(input, countries, { creating: false });
   const areaPoint = await checkPlace(input);
   const terms = await heldTermsOf(input.title, input.description);
   const phone = input.phone === undefined ? null : sealPhone(input.listingId, input.phone);
@@ -302,6 +330,9 @@ export async function editListing(
     await assertMaySell(scope, tx, { creating: false });
     const current = await lockOpen(scope, input.listingId, tx);
     if (current.version !== input.version) throw new AppError("CONFLICT", LISTING_ERRORS.stale);
+    // DI-03: the price was checked against the currency the form named, so it must be the listing's own.
+    if (current.currency !== (input.currency ?? "GBP"))
+      throw new AppError("CONFLICT", LISTING_ERRORS.currencyFixed);
     await checkPhotos(scope, input.photoIds, current.photoIds, tx);
     const textChanged = current.title !== input.title || current.description !== input.description;
     const row = await updateOwnListingContent(

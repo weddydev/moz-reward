@@ -1,6 +1,7 @@
 import "server-only";
 import { type CountryCode, normalisePostalCode, pinInCountry } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
+import { currencyOf } from "@/lib/money";
 import { outsideUkMessages, PIN_REQUIRED } from "@/lib/registration";
 import type { QuickPick } from "@/lib/requests";
 import {
@@ -399,7 +400,8 @@ export async function saveQuickPicks(
   input: { picks: QuickPick[]; ip: string },
 ): Promise<{ saved: true; picks: QuickPick[] }> {
   ownerOnly(scope);
-  const checked = validateQuickPicks(input.picks);
+  const currency = currencyOf(await readShopCountry(scope));
+  const checked = validateQuickPicks(input.picks, currency);
   if (!checked.ok)
     throw invalid(
       "picks",
@@ -407,7 +409,9 @@ export async function saveQuickPicks(
         ? SETTINGS_MESSAGES.quickPicksTooMany
         : checked.error === "quick_pick_duplicate"
           ? SETTINGS_MESSAGES.quickPickDuplicate
-          : SETTINGS_MESSAGES.quickPickInvalid,
+          : currency === "GBP"
+            ? SETTINGS_MESSAGES.quickPickInvalid
+            : SETTINGS_MESSAGES.quickPickInvalid.replace("£0", "0"),
     );
   return write(scope, async (tx) => {
     await updateShopSettings(scope, { quickPicks: checked.value }, tx);

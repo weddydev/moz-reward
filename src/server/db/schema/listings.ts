@@ -30,10 +30,10 @@ import {
   DESCRIPTION_MAX,
   LISTING_PHOTOS_MAX,
   LISTING_STATUSES,
-  PRICE_MAX_PENCE,
   SELLER_TYPES,
   TITLE_MAX,
 } from "@/lib/marketplace/listing-fields";
+import { CURRENCIES, type Currency, LISTING_PRICE_MAX } from "@/lib/money";
 import { geographyPoint, id, timestamps, tz } from "./_columns";
 import { users } from "./auth";
 import { uploads } from "./core";
@@ -75,7 +75,10 @@ export const listings = pgTable(
     status: listingStatus().notNull(),
     title: text().notNull(),
     description: text().notNull(),
+    /** In minor units of `currency` (pence, halalas, paise, paisa). */
     pricePence: integer().notNull(),
+    /** DI-03: chosen when the listing is created and never changed (moz_app has no UPDATE on it). */
+    currency: text().$type<Currency>().notNull().default("GBP"),
     /** A slug from the `marketplace_categories` content setting (checked by the service on create/edit). */
     category: text().notNull(),
     /** What the seller typed, normalised: a town or a postcode district (never a full postcode). */
@@ -128,7 +131,18 @@ export const listings = pgTable(
       sql`char_length(${t.title}) BETWEEN 1 AND ${sql.raw(String(TITLE_MAX))}
           AND char_length(${t.description}) BETWEEN 1 AND ${sql.raw(String(DESCRIPTION_MAX))}`,
     ),
-    check("listings_price", sql`${t.pricePence} BETWEEN 0 AND ${sql.raw(String(PRICE_MAX_PENCE))}`),
+    check(
+      "listings_currency",
+      sql`${t.currency} IN (${sql.raw(CURRENCIES.map((c) => `'${c}'`).join(", "))})`,
+    ),
+    check(
+      "listings_price",
+      sql`${t.pricePence} BETWEEN 0 AND CASE ${t.currency} ${sql.raw(
+        CURRENCIES.filter((c) => c !== "GBP")
+          .map((c) => `WHEN '${c}' THEN ${String(LISTING_PRICE_MAX[c])}`)
+          .join(" "),
+      )} ELSE ${sql.raw(String(LISTING_PRICE_MAX.GBP))} END`,
+    ),
     check("listings_category_slug", sql`${t.category} ~ '^[a-z][a-z0-9_]{0,39}$'`),
     check(
       "listings_area",

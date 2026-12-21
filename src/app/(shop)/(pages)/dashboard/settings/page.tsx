@@ -8,6 +8,7 @@ import { PhotosCard } from "@/features/settings/PhotosCard";
 import { ProfileCard } from "@/features/settings/ProfileCard";
 import { QuickPicksCard } from "@/features/settings/QuickPicksCard";
 import { SocialCard, type SocialView } from "@/features/settings/SocialCard";
+import { currencyOf } from "@/lib/money";
 import { readSocialLinks, SOCIAL_NETWORKS } from "@/lib/social-links";
 import type { UploadVariant } from "@/lib/uploads";
 import { pickVariant, publicImageUrl } from "@/server/images/cdn";
@@ -88,7 +89,11 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
           />
           <HoursCard shopId={shopId} initial={hours} />
           <ClosuresCard shopId={shopId} initial={closures} today={today} />
-          <QuickPicksCard shopId={shopId} initial={shop.quickPicks} />
+          <QuickPicksCard
+            shopId={shopId}
+            initial={shop.quickPicks}
+            currency={currencyOf(shop.country)}
+          />
           <BusinessCard
             shopId={shopId}
             initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}

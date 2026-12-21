@@ -4,6 +4,7 @@ import {
   type ListingStatus,
   type SellerType,
 } from "@/lib/marketplace/listing-fields";
+import type { Currency } from "@/lib/money";
 import { listingPreviewPath } from "@/lib/uploads";
 import { requireMarketCustomer } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
@@ -29,6 +30,7 @@ export type OwnListing = {
   status: ListingStatus;
   title: string;
   pricePence: number;
+  currency: Currency;
   category: string;
   areaLabel: string;
   sellerType: SellerType;
@@ -48,6 +50,7 @@ const toOwn = (r: OwnListingRow): OwnListing => ({
   status: r.status,
   title: r.title,
   pricePence: r.pricePence,
+  currency: r.currency,
   category: r.category,
   areaLabel: r.areaLabel,
   sellerType: r.sellerType,

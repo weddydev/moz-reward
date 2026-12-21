@@ -10,6 +10,7 @@
  * A member's current ingot keeps the terms it started under (`ingotTerms`), whatever is saved later.
  */
 
+import { type Currency, earnUnit, localiseText } from "@/lib/money";
 import type { HappyHours } from "./happy-hour";
 
 export const EARN_MODES = ["per_visit", "per_pound"] as const;
@@ -283,10 +284,24 @@ export function pendingRewardChanges(
 
 const gold = (n: number): string => `${n.toLocaleString("en-GB")} gold`;
 
-export function describeEarn(r: Pick<ProgrammeRules, "earnMode" | "earnRate">): string {
+/** A template's rules for a shop: pound amounts in its texts become the shop's currency (DI-03); UK rules as written. */
+export function templateRules(id: TemplateId, currency: Currency = "GBP"): ProgrammeRules {
+  const { rules } = TEMPLATES[id];
+  if (currency === "GBP") return rules;
+  return {
+    ...rules,
+    mainReward: { ...rules.mainReward, text: localiseText(rules.mainReward.text, currency) },
+    milestones: rules.milestones.map((m) => ({ ...m, reward: localiseText(m.reward, currency) })),
+  };
+}
+
+export function describeEarn(
+  r: Pick<ProgrammeRules, "earnMode" | "earnRate">,
+  currency: Currency = "GBP",
+): string {
   return r.earnMode === "per_visit"
     ? `${gold(r.earnRate)} per visit`
-    : `${gold(r.earnRate)} per £1 spent`;
+    : `${gold(r.earnRate)} per ${earnUnit(currency)} spent`;
 }
 
 const describeMilestone = (m: MilestoneRule): string =>
@@ -296,13 +311,17 @@ const describeExpiry = (months: number | null): string =>
   months === null ? "off" : `${String(months)} months`;
 
 /** One plain line per changed setting, for the version history (`prev` null = the first version). */
-export function describeChanges(prev: ProgrammeRules | null, next: ProgrammeRules): string[] {
+export function describeChanges(
+  prev: ProgrammeRules | null,
+  next: ProgrammeRules,
+  currency: Currency = "GBP",
+): string[] {
   if (!prev) return ["Programme set up"];
   const a = rulesOf(prev);
   const b = rulesOf(next);
   const out: string[] = [];
   if (a.earnMode !== b.earnMode || a.earnRate !== b.earnRate)
-    out.push(`Earning: ${describeEarn(a)} → ${describeEarn(b)}`);
+    out.push(`Earning: ${describeEarn(a, currency)} → ${describeEarn(b, currency)}`);
   if (a.ingotSize !== b.ingotSize)
     out.push(`Ingot size: ${gold(a.ingotSize)} → ${gold(b.ingotSize)}`);
   if (a.mainReward.text !== b.mainReward.text)

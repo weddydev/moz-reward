@@ -2,6 +2,7 @@
  * Marketplace reads (P4-01 step E, plan §4, §9): the buyer's feed, search, near me, detail, similar nearby and the
  * seller profile. Client-safe and pure: page sizes, the search text, the near-me district and the seller's name.
  */
+import type { Currency } from "@/lib/money";
 import { normalisePostcode } from "@/lib/postcode";
 import { capital, type SellerType } from "./listing-fields";
 
@@ -79,6 +80,8 @@ export type ListingCard = {
   id: string;
   title: string;
   pricePence: number;
+  /** DI-03: the listing's own currency (none, on a page cached before it: pounds). */
+  currency?: Currency;
   category: string;
   areaLabel: string;
   sellerType: SellerType;

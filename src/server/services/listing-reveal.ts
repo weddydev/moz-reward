@@ -33,7 +33,7 @@ import {
 } from "@/server/security/rate-limit";
 import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
 import { secondsToLondonMidnight } from "./listing-limits";
-import { formatUkNational } from "./phone";
+import { phoneForEdit } from "./phone";
 
 /**
  * Reveal a seller's number (P4-03; PRODUCT §13; SECURITY §1 risk 4, §6; plan `docs/phases/P4-03-plan.md` §3, §9
@@ -290,5 +290,5 @@ export async function revealListingNumber(
       refusal.code === "RATE_LIMITED" ? { retryAfterSec: secondsToLondonMidnight(now) } : {},
     );
   }
-  return { e164: answer.e164, display: formatUkNational(answer.e164) };
+  return { e164: answer.e164, display: phoneForEdit(answer.e164) };
 }

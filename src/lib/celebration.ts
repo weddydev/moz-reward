@@ -4,7 +4,7 @@
  * No personal data: shop identity, gold, the purchase amount and the receipt the customer already owns.
  */
 import { ingotPercent } from "@/lib/loyalty/ingot";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 
 /** An approval older than this is not celebrated on app open (it is in the Wallet and the receipts already). */
 export const CELEBRATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -33,6 +33,8 @@ export type Celebration = {
   /** Gold this approval added (earn + streak bonus). */
   gold: number;
   amountPence: number | null;
+  /** DI-03: the shop's country when it isn't the UK (absent = UK): the amount is in its currency. */
+  country?: string | undefined;
   /** The ingot being filled: gold before, gold after (in the next ingot when one filled), its size. */
   ingot: { from: number; to: number; size: number; ingotsBefore: number; filled: number };
   /** The reward the ingot was for ("Free coffee & cake"). */
@@ -75,9 +77,14 @@ export const friendBonusText = (gold: number): string | null =>
   gold > 0 ? `+${gb(gold)} gold friend bonus` : null;
 
 /** "Brew & Bloom Café · £8.40 purchase", or the shop alone when no amount was entered. */
-export const purchaseLine = (shopName: string, amountPence: number | null): string =>
+export const purchaseLine = (
+  shopName: string,
+  amountPence: number | null,
+  /** DI-03: the shop's country (none: the UK). */
+  country?: string,
+): string =>
   amountPence !== null && amountPence > 0
-    ? `${shopName} · ${formatPence(amountPence)} purchase`
+    ? `${shopName} · ${formatMoney(amountPence, currencyOf(country))} purchase`
     : shopName;
 
 /**

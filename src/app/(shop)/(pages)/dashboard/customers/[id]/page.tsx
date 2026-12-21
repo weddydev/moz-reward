@@ -14,7 +14,7 @@ import { customerView } from "@/features/customers/view";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import { SendPrivateOffer } from "@/features/offers/SendPrivateOffer";
 import { formatDate, formatDateTime } from "@/lib/format-date";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomer, readMemberNote, readPurchaseHistory } from "@/server/repos/customers";
 import { readShopCountry } from "@/server/repos/shop-settings";
@@ -66,7 +66,7 @@ export default async function CustomerProfilePage({
     date: formatDate(l.approvedAt, country),
     iso: l.approvedAt.toISOString(),
     items: l.items.length > 0 ? l.items.join(", ") : "—",
-    amount: l.amountPence === null ? "—" : formatPence(l.amountPence),
+    amount: l.amountPence === null ? "—" : formatMoney(l.amountPence, currencyOf(country)),
     gold: `+${count.format(l.gold)}`,
   }));
   const first = erased ? "this member" : v.name.split(" ")[0];

@@ -3,14 +3,21 @@
  * against the content setting and the photos against the caller's uploads in the service.
  */
 import { z } from "zod";
-import { ukPhoneE164 } from "@/lib/shop-settings";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode, countryOfCurrency } from "@/lib/countries";
+import {
+  COUNTRY_CURRENCIES,
+  type Currency,
+  CURRENCY_INFO,
+  formatMoneyShort,
+  LISTING_PRICE_MAX,
+} from "@/lib/money";
+import { phoneE164 } from "@/lib/shop-settings";
 import { AREA_MESSAGES, parseArea } from "./area";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
   DESCRIPTION_MAX,
   LISTING_PHOTOS_MAX,
-  PRICE_MAX_PENCE,
   SELLER_TYPES,
   TITLE_MAX,
 } from "./listing-fields";
@@ -23,6 +30,7 @@ export const LISTING_MESSAGES = {
   pricePence: "Enter a price in pounds and pence (0 for free), up to £100,000.",
   category: "Choose a category.",
   phone: "Enter a UK phone number buyers can call.",
+  currency: "Choose a currency from the list.",
   photoIds: `Add up to ${String(LISTING_PHOTOS_MAX)} photos.`,
   rulesAccepted: "Please confirm you have read the Marketplace Rules.",
   sellerType: "Choose Private seller or Business.",
@@ -30,6 +38,41 @@ export const LISTING_MESSAGES = {
   businessAddress: "Business sellers must give their business address.",
   privateBusiness: "Only Business sellers give a business name and address.",
 } as const;
+
+/** DI-03: the price message in the listing's own currency, with that currency's cap. */
+export const priceMessage = (currency: Currency): string =>
+  currency === "GBP"
+    ? LISTING_MESSAGES.pricePence
+    : `Enter a price in ${CURRENCY_INFO[currency].sign} (0 for free), up to ${formatMoneyShort(LISTING_PRICE_MAX[currency], currency)}.`;
+
+/** DI-03: the phone message where numbers from all four countries are taken (demo mode). */
+const phoneMessage = (home: CountryCode): string =>
+  home === "GB"
+    ? LISTING_MESSAGES.phone
+    : `Enter a phone number buyers can call, like ${COUNTRIES[home].phoneExample}.`;
+
+/**
+ * A contact number as E.164 (DI-03): one without a country code is read in the currency's own country; one typed with
+ * a code (+ or 00) may be from any of the four. The service takes the non-UK ones only while demo mode is on
+ * (`contactPhoneAllowed`).
+ */
+function contactPhone(input: string, home: CountryCode): string | null {
+  if (input.length > 40) return null;
+  const own = phoneE164(input, home);
+  if (own || !/^\s*(\+|00)/.test(input)) return own;
+  for (const c of COUNTRY_CODES) {
+    const e164 = phoneE164(input, c);
+    if (e164) return e164;
+  }
+  return null;
+}
+
+export const contactPhoneAllowed = (e164: string, countries: readonly CountryCode[]): boolean =>
+  countries.some((c) => phoneE164(e164, c) !== null);
+
+/** A listing may be priced in the currency of any country in play: pounds only, outside demo mode. */
+export const currencyAllowed = (currency: Currency, countries: readonly CountryCode[]): boolean =>
+  countries.some((c) => COUNTRY_CURRENCIES[c] === currency);
 
 /**
  * Control characters, bidi overrides and zero-width characters (spoofing) are refused; the zero-width joiner stays
@@ -71,21 +114,29 @@ const optionalText = (max: number, message: string) =>
 
 const uuid = (message: string) => z.uuid({ error: message }).transform((s) => s.toLowerCase());
 
-const phone = z.string({ error: LISTING_MESSAGES.phone }).transform((value, ctx) => {
-  const e164 = value.length <= 40 ? ukPhoneE164(value) : null;
-  if (e164) return e164;
-  ctx.addIssue({ code: "custom", message: LISTING_MESSAGES.phone });
-  return z.NEVER;
-});
+const phoneIn = (currency: Currency) => {
+  const home = countryOfCurrency(currency);
+  return z.string({ error: phoneMessage(home) }).transform((value, ctx) => {
+    const e164 = contactPhone(value, home);
+    if (e164) return e164;
+    ctx.addIssue({ code: "custom", message: phoneMessage(home) });
+    return z.NEVER;
+  });
+};
+
+/** Whole minor units from 0 (free) to the currency's cap. */
+const priceIn = (currency: Currency) => {
+  const error = priceMessage(currency);
+  return z
+    .number({ error })
+    .int({ error })
+    .min(0, { error })
+    .max(LISTING_PRICE_MAX[currency], { error });
+};
 
 const fields = {
   title: text(TITLE_MAX, LISTING_MESSAGES.title),
   description: text(DESCRIPTION_MAX, LISTING_MESSAGES.description, true),
-  pricePence: z
-    .number({ error: LISTING_MESSAGES.pricePence })
-    .int({ error: LISTING_MESSAGES.pricePence })
-    .min(0, { error: LISTING_MESSAGES.pricePence })
-    .max(PRICE_MAX_PENCE, { error: LISTING_MESSAGES.pricePence }),
   category: z
     .string({ error: LISTING_MESSAGES.category })
     .regex(/^[a-z][a-z0-9_]{0,39}$/, { error: LISTING_MESSAGES.category }),
@@ -98,7 +149,6 @@ const fields = {
   sellerType: z.enum(SELLER_TYPES, { error: LISTING_MESSAGES.sellerType }),
   businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
   businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),
-  phone,
   /** P4-03 (plan §5.1): "Hide my number" — buyers see "The seller has hidden their number" instead of Reveal. */
   phoneHidden: z.boolean({ error: "Choose whether to hide your number." }).default(false),
   photoIds: z
@@ -152,7 +202,34 @@ function withBusiness<T extends BusinessFields>(
   return { ...rest, business: { name: businessName, address: businessAddress } };
 }
 
-export const listingInput = z.object(fields).strict().transform(withBusiness);
+/**
+ * DI-03: the seller picks the currency on the form, and the price cap, the messages and the reading of a local phone
+ * number follow it. One strict object per code, so an unknown code is refused; none at all is pounds (every form
+ * outside demo mode). Whether a non-UK currency or number may be used at all is the service's check.
+ */
+const createIn = <C extends Currency>(currency: C) =>
+  z
+    .object({
+      ...fields,
+      currency: z.literal(currency),
+      pricePence: priceIn(currency),
+      phone: phoneIn(currency),
+    })
+    .strict();
+const CURRENCY_ERROR = { error: LISTING_MESSAGES.currency } as const;
+
+export const listingInput = z
+  .discriminatedUnion(
+    "currency",
+    [
+      createIn("GBP").extend({ currency: z.literal("GBP").optional() }),
+      createIn("SAR"),
+      createIn("INR"),
+      createIn("PKR"),
+    ],
+    CURRENCY_ERROR,
+  )
+  .transform(withBusiness);
 
 /** Postgres `integer`: the largest version an edit may name. */
 const VERSION_MAX = 2 ** 31 - 1;
@@ -161,16 +238,32 @@ const VERSION_MAX = 2 ** 31 - 1;
  * An edit (step D): the same fields, the listing's id and the `version` the form read (a stale one is refused with
  * "changed elsewhere"). The contact number may be left out: the sealed one stays (the form never receives it).
  */
+const editIn = <C extends Currency>(currency: C) =>
+  z
+    .object({
+      ...fields,
+      /** The listing's own currency, as the form read it: it never changes (the service compares it with the row). */
+      currency: z.literal(currency),
+      pricePence: priceIn(currency),
+      phone: phoneIn(currency).optional(),
+      // Left out: the listing keeps its hidden or shown number (no silent un-hide).
+      phoneHidden: z.boolean({ error: "Choose whether to hide your number." }).optional(),
+      listingId: uuid("Choose a listing."),
+      version: z.number().int().min(1).max(VERSION_MAX),
+    })
+    .strict();
+
 export const listingEditInput = z
-  .object({
-    ...fields,
-    phone: phone.optional(),
-    // Left out: the listing keeps its hidden or shown number (no silent un-hide).
-    phoneHidden: z.boolean({ error: "Choose whether to hide your number." }).optional(),
-    listingId: uuid("Choose a listing."),
-    version: z.number().int().min(1).max(VERSION_MAX),
-  })
-  .strict()
+  .discriminatedUnion(
+    "currency",
+    [
+      editIn("GBP").extend({ currency: z.literal("GBP").optional() }),
+      editIn("SAR"),
+      editIn("INR"),
+      editIn("PKR"),
+    ],
+    CURRENCY_ERROR,
+  )
   .transform(withBusiness);
 
 /** One of the caller's listings (renew, mark sold, delete). */

@@ -28,7 +28,9 @@ import {
   TEMPLATE_IDS,
   TEMPLATES,
   visitsPerIngot,
+  templateRules,
 } from "@/lib/loyalty/programme";
+import { type Currency, earnUnit } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveLoyaltyProgramme } from "./actions";
 import { HappyHourEditor } from "./HappyHourEditor";
@@ -129,6 +131,7 @@ export function LoyaltySettings({
   happyHours,
   rewardPicture,
   planLock = null,
+  currency = "GBP",
   referral = null,
   game = null,
 }: {
@@ -141,12 +144,14 @@ export function LoyaltySettings({
   rewardPicture: RewardPicture | null;
   /** P2-10: why the plan pauses changes (the form is disabled), or null. */
   planLock?: string | null;
+  /** DI-03: the shop's currency, from its row. */
+  currency?: Currency;
 } & LoyaltyView): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
   const initial = useMemo(
-    () => toDraft(current ?? TEMPLATES.cafe.rules, rewardPicture),
-    [current, rewardPicture],
+    () => toDraft(current ?? templateRules("cafe", currency), rewardPicture),
+    [current, rewardPicture, currency],
   );
   const [draft, setDraft] = useState<Draft>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -195,7 +200,9 @@ export function LoyaltySettings({
       const { error } = res.value;
       const next: Record<string, string> = {};
       for (const [key, messages] of Object.entries(error.fieldErrors ?? {})) {
-        if (messages[0]) next[formKey(key, percents)] = messages[0];
+        // The schema doesn't know the shop: its "per £1" is said in the shop's own currency here.
+        if (messages[0])
+          next[formKey(key, percents)] = messages[0].replace("per £1", `per ${earnUnit(currency)}`);
       }
       setErrors(next);
       setFormError(error.message);
@@ -226,6 +233,7 @@ export function LoyaltySettings({
     rate > 0 && size > 0
       ? visitsPerIngot({ earnMode: draft.earnMode, earnRate: rate, ingotSize: size })
       : null;
+  const unit = earnUnit(currency);
   const rateLimits = LIMITS.earnRate[draft.earnMode];
 
   return (
@@ -270,7 +278,7 @@ export function LoyaltySettings({
                         selected={false}
                         onToggle={() => {
                           // A template sets the rules; the picture the owner chose stays.
-                          setDraft((d) => toDraft(TEMPLATES[t].rules, d.rewardPicture));
+                          setDraft((d) => toDraft(templateRules(t, currency), d.rewardPicture));
                           setErrors({});
                         }}
                       >
@@ -286,7 +294,7 @@ export function LoyaltySettings({
                     label="How members earn gold"
                     options={[
                       { value: "per_visit", label: "Per visit" },
-                      { value: "per_pound", label: "Per £1 spent" },
+                      { value: "per_pound", label: `Per ${unit} spent` },
                     ]}
                     value={draft.earnMode}
                     onChange={(v) => {
@@ -297,11 +305,11 @@ export function LoyaltySettings({
                     label={
                       draft.earnMode === "per_visit"
                         ? "Gold per approved visit"
-                        : "Gold per £1 spent"
+                        : `Gold per ${unit} spent`
                     }
                     hint={
                       draft.earnMode === "per_pound"
-                        ? `Whole pounds only, rounded down. ${String(rateLimits.min)}–${String(rateLimits.max)}.`
+                        ? `${currency === "GBP" ? "Whole pounds only, rounded" : "Rounded"} down. ${String(rateLimits.min)}–${String(rateLimits.max)}.`
                         : `${String(rateLimits.min)}–${String(rateLimits.max)}.`
                     }
                     inputMode="numeric"
@@ -553,7 +561,7 @@ export function LoyaltySettings({
             </p>
             {rate > 0 ? (
               <p className="text-small text-ink-2">
-                {describeEarn({ earnMode: draft.earnMode, earnRate: rate })}
+                {describeEarn({ earnMode: draft.earnMode, earnRate: rate }, currency)}
                 {size > 0 ? ` · ${size.toLocaleString("en-GB")} gold per ingot` : ""}
               </p>
             ) : null}

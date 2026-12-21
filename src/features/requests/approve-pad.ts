@@ -2,6 +2,7 @@ import { pence } from "@/lib/brand";
 import { calculateAward, type StreakState } from "@/lib/loyalty/engine";
 import { HAPPY_HOUR_SOURCE, happyHourMultipliers } from "@/lib/loyalty/happy-hour";
 import { type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
+import { type Currency, CURRENCY_INFO } from "@/lib/money";
 import { AMOUNT_PENCE_MAX, type QuickPick, REQUEST_ITEMS } from "@/lib/requests";
 
 export type { QuickPick };
@@ -96,6 +97,8 @@ export type PreviewContext = {
   cap: { pence: number; gold: number };
   /** A staff member's per-award limit; null for owners and unlimited staff. */
   limit: number | null;
+  /** DI-03: the shop's currency (the amount, the cap and the earn rate are in it); left out, pounds. */
+  currency?: Currency;
 };
 
 export type GoldPreview =
@@ -125,6 +128,7 @@ export function previewGold(ctx: PreviewContext, amountPence: number | null): Go
   const award = calculateAward({
     versions: ctx.versions,
     amountPence: amountPence === null ? null : pence(amountPence),
+    perPound: CURRENCY_INFO[ctx.currency ?? "GBP"].perPound,
     requestedAt: ctx.requestedAt,
     multipliers: happyHourMultipliers(ctx.versions, ctx.requestedAt),
     streak: ctx.streak,

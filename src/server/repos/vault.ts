@@ -12,6 +12,8 @@ export type OwnVault = {
   logoUrl: string | null;
   /** The shop's public code (`/s/<code>`; P1-15's Share link). */
   shopCode: string;
+  /** DI-03: the shop's country code (its money is in that currency). */
+  country: string;
   joinedAt: Date;
   progressGold: number;
   ingotsCompleted: number;
@@ -44,6 +46,7 @@ export async function readOwnVault(scope: CustomerScope, shopId: string): Promis
         tradingName: shops.tradingName,
         logoUrl: shops.logoUrl,
         shopCode: shops.shopCode,
+        country: shops.country,
         joinedAt: memberships.joinedAt,
         progressGold: memberships.progressGold,
         ingotsCompleted: memberships.ingotsCompleted,

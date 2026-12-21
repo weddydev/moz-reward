@@ -240,7 +240,7 @@ export default function CelebrationMoment({
       onClose={close}
       fallbackFocus={pageHeading}
       title="Gold added"
-      description={purchaseLine(shop.name, moment.amountPence)}
+      description={purchaseLine(shop.name, moment.amountPence, moment.country)}
       className="m-celebrate"
       footer={
         <div className="m-cel-actions">

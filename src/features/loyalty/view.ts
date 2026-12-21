@@ -15,6 +15,7 @@ import {
   type ProgrammeVersion,
   rulesOf,
 } from "@/lib/loyalty/programme";
+import type { Currency } from "@/lib/money";
 
 /** The history shows the latest versions; older ones stay in the database (and the audit log). */
 export const HISTORY_SHOWN = 20;
@@ -39,7 +40,11 @@ export type LoyaltyView = {
   totalVersions: number;
 };
 
-export function historyView(versions: readonly ProgrammeVersion[], now: Date): LoyaltyView {
+export function historyView(
+  versions: readonly ProgrammeVersion[],
+  now: Date,
+  currency: Currency = "GBP",
+): LoyaltyView {
   const sorted = [...versions].sort((a, b) => a.version - b.version);
   const latest = sorted.at(-1) ?? null;
   const items = sorted.map((v, i): HistoryItem => ({
@@ -47,7 +52,7 @@ export function historyView(versions: readonly ProgrammeVersion[], now: Date): L
     savedAt: v.activeFrom.toISOString(),
     rewardsFrom:
       v.rewardsFrom.getTime() > v.activeFrom.getTime() ? v.rewardsFrom.toISOString() : null,
-    changes: changesOf(i === 0 ? null : (sorted[i - 1] ?? null), v),
+    changes: changesOf(i === 0 ? null : (sorted[i - 1] ?? null), v, currency),
   }));
   return {
     current: latest ? rulesOf(latest) : null,
@@ -64,8 +69,12 @@ export function historyView(versions: readonly ProgrammeVersion[], now: Date): L
 }
 
 /** The history lines of one version: its rules' changes, then the happy hour's (P3-09). */
-function changesOf(prev: ProgrammeVersion | null, v: ProgrammeVersion): string[] {
-  const lines = describeChanges(prev, v);
+function changesOf(
+  prev: ProgrammeVersion | null,
+  v: ProgrammeVersion,
+  currency: Currency,
+): string[] {
+  const lines = describeChanges(prev, v, currency);
   const happy = prev ? describeHappyHourChange(prev.happyHours, v.happyHours) : null;
   if (happy) lines.push(happy);
   return lines;
