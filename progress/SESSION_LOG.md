@@ -3163,3 +3163,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-21 (18:40 IST) — talha.syed — international demo planned
 - Human: phase DI (Saudi Arabia, India, Pakistan demo on staging, `DEMO_MODE`, English only, aim 23 Dec): `docs/phases/DI.md`, PHASES, DECISIONS, T-31/T-32, H-136. H-134 answered (UK demo data moves to production); H-135 → Badshah.
 - `wip/P5-13` step A CI 50740435653 green on `015e4712` (was NOT VERIFIED); parked until DI closes.
+
+## 2026-12-21 (19:40 IST) — talha.syed — DI-01 checkpoint (human stop)
+- DI-01 built on `wip/DI-01` (HEAD `4e614f5f`, pushed): country registry, `DEMO_MODE` switch, migration 0145, `/join` + approval + settings + views per country. Security design check PASS WITH CHANGES (folded in), final review PASS (2 LOWs → FOLLOWUPS).
+- Local: `pnpm check` on main green (5932 unit); new unit + int (registration-countries 9, settings-countries 4) green; existing registration/activation/authz/guard unchanged and green.
+- `gate:task` run 1 FAIL: 3 Mailpit `smtp: ESOCKET` int tests (pass alone, KI-387) and gate picked P6-01 (fixed: DI-nn IDs). Run 2 stopped on the human's word. KI-386: ESLint heap limit in the pre-push hook when run beside other jobs.
+- Next: CI on `4e614f5f` → `pnpm gate:task` alone → E2E `join-countries.spec.ts` + `/join` screenshots 320/390/1440 → land → Deploy + staging check → DI-02.
