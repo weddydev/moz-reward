@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { defaultSchedule, historyLine, pushPreviewBody, quietHoursNote, statusView } from "./view";
+import {
+  clockName,
+  defaultSchedule,
+  historyLine,
+  pushPreviewBody,
+  quietEndTime,
+  quietHoursNote,
+  statusView,
+} from "./view";
 
 const at = (iso: string): Date => new Date(iso);
 const NOW = at("2026-12-08T09:00:00Z");
@@ -114,5 +122,48 @@ describe("[P3-08] the Announcements page's words", () => {
     expect(quietHoursNote("2026-10-25", "07:59")).toMatch(/quiet hours/);
     expect(quietHoursNote("2026-10-25", "08:00")).toBeNull();
     expect(quietHoursNote("2026-12-09", "")).toBeNull();
+  });
+});
+
+describe("[DI-03] the Announcements page on the shop's own clock", () => {
+  it("names the clock, and starts the schedule on it", () => {
+    expect(clockName("GB")).toBe("UK");
+    expect(clockName("SA")).toBe("Saudi Arabia");
+    // 14:20 UTC is 19:50 in India: the next whole hour at least an hour away is 21:00 there.
+    expect(defaultSchedule(at("2026-12-06T14:20:00Z"), "IN")).toEqual({
+      day: "2026-12-06",
+      time: "21:00",
+    });
+    expect(defaultSchedule(at("2026-12-06T21:30:00Z"), "SA")).toEqual({
+      day: "2026-12-07",
+      time: "02:00",
+    });
+  });
+
+  it("history reads the shop's time", () => {
+    const row = {
+      status: "scheduled" as const,
+      sendAt: at("2026-12-09T05:00:00Z"),
+      sentAt: null,
+      cancelledAt: null,
+      recipientCount: 0,
+    };
+    expect(historyLine(row, NOW, "PK")).toBe("Sends 9 Dec, 10:00");
+    expect(historyLine(row, NOW)).toBe("Sends 9 Dec, 05:00");
+  });
+
+  it("quiet hours are the UK's, told in the shop's time (winter and summer)", () => {
+    expect(quietEndTime(NOW)).toBe("08:00");
+    expect(quietEndTime(NOW, "SA")).toBe("11:00");
+    expect(quietEndTime(at("2026-07-08T09:00:00Z"), "SA")).toBe("10:00");
+    // 10:00 in Karachi is 05:00 in the UK; 14:00 is 09:00 there.
+    expect(quietHoursNote("2026-12-09", "10:00", "PK")).toBe(
+      "That's in quiet hours: it reaches inboxes then, and phones at 13:00.",
+    );
+    expect(quietHoursNote("2026-12-09", "14:00", "PK")).toBeNull();
+    expect(quietHoursNote("2026-12-09", "22:00", "PK")).toBeNull();
+    expect(quietHoursNote("2026-12-09", "21:00")).toBe(
+      "That's in quiet hours (21:00 to 08:00): it reaches inboxes then, and phones at 08:00.",
+    );
   });
 });

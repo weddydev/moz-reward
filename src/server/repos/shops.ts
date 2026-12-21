@@ -12,7 +12,7 @@ import { type RewardPreview, rewardPreview } from "@/lib/loyalty/preview";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
 import { effectiveShopStatus } from "@/lib/plan-state";
 import { readSocialLinks, type SocialLinks } from "@/lib/social-links";
-import { addDays } from "@/lib/time";
+import { addDays, shopDate } from "@/lib/time";
 import {
   type AdminScope,
   type CustomerScope,
@@ -243,6 +243,8 @@ export async function readShopLanding(
       return { kind: "gone", status: row.status, name };
     }
     const { tradingName: _t, socialLinks, ...shop } = row;
+    // DI-03: a shop outside the UK frames its closures around its own date.
+    const day = row.country === "GB" ? today : shopDate(now, row.country);
     const [hours, closures, versions] = await Promise.all([
       q
         .select({ weekday: shopHours.weekday, opens: shopHours.opens, closes: shopHours.closes })
@@ -255,8 +257,8 @@ export async function readShopLanding(
         .where(
           and(
             eq(shopClosures.shopId, row.id),
-            gte(shopClosures.date, addDays(today, -1)),
-            lt(shopClosures.date, addDays(today, 8)),
+            gte(shopClosures.date, addDays(day, -1)),
+            lt(shopClosures.date, addDays(day, 8)),
           ),
         )
         .orderBy(asc(shopClosures.date)),

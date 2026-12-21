@@ -7,12 +7,13 @@
  *   after another no longer shares its window. A scheduled notice holds its slot from the moment it is scheduled, at
  *   its send time: a new notice at `at` must keep every window it falls in (those ending between `at` and
  *   `at + 7 days`) at 2 or fewer. The service runs this inside one locked transaction per shop.
- * - **UK send times:** the owner picks a Europe/London date and time (minute precision); stored as UTC. A time that
+ * - **Send times:** the owner picks a date and time on the shop's own clock (UK time; a demo country's shop its own,
+ *   DI-03) to the minute; stored as UTC. A time that
  *   doesn't exist (the hour the clocks skip in late March) is refused with a message; a time that happens twice
  *   (late October) means the first (BST). A time already past is refused; at most 30 days ahead.
  */
 import { formatDate, formatTime } from "./format-date";
-import { londonInstant, londonWall } from "./time";
+import { shopInstant, shopWall } from "./time";
 
 export const ANNOUNCEMENT_LIMITS = { title: 60, body: 300 } as const;
 
@@ -42,9 +43,9 @@ export const ANNOUNCEMENT_MAX_AHEAD_DAYS = 30;
 
 export const ANNOUNCEMENT_MESSAGES = {
   noPermission: "Only the shop's owner can send announcements.",
-  capReached: (freesAt: Date | null): string =>
+  capReached: (freesAt: Date | null, country?: string): string =>
     freesAt
-      ? `You've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}.`
+      ? `You've used both notices for this week. The next one frees on ${formatDayTime(freesAt, undefined, country)}.`
       : "You've used both notices for this week. Cancel a scheduled one to free a slot.",
   past: "That time has already passed. Pick a later time.",
   tooFar: `You can schedule up to ${String(ANNOUNCEMENT_MAX_AHEAD_DAYS)} days ahead.`,
@@ -110,13 +111,13 @@ export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): strin
 }
 
 /**
- * `9 Dec, 14:05` (UK time): when a slot frees. Given `now`, a time in another UK year names it (`9 Dec 2025, 14:05`),
- * so history isn't ambiguous across years (P3-C close D7).
+ * `9 Dec, 14:05` (UK time, or the shop's own given its `country`): when a slot frees. Given `now`, a time in another
+ * year names it (`9 Dec 2025, 14:05`), so history isn't ambiguous across years (P3-C close D7).
  */
-export function formatDayTime(at: Date, now?: Date): string {
-  const [day = "", month = "", year = ""] = formatDate(at).split(" ");
-  const otherYear = now !== undefined && formatDate(now).split(" ")[2] !== year;
-  return `${day} ${month}${otherYear ? ` ${year}` : ""}, ${formatTime(at)}`;
+export function formatDayTime(at: Date, now?: Date, country?: string): string {
+  const [day = "", month = "", year = ""] = formatDate(at, country).split(" ");
+  const otherYear = now !== undefined && formatDate(now, country).split(" ")[2] !== year;
+  return `${day} ${month}${otherYear ? ` ${year}` : ""}, ${formatTime(at, country)}`;
 }
 
 const inWindow = (x: number, end: number): boolean => x > end - SHOP_NOTICE_WINDOW_MS && x <= end;
@@ -155,10 +156,10 @@ export function noticeQuota(existing: readonly Date[], now: Date): NoticeQuota {
 }
 
 /** `1 of 2 left; next frees 9 Dec, 14:05` (the second half only while a slot is used and one frees by time). */
-export function quotaLabel(q: NoticeQuota): string {
+export function quotaLabel(q: NoticeQuota, country?: string): string {
   const head = `${String(q.left)} of ${String(SHOP_NOTICE_CAP)} left`;
   return q.left < SHOP_NOTICE_CAP && q.freesAt
-    ? `${head}; next frees ${formatDayTime(q.freesAt)}`
+    ? `${head}; next frees ${formatDayTime(q.freesAt, undefined, country)}`
     : head;
 }
 
@@ -177,7 +178,11 @@ const SLOT_KIND: Record<ShopNoticeKind, string> = {
  * rights spend the shop's notices, so the owner's quota line says who). Only slots in the rolling week either side of
  * `now`, oldest first; null when there are none.
  */
-export function quotaUsedByLabel(slots: readonly UsedSlot[], now: Date): string | null {
+export function quotaUsedByLabel(
+  slots: readonly UsedSlot[],
+  now: Date,
+  country?: string,
+): string | null {
   const t = now.getTime();
   const shown = slots
     .filter(
@@ -194,7 +199,7 @@ export function quotaUsedByLabel(slots: readonly UsedSlot[], now: Date): string 
         : s.kind === "happy_hour"
           ? "Happy hour (automatic)"
           : `${SLOT_KIND[s.kind].charAt(0).toUpperCase()}${SLOT_KIND[s.kind].slice(1)}`;
-    return `${what}, ${formatDayTime(s.countsAt, now)}`;
+    return `${what}, ${formatDayTime(s.countsAt, now, country)}`;
   };
   return `Used: ${shown.map(item).join(" · ")}`;
 }
@@ -205,10 +210,11 @@ const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /**
- * The UTC instant of a UK date (`YYYY-MM-DD`) and time (`HH:MM`): refused when that time doesn't exist that day (the
- * spring gap); the first of the two when it happens twice (the autumn repeat). Checks nothing about `now`.
+ * The UTC instant of a date (`YYYY-MM-DD`) and time (`HH:MM`) on the shop's clock (`country`; UK time without one).
+ * In the UK it is refused when that time doesn't exist that day (the spring gap), and is the first of the two when it
+ * happens twice (the autumn repeat); the demo countries never change their clocks. Checks nothing about `now`.
  */
-export function parseUkSendTime(day: string, time: string): SendTime {
+export function parseSendTime(day: string, time: string, country?: string): SendTime {
   const d = DAY_RE.exec(day);
   const t = TIME_RE.exec(time);
   if (!d || !t) return { ok: false, message: ANNOUNCEMENT_MESSAGES.badTime };
@@ -217,11 +223,14 @@ export function parseUkSendTime(day: string, time: string): SendTime {
   const check = new Date(wall);
   if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== da)
     return { ok: false, message: ANNOUNCEMENT_MESSAGES.badTime };
-  const at = londonInstant(wall);
-  if (londonWall(at) !== wall)
+  const at = shopInstant(wall, country);
+  if (shopWall(at, country) !== wall)
     return { ok: false, message: ANNOUNCEMENT_MESSAGES.missingHour(day, time) };
   return { ok: true, at: new Date(at) };
 }
+
+/** `parseSendTime` on UK time (the admin's broadcasts). */
+export const parseUkSendTime = (day: string, time: string): SendTime => parseSendTime(day, time);
 
 /**
  * A scheduled send time against the clock: after `now` (a time in the current minute that has passed is past) and at

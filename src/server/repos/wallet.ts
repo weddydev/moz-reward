@@ -24,6 +24,7 @@ export type WalletMembership = {
   addressLine1: string | null;
   town: string | null;
   postcode: string | null;
+  country: string;
   logoUrl: string | null;
   coverUrl: string | null;
   status: (typeof shops.$inferSelect)["status"];
@@ -96,6 +97,7 @@ export async function readOwnWallet(
         addressLine1: shops.addressLine1,
         town: shops.town,
         postcode: shops.postcode,
+        country: shops.country,
         logoUrl: shops.logoUrl,
         coverUrl: shops.coverUrl,
         status: shops.status,
@@ -157,7 +159,8 @@ export async function readOwnWallet(
           and(
             inArray(shopClosures.shopId, ids),
             gte(shopClosures.date, addDays(today, -1)),
-            lt(shopClosures.date, addDays(today, 8)),
+            // Eight days ahead: late in the UK evening a shop further east is already on tomorrow's date (DI-03).
+            lt(shopClosures.date, addDays(today, 9)),
           ),
         ),
       q

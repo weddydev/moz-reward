@@ -14,7 +14,7 @@ import { callAction } from "@/features/offers/call-action";
 import { counter, type FieldErrors, firstErrors } from "@/features/offers/editor-model";
 import { ANNOUNCEMENT_LIMITS as L, formatDayTime } from "@/lib/announcements";
 import { scheduleAnnouncementAction } from "./actions";
-import { pushPreviewBody, quietHoursNote } from "./view";
+import { clockName, pushPreviewBody, quietHoursNote } from "./view";
 
 type When = "now" | "at";
 
@@ -22,7 +22,7 @@ const EMPTY = { title: "", body: "", offerId: "" };
 
 /**
  * Compose an announcement (P3-08; PRODUCT §14 "Announcements", §9): title, message, an optional link to one of the
- * shop's running offers, and Send now or a UK date and time. Push + inbox only. The preview shows the push as the
+ * shop's running offers, and Send now or a date and time on the shop's clock. Push + inbox only. The preview shows the push as the
  * lock screen will; the quota line says what a send now has left (the server checks the cap for the time picked).
  * Rendered for the owner only; `lock` is the plan's reason composing is paused (C-141), or null.
  */
@@ -34,6 +34,7 @@ export function AnnouncementComposer({
   usedByLabel = null,
   noneLeft,
   schedule,
+  country = "GB",
   lock,
 }: {
   shopId: string;
@@ -44,8 +45,10 @@ export function AnnouncementComposer({
   usedByLabel?: string | null;
   /** A send now has no slot left (a later time may). */
   noneLeft: boolean;
-  /** The "Schedule" fields' starting UK date and time. */
+  /** The "Schedule" fields' starting date and time, on the shop's clock. */
   schedule: { day: string; time: string };
+  /** The shop's country: whose clock the times are on (DI-03; the server reads its own copy). */
+  country?: string;
   lock: string | null;
 }): React.JSX.Element {
   const router = useRouter();
@@ -62,7 +65,7 @@ export function AnnouncementComposer({
   const [tries, setTries] = useState(0);
   const whenError = useId();
   const locked = lock !== null;
-  const quiet = when === "at" ? quietHoursNote(at.day, at.time) : null;
+  const quiet = when === "at" ? quietHoursNote(at.day, at.time, country) : null;
 
   const set =
     (key: keyof typeof EMPTY) =>
@@ -95,7 +98,7 @@ export function AnnouncementComposer({
       toast(
         when === "now"
           ? "Sending to your members now."
-          : `Scheduled for ${formatDayTime(new Date(res.data.sendAt))}.`,
+          : `Scheduled for ${formatDayTime(new Date(res.data.sendAt), undefined, country)}.`,
         "success",
       );
       start(() => {
@@ -188,7 +191,7 @@ export function AnnouncementComposer({
           <div className="@container flex flex-col gap-2" data-testid="announcement-when">
             <div className="grid gap-3 @sm:grid-cols-2">
               <TextField
-                label="Date (UK)"
+                label={`Date (${clockName(country)})`}
                 type="date"
                 value={at.day}
                 onChange={(e) => {
@@ -199,7 +202,7 @@ export function AnnouncementComposer({
                 data-testid="announcement-day"
               />
               <TextField
-                label="Time (UK)"
+                label={`Time (${clockName(country)})`}
                 type="time"
                 value={at.time}
                 onChange={(e) => {

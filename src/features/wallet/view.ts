@@ -7,7 +7,7 @@ import type { HappyHours } from "@/lib/loyalty/happy-hour";
 import { ingotPercent } from "@/lib/loyalty/ingot";
 import { ingotTerms, type ProgrammeVersion, versionActiveAt } from "@/lib/loyalty/programme";
 import { type ClosureRow, type HoursRow, openStatus } from "@/lib/open-status";
-import { londonDate, londonWall } from "@/lib/time";
+import { londonWall, shopDate } from "@/lib/time";
 
 /**
  * Pure view logic for the Wallet (P1-07, PRODUCT §4, DESIGN §15 screen 3). Copy is UK English (DESIGN §14).
@@ -94,6 +94,8 @@ export type WalletCardInput = {
   addressLine1: string | null;
   town: string | null;
   postcode: string | null;
+  /** DI-03: the shop's country; its opening status is on that clock (none: the UK). */
+  country?: string;
   logoUrl: string | null;
   coverUrl: string | null;
   status: string;
@@ -163,8 +165,8 @@ export function walletCard(input: WalletCardInput, now: Date): WalletCard {
   const open =
     availability === "live" && input.hours.length > 0
       ? statusLabel(
-          openStatus({ hours: input.hours, closures: input.closures }, now),
-          londonDate(now),
+          openStatus({ hours: input.hours, closures: input.closures }, now, input.country),
+          shopDate(now, input.country),
         )
       : null;
   return {

@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-22 — DI-03: quiet hours stay on UK time; the screen says them on the shop's clock
+Decision: marketing pushes keep the one 21:00–08:00 UK quiet window for every shop (T-31), so at a Riyadh shop they wait until 11:00 its time in winter and at a Karachi shop until 13:00; inboxes get the announcement at the time picked. The Announcements page says that hour on the shop's clock ("phones at 13:00"), and UK pages keep today's words. DI-03 is built in four parts (plan `docs/plans/DI-03.md`), adding two gaps in the brief a demo shop would see: request, receipt and offer times, and the shop's own money on its dashboard.
+Why: quiet hours are applied per push job for members of any shop, so a per-shop window is the background-rule work T-31 leaves out.
+Consequence / revisit when: with T-31's real fix, or sooner if the client wants morning announcements in the demo to ring phones at once.
+
 ## 2026-12-21 — matcher speed check fails above 6 ms (budget stays 5 ms p95)
 Decision: `matcher.test.ts` "< 5 ms p95" keeps the median of three batches but fails above 6 ms instead of 5. The P4-04 budget is unchanged.
 Why: the DI-01 gate on Badshah's laptop failed on a median of 5.01 ms (batches 1.56, 5.01, 5.97) while the whole unit project ran on 8 workers; alone it passes 3/3 and the diff doesn't touch the matcher. Noise, widened a little per CLAUDE.md §3 "Small overshoots don't block" (human, 23 Nov). A CPU-time clock was tried and rejected: `process.threadCpuUsage()` moves in 4 ms ticks here.

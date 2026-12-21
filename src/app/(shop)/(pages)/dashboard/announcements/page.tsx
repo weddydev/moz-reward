@@ -5,7 +5,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { AnnouncementComposer } from "@/features/announcements/AnnouncementComposer";
 import { CancelAnnouncement } from "@/features/announcements/CancelAnnouncement";
-import { defaultSchedule, historyLine, statusView } from "@/features/announcements/view";
+import {
+  defaultSchedule,
+  historyLine,
+  quietEndTime,
+  statusView,
+} from "@/features/announcements/view";
 import { gateShopRoute } from "@/server/portal/gate";
 import { shopSummary } from "@/server/repos/shops";
 import { type AnnouncementHistoryRow, loadAnnouncements } from "@/server/services/announcements";
@@ -72,7 +77,8 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
               <div className="flex min-w-0 flex-col">
                 <h2 className="text-h3">New announcement</h2>
                 <p className="text-small text-ink-2">
-                  Up to 2 a week. Pushes wait until 08:00 during quiet hours.
+                  Up to 2 a week. Pushes wait until {quietEndTime(now, view.country)} during quiet
+                  hours.
                 </p>
               </div>
             </div>
@@ -83,7 +89,8 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
               quotaLabel={view.quotaLabel}
               usedByLabel={view.usedByLabel}
               noneLeft={view.quota.left === 0}
-              schedule={defaultSchedule(now)}
+              schedule={defaultSchedule(now, view.country)}
+              country={view.country}
               lock={lock}
             />
           </Card>
@@ -114,6 +121,7 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
                     shopId={shopId}
                     canCancel={canSend}
                     now={now}
+                    country={view.country}
                   />
                 ))}
               </ul>
@@ -137,11 +145,13 @@ function HistoryRow({
   shopId,
   canCancel,
   now,
+  country,
 }: {
   row: AnnouncementHistoryRow;
   shopId: string;
   canCancel: boolean;
   now: Date;
+  country: string;
 }): React.JSX.Element {
   const status = statusView(row, now);
   return (
@@ -159,7 +169,7 @@ function HistoryRow({
           {row.body}
         </p>
         <p className="text-small text-ink-2">
-          {historyLine(row, now)}
+          {historyLine(row, now, country)}
           {row.offerId ? " · links to an offer" : ""}
           {row.adultsOnly ? " · 18+ only" : ""}
         </p>

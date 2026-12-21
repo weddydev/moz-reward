@@ -5,8 +5,8 @@
  */
 export const LONDON_TZ = "Europe/London";
 /**
- * DI-01: the demo countries' zones (this module stays the one that names zones). Visible shop times use them from
- * DI-03; background rules stay on UK time (T-31).
+ * DI-01: the demo countries' zones (this module stays the one that names zones). Visible shop times use them
+ * (`shopWall` and friends, DI-03); background rules stay on UK time (T-31).
  */
 export const COUNTRY_TIME_ZONES = {
   GB: LONDON_TZ,
@@ -67,6 +67,31 @@ export function lastLondonInstant(wallMs: number): number {
 
 /** The London calendar date at `now` (YYYY-MM-DD). */
 export const londonDate = (now: Date): string => dateFormat.format(now);
+
+/**
+ * DI-03: minutes ahead of UTC of the demo countries' zones. None of them changes its clocks, so one number each is
+ * the whole rule (checked against `Intl` in the tests). The UK isn't here: it keeps the London functions above.
+ */
+const FIXED_OFFSET_MINUTES: Readonly<Record<string, number>> = { SA: 180, IN: 330, PK: 300 };
+
+/**
+ * A shop's own clock, for the times people see (DI-03; background rules stay on UK time, T-31). `country` is the
+ * shop's country code; the UK, a missing or an unknown one is London, exactly as `londonWall` reads it.
+ */
+export function shopWall(ms: number, country: string | undefined): number {
+  const offset = FIXED_OFFSET_MINUTES[country ?? "GB"];
+  return offset === undefined ? londonWall(ms) : Math.floor(ms / MINUTE) * MINUTE + offset * MINUTE;
+}
+
+/** The instant the shop's wall clock reads `wallMs` (the UK's clock-change rules: `londonInstant`). */
+export function shopInstant(wallMs: number, country: string | undefined): number {
+  const offset = FIXED_OFFSET_MINUTES[country ?? "GB"];
+  return offset === undefined ? londonInstant(wallMs) : wallMs - offset * MINUTE;
+}
+
+/** The shop's calendar date at `now` (YYYY-MM-DD). */
+export const shopDate = (now: Date, country: string | undefined): string =>
+  new Date(shopWall(now.getTime(), country)).toISOString().slice(0, 10);
 
 /**
  * The instant the London day containing `now` began (00:00 UK time; P1-11 daily request cap). Across a clock

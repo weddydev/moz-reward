@@ -8,7 +8,7 @@ import { Ingot } from "@/components/ui/Ingot";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
 import { directionsUrl, telHref } from "@/lib/shop-links";
-import { londonDate } from "@/lib/time";
+import { shopDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { InstallButton } from "./InstallButton";
 import { SocialIcons } from "./SocialIcons";
@@ -58,12 +58,12 @@ export function ShopLanding({
   /** The cards row rises in reading order: reward 4 (when shown), then hours, then Find us. */
   const after = data.reward ? 5 : 4;
   // DR-04: unknown hours aren't "Closed" (no badge until the shop sets its hours), as on the member page.
-  const status = knownStatusLabel(data, now);
+  const status = knownStatusLabel(data, now, shop.country);
   const address = addressLine(shopAddressParts(shop));
   const directions = directionsUrl(shop.location);
   const tel = telHref(shop.phone);
-  const todayDate = londonDate(now);
-  const today = (new Date(`${todayDate}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0, London calendar
+  const todayDate = shopDate(now, shop.country);
+  const today = (new Date(`${todayDate}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0, the shop's calendar
 
   return (
     <main id="main" data-page="shop-landing" className="min-h-dvh">

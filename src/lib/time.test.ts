@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  COUNTRY_TIME_ZONES,
   addDays,
   addLondonDays,
   addLondonMonths,
@@ -9,6 +10,9 @@ import {
   londonInstant,
   londonWall,
   londonWeekStart,
+  shopDate,
+  shopInstant,
+  shopWall,
 } from "./time";
 
 describe("[P1-02] London time (P1-A CR-M1)", () => {
@@ -141,5 +145,59 @@ describe("[P2-03] London month start (New this month)", () => {
     expect(londonMonthStart(new Date(start.getTime() - 1)).toISOString()).toBe(
       "2026-09-30T23:00:00.000Z",
     );
+  });
+});
+
+describe("[DI-03] a shop's own clock", () => {
+  const HOUR = 3_600_000;
+  /** The wall clock `Intl` gives, as the UTC timestamp with the same digits. */
+  const intlWall = (ms: number, timeZone: string): number =>
+    Date.parse(
+      `${new Intl.DateTimeFormat("sv-SE", { timeZone, dateStyle: "short", timeStyle: "short" })
+        .format(new Date(ms))
+        .replace(" ", "T")}:00Z`,
+    );
+
+  it.each(["SA", "IN", "PK"] as const)(
+    "%s matches its time zone all year and round-trips (no clock changes)",
+    (country) => {
+      for (
+        let ms = Date.parse("2026-01-01T00:07:00Z");
+        ms < Date.parse("2028-01-01");
+        ms += 37 * HOUR
+      ) {
+        const wall = shopWall(ms, country);
+        expect(wall).toBe(intlWall(ms, COUNTRY_TIME_ZONES[country]));
+        expect(shopInstant(wall, country)).toBe(ms);
+      }
+    },
+  );
+
+  it("India is five and a half hours ahead", () => {
+    const at = shopInstant(Date.parse("2026-12-23T10:00:00Z"), "IN");
+    expect(new Date(at).toISOString()).toBe("2026-12-23T04:30:00.000Z");
+  });
+
+  it("near midnight in Riyadh is still the day before in the UK", () => {
+    const now = new Date("2026-12-23T21:30:45Z"); // 00:30 on the 24th in Riyadh
+    expect(shopDate(now, "SA")).toBe("2026-12-24");
+    expect(shopDate(now, "GB")).toBe("2026-12-23");
+    expect(new Date(shopWall(now.getTime(), "SA")).toISOString()).toBe("2026-12-24T00:30:00.000Z");
+  });
+
+  it("the UK, no country and an unknown one are London, on both clock-change days too", () => {
+    for (const iso of [
+      "2026-03-29T00:59:00Z",
+      "2026-03-29T01:00:00Z",
+      "2026-10-25T00:30:00Z",
+      "2026-07-01T23:30:00Z",
+    ]) {
+      const ms = Date.parse(iso);
+      for (const country of ["GB", undefined, "XX"]) {
+        expect(shopWall(ms, country)).toBe(londonWall(ms));
+        expect(shopInstant(londonWall(ms), country)).toBe(londonInstant(londonWall(ms)));
+        expect(shopDate(new Date(ms), country)).toBe(londonDate(new Date(ms)));
+      }
+    }
   });
 });

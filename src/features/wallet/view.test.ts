@@ -380,3 +380,9 @@ describe("[P3-09] wallet cards carry the happy hours in force", () => {
     expect(walletCard(input({ versions: [] }), NOW).happyHours).toBeNull();
   });
 });
+
+it("[DI-03] a card's status is on its shop's clock: 10:00 in London is 13:00 in Riyadh", () => {
+  const hours = [{ weekday: 3, opens: "08:00", closes: "12:00" }];
+  expect(walletCard(input({ hours }), NOW).open?.tone).toBe("open");
+  expect(walletCard(input({ hours, country: "SA" }), NOW).open?.tone).toBe("closed");
+});

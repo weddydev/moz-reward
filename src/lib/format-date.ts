@@ -1,8 +1,8 @@
 /**
- * Customer-facing dates (CLAUDE.md §5): `7 Nov 2026`, 24-hour times, always UK time so server and browser
- * agree. Month names come from a fixed list because ICU versions differ ("Sep" vs "Sept").
+ * Customer-facing dates (CLAUDE.md §5): `7 Nov 2026`, 24-hour times, always UK time (or, given a shop's country, that
+ * shop's own time, DI-03), never the device's, so server and browser agree. Month names come from a fixed list because ICU versions differ ("Sep" vs "Sept").
  */
-import { LONDON_TZ } from "./time";
+import { LONDON_TZ, shopWall } from "./time";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -24,8 +24,21 @@ function londonParts(date: Date): Record<"year" | "month" | "day" | "hour" | "mi
   return out;
 }
 
-export function formatDate(date: Date): string {
-  const p = londonParts(date);
+/** The date's parts on the shop's clock (DI-03): UK time unless the shop's country says otherwise. */
+function partsOf(date: Date, country: string | undefined): ReturnType<typeof londonParts> {
+  if (country === undefined || country === "GB") return londonParts(date);
+  const iso = new Date(shopWall(date.getTime(), country)).toISOString();
+  return {
+    year: iso.slice(0, 4),
+    month: iso.slice(5, 7),
+    day: iso.slice(8, 10),
+    hour: iso.slice(11, 13),
+    minute: iso.slice(14, 16),
+  };
+}
+
+export function formatDate(date: Date, country?: string): string {
+  const p = partsOf(date, country);
   return `${Number(p.day)} ${MONTHS[Number(p.month) - 1] ?? ""} ${p.year}`;
 }
 
@@ -64,14 +77,14 @@ export function formatMonthYear(date: Date): string {
   return `${MONTHS[Number(p.month) - 1] ?? ""} ${p.year}`;
 }
 
-export function formatDateTime(date: Date): string {
-  const p = londonParts(date);
-  return `${formatDate(date)}, ${p.hour}:${p.minute}`;
+export function formatDateTime(date: Date, country?: string): string {
+  const p = partsOf(date, country);
+  return `${formatDate(date, country)}, ${p.hour}:${p.minute}`;
 }
 
-/** The UK time of day, 24-hour (`14:05`). */
-export function formatTime(date: Date): string {
-  const p = londonParts(date);
+/** The time of day, 24-hour (`14:05`): UK time, or the shop's own (DI-03). */
+export function formatTime(date: Date, country?: string): string {
+  const p = partsOf(date, country);
   return `${p.hour}:${p.minute}`;
 }
 

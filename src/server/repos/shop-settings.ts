@@ -153,12 +153,18 @@ export async function lockSettingsShop(
  * DI-01 (security design check M3): the shop's country, read from its row for the settings rules (location, profile
  * phone). Never taken from the client. A shop the scope can't see reads as the UK; the save then finds no row.
  */
-export async function readShopCountry(scope: ShopReadScope): Promise<CountryCode> {
-  const [row] = await withScope(scope, (q) =>
-    q
-      .select({ country: shops.country })
-      .from(shops)
-      .where(eq(shops.id, shopId(scope))),
+export async function readShopCountry(
+  scope: ShopReadScope,
+  tx?: Transaction,
+): Promise<CountryCode> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ country: shops.country })
+        .from(shops)
+        .where(eq(shops.id, shopId(scope))),
+    tx,
   );
   return row?.country ?? "GB";
 }

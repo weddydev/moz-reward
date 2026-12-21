@@ -35,7 +35,7 @@ import { formatMemberId } from "@/lib/code-format";
 import { cx } from "@/lib/cx";
 import { formatMonthYear } from "@/lib/format-date";
 import { directionsUrl, telHref } from "@/lib/shop-links";
-import { londonDate } from "@/lib/time";
+import { shopDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { MembershipControls } from "./MembershipControls";
 import { ReceiptOpen } from "./ReceiptOpen";
@@ -102,8 +102,8 @@ export function MemberShopPage({
   /** P3-11: the member's "Invite a friend" card; null when the shop isn't live or has referrals off. */
   invite?: React.ReactNode;
 }): React.JSX.Element {
-  const today = londonDate(now);
-  const status = details ? knownStatusLabel(details, now) : null;
+  const today = shopDate(now, details?.shop.country);
+  const status = details ? knownStatusLabel(details, now, details.shop.country) : null;
   const directions = details ? directionsUrl(details.shop.location) : null;
   const tel = details ? telHref(details.shop.phone) : null;
 

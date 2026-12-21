@@ -1,6 +1,7 @@
 /**
  * Open / closed status of a shop (P1-01, PRODUCT §4). Pure: the caller passes the shop's hours, special
- * closures and the current instant. All shops are in UK time (ARCHITECTURE §4; src/lib/time.ts).
+ * closures and the current instant. Hours are on the shop's own clock: UK time, or its country's (DI-03; `country`,
+ * src/lib/time.ts).
  *
  * Each opening window is turned into real instants first, so "closes soon" counts real minutes on the nights
  * the clocks change, and an opening time inside the missing spring hour starts when the clocks reach 02:00.
@@ -11,7 +12,7 @@
  *  - `closes_soon` when 30 minutes or fewer remain; `opens_at` names the next opening within 7 days,
  *    otherwise `closed`.
  */
-import { londonInstant as instantOf, londonWall } from "./time";
+import { shopInstant, shopWall } from "./time";
 
 export type HoursRow = { weekday: number; opens: string; closes: string };
 export type ClosureRow = { date: string };
@@ -43,9 +44,12 @@ const isoWeekday = (dayMs: number): number => new Date(dayMs).getUTCDay() || 7;
 export function openStatus(
   shop: { hours: readonly HoursRow[]; closures: readonly ClosureRow[] },
   now: Date,
+  country?: string,
 ): OpenStatus {
+  const wallOf = (ms: number): number => shopWall(ms, country);
+  const instantOf = (wallMs: number): number => shopInstant(wallMs, country);
   const nowMs = now.getTime();
-  const today = Math.floor(londonWall(nowMs) / DAY) * DAY;
+  const today = Math.floor(wallOf(nowMs) / DAY) * DAY;
   const closed = new Set(shop.closures.map((c) => c.date));
 
   const windows: { start: number; end: number }[] = [];
@@ -73,7 +77,7 @@ export function openStatus(
 
   const current = merged.find((w) => w.start <= nowMs && nowMs < w.end);
   if (current) {
-    const closesAt = hhmm(londonWall(current.end));
+    const closesAt = hhmm(wallOf(current.end));
     const minutesLeft = Math.ceil((current.end - nowMs) / MINUTE);
     return minutesLeft <= CLOSES_SOON_MINUTES
       ? { state: "closes_soon", closesAt, minutesLeft }
@@ -81,7 +85,7 @@ export function openStatus(
   }
   const next = merged.find((w) => w.start > nowMs);
   if (next) {
-    const wall = londonWall(next.start);
+    const wall = wallOf(next.start);
     return { state: "opens_at", opensAt: hhmm(wall), date: isoDate(wall) };
   }
   return { state: "closed" };

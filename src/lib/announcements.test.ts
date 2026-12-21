@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   ANNOUNCEMENT_MESSAGES,
   checkSendTime,
+  formatDayTime,
   noticeFits,
   noticeQuota,
   OFFER_NOTICE_MESSAGES,
   offerNoticeLine,
+  parseSendTime,
   parseUkSendTime,
   quotaLabel,
   quotaUsedByLabel,
@@ -300,5 +302,40 @@ describe("[P3-14] the quota line names who used each slot (human, 8 Dec: staff o
       ),
     ).toBeNull();
     expect(quotaUsedByLabel([], now)).toBeNull();
+  });
+});
+
+describe("[DI-03] send times on the shop's own clock", () => {
+  it.each([
+    ["PK", "2026-12-23T05:00:00Z"],
+    ["IN", "2026-12-23T04:30:00Z"],
+    ["SA", "2026-12-23T07:00:00Z"],
+    ["GB", "2026-12-23T10:00:00Z"],
+  ])("10:00 at a %s shop is %s", (country, utc) => {
+    expect(parseSendTime("2026-12-23", "10:00", country)).toEqual({ ok: true, at: at(utc) });
+  });
+
+  it("the hour the UK skips in March exists in Riyadh; a date that isn't one is still refused", () => {
+    expect(parseSendTime("2026-03-29", "01:30", "SA")).toEqual({
+      ok: true,
+      at: at("2026-03-28T22:30:00Z"),
+    });
+    expect(parseSendTime("2026-02-30", "10:00", "SA")).toEqual({
+      ok: false,
+      message: ANNOUNCEMENT_MESSAGES.badTime,
+    });
+  });
+
+  it("says days, times and years on that clock", () => {
+    const newYear = at("2026-12-31T21:30:00Z"); // 00:30 on 1 Jan in Riyadh
+    expect(formatDayTime(newYear, undefined, "SA")).toBe("1 Jan, 00:30");
+    expect(formatDayTime(newYear, at("2026-12-30T12:00:00Z"), "SA")).toBe("1 Jan 2027, 00:30");
+    expect(formatDayTime(newYear)).toBe("31 Dec, 21:30");
+    expect(quotaLabel({ left: 1, freesAt: at("2026-12-23T05:00:00Z") }, "PK")).toBe(
+      "1 of 2 left; next frees 23 Dec, 10:00",
+    );
+    expect(ANNOUNCEMENT_MESSAGES.capReached(at("2026-12-23T04:30:00Z"), "IN")).toContain(
+      "23 Dec, 10:00",
+    );
   });
 });

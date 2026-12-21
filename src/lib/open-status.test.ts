@@ -228,3 +228,62 @@ describe("[P1-01] openStatus (Europe/London)", () => {
     });
   });
 });
+
+describe("[DI-03] openStatus on the shop's own clock", () => {
+  /** Every day 09:00–22:00. */
+  const daily: HoursRow[] = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+    weekday,
+    opens: "09:00",
+    closes: "22:00",
+  }));
+  const shop = { hours: daily, closures: [] };
+
+  it("a Riyadh shop is open at 21:30 its time (18:30 UK) and closed at 22:30", () => {
+    expect(openStatus(shop, at("2026-12-23T18:30:00Z"), "SA")).toEqual({
+      state: "closes_soon",
+      closesAt: "22:00",
+      minutesLeft: 30,
+    });
+    expect(openStatus(shop, at("2026-12-23T18:29:00Z"), "SA")).toEqual({
+      state: "open",
+      closesAt: "22:00",
+    });
+    expect(openStatus(shop, at("2026-12-23T19:30:00Z"), "SA")).toEqual({
+      state: "opens_at",
+      opensAt: "09:00",
+      date: "2026-12-24",
+    });
+  });
+
+  it("the same hours at a UK shop are still open then", () => {
+    expect(openStatus(shop, at("2026-12-23T19:30:00Z"), "GB")).toEqual(
+      openStatus(shop, at("2026-12-23T19:30:00Z")),
+    );
+    expect(openStatus(shop, at("2026-12-23T19:30:00Z"))).toMatchObject({ state: "open" });
+  });
+
+  it("India opens on its half hour: 09:00 is 03:30 UTC", () => {
+    expect(openStatus(shop, at("2026-12-23T03:29:00Z"), "IN")).toMatchObject({ state: "opens_at" });
+    expect(openStatus(shop, at("2026-12-23T03:30:00Z"), "IN")).toMatchObject({ state: "open" });
+  });
+
+  it("the UK's clock-change days leave a Riyadh shop's hours alone", () => {
+    for (const day of ["2026-03-28", "2026-03-29", "2026-03-30", "2026-10-24", "2026-10-25"]) {
+      expect(openStatus(shop, at(`${day}T05:59:00Z`), "SA")).toMatchObject({
+        state: "opens_at",
+        date: day,
+      });
+      expect(openStatus(shop, at(`${day}T06:00:00Z`), "SA")).toMatchObject({ state: "open" });
+    }
+  });
+
+  it("just after midnight in Riyadh it is the shop's new day: its closure counts, the UK's date doesn't", () => {
+    const closed = { hours: daily, closures: [{ date: "2026-12-24" }] };
+    // 00:30 on the 24th in Riyadh, still the 23rd in the UK.
+    expect(openStatus(closed, at("2026-12-23T21:30:00Z"), "SA")).toEqual({
+      state: "opens_at",
+      opensAt: "09:00",
+      date: "2026-12-25",
+    });
+  });
+});

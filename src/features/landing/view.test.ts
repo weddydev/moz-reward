@@ -76,3 +76,20 @@ describe("[P3-14] a shop with no opening hours shows no status (QA Q8: not 'Clos
     ).toBe("closed");
   });
 });
+
+describe("[DI-03] the status line on the shop's own clock", () => {
+  const hours = [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+    weekday,
+    opens: "09:00",
+    closes: "22:00",
+  }));
+  const line = (iso: string, country?: string) =>
+    knownStatusLabel({ hours, closures: [] }, new Date(iso), country)?.text;
+
+  it("Riyadh: open in the evening, closed at 22:30, and 'opens 09:00' (today) after its midnight", () => {
+    expect(line("2026-12-23T18:00:00Z", "SA")).toBe("Open · closes 22:00");
+    expect(line("2026-12-23T19:30:00Z", "SA")).toBe("Closed · opens Thu 09:00");
+    expect(line("2026-12-23T21:30:00Z", "SA")).toBe("Closed · opens 09:00");
+    expect(line("2026-12-23T19:30:00Z")).toBe("Open · closes 22:00");
+  });
+});

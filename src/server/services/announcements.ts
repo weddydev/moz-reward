@@ -6,10 +6,11 @@ import {
   noticeFits,
   type NoticeQuota,
   noticeQuota,
-  parseUkSendTime,
+  parseSendTime,
   quotaLabel,
   quotaUsedByLabel,
 } from "@/lib/announcements";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import { offerPhase } from "@/lib/offers/rules";
 import { planAllows } from "@/lib/plan-state";
@@ -39,6 +40,7 @@ import {
 } from "@/server/repos/announcements";
 import { listOffers, readOffer } from "@/server/repos/offers";
 import { planOwnerIds, shopPlanGate } from "@/server/repos/plan-states";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { readTeam } from "@/server/repos/staff";
 import { audit } from "./audit";
 import {
@@ -75,10 +77,10 @@ export type ScheduleInput = {
   ip: string;
 };
 
-/** The instant a send goes out: now, or a valid future UK date and time (VALIDATION with the rule's message). */
-function sendTimeOf(when: SendWhen, now: Date): Date {
+/** The instant a send goes out: now, or a valid future date and time on the shop's clock (VALIDATION with why not). */
+function sendTimeOf(when: SendWhen, now: Date, country: CountryCode): Date {
   if (when.kind === "now") return now;
-  const parsed = parseUkSendTime(when.day, when.time);
+  const parsed = parseSendTime(when.day, when.time, country);
   const checked = parsed.ok ? checkSendTime(parsed.at, now) : parsed;
   if (!checked.ok) throw new AppError("VALIDATION", checked.message, { when: [checked.message] });
   return checked.at;
@@ -125,7 +127,9 @@ export async function scheduleAnnouncement(
 ): Promise<{ announcementId: string; sendAt: Date }> {
   ownerOnly(scope);
   await assertPlanAllows(scope, tx, "announcement", now);
-  const sendAt = sendTimeOf(input.when, now);
+  // DI-03: the shop's own clock, from its row (never the client).
+  const country = await readShopCountry(scope, tx);
+  const sendAt = sendTimeOf(input.when, now, country);
   let adultsOnly = input.adultsOnly;
   if (input.offerId !== null) {
     // Another shop's offer reads as none (RLS + inShop); a draft, scheduled, ended or removed offer isn't live.
@@ -151,7 +155,7 @@ export async function scheduleAnnouncement(
     at: sendAt,
   });
   if (!slot.ok) {
-    const message = M.capReached(slot.freesAt);
+    const message = M.capReached(slot.freesAt, country);
     throw new AppError("CONFLICT", message, { when: [message] });
   }
   await audit(tx, {
@@ -215,6 +219,8 @@ export type AnnouncementHistoryRow = Omit<AnnouncementRow, "recipientCount"> & {
 };
 
 export type AnnouncementsView = {
+  /** The shop's country: the page's times are on its clock (DI-03). */
+  country: CountryCode;
   history: AnnouncementHistoryRow[];
   quota: NoticeQuota;
   /** "1 of 2 left; next frees 9 Dec, 14:05". */
@@ -239,11 +245,12 @@ export async function loadAnnouncements(
   // Names come from the owner-only team list (`shop_team()`), for the owner only: staff get none (security design
   // check 1), and an admin viewing the shop never sees the composer that shows the line (review LOW 2).
   const named = scope.kind === "shop" && scope.role === "owner";
-  const [history, slots, offers, team] = await Promise.all([
+  const [history, slots, offers, team, country] = await Promise.all([
     listShopAnnouncements(scope, HISTORY_ROWS),
     shopNoticeSlots(scope, scope.shopId, now),
     listOffers(scope, OFFER_ROWS),
     named ? readTeam(scope) : Promise.resolve([]),
+    readShopCountry(scope),
   ]);
   const quota = noticeQuota(
     slots.map((x) => x.countsAt),
@@ -252,9 +259,10 @@ export async function loadAnnouncements(
   // Only the name leaves this function: no email or user id reaches the page (design check 5).
   const names = new Map(team.map((m) => [m.userId, m.name]));
   return {
+    country,
     history: history.map((r) => (r.adultsOnly ? { ...r, recipientCount: null } : r)),
     quota,
-    quotaLabel: quotaLabel(quota),
+    quotaLabel: quotaLabel(quota, country),
     usedByLabel: quotaUsedByLabel(
       slots.map((x) => ({
         countsAt: x.countsAt,
@@ -262,6 +270,7 @@ export async function loadAnnouncements(
         who: !named || x.usedBy === null ? null : (names.get(x.usedBy) ?? "A former team member"),
       })),
       now,
+      country,
     ),
     offers: offers
       .filter((o) => offerPhase(o, now) === "running")

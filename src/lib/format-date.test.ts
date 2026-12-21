@@ -48,3 +48,14 @@ describe("[P2-16] UK calendar days for charts: fixed month and weekday names (ne
     expect(formatIsoWeekdayDay("2026-03-29")).toBe("Sun 29 Mar");
   });
 });
+
+describe("[DI-03] dates and times on a shop's own clock", () => {
+  const at = new Date("2026-12-31T21:30:00Z");
+  it("gives the country's date and time; the UK's without one", () => {
+    expect(formatDateTime(at, "SA")).toBe("1 Jan 2027, 00:30");
+    expect(formatTime(at, "IN")).toBe("03:00");
+    expect(formatDate(at, "PK")).toBe("1 Jan 2027");
+    expect(formatDateTime(at, "GB")).toBe(formatDateTime(at));
+    expect(formatDateTime(at)).toBe("31 Dec 2026, 21:30");
+  });
+});

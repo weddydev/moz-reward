@@ -1,7 +1,7 @@
 import { countryName } from "@/lib/countries";
 import { type HoursRow, openStatus, type OpenStatus } from "@/lib/open-status";
 import { isShopCategory, SHOP_CATEGORIES } from "@/lib/shop-categories";
-import { londonDate } from "@/lib/time";
+import { shopDate } from "@/lib/time";
 
 /**
  * Pure view helpers for the shop landing page (P1-02, DESIGN §14 copy: UK English, 24h times, `7 Nov 2026`).
@@ -21,7 +21,7 @@ const WEEKDAY_NAMES = [
 const time = (t: string, closing = false): string =>
   closing && (t === "24:00" || t === "00:00") ? "midnight" : t;
 
-/** Status line next to the shop name. `today` is the London calendar date (YYYY-MM-DD). */
+/** Status line next to the shop name. `today` is the shop's calendar date (YYYY-MM-DD). */
 export function statusLabel(
   status: OpenStatus,
   today: string,
@@ -44,13 +44,17 @@ export function statusLabel(
 
 /**
  * The status line for a shop's page, or null when it has set no opening hours at all: unknown hours aren't "Closed"
- * (P3-D close QA Q8: "Closed" beside "Happy hour now"). `now` gives the London date for "opens today".
+ * (P3-D close QA Q8: "Closed" beside "Happy hour now"). `now` gives the date for "opens today", on
+ * the shop's own clock (its `country`, DI-03).
  */
 export function knownStatusLabel(
   shop: Parameters<typeof openStatus>[0],
   now: Date,
+  country?: string,
 ): ReturnType<typeof statusLabel> | null {
-  return shop.hours.length === 0 ? null : statusLabel(openStatus(shop, now), londonDate(now));
+  return shop.hours.length === 0
+    ? null
+    : statusLabel(openStatus(shop, now, country), shopDate(now, country));
 }
 
 /** Monday-first opening times for the details card; days without hours read "Closed". */

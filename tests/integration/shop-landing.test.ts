@@ -99,6 +99,25 @@ describe("[P1-02] shop landing data: states", () => {
     ]);
   });
 
+  it("[DI-03] a Riyadh shop's closures are framed by its own date: after its midnight the UK is still a day behind", async () => {
+    const shop = await makeShop({ status: "active", country: "SA" });
+    await db()
+      .insert(shopClosures)
+      .values([
+        { shopId: shop.id, date: "2030-06-09", note: "too early" },
+        { shopId: shop.id, date: "2030-06-10", note: "yesterday" },
+        { shopId: shop.id, date: "2030-06-18", note: "last day" },
+      ]);
+    // 00:30 on 11 June in Riyadh, 22:30 on 10 June in the UK.
+    const data = await readShopLanding(
+      shop.shopCode,
+      "2030-06-10",
+      new Date("2030-06-10T21:30:00Z"),
+    );
+    if (data.kind !== "live") throw new Error("expected live");
+    expect(data.closures.map((c) => c.note)).toEqual(["yesterday", "last day"]);
+  });
+
   it("suspended and closed shops give only their name; pending and unknown are none", async () => {
     const suspended = await makeShop({ status: "suspended", name: "Paused Ltd" });
     const closed = await makeShop({ status: "closed", name: "Gone Ltd" });

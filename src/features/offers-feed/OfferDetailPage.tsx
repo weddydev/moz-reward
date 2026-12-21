@@ -36,7 +36,7 @@ export function OfferDetailPage({
   now: Date;
 }): React.JSX.Element {
   const at = now.toISOString();
-  const status = shop ? knownStatusLabel(shop, now) : null;
+  const status = shop ? knownStatusLabel(shop, now, shop.shop.country) : null;
   const location = shop?.shop.location ?? null;
   const directions = directionsUrl(location);
   const tel = telHref(shop?.shop.phone ?? null);
