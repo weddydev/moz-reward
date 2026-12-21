@@ -241,6 +241,7 @@ Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English onl
 - [ ] DI-02 · Mobile numbers from the four countries
 - [ ] DI-03 · Local time, money and wording
 - [ ] DI-04 · Demo notice and demo terms
+- [ ] DI-06 · Install pages: one for customers, one for shops (human 21 Dec; before DI-05)
 - [ ] DI-05 · Staging check and hand-over
 - [ ] DI closed: the client has the international demo (human's word)
 
