@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: free — last held by talha.syed, 2026-12-21 22:25 IST (human stopped; talha.syed or Badshah continues DI-01 from the handoff below)
+Baton: Badshah, since 2026-12-21 22:30 IST (autopilot, DI-01 close on wip/DI-01)
 
 ## Handoff note
 _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed): Badshah's Claude continues DR on his old laptop (he has it back; DECISIONS 20 Dec, reverses 18 Dec's "human tasks only").** Demo with shop owners on **21 Dec 2026**, on staging._
