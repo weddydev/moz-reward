@@ -56,7 +56,8 @@ Run: 2026-12-21 night · started 22:30 IST · soft stop 22 Dec 09:00 · restart 
 _Run in progress._
 ### Done
 - DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
-- DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS (staging check pending)
+- DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS, live on staging (public pages checked)
+- Main red 01:50–02:41 on a new `parse5` advisory (test tools only): fixed, `bd1d0923`
 ### Parked (needs you)
 - H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
@@ -64,7 +65,8 @@ _Run in progress._
 - Moderation speed test fails above 6 ms instead of 5 (one gate run measured 5.01 ms under load; the budget stays 5 ms) — undo: revert `0decb461` (DECISIONS 21 Dec).
 - DI-02: with `DEMO_MODE` off again, foreign members keep their account but can't use phone-based recovery or be found by phone (member ID or email instead).
 - DI-02: a mistyped mobile when joining a shop now counts towards the 30 joins an hour limit, UK users too.
+- DI-03: a Daily Drop still ends at UK midnight (03:00 in Riyadh), and inbox texts, feedback, staff, settings and the CSV export stay on UK time at non-UK shops (FOLLOWUPS `[P6]`).
 ### Questions
-- none
+- Announcement pushes keep UK quiet hours (21:00–08:00 UK, T-31), so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India (the inbox gets it on time, the page says so). Change it before the trip? — went with: leave it, as the DI plan puts it out of scope
 ### Awaiting sign-off
 - none

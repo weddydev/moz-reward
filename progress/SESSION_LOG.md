@@ -3190,3 +3190,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Security review of the final diff PASS: the design check's HIGH (a name-only profile save rewriting a foreign number) is closed; 2 LOW → FOLLOWUPS.
 - DI-01 staging check: main CI and Deploy 50878870653 green; health ready + worker 200; `/join` (no Country field), `/market`, `/sign-in` at 390/1440, `/s/S9P63H`, `/s/V3K9GS` 200.
 - NOT VERIFIED: DI-02's Deploy + staging check; Sentry and host logs (SSH agent not running on Badshah's laptop, H-137).
+
+## 2026-12-22 03:11 IST — Badshah (autopilot) — main red on an advisory, fixed; DI-02 live on staging; DI-03 steps A, B
+- Main CI 50886263679 red at OSV only (GHSA-wp8c-jm64-5g84, `parse5` 8.1.0, dev only via jsdom), Deploy skipped. Floor 8.1.1 in `bd1d0923`: `gate:task` PASS (unit 6036, int 8476), CI 50894589508 and main 50899936247 green, Deploy 50904643472 success.
+- DI-02 staging check: health ready + worker, `/`, `/market`, `/sign-in`, `/join`, `/s/S9P63H`, `/s/V3K9GS` 200; no Country field (switch off).
+- DI-03 A `12bca1ef` (open status, announcements) and B `70935a23` (requests, receipts, offers, customers) on the shop's clock, pushed on `wip/DI-03`; step B's touched int + authz 1175/1175.
+- NOT VERIFIED: CI on `70935a23`; Sentry, host logs (H-137); signed-in screens on staging.
