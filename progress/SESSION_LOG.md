@@ -3142,3 +3142,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-21 (00:16 IST) — talha.syed — baton taken, DR closed, P6 starts (autopilot)
 - Human's word: demo handed to the client → DR closed (PHASES, DR.md ticked); baton from Badshah (human tasks only; Signal row posted).
 - CLAUDE.md: standing rule "Staging stays unbroken" (backup 2026-12-21). Autopilot on, restart timer 02:55 IST, soft stop 09:30.
+
+## 2026-12-21 (07:12 IST) — talha.syed — P5-10 done (autopilot)
+- Step D: ci.yml `visual` job (VISUAL=1, `pnpm e2e --visual --update-snapshots none`); its first run (50692382977, 23:05 London) failed screen 3 on both phones → KI-383 (server-clock text masked by boxes that moved; fixed boxes in `visual-server-clock.css`, inbox rows seconds old, screen 8 without Featured); baselines re-made for screens 1, 3, 4, 6, 8, 13, 15, 18.
+- Full runs after the fix: `pnpm e2e:visual` darwin 73/0; `pnpm e2e:linux --visual` 52/0 + 21/0 (iphone14/webkit `--workers 1`). gate:task PASS on `7db9c7c7` (unit 5921, int 8428, build, SAST).
+- CI on `7db9c7c7`: wip 50699451575 green (visual 73/0, after London midnight) and main 50704225247 green: two consecutive, no snapshot update. spec-repeat ×5 visual: iphone14 50699473919, pixel7 50699478249, desktop1440 50699482155, 105/105 each.
+- Criteria: 21 shots × 3 projects × 2 OSes (63 + 63 key-screen baselines), 0.2% (`VISUAL_THRESHOLD`); design-review findings fixed in C1 or in FOLLOWUPS (`[P5-10 design review]`); C-226 closed (CARRIED_LATER row removed).
