@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import { leaveSheets } from "@/components/ui/sheet-history";
 import { withNetworkGuard } from "@/features/auth/network";
+import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { landingJoinPath } from "@/lib/referral-invite";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { joinShopAction } from "./actions";
@@ -32,7 +33,7 @@ const BUTTON_NAME_MAX = 24;
 
 /**
  * The join sheet for a signed-in visitor who isn't a member (PRODUCT §3, P1-04, C-52): BottomSheet on phones,
- * Modal from 1024px. Loaded on demand by `JoinCta` (C-64), which owns the CTA and whether the sheet is open. First join asks for the profile (name, UK mobile, optional
+ * Modal from 1024px. Loaded on demand by `JoinCta` (C-64), which owns the CTA and whether the sheet is open. First join asks for the profile (name, mobile, optional
  * birthday, 13+); every join asks the shop's marketing question, unticked. The consent text and version come
  * from the server render, so a wording change reaches the sheet with `router.refresh()` (security design L11).
  * What was typed survives closing and reopening the sheet (it stays mounted once loaded); nothing is stored until the join succeeds. A form-level error
@@ -42,6 +43,7 @@ export function JoinSheet({
   shopCode,
   shopName,
   needsProfile,
+  phoneHome = null,
   consent,
   referralCode = null,
   open,
@@ -52,6 +54,8 @@ export function JoinSheet({
   referralCode?: string | null;
   shopName: string;
   needsProfile: boolean;
+  /** DI-02: the country a number without a code is read as ("Saudi Arabia"); null = UK numbers only. */
+  phoneHome?: string | null;
   /** The question as rendered; `shopName` is sent back so the server can tell the customer saw today's text. */
   consent: { version: string; question: string; details: string; shopName: string };
   open: boolean;
@@ -74,7 +78,7 @@ export function JoinSheet({
     const out: ProfileErrors = {};
     const name = cleanPersonName(profile.fullName);
     if (!name.ok) out.fullName = name.message;
-    if (!profile.phone.trim()) out.phone = "Please enter your UK mobile number.";
+    if (!profile.phone.trim()) out.phone = mobileFieldCopy(phoneHome).empty;
     if (profile.day || profile.month) {
       if (
         !profile.day ||
@@ -217,6 +221,7 @@ export function JoinSheet({
                 setProfile((p) => ({ ...p, ...patch }));
               }}
               errors={errors}
+              phoneHome={phoneHome}
             />
           ) : null}
           <Checkbox

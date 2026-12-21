@@ -294,7 +294,9 @@ export async function findJoinableShop(
   scope: CustomerScope,
   shopCode: string,
   tx: Transaction,
-): Promise<{ kind: "live"; id: string; name: string } | { kind: "gone" } | { kind: "none" }> {
+): Promise<
+  { kind: "live"; id: string; name: string; country: string } | { kind: "gone" } | { kind: "none" }
+> {
   const code = normaliseShopCode(shopCode);
   if (!code) return { kind: "none" };
   const [row] = await withScope(
@@ -306,6 +308,7 @@ export async function findJoinableShop(
           name: shops.name,
           tradingName: shops.tradingName,
           status: shops.status,
+          country: shops.country,
         })
         .from(shops)
         .where(eq(shops.shopCode, code))
@@ -314,7 +317,12 @@ export async function findJoinableShop(
   );
   if (!row || row.status === "pending") return { kind: "none" };
   if (!JOINABLE.has(row.status)) return { kind: "gone" };
-  return { kind: "live", id: row.id, name: row.tradingName ?? row.name };
+  return {
+    kind: "live",
+    id: row.id,
+    name: row.tradingName ?? row.name,
+    country: row.country,
+  };
 }
 
 /**

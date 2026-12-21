@@ -3,8 +3,6 @@
  * zod-free so the client bundle can use them; the server action is the control, the sheet only mirrors it.
  */
 
-export const UK_MOBILE_ONLY =
-  "Please enter a UK mobile number, like 07400 123456. We can't take numbers from other countries yet.";
 export const BIRTHDAY_INVALID = "Please choose a real day and month, or leave both empty.";
 export const OVER_13_REQUIRED = "Please confirm you're 13 or over to join.";
 export const TOO_MANY_NEW_SHOPS = "You've joined a lot of shops today. Please try again tomorrow.";

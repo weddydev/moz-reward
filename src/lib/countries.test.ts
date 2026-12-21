@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   COUNTRIES,
   COUNTRY_CODES,
+  countryInText,
   countryName,
   isCountryCode,
   normalisePostalCode,
   offeredCountries,
+  phoneHomeOf,
   pinInCountry,
 } from "./countries";
 
@@ -90,5 +92,19 @@ describe("[DI-01] postal codes outside the UK", () => {
     expect(COUNTRIES.IN.postal.label).toBe("PIN code");
     for (const code of ["SA", "IN", "PK"] as const)
       expect(COUNTRIES[code].postal.required).toBe(false);
+  });
+});
+
+describe("[DI-02] the country a shop's phone numbers are read as", () => {
+  it("is the shop's own while it's allowed, else the UK (switch off, unknown or missing country)", () => {
+    expect(phoneHomeOf("SA", COUNTRY_CODES)).toBe("SA");
+    expect(phoneHomeOf("SA", ["GB"])).toBe("GB");
+    expect(phoneHomeOf("sa", COUNTRY_CODES)).toBe("GB");
+    expect(phoneHomeOf(undefined, COUNTRY_CODES)).toBe("GB");
+  });
+
+  it("reads naturally in a sentence", () => {
+    expect(countryInText("GB")).toBe("the UK");
+    expect(countryInText("PK")).toBe("Pakistan");
   });
 });

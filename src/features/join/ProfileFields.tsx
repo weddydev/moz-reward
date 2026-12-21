@@ -3,6 +3,7 @@
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
+import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { NAME_MAX } from "./profile-input";
 
 export type ProfileField = "fullName" | "phone" | "birthday" | "over13";
@@ -57,7 +58,7 @@ const MONTHS = [
 ].map((label, i) => ({ value: String(i + 1), label }));
 
 /**
- * The first-join profile (P1-04): full name, UK mobile, optional birthday (day and month, never the year) and
+ * The first-join profile (P1-04): full name, mobile, optional birthday (day and month, never the year) and
  * the 13+ confirmation (not on Me → Edit profile, P5-01). Controlled by the join sheet, which validates and sends it.
  */
 export function ProfileFields({
@@ -65,14 +66,18 @@ export function ProfileFields({
   onChange,
   errors,
   askOver13 = true,
+  phoneHome = null,
 }: {
   value: ProfileDraft;
   onChange: (patch: Partial<ProfileDraft>) => void;
   errors: ProfileErrors;
   /** P5-01: Me → Edit profile reuses the fields without the first-join 13+ tick. */
   askOver13?: boolean;
+  /** DI-02: the country a number without a code is read as ("Saudi Arabia"); null = UK numbers only. */
+  phoneHome?: string | null;
 }): React.JSX.Element {
   const birthdayDescribedBy = errors.birthday ? "join-birthday-error" : "join-birthday-hint";
+  const mobile = mobileFieldCopy(phoneHome);
   return (
     <>
       <TextField
@@ -89,7 +94,7 @@ export function ProfileFields({
       />
       <TextField
         id={PROFILE_FIELD_IDS.phone}
-        label="UK mobile number"
+        label={mobile.label}
         type="tel"
         inputMode="tel"
         autoComplete="tel"
@@ -98,7 +103,7 @@ export function ProfileFields({
         onChange={(e) => {
           onChange({ phone: e.target.value });
         }}
-        hint="Shops you join see it partly hidden. We don't send you texts."
+        hint={`${mobile.codeHint ? `${mobile.codeHint} ` : ""}Shops you join see it partly hidden. We don't send you texts.`}
         error={errors.phone}
         required
       />

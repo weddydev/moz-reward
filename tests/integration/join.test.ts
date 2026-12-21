@@ -26,7 +26,7 @@ type Shop = Awaited<ReturnType<typeof makeShop>>;
 const PHONE = "+447400123456";
 const profile = (over: Partial<NonNullable<JoinInput["profile"]>> = {}) => ({
   fullName: "Aisha Khan",
-  phoneE164: PHONE,
+  phone: PHONE,
   birthday: { day: 29, month: 2 },
   ...over,
 });
@@ -45,6 +45,7 @@ const join = (c: Awaited<ReturnType<typeof customer>>, shop: Shop, over: Partial
         marketingOptIn: false,
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
+        phoneCountries: ["GB"],
         profile: profile(),
         ...over,
       },
@@ -71,6 +72,13 @@ async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> 
   }
   return undefined;
 }
+
+/** What the repository takes: the number already read as E.164. */
+const stored = () => ({
+  fullName: "Aisha Khan",
+  phoneE164: PHONE,
+  birthday: { day: 29, month: 2 },
+});
 
 describe("[P1-04] join flow", () => {
   it("first join creates the profile (sealed phone, key id, blind index), the membership and a consent row", async () => {
@@ -174,7 +182,7 @@ describe("[P1-04] join flow", () => {
     ]);
     await join(c, a);
     await join(c, b, {
-      profile: profile({ fullName: "Someone Else", phoneE164: "+447400999888" }),
+      profile: profile({ fullName: "Someone Else", phone: "+447400999888" }),
     });
     expect(await readOwnProfile(c.scope)).toMatchObject({
       fullName: "Aisha Khan",
@@ -266,7 +274,7 @@ describe("[P1-04] join flow", () => {
     const fresh = generateMemberId();
     const codes = [memberId, memberId, fresh];
     const made = await transaction(c.scope, (tx) =>
-      createOwnProfile(c.scope, profile(), tx, {
+      createOwnProfile(c.scope, stored(), tx, {
         generate: () => codes.shift() ?? generateMemberId(),
       }),
     );
@@ -274,7 +282,7 @@ describe("[P1-04] join flow", () => {
     const d = await customer();
     await expect(
       transaction(d.scope, (tx) =>
-        createOwnProfile(d.scope, profile(), tx, { generate: () => memberId }),
+        createOwnProfile(d.scope, stored(), tx, { generate: () => memberId }),
       ),
     ).rejects.toThrow(/after 5 attempts/);
     expect(await readOwnProfile(d.scope)).toBeNull();
@@ -284,8 +292,8 @@ describe("[P1-04] join flow", () => {
     const [a, b] = await Promise.all([customer(), customer()]);
     const shop = await makeShop({ status: "active" });
     const shared = "+447400555666";
-    await join(a, shop, { profile: profile({ phoneE164: shared }) });
-    await join(b, shop, { profile: profile({ phoneE164: shared }) });
+    await join(a, shop, { profile: profile({ phone: shared }) });
+    await join(b, shop, { profile: profile({ phone: shared }) });
     const found = await db()
       .select({ userId: customerProfiles.userId })
       .from(customerProfiles)

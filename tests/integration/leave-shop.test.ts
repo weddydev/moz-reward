@@ -44,6 +44,7 @@ const join = (c: Customer, shop: Shop, marketingOptIn = true) =>
         marketingOptIn,
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
+        phoneCountries: ["GB"],
         profile: null,
       },
       tx,

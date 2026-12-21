@@ -1,6 +1,8 @@
 import "server-only";
 import type { MemberId } from "@/lib/brand";
+import { type CountryCode, phoneHomeOf } from "@/lib/countries";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
+import { mobileRefusalMessage } from "@/lib/mobile-copy";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
@@ -8,7 +10,11 @@ import { recordConsentChange } from "@/server/repos/consents";
 import { joinOwnMembership } from "@/server/repos/memberships";
 import { createOwnProfile, type NewProfile, ownMemberId } from "@/server/repos/profiles";
 import { findJoinableShop } from "@/server/repos/shops";
+import { parseJoinMobile } from "./phone";
 import { attributeAtJoin } from "./referrals";
+
+/** The first-join details, cleaned except the phone: that is read here, as the shop's country (DI-02). */
+export type JoinProfile = Omit<NewProfile, "phoneE164"> & { phone: string };
 
 export type JoinInput = {
   shopCode: string;
@@ -20,7 +26,9 @@ export type JoinInput = {
    *  sheet open since before the rename) is refused like an outdated version. */
   consentShopName: string;
   /** Required when the caller has no profile yet; ignored (never overwrites) when they have one. */
-  profile: NewProfile | null;
+  profile: JoinProfile | null;
+  /** DI-02: the countries whose mobiles this request may use; the caller reads the switch (demo mode). */
+  phoneCountries: readonly CountryCode[];
   /**
    * P3-11: the invite code the shop's landing page carried (`?ref=`), if any. Used only by a first join; a rejoin or a
    * re-scan ignores it (C-72). Never changes the result: an unknown or abusive code is flagged, not refused.
@@ -62,7 +70,16 @@ export async function joinShop(
   let memberId = await ownMemberId(scope, tx);
   if (!memberId) {
     if (!input.profile) throw new AppError("VALIDATION", PROFILE_REQUIRED);
-    memberId = (await createOwnProfile(scope, input.profile, tx)).memberId;
+    const { phone, ...details } = input.profile;
+    const mobile = parseJoinMobile(phone, {
+      defaultCountry: phoneHomeOf(shop.country, input.phoneCountries),
+      allowed: input.phoneCountries,
+    });
+    if (!mobile.ok)
+      throw new AppError("VALIDATION", undefined, {
+        "profile.phone": [mobileRefusalMessage(mobile.reason, input.phoneCountries)],
+      });
+    memberId = (await createOwnProfile(scope, { ...details, phoneE164: mobile.e164 }, tx)).memberId;
   }
 
   const outcome = await joinOwnMembership(

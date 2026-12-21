@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import { inviteCodeAction, saveReferralSettingsAction } from "@/features/referrals/actions";
 import type { ShopId } from "@/lib/brand";
@@ -18,6 +18,12 @@ import {
 } from "@/server/db/schema";
 import { makeMembership } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
+
+// Outside a request: no headers (demo mode is then the env switch alone) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 // Refer a friend (P3-11). The invite code: any signed-in account acts on its own membership only (staff and admins can
 // be customers too, PRODUCT §2); a caller who isn't a member of shop A gets NOT_FOUND, which the matrix counts as "the

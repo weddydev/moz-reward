@@ -6,10 +6,10 @@ import {
   BIRTHDAY_INVALID,
   OVER_13_REQUIRED,
   TOO_MANY_NEW_SHOPS,
-  UK_MOBILE_ONLY,
 } from "@/features/join/profile-input";
 import { normaliseShopCode } from "@/lib/codes";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
+import { UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
@@ -34,6 +34,11 @@ const faults = vi.hoisted(() => ({ redisDown: null as Redis | null }));
 // Outside a Next request there is no cache store to purge; the spy records what the action asks for.
 const nextCache = vi.hoisted(() => ({ revalidatePath: vi.fn() }));
 vi.mock("next/cache", () => nextCache);
+// Outside a request: no headers (demo mode is then the env switch alone) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 vi.mock("@/server/security/rate-limit", async (importOriginal) => {
   const actual = await importOriginal<typeof RateLimitModule>();
   return {

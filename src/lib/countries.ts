@@ -104,6 +104,17 @@ export const offeredCountries = (demoMode: boolean): readonly CountryCode[] =>
 export const countryName = (code: string): string =>
   COUNTRIES[isCountryCode(code) ? code : "GB"].name;
 
+/** The country's name inside a sentence: "isn't from the UK", "isn't from India". */
+export const countryInText = (code: CountryCode): string =>
+  code === "GB" ? "the UK" : COUNTRIES[code].name;
+
+/** The country a number without a country code is read as at a shop: the shop's own while it's allowed, else the UK. */
+export const phoneHomeOf = (
+  shopCountry: string | undefined,
+  allowed: readonly CountryCode[],
+): CountryCode =>
+  isCountryCode(shopCountry) && allowed.includes(shopCountry) ? shopCountry : "GB";
+
 /** The pin is a finite point inside the country's box. */
 export function pinInCountry(pin: LngLat, code: CountryCode): boolean {
   const b = COUNTRIES[code].box;

@@ -10,9 +10,11 @@ import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
 import { vaultView } from "@/features/vault/view";
 import { parseShopId } from "@/lib/brand";
+import { countryInText, phoneHomeOf } from "@/lib/countries";
 import { activeChips } from "@/lib/feedback";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { readOwnFeedback } from "@/server/repos/feedback";
@@ -151,6 +153,11 @@ export default async function ShopPage({
   const landing = code ? await loadShopLanding(code) : null;
   if (!code || landing?.kind !== "live") return <PortalNotFound portal="customer" />;
   const name = landing.shop.name;
+  // DI-02: null (UK numbers only, today's words) unless demo mode is on for this request.
+  const demo = await demoModeForRequest();
+  const phoneHome = demo
+    ? countryInText(phoneHomeOf(landing.shop.country, allowedCountries(demo)))
+    : null;
   return (
     <MemberShopPage
       shop={{ shopId, name, logoUrl: landing.shop.logoUrl, muted: false }}
@@ -164,6 +171,7 @@ export default async function ShopPage({
           shopCode={code}
           shopName={name}
           needsProfile={!member}
+          phoneHome={phoneHome}
           consent={{
             version: MARKETING_CONSENT_VERSION,
             ...marketingConsentParts(name),

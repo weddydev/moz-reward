@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import type { ShopId } from "@/lib/brand";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
@@ -8,6 +8,12 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles, memberships, shops } from "@/server/db/schema";
 import { makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
+
+// Outside a request: no headers (demo mode is then the env switch alone) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 // "Collect points" (P1-04): any signed-in account may join a shop as a customer (PRODUCT §2), staff and admins
 // included; the user always comes from the session. Anonymous is denied (the landing sends them to sign in).

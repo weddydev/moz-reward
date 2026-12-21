@@ -5,17 +5,15 @@ import { z } from "zod";
 import { INVITE_REF_MAX } from "@/lib/referral-invite";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { AppError, isAppError } from "@/server/errors";
-import type { NewProfile } from "@/server/repos/profiles";
 import { limitOrThrow, userKey } from "@/server/security/rate-limit";
-import { joinShop } from "@/server/services/join";
-import { parseUkMobile } from "@/server/services/phone";
+import { type JoinProfile, joinShop } from "@/server/services/join";
 import {
   BIRTHDAY_INVALID,
   cleanPersonName,
   OVER_13_REQUIRED,
   TOO_MANY_NEW_SHOPS,
-  UK_MOBILE_ONLY,
   validBirthday,
 } from "./profile-input";
 
@@ -34,21 +32,20 @@ const profileInput = z
     over13: z.literal(true, { error: OVER_13_REQUIRED }),
   })
   .strict()
-  .transform((p, ctx): NewProfile => {
+  .transform((p, ctx): JoinProfile => {
     const name = cleanPersonName(p.fullName);
     if (!name.ok) ctx.addIssue({ code: "custom", path: ["fullName"], message: name.message });
-    const phone = parseUkMobile(p.phone);
-    if (!phone.ok) ctx.addIssue({ code: "custom", path: ["phone"], message: UK_MOBILE_ONLY });
     const day = p.birthdayDay;
     const month = p.birthdayMonth;
     const birthdayGiven = day !== null || month !== null;
     const birthdayOk = day !== null && month !== null && validBirthday(day, month);
     if (birthdayGiven && !birthdayOk)
       ctx.addIssue({ code: "custom", path: ["birthday"], message: BIRTHDAY_INVALID });
-    if (!name.ok || !phone.ok || (birthdayGiven && !birthdayOk)) return z.NEVER;
+    if (!name.ok || (birthdayGiven && !birthdayOk)) return z.NEVER;
     return {
       fullName: name.value,
-      phoneE164: phone.e164,
+      // As typed: the service reads it once it knows the shop's country (DI-02, design check item 3).
+      phone: p.phone,
       birthday: birthdayOk ? { day, month } : null,
     };
   });
@@ -87,7 +84,12 @@ export const joinShopAction = defineAction({
       : null,
   handler: async (input, scope, { tx, afterCommit }): Promise<JoinShopResult> => {
     if (!tx) throw new Error("join.shop runs in a transaction");
-    const result = await joinShop(scope, input, tx);
+    const result = await joinShop(
+      scope,
+      // The server decides which countries' numbers it takes (demo mode on this request), never the form.
+      { ...input, phoneCountries: allowedCountries(await demoModeForRequest()) },
+      tx,
+    );
     // P1-A QA-MAJ1: the router kept the non-member landing from before the join, so browser back showed
     // "Collect points" and re-opened the profile form. Purging the client cache once the join has committed
     // makes back re-render the landing as a member (Next 16: from a Server Action this purges the client cache).

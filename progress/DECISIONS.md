@@ -3371,3 +3371,8 @@ Consequence / revisit when: a browser adds a way for a page to re-request a bloc
 Decision: the install pages use existing Molten parts with CSS-only, expressive-tier motion (rise/fade stagger, slow phone float, chip glint on hover); no particles, orbit rings, letter forging or motion chunk, so no throttled motion spec and no skill loading. Install behaviour, accessibility, budgets and Lighthouse checks unchanged; design review at DI-05 with DI's other commits.
 Why: the human has ~4–5 sessions for DI; the signature version was the biggest unknown (~1–1.5 sessions → ~0.5–0.75).
 Consequence / revisit when: P6 or later may add the signature intro if the human asks.
+
+## 2026-12-21 — DI-02 build choices (security design check PASS WITH CHANGES)
+Decision: (1) At a shop outside the UK, a number typed with a leading 0 that is also a valid UK mobile (`07400 123456` at an Indian shop) is refused until it carries a country code; an Indian visitor writing it that way is asked too. (2) A number without a code that is a mobile only in another of the four countries gets "Include your country code…", not "Enter a mobile number from…". (3) Arabic-Indic and full-width digits are read as ASCII digits (the parser already took them). (4) With `DEMO_MODE` off the label, hint and messages are exactly today's, and foreign members can't be found by phone or use phone recovery (email or member ID instead).
+Why: the phone is a recovery proof, so a wrong country must never be guessed silently.
+Consequence / revisit when: before any real non-UK launch (T-32); plan `docs/plans/DI-02.md`.

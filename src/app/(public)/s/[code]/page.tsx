@@ -17,12 +17,14 @@ import { TodaysOffer } from "@/features/offers-feed/TodaysOffer";
 import { StandaloneStatePage } from "@/features/portal/StateBody";
 import { RateVisit } from "@/features/reviews/RateVisit";
 import { normaliseShopCode } from "@/lib/code-format";
+import { countryInText, phoneHomeOf } from "@/lib/countries";
 import { activeChips } from "@/lib/feedback";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
@@ -142,6 +144,11 @@ export default async function ShopLandingPage({
   if (visitor.kind === "member" && query.join === "1") redirect(shopPage);
   // P3-11: an invite link (`?ref=`) is kept through sign-in and the join sheet; only a first join uses it.
   const ref = inviteRef(query.ref);
+  // DI-02: null (UK numbers only, today's words) unless demo mode is on for this request.
+  const demo = await demoModeForRequest();
+  const phoneHome = demo
+    ? countryInText(phoneHomeOf(data.shop.country, allowedCountries(demo)))
+    : null;
   const ctaClass = buttonClasses({ size: 54, block: true });
   const collect =
     visitor.kind === "signed-out" ? (
@@ -161,6 +168,7 @@ export default async function ShopLandingPage({
         shopCode={code}
         shopName={data.shop.name}
         needsProfile={visitor.needsProfile}
+        phoneHome={phoneHome}
         referralCode={ref}
         consent={{
           version: MARKETING_CONSENT_VERSION,

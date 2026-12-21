@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatUkNational, maskPhone, parseUkMobile, phoneBlindIndexWith } from "./phone";
+import { COUNTRY_CODES } from "@/lib/countries";
+import {
+  formatUkNational,
+  maskPhone,
+  parseJoinMobile,
+  parseMobile,
+  parseUkMobile,
+  phoneBlindIndexWith,
+} from "./phone";
 
 describe("[P1-04] UK mobile numbers (stored E.164)", () => {
   it.each([
@@ -13,7 +21,7 @@ describe("[P1-04] UK mobile numbers (stored E.164)", () => {
     ["07781 123456", "+447781123456"],
     ["07624 123456", "+447624123456"],
   ])("accepts %s as %s", (input, e164) => {
-    expect(parseUkMobile(input)).toEqual({ ok: true, e164 });
+    expect(parseUkMobile(input)).toEqual({ ok: true, e164, country: "GB" });
   });
 
   it.each([
@@ -28,7 +36,7 @@ describe("[P1-04] UK mobile numbers (stored E.164)", () => {
     ["07400 123456 ext. 2", "extension"],
     ["7".repeat(40), "absurdly long"],
   ])("rejects %s (%s) with the UK-only message", (input) => {
-    expect(parseUkMobile(input)).toEqual({ ok: false, reason: "not-uk-mobile" });
+    expect(parseUkMobile(input)).toEqual({ ok: false, reason: "not-mobile" });
   });
 
   it("masks all but the last three digits", () => {
@@ -51,5 +59,137 @@ describe("[P4-03] a revealed number as people write it", () => {
     expect(formatUkNational("+447400123456")).toBe("07400 123456");
     expect(formatUkNational("+33612345678")).toBe("+33612345678");
     expect(formatUkNational("not a number")).toBe("not a number");
+  });
+});
+
+describe("[DI-02] mobiles from the UK, Saudi Arabia, India and Pakistan", () => {
+  const all = COUNTRY_CODES;
+  const at = (defaultCountry: (typeof COUNTRY_CODES)[number]) => ({ defaultCountry, allowed: all });
+  const NOT_MOBILE = { ok: false, reason: "not-mobile" };
+  const NEEDS_CODE = { ok: false, reason: "country-code" };
+
+  // Recorded from the code before DI-02 (key: 32 bytes of 0x03): a change here would lose every existing customer.
+  it.each([
+    [
+      "07400 123456",
+      "+447400123456",
+      "e3d4ffbc401cb2f8716091abc528a48160ffe15623d2a8f9628f1869b9a0a4be",
+    ],
+    [
+      "07781 123456",
+      "+447781123456",
+      "96d74cbf6349f2d3a71b0df70be88fee9bb36aee4157972b2f6915c5c21568e5",
+    ],
+    [
+      "07624 123456",
+      "+447624123456",
+      "4125ba095243d7750efcda9658bca8ab155d4fb6776705dce0e5ff3e630706d4",
+    ],
+    [
+      "+44 (0)7797 123456",
+      "+447797123456",
+      "a41f6ab921e710c82bcfb89999fe0a33ddd4bbf0f3a78c1ab897c54898cb7f28",
+    ],
+  ])(
+    "UK (and Crown Dependencies) %s: same E.164 and blind index as before, demo mode on or off",
+    (input, e164, hash) => {
+      for (const allowed of [["GB"] as const, all]) {
+        const parsed = parseMobile(input, { defaultCountry: "GB", allowed });
+        expect(parsed).toEqual({ ok: true, e164, country: "GB" });
+      }
+      expect(phoneBlindIndexWith(Buffer.alloc(32, 3), e164)).toBe(hash);
+    },
+  );
+
+  it.each([
+    ["SA", "050 123 4567", "+966501234567", "SA"],
+    ["SA", "501234567", "+966501234567", "SA"],
+    ["SA", "\u0660\u0665\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667", "+966501234567", "SA"],
+    ["IN", "98765 43210", "+919876543210", "IN"],
+    ["IN", "098765 43210", "+919876543210", "IN"],
+    ["IN", "6000012345", "+916000012345", "IN"],
+    ["PK", "0301 2345678", "+923012345678", "PK"],
+    [
+      "PK",
+      "\u06F0\u06F3\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8",
+      "+923012345678",
+      "PK",
+    ],
+    ["GB", "00966 50 123 4567", "+966501234567", "SA"],
+    ["GB", "+966 (0)50 123 4567", "+966501234567", "SA"],
+    ["GB", "0091 98765 43210", "+919876543210", "IN"],
+    ["GB", "\uFF0B91 98765 43210", "+919876543210", "IN"],
+    ["SA", "+44 7400 123456", "+447400123456", "GB"],
+    ["PK", "+44 (0)7400 123456", "+447400123456", "GB"],
+  ] as const)("at a %s shop %s is %s", (home, input, e164, country) => {
+    expect(parseMobile(input, at(home))).toEqual({ ok: true, e164, country });
+  });
+
+  it.each([
+    ["GB", "+1 415 555 2671", "a US number"],
+    ["GB", "+7 916 123 45 67", "a Russian mobile"],
+    ["SA", "+971 50 123 4567", "a UAE mobile"],
+    ["SA", "011 234 5678", "a Riyadh landline"],
+    ["IN", "011 2345 6789", "a Delhi landline"],
+    ["PK", "021 3456 7890", "a Karachi landline"],
+    ["GB", "020 7946 0018", "a London landline"],
+    ["IN", "9876543210 ext 2", "an extension"],
+    ["SA", "05012345", "too short"],
+    ["IN", "+91 98765 43210 00000", "over the length cap"],
+    ["SA", "", "empty"],
+  ] as const)("refuses at a %s shop: %s (%s)", (home, input, _what) => {
+    expect(parseMobile(input, at(home))).toEqual(NOT_MOBILE);
+  });
+
+  it("asks for the country code when the number is a mobile in another of the four", () => {
+    expect(parseMobile("07400 123456", at("SA"))).toEqual(NEEDS_CODE);
+    expect(parseMobile("07400 123456", at("PK"))).toEqual(NEEDS_CODE);
+    expect(parseMobile("0501234567", at("GB"))).toEqual(NEEDS_CODE);
+    expect(parseMobile("9876543210", at("GB"))).toEqual(NEEDS_CODE);
+  });
+
+  it("only the UK allowed (demo mode off): foreign numbers refused, and a local one is read as UK at any shop", () => {
+    const off = { allowed: ["GB"] } as const;
+    for (const input of ["+966501234567", "+919876543210", "+923012345678", "0501234567"])
+      expect(parseMobile(input, { defaultCountry: "SA", ...off })).toEqual(NOT_MOBILE);
+    expect(parseJoinMobile("07400 123456", { defaultCountry: "IN", ...off })).toEqual({
+      ok: true,
+      e164: "+447400123456",
+      country: "GB",
+    });
+  });
+
+  it("the same digits in two countries are two numbers with two blind indexes", () => {
+    const k = Buffer.alloc(32, 3);
+    const hashes = (["GB", "IN"] as const).map((home) => {
+      const p = parseMobile("7400 123456", at(home));
+      return p.ok ? phoneBlindIndexWith(k, p.e164) : "refused";
+    });
+    expect(new Set(hashes).size).toBe(2);
+    expect(hashes).not.toContain("refused");
+  });
+
+  describe("on the join sheet (design check item 2)", () => {
+    it.each(["07400 123456", "(07400) 123456", "(0)7400 123456", "\u0660\u0667400123456"])(
+      "at an Indian shop %s is a mobile in both countries: asks for the code",
+      (input) => {
+        expect(parseMobile(input, at("IN"))).toMatchObject({ ok: true, country: "IN" });
+        expect(parseJoinMobile(input, at("IN"))).toEqual(NEEDS_CODE);
+      },
+    );
+
+    it.each([
+      ["IN", "7400 123456", "+917400123456"],
+      ["IN", "+91 07400 123456", "+917400123456"],
+      ["IN", "0091 7400 123456", "+917400123456"],
+      ["IN", "+44 7400 123456", "+447400123456"],
+      ["IN", "0044 7400 123456", "+447400123456"],
+      ["IN", "098765 43210", "+919876543210"],
+      ["SA", "0501234567", "+966501234567"],
+      ["PK", "03012345678", "+923012345678"],
+      ["GB", "07400 123456", "+447400123456"],
+    ] as const)("at a %s shop %s joins as %s", (home, input, e164) => {
+      expect(parseJoinMobile(input, at(home))).toMatchObject({ ok: true, e164 });
+    });
   });
 });

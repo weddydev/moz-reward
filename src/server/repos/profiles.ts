@@ -105,7 +105,7 @@ const MEMBER_ID_ATTEMPTS = 5;
 
 export type NewProfile = {
   fullName: string;
-  /** E.164, already validated as a UK mobile (`parseUkMobile`). */
+  /** E.164, already validated as a mobile we take (`parseMobile`). */
   phoneE164: string;
   birthday: { day: number; month: number } | null;
 };

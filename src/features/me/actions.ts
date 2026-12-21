@@ -1,13 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import {
-  BIRTHDAY_INVALID,
-  cleanPersonName,
-  UK_MOBILE_ONLY,
-  validBirthday,
-} from "@/features/join/profile-input";
+import { BIRTHDAY_INVALID, cleanPersonName, validBirthday } from "@/features/join/profile-input";
 import { complaintInput } from "@/lib/complaints";
+import { UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAccountDeletion, requireCustomer, requireOwnAccount } from "@/server/authz";
 import { startOwnDeletion } from "@/server/services/account-deletion";
