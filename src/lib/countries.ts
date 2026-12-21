@@ -117,12 +117,17 @@ export function pinInCountry(pin: LngLat, code: CountryCode): boolean {
   );
 }
 
-/** Digits only, per country: Saudi Arabia and Pakistan 5, India 6 (a PIN code). */
-const POSTAL_DIGITS: Record<Exclude<CountryCode, "GB">, number> = { SA: 5, IN: 6, PK: 5 };
+/** Digits only, per country: Saudi Arabia and Pakistan 5, India 6 (a PIN code). Literal patterns (no RegExp built at
+ * run time). */
+const POSTAL_SHAPE: Record<Exclude<CountryCode, "GB">, RegExp> = {
+  SA: /^\d{5}$/,
+  IN: /^\d{6}$/,
+  PK: /^\d{5}$/,
+};
 
 /** The postal code in the country's shape (spaces ignored; the UK keeps "NW1 7JR" spelling); null otherwise. */
 export function normalisePostalCode(input: string, code: CountryCode): string | null {
   if (code === "GB") return normalisePostcode(input);
   const compact = input.replace(/\s+/g, "");
-  return new RegExp(`^\\d{${String(POSTAL_DIGITS[code])}}$`).test(compact) ? compact : null;
+  return POSTAL_SHAPE[code].test(compact) ? compact : null;
 }
