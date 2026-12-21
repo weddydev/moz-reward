@@ -3362,3 +3362,8 @@ Consequence / revisit when: the Play listing goes live (H-125) → the customer 
 Decision: the scanners ask for the camera on every tap and never remember a denial; when the browser has hard-blocked the camera, a sheet gives that browser's exact steps back to "Allow" and the camera starts by itself once the permission changes (Permissions API `change` / page visible again); iOS gets "Reload and ask again".
 Why: the human wants the prompt back every time. After "Block", Chrome and the Android app refuse `getUserMedia` with no prompt until the site setting changes; no web page can re-open it, so the shortest way back is guided steps plus auto-start.
 Consequence / revisit when: a browser adds a way for a page to re-request a blocked permission (e.g. Chrome's permission element) → use it there.
+
+## 2026-12-21 — DI-06 simplified (human talha.syed: session budget)
+Decision: the install pages use existing Molten parts with CSS-only, expressive-tier motion (rise/fade stagger, slow phone float, chip glint on hover); no particles, orbit rings, letter forging or motion chunk, so no throttled motion spec and no skill loading. Install behaviour, accessibility, budgets and Lighthouse checks unchanged; design review at DI-05 with DI's other commits.
+Why: the human has ~4–5 sessions for DI; the signature version was the biggest unknown (~1–1.5 sessions → ~0.5–0.75).
+Consequence / revisit when: P6 or later may add the signature intro if the human asks.
