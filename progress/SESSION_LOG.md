@@ -3159,3 +3159,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-21 (11:42 IST) — talha.syed — autopilot soft stop
 - P5-C close: main CI 50728999342 green on `14f4e787`; close commit `4cb3fc21`. P5-13 step A `015e4712` on `wip/P5-13` (CI 50740435653 queued, NOT VERIFIED).
 
+
+## 2026-12-21 (18:40 IST) — talha.syed — international demo planned
+- Human: phase DI (Saudi Arabia, India, Pakistan demo on staging, `DEMO_MODE`, English only, aim 23 Dec): `docs/phases/DI.md`, PHASES, DECISIONS, T-31/T-32, H-136. H-134 answered (UK demo data moves to production); H-135 → Badshah.
+- `wip/P5-13` step A CI 50740435653 green on `015e4712` (was NOT VERIFIED); parked until DI closes.

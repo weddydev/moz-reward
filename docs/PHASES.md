@@ -234,6 +234,16 @@ Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo
 - [x] DR-05 · Demo pack and handover (20 Dec)
 - [x] DR closed: demo handed to the client (human's word, 21 Dec)
 
+## DI — International demo (Saudi Arabia, India, Pakistan; human 21 Dec 2026: runs before P6 continues)
+Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English only, behind `DEMO_MODE`; aim 23 Dec 2026. Serial mode.
+
+- [ ] DI-01 · Shop country and sign-up outside the UK
+- [ ] DI-02 · Mobile numbers from the four countries
+- [ ] DI-03 · Local time, money and wording
+- [ ] DI-04 · Demo notice and demo terms
+- [ ] DI-05 · Staging check and hand-over
+- [ ] DI closed: the client has the international demo (human's word)
+
 ## P5 — Completeness, hardening, PWA, Play Store, release candidate
 Details: [`docs/phases/P5.md`](phases/P5.md)
 
@@ -263,7 +273,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 
 - [x] P5-10 · Visual regression baselines
 - [x] P5-C closed with `/subphase-complete` (21 Dec, autopilot)
-- [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23)
+- [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23). **Client's answer (H-134, 21 Dec): move the UK demo shops' data to production.** Non-UK demo shops (DI) are never moved: deleted after the demo on the human's word (resolves T-32)
 
 **P5-D · Production readiness**
 

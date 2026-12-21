@@ -3337,3 +3337,13 @@ Consequence / revisit when: a seeded title must stay unique to this spec (no oth
 Decision: at P6 start the P5 rows of `progress/CARRIED_LATER.md` stay there instead of moving into PROGRESS's CARRIED table; each P5 task reads them when it starts (as all through P5).
 Why: ~30 long rows would push PROGRESS past its 120-line / 12 KB limit; the rule's aim (a task can't be ticked with an open carry) holds either way.
 Consequence / revisit when: if a row is missed at a tick, move them.
+
+## 2026-12-21 — International demo: Saudi Arabia, India, Pakistan (phase DI; human talha.syed)
+Decision: new phase DI before P6 continues: a country per shop (GB default; SA, IN, PK), behind one staging-only switch `DEMO_MODE` (production refuses it); 3–4 shops, aim 23 Dec; non-UK shops approved on the UK demo's no-charge plan (billing in £); demo notice + `/demo-terms` on all of staging; English only; non-UK data demo only, never moved to production, deleted after the demo on the human's word. Background rules stay on UK time (T-31); no local legal/compliance work (T-32).
+Why: the client demos in Saudi Arabia after 23 Dec; bare minimum that makes sign-up, join, earn and redeem work there. A "demo" label doesn't remove data-protection duties (e.g. Saudi PDPL): Claude flagged it; the client may want local advice before many real customers join.
+Consequence / revisit when: before any real non-UK launch: languages/RTL, local compliance, per-shop zone for all rules, local billing. `wip/P5-13` step A (CI 50740435653 green) stays parked until DI closes.
+
+## 2026-12-21 — P6-01: UK demo shops move to production (H-134)
+Decision: the client's answer is option (a): the UK demo shops' staging data (shops, members, points, rewards) moves to production at launch. Non-UK demo shops are excluded.
+Why: client's choice (talha.syed's word, 21 Dec).
+Consequence / revisit when: P6-01 builds a scoped, tested data move (resolves T-23); staging demo data stays real (CLAUDE.md "Staging stays unbroken").

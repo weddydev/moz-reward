@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-134 | P6-01: client's choice for the demo shops' data at launch | 21 Dec 2026 | — |
 | H-133 | VPS SSH access from Badshah's old laptop (key `badeshah-wsl`) | 20 Dec 2026 | — |
 | H-112 | Hostinger panel checked for the staging SSH timeouts (KI-252): no panel firewall, no Anti-DDoS events | 20 Dec 2026 | Claude's part (Deploy re-run + P5-12 M6 synthetic check) goes with P6 |
 | H-56 | wsl --shutdown once on the WSL laptop (KI-97) | 20 Dec 2026 | — |
@@ -125,6 +126,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-134 | Client's answer (talha.syed's word, 21 Dec 18:30 IST): **move** the UK demo shops' staging data to production (option a). Non-UK demo shops (phase DI) stay demo only and are not moved. | talha.syed | 21 Dec 2026 |
 | H-133 | talha.syed added the `badeshah-wsl` key (SHA256:Nnm6lJrG…) to `badeshah`'s authorized_keys. Claude's check 23:55 IST: `ssh -v` showed "Server accepts key" but denied in BatchMode (the key has a passphrase); Badshah loaded it into the agent at `~/.ssh/moz-agent.sock` (`SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`); then `ssh badeshah@72.61.17.208` → `badeshah` on `srv2150840`, `sudo -n` works. After a WSL restart: Badshah re-runs that `ssh-add`. | Badshah, talha.syed | 20 Dec 2026 23:55 |
 | H-112 | Badshah's screenshots of hPanel → VPS 2150840 → Security: **Firewall** has none set up ("Create a firewall to protect your VPS"), **Anti-DDoS events**: "No DDoS events detected". So nothing at Hostinger's panel level drops port 22; KI-252 stays an upstream/route drop (GitHub runners → VPS). Deploys still pass on a re-run (Deploy 50281990890, attempt 2). | Badshah | 20 Dec 2026 22:02 |
 | H-56 | Run on Badshah's old laptop (back since 20 Dec) before C-321's local gate (Badshah's word, 21:26 IST). | Badshah | 20 Dec 2026 21:26 |
