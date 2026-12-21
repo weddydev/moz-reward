@@ -1,0 +1,38 @@
+/*
+ * P5-10, every visual shot (`expectScreen`): what the server renders from its own clock (E2E can't fix it), hidden in
+ * a box whose size no time of day or weekday can change. Hidden, not masked: a Playwright mask follows its element and
+ * is drawn above everything, so CI 50692382977 (23:05 London) failed screen 3 on both phones: the stacked first wallet
+ * card's opening-hours badge, under the second card, wrapped to its own line at night and its mask box moved over the
+ * second card (KI-383). Today's row of the hours moves with the weekday; the open/closed badge changes colour and width.
+ */
+:has(> [data-testid="landing-status"]),
+:has(> [data-testid="shop-status"]),
+[data-testid="offer-shop"] > div > :nth-child(3) {
+  visibility: hidden !important;
+  display: inline-block !important;
+  flex: none !important;
+  width: 8rem !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
+[data-testid="landing-hours"] dl,
+[data-testid="shop-hours"] {
+  visibility: hidden !important;
+}
+/* "Good morning / afternoon / evening": a fixed width (the room beside the bell), whatever the part of the day. */
+[data-testid="wallet-greeting"] {
+  visibility: hidden !important;
+  flex: 1 1 0% !important;
+}
+[data-testid="wallet-card"] .m-wc-metarow > span:not(.m-wc-meta) {
+  display: none !important;
+}
+/* When a points request was asked ("2 min ago", "Yesterday"): inline in its row, so a fixed box keeps the line still. */
+[data-testid="request-row"] time {
+  visibility: hidden !important;
+  display: inline-block !important;
+  width: 5rem !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  vertical-align: bottom !important;
+}

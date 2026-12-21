@@ -446,9 +446,9 @@ const inboxInput = z
             type: z.enum(
               Object.keys(NOTIFICATION_TYPES) as [NotificationType, ...NotificationType[]],
             ),
+            // Fractions allowed: the P5-10 visual spec seeds rows seconds old, so "Today" holds just after midnight.
             minutesAgo: z
               .number()
-              .int()
               .min(0)
               .max(60 * 24 * 25),
             read: z.boolean().default(false),

@@ -92,13 +92,11 @@ const ingotDone = (page: Page) =>
   });
 
 /**
- * A request's member ID (a factory's random code) and when it was asked. Open requests show Approve and Reject, not a
- * "waiting" line, so there is none to mask (every mask must show, `expectScreen`).
+ * A request's member ID (a factory's random code). When it was asked is hidden in a fixed box (visual-server-clock.css:
+ * a mask's width followed the text, KI-383). Open requests show Approve and Reject, not a "waiting" line, so there is
+ * none to mask (every mask must show, `expectScreen`).
  */
-const requestMasks = (page: Page) => [
-  page.getByTestId("request-member-id"),
-  page.locator("[data-testid=request-row] time"),
-];
+const requestMasks = (page: Page) => [page.getByTestId("request-member-id")];
 
 /** A member of the sample shop (DESIGN §15: ingot 720/1,000, reward "Free coffee & cake"). */
 const SAMPLE_MEMBER = { purchaseCount: 12, progressGold: 720, ingotsCompleted: 2 };
@@ -167,12 +165,9 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await expect(page.getByTestId("landing-name")).toHaveText(SHOP);
     await expect(page.getByTestId("landing-reward")).toBeVisible();
     await expectScreen(page, 1, {
-      // Open/closed, today's row of the hours (`data-visual-mask`) and the offer's last day follow the server's clock,
-      // which E2E can't fix.
-      mask: [
-        page.getByTestId("landing-status"),
-        page.getByTestId("landing-offer").locator("span.text-small"),
-      ],
+      // Open/closed and the hours (today's row) follow the server's clock, which E2E can't fix: hidden in fixed boxes
+      // on every shot (visual-server-clock.css). The offer's last day is masked (a short line; its width varies a little).
+      mask: [page.getByTestId("landing-offer").locator("span.text-small")],
     });
   });
 
@@ -207,13 +202,9 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await expect(page.getByTestId("wallet-card")).toHaveCount(2);
     await hydrated(page);
     await parkPointer(page);
-    await expectScreen(page, 3, {
-      // The greeting (Good morning/evening) and each card's opening-hours badge follow the server's clock.
-      mask: [
-        page.getByTestId("wallet-greeting"),
-        page.locator("[data-testid=wallet-card] .m-wc-metarow > span:not(.m-wc-meta)"),
-      ],
-    });
+    // The greeting (Good morning/evening) and each card's opening-hours badge follow the server's clock: hidden in
+    // fixed boxes, not masked (a mask over the stacked first card's badge moved with its text, KI-383).
+    await expectScreen(page, 3);
   });
 
   test("[P5-10] screen 4 shop page looks as approved", async ({ page, signInAs }) => {
@@ -231,9 +222,9 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await hydrated(page);
     await parkPointer(page);
     await expectScreen(page, 4, {
-      // Open/closed, today's row of the hours (`data-visual-mask`) and the member card's random ID and month.
+      // Open/closed and the hours (today's row) are hidden in fixed boxes (visual-server-clock.css); the member card's
+      // random ID and month are masked.
       mask: [
-        page.getByTestId("shop-status"),
         page.locator(".m-mc-id"),
         page.locator(".m-mc-since"),
         // The offers' countdowns ("Ends in 3h 56m", "Ends 25 Dec"): the server's clock, whole line (its width varies).
@@ -323,6 +314,16 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     });
   });
 
+  /**
+   * Screen 8's shop books no Featured slot: the slots (max 3 at an instant) are shared by every project's run, and a
+   * later seed trims an earlier one, so the "Featured" label came and went (KI-383). Screen 7 shows the Featured look.
+   */
+  const SCREEN_8_OFFERS = [
+    { title: OFFERS.featured },
+    { title: OFFERS.plain },
+    { title: OFFERS.drop, kind: "daily_drop" },
+  ];
+
   for (const signedIn of [false, true])
     test(`[P5-10] screen 8 offer detail${signedIn ? " (signed in)" : ""} looks as approved`, async ({
       page,
@@ -333,20 +334,16 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
       await serveBanners(page);
       const {
         ids: [, plainId],
-      } = await seedOffers(page, me ? { memberUserId: me.userId } : {});
+      } = await seedOffers(page, me ? { memberUserId: me.userId } : {}, SCREEN_8_OFFERS);
       await page.goto(`/offers/${plainId ?? ""}`);
       await expect(page.getByRole("heading", { level: 1, name: OFFERS.plain })).toBeVisible();
       await hydrated(page);
       await parkPointer(page);
       await expectScreen(page, 8, {
         ...(signedIn ? { state: "signed-in" } : {}),
-        // The validity date, the countdowns and the shop's open/closed badge (the third line beside its logo) follow
-        // the server's clock.
-        mask: [
-          page.getByTestId("offer-page-validity"),
-          page.getByTestId("offer-ends"),
-          page.getByTestId("offer-shop").locator("div > :nth-child(3)"),
-        ],
+        // The validity date and the countdowns follow the server's clock; the shop's open/closed line is hidden in a
+        // fixed box (visual-server-clock.css).
+        mask: [page.getByTestId("offer-page-validity"), page.getByTestId("offer-ends")],
       });
     });
 
@@ -444,12 +441,13 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await api(page.request, "inbox", {
       userId: me.userId,
       shopId,
-      // Minutes old, so every row is "Today" (the groups follow the server's date) and no text carries a date.
+      // Seconds old, so every row is "Today" (the groups follow the server's date; rows minutes old split into
+      // "Yesterday" just after midnight, KI-383) and no text carries a date.
       items: [
-        { type: "private_offer", minutesAgo: 1 },
-        { type: "request_approved", minutesAgo: 2 },
-        { type: "referral_bonus", minutesAgo: 3 },
-        { type: "reward_redeemed", minutesAgo: 4, read: true },
+        { type: "private_offer", minutesAgo: 0.05 },
+        { type: "request_approved", minutesAgo: 0.1 },
+        { type: "referral_bonus", minutesAgo: 0.15 },
+        { type: "reward_redeemed", minutesAgo: 0.2, read: true },
       ],
     });
     await page.goto("/notifications");

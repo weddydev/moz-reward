@@ -99,6 +99,12 @@ export const VISUAL_ALWAYS_MASKED = "[data-visual-mask], .m-mc-id, .m-mc-since";
  * mid-page, over the content; P5-10 design review).
  */
 export const VISUAL_FULL_PAGE_CSS = path.join(__dirname, "visual-full-page.css");
+/**
+ * Every shot: what the server renders from its own clock (open/closed badges, today's row of the hours, the wallet's
+ * greeting and hours badges) hidden in boxes no time of day or weekday can change. Hidden, not masked: a mask follows
+ * its element's box, which moved with the text (CI 50692382977, KI-383).
+ */
+export const VISUAL_SERVER_CLOCK_CSS = path.join(__dirname, "visual-server-clock.css");
 
 /**
  * Waits for every mask's element and for web fonts and every image on the page, then compares the page with its
@@ -121,6 +127,7 @@ export async function expectScreen(
   for (const part of opts.mask ?? []) await expect(part.first()).toBeVisible({ timeout: 15_000 });
   const fullPage = opts.fullPage ?? true;
   const stylePath = [
+    VISUAL_SERVER_CLOCK_CSS,
     ...(fullPage ? [VISUAL_FULL_PAGE_CSS] : []),
     ...(opts.stylePath ? [opts.stylePath] : []),
   ];
