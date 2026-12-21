@@ -3184,3 +3184,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - First gate run failed on `matcher.test.ts` (5.01 ms against 5, load noise): fail line now 6 ms, budget stays 5 ms (DECISIONS 21 Dec).
 - DI-02: security design check PASS WITH CHANGES (1 HIGH, 4 MEDIUM, 5 LOW, all in `docs/plans/DI-02.md`); step A `754334d2` pushed on `wip/DI-02`.
 - NOT VERIFIED: main CI 50874260552, Deploy, staging check, Sentry.
+
+## 2026-12-22 01:28 IST — Badshah (autopilot) — DI-02 landed; DI-01 live on staging
+- DI-02 on main `5242cc69`: `gate:task` PASS (unit 6036, int 8476, E2E 15/0, release-check, SAST); CI 50880589059 green on `92a26e9f` (only progress files differ).
+- Security review of the final diff PASS: the design check's HIGH (a name-only profile save rewriting a foreign number) is closed; 2 LOW → FOLLOWUPS.
+- DI-01 staging check: main CI and Deploy 50878870653 green; health ready + worker 200; `/join` (no Country field), `/market`, `/sign-in` at 390/1440, `/s/S9P63H`, `/s/V3K9GS` 200.
+- NOT VERIFIED: DI-02's Deploy + staging check; Sentry and host logs (SSH agent not running on Badshah's laptop, H-137).

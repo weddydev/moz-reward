@@ -55,9 +55,10 @@ Run: 2026-12-21 night · started 22:30 IST · soft stop 22 Dec 09:00 · restart 
 ### Summary
 _Run in progress._
 ### Done
-- DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438 (staging check pending)
+- DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
+- DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS (staging check pending)
 ### Parked (needs you)
-- none
+- H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
 - Autopilot used for phase DI although `docs/phases/DI.md` says none, on Badshah's command.
 - Moderation speed test fails above 6 ms instead of 5 (one gate run measured 5.01 ms under load; the budget stays 5 ms) — undo: revert `0decb461` (DECISIONS 21 Dec).

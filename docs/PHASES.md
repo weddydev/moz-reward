@@ -238,7 +238,7 @@ Details: [`docs/phases/DR.md`](phases/DR.md). Bare minimum for the client's demo
 Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English only, behind `DEMO_MODE`; aim 23 Dec 2026. Serial mode.
 
 - [x] DI-01 · Shop country and sign-up outside the UK (22 Dec)
-- [ ] DI-02 · Mobile numbers from the four countries
+- [x] DI-02 · Mobile numbers from the four countries (22 Dec)
 - [ ] DI-03 · Local time, money and wording
 - [ ] DI-04 · Demo notice and demo terms
 - [ ] DI-06 · Install pages: one for customers, one for shops (human 21 Dec; before DI-05)
