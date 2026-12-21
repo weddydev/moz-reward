@@ -17,6 +17,7 @@ import { formatDate, formatDateTime } from "@/lib/format-date";
 import { formatPence } from "@/lib/money";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomer, readMemberNote, readPurchaseHistory } from "@/server/repos/customers";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { readerCanManage } from "@/server/services/offers";
 import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
@@ -45,9 +46,12 @@ export default async function CustomerProfilePage({
   if (!UUID.test(raw)) notFound();
   const membershipId = raw.toLowerCase();
   const now = new Date();
-  const row = await readCustomer(scope, membershipId, now);
+  const [row, country] = await Promise.all([
+    readCustomer(scope, membershipId, now),
+    readShopCountry(scope),
+  ]);
   if (!row) notFound();
-  const v = customerView(row, now);
+  const v = customerView(row, now, country);
   const erased = v.status === "erased";
   const [history, note, planView, canSend] = await Promise.all([
     readPurchaseHistory(scope, membershipId, null, HISTORY_ROWS),
@@ -59,7 +63,7 @@ export default async function CustomerProfilePage({
   const noteLock = planView?.locks.edit ?? null;
   const lines = history.map((l) => ({
     id: l.requestId,
-    date: formatDate(l.approvedAt),
+    date: formatDate(l.approvedAt, country),
     iso: l.approvedAt.toISOString(),
     items: l.items.length > 0 ? l.items.join(", ") : "—",
     amount: l.amountPence === null ? "—" : formatPence(l.amountPence),
@@ -204,7 +208,12 @@ export default async function CustomerProfilePage({
               </div>
               <PlanLockNotice reason={planView?.locks.offer ?? null} link={role === "owner"} />
               <PlanLock reason={planView?.locks.offer ?? null}>
-                <SendPrivateOffer shopId={shopId} target={{ membershipId, name: v.name }} block />
+                <SendPrivateOffer
+                  shopId={shopId}
+                  target={{ membershipId, name: v.name }}
+                  country={country}
+                  block
+                />
               </PlanLock>
             </Card>
           ) : null}
@@ -221,7 +230,7 @@ export default async function CustomerProfilePage({
                   shopId={shopId}
                   membershipId={membershipId}
                   initial={note?.body ?? ""}
-                  updated={note ? `Last saved ${formatDateTime(note.updatedAt)}` : null}
+                  updated={note ? `Last saved ${formatDateTime(note.updatedAt, country)}` : null}
                 />
               </PlanLock>
             </Card>

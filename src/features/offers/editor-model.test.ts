@@ -4,14 +4,17 @@ import {
   checkSpec,
   counter,
   defaultSpec,
+  dropEndTime,
   type EditorSource,
   firstErrors,
   formProblems,
   fromLondonFields,
+  fromShopFields,
   headlineFromTitle,
   initialDraft,
   londonFields,
   parseOfferTab,
+  shopFields,
   svgDataUri,
   tabOf,
   toOfferFields,
@@ -280,5 +283,74 @@ describe("[P3-04] offer dates in words", () => {
     );
     expect(offerWhen({ ...draft, endsAt: null })).toBe("Dates not set");
     expect(offerWhen({ ...draft, endsAt: "2026-07-02T09:00:00Z" })).toBe("Until 2 Jul 2026, 10:00");
+  });
+});
+
+describe("[DI-03] offers on the shop's own clock", () => {
+  it("the fields hold and read the shop's date and time (India's half hour, Riyadh's next day)", () => {
+    expect(shopFields(new Date("2026-12-29T20:30:00Z"), "IN")).toEqual({
+      date: "2026-12-30",
+      time: "02:00",
+    });
+    expect(fromShopFields("2026-12-30", "02:00", "IN")?.toISOString()).toBe(
+      "2026-12-29T20:30:00.000Z",
+    );
+    expect(fromShopFields("2026-12-30", "23:59", "SA")?.toISOString()).toBe(
+      "2026-12-30T20:59:00.000Z",
+    );
+    expect(fromShopFields("2026-02-31", "10:00", "PK")).toBeNull();
+    // A UK clock-change day has no missing hour there.
+    expect(fromShopFields("2026-03-29", "01:30", "SA")?.toISOString()).toBe(
+      "2026-03-28T22:30:00.000Z",
+    );
+  });
+
+  it("a new offer starts from the shop's today and ends at its 23:59", () => {
+    const now = new Date("2026-12-22T21:30:00Z"); // 00:30 on the 23rd in Riyadh
+    const d = initialDraft(null, now, { country: "SA" });
+    expect(d).toMatchObject({ startDate: "2026-12-23", startTime: "00:30", endDate: "2026-12-30" });
+    const out = toOfferFields({ ...d, title: "Tea", description: "Any tea." }, null, "SA");
+    expect(out.ok && out.fields.endsAt).toBe("2026-12-30T20:59:00.000Z");
+  });
+
+  it("an unchanged saved time keeps its exact instant; a changed one is the shop's", () => {
+    const d = initialDraft({ ...source, startsAt: "2026-12-05T09:00:30.123Z" }, NOW, {
+      country: "IN",
+    });
+    expect(d).toMatchObject({ startDate: "2026-12-05", startTime: "14:30" });
+    const same = toOfferFields(d, null, "IN");
+    expect(same.ok && same.fields.startsAt).toBe("2026-12-05T09:00:30.123Z");
+    const moved = toOfferFields({ ...d, startTime: "15:00" }, null, "IN");
+    expect(moved.ok && moved.fields.startsAt).toBe("2026-12-05T09:30:00.000Z");
+  });
+
+  it("offerWhen and endLabel read on the shop's clock; its own midnight reads as 23:59", () => {
+    const o = {
+      kind: "shop" as const,
+      phase: "scheduled" as const,
+      startsAt: "2026-12-23T06:00:00Z",
+      endsAt: "2026-12-30T21:00:00Z",
+      endedAt: null,
+    };
+    expect(offerWhen(o, "SA")).toBe("Starts 23 Dec 2026, 09:00, ends 30 Dec 2026, 23:59");
+    expect(offerWhen(o)).toBe("Starts 23 Dec 2026, 06:00, ends 30 Dec 2026, 21:00");
+    expect(endLabel(new Date("2026-12-23T00:00:00Z"), "SA")).toBe("23 Dec 2026, 03:00");
+  });
+
+  it("a Daily Drop still ends at UK midnight, said on the shop's clock", () => {
+    const winter = new Date("2026-12-22T12:00:00Z");
+    expect(dropEndTime(winter, "GB")).toBeNull();
+    expect(dropEndTime(winter)).toBeNull();
+    expect(dropEndTime(winter, "SA")).toBe("03:00");
+    expect(dropEndTime(winter, "IN")).toBe("05:30");
+    expect(dropEndTime(new Date("2026-07-01T12:00:00Z"), "PK")).toBe("04:00"); // BST
+    const draft = {
+      kind: "daily_drop" as const,
+      phase: "draft" as const,
+      startsAt: null,
+      endsAt: null,
+      endedAt: null,
+    };
+    expect(offerWhen(draft, "SA", "03:00")).toBe("Runs until the next 03:00 after you publish it");
   });
 });

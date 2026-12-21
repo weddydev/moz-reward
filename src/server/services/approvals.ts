@@ -420,6 +420,8 @@ async function decide(
     goldEarned: award.earned,
     bonusGold: award.streakBonus,
     staffInitials: receiptInitials(name),
+    // DI-03: only a non-UK shop's receipt names its country, so a UK receipt stays as it was.
+    ...(shop.country === "GB" ? {} : { country: shop.country }),
   };
   // C-96: the photo is claimed by this approval in this transaction (the receipts guard checks it), so a
   // photo another receipt used, another shop's, a staff member's other upload or one not yet uploaded is refused.

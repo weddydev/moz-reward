@@ -53,3 +53,11 @@ describe("[P2-02] scanner view", () => {
     expect(refusalMessage("self", "qr")).toMatch(/your own member card/);
   });
 });
+
+describe("[DI-03] scanner view on the shop's calendar", () => {
+  it("the last visit is the shop's date", () => {
+    const late = { ...found, lastVisitIso: "2026-11-20T20:00:00.000Z" };
+    expect(scanRow(late, [], NOW, "IN").lastVisit).toBe("Last visit 21 Nov 2026");
+    expect(scanRow(late, [], NOW).lastVisit).toBe("Last visit 20 Nov 2026");
+  });
+});

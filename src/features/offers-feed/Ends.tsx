@@ -4,13 +4,15 @@ import { countdownText, lastDayText } from "@/lib/offers/countdown";
 import type { OfferCard } from "@/lib/offers/feed";
 import { useServerClock } from "./clock";
 
-type Timed = Pick<OfferCard, "kind" | "endsAt">;
+type Timed = Pick<OfferCard, "kind" | "endsAt" | "country">;
 
 /** A Daily Drop counts down; another offer says its last day; both say "Ended" the moment they end. */
 export function Ends({ offer, now }: { offer: Timed; now: string }): React.JSX.Element {
   const end = Date.parse(offer.endsAt);
   const text = useServerClock(now, (at) =>
-    offer.kind === "daily_drop" || at >= end ? countdownText(end - at) : lastDayText(offer.endsAt),
+    offer.kind === "daily_drop" || at >= end
+      ? countdownText(end - at)
+      : lastDayText(offer.endsAt, offer.country),
   );
   return (
     <span className="tabular-nums" data-testid="offer-ends">

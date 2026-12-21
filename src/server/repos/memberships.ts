@@ -36,6 +36,8 @@ export type OwnMemberShop = {
   muted: boolean;
   /** fix-qa-1212 Customer 6: not opted in → the shop page shows the one-tap "Get offers" card. */
   marketingOptIn: boolean;
+  /** DI-03: the shop's country code (its times are on that clock). */
+  country: string;
 };
 
 /**
@@ -59,6 +61,7 @@ export async function readOwnMemberShop(
         joinedAt: memberships.joinedAt,
         muted: memberships.muted,
         marketingOptIn: memberships.marketingOptIn,
+        country: shops.country,
       })
       .from(memberships)
       .innerJoin(shops, eq(shops.id, memberships.shopId))

@@ -1,9 +1,10 @@
 import type { MemberId } from "@/lib/brand";
 import { formatMemberId } from "@/lib/code-format";
-import { formatDate, formatDateTime, formatTime, londonDay } from "@/lib/format-date";
+import { formatDate, formatDateTime, formatTime } from "@/lib/format-date";
 import { type EarnMode, versionActiveAt, type VersionDates } from "@/lib/loyalty/programme";
 import { formatPence } from "@/lib/money";
 import { AMOUNT_PENCE_MAX, REQUEST_ITEMS, REQUEST_TTL_MS, type RejectReason } from "@/lib/requests";
+import { shopDate } from "@/lib/time";
 import type { TeamRequest, TeamRequestRow } from "@/server/repos/point-requests";
 
 /**
@@ -15,7 +16,7 @@ export type QueueRow = {
   status: TeamRequestRow["status"];
   name: string;
   memberId: string | null;
-  /** `14:05` today (London), else `25 Nov 2026, 21:00` (a request lives 24 h). */
+  /** `14:05` today (on the shop's clock), else `25 Nov 2026, 21:00` (a request lives 24 h). */
   requestedAt: string;
   requestedIso: string;
   visits: string;
@@ -79,7 +80,13 @@ type RowContext = {
   versions: readonly (VersionDates & { earnMode: EarnMode })[];
   role: "owner" | "staff";
   now: Date;
+  /** DI-03: the shop's country: the times are on its clock (none: the UK). */
+  country?: string;
 };
+
+/** `14:05` today, else `25 Nov 2026, 21:00`, on the shop's clock. */
+const clockLabel = (at: Date, today: string, country: string | undefined): string =>
+  shopDate(at, country) === today ? formatTime(at, country) : formatDateTime(at, country);
 
 function queueRow(
   r: Omit<TeamRequest, "status"> & { status: QueueRow["status"] },
@@ -97,13 +104,11 @@ function queueRow(
     status: r.status,
     name: r.member?.name ?? NO_CARD_NAME,
     memberId: r.member ? formatMemberId(r.member.memberId as MemberId) : null,
-    requestedAt:
-      londonDay(r.requestedAt) === today
-        ? formatTime(r.requestedAt)
-        : formatDateTime(r.requestedAt),
+    requestedAt: clockLabel(r.requestedAt, today, ctx.country),
     requestedIso: r.requestedAt.toISOString(),
     visits: visitsText(r.purchaseCount),
-    lastVisit: r.lastVisitAt === null ? null : `Last visit ${formatDate(r.lastVisitAt)}`,
+    lastVisit:
+      r.lastVisitAt === null ? null : `Last visit ${formatDate(r.lastVisitAt, ctx.country)}`,
     amountRequired: rules?.earnMode === "per_pound",
     proposal,
     canDecide: live && (!ownerOnly || ctx.role === "owner"),
@@ -115,16 +120,15 @@ function queueRow(
 }
 
 export function queueRows(requests: readonly TeamRequest[], ctx: RowContext): QueueRow[] {
-  const today = londonDay(ctx.now);
+  const today = shopDate(ctx.now, ctx.country);
   return requests.map((r) => queueRow(r, ctx, today));
 }
 
-function outcomeOf(r: TeamRequestRow, now: Date, today: string): string | null {
+function outcomeOf(r: TeamRequestRow, { now, country }: RowContext, today: string): string | null {
   switch (r.status) {
     case "approved": {
       if (!r.decidedAt) return "Approved";
-      const at =
-        londonDay(r.decidedAt) === today ? formatTime(r.decidedAt) : formatDateTime(r.decidedAt);
+      const at = clockLabel(r.decidedAt, today, country);
       return r.awardGold === null
         ? `Approved at ${at}`
         : `+${r.awardGold.toLocaleString("en-GB")} gold at ${at}`;
@@ -147,12 +151,12 @@ function outcomeOf(r: TeamRequestRow, now: Date, today: string): string | null {
 
 /** Rows for the Requests page's tabs (P2-02), built on the server like `queueRows`. */
 export function boardRows(rows: readonly TeamRequestRow[], ctx: RowContext): BoardRow[] {
-  const today = londonDay(ctx.now);
+  const today = shopDate(ctx.now, ctx.country);
   return rows.map((r) => ({
     ...queueRow(r, ctx, today),
     source: r.source,
     streak: r.streak,
-    outcome: outcomeOf(r, ctx.now, today),
+    outcome: outcomeOf(r, ctx, today),
   }));
 }
 

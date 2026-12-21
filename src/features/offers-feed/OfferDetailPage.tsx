@@ -73,6 +73,7 @@ export function OfferDetailPage({
                   memberId={claim.memberId}
                   shopName={offer.shopName}
                   shopCode={offer.shopCode}
+                  country={offer.country}
                 />
               ) : offer.soldOut ? (
                 <p className="m-note" data-testid="claim-closed" data-step="all-claimed">

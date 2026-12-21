@@ -1,5 +1,7 @@
 import "server-only";
 import { offerNoticeLine } from "@/lib/announcements";
+import type { CountryCode } from "@/lib/countries";
+import { formatTime } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import { BANNER_SPEC, type BannerSpec } from "@/lib/offers/banner-spec";
 import {
@@ -41,6 +43,7 @@ import {
   readOfferShop,
   updateOfferRow,
 } from "@/server/repos/offers";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "./audit";
 import {
@@ -102,13 +105,13 @@ async function assertCanManage(scope: ShopScope, tx: Transaction): Promise<void>
 }
 
 /** The one-Drop-per-UK-day index (and nothing else) becomes the friendly CONFLICT; anything else is re-thrown. */
-async function mapDropConflict<T>(run: () => Promise<T>): Promise<T> {
+async function mapDropConflict<T>(taken: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
     const { code, constraint } = pgError(err);
     if (code === PG.UNIQUE_VIOLATION && constraint === "offers_daily_drop_day_uq") {
-      throw new AppError("CONFLICT", OFFER_MESSAGES.dropTaken);
+      throw new AppError("CONFLICT", taken);
     }
     throw err;
   }
@@ -187,7 +190,15 @@ async function publishLocked(
     now: now.getTime(),
     onError: "open",
   });
-  return mapDropConflict(() => updateOfferRow(scope, offer.id, { status: "live", ...times }, tx));
+  // DI-03: when the next Drop can go up, on the shop's clock (read first: a refused write ends the transaction).
+  const country = offer.kind === "daily_drop" ? await readShopCountry(scope, tx) : "GB";
+  const taken =
+    country === "GB"
+      ? OFFER_MESSAGES.dropTaken
+      : OFFER_MESSAGES.dropTakenUntil(formatTime(dropEndsAt(now), country));
+  return mapDropConflict(taken, () =>
+    updateOfferRow(scope, offer.id, { status: "live", ...times }, tx),
+  );
 }
 
 export async function createOffer(
@@ -470,6 +481,8 @@ export async function readerCanManage(scope: ShopReadScope): Promise<boolean> {
 }
 
 export type OffersPage = {
+  /** The shop's country: the page's times are on its clock (DI-03). */
+  country: CountryCode;
   offers: OfferView[];
   canManage: boolean;
   /** Yesterday's Drop when today has none (the Re-post card), else null. */
@@ -483,10 +496,11 @@ export async function loadOffersPage(
   now: Date = new Date(),
 ): Promise<OffersPage> {
   const today = londonDate(now);
-  const [rows, drops, canManage] = await Promise.all([
+  const [rows, drops, canManage, country] = await Promise.all([
     listOffers(scope, OFFERS_PAGE_LIMIT),
     dropsSince(scope, addDays(today, -1)),
     readerCanManage(scope),
+    readShopCountry(scope),
   ]);
   const offers = await viewsOf(scope, rows, now);
   const source = repostSource(drops, now);
@@ -494,6 +508,7 @@ export async function loadOffersPage(
     ? (offers.find((o) => o.id === source.id) ?? (await viewsOf(scope, [source], now))[0] ?? null)
     : null;
   return {
+    country,
     offers,
     canManage,
     repost,
@@ -502,6 +517,8 @@ export async function loadOffersPage(
 }
 
 export type OfferEditor = {
+  /** The shop's country, from its row: the form's dates and times are on its clock (DI-03). */
+  country: CountryCode;
   offer: OfferView | null;
   canManage: boolean;
   dropTakenToday: boolean;
@@ -520,11 +537,12 @@ export async function loadOfferEditor(
   now: Date = new Date(),
 ): Promise<OfferEditor> {
   const today = londonDate(now);
-  const [row, drops, canManage, shop] = await Promise.all([
+  const [row, drops, canManage, shop, country] = await Promise.all([
     offerId ? readOffer(scope, offerId) : Promise.resolve(null),
     dropsSince(scope, today),
     readerCanManage(scope),
     readOfferShop(scope),
+    readShopCountry(scope),
   ]);
   const offer = row ? ((await viewsOf(scope, [row], now))[0] ?? null) : null;
   const notice = row && row.status !== "draft" ? await readOfferNotice(scope, row.id) : null;
@@ -534,9 +552,11 @@ export async function loadOfferEditor(
       ? offerNoticeLine(
           row.notify,
           notice && row.ageRestricted ? { ...notice, recipientCount: null } : notice,
+          country,
         )
       : null;
   return {
+    country,
     offer,
     noticeLine,
     canManage,

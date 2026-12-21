@@ -65,6 +65,8 @@ export function OffersBoard({
   canManage,
   repost,
   locks,
+  country,
+  dropEnds = null,
 }: {
   shopId: string;
   tab: OfferTab;
@@ -72,6 +74,10 @@ export function OffersBoard({
   canManage: boolean;
   repost: { id: string; title: string } | null;
   locks: { offer: string | null; drop: string | null };
+  /** DI-03: the shop's country: the offers' times are on its clock (none: the UK). */
+  country?: string;
+  /** When a Drop ends on a non-UK shop's clock (`dropEndTime`). */
+  dropEnds?: string | null;
 }): React.JSX.Element {
   const router = useRouter();
   const [tab, setTab] = useState<OfferTab>(initialTab);
@@ -155,6 +161,7 @@ export function OffersBoard({
               <li key={o.id}>
                 <OfferListItem
                   offer={o}
+                  when={offerWhen(o, country, dropEnds)}
                   canManage={canManage}
                   onEnd={() => {
                     setEnding(o);
@@ -187,10 +194,12 @@ export function OffersBoard({
 
 function OfferListItem({
   offer: o,
+  when,
   canManage,
   onEnd,
 }: {
   offer: OfferRow;
+  when: string;
   canManage: boolean;
   onEnd: () => void;
 }): React.JSX.Element {
@@ -232,7 +241,7 @@ function OfferListItem({
           </span>
           <span className="text-small text-ink-2 flex items-start gap-1">
             <Icon icon={CalendarClock} size={14} className="mt-0.5 shrink-0" />
-            <span>{offerWhen(o)}</span>
+            <span>{when}</span>
           </span>
           <span className="text-small text-ink-2">
             {String(o.claimedCount)} claimed

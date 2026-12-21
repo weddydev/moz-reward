@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { AMOUNT_PENCE_MAX, REJECT_REASONS, REQUEST_ITEMS } from "@/lib/requests";
-import type { TeamRequest } from "@/server/repos/point-requests";
+import type { TeamRequest, TeamRequestRow } from "@/server/repos/point-requests";
 import {
+  boardRows,
   formatPence,
   NO_CARD_NAME,
   parseItems,
@@ -186,5 +187,46 @@ describe("[P1-12] amount and items input", () => {
   it("every reject reason has a label", () => {
     expect(Object.keys(REJECT_REASON_LABELS).sort()).toEqual([...REJECT_REASONS].sort());
     for (const r of REJECT_REASONS) expect(REJECT_REASON_LABELS[r].length).toBeGreaterThan(3);
+  });
+});
+
+describe("[DI-03] requests on the shop's own clock", () => {
+  // 21:30 in Riyadh, 18:30 in the UK.
+  const now = new Date("2026-12-22T18:30:00Z");
+  const ctx = { versions: perPound, role: "owner" as const, now };
+  it("a request sent at 21:25 in Riyadh reads 21:25, and its last visit is the shop's date", () => {
+    const r = request({
+      requestedAt: new Date("2026-12-22T18:25:00Z"),
+      lastVisitAt: new Date("2026-12-20T21:30:00Z"),
+    });
+    expect(queueRows([r], { ...ctx, country: "SA" })[0]).toMatchObject({
+      requestedAt: "21:25",
+      lastVisit: "Last visit 21 Dec 2026",
+    });
+    expect(queueRows([r], ctx)[0]).toMatchObject({
+      requestedAt: "18:25",
+      lastVisit: "Last visit 20 Dec 2026",
+    });
+  });
+
+  it("yesterday is the shop's yesterday: 23:50 the evening before carries its date after midnight", () => {
+    const late = new Date("2026-12-22T21:10:00Z"); // 00:10 on the 23rd in Riyadh
+    const r = request({ requestedAt: new Date("2026-12-22T20:50:00Z") });
+    expect(queueRows([r], { ...ctx, now: late, country: "SA" })[0]?.requestedAt).toBe(
+      "22 Dec 2026, 23:50",
+    );
+    expect(queueRows([r], { ...ctx, now: late })[0]?.requestedAt).toBe("20:50");
+  });
+
+  it("an approved row says when on the shop's clock", () => {
+    const row = {
+      ...request({ awardGold: 40 }),
+      status: "approved" as const,
+      decidedAt: new Date("2026-12-22T18:00:00Z"),
+      source: "customer" as const,
+      streak: { weeks: 0, lastWeekStart: null },
+    } as unknown as TeamRequestRow;
+    expect(boardRows([row], { ...ctx, country: "PK" })[0]?.outcome).toBe("+40 gold at 23:00");
+    expect(boardRows([row], ctx)[0]?.outcome).toBe("+40 gold at 18:00");
   });
 });

@@ -67,6 +67,8 @@ export type OfferCard = {
   shopName: string;
   shopLogoUrl: string | null;
   town: string | null;
+  /** DI-03: the shop's country when it isn't the UK (absent = UK): the card's dates are on that clock. */
+  country?: string;
   /** Near me only. */
   distanceM: number | null;
   /** Its stock limit is reached: shown as "All claimed". */

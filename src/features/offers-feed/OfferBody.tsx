@@ -95,7 +95,7 @@ export function OfferBody({
             {offer.kind === "daily_drop" ? (
               <Ends offer={offer} now={now} />
             ) : (
-              `Valid until ${endLabel(new Date(offer.endsAt))}`
+              `Valid until ${endLabel(new Date(offer.endsAt), offer.country)}`
             )}
           </p>
           <p className="text-small text-ink-2" data-testid="offer-limits">

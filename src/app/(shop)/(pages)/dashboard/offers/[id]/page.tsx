@@ -34,6 +34,7 @@ export default async function OfferPage({
       key={editor.offer.id}
       shopId={shopId}
       shop={editor.shop}
+      country={editor.country}
       bannerTexts={bannerTexts}
       offer={editorOffer(editor.offer, now)}
       source={editorSource(editor.offer)}

@@ -90,7 +90,7 @@ export function MemberShopPage({
    * P1-11: the member's open request (or none) when the shop takes requests (live, with a programme); null hides
    * the button (the availability note or the Vault card says why).
    */
-  request?: { open: OpenRequestView | null; userId: string } | null;
+  request?: { open: OpenRequestView | null; userId: string; country?: string } | null;
   /** P1-12: the member's latest receipts at this shop, newest first. */
   receipts?: readonly ReceiptRow[];
   /** P3-05 (C-74): the shop's running offers; null when it has none. */
@@ -181,6 +181,7 @@ export function MemberShopPage({
             shopName={shop.name}
             open={request.open}
             userId={request.userId}
+            country={request.country}
           />
         </div>
       ) : null}

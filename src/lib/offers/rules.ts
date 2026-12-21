@@ -54,6 +54,9 @@ export const OFFER_MESSAGES = {
   stockBelowClaims: (claimed: number) =>
     `Stock can't be lower than the ${String(claimed)} already claimed.`,
   dropTaken: "You've already posted today's Daily Drop. The next one can go up after midnight.",
+  /** DI-03: the same at a non-UK shop: `time` is UK midnight on its clock. */
+  dropTakenUntil: (time: string) =>
+    `You've already posted today's Daily Drop. The next one can go up after ${time}.`,
   dropFixed: "A Daily Drop runs until 23:59 today; its times can't be changed.",
   bannerNeeded: "Add a banner before you publish.",
   bannerNotReady: "The banner isn't ready yet. Try again in a moment.",

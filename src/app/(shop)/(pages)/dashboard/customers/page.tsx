@@ -6,6 +6,7 @@ import { CUSTOMER_PAGE_SIZE } from "@/lib/customers";
 import { isOfferSegment } from "@/lib/offers/rules";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readCustomerDirectory, readSegmentCounts } from "@/server/repos/customers";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { readExportAllowance } from "@/server/services/customer-export";
 import { readerCanManage } from "@/server/services/offers";
 import { readPlanView } from "@/server/services/plan-guard";
@@ -32,7 +33,7 @@ export default async function ShopCustomersPage({
   const sort = parseSort(query["sort"]);
   const exportMessage = exportReasonMessage(query["export"]);
   const now = new Date();
-  const [page, counts, canSend, planView, allowance] = await Promise.all([
+  const [page, counts, canSend, planView, allowance, country] = await Promise.all([
     readCustomerDirectory(scope, {
       now,
       segment,
@@ -46,6 +47,7 @@ export default async function ShopCustomersPage({
     readPlanView(scope, now),
     // Only an owner's own session exports (view-as reads the directory only, P2-12).
     role === "owner" && scope.kind === "shop" ? readExportAllowance(scope, now) : null,
+    readShopCountry(scope),
   ]);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
@@ -73,12 +75,14 @@ export default async function ShopCustomersPage({
         rows={page.rows}
         next={page.next}
         now={now}
+        country={country}
         actions={
           <>
             {canSend && !planView?.locks.offer ? (
               <SendPrivateOffer
                 shopId={shopId}
                 target={{ segment: isOfferSegment(segment) ? segment : "lapsed" }}
+                country={country}
               />
             ) : null}
             {allowance ? (

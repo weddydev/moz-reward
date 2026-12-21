@@ -17,8 +17,8 @@ import {
   DEFAULT_OFFER_DAYS,
   type FieldErrors,
   firstErrors,
-  fromLondonFields,
-  londonFields,
+  fromShopFields,
+  shopFields,
 } from "./editor-model";
 import type { PrivateTarget } from "./SendPrivateOffer";
 
@@ -26,10 +26,12 @@ import type { PrivateTarget } from "./SendPrivateOffer";
 export function PrivateOfferForm({
   shopId,
   target,
+  country,
   onSent,
 }: {
   shopId: string;
   target: PrivateTarget;
+  country: string | undefined;
   onSent: () => void;
 }): React.JSX.Element {
   const [segment, setSegment] = useState<OfferSegment>(
@@ -39,7 +41,7 @@ export function PrivateOfferForm({
   const [description, setDescription] = useState("");
   const [terms, setTerms] = useState("");
   const [endDate, setEndDate] = useState(
-    () => londonFields(addLondonDays(new Date(), DEFAULT_OFFER_DAYS)).date,
+    () => shopFields(addLondonDays(new Date(), DEFAULT_OFFER_DAYS), country).date,
   );
   const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
   const [adults, setAdults] = useState(false);
@@ -51,7 +53,7 @@ export function PrivateOfferForm({
   const submit = async (e: React.SubmitEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
     if (busy) return;
-    const endsAt = fromLondonFields(endDate, endTime);
+    const endsAt = fromShopFields(endDate, endTime, country);
     setFormError(null);
     if (!endsAt) {
       setErrors({ endsAt: "Choose an end date and time." });

@@ -36,6 +36,7 @@ export function ClaimFlow({
   memberId,
   shopName,
   shopCode,
+  country,
   privateOffer = false,
 }: {
   offerId: string;
@@ -44,6 +45,8 @@ export function ClaimFlow({
   shopName: string;
   /** For "Join to claim"; a claim already in the list never needs it. */
   shopCode?: string;
+  /** DI-03: the shop's country: "Valid until" is on its clock (none: the UK). */
+  country?: string | undefined;
   /** Accept and Skip instead of Claim. */
   privateOffer?: boolean;
 }): React.JSX.Element | null {
@@ -127,7 +130,7 @@ export function ClaimFlow({
             ) : null}
           </div>
           <CodeDigits code={code.code} label="Offer code" />
-          <p>Works once. Valid until {endLabel(new Date(code.expiresAt))}.</p>
+          <p>Works once. Valid until {endLabel(new Date(code.expiresAt), country)}.</p>
         </div>
       );
     }

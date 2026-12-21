@@ -40,6 +40,7 @@ import { gateShopRoute } from "@/server/portal/gate";
 import { readDailyTotals } from "@/server/repos/dashboard";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { listTeamOpenRequests } from "@/server/repos/point-requests";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { shopSummary } from "@/server/repos/shops";
 import { loadBroadcastBanner } from "@/server/services/broadcasts";
 import { listFeedback } from "@/server/services/feedback-inbox";
@@ -75,7 +76,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
   const now = new Date();
   const days = londonDays(now);
   const range = { from: days[0]?.start ?? now, to: days.at(-1)?.end ?? now };
-  const [shop, totals, requests, versions, planView, feedback, suggestions, broadcast] =
+  const [shop, totals, requests, versions, planView, feedback, suggestions, broadcast, country] =
     await Promise.all([
       shopSummary(scope),
       readDailyTotals(scope, range),
@@ -86,10 +87,11 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
       listFeedback(scope, { limit: OVERVIEW_FEEDBACK_ROWS }),
       loadSuggestionsPreview(scope),
       loadBroadcastBanner(scope),
+      readShopCountry(scope),
     ]);
   const suggestionLines = previewLines(suggestions.counts, suggestions.winbackDays);
   const view = overviewView({ days, totals, now });
-  const rows = queueRows(requests, { versions, role, now });
+  const rows = queueRows(requests, { versions, role, now, country });
   const banner = planView
     ? planBanner(planView.status, role, { plan: planView.plan, today: planView.today })
     : null;

@@ -24,6 +24,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { CountryCode } from "@/lib/countries";
 import { FRAUD_CONTACT_MESSAGE_MAX, FRAUD_RESOLUTIONS } from "@/lib/fraud/flags";
 import { FRAUD_SEVERITIES } from "@/lib/fraud/severity";
 import { id, tz } from "./_columns";
@@ -277,6 +278,8 @@ export type ReceiptData = {
   bonusGold: number;
   /** The approving team member's initials (≤ 3 letters; DECISIONS 26 Nov). */
   staffInitials: string;
+  /** DI-03: a non-UK shop's country, from its row at approval (absent = UK): the receipt's date is on its clock. */
+  country?: CountryCode | undefined;
 };
 
 export const receipts = pgTable(

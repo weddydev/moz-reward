@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-22 — DI-03 step B: receipts keep the shop's country; a Daily Drop's end is said on the shop's clock
+Decision: a non-UK shop's receipt snapshot (`receipts.data`) stores the shop's country, read from its row at approval, so the card, the celebration, the customer's list and the PDF all date it on that clock; a UK receipt's snapshot is unchanged. A Daily Drop still ends at UK midnight (T-31), so a Riyadh owner reads "Ends 23 Dec 2026, 03:00". The Requests page's "Approved today" starts at the shop's own midnight. Beyond the plan's list, customers also read an offer's end (feed, offer page, claims, private offers) on the shop's clock, and so do the scanner's last visit and the Customers list.
+Why: a snapshot must read the same whoever opens it, and an owner's 23:59 shown to customers as 20:59 would look like a bug in the demo.
+Consequence / revisit when: with T-31's real fix.
+
 ## 2026-12-22 — DI-03: quiet hours stay on UK time; the screen says them on the shop's clock
 Decision: marketing pushes keep the one 21:00–08:00 UK quiet window for every shop (T-31), so at a Riyadh shop they wait until 11:00 its time in winter and at a Karachi shop until 13:00; inboxes get the announcement at the time picked. The Announcements page says that hour on the shop's clock ("phones at 13:00"), and UK pages keep today's words. DI-03 is built in four parts (plan `docs/plans/DI-03.md`), adding two gaps in the brief a demo shop would see: request, receipt and offer times, and the shop's own money on its dashboard.
 Why: quiet hours are applied per push job for members of any shop, so a per-shop window is the background-rule work T-31 leaves out.

@@ -11,6 +11,7 @@ import {
   londonWall,
   londonWeekStart,
   shopDate,
+  shopDayStart,
   shopInstant,
   shopWall,
 } from "./time";
@@ -145,6 +146,18 @@ describe("[P2-03] London month start (New this month)", () => {
     expect(londonMonthStart(new Date(start.getTime() - 1)).toISOString()).toBe(
       "2026-09-30T23:00:00.000Z",
     );
+  });
+});
+
+describe("[DI-03] a shop's own day", () => {
+  it("starts at the shop's midnight; the UK's is London's, in GMT and in BST", () => {
+    const now = new Date("2026-12-22T21:30:00Z"); // 00:30 on the 23rd in Riyadh
+    expect(shopDayStart(now, "SA").toISOString()).toBe("2026-12-22T21:00:00.000Z");
+    expect(shopDayStart(now, "IN").toISOString()).toBe("2026-12-22T18:30:00.000Z");
+    for (const at of [now, new Date("2026-07-01T23:30:00Z"), new Date("2026-10-25T12:00:00Z")]) {
+      expect(shopDayStart(at, "GB")).toEqual(londonDayStart(at));
+      expect(shopDayStart(at, undefined)).toEqual(londonDayStart(at));
+    }
   });
 });
 

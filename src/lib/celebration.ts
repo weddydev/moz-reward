@@ -23,6 +23,8 @@ export type CelebrationReceipt = {
   goldEarned: number;
   bonusGold: number;
   staffInitials: string;
+  /** DI-03: the shop's country when it isn't the UK (absent = UK): the card's date is on that clock. */
+  country?: string | undefined;
 };
 
 export type Celebration = {
@@ -168,4 +170,5 @@ export const receiptView = (r: {
   goldEarned: r.data.goldEarned,
   bonusGold: r.data.bonusGold,
   staffInitials: r.data.staffInitials,
+  ...(r.data.country ? { country: r.data.country } : {}),
 });

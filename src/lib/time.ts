@@ -93,6 +93,10 @@ export function shopInstant(wallMs: number, country: string | undefined): number
 export const shopDate = (now: Date, country: string | undefined): string =>
   new Date(shopWall(now.getTime(), country)).toISOString().slice(0, 10);
 
+/** The instant the shop's calendar day containing `now` began (DI-03: "Approved today"); the UK's: `londonDayStart`. */
+export const shopDayStart = (now: Date, country: string | undefined): Date =>
+  new Date(shopInstant(Date.parse(`${shopDate(now, country)}T00:00:00Z`), country));
+
 /**
  * The instant the London day containing `now` began (00:00 UK time; P1-11 daily request cap). Across a clock
  * change the day is 23 or 25 hours long, so this is never `now` minus a fixed span.

@@ -33,6 +33,7 @@ export default async function NewOfferPage({
     <OfferEditor
       shopId={shopId}
       shop={editor.shop}
+      country={editor.country}
       bannerTexts={bannerTexts}
       offer={null}
       source={source ? editorSource(source) : null}

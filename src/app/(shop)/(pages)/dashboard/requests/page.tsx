@@ -5,7 +5,7 @@ import { boardRows } from "@/features/requests/view";
 import { RedeemConfirm } from "@/features/rewards/RedeemConfirm";
 import { versionActiveAt } from "@/lib/loyalty/programme";
 import { REQUEST_TTL_MS } from "@/lib/requests";
-import { londonDayStart } from "@/lib/time";
+import { shopDayStart } from "@/lib/time";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readApproveLimits } from "@/server/repos/approvals";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
@@ -14,6 +14,7 @@ import {
   listTeamRequestsPage,
   readQuickPicks,
 } from "@/server/repos/point-requests";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Requests" };
@@ -43,9 +44,11 @@ export default async function ShopRequestsPage({
   const approve = query["approve"];
   const openId = typeof approve === "string" && UUID.test(approve) ? approve.toLowerCase() : null;
   const now = new Date();
+  // DI-03: the times, and "today", are on the shop's own clock.
+  const country = await readShopCountry(scope);
   const span = {
     requestedAfter: new Date(now.getTime() - REQUEST_TTL_MS),
-    dayStart: londonDayStart(now),
+    dayStart: shopDayStart(now, country),
   };
   const [page, counts, versions, quickPicks, limits] = await Promise.all([
     listTeamRequestsPage(scope, { ...span, tab, before, limit: REQUESTS_PAGE_SIZE }),
@@ -75,7 +78,7 @@ export default async function ShopRequestsPage({
         shopId={shopId}
         tab={tab}
         counts={counts}
-        rows={boardRows(page.rows, { versions, role, now })}
+        rows={boardRows(page.rows, { versions, role, now, country })}
         older={page.next ? encodeCursor(page.next) : null}
         paged={before !== null}
         preview={{ versions, quickPicks, cap: limits.cap, limit: limits.limit }}

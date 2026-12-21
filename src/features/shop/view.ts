@@ -52,14 +52,15 @@ export function upcomingClosures(
 export const leaveRestoreBy = (now: Date): string => formatDate(addLondonDays(now, RESTORE_DAYS));
 
 /**
- * The pending state's copy (P1-11): when the request reached us (UK time) and who it waits for. A request goes
+ * The pending state's copy (P1-11): when the request reached us (on the shop's clock, DI-03) and who it waits for. A request goes
  * to the owner when the award is above the staff member's limit (P1-12); either way it expires after 24 h.
  */
 export function pendingRequestText(
   open: { status: "pending" | "awaiting_owner"; requestedAt: string },
   shopName: string,
+  country?: string,
 ): { title: string; body: string; expiry: string } {
-  const at = formatTime(new Date(open.requestedAt));
+  const at = formatTime(new Date(open.requestedAt), country);
   return open.status === "awaiting_owner"
     ? {
         title: "Waiting for the owner",
@@ -78,7 +79,7 @@ export type ReceiptRow = {
   id: string;
   /** "Receipt 12". */
   title: string;
-  /** "26 Nov 2026, 14:05" (UK time). */
+  /** "26 Nov 2026, 14:05" (UK time, or the shop's own). */
   when: string;
   /** "+120 gold": the visit's gold with any streak bonus. */
   gold: string;
@@ -96,11 +97,12 @@ export function receiptRow(receipt: {
   createdAt: Date;
   data: ReceiptSnapshot;
 }): ReceiptRow {
+  const { country } = receipt.data;
   const gold = receipt.data.goldEarned + receipt.data.bonusGold;
   return {
     id: receipt.id,
     title: `Receipt ${receipt.number.toLocaleString("en-GB")}`,
-    when: `${formatDate(receipt.createdAt)}, ${formatTime(receipt.createdAt)}`,
+    when: `${formatDate(receipt.createdAt, country)}, ${formatTime(receipt.createdAt, country)}`,
     gold: `+${gold.toLocaleString("en-GB")} gold`,
     items: receipt.data.items.length > 0 ? receipt.data.items.join(", ") : null,
     pdfHref: `/api/me/receipts/${encodeURIComponent(receipt.id)}/pdf`,

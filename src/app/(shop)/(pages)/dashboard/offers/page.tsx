@@ -1,4 +1,4 @@
-import { parseOfferTab } from "@/features/offers/editor-model";
+import { dropEndTime, parseOfferTab } from "@/features/offers/editor-model";
 import { OffersBoard } from "@/features/offers/OffersBoard";
 import { gateShopRoute } from "@/server/portal/gate";
 import { loadOffersPage } from "@/server/services/offers";
@@ -29,6 +29,8 @@ export default async function ShopOffersPage({
         shopId={shopId}
         tab={parseOfferTab(params.tab)}
         canManage={page.canManage}
+        country={page.country}
+        dropEnds={dropEndTime(now, page.country)}
         locks={{ offer: planView?.locks.offer ?? null, drop: planView?.locks.drop ?? null }}
         repost={page.repost ? { id: page.repost.id, title: page.repost.title } : null}
         offers={page.offers.map((o) => ({

@@ -339,3 +339,24 @@ describe("[DI-03] send times on the shop's own clock", () => {
     );
   });
 });
+
+describe("[DI-03] an offer's notification on the shop's own clock", () => {
+  const sendAt = at("2026-12-29T20:30:00Z");
+  const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 2 };
+  it("the editor's line and the full-cap messages name the shop's time", () => {
+    expect(offerNoticeLine(true, notice, "SA")).toContain("(29 Dec, 23:30)");
+    expect(offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt }, "IN")).toBe(
+      "Told 2 members on 30 Dec, 02:00.",
+    );
+    expect(
+      offerNoticeLine(
+        true,
+        { ...notice, status: "sent", sentAt: sendAt, recipientCount: null },
+        "PK",
+      ),
+    ).toBe("Members were told on 30 Dec, 01:30.");
+    expect(OFFER_NOTICE_MESSAGES.notNotified(sendAt, "IN")).toContain("30 Dec, 02:00;");
+    expect(OFFER_NOTICE_MESSAGES.movedNotNotified(sendAt, "SA")).toContain("29 Dec, 23:30)");
+    expect(OFFER_NOTICE_MESSAGES.notNotified(sendAt)).toContain("29 Dec, 20:30;");
+  });
+});

@@ -26,10 +26,13 @@ export type PrivateTarget = { membershipId: string; name: string } | { segment: 
 export function SendPrivateOffer({
   shopId,
   target,
+  country,
   block = false,
 }: {
   shopId: string;
   target: PrivateTarget;
+  /** DI-03: the shop's country: the end is picked on its clock (none: the UK). */
+  country?: string;
   block?: boolean;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
@@ -59,7 +62,9 @@ export function SendPrivateOffer({
         title="Send private offer"
         description={"name" in target ? `To ${target.name}` : "To a group of your members"}
       >
-        {open ? <PrivateOfferForm shopId={shopId} target={target} onSent={close} /> : null}
+        {open ? (
+          <PrivateOfferForm shopId={shopId} target={target} country={country} onSent={close} />
+        ) : null}
       </Overlay>
     </>
   );

@@ -1,3 +1,4 @@
+import { formatTime } from "@/lib/format-date";
 import { type BannerSpec, parseBannerSpec } from "@/lib/offers/banner-spec-base";
 import {
   BANNER_TEMPLATES,
@@ -6,6 +7,7 @@ import {
 } from "@/lib/offers/banner-templates";
 import {
   codePoints,
+  dropEndsAt,
   OFFER_LIMITS,
   OFFER_MESSAGES,
   type OfferAudience,
@@ -13,12 +15,12 @@ import {
   type OfferPhase,
   type OfferSegment,
 } from "@/lib/offers/rules";
-import { addDays, londonDate, londonInstant, londonWall } from "@/lib/time";
+import { addDays, shopDate, shopInstant, shopWall } from "@/lib/time";
 
 /**
  * The offer editor's model (P3-04 step D, plan §5): pure and client-safe, so the form, its tests and the pages
  * agree. The page hands the editor plain values (`EditorSource`); the editor keeps a `Draft` of strings while the
- * owner types, and `toOfferFields` turns it into the action's input (UK date + time fields become instants). The
+ * owner types, and `toOfferFields` turns it into the action's input (the shop's date + time fields become instants). The
  * server repeats every rule (zod, the service with its clock, the database).
  */
 
@@ -54,28 +56,45 @@ export const PHASE_LABELS: Readonly<Record<OfferPhase, string>> = {
   removed: "Removed",
 };
 
-/** An instant as the UK date and 24-hour time the form's date and time fields hold. */
-export function londonFields(at: Date): { date: string; time: string } {
-  const iso = new Date(londonWall(at.getTime())).toISOString();
+/** An instant as the date and 24-hour time the form's fields hold, on the shop's clock (DI-03; UK time without one). */
+export function shopFields(at: Date, country?: string): { date: string; time: string } {
+  const iso = new Date(shopWall(at.getTime(), country)).toISOString();
   return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
 }
+
+/** `shopFields` on UK time (the admin's Featured slots). */
+export const londonFields = (at: Date): { date: string; time: string } => shopFields(at);
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-/** The instant a UK date + time names (the spring gap moves to 02:00 BST); null when either field is malformed. */
-export function fromLondonFields(date: string, time: string): Date | null {
+/**
+ * The instant a date + time names on the shop's clock (in the UK the spring gap moves to 02:00 BST); null when either
+ * field is malformed.
+ */
+export function fromShopFields(date: string, time: string, country?: string): Date | null {
   if (!DATE_RE.test(date) || !TIME_RE.test(time)) return null;
   const wall = Date.parse(`${date}T${time}:00Z`);
   if (!Number.isFinite(wall)) return null;
   // `Date.parse` rolls 31 Feb over to March: refuse a date that isn't on the calendar.
   if (new Date(wall).toISOString().slice(0, 10) !== date) return null;
-  return new Date(londonInstant(wall));
+  return new Date(shopInstant(wall, country));
 }
+
+/** `fromShopFields` on UK time (the admin's Featured slots). */
+export const fromLondonFields = (date: string, time: string): Date | null =>
+  fromShopFields(date, time);
+
+/**
+ * When a Drop published now ends, on a non-UK shop's clock ("03:00"): a Drop ends at UK midnight at every shop (T-31).
+ * Null for a UK shop, whose words say midnight.
+ */
+export const dropEndTime = (now: Date, country?: string): string | null =>
+  country === undefined || country === "GB" ? null : formatTime(dropEndsAt(now), country);
 
 /** Days a new shop offer runs unless the owner changes it. */
 export const DEFAULT_OFFER_DAYS = 7;
-/** The end time a new shop offer starts with (the UK day's last minute). */
+/** The end time a new shop offer starts with (the shop day's last minute). */
 export const DEFAULT_END_TIME = "23:59";
 
 /** The builder's fields as typed (checked by `parseBannerSpec` as typed, by the server's `BANNER_SPEC` when rendered). */
@@ -168,11 +187,12 @@ export const headlineFromTitle = (title: string): string =>
 export function initialDraft(
   source: EditorSource | null,
   now: Date,
-  opts: { kind?: OfferKind } = {},
+  opts: { kind?: OfferKind; country?: string | undefined } = {},
 ): Draft {
-  const today = londonDate(now);
-  const start = source?.startsAt ? londonFields(new Date(source.startsAt)) : null;
-  const end = source?.endsAt ? londonFields(new Date(source.endsAt)) : null;
+  const { country } = opts;
+  const today = shopDate(now, country);
+  const start = source?.startsAt ? shopFields(new Date(source.startsAt), country) : null;
+  const end = source?.endsAt ? shopFields(new Date(source.endsAt), country) : null;
   const banner = source?.banner ?? null;
   const spec = banner?.spec
     ? { ...banner.spec }
@@ -184,7 +204,7 @@ export function initialDraft(
     terms: source?.terms ?? "",
     startNow: start === null,
     startDate: start?.date ?? today,
-    startTime: start?.time ?? londonFields(now).time,
+    startTime: start?.time ?? shopFields(now, country).time,
     endDate: end?.date ?? addDays(today, DEFAULT_OFFER_DAYS),
     endTime: end?.time ?? DEFAULT_END_TIME,
     audience: source?.audience ?? "all",
@@ -227,17 +247,23 @@ export type OfferFields = {
 const WHOLE = /^\d{1,6}$/;
 
 /** The instant the fields name: the saved one while they still show it, else the typed minute. */
-function instantOf(date: string, time: string, saved: string | null): string | null {
+function instantOf(
+  date: string,
+  time: string,
+  saved: string | null,
+  country: string | undefined,
+): string | null {
   if (saved) {
-    const shown = londonFields(new Date(saved));
+    const shown = shopFields(new Date(saved), country);
     if (shown.date === date && shown.time === time) return saved;
   }
-  return fromLondonFields(date, time)?.toISOString() ?? null;
+  return fromShopFields(date, time, country)?.toISOString() ?? null;
 }
 
 export function toOfferFields(
   d: Draft,
   bannerUploadId: string | null,
+  country?: string,
 ): { ok: true; fields: OfferFields } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const text = (field: "title" | "description" | "terms", needed?: string): void => {
@@ -254,11 +280,11 @@ export function toOfferFields(
   let endsAt: string | null = null;
   if (shop) {
     if (!d.startNow) {
-      const s = instantOf(d.startDate, d.startTime, d.saved.startsAt);
+      const s = instantOf(d.startDate, d.startTime, d.saved.startsAt, country);
       if (s) startsAt = s;
       else errors["startsAt"] = "Choose a start date and time.";
     }
-    endsAt = instantOf(d.endDate, d.endTime, d.saved.endsAt);
+    endsAt = instantOf(d.endDate, d.endTime, d.saved.endsAt, country);
     if (!endsAt) errors["endsAt"] = "Choose an end date and time.";
   }
   const claims = WHOLE.test(d.claimsPerCustomer) ? Number(d.claimsPerCustomer) : NaN;
@@ -292,8 +318,8 @@ export function toOfferFields(
 }
 
 /** What stops a save before anything is sent: the fields, and for a live offer its banner. Null: nothing. */
-export function formProblems(d: Draft, needsBanner: boolean): FieldErrors | null {
-  const fields = toOfferFields(d, null);
+export function formProblems(d: Draft, needsBanner: boolean, country?: string): FieldErrors | null {
+  const fields = toOfferFields(d, null, country);
   const errors: FieldErrors = fields.ok ? {} : { ...fields.errors };
   if (needsBanner && d.bannerMode === "template") {
     const spec = checkSpec(d.spec);

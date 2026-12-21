@@ -18,6 +18,7 @@ import {
 } from "@/server/repos/offer-notices";
 import type { OfferRecord } from "@/server/repos/offers";
 import { shopPlanGate } from "@/server/repos/plan-states";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { takeNoticeSlot } from "./announcements";
 import { audit } from "./audit";
 import {
@@ -70,7 +71,7 @@ export async function planOfferNotice(
       notice: "not_notified",
       message: (on === "move"
         ? OFFER_NOTICE_MESSAGES.movedNotNotified
-        : OFFER_NOTICE_MESSAGES.notNotified)(slot.freesAt),
+        : OFFER_NOTICE_MESSAGES.notNotified)(slot.freesAt, await readShopCountry(scope, tx)),
     };
   }
   // Starting now: it goes at once; a later start is picked up by the minute sweep at its time.

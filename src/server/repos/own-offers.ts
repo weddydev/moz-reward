@@ -69,6 +69,8 @@ export type OwnClaimRow = {
   id: string;
   offerId: string;
   shopName: string;
+  /** DI-03: the shop's country code: the dates are on its clock. */
+  country: string;
   confirmedAt: Date | null;
   member: boolean;
   /** Null once the offer was removed (RLS hides it). */
@@ -83,6 +85,7 @@ export async function listOwnClaims(scope: CustomerScope, limit: number): Promis
         id: offerClaims.id,
         offerId: offerClaims.offerId,
         shopName,
+        country: shops.country,
         confirmedAt: offerClaims.confirmedAt,
         leftAt: memberships.leftAt,
         title: offers.title,
@@ -107,6 +110,8 @@ export async function listOwnClaims(scope: CustomerScope, limit: number): Promis
 export type OwnPrivateOffer = {
   offerId: string;
   shopName: string;
+  /** DI-03: the shop's country code: the end is on its clock. */
+  country: string;
   title: string;
   description: string;
   terms: string | null;
@@ -158,6 +163,7 @@ function privateOffersOf(q: Executor, scope: CustomerScope, now: Date, ...extra:
     .select({
       offerId: offers.id,
       shopName,
+      country: shops.country,
       title: offers.title,
       description: offers.description,
       terms: offers.terms,

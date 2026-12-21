@@ -142,3 +142,33 @@ describe("[P1-12] recent receipts rows (C-69)", () => {
     });
   });
 });
+
+describe("[DI-03] the customer's request and receipts on the shop's clock", () => {
+  it("a request sent at 21:30 in Riyadh says 21:30", () => {
+    const open = { status: "pending" as const, requestedAt: "2026-12-22T18:30:00Z" };
+    expect(pendingRequestText(open, "Qahwa", "SA").body).toMatch(/^Sent at 21:30\./);
+    expect(pendingRequestText(open, "Qahwa").body).toMatch(/^Sent at 18:30\./);
+  });
+
+  it("a receipt's row and card carry the shop's clock from its snapshot", () => {
+    const row = receiptRow({
+      id: "r1",
+      number: 1,
+      createdAt: new Date("2026-12-22T20:00:00Z"),
+      data: {
+        shopName: "Chai Point",
+        address: null,
+        vatNumber: null,
+        approvedAt: "2026-12-22T20:00:00.000Z",
+        items: [],
+        amountPence: null,
+        goldEarned: 10,
+        bonusGold: 0,
+        staffInitials: "SL",
+        country: "IN",
+      },
+    });
+    expect(row.when).toBe("23 Dec 2026, 01:30");
+    expect(row.receipt.country).toBe("IN");
+  });
+});

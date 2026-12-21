@@ -5,6 +5,7 @@ import { gateShopRoute } from "@/server/portal/gate";
 import { readApproveLimits } from "@/server/repos/approvals";
 import { listProgrammeVersions } from "@/server/repos/loyalty";
 import { readQuickPicks } from "@/server/repos/point-requests";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Scan" };
@@ -18,10 +19,11 @@ export const metadata: Metadata = { title: "Scan" };
 export default async function ShopScanPage(): Promise<React.JSX.Element> {
   const { shopId, scope, role } = await gateShopRoute("/dashboard/scan");
   const now = new Date();
-  const [versions, quickPicks, limits] = await Promise.all([
+  const [versions, quickPicks, limits, country] = await Promise.all([
     listProgrammeVersions(scope),
     readQuickPicks(scope),
     readApproveLimits(scope),
+    readShopCountry(scope),
   ]);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
@@ -42,6 +44,7 @@ export default async function ShopScanPage(): Promise<React.JSX.Element> {
       <MemberScanner
         shopId={shopId}
         role={role}
+        country={country}
         preview={{ versions, quickPicks, cap: limits.cap, limit: limits.limit }}
       />
     </div>

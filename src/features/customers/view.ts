@@ -4,7 +4,7 @@ import { formatDate } from "@/lib/format-date";
 import { initialsOf } from "@/lib/initials";
 import { ingotPercent } from "@/lib/loyalty/ingot";
 import { formatPence } from "@/lib/money";
-import { londonDate } from "@/lib/time";
+import { shopDate } from "@/lib/time";
 import type { CustomerRow } from "@/server/repos/customers";
 
 /**
@@ -56,10 +56,11 @@ export const segmentEmpty = (segment: CustomerSegment): { title: string; message
 const count = new Intl.NumberFormat("en-GB");
 const DAY_MS = 86_400_000;
 
-/** "Today", "Yesterday", "5 days ago", by UK calendar day (so a visit at 23:59 last night is Yesterday). */
-export function daysAgoLabel(at: Date, now: Date): string {
+/** "Today", "Yesterday", "5 days ago", by the shop's calendar day (the UK's without a `country`; so a visit at 23:59 last night is Yesterday). */
+export function daysAgoLabel(at: Date, now: Date, country?: string): string {
   const days = Math.round(
-    (Date.parse(`${londonDate(now)}T00:00:00Z`) - Date.parse(`${londonDate(at)}T00:00:00Z`)) /
+    (Date.parse(`${shopDate(now, country)}T00:00:00Z`) -
+      Date.parse(`${shopDate(at, country)}T00:00:00Z`)) /
       DAY_MS,
   );
   if (days <= 0) return "Today";
@@ -94,7 +95,7 @@ export type CustomerView = {
   tier: string;
 };
 
-export function customerView(row: CustomerRow, now: Date): CustomerView {
+export function customerView(row: CustomerRow, now: Date, country?: string): CustomerView {
   const status: CustomerStatus = row.erased ? "erased" : row.leftAt ? "left" : "active";
   const name = row.erased ? "Former member" : (row.name ?? "Member");
   const size = row.ingotSize;
@@ -105,10 +106,10 @@ export function customerView(row: CustomerRow, now: Date): CustomerView {
     memberId: row.erased || !row.memberId ? null : formatMemberId(row.memberId),
     status,
     statusLabel: status === "erased" ? "Former member" : status === "left" ? "Left" : null,
-    joined: formatDate(row.joinedAt),
+    joined: formatDate(row.joinedAt, country),
     visits: count.format(row.visits),
-    lastVisit: row.lastVisitAt ? formatDate(row.lastVisitAt) : "No visits yet",
-    lastVisitAgo: row.lastVisitAt ? daysAgoLabel(row.lastVisitAt, now) : null,
+    lastVisit: row.lastVisitAt ? formatDate(row.lastVisitAt, country) : "No visits yet",
+    lastVisitAgo: row.lastVisitAt ? daysAgoLabel(row.lastVisitAt, now, country) : null,
     spend: formatPence(row.totalSpendPence),
     averageSpend:
       row.visits > 0 && row.totalSpendPence > 0

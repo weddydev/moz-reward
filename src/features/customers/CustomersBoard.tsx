@@ -67,6 +67,7 @@ export function CustomersBoard({
   rows,
   next,
   now,
+  country,
   actions,
 }: {
   shopId: string;
@@ -79,6 +80,8 @@ export function CustomersBoard({
   next: CustomerCursor | null;
   /** The server's clock for the first render, so "2 days ago" reads the same before and after hydration. */
   now: Date;
+  /** DI-03: the shop's country: its members' dates are on its calendar (none: the UK). */
+  country?: string;
   /** Beside the sort (the owner's Export CSV); the page header's corner belongs to the shell's Scan button. */
   actions?: React.ReactNode;
 }): React.JSX.Element {
@@ -169,7 +172,7 @@ export function CustomersBoard({
 
   const list = found ? found.rows : [...rows, ...(more?.rows ?? [])];
   const nextCursor = found ? found.next : more ? more.next : next;
-  const views = list.map((r) => customerView(r, clock));
+  const views = list.map((r) => customerView(r, clock, country));
 
   // A segment or sort change moves the URL (the server reads the list); a search showing runs again on it.
   const go = (s: CustomerSegment, o: CustomerSort): void => {

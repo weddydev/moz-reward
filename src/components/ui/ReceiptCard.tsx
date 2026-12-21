@@ -101,7 +101,7 @@ export function ReceiptCard({
         </div>
         <div>
           <dt>Date</dt>
-          <dd>{formatDateTime(new Date(receipt.approvedAt))}</dd>
+          <dd>{formatDateTime(new Date(receipt.approvedAt), receipt.country)}</dd>
         </div>
         {receipt.items.length > 0 ? (
           <div>

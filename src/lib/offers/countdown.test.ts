@@ -38,3 +38,11 @@ describe("[P3-05] countdowns run on the server's clock", () => {
     expect(lastDayText("2026-12-05T17:00:00.000Z")).toBe("Ends 5 Dec 2026");
   });
 });
+
+describe("[DI-03] an offer's last day on the shop's date", () => {
+  it("an Indian shop's end at 02:00 is that day there, the day before in the UK", () => {
+    expect(lastDayText("2026-12-29T20:30:00.000Z", "IN")).toBe("Ends 30 Dec 2026");
+    expect(lastDayText("2026-12-29T20:30:00.000Z")).toBe("Ends 29 Dec 2026");
+    expect(lastDayText("2026-12-29T21:00:00.000Z", "SA")).toBe("Ends 29 Dec 2026"); // midnight in Riyadh
+  });
+});

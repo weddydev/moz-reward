@@ -63,6 +63,7 @@ export type FeedRow = {
   shopName: string;
   shopLogoUrl: string | null;
   town: string | null;
+  country: string;
   distanceM: number | null;
   claimsPerCustomer: number;
   stockLimit: number | null;
@@ -160,6 +161,7 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
       shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
       shopLogoUrl: shops.logoUrl,
       town: shops.town,
+      country: shops.country,
       distanceM: distance,
       claimsPerCustomer: offers.claimsPerCustomer,
       stockLimit: offers.stockLimit,

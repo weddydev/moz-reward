@@ -125,3 +125,12 @@ describe("[P1-12] receipt PDF bytes", () => {
     }
   });
 });
+
+describe("[DI-03] receipt PDF on the shop's clock", () => {
+  it("dates a demo country's receipt on its shop's clock; an unknown country is refused", () => {
+    const sa = data({ approvedAt: "2026-12-22T21:30:00.000Z", country: "SA" });
+    expect(parseReceiptData(sa)).toEqual(sa);
+    expect(receiptLines(1, sa)[1]).toEqual(["Date", "23 Dec 2026, 00:30"]);
+    expect(parseReceiptData({ ...sa, country: "US" })).toBeNull();
+  });
+});

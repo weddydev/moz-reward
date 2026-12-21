@@ -69,6 +69,7 @@ const toCard = (r: FeedRow): OfferCard => ({
   shopName: r.shopName,
   shopLogoUrl: r.shopLogoUrl,
   town: r.town,
+  ...(r.country === "GB" ? {} : { country: r.country }),
   distanceM: r.distanceM,
   soldOut: r.soldOut,
   banner: bannerOf(r.variants),

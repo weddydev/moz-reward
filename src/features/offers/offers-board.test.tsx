@@ -286,3 +286,60 @@ describe("[P3-04] Offer editor before hydration (KI-137)", () => {
     expect(container.querySelector("[data-hydrating]")).toBeNull();
   });
 });
+
+describe("[DI-03] the offer form at a non-UK shop", () => {
+  const form = (kind: "shop" | "daily_drop", country?: string): React.JSX.Element => (
+    <OfferEditor
+      shopId={SHOP}
+      shop={{ name: "Qahwa House", logoUrl: null, town: "Riyadh", category: "cafe" }}
+      bannerTexts={CONTENT_SETTING_DEFAULTS.banner_template_texts}
+      offer={null}
+      source={{
+        kind,
+        title: "Free dates",
+        description: "With any coffee.",
+        terms: null,
+        startsAt: "2026-12-23T06:00:00.000Z",
+        endsAt: "2026-12-30T20:59:00.000Z",
+        audience: "all",
+        audienceSegment: null,
+        ageRestricted: false,
+        claimsPerCustomer: 1,
+        stockLimit: null,
+        notify: false,
+        banner: null,
+      }}
+      nowIso="2026-12-22T12:00:00Z"
+      canManage
+      dropTakenToday={false}
+      locks={OPEN}
+      {...(country ? { country } : {})}
+    />
+  );
+  const value = (id: string): string => screen.getByTestId<HTMLInputElement>(id).value;
+
+  it("names the country and fills the shop's own times; a UK form keeps its words and times", () => {
+    const { unmount } = render(form("shop", "SA"));
+    const validity = screen.getByTestId("offer-validity").textContent;
+    expect(validity).toContain("When it runs (Saudi Arabia)");
+    expect(validity).not.toContain("UK");
+    expect([value("offer-start-time"), value("offer-end-time")]).toEqual(["09:00", "23:59"]);
+    unmount();
+    render(form("shop"));
+    expect(screen.getByTestId("offer-validity").textContent).toContain("When it runs (UK time)");
+    expect([value("offer-start-time"), value("offer-end-time")]).toEqual(["06:00", "20:59"]);
+  });
+
+  it("a Daily Drop says when it ends on the shop's clock; a UK one still says 23:59 today", () => {
+    const { unmount } = render(form("daily_drop", "SA"));
+    const said = screen.getByTestId("offer-drop-times").textContent;
+    expect(said).toContain("Ends 23 Dec 2026, 03:00.");
+    expect(said).toContain("runs until the next 03:00.");
+    expect(said).not.toContain("UK");
+    unmount();
+    render(form("daily_drop", "GB"));
+    expect(screen.getByTestId("offer-drop-times").textContent).toBe(
+      "Ends 23:59 today. A Daily Drop starts when you publish it and runs until midnight, UK time. You can post one a day.",
+    );
+  });
+});

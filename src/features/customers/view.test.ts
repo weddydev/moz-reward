@@ -123,3 +123,19 @@ describe("[P2-03] customers view: one row", () => {
     expect(customerView(row({ name: "مريم" }), NOW).name).toBe("مريم");
   });
 });
+
+describe("[DI-03] a member's dates on the shop's own calendar", () => {
+  it("joined, last visit and how long ago follow the shop's date", () => {
+    const now = new Date("2026-12-22T21:30:00Z"); // 00:30 on the 23rd in Riyadh
+    const r = row({
+      joinedAt: new Date("2026-12-01T22:00:00Z"),
+      lastVisitAt: new Date("2026-12-22T20:00:00Z"),
+    });
+    expect(customerView(r, now, "SA")).toMatchObject({
+      joined: "2 Dec 2026",
+      lastVisit: "22 Dec 2026",
+      lastVisitAgo: "Yesterday",
+    });
+    expect(customerView(r, now)).toMatchObject({ joined: "1 Dec 2026", lastVisitAgo: "Today" });
+  });
+});

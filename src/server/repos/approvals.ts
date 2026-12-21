@@ -1,5 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import type { CountryCode } from "@/lib/countries";
 import type { MilestonePercent } from "@/lib/loyalty/programme";
 import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -260,7 +261,12 @@ export async function readAwardCap(
 export async function readReceiptShop(
   scope: ShopScope,
   tx: Transaction,
-): Promise<{ name: string; address: string | null; vatNumber: string | null }> {
+): Promise<{
+  name: string;
+  address: string | null;
+  vatNumber: string | null;
+  country: CountryCode;
+}> {
   const [row] = await withScope(
     scope,
     (q) =>
@@ -273,6 +279,7 @@ export async function readReceiptShop(
           town: shops.town,
           postcode: shops.postcode,
           vatNumber: shops.vatNumber,
+          country: shops.country,
         })
         .from(shops)
         .where(inShop(shops.id, scope))
@@ -289,6 +296,7 @@ export async function readReceiptShop(
     name: row.tradingName?.trim() || row.name,
     address: address || null,
     vatNumber: vat ? vat : null,
+    country: row.country,
   };
 }
 

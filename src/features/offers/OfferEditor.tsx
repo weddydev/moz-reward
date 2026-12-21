@@ -30,6 +30,7 @@ import type { OfferBodyData } from "@/features/offers-feed/OfferBody";
 import { waitForUpload } from "@/features/uploads/upload-client";
 import { formatDayTime } from "@/lib/announcements";
 import type { BannerTemplateTexts } from "@/lib/content-settings";
+import { countryName } from "@/lib/countries";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import {
   dropEndsAt,
@@ -60,7 +61,8 @@ import {
   type FieldErrors,
   firstErrors,
   formProblems,
-  fromLondonFields,
+  dropEndTime,
+  fromShopFields,
   headlineFromTitle,
   initialDraft,
   type OfferTab,
@@ -69,6 +71,7 @@ import {
 import { OfferPreview } from "./OfferPreview";
 import { EndEarlyDialog } from "./OffersBoard";
 import { useBannerImage } from "./use-banner-image";
+import { endLabel } from "./when";
 
 /** Where the editor stands with an existing offer (edit page); null on the new-offer page. */
 export type EditorOffer = {
@@ -89,17 +92,17 @@ const AUDIENCE_HINTS: Readonly<Record<OfferAudience, string>> = {
   segment: "Only the group of members you choose below.",
 };
 
-/** The publish toast's second sentence when members will be told (now, or at a later start; UK time). */
-function noticeToast(sendAt: Date | string, now: Date): string {
+/** The publish toast's second sentence when members will be told (now, or at a later start; the shop's clock). */
+function noticeToast(sendAt: Date | string, now: Date, country: string | undefined): string {
   const at = new Date(sendAt);
   return at.getTime() - now.getTime() > 60_000
-    ? `Members will be told when it starts (${formatDayTime(at)}).`
+    ? `Members will be told when it starts (${formatDayTime(at, undefined, country)}).`
     : "Telling your members now.";
 }
 
 /**
  * Create or edit an offer (P3-04, DESIGN §15 screen 17, reference d17; plan §5): the type (shop offer or Daily
- * Drop), details with counters, validity in UK time, audience, 18+, claims and stock, the banner builder, and the
+ * Drop), details with counters, validity on the shop's clock, audience, 18+, claims and stock, the banner builder, and the
  * live phone preview (a sticky column from 1024 px, a sheet on phones). Save draft / Publish on a new or draft
  * offer, Save changes and End early on a live one; a live offer's locked fields are shown read-only with the
  * reason. Publishing renders the banner first ("Preparing banner…"). A paused plan or a missing permission
@@ -116,6 +119,7 @@ export function OfferEditor({
   dropTakenToday,
   locks,
   noticeLine = null,
+  country,
 }: {
   shopId: string;
   shop: OfferShop;
@@ -131,6 +135,8 @@ export function OfferEditor({
   locks: { offer: string | null; drop: string | null };
   /** P3-08: a published offer's notification, in a line (the choice is made at publish only). */
   noticeLine?: string | null;
+  /** DI-03: the shop's country, from its row: the form's dates and times are on its clock (none: the UK). */
+  country?: string;
 }): React.JSX.Element {
   const router = useRouter();
   // The editor's segment can hydrate after the root's `data-hydrated`; text typed before that would be put back by
@@ -138,7 +144,7 @@ export function OfferEditor({
   const hydrated = useHydrated();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const [draft, setDraft] = useState<Draft>(() => {
-    const d = initialDraft(source, now);
+    const d = initialDraft(source, now, { country });
     // A copy can't be a Drop while today's is up: it opens as a shop offer.
     return !offer && d.kind === "daily_drop" && dropTakenToday ? { ...d, kind: "shop" } : d;
   });
@@ -173,6 +179,7 @@ export function OfferEditor({
   const isLive = !isNew && (offer.phase === "running" || offer.phase === "scheduled");
   const closed = !isNew && !isDraft && !isLive;
   const drop = draft.kind === "daily_drop";
+  const dropEnds = dropEndTime(now, country);
   const planLock = drop ? locks.drop : locks.offer;
   const readOnlyReason = !canManage
     ? OFFER_MESSAGES.noPermission
@@ -194,7 +201,7 @@ export function OfferEditor({
   const banner = draft.bannerMode === "upload" ? (draft.upload?.url ?? null) : liveBanner;
   const preview = (
     <OfferPreview
-      offer={previewOffer(draft, shop, banner, now)}
+      offer={previewOffer(draft, shop, banner, now, country)}
       category={shop.category}
       now={nowIso}
     />
@@ -238,7 +245,7 @@ export function OfferEditor({
     setFormError(null);
     try {
       // Every problem the form can see, before the banner is made.
-      const problems = formProblems(draft, intent !== "draft");
+      const problems = formProblems(draft, intent !== "draft", country);
       if (problems) {
         setErrors(problems);
         setTries((n) => n + 1);
@@ -249,7 +256,7 @@ export function OfferEditor({
         setTries((n) => n + 1);
         return;
       }
-      const fields = toOfferFields(draft, banner.id);
+      const fields = toOfferFields(draft, banner.id, country);
       if (!fields.ok) return; // checked above
       setStage("saving");
       const res = isNew
@@ -282,17 +289,17 @@ export function OfferEditor({
             ? "Draft saved."
             : intent === "publish"
               ? notice
-                ? `Published. ${noticeToast(notice.sendAt, new Date())}`
+                ? `Published. ${noticeToast(notice.sendAt, new Date(), country)}`
                 : "Published."
               : notice
-                ? `Saved. ${noticeToast(notice.sendAt, new Date())}`
+                ? `Saved. ${noticeToast(notice.sendAt, new Date(), country)}`
                 : "Saved.",
           "success",
         );
       const tab: OfferTab =
         intent === "draft"
           ? "drafts"
-          : !drop && !draft.startNow && isScheduled(draft, now)
+          : !drop && !draft.startNow && isScheduled(draft, now, country)
             ? "scheduled"
             : "live";
       router.push(tab === "live" ? "/dashboard/offers" : `/dashboard/offers?tab=${tab}`);
@@ -407,7 +414,7 @@ export function OfferEditor({
                         value: "daily_drop",
                         label: "Daily Drop",
                         detail: dropTakenToday
-                          ? "Next one after midnight"
+                          ? `Next one after ${dropEnds ?? "midnight"}`
                           : locks.drop
                             ? "Paused with your plan"
                             : "Today only, 1 a day",
@@ -477,6 +484,8 @@ export function OfferEditor({
                     errors={errors}
                     tries={tries}
                     startLocked={startLocked}
+                    now={now}
+                    country={country}
                   />
                   <div className="flex flex-col gap-2" data-testid="offer-audience">
                     <span className="text-body font-semibold">Who can claim it</span>
@@ -783,17 +792,26 @@ export function OfferEditor({
 }
 
 /** A shop offer starting at a later time lands under Scheduled. */
-function isScheduled(d: Draft, now: Date): boolean {
-  const start = fromLondonFields(d.startDate, d.startTime);
+function isScheduled(d: Draft, now: Date, country: string | undefined): boolean {
+  const start = fromShopFields(d.startDate, d.startTime, country);
   return start !== null && start.getTime() > now.getTime();
 }
 
 /** The offer as the form stands, for the preview (a new offer's end is always prefilled). */
-function previewOffer(d: Draft, shop: OfferShop, banner: string | null, now: Date): OfferBodyData {
+function previewOffer(
+  d: Draft,
+  shop: OfferShop,
+  banner: string | null,
+  now: Date,
+  country: string | undefined,
+): OfferBodyData {
   const end =
-    d.kind === "daily_drop" ? dropEndsAt(now) : (fromLondonFields(d.endDate, d.endTime) ?? now);
+    d.kind === "daily_drop"
+      ? dropEndsAt(now)
+      : (fromShopFields(d.endDate, d.endTime, country) ?? now);
   return {
     id: "preview",
+    ...(country ? { country } : {}),
     kind: d.kind,
     title: d.title.trim() || "Your offer's title",
     description: d.description.trim() || "What customers get, in a sentence or two.",
@@ -819,15 +837,20 @@ function Validity({
   errors,
   tries,
   startLocked,
+  now,
+  country,
 }: {
   draft: Draft;
   set: <K extends keyof Draft>(key: K, value: Draft[K]) => void;
   errors: FieldErrors;
   tries: number;
   startLocked: boolean;
+  now: Date;
+  country: string | undefined;
 }): React.JSX.Element {
   const startError = useId();
   if (draft.kind === "daily_drop") {
+    const ends = dropEndTime(now, country);
     return (
       <div
         className="bg-champagne/50 flex items-start gap-2 rounded-2xl p-4"
@@ -835,15 +858,27 @@ function Validity({
       >
         <Icon icon={Zap} size={18} className="text-gold-deep mt-0.5 shrink-0" />
         <p className="text-small">
-          <span className="font-semibold">Ends 23:59 today.</span> A Daily Drop starts when you
-          publish it and runs until midnight, UK time. You can post one a day.
+          {ends ? (
+            <>
+              <span className="font-semibold">Ends {endLabel(dropEndsAt(now), country)}.</span> A
+              Daily Drop starts when you publish it and runs until the next {ends}. You can post one
+              a day.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">Ends 23:59 today.</span> A Daily Drop starts when you
+              publish it and runs until midnight, UK time. You can post one a day.
+            </>
+          )}
         </p>
       </div>
     );
   }
   return (
     <div className="@container flex flex-col gap-3" data-testid="offer-validity">
-      <span className="text-body font-semibold">When it runs (UK time)</span>
+      <span className="text-body font-semibold">
+        When it runs ({country && country !== "GB" ? countryName(country) : "UK time"})
+      </span>
       <Switch
         checked={draft.startNow}
         onCheckedChange={(v) => {

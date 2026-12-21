@@ -57,10 +57,13 @@ export function MemberScanner({
   shopId,
   role,
   preview,
+  country,
 }: {
   shopId: string;
   role: "owner" | "staff";
   preview: PreviewInputs;
+  /** DI-03: the shop's country: the last visit's date is on its calendar (none: the UK). */
+  country?: string;
 }): React.JSX.Element {
   const router = useRouter();
   useUpdateHold("member-scanner", true);
@@ -447,7 +450,7 @@ export function MemberScanner({
           <ApproveForm
             key={found.key}
             shopId={shopId}
-            row={scanRow(member, preview.versions, new Date())}
+            row={scanRow(member, preview.versions, new Date(), country)}
             streak={member.streak}
             preview={preview}
             pad={!desktop}

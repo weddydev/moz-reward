@@ -1,6 +1,7 @@
 import "server-only";
 import PDFDocument from "pdfkit";
 import { z } from "zod";
+import { COUNTRY_CODES } from "@/lib/countries";
 import { formatDate, formatTime } from "@/lib/format-date";
 import type { ReceiptData } from "@/server/db/schema";
 
@@ -73,6 +74,7 @@ const RECEIPT_DATA = z
     goldEarned: z.number().int().min(0).max(1_000_000),
     bonusGold: z.number().int().min(0).max(1_000_000),
     staffInitials: z.string().max(3),
+    country: z.enum(COUNTRY_CODES).optional(),
   })
   .strict();
 
@@ -90,7 +92,7 @@ export function receiptLines(number: number, data: ReceiptData): [string, string
   const approved = new Date(data.approvedAt);
   const lines: [string, string][] = [
     ["Receipt no.", count(number)],
-    ["Date", `${formatDate(approved)}, ${formatTime(approved)}`],
+    ["Date", `${formatDate(approved, data.country)}, ${formatTime(approved, data.country)}`],
   ];
   const items = data.items
     .slice(0, MAX.items)

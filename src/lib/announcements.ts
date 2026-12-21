@@ -70,14 +70,14 @@ export type OfferNoticeStatus = (typeof OFFER_NOTICE_STATUSES)[number];
 
 export const OFFER_NOTICE_MESSAGES = {
   /** After publish (or a moved start) when the cap is full: the offer is live, nobody is told. */
-  notNotified: (freesAt: Date | null): string =>
+  notNotified: (freesAt: Date | null, country?: string): string =>
     freesAt
-      ? `Published, not notified: you've used both notices for this week. The next one frees on ${formatDayTime(freesAt)}; you can link this offer in an announcement then.`
+      ? `Published, not notified: you've used both notices for this week. The next one frees on ${formatDayTime(freesAt, undefined, country)}; you can link this offer in an announcement then.`
       : "Published, not notified: you've used both notices for this week.",
   /** After a moved start when the week of the new start is full: saved, the notice is dropped. */
-  movedNotNotified: (freesAt: Date | null): string =>
+  movedNotNotified: (freesAt: Date | null, country?: string): string =>
     freesAt
-      ? `Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on ${formatDayTime(freesAt)}).`
+      ? `Saved. Members won't be told: both notices are used in the week of the new start (the next one frees on ${formatDayTime(freesAt, undefined, country)}).`
       : "Saved. Members won't be told: both notices are used in the week of the new start.",
 } as const;
 
@@ -89,21 +89,25 @@ export type OfferNoticeView = {
   recipientCount: number | null;
 } | null;
 
-/** The editor's line about a live offer's notification (null: the owner didn't ask for one). */
-export function offerNoticeLine(notify: boolean, notice: OfferNoticeView): string | null {
+/** The editor's line about a live offer's notification (null: the owner didn't ask for one), on the shop's clock. */
+export function offerNoticeLine(
+  notify: boolean,
+  notice: OfferNoticeView,
+  country?: string,
+): string | null {
   if (!notify) return null;
   if (!notice)
     return "Members weren't told: both of this week's notices were used when it was published.";
   switch (notice.status) {
     case "scheduled":
-      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt)}).`;
+      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt, undefined, country)}).`;
     case "sending":
       return "Telling members now.";
     case "sent": {
       const n = notice.recipientCount;
       if (n === null)
-        return `Members were told on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
-      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt)}.`;
+        return `Members were told on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
+      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
     }
     case "not_sent":
       return "Members weren't told: the offer wasn't running when the notice was due.";

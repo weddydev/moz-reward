@@ -52,6 +52,7 @@ export function scanRow(
   found: VerifyFound,
   versions: readonly (VersionDates & { earnMode: EarnMode })[],
   now: Date,
+  country?: string,
 ): QueueRow {
   return {
     id: "scan",
@@ -61,7 +62,9 @@ export function scanRow(
     requestedAt: "Now",
     requestedIso: now.toISOString(),
     visits: visitsText(found.purchaseCount),
-    lastVisit: found.lastVisitIso ? `Last visit ${formatDate(new Date(found.lastVisitIso))}` : null,
+    lastVisit: found.lastVisitIso
+      ? `Last visit ${formatDate(new Date(found.lastVisitIso), country)}`
+      : null,
     amountRequired: versionActiveAt(versions, now)?.earnMode === "per_pound",
     proposal: null,
     canDecide: true,

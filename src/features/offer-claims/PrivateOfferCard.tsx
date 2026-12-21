@@ -29,7 +29,7 @@ export function PrivateOfferCard({
           {o.title}
         </Heading>
         <p className="text-small text-ink-2 break-words">
-          {o.shopName} · until {endLabel(o.endsAt)}
+          {o.shopName} · until {endLabel(o.endsAt, o.country)}
         </p>
       </div>
       <p className="text-body break-words whitespace-pre-line">{o.description}</p>
@@ -42,6 +42,7 @@ export function PrivateOfferCard({
           step={step}
           memberId={memberId}
           shopName={o.shopName}
+          country={o.country}
           privateOffer={step.kind === "claim"}
         />
       </div>

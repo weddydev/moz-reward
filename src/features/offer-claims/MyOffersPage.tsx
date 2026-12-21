@@ -17,7 +17,7 @@ type Claim = MyOffers["claims"][number];
 function claimLine(c: Claim): string {
   switch (c.state) {
     case "used":
-      return c.confirmedAt ? `Used ${formatDate(c.confirmedAt)}` : "Used";
+      return c.confirmedAt ? `Used ${formatDate(c.confirmedAt, c.country)}` : "Used";
     case "expired":
       return "Expired";
     case "gone":
@@ -25,7 +25,7 @@ function claimLine(c: Claim): string {
     case "left":
       return `Rejoin ${c.shopName} to use it.`;
     case "ready":
-      return c.offer?.endsAt ? `Valid until ${endLabel(c.offer.endsAt)}` : "";
+      return c.offer?.endsAt ? `Valid until ${endLabel(c.offer.endsAt, c.country)}` : "";
   }
 }
 
@@ -82,6 +82,7 @@ export function MyOffersPage({ offers, now }: { offers: MyOffers; now: Date }): 
                         step={{ kind: "show", claimId: c.id }}
                         memberId={memberId}
                         shopName={c.shopName}
+                        country={c.country}
                       />
                     </div>
                   ) : null}

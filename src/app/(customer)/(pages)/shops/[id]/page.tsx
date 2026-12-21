@@ -101,7 +101,11 @@ export default async function ShopPage({
         member={member}
         vault={vaultData}
         welcome={query.welcome === "1"}
-        request={openView || takesRequests ? { open: openView, userId: scope.userId } : null}
+        request={
+          openView || takesRequests
+            ? { open: openView, userId: scope.userId, country: shop.country }
+            : null
+        }
         receipts={receipts.map(receiptRow)}
         offers={offers}
         rate={

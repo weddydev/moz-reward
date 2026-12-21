@@ -45,12 +45,15 @@ export function RequestPoints({
   shopName,
   open,
   userId,
+  country,
 }: {
   shopId: string;
   shopName: string;
   open: OpenRequestView | null;
   /** The signed-in customer: a tap queued offline is theirs alone (request-queue.ts). */
   userId: string;
+  /** DI-03: the shop's country: "Sent at" is on its clock (none: the UK). */
+  country?: string | undefined;
 }): React.JSX.Element {
   const router = useRouter();
   const inFlight = useRef(false);
@@ -142,7 +145,7 @@ export function RequestPoints({
   }
 
   if (open && !rolling) {
-    const text = pendingRequestText(open, shopName);
+    const text = pendingRequestText(open, shopName, country);
     return (
       <Card
         // A quiet rise where the button was (design review M1): the taller card doesn't just appear.
