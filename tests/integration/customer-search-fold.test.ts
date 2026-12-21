@@ -24,6 +24,9 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 
+/** Demo mode off: UK mobiles only. */
+const UK_ONLY = { defaultCountry: "GB", allowed: ["GB"] } as const;
+
 /**
  * P4-10 A1 (FOLLOWUPS L131), migration 0138 and its security design check (13 Dec; plan docs/plans/p4-10-steps.md
  * step A1): the shop Customers search folds the raw term (NFKC, unaccent, lower) before escaping it, so "Zoe" finds
@@ -53,7 +56,7 @@ async function member(shopId: string, name: string, profile = {}) {
 
 /** Every page of the directory for the box text `q`, through the app's parser (as the action does). */
 async function found(scope: ShopScope, q: string): Promise<string[]> {
-  const search = parseCustomerSearch(q, phoneBlindIndex);
+  const search = parseCustomerSearch(q, phoneBlindIndex, UK_ONLY);
   const page = await readCustomerDirectory(scope, {
     now: new Date(),
     segment: "all",
@@ -118,12 +121,12 @@ describe("[P4-10] customer search folds the term: accents, width, case (FOLLOWUP
     expect(await found(ownerA, "sa＼％")).toEqual(["Sa\\%m Literal"]);
     // `___` and `%%%` (as wildcards, every name of 3+ characters) have no letter or digit: too short (A1 review M1).
     for (const term of ["＿＿＿", "％％％"]) {
-      expect(parseCustomerSearch(term, phoneBlindIndex), term).toEqual({ kind: "short" });
+      expect(parseCustomerSearch(term, phoneBlindIndex, UK_ONLY), term).toEqual({ kind: "short" });
       expect(await pgCode(() => direct(ownerA, term)), term).toBe("22023");
     }
     // Folded to 2 ASCII characters: too short for the app, and the definer refuses them itself.
-    expect(parseCustomerSearch("％％", phoneBlindIndex)).toEqual({ kind: "short" });
-    expect(parseCustomerSearch("＼a", phoneBlindIndex)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch("％％", phoneBlindIndex, UK_ONLY)).toEqual({ kind: "short" });
+    expect(parseCustomerSearch("＼a", phoneBlindIndex, UK_ONLY)).toEqual({ kind: "short" });
     expect(await pgCode(() => direct(ownerA, "％％"))).toBe("22023");
     expect(await pgCode(() => direct(ownerA, "＼a"))).toBe("22023");
     // ASCII wildcards stay text too (the definer escapes after folding).
@@ -181,7 +184,7 @@ describe("[P4-10] 2-character Chinese, Japanese or Korean names", () => {
       "Ⅻa",
     ];
     for (const q of tricky) {
-      const parsed = parseCustomerSearch(q, phoneBlindIndex);
+      const parsed = parseCustomerSearch(q, phoneBlindIndex, UK_ONLY);
       if (parsed?.kind !== "text") continue;
       expect(await pgCode(() => direct(ownerA, parsed.term)), q).toBeUndefined();
     }
@@ -217,7 +220,7 @@ async function probe(term: string): Promise<{ index: number; total: number }> {
 describe("[P4-10] a term with nothing for the trigram index to look up never reaches the probe (A1 review M1)", () => {
   it("[P4-10] '---', '...', '－－－', 'a--', 'a😀😀' would read every profile on the platform: the app calls them short and the definer refuses them", async () => {
     for (const term of ["---", "...", "－－－", "a--", "a😀😀", "😀😀😀", "王-"]) {
-      expect(parseCustomerSearch(term, phoneBlindIndex), term).toEqual({ kind: "short" });
+      expect(parseCustomerSearch(term, phoneBlindIndex, UK_ONLY), term).toEqual({ kind: "short" });
       expect(await pgCode(() => direct(ownerA, term)), term).toBe("22023");
     }
     // Why: pg_trgm takes no trigram from these patterns, so the GIN scan hands back every profile.

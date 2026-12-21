@@ -1,4 +1,5 @@
 import "server-only";
+import { type CountryCode, phoneHomeOf } from "@/lib/countries";
 import {
   type CustomerCursor,
   type CustomerSegment,
@@ -17,11 +18,13 @@ import {
   revealPhoneSealed,
   writeMemberNote,
 } from "@/server/repos/customers";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit, auditAs } from "@/server/services/audit";
 import { parseCustomerSearch } from "@/server/services/customer-search";
+import { formatRevealed } from "@/server/services/phone";
 import { assertPlanAllows } from "@/server/services/plan-guard";
 
 /**
@@ -56,6 +59,8 @@ export type DirectoryRequest = {
   after: CustomerCursor | null;
   limit: number;
   ip: string;
+  /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
+  phoneCountries: readonly CountryCode[];
 };
 
 export type DirectoryResult = DirectoryPage & {
@@ -67,7 +72,13 @@ export async function listCustomers(
   scope: ShopScope,
   req: DirectoryRequest,
 ): Promise<DirectoryResult> {
-  const search = parseCustomerSearch(req.q, phoneBlindIndex);
+  const allowed = req.phoneCountries;
+  // A number without a country code is read as the shop row's country (never the caller's word). UK only: no read.
+  const shopCountry = allowed.length > 1 && req.q.trim() ? await readShopCountry(scope) : "GB";
+  const search = parseCustomerSearch(req.q, phoneBlindIndex, {
+    defaultCountry: phoneHomeOf(shopCountry, allowed),
+    allowed,
+  });
   if (search?.kind === "phone") {
     await limitOrThrow({
       key: `customers:phone-search:${scope.shopId}:${scope.userId}`,
@@ -97,8 +108,8 @@ export async function listCustomers(
   return { ...page, searchTooShort: search?.kind === "short" };
 }
 
-/** The revealed number, E.164 (the page formats it). */
-export type RevealedPhone = { phoneE164: string };
+/** The revealed number: E.164 to dial, and as the page shows it (formatted here: the metadata is server only). */
+export type RevealedPhone = { phoneE164: string; display: string };
 
 export async function revealMemberPhone(
   scope: ShopScope,
@@ -132,7 +143,7 @@ export async function revealMemberPhone(
     { keyId: sealed.phoneKeyId, ciphertext: sealed.phoneEnc },
     profilePhoneContext(sealed.memberUserId),
   );
-  return { phoneE164 };
+  return { phoneE164, display: formatRevealed(phoneE164) };
 }
 
 /**

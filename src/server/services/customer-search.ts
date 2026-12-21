@@ -1,12 +1,12 @@
 import "server-only";
 import type { MemberId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
-import { parseUkMobile } from "@/server/services/phone";
+import { type MobileRule, parseMobile } from "@/server/services/phone";
 
 /**
  * The Customers search box (P2-03, PRODUCT §14). One box searches by name, member ID or phone:
- * - a full UK mobile is looked up only through the blind index (HMAC of its E.164 form): exact number, never a
- *   prefix scan and never plaintext (phones are sealed);
+ * - a full mobile (without a country code: the shop's own country, DI-02) is looked up only through the blind index
+ *   (HMAC of its E.164 form): exact number, never a prefix scan and never plaintext (phones are sealed);
  * - anything else long enough (`isSearchableName`) matches names and, when it reads as a member ID, that member ID
  *   exactly. A six-letter name like "Hassan" is also a valid member ID, so both are tried.
  * Names match accent-, case- and width-insensitively (P4-10, FOLLOWUPS L131): the definer (migration 0138) folds the
@@ -86,13 +86,14 @@ export function isSearchableName(term: string): boolean {
 export function parseCustomerSearch(
   input: string,
   blindIndex: (e164: string) => string,
+  mobile: MobileRule,
 ): CustomerSearch | null {
   // Control characters are spaces (Postgres refuses NUL); cut by code point, never inside a surrogate pair.
   const q = Array.from(input.replace(/\p{Cc}/gu, " ").trim())
     .slice(0, SEARCH_MAX)
     .join("");
   if (!q) return null;
-  const phone = parseUkMobile(q);
+  const phone = parseMobile(q, mobile);
   if (phone.ok) return { kind: "phone", phoneHash: blindIndex(phone.e164) };
   if (!isSearchableName(q)) return { kind: "short" };
   return { kind: "text", term: q, memberId: normaliseMemberId(q) };

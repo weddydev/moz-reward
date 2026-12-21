@@ -1,5 +1,12 @@
+import { vi } from "vitest";
 import { requestMyDataExportAction, updateMyProfileAction } from "@/features/me/actions";
 import { authzMatrix, type Role } from "./harness";
+
+// Outside a request: no headers (demo mode is then the env switch alone) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 /**
  * P5-01 step C (plan §3, §4): Me's own-account actions. Every signed-in account acts on its own data only (the user

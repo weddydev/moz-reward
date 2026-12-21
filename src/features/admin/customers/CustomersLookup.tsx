@@ -14,6 +14,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
 import { formatDate } from "@/lib/format-date";
+import { ADMIN_CODE_HINT } from "@/lib/mobile-copy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { searchCustomersAction } from "./actions";
@@ -64,7 +65,12 @@ function StateBadge({ r, className = "" }: { r: Row; className?: string }): Reac
  * the server limits and audits every search. Pages of 20 by name ("Show more"). A table from the desktop
  * breakpoint, cards below; each row opens the customer's page.
  */
-export function CustomersLookup(): React.JSX.Element {
+export function CustomersLookup({
+  phonesAbroad = false,
+}: {
+  /** DI-02: numbers from the demo countries are searchable too, with their country code. */
+  phonesAbroad?: boolean;
+}): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const hydrated = useHydrated();
   const [q, setQ] = useState("");
@@ -134,7 +140,11 @@ export function CustomersLookup(): React.JSX.Element {
     f.kind === "invalid" ? (
       <EmptyState
         title="Nothing to search for"
-        message="Enter at least 2 letters of a name, a full email address, a UK mobile number or a 6-character member ID."
+        message={
+          phonesAbroad
+            ? `Enter at least 2 letters of a name, a full email address, a mobile number or a 6-character member ID. ${ADMIN_CODE_HINT}`
+            : "Enter at least 2 letters of a name, a full email address, a UK mobile number or a 6-character member ID."
+        }
       />
     ) : f.kind === "filters" && !f.filter ? (
       <EmptyState
@@ -170,7 +180,11 @@ export function CustomersLookup(): React.JSX.Element {
               maxLength={CUSTOMER_SEARCH_MAX}
               autoComplete="off"
               spellCheck={false}
-              hint="Name, email, UK mobile or member ID"
+              hint={
+                phonesAbroad
+                  ? `Name, email, mobile or member ID. ${ADMIN_CODE_HINT}`
+                  : "Name, email, UK mobile or member ID"
+              }
               data-testid="customers-search"
             />
             <Select

@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MemberId } from "@/lib/brand";
 import type { CustomerRow } from "@/server/repos/customers";
-import {
-  customerView,
-  daysAgoLabel,
-  formatUkPhone,
-  SEGMENT_LABELS,
-  SORT_LABELS,
-  segmentEmpty,
-} from "./view";
+import { customerView, daysAgoLabel, SEGMENT_LABELS, SORT_LABELS, segmentEmpty } from "./view";
 
 const NOW = new Date("2026-11-30T10:00:00Z"); // 10:00 in London (GMT)
 
@@ -128,16 +121,5 @@ describe("[P2-03] customers view: one row", () => {
   it("keeps a name with a leading = or RTL text as plain text (React escapes it; no formula meaning on screen)", () => {
     expect(customerView(row({ name: "=HYPERLINK(1)" }), NOW).name).toBe("=HYPERLINK(1)");
     expect(customerView(row({ name: "مريم" }), NOW).name).toBe("مريم");
-  });
-});
-
-describe("[P2-03] customers view: phone", () => {
-  it("groups a UK mobile as +44 7700 900321", () => {
-    expect(formatUkPhone("+447700900321")).toBe("+44 7700 900321");
-  });
-
-  it("leaves other numbers as stored", () => {
-    expect(formatUkPhone("+33612345678")).toBe("+33612345678");
-    expect(formatUkPhone("+4420")).toBe("+4420");
   });
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { happyHoursInput } from "@/features/loyalty/happy-hour-input";
 import { parseShopId } from "@/lib/brand";
 import { normaliseMemberId } from "@/lib/codes";
+import { COUNTRY_CODES } from "@/lib/countries";
 import { happyHourProblems } from "@/lib/loyalty/happy-hour";
 import { addDays, londonDate, londonWeekStart } from "@/lib/time";
 import { getAuth } from "@/server/auth/auth";
@@ -237,6 +238,8 @@ const shopInput = z
   .object({
     status: z.enum(["pending", "active", "expiring", "grace", "restricted", "suspended", "closed"]),
     name: z.string().min(1).max(80).optional(),
+    /** DI-02: the shop's country (default GB). */
+    country: z.enum(COUNTRY_CODES).optional(),
     /** Address, phone, location, Google Place ID, description and a full week of hours. */
     details: z.boolean().default(false),
     /** P1-09: one special closure this many days from today (London), noted "Staff training". Needs details. */
@@ -938,6 +941,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const {
         status,
         name,
+        country,
         details,
         cover,
         memberUserId,
@@ -959,6 +963,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const shop = await makeShop({
         status,
         ...(name ? { name } : {}),
+        ...(country ? { country } : {}),
         ...(cover ? { coverUrl: E2E_COVER_PATH } : {}),
         ...(quickPicks ? { quickPicks } : {}),
         ...(details

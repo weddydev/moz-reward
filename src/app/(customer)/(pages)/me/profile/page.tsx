@@ -6,10 +6,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { FreshSignIn } from "@/features/me/FreshSignIn";
 import { ProfileEdit } from "@/features/me/ProfileForm";
+import { countryInText } from "@/lib/countries";
 import { requireCustomer } from "@/server/authz";
+import { demoModeForRequest } from "@/server/demo-mode";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownAccountEmail, readOwnProfile } from "@/server/repos/profiles";
-import { formatUkNational } from "@/server/services/phone";
+import { phoneForEdit } from "@/server/services/phone";
 import { PROFILE_MESSAGES } from "@/server/services/profile";
 import type { Metadata } from "next";
 
@@ -18,14 +20,18 @@ export const metadata: Metadata = { title: "Edit profile" };
 const PATH = "/me/profile";
 
 /**
- * Me → Edit profile (P5-01 plan §4 [6]; PRODUCT §17): name, UK mobile and birthday, prefilled with the customer's own
+ * Me → Edit profile (P5-01 plan §4 [6]; PRODUCT §17): name, mobile and birthday, prefilled with the customer's own
  * profile (the phone decrypted for its owner only, SECURITY §7). Without a profile (never joined a shop) there is
  * nothing to edit yet. Per-shop marketing consent is in Notifications and offers (C-55).
  */
 export default async function EditProfilePage(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/me/profile");
   const scope = await requireCustomer(principal);
-  const [profile, account] = await Promise.all([readOwnProfile(scope), ownAccountEmail(scope)]);
+  const [profile, account, demo] = await Promise.all([
+    readOwnProfile(scope),
+    ownAccountEmail(scope),
+    demoModeForRequest(),
+  ]);
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-6 pb-10 lg:pt-10">
       <TransitionLink
@@ -41,10 +47,11 @@ export default async function EditProfilePage(): Promise<React.JSX.Element> {
           <ProfileEdit
             initial={{
               fullName: profile.fullName,
-              phone: profile.phoneE164 ? formatUkNational(profile.phoneE164) : "",
+              phone: profile.phoneE164 ? phoneForEdit(profile.phoneE164) : "",
               day: profile.birthday ? String(profile.birthday.day) : "",
               month: profile.birthday ? String(profile.birthday.month) : "",
             }}
+            phoneHome={demo ? countryInText("GB") : null}
             signInAgain={
               account ? (
                 <FreshSignIn

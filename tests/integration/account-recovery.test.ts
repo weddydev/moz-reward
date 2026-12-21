@@ -144,6 +144,7 @@ const proofs = (m: Member, over: Partial<Parameters<typeof openAccountRecovery>[
   shopId: m.lastShop,
   newEmail: fakeEmail("moved"),
   ip: IP,
+  phoneCountries: ["GB"] as const,
   ...over,
 });
 

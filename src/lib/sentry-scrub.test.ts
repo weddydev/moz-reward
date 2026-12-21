@@ -271,3 +271,22 @@ describe("[P4-03] a revealed seller number never reaches Sentry (§9 MUST 2)", (
     expect(scrubText(`request ${id}`)).toBe(`request ${id}`);
   });
 });
+
+describe("[DI-02] numbers from the demo countries", () => {
+  // One per demo country, then the same Saudi and Pakistani numbers in Arabic-Indic and full-width digits.
+  const NUMBERS = [
+    "+966 50 123 4567",
+    "0501234567",
+    "+91 98765 43210",
+    "98765 43210",
+    "+923012345678",
+    "0301 2345678",
+    "\u0660\u0665\u0660 \u0661\u0662\u0663 \u0664\u0665\u0666\u0667",
+    "\u06F0\u06F3\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8",
+    "\uFF0B\uFF19\uFF16\uFF16\uFF15\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17",
+  ];
+
+  it("are scrubbed from free text, in any script's digits", () => {
+    for (const n of NUMBERS) expect(scrubText(`Call ${n} now`), n).toBe("Call [redacted] now");
+  });
+});

@@ -8,6 +8,7 @@ import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { withNetworkGuard } from "@/features/auth/network";
+import { ADMIN_CODE_HINT } from "@/lib/mobile-copy";
 import { findRecoveryShopsAction, openRecoveryAction, type RecoveryShopOption } from "./actions";
 
 /**
@@ -22,7 +23,12 @@ type Errors = Partial<Record<Fields | "form", string | undefined>>;
 
 const EMPTY = { memberId: "", phone: "", newEmail: "" };
 
-export function OpenRecovery(): React.JSX.Element {
+export function OpenRecovery({
+  phonesAbroad = false,
+}: {
+  /** DI-02: a number from a demo country is a proof too, with its country code. */
+  phonesAbroad?: boolean;
+}): React.JSX.Element {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(EMPTY);
@@ -171,6 +177,7 @@ export function OpenRecovery(): React.JSX.Element {
           />
           <TextField
             label="Mobile number"
+            hint={phonesAbroad ? ADMIN_CODE_HINT : undefined}
             type="tel"
             inputMode="tel"
             autoComplete="off"

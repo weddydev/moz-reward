@@ -1040,7 +1040,10 @@ describe("[P2-03] phone reveal (service and route)", () => {
   it("an owner sees the number and one reveal row is written", async () => {
     const owner = await teamMember(shop.id, "owner");
     const before = (await reveals(m.userId)).length;
-    expect(await revealMemberPhone(owner, m.membershipId)).toEqual({ phoneE164: PHONE });
+    expect(await revealMemberPhone(owner, m.membershipId)).toEqual({
+      phoneE164: PHONE,
+      display: "+44 7400 123456",
+    });
     const rows = await reveals(m.userId);
     expect(rows).toHaveLength(before + 1);
     expect(rows.at(-1)).toMatchObject({ shopId: shop.id, revealedBy: owner.userId });
@@ -1052,7 +1055,10 @@ describe("[P2-03] phone reveal (service and route)", () => {
     const before = (await reveals(m.userId)).length;
     expect(await codeOf(() => revealMemberPhone(staff, m.membershipId))).toBe("FORBIDDEN");
     expect(await reveals(m.userId)).toHaveLength(before);
-    expect(await revealMemberPhone(allowed, m.membershipId)).toEqual({ phoneE164: PHONE });
+    expect(await revealMemberPhone(allowed, m.membershipId)).toEqual({
+      phoneE164: PHONE,
+      display: "+44 7400 123456",
+    });
   });
 
   it("another shop's member, a member who left, an erased member: NOT_FOUND, nothing logged", async () => {
@@ -1095,7 +1101,10 @@ describe("[P2-03] phone reveal (service and route)", () => {
     expect(await limiterRedis().exists(shopKey)).toBe(0);
     // The owner's reveal is what counts (and proves the key above is the shop counter's).
     const owner = await teamMember(s.id, "owner");
-    expect(await revealMemberPhone(owner, m2.membershipId)).toEqual({ phoneE164: PHONE });
+    expect(await revealMemberPhone(owner, m2.membershipId)).toEqual({
+      phoneE164: PHONE,
+      display: "+44 7400 123456",
+    });
     expect(await limiterRedis().exists(shopKey)).toBe(1);
   });
 
@@ -1141,7 +1150,7 @@ describe("[P2-03] phone reveal (service and route)", () => {
     const ok = await call(owner);
     expect(ok.status).toBe(200);
     expect(ok.headers.get("cache-control")).toBe("private, no-store");
-    expect(await ok.json()).toEqual({ data: { phoneE164: PHONE } });
+    expect(await ok.json()).toEqual({ data: { phoneE164: PHONE, display: "+44 7400 123456" } });
     const denied = await call(staff);
     expect(denied.status).toBe(403);
     expect(denied.headers.get("cache-control")).toBe("private, no-store");
@@ -1170,6 +1179,7 @@ describe("[P2-03] phone search (service)", () => {
       after: { num: "9000000000000000", id: "ffffffff-ffff-4fff-bfff-ffffffffffff" },
       limit: 25,
       ip: nextIp(),
+      phoneCountries: ["GB"],
     });
     expect(await audited()).toBe(1);
   });
@@ -1186,6 +1196,7 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
+      phoneCountries: ["GB"],
     });
     expect(page.rows.map((r) => r.membershipId)).toEqual([m.membershipId]);
     const audits = await db()
@@ -1207,6 +1218,7 @@ describe("[P2-03] phone search (service)", () => {
         after: null,
         limit: 25,
         ip: nextIp(),
+        phoneCountries: ["GB"],
       });
     }
     expect(
@@ -1219,6 +1231,7 @@ describe("[P2-03] phone search (service)", () => {
           after: null,
           limit: 25,
           ip: nextIp(),
+          phoneCountries: ["GB"],
         }),
       ),
     ).toBe("RATE_LIMITED");
@@ -1231,6 +1244,7 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
+      phoneCountries: ["GB"],
     });
     expect(named.rows).toHaveLength(1);
   });
@@ -1247,6 +1261,7 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
+      phoneCountries: ["GB"],
     });
     expect(page).toMatchObject({ rows: [], searchTooShort: true });
   });

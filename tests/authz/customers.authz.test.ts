@@ -1,6 +1,6 @@
 import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
-import { beforeAll } from "vitest";
+import { beforeAll, vi } from "vitest";
 import { POST as downloadExport } from "@/app/api/customers/export/route";
 import { POST as revealPhone } from "@/app/api/customers/phone/route";
 import {
@@ -21,6 +21,12 @@ import { twoFactors } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { authzMatrix, world } from "./harness";
+
+// Outside a request: no headers (demo mode is then the env switch alone) and an empty cookie store.
+vi.mock("next/headers", () => ({
+  headers: () => Promise.resolve(new Headers()),
+  cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
+}));
 
 /**
  * P2-03: the Customers page's actions and routes. Owners and staff of shop A read the directory and write notes;

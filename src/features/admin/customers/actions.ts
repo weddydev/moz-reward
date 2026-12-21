@@ -6,6 +6,7 @@ import { defineAction } from "@/server/actionTemplate";
 import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
 import {
   approveAccountRecovery,
@@ -63,12 +64,13 @@ export const searchCustomersAction = defineAction({
   input: customerSearchInput,
   authorize: (_input, p) => requireAdminRole(CUSTOMER_ACTORS, p),
   rateLimit: { max: 60, windowSec: 60, failMode: "closed" },
-  handler: (input, scope, { ip }): Promise<CustomerSearchResult> =>
+  handler: async (input, scope, { ip }): Promise<CustomerSearchResult> =>
     searchCustomers(scope, {
       q: input.q,
       filters: filtersOf(input.filter),
       after: input.after,
       ip,
+      phoneCountries: allowedCountries(await demoModeForRequest()),
     }),
 });
 
@@ -131,7 +133,12 @@ export const openRecoveryAction = defineAction({
   input: openRecoveryInput,
   authorize: (_input, p) => requireAdminRole(CUSTOMER_ACTORS, p),
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
-  handler: (input, scope, { ip }) => openAccountRecovery(scope, { ...input, ip }),
+  handler: async (input, scope, { ip }) =>
+    openAccountRecovery(scope, {
+      ...input,
+      ip,
+      phoneCountries: allowedCountries(await demoModeForRequest()),
+    }),
 });
 
 export const stepUpForRecoveryAction = defineAction({

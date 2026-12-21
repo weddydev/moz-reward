@@ -4,9 +4,9 @@ import { Eye } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { formatUkPhone } from "./view";
 
-type Answer = { data?: { phoneE164: string }; error?: { code: string; message: string } };
+type Revealed = { phoneE164: string; display: string };
+type Answer = { data?: Revealed; error?: { code: string; message: string } };
 
 /**
  * The member's phone number, hidden until someone asks (P2-03, PRODUCT §14). A reveal is a POST to
@@ -21,7 +21,7 @@ export function PhoneReveal({
   shopId: string;
   membershipId: string;
 }): React.JSX.Element {
-  const [phone, setPhone] = useState<string | null>(null);
+  const [phone, setPhone] = useState<Revealed | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +38,7 @@ export function PhoneReveal({
       });
       const body = (await res.json().catch(() => ({}))) as Answer;
       if (res.ok && body.data) {
-        setPhone(body.data.phoneE164);
+        setPhone(body.data);
         return;
       }
       setError(
@@ -56,11 +56,11 @@ export function PhoneReveal({
   if (phone) {
     return (
       <a
-        href={`tel:${phone}`}
+        href={`tel:${phone.phoneE164}`}
         className="font-semibold tabular-nums underline"
         data-testid="customer-phone"
       >
-        {formatUkPhone(phone)}
+        {phone.display}
       </a>
     );
   }

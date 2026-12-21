@@ -47,6 +47,9 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 
+/** Demo mode off: UK mobiles only. */
+const UK_ONLY = { defaultCountry: "GB", allowed: ["GB"] } as const;
+
 /**
  * P2-03 Customers page (migration 0040; security design check 29 Nov, in the P2-03 brief): the directory, its
  * segments and their boundaries, search (escaped name, exact member ID, phone only through the blind index), the
@@ -151,7 +154,7 @@ async function all(
       now,
       segment,
       sort,
-      search: parseCustomerSearch(q, phoneBlindIndex),
+      search: parseCustomerSearch(q, phoneBlindIndex, UK_ONLY),
       after,
       limit: 2,
     });

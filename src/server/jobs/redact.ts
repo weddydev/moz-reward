@@ -20,9 +20,12 @@ const ID_VALUE = /^[A-Za-z0-9._:-]{1,64}$/;
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)]+/gi;
 const QUERY_VALUE = /([?&][^=\s&#]+=)[^&\s#)]+/g;
-/** Digit runs with separators (`+44 7700 900123`, `(020) 7946 0958`); 10+ digits = a phone number, not a date. */
-const SEPARATED_DIGITS = /\+?\(?\d[\d\s().-]{7,}\d/g;
-const LONG_DIGITS = /\d{7,}/g;
+/**
+ * Digit runs with separators (`+44 7700 900123`, `(020) 7946 0958`); 10+ digits = a phone number, not a date. Digits of
+ * any script (DI-02): the phone fields take Arabic-Indic and full-width ones.
+ */
+const SEPARATED_DIGITS = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
+const LONG_DIGITS = /\p{Nd}{7,}/gu;
 const MAX_DEPTH = 5;
 const MAX_ITEMS = 50;
 const MAX_STRING = 200;
@@ -37,7 +40,9 @@ export function redactText(text: string): string {
     .replace(QUERY_VALUE, `$1${REDACTED}`);
   const digitsGone = outsideUuids(scrubbed, (part) =>
     part
-      .replace(SEPARATED_DIGITS, (run) => ((run.match(/\d/g)?.length ?? 0) >= 10 ? REDACTED : run))
+      .replace(SEPARATED_DIGITS, (run) =>
+        (run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run,
+      )
       .replace(LONG_DIGITS, REDACTED),
   );
   return digitsGone.length > MAX_STRING ? `${digitsGone.slice(0, MAX_STRING)}…` : digitsGone;

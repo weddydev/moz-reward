@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CustomersLookup } from "@/features/admin/customers/CustomersLookup";
 import { OpenRecovery } from "@/features/admin/customers/OpenRecovery";
+import { demoModeForRequest } from "@/server/demo-mode";
 import { gateAdminRoute } from "@/server/portal/gate";
 import type { Metadata } from "next";
 
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminCustomersPage(): Promise<React.JSX.Element> {
   await gateAdminRoute("/admin/customers");
+  const phonesAbroad = await demoModeForRequest();
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <div className="flex flex-col gap-1">
@@ -25,7 +27,7 @@ export default async function AdminCustomersPage(): Promise<React.JSX.Element> {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <OpenRecovery />
+        <OpenRecovery phonesAbroad={phonesAbroad} />
         <Link
           href="/admin/customers/requests"
           className="text-small pressable hit-44 inline-flex min-h-[46px] items-center font-semibold underline underline-offset-2"
@@ -34,7 +36,7 @@ export default async function AdminCustomersPage(): Promise<React.JSX.Element> {
           Data requests by due date
         </Link>
       </div>
-      <CustomersLookup />
+      <CustomersLookup phonesAbroad={phonesAbroad} />
     </div>
   );
 }

@@ -67,12 +67,6 @@ export function daysAgoLabel(at: Date, now: Date): string {
   return `${count.format(days)} days ago`;
 }
 
-/** A UK mobile (+44 7xxx xxxxxx) grouped for reading; anything else exactly as stored (E.164). */
-export function formatUkPhone(e164: string): string {
-  const m = /^\+44(\d{4})(\d{6})$/.exec(e164);
-  return m ? `+44 ${m[1]} ${m[2]}` : e164;
-}
-
 const TIERS: Readonly<Record<CustomerRow["tier"], string>> = {
   bronze: "Bronze",
   silver: "Silver",

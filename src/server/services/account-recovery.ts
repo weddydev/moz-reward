@@ -1,7 +1,9 @@
 import "server-only";
 import { normaliseMemberId } from "@/lib/codes";
+import type { CountryCode } from "@/lib/countries";
 import { maskEmail } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
+import { ADMIN_CODE_HINT, DEMO_MOBILE_ONLY, type MobileRefusal } from "@/lib/mobile-copy";
 import { isBreakGlassUser } from "@/server/auth/privileged";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope, CustomerScope } from "@/server/authz/scope";
@@ -20,7 +22,7 @@ import { phoneBlindIndex } from "@/server/security/field-keys";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { ADMIN_CUSTOMER_MESSAGES, CUSTOMER_ACTORS } from "@/server/services/admin-customers";
 import { audit } from "@/server/services/audit";
-import { parseUkMobile } from "@/server/services/phone";
+import { parseMobile } from "@/server/services/phone";
 
 /*
  * Account recovery (P2-13 step D, PRODUCT §16, §19 "lost access"; plan docs/phases/P2-13-plan.md §4). A customer
@@ -117,7 +119,15 @@ export type OpenRecoveryInput = {
   shopId: string;
   newEmail: string;
   ip: string;
+  /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
+  phoneCountries: readonly CountryCode[];
 };
+
+/** Why the typed number can't be a proof at all; with the UK the only country, today's words. */
+function phoneProblem(reason: MobileRefusal, allowed: readonly CountryCode[]): string {
+  if (!allowed.some((c) => c !== "GB")) return RECOVERY_MESSAGES.phone;
+  return reason === "country-code" ? ADMIN_CODE_HINT : DEMO_MOBILE_ONLY;
+}
 
 type CleanOpen = { memberId: string; phoneHash: string; shopId: string; newEmail: string };
 
@@ -126,8 +136,11 @@ function cleanOpenInput(input: OpenRecoveryInput): CleanOpen {
   const errors: Record<string, string[]> = {};
   const memberId = normaliseMemberId(input.memberId);
   if (!memberId) errors.memberId = [RECOVERY_MESSAGES.memberId];
-  const phone = parseUkMobile(input.phone);
-  if (!phone.ok) errors.phone = [RECOVERY_MESSAGES.phone];
+  const phone = parseMobile(input.phone, {
+    defaultCountry: "GB",
+    allowed: input.phoneCountries,
+  });
+  if (!phone.ok) errors.phone = [phoneProblem(phone.reason, input.phoneCountries)];
   const newEmail = input.newEmail.trim().toLowerCase();
   if (!EMAIL.test(newEmail) || newEmail.length > MAX_EMAIL)
     errors.newEmail = [RECOVERY_MESSAGES.email];

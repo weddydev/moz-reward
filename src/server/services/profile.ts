@@ -1,4 +1,6 @@
 import "server-only";
+import type { CountryCode } from "@/lib/countries";
+import { mobileRefusalMessage } from "@/lib/mobile-copy";
 import type { CustomerScope, TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { AppError } from "@/server/errors";
@@ -6,10 +8,12 @@ import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
 import { ownAccountEmail, readOwnProfile, updateOwnProfileRow } from "@/server/repos/profiles";
 import { audit } from "@/server/services/audit";
+import { parseMobile, phoneForEdit } from "@/server/services/phone";
 
 /*
- * Edit profile from Me (P5-01 step C, plan §4 [6]; PRODUCT §17). The customer changes their own name, UK mobile
- * and birthday (validated and cleaned by the action with the join flow's rules). The mobile is a recovery fact
+ * Edit profile from Me (P5-01 step C, plan §4 [6]; PRODUCT §17). The customer changes their own name, mobile and
+ * birthday (name and birthday cleaned by the action with the join flow's rules; the mobile is read here, DI-02: text
+ * equal to the form's own prefill keeps the stored number without reading it again). The mobile is a recovery fact
  * (account recovery takes member ID + phone as proof), so changing it needs a sign-in in the last 15 minutes and
  * sends a security notice to the account's email. The audit row names the fields that changed, never a value.
  */
@@ -24,8 +28,8 @@ export const PROFILE_MESSAGES = {
 
 export type ProfileEdit = {
   fullName: string;
-  /** E.164, already validated as a UK mobile (`parseUkMobile`). */
-  phoneE164: string;
+  /** As typed; the form starts from `phoneForEdit` of the stored number. */
+  phone: string;
   birthday: { day: number; month: number } | null;
 };
 
@@ -35,18 +39,40 @@ export type ProfileSaved = { status: "saved" | "unchanged"; fields: ProfileField
 const sameBirthday = (a: ProfileEdit["birthday"], b: ProfileEdit["birthday"]): boolean =>
   a?.day === b?.day && a?.month === b?.month;
 
+/** The number to store: the stored one while the field still holds its prefill, else what was typed (UK by default). */
+function editedPhone(
+  stored: string | null,
+  typed: string,
+  allowed: readonly CountryCode[],
+): string {
+  if (stored !== null && typed.trim() === phoneForEdit(stored)) return stored;
+  const mobile = parseMobile(typed, { defaultCountry: "GB", allowed });
+  if (!mobile.ok)
+    throw new AppError("VALIDATION", undefined, {
+      phone: [mobileRefusalMessage(mobile.reason, allowed)],
+    });
+  return mobile.e164;
+}
+
 export async function updateOwnProfile(
   scope: CustomerScope,
   edit: ProfileEdit,
-  input: { sessionCreatedAt: Date | null; ip: string; now?: Date },
+  input: {
+    sessionCreatedAt: Date | null;
+    ip: string;
+    /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
+    phoneCountries: readonly CountryCode[];
+    now?: Date;
+  },
 ): Promise<ProfileSaved> {
   const now = input.now ?? new Date();
   return transaction(scope, async (tx) => {
     const current = await readOwnProfile(scope, tx);
     if (!current) throw new AppError("NOT_FOUND", PROFILE_MESSAGES.noProfile);
+    const phoneE164 = editedPhone(current.phoneE164, edit.phone, input.phoneCountries);
     const fields: ProfileField[] = [];
     if (current.fullName !== edit.fullName) fields.push("name");
-    if (current.phoneE164 !== edit.phoneE164) fields.push("phone");
+    if (current.phoneE164 !== phoneE164) fields.push("phone");
     if (!sameBirthday(current.birthday, edit.birthday)) fields.push("birthday");
     if (fields.length === 0) return { status: "unchanged", fields };
 
@@ -60,7 +86,7 @@ export async function updateOwnProfile(
     const saved = await updateOwnProfileRow(scope, tx, {
       fullName: edit.fullName,
       birthday: edit.birthday,
-      ...(phoneChanged ? { phoneE164: edit.phoneE164 } : {}),
+      ...(phoneChanged ? { phoneE164 } : {}),
     });
     if (!saved) throw new AppError("NOT_FOUND", PROFILE_MESSAGES.noProfile);
     await audit(tx, {

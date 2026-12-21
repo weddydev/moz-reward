@@ -3,6 +3,7 @@
 import { stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
 import { requireShopRole } from "@/server/authz";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import {
   type ExportRequestResult,
   type ExportState,
@@ -31,7 +32,7 @@ export const customerDirectoryAction = defineAction({
   input: directoryInput,
   authorize: ({ shopId }, p) => requireShopRole(shopId, [...TEAM], p),
   rateLimit: { max: 120, windowSec: 60, failMode: "closed" },
-  handler: (input, scope, { ip }): Promise<DirectoryResult> =>
+  handler: async (input, scope, { ip }): Promise<DirectoryResult> =>
     listCustomers(scope, {
       now: new Date(),
       segment: input.segment,
@@ -40,6 +41,7 @@ export const customerDirectoryAction = defineAction({
       after: input.after,
       limit: input.limit,
       ip,
+      phoneCountries: allowedCountries(await demoModeForRequest()),
     }),
 });
 

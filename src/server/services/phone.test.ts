@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { COUNTRY_CODES } from "@/lib/countries";
 import {
+  formatRevealed,
   formatUkNational,
   maskPhone,
   parseJoinMobile,
   parseMobile,
-  parseUkMobile,
   phoneBlindIndexWith,
+  phoneForEdit,
 } from "./phone";
+
+/** Demo mode off, so always in production: the UK is the only country. */
+const UK_ONLY = { defaultCountry: "GB", allowed: ["GB"] } as const;
 
 describe("[P1-04] UK mobile numbers (stored E.164)", () => {
   it.each([
@@ -21,7 +25,7 @@ describe("[P1-04] UK mobile numbers (stored E.164)", () => {
     ["07781 123456", "+447781123456"],
     ["07624 123456", "+447624123456"],
   ])("accepts %s as %s", (input, e164) => {
-    expect(parseUkMobile(input)).toEqual({ ok: true, e164, country: "GB" });
+    expect(parseMobile(input, UK_ONLY)).toEqual({ ok: true, e164, country: "GB" });
   });
 
   it.each([
@@ -36,7 +40,7 @@ describe("[P1-04] UK mobile numbers (stored E.164)", () => {
     ["07400 123456 ext. 2", "extension"],
     ["7".repeat(40), "absurdly long"],
   ])("rejects %s (%s) with the UK-only message", (input) => {
-    expect(parseUkMobile(input)).toEqual({ ok: false, reason: "not-mobile" });
+    expect(parseMobile(input, UK_ONLY)).toEqual({ ok: false, reason: "not-mobile" });
   });
 
   it("masks all but the last three digits", () => {
@@ -59,6 +63,43 @@ describe("[P4-03] a revealed number as people write it", () => {
     expect(formatUkNational("+447400123456")).toBe("07400 123456");
     expect(formatUkNational("+33612345678")).toBe("+33612345678");
     expect(formatUkNational("not a number")).toBe("not a number");
+  });
+});
+
+describe("[DI-02] a stored number shown again", () => {
+  // UK numbers read exactly as before; the others carry their country code.
+  it.each([
+    ["+447400123456", "07400 123456", "+44 7400 123456", "07••• •••456"],
+    ["+447781123456", "07781 123456", "+44 7781 123456", "07••• •••456"],
+    ["+966501234567", "+966 50 123 4567", "+966 50 123 4567", "+966 05••• •••567"],
+    ["+919876543210", "+91 98765 43210", "+91 98765 43210", "+91 09••• •••210"],
+    ["+917400123456", "+91 74001 23456", "+91 74001 23456", "+91 07••• •••456"],
+    ["+923012345678", "+92 301 2345678", "+92 301 2345678", "+92 03••• •••678"],
+    // Never ours: as stored, as before.
+    ["+33612345678", "+33612345678", "+33612345678", "+3••• •••678"],
+  ])("%s", (e164, edit, revealed, masked) => {
+    expect(phoneForEdit(e164)).toBe(edit);
+    expect(formatRevealed(e164)).toBe(revealed);
+    expect(maskPhone(e164)).toBe(masked);
+  });
+
+  it("the edit form's own text reads back as the same number, demo mode on (item 1)", () => {
+    for (const e164 of [
+      "+447400123456",
+      "+447781123456",
+      "+966501234567",
+      "+917400123456",
+      "+919876543210",
+      "+923012345678",
+    ])
+      expect(
+        parseMobile(phoneForEdit(e164), { defaultCountry: "GB", allowed: COUNTRY_CODES }),
+      ).toMatchObject({ ok: true, e164 });
+  });
+
+  it("a revealed number that isn't a mobile of ours stays as stored (P2-03)", () => {
+    expect(formatRevealed("+447700900321")).toBe("+44 7700 900321");
+    expect(formatRevealed("+4420")).toBe("+4420");
   });
 });
 

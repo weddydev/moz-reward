@@ -52,8 +52,9 @@ const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);
 const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)"']+/gi;
 const PARAM_IN_TEXT = /([?&]([^=\s&#]+)=)([^&\s#)"']+)/g;
-const DIGIT_RUN = /\+?\(?\d[\d\s().-]{7,}\d/g;
-const LONG_DIGITS = /\d{10,}/g;
+/** Digits of any script (DI-02): the phone fields take Arabic-Indic and full-width ones. */
+const DIGIT_RUN = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
+const LONG_DIGITS = /\p{Nd}{10,}/gu;
 /**
  * Request ids and other UUIDs are not PII, but a random one can hold 10+ digits in a row and look like a
  * phone or card number. The digit rules skip anything shaped exactly like a UUID (hex on both edges, so
@@ -64,7 +65,7 @@ const UUID =
 
 const scrubDigits = (text: string): string =>
   text
-    .replace(DIGIT_RUN, (run) => ((run.match(/\d/g)?.length ?? 0) >= 10 ? REDACTED : run))
+    .replace(DIGIT_RUN, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run))
     .replace(LONG_DIGITS, REDACTED);
 
 export function scrubText(text: string): string {

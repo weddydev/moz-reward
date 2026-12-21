@@ -826,6 +826,7 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
         shopId: randomUUID(),
         newEmail: fakeEmail("recovered"),
         ip: ip(),
+        phoneCountries: ["GB"],
       }),
     );
     expect(open).toEqual({ code: "FORBIDDEN", message: RECOVERY_MESSAGES.breakGlass });

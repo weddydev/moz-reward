@@ -14,19 +14,23 @@ import {
   type ProfileField,
   ProfileFields,
 } from "@/features/join/ProfileFields";
+import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { updateMyProfileAction } from "./actions";
 
 /**
- * Me → Edit profile (P5-01 plan §4 [6]; PRODUCT §17): name, UK mobile and birthday with the join flow's fields and
+ * Me → Edit profile (P5-01 plan §4 [6]; PRODUCT §17): name, mobile and birthday with the join flow's fields and
  * rules (the server checks again and is the control). A phone change wants a sign-in in the last 15 minutes: the
  * server answers REAUTH_REQUIRED and the page's fresh sign-in panel shows (`onReauth`); the other changes save.
  */
 export function ProfileForm({
   initial,
+  phoneHome = null,
   onReauth,
 }: {
   initial: Omit<ProfileDraft, "over13">;
+  /** DI-02: the country a number without a code is read as ("the UK"); null = UK numbers only. */
+  phoneHome?: string | null;
   onReauth?: (() => void) | undefined;
 }): React.JSX.Element {
   const router = useRouter();
@@ -41,7 +45,7 @@ export function ProfileForm({
     const out: ProfileErrors = {};
     const name = cleanPersonName(draft.fullName);
     if (!name.ok) out.fullName = name.message;
-    if (!draft.phone.trim()) out.phone = "Please enter your UK mobile number.";
+    if (!draft.phone.trim()) out.phone = mobileFieldCopy(phoneHome).empty;
     if (draft.day || draft.month) {
       if (!draft.day || !draft.month || !validBirthday(Number(draft.day), Number(draft.month)))
         out.birthday = BIRTHDAY_INVALID;
@@ -111,6 +115,7 @@ export function ProfileForm({
         }}
         errors={errors}
         askOver13={false}
+        phoneHome={phoneHome}
       />
       <div>
         <Button type="submit" loading={pending} disabled={!hydrated} data-testid="profile-save">
@@ -132,9 +137,11 @@ export function ProfileForm({
 /** The page's client part: the form, and the fresh sign-in panel once a phone change asks for it. */
 export function ProfileEdit({
   initial,
+  phoneHome,
   signInAgain,
 }: {
   initial: Omit<ProfileDraft, "over13">;
+  phoneHome: string | null;
   signInAgain: React.ReactNode;
 }): React.JSX.Element {
   const [reauth, setReauth] = useState(false);
@@ -143,6 +150,7 @@ export function ProfileEdit({
       <Card className="flex flex-col gap-5 p-5 sm:p-6">
         <ProfileForm
           initial={initial}
+          phoneHome={phoneHome}
           onReauth={() => {
             setReauth(true);
           }}

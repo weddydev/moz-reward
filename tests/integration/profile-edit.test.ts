@@ -25,7 +25,7 @@ import { latestEmailTo } from "../support/mailpit";
 const IP = "203.0.113.61";
 const MIN = 60_000;
 const OLD_PHONE = "+447700900111";
-const NEW_PHONE = "+447700900222";
+const NEW_PHONE = "+447400900222"; // valid: the service reads what is typed (DI-02)
 
 async function appError(run: () => Promise<unknown>): Promise<AppError> {
   try {
@@ -50,7 +50,7 @@ async function member() {
 
 const current: ProfileEdit = {
   fullName: "Priya Edits",
-  phoneE164: OLD_PHONE,
+  phone: "07700 900111", // the form's prefill of OLD_PHONE
   birthday: { day: 3, month: 4 },
 };
 
@@ -58,7 +58,12 @@ const edit = (
   m: Awaited<ReturnType<typeof member>>,
   change: Partial<ProfileEdit>,
   sessionCreatedAt: Date | null = new Date(),
-) => updateOwnProfile(m.scope, { ...current, ...change }, { sessionCreatedAt, ip: IP });
+) =>
+  updateOwnProfile(
+    m.scope,
+    { ...current, ...change },
+    { sessionCreatedAt, ip: IP, phoneCountries: ["GB"] },
+  );
 
 const audits = (userId: string) =>
   db()
@@ -122,14 +127,17 @@ describe("[P5-01] edit profile from Me", () => {
 
   it("a new phone is sealed with its blind index, audited by field, and queues one security mail (no ids or number in it)", async () => {
     const m = await member();
-    expect(await edit(m, { phoneE164: NEW_PHONE })).toEqual({ status: "saved", fields: ["phone"] });
+    expect(await edit(m, { phone: "07400 900222" })).toEqual({
+      status: "saved",
+      fields: ["phone"],
+    });
     expect((await readOwnProfile(m.scope))?.phoneE164).toBe(NEW_PHONE);
     const [row] = await db()
       .select({ hash: customerProfiles.phoneHash, enc: customerProfiles.phoneEnc })
       .from(customerProfiles)
       .where(eq(customerProfiles.userId, m.user.id));
     expect(row?.hash).toBe(phoneBlindIndex(NEW_PHONE));
-    expect(row?.enc).not.toContain("7700900222");
+    expect(row?.enc).not.toContain("7400900222");
     expect((await audits(m.user.id)).map((r) => r.meta)).toEqual([{ fields: ["phone"] }]);
     const mails = await phoneMails(m.user.id);
     expect(mails).toHaveLength(1);
@@ -139,7 +147,7 @@ describe("[P5-01] edit profile from Me", () => {
     expect(await sendPhoneChangedMail(m.scope)).toEqual({ sent: true });
     const mail = await latestEmailTo(m.user.email, { subject: "mobile number" });
     expect(mail.subject).toBe("The mobile number on your Moz Rewards account has changed");
-    expect(mail.text).not.toContain("7700900222");
+    expect(mail.text).not.toContain("7400900222");
   });
 
   it.each([
@@ -151,7 +159,7 @@ describe("[P5-01] edit profile from Me", () => {
   ])("a phone change after %s asks for a fresh sign-in and changes nothing", async (_n, at) => {
     const m = await member();
     const err = await appError(() =>
-      edit(m, { fullName: "Also Changed", phoneE164: NEW_PHONE }, at),
+      edit(m, { fullName: "Also Changed", phone: "07400 900222" }, at),
     );
     expect(err.code).toBe("REAUTH_REQUIRED");
     expect(err.message).toBe(PROFILE_MESSAGES.phoneReauth);
@@ -169,6 +177,7 @@ describe("[P5-01] edit profile from Me", () => {
       updateOwnProfile(mintCustomerScope({ userId: user.id }), current, {
         sessionCreatedAt: new Date(),
         ip: IP,
+        phoneCountries: ["GB"],
       }),
     );
     expect(err.code).toBe("NOT_FOUND");

@@ -12,6 +12,9 @@ export const DEMO_MOBILE_ONLY =
 export const COUNTRY_CODE_NEEDED =
   "Include your country code (+44, +966, +91 or +92), so we know which country your number is from.";
 
+/** The same for support, who type a customer's number into the admin lookup or a recovery (read as the UK's). */
+export const ADMIN_CODE_HINT = "Include the country code for numbers outside the UK.";
+
 /** Why `parseMobile` refused a number. Never carries the number itself. */
 export type MobileRefusal = "not-mobile" | "country-code";
 

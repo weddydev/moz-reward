@@ -3,14 +3,13 @@
 import { z } from "zod";
 import { BIRTHDAY_INVALID, cleanPersonName, validBirthday } from "@/features/join/profile-input";
 import { complaintInput } from "@/lib/complaints";
-import { UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAccountDeletion, requireCustomer, requireOwnAccount } from "@/server/authz";
+import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { startOwnDeletion } from "@/server/services/account-deletion";
 import { cancelOwnAccountRecovery } from "@/server/services/account-recovery";
 import { makeOwnComplaint } from "@/server/services/complaints";
 import { requestOwnDataExport } from "@/server/services/data-requests";
-import { parseUkMobile } from "@/server/services/phone";
 import { type ProfileEdit, updateOwnProfile } from "@/server/services/profile";
 
 /**
@@ -68,7 +67,10 @@ export const requestMyDataExportAction = defineAction({
   },
 });
 
-/** The edit-profile form's fields, cleaned and checked with the join flow's rules (the form only mirrors them). */
+/**
+ * The edit-profile form's fields, cleaned and checked with the join flow's rules (the form only mirrors them). The
+ * phone stays as typed: only the service knows the stored number, and an untouched field must keep it (DI-02).
+ */
 const profileEditInput = z
   .object({
     fullName: z.string().max(200),
@@ -80,18 +82,16 @@ const profileEditInput = z
   .transform((p, ctx): ProfileEdit => {
     const name = cleanPersonName(p.fullName);
     if (!name.ok) ctx.addIssue({ code: "custom", path: ["fullName"], message: name.message });
-    const phone = parseUkMobile(p.phone);
-    if (!phone.ok) ctx.addIssue({ code: "custom", path: ["phone"], message: UK_MOBILE_ONLY });
     const day = p.birthdayDay;
     const month = p.birthdayMonth;
     const birthdayGiven = day !== null || month !== null;
     const birthdayOk = day !== null && month !== null && validBirthday(day, month);
     if (birthdayGiven && !birthdayOk)
       ctx.addIssue({ code: "custom", path: ["birthday"], message: BIRTHDAY_INVALID });
-    if (!name.ok || !phone.ok || (birthdayGiven && !birthdayOk)) return z.NEVER;
+    if (!name.ok || (birthdayGiven && !birthdayOk)) return z.NEVER;
     return {
       fullName: name.value,
-      phoneE164: phone.e164,
+      phone: p.phone,
       birthday: birthdayOk ? { day, month } : null,
     };
   });
@@ -106,8 +106,12 @@ export const updateMyProfileAction = defineAction({
   input: profileEditInput,
   authorize: (_input, p) => requireOwnAccount(p),
   rateLimit: { max: 20, windowSec: 3600, failMode: "closed" },
-  handler: (input, ctx, { ip }) =>
-    updateOwnProfile(ctx.scope, input, { sessionCreatedAt: ctx.sessionCreatedAt, ip }),
+  handler: async (input, ctx, { ip }) =>
+    updateOwnProfile(ctx.scope, input, {
+      sessionCreatedAt: ctx.sessionCreatedAt,
+      ip,
+      phoneCountries: allowedCountries(await demoModeForRequest()),
+    }),
 });
 
 /**
