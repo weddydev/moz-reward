@@ -53,6 +53,10 @@ Consequence / revisit when: `@better-auth/passkey` is upgraded: re-read where `a
 Decision: the P5-11 tools (`docs/plans/p5-11.md`) refuse staging always, and production without two flags and its maintenance page up. The seed stays refused in production: the check in `load-seed`, the boot check on `LOAD_SEED_ALLOWED` and the image without the CLI are unchanged. New: `load-seed` runs on a developer's own machine (`APP_ENV` local/test, every database on localhost). `gate-staging-run.sh --launch` (human-run, P2-16) is unchanged.
 Why: behind the maintenance page k6 gets only 503s; the per-address exemption and the seed are staging-only by an earlier security design. Relaxing them is a design check of its own, not a side effect of preparing scripts.
 Consequence / revisit when: P5-11 starts with the plan's "Settle before the run" (three security design checks, and the human's choice about the ledger and consent rows the seed can't remove).
+## 2026-12-23 — Shop move, step D: how strict the importer is (fu-B-p601tool)
+Decision: the importer trusts nothing in the archive: values are checked against the column types and the app's own form rules, and every id must name a row of the same archive. An archive that mixes imported and new shops is refused (the plan said "skipped"), and so is one that leaves out a person production already has by name. On production `--commit` also needs `MAINTENANCE=on`, handed over by step E's host script. Details: `docs/plans/fu-B-p601tool.md` §10 D.
+Why: a stop costs a new export; half an archive, or an objector's history joined to their live account, couldn't be undone after launch.
+Consequence: a stored text that today's forms would refuse stops the dry run with its table, column and row id; it is corrected on staging first.
 
 ## 2026-12-23 — domutils pinned to ^4.1.2 (GHSA-42h4-gpjh-8xhf)
 Decision: `pnpm-workspace.yaml` overrides `domutils@<4.1.0` to `^4.1.2`, a major version above what `htmlparser2@8` asks for.

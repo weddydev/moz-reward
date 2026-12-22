@@ -54,7 +54,7 @@ A unit test derives the UPDATE list from `plan.ts`; step D compares the role SQL
 | 6 | `shop_gallery`, `shop_hours`, `shop_closures`, `suggestion_settings`, `referral_settings` | As is | Set-up |
 | 7 | `plans`, `plan_reminders` | Type and dates as is | Without a plan the shop can't work; reminders stop repeat emails |
 | 8 | `applications` | The shop's one approved row | The existing "re-send owner invite" screen and mail read it; it holds the Shop Terms version the owner accepted |
-| 9 | `shop_staff` | **`active` = false** for everyone | The import grants no access; the invite re-activates (§5) |
+| 9 | `shop_staff` | **`active` = false** for everyone (the source's value travels in the archive, only to pick the owner to invite) | The import grants no access; the invite re-activates (§5) |
 | 10 | `loyalty_programs` | Every version | Rewards and ledger rows refer to versions |
 | 11 | `offers` | Drafts, and live ones not yet over, as **drafts** with `claimed_count` 0 | `offers_guard` refuses history; a draft tells nobody. Private offers stay behind: their targets don't move |
 | 12 | `memberships` | `marketing_opt_in`: `true` becomes NULL ("not asked", treated as no); **`false` stays `false`** [10]; the rest as is, `muted` included | §5 consent |
@@ -129,7 +129,7 @@ The tool **stops with nothing written** on:
 - a production dry run or import with real data while §12's "Before any real export" list has an open item [8] (the host script asks for each one);
 - an archive that is over 24 hours old, over 256 MB, cut short or altered.
 
-**Re-run:** a shop that exists on production with its `shop.import` row is skipped, so a second run changes nothing. A shop that exists without that row stops the run. A person already moved with another shop keeps production's row, and an erased person is never brought back.
+**Re-run:** when every shop of the archive is on production with its `shop.import` row, the run changes nothing and exits 0. An archive that mixes imported and new shops stops the run and names the imported ones (export only the new ones): simpler and safer than using half an archive. A shop that exists without that row stops the run. A person already moved with another shop keeps production's row, and an erased person is never brought back (their rows are written as for someone left out). Someone left out of this archive who is already on production by name stops the run: their history would join that account.
 **Partial failure:** one transaction and one advisory lock for all shops. A failed run can leave only unreferenced photos; the re-run overwrites them, or `clean-files` removes them.
 
 ## 7. Archive
@@ -174,10 +174,11 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 | `src/server/shop-move/plan.ts`, `transform.ts`, `archive.ts` | The table map, pure transforms, sealing |
 | `src/server/shop-move/export.ts`, `refusals.ts`, `seeded.ts` | The export run, its refusals, what the seeds wrote |
 | `src/server/shop-move/moved-list.ts`, `left-behind.ts` | The list, `reconcile`, `close-sign-in` |
-| `src/server/repos/integrity.ts` | Checks take an executor and shop IDs [12] |
-| `src/server/repos/shop-move.ts` | All SQL, export and import |
+| `src/server/shop-move/import.ts`, `values.ts`, `app-rules.ts` | The import run; every value fits its column; the app's own rules on typed text and links [19] |
+| `src/server/repos/integrity.ts`, `src/server/services/integrity-checks.ts` | Checks take a transaction and shop IDs [12]; the loop over them, shared with the nightly job |
+| `src/server/repos/shop-move.ts`, `shop-move-import.ts` | All SQL: staging's side, production's side |
 | `scripts/shop-move.ts`, `scripts/lib/shop-move-{main,cli}.ts` + entry in `scripts/bundle-cli.ts` | CLI |
-| `infra/postgres/shop-import-role.sql` | Create and drop `moz_shop_import` |
+| `infra/postgres/shop-import-role.sql`, `shop-import-role-drop.sql` | Create `moz_shop_import`; drop it, also a leftover |
 | `infra/host/moz-shop-move` | Host wrapper |
 
 ## 10. Steps (each ends in a pushed commit)
@@ -186,6 +187,13 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 - **B.** `archive.ts` with tamper tests.
 - **C.** Exporter, refusals, CLI dry run, `reconcile` and `close-sign-in` [2], integration tests.
 - **D.** Role SQL with its exact rights and the `bootstrap.sql` / `checks.sql` guards [1][3], terse logging [5], the app's schemas on imported values [19], importer, re-run, integrity checks inside the transaction [12], integration tests. Two things steps B and C leave to D: `--expect` is a digest of the archive's digest **and** `--launch-at` together (the archive's own digest doesn't know the launch time); and the archive says `active` = false for the whole team, so the importer can't tell which owner was active. The exporter refuses a shop with no active owner; D must let the source's `active` travel (and still write false) before it picks the longest-serving **active** one.
+  **Done as built:**
+  - *Closed world:* every id in a row (foreign keys and bare `*_id`s; not the pseudonymous actor columns) must name a row of the same archive, of the same shop and person. A person of none of the shops, a shop's receipts that don't run 1..n, or a second application stop the run.
+  - *Values* are checked against the Drizzle column types before Postgres sees them: a failed cast (class 22) quotes the value even with `terse`. *App rules:* shop profile, hours, closed days (past ones allowed), programme with happy hours, offers, suggestion templates, application, receipt data, reward label, request items, member name, mobile number. `users.name` has no rule in the app beyond its column.
+  - *Existing people:* production's `users`, `customer_profiles`, `age_refusals` and `notification_preferences` rows stay; a missing one is added.
+  - *`--expect`* = SHA-256 of a fixed prefix, the archive's digest and the launch time in UTC. `--launch-at` needs its zone, and may be at most 5 minutes past and 7 days ahead.
+  - *Where it runs:* `import` only with `APP_ENV` production (or local/test). On production it needs `APP_RELEASE`, and `--commit` also `MAINTENANCE=on` in its environment: **E's host script must read that from Caddy's setting and pass it on**; without it the command refuses.
+  - A second import at the same time is turned away by an advisory lock. Photos are refused until E.
 - **E.** Photos [15] (until then `export --commit` refuses a shop that has any; a dry run counts them), a root-only folder for `--list` that the container's user can write, `clean-files`, host wrapper with shell tests: role trap [1], worker stopped and lock held [4], no log driver [6], ramfs, no swap, no core [7].
 - **F.** Full local rehearsal between two databases with different keys, including the backup and its restore [1]; P6-01 runbook text added to this file; `security-reviewer` on the full diff; `gate:task`; landing.
 
@@ -220,13 +228,13 @@ After P5-12 (production up, backups on): the list above · members and owners to
 
 ## 13. Not confirmed (checked in the step named)
 
-- That `moz_shop_import`'s rights (§2) are enough: EXECUTE on functions its triggers call (D).
+- ~~That `moz_shop_import`'s rights (§2) are enough: EXECUTE on functions its triggers call.~~ Confirmed in D: the round trip runs as that role, through every guard.
 - ~~That `moz_worker` may read the cluster's system identifier for the header (`pg_control_system()`).~~ Confirmed in C on the local cluster, as `moz_worker`.
 - That `moz-backup run production` works while the worker is stopped (E).
-- That `checks.sql` can see a leftover: it runs on a restored copy in a scratch cluster, where the restore itself already fails; the live check is `finish`'s (D).
-- That a receipt with no `pdf_key` re-renders on first download; `receipt-download.ts` has a regeneration path (D).
-- Whether the production fraud and expiry jobs react to old receipts right after the move; if so, their cursors start after the import (D); the worker is stopped until sign-off either way.
-- That the owner invite works for an existing account with an inactive team row; the SQL function has the branch, the whole flow wasn't run (D).
+- ~~That `checks.sql` can see a leftover.~~ D: the check finds a role that is there (tested), but on a restored copy the restore itself fails first, so the live check stays `finish`'s (E).
+- That a receipt with no `pdf_key` re-renders on first download: read in D (`receipt-download.ts` queues it again), not run on an imported receipt (F).
+- ~~Whether the production fraud and expiry jobs react to old receipts right after the move.~~ D, from the code: award checks start only from an approval's outbox row, which the import doesn't write; the fraud cursors read device signals, which don't move; points expiry counts from the moved warnings. No cursor needs a change.
+- ~~That the owner invite works for an existing account with an inactive team row.~~ Confirmed in D by an integration test: re-sent invite, token from the mail, accepted, active again.
 - That the key and plain rows never reach swap: `harden.sh` makes a 4 GB swap file, so [7] is needed; checked on the host in P6-01.
 - How many real shops and members staging has, and whether testers are among them: not looked at, by rule.
 
