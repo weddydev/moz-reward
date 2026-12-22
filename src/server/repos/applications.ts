@@ -33,7 +33,7 @@ export async function insertApplication(
     country?: CountryCode;
     payload: ApplicationPayload;
     termsAcceptedAt: Date;
-    /** The Shop Terms version agreed (P5-05, C-132). Required here, not yet by the database: narrowing the web role's INSERT policy to need it is C-313 (P5-14). */
+    /** The Shop Terms version agreed (P5-05, C-132); the INSERT policy refuses one the registry doesn't know (0147). */
     termsVersion: string;
   },
 ): Promise<void> {

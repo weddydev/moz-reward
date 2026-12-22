@@ -435,7 +435,18 @@ describe("[P5-05] the Shop Terms version is stored with the application (C-132)"
       .set({ confirmationSentAt: new Date() })
       .where(eq(applications.id, id));
     expect((await rowsFor(email))[0]?.confirmationSentAt).toBeInstanceOf(Date);
-    // The public scope (the /join request) may write the column (0137 grant); over 32 characters is refused (CHECK).
+    // The length CHECK (1–32) holds for every writer, here the table owner.
+    const tooLong = await db()
+      .update(applications)
+      .set({ termsVersion: "x".repeat(33) })
+      .where(eq(applications.id, id))
+      .then(
+        () => "ok",
+        (e: unknown) => (e as { cause?: { code?: string } }).cause?.code ?? "?",
+      );
+    expect(tooLong).toBe("23514");
+    // The public scope (the /join request) may write the column (0137 grant), but only a known version: the INSERT
+    // policy refuses anything else before the CHECK is reached (0147, C-313).
     const visitor = publicScope("P5-05 test: /join with a version");
     const insert = (version: string) =>
       transaction(visitor, (tx) =>
@@ -454,6 +465,6 @@ describe("[P5-05] the Shop Terms version is stored with the application (C-132)"
         (e: unknown) => (e as { cause?: { code?: string } }).cause?.code ?? "?",
       );
     expect(await insert(SHOP_TERMS_VERSION)).toBe("ok");
-    expect(await insert("x".repeat(33))).toBe("23514");
+    expect(await insert("x".repeat(33))).toBe("42501");
   });
 });

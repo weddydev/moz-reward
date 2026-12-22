@@ -1030,6 +1030,13 @@
       "when": 1797888590263,
       "tag": "0146_di_03_listing_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797965935705,
+      "tag": "0147_p5_14_applications_terms_version_required",
+      "breakpoints": true
     }
   ]
 }
