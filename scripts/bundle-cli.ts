@@ -29,6 +29,8 @@ export const CLI_ENTRIES = {
   "load-seed": "scripts/load-seed.ts",
   /** P2-16: queue backlog for the staging k6 smoke's queue-lag check (gate:phase --part staging). */
   "queue-lag": "scripts/queue-lag.ts",
+  /** P5-11: outbox, queue and integrity counts before and after a load or restart run; read-only, every environment. */
+  "load-reconcile": "scripts/load-reconcile.ts",
   /** P4-08 C-312: staging fraud-flag latency probe (`node cli/fraud-latency.mjs --make-awards 20`, RUNBOOK §38). */
   "fraud-latency": "scripts/fraud-latency.ts",
   migrate: "src/server/db/migrate.ts",

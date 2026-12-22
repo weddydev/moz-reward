@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadSeedArgs, loadSeedRefusal } from "./load-seed-cli";
+import { databasesAreLocal, loadSeedArgs, loadSeedRefusal } from "./load-seed-cli";
 
 describe("[P2-16] load-seed CLI gate", () => {
   it("[P2-16] runs only on staging with LOAD_SEED_ALLOWED=1", () => {
@@ -12,6 +12,32 @@ describe("[P2-16] load-seed CLI gate", () => {
     expect(loadSeedRefusal("staging", undefined)).toMatch(/LOAD_SEED_ALLOWED/);
     expect(loadSeedRefusal("staging", "true")).toMatch(/LOAD_SEED_ALLOWED/);
     expect(loadSeedRefusal("staging", "0")).toMatch(/LOAD_SEED_ALLOWED/);
+  });
+
+  it("[P5-11] runs on a developer's own machine only when every database is there too", () => {
+    const own = ["postgresql://a:b@localhost:5432/x", "postgresql://a:b@127.0.0.1:5432/x"];
+    expect(loadSeedRefusal("local", "1", own)).toBeNull();
+    expect(loadSeedRefusal("test", "1", own)).toBeNull();
+    expect(loadSeedRefusal("local", undefined, own)).toMatch(/LOAD_SEED_ALLOWED/);
+    // Never production, wherever its database is (a tunnel looks local).
+    expect(loadSeedRefusal("production", "1", own)).toMatch(/not staging/);
+    expect(loadSeedRefusal(undefined, "1", own)).toMatch(/unset/);
+    for (const urls of [
+      [],
+      [undefined],
+      ["nonsense"],
+      ["postgresql://a:b@db.example:5432/x"],
+      [...own, "postgresql://localhost:x@db.example/localhost"],
+    ]) {
+      expect(databasesAreLocal(urls)).toBe(false);
+      expect(loadSeedRefusal("local", "1", urls)).toMatch(/not staging/);
+    }
+  });
+
+  it("[P5-11] parses `remove --dry-run`", () => {
+    expect(loadSeedArgs(["remove", "--dry-run"])).toEqual({ command: "remove", dryRun: true });
+    expect(loadSeedArgs(["remove", "--force"])).toHaveProperty("error");
+    expect(loadSeedArgs(["seed", "--dry-run"])).toHaveProperty("error");
   });
 
   it("[P2-16] parses seed, remove and sessions; anything else is a usage error", () => {

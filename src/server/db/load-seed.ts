@@ -621,6 +621,32 @@ export async function optInLoadMembers(database: Database): Promise<number> {
   });
 }
 
+export type LoadRemovalPreview = LoadCounts &
+  LoadMarketCounts & {
+    /** Memberships of accounts that aren't load accounts in load shops: they go with the shop. 0 is expected. */
+    attached: number;
+  };
+
+/** Read-only: what {@link removeLoadSeed} would find now (P5-11). */
+export async function loadRemovalPreview(database: Database): Promise<LoadRemovalPreview> {
+  return database.transaction(
+    async (tx) => {
+      const [row] = [
+        ...(await tx.execute<{ n: string }>(sql`
+          SELECT count(*) AS n FROM memberships m JOIN users u ON u.id = m.user_id
+           WHERE m.shop_id::text LIKE ${like}
+             AND NOT (u.id::text LIKE ${like} AND u.email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`})`)),
+      ];
+      return {
+        ...(await loadCounts(tx)),
+        ...(await loadMarketCounts(tx)),
+        attached: Number(row?.n ?? 0),
+      };
+    },
+    { accessMode: "read only" },
+  );
+}
+
 export type LoadRemoval = {
   /** Load rows still present: all zeros when the removal worked. */
   left: LoadCounts;

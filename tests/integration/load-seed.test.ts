@@ -20,6 +20,7 @@ import {
   LOAD_ID_PREFIX,
   type LoadSizes,
   loadId,
+  loadShopId,
   removeLoadSeed,
   runLoadSeed,
 } from "@/server/db/load-seed";
@@ -34,7 +35,7 @@ import {
   mintLoadSessions,
   staffRefusals,
 } from "../../scripts/lib/load-sessions";
-import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { makeAdmin, makeMembership, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
 /** Small sizes: every plan state (20 shops), a team with an owner, a few customers. */
 const SIZES: LoadSizes = { shops: 20, customers: 60, staff: 4, owners: 1 };
@@ -472,12 +473,50 @@ describe("[P2-16] load seed: CLI", () => {
       SELECT count(*)::int AS n FROM audit_logs WHERE action = 'load_seed.run'`);
     expect(Number(auditsAfter[0]?.n) - Number(auditsBefore[0]?.n)).toBe(3);
     const printed = lines.join("\n");
-    expect(lines).toHaveLength(3);
+    // seed, sessions, then remove's two: what it is about to delete (P5-11), and what is left.
+    expect(lines).toHaveLength(4);
+    expect(lines[2]).toMatch(/^load-seed: removing \{"users":64,"shops":20,/);
     expect(printed).not.toContain(tokens.cookieName);
     expect(printed).not.toContain("@");
     for (const c of [...tokens.staff, ...tokens.customers]) {
       expect(printed).not.toContain(decodeURIComponent(c.cookie).split(".")[0] ?? "");
     }
+  });
+
+  it("[P5-11] remove --dry-run shows the counts, other accounts' memberships included, and deletes nothing", async () => {
+    const lines: string[] = [];
+    const io = { log: (l: string) => lines.push(l), error: (l: string) => lines.push(l) };
+    const env = { appEnv: "staging", flag: "1" };
+    await seed();
+    // A real account that joined a load shop, and a real shop next to them.
+    const [visitor, shop] = await Promise.all([makeUser(), makeShop({ status: "active" })]);
+    await makeMembership(visitor.id, loadShopId(1));
+    await makeMembership(visitor.id, shop.id);
+
+    expect(await loadSeedMain(["remove", "--dry-run"], env, io, async () => {})).toBe(0);
+    expect(lines).toEqual([
+      `load-seed: would remove ${JSON.stringify({
+        users: 64,
+        shops: 20,
+        customers: 60,
+        staff: 4,
+        memberships: 61,
+        ledgerEntries: 60,
+        sellers: 0,
+        listings: 0,
+      })}; other accounts' memberships in load shops 1`,
+    ]);
+    const [still] = await rows<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM users WHERE id::text LIKE ${`${LOAD_ID_PREFIX}%`}`);
+    expect(still?.n).toBe(64);
+
+    expect(await loadSeedMain(["remove"], env, io, async () => {})).toBe(0);
+    // The visitor's account, their own shop and that membership are untouched.
+    const [kept] = await rows<{ users: number; shops: number; memberships: number }>(sql`
+      SELECT (SELECT count(*)::int FROM users WHERE id = ${visitor.id}::uuid) AS users,
+             (SELECT count(*)::int FROM shops WHERE id = ${shop.id}::uuid) AS shops,
+             (SELECT count(*)::int FROM memberships WHERE user_id = ${visitor.id}::uuid) AS memberships`);
+    expect(kept).toEqual({ users: 1, shops: 1, memberships: 1 });
   });
 
   it("[P2-16] refused off staging or without the flag, before touching anything", async () => {

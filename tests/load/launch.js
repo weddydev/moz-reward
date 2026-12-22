@@ -15,6 +15,10 @@
 // A refusal (a limit, the one-open-request rule) is a business answer, counted, never a failed request; a session,
 // input or server error is a failure.
 //
+// P5-11 (docs/plans/p5-11.md; `scripts/load-profile.ts` runs it): with PROFILE set, the scenarios come from
+// tests/load/lib/profiles.js (RATE, SCAN_RATE and DURATION still override), the targets are recorded and never fail
+// the run, and every failed request is sorted into an error of ours or overload (`k6-failure` / `k6-failures:` lines).
+//
 // Env (names only on any command line; values never printed): BASE_URL, RATE, DURATION, SCAN_RATE, SCAN_START,
 // SCAN_DURATION, PROBES (40 scan-shop customers kept for sse-hold's probes; same value there), STAGING_BASIC_AUTH_USER/
 // _PASSWORD, LOAD_TOKENS_FILE (as tests/load/smoke.js), SUMMARY_FILE (where the JSON summary is written).
@@ -32,8 +36,19 @@ import {
   scanShopRoles,
   shopIsActive,
 } from "./lib/load-map.js";
-import { sourceIpProblem } from "./lib/load-report.js";
+import { FAIL_LINES_PER_VU, sourceIpProblem } from "./lib/load-report.js";
 import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
+import {
+  FAILURE_CLASSES,
+  RECORDING_THRESHOLDS,
+  classLine,
+  failureClass,
+  failureLine,
+  profileFor,
+  profileScenarios,
+  showsLoadShop,
+  targetLines,
+} from "./lib/profiles.js";
 
 const BASE_URL = (__ENV.BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const TOKENS = __ENV.LOAD_TOKENS_FILE ? JSON.parse(open(__ENV.LOAD_TOKENS_FILE)) : null;
@@ -96,6 +111,11 @@ const REFUSAL_COUNTERS = {};
 for (const code of ["CONFLICT", "LIMIT_REACHED", "PLAN_RESTRICTED", "RATE_LIMITED", "NOT_FOUND"])
   REFUSAL_COUNTERS[code] = new Counter(`refused_code_${code}`);
 
+/** P5-11: failed requests by class (tests/load/lib/profiles.js `failureClass`). */
+const classes = {};
+for (const c of FAILURE_CLASSES) classes[c] = new Counter(`class_${c.replace(/-/g, "_")}`);
+
+const PROFILE = __ENV.PROFILE ? profileFor(__ENV.PROFILE, __ENV) : null;
 const RATE = Number(__ENV.RATE || 30);
 const SCAN_RATE = Number(__ENV.SCAN_RATE || 10);
 
@@ -103,35 +123,40 @@ export const options = {
   dns: { policy: "onlyIPv4" },
   maxRedirects: 0,
   summaryTrendStats: ["avg", "med", "p(95)", "p(99)", "max", "count"],
-  scenarios: {
-    mix: {
-      executor: "constant-arrival-rate",
-      exec: "mix",
-      rate: RATE,
-      timeUnit: "1s",
-      duration: __ENV.DURATION || "15m",
-      preAllocatedVUs: Math.max(10, RATE * 2),
-      maxVUs: Math.max(50, RATE * 10),
-    },
-    scans: {
-      executor: "constant-arrival-rate",
-      exec: "scan",
-      rate: SCAN_RATE,
-      timeUnit: "1s",
-      startTime: __ENV.SCAN_START || "5m",
-      duration: __ENV.SCAN_DURATION || "5m",
-      preAllocatedVUs: Math.max(5, SCAN_RATE * 3),
-      maxVUs: Math.max(20, SCAN_RATE * 10),
-    },
-  },
+  scenarios: PROFILE
+    ? profileScenarios(PROFILE)
+    : {
+        mix: {
+          executor: "constant-arrival-rate",
+          exec: "mix",
+          rate: RATE,
+          timeUnit: "1s",
+          duration: __ENV.DURATION || "15m",
+          preAllocatedVUs: Math.max(10, RATE * 2),
+          maxVUs: Math.max(50, RATE * 10),
+        },
+        scans: {
+          executor: "constant-arrival-rate",
+          exec: "scan",
+          rate: SCAN_RATE,
+          timeUnit: "1s",
+          startTime: __ENV.SCAN_START || "5m",
+          duration: __ENV.SCAN_DURATION || "5m",
+          preAllocatedVUs: Math.max(5, SCAN_RATE * 3),
+          maxVUs: Math.max(20, SCAN_RATE * 10),
+        },
+      },
   // ARCHITECTURE §12.1 targets. A missed rate (dropped iterations) fails the run: launch tier wasn't reached.
-  thresholds: {
-    http_req_failed: ["rate<0.005"],
-    "http_req_duration{kind:action}": ["p(95)<300", "p(99)<800"],
-    "http_req_duration{kind:page}": ["p(95)<800"],
-    checks: ["rate>0.995"],
-    dropped_iterations: ["count==0"],
-  },
+  // A P5-11 profile only records them (human, 8 Dec: load targets are indicative).
+  thresholds: PROFILE
+    ? RECORDING_THRESHOLDS
+    : {
+        http_req_failed: ["rate<0.005"],
+        "http_req_duration{kind:action}": ["p(95)<300", "p(99)<800"],
+        "http_req_duration{kind:page}": ["p(95)<800"],
+        checks: ["rate>0.995"],
+        dropped_iterations: ["count==0"],
+      },
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -151,14 +176,35 @@ function uuid() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function page(path, cookie, name) {
+/** This VU's failure lines so far (each VU has its own copy of this module). */
+let failureLines = 0;
+/** Counts one failed request by class; in a P5-11 run also says when and which (the counters never cap). */
+function recordFailure(f) {
+  const kind = failureClass(f);
+  classes[kind].add(1);
+  if (!PROFILE || failureLines >= FAIL_LINES_PER_VU) return;
+  failureLines += 1;
+  console.log(
+    failureLine({ class: kind, flow: f.flow, status: f.status, code: f.code, at: Date.now() }),
+  );
+}
+
+/** `shopIndex`: the load shop the page must show by name (P5-11: an answer about another shop is wrong data). */
+function page(path, cookie, name, shopIndex) {
   const res = http.get(`${BASE_URL}${path}`, {
     headers: headers(cookie),
     tags: { kind: "page", name },
   });
   trend[name].add(res.timings.duration);
-  const ok = check(res, { [`${name} 200`]: (r) => r.status === 200 });
+  const answered = check(res, { [`${name} 200`]: (r) => r.status === 200 });
+  const wrongData =
+    PROFILE !== null &&
+    answered &&
+    shopIndex !== undefined &&
+    !showsLoadShop(String(res.body || ""), shopIndex);
+  const ok = answered && !wrongData;
   outcomes[ok ? "ok" : "failed"][name].add(1);
+  if (!ok) recordFailure({ flow: name, status: res.status, wrongData });
   return res;
 }
 
@@ -179,6 +225,8 @@ function action(path, cookie, id, input, name) {
   check(res, { [`${name} answered`]: () => outcome.kind !== "failed" });
   outcomes[outcome.kind][name].add(1);
   if (outcome.kind === "refused") REFUSAL_COUNTERS[outcome.code].add(1);
+  if (outcome.kind === "failed")
+    recordFailure({ flow: name, status: res.status, code: outcome.code });
   return outcome.kind === "failed" ? null : { body, outcome };
 }
 
@@ -256,10 +304,11 @@ function browse() {
   const customer = ACTIVE.length > 0 ? pick(ACTIVE) : null;
   const r = Math.random();
   if (!customer || r < 0.2) return page("/", "", "landing");
-  if (r < 0.4) return page(`/s/${encodeURIComponent(customer.shopCode)}`, "", "shop-landing");
+  if (r < 0.4)
+    return page(`/s/${encodeURIComponent(customer.shopCode)}`, "", "shop-landing", customer.index);
   if (r < 0.6) return page("/offers", customer.cookie, "offers");
-  if (r < 0.8) return page("/wallet", customer.cookie, "wallet");
-  return page(`/shops/${customer.shopId}`, customer.cookie, "customer-shop-page");
+  if (r < 0.8) return page("/wallet", customer.cookie, "wallet", customer.index);
+  return page(`/shops/${customer.shopId}`, customer.cookie, "customer-shop-page", customer.index);
 }
 
 function customerAction(ids) {
@@ -352,7 +401,10 @@ export function scan(ids) {
       "member-qr 200": () => body !== null && typeof body.token === "string",
     });
     outcomes[ok ? "ok" : "failed"]["member-qr"].add(1);
-    if (!ok) return;
+    if (!ok) {
+      recordFailure({ flow: "member-qr", status: res.status });
+      return;
+    }
     qr = { token: body.token, expiresAt: Number(body.expiresAt) };
   }
   const verified = action(
@@ -408,6 +460,11 @@ export function handleSummary(data) {
       v("dropped_iterations", "count") || 0,
     )} max-vus ${String(v("vus_max", "max") || 0)}`,
   );
+  if (PROFILE) {
+    const counts = {};
+    for (const c of FAILURE_CLASSES) counts[c] = v(`class_${c.replace(/-/g, "_")}`, "count") || 0;
+    lines.push(classLine(counts), ...targetLines(m));
+  }
   const failedThresholds = Object.keys(m).filter(
     (k) => m[k].thresholds && Object.values(m[k].thresholds).some((t) => !t.ok),
   );

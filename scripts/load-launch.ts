@@ -26,10 +26,10 @@ import { isDirectRun } from "../src/lib/is-direct-run";
 const LAG_EVERY_MS = 30_000;
 const MAX_LAG_SEC = 60;
 
-type Done = { code: number; out: string };
+export type Done = { code: number; out: string };
 
 /** Runs a command without a shell, keeping its combined output (also echoed when `echo`). */
-function run(
+export function run(
   file: string,
   args: readonly string[],
   env: NodeJS.ProcessEnv,

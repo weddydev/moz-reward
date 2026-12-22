@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — P5-11 preparation: the load tools refuse production until its three controls are designed
+Decision: the P5-11 tools (`docs/plans/p5-11.md`) refuse staging always, and production without two flags and its maintenance page up. The seed stays refused in production: the check in `load-seed`, the boot check on `LOAD_SEED_ALLOWED` and the image without the CLI are unchanged. New: `load-seed` runs on a developer's own machine (`APP_ENV` local/test, every database on localhost). `gate-staging-run.sh --launch` (human-run, P2-16) is unchanged.
+Why: behind the maintenance page k6 gets only 503s; the per-address exemption and the seed are staging-only by an earlier security design. Relaxing them is a design check of its own, not a side effect of preparing scripts.
+Consequence / revisit when: P5-11 starts with the plan's "Settle before the run" (three security design checks, and the human's choice about the ledger and consent rows the seed can't remove).
+
 ## 2026-12-23 — domutils pinned to ^4.1.2 (GHSA-42h4-gpjh-8xhf)
 Decision: `pnpm-workspace.yaml` overrides `domutils@<4.1.0` to `^4.1.2`, a major version above what `htmlparser2@8` asks for.
 Why: high severity (7.5, excessive CPU in `removeSubsets()`) and it turns CI's OSV step red on every branch. No release of `htmlparser2` 8–10 or `html-to-text` 9–10 uses domutils 4, so upgrading the parents doesn't help. In our path (`@react-email/render` → `html-to-text`) `htmlparser2` uses domutils only for its feed helpers, which we never call; all 24 email templates rendered byte for byte the same (subject, HTML, text) with 3.2.2 and 4.1.2.
