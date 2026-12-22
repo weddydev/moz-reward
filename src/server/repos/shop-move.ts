@@ -40,6 +40,14 @@ const neverMoves = (): SQL => sql`(u.erased_at IS NOT NULL
   OR u.id::text LIKE ${LOAD_ID_LIKE} OR u.email LIKE ${LOAD_EMAIL_LIKE}
   OR EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = u.id AND a.break_glass))`;
 
+/**
+ * Neither a member (a former one included) nor on the team any more: only an old team row ties them to these shops, so
+ * nothing on production needs their details (plan §5; H-138 asks the solicitor whether that is right).
+ */
+const formerTeamOnly = (shops: SQL): SQL => sql`(
+  NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.shop_id = ANY(${shops}))
+  AND NOT EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = u.id AND t.shop_id = ANY(${shops}) AND t.active))`;
+
 export type SourceShop = {
   readonly id: string;
   readonly code: string;
@@ -207,7 +215,7 @@ function sourceOf(q: Executor) {
     ): Promise<{ set: MoveSet; refusals: Refusal[] }> {
       const at = uuids(shops);
       const people = await list<{ id: string; never: boolean }>(sql`
-        SELECT u.id::text AS id, ${neverMoves()} AS never FROM users u WHERE u.id IN ${peopleAt(at)}`);
+        SELECT u.id::text AS id, ${neverMoves()} OR ${formerTeamOnly(at)} AS never FROM users u WHERE u.id IN ${peopleAt(at)}`);
       const all = new Set(people.map((p) => p.id));
       const asked = new Set(exclude);
       const excluded = new Set(people.flatMap((p) => (p.never || asked.has(p.id) ? [p.id] : [])));

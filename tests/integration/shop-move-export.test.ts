@@ -422,6 +422,36 @@ describe("[P6-01] export: what the archive holds", () => {
     expect(ran.list.toString()).toContain(w.member.id);
   });
 
+  it("someone who only ever was on the team, and isn't now, moves as a tombstone; a leaver who was a member doesn't (L7)", async () => {
+    const w = await movable({ trading: true });
+    const [former, both, back] = [
+      await person("former", "+447700900458"),
+      await person("exstaffmember"),
+      await person("exhere"),
+    ];
+    for (const p of [former, both, back])
+      await makeStaff(w.shop.id, p.id, "staff", { active: false });
+    await makeMembership(both.id, w.shop.id, { leftAt: new Date() });
+    // On the team of another shop that moves too: still someone's staff.
+    const other = await movable({ trading: true });
+    await makeStaff(other.shop.id, back.id, "staff");
+    for (const s of [w.shop, other.shop]) await suspend(s.id);
+
+    const ran = await commit([w.shop.shopCode, other.shop.shopCode]);
+    expect(ran.lines).toContain('people 6, as "Former member" 1');
+    const a = await contents(ran.out);
+    for (const detail of [former.name, former.email, former.phone ?? "no phone"])
+      expect(a.all).not.toContain(detail);
+    expect(a.of("shopStaff").map((s) => s.userId)).not.toContain(former.id);
+    expect(ran.list.toString()).not.toContain(former.id);
+    const names = a.of("users").map((u) => u.name);
+    expect(names).toEqual(expect.arrayContaining([both.name, back.name, "Former member"]));
+
+    // Without the other shop, `back` is a former team member and nothing else.
+    const alone = await cli(["export", "--shops", w.shop.shopCode]);
+    expect(alone.lines).toContain('people 3, as "Former member" 2');
+  });
+
   it("more rows than one fetch all arrive, once", async () => {
     const w = await movable();
     await db().execute(sql`INSERT INTO shop_closures (id, shop_id, date)

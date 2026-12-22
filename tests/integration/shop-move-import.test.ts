@@ -138,6 +138,8 @@ describe("[P6-01] import: a whole shop arrives", () => {
     await makeMembership(leaver.id, w.shop.id, { leftAt: new Date(), muted: true });
     const former = await person("former");
     await makeStaff(w.shop.id, former.id, "staff");
+    // Once a member too: someone who was only ever on the team moves as a tombstone (L7, "someone left out" below).
+    await makeMembership(former.id, w.shop.id, { leftAt: new Date() });
     await db().insert(schema.ageRefusals).values({ userId: fan.id });
     // Ten visits of 100 gold fill an ingot: a milestone and a main reward, one of them then redeemed.
     for (let i = 0; i < 10; i++) await approvedVisit(m2, { amountPence: 100 + i });
@@ -393,11 +395,24 @@ describe("[P6-01] import: a whole shop arrives", () => {
     const objector = await person("objector", "+447911123457");
     const m = await makeMembership(objector.id, w.shop.id, { marketingOptIn: false });
     await approvedVisit(m);
+    // Only an old team row left (L7), and a team member who asked not to move: no shop ties either of them any more.
+    const [former, refused] = [await person("exteam", "+447911123460"), await person("notme")];
+    await makeStaff(w.shop.id, former.id, "staff", { active: false });
+    await makeStaff(w.shop.id, refused.id, "staff");
     await suspend(w.shop.id);
-    await moved(await exported([w.shop.shopCode], ["--exclude-user", objector.id]));
+    const ids = ["--exclude-user", objector.id, "--exclude-user", refused.id];
+    await moved(await exported([w.shop.shopCode], ids));
     const everywhere = [...(await everything(production.owner)).values()].flat().join("\n");
-    for (const secret of [objector.name, objector.email, objector.phone])
-      expect(everywhere).not.toContain(String(secret));
+    for (const p of [former, refused]) {
+      expect(await one(sql`SELECT name FROM users WHERE id = ${p.id}`)).toEqual({
+        name: "Former member",
+      });
+      expect(
+        await rowsOf(production.owner, sql`SELECT id FROM shop_staff WHERE user_id = ${p.id}`),
+      ).toEqual([]);
+    }
+    const left = [objector, former, refused].flatMap((p) => [p.name, p.email, p.phone]);
+    for (const secret of left.filter((s) => s)) expect(everywhere).not.toContain(String(secret));
     expect(
       await one(sql`SELECT u.name, u.erased_at IS NOT NULL AS erased, m.marketing_opt_in, m.progress_gold,
           (SELECT count(*) FROM marketing_consents c WHERE c.membership_id = m.id)::int AS consents

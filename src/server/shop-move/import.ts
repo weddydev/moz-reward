@@ -316,7 +316,8 @@ class Run {
         if (this.#people.has(id)) throw badValue(table, "id", row, "a person is in it twice");
         const excluded = row["erasedAt"] !== null || found?.erased === true;
         this.#people.set(id, { email: at(row, "email"), excluded });
-        this.#withoutShop.add(id);
+        // A tombstone needs no tie: the team row of someone left out stays behind (plan §5), and nothing of it names them.
+        if (row["erasedAt"] === null) this.#withoutShop.add(id);
         if (!found) continue;
         // Their history would join the account they have here, which is what leaving them out must prevent.
         if (row["erasedAt"] !== null && !found.erased)
