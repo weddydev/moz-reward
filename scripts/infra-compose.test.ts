@@ -253,6 +253,19 @@ describe("[P0-15] compose stacks", () => {
     });
   }
 
+  it("[P6-01] shop-move.yml only takes away the worker's log driver, core files and restarts (T-34)", () => {
+    const added = load("infra/compose/shop-move.yml");
+    // With what the worker already is (above: memswap = mem, read-only, no capabilities), and nothing loosened.
+    expect(added).toEqual({
+      services: {
+        worker: { restart: "no", logging: { driver: "none" }, ulimits: { core: 0 } },
+      },
+    });
+    // Node writes no heap snapshot or diagnostic report unless it is told to.
+    for (const env of ENVS)
+      expect(stack(env).worker?.environment?.NODE_OPTIONS).toMatch(/^--max-old-space-size=\d+$/);
+  });
+
   it("[P0-15] staging has CPU limits on every container, 1.5 in total; production has none", () => {
     const staging = Object.entries(stack("staging"));
     for (const [name, s] of staging) expect(typeof s.cpus, name).toBe("number");

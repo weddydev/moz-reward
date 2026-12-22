@@ -15,6 +15,8 @@ export const SCRIPTS = [
   "infra/host/moz-deploy",
   "infra/host/moz-backup",
   "infra/host/moz-origin-firewall",
+  // TEMPORARY (T-34).
+  "infra/host/moz-shop-move",
   "infra/postgres/moz-walg",
   "infra/rehearsal/isolate.sh",
   "scripts/image-check.sh",

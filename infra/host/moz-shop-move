@@ -1,0 +1,654 @@
+#!/bin/bash -p
+# moz-shop-move: TEMPORARY (T-34, removed after P6-01). Moves the named UK demo shops from staging to production on the
+# host both run on (docs/plans/fu-B-p601tool.md §2, §5, §8, §9). Each command has one environment, fixed here.
+#
+#   moz-shop-move start                                          a new key, on ramfs; an older archive is destroyed
+#   moz-shop-move export --shops <code,…> [--exclude-user <id>]… [--commit]            staging; without --commit counts
+#   moz-shop-move dry-run --launch-at <time>                     production; everything is rolled back
+#   moz-shop-move import --launch-at <time> [--commit --expect <the dry run's digest>]  production; a dry run without
+#                                                                --commit. With it: worker stopped, backup, import
+#   moz-shop-move close-sign-in --admin <id> [--commit]          staging, after the import
+#   moz-shop-move reconcile                                      staging; rights used there since the export
+#   moz-shop-move clean-files --shops <id,…> [--commit]          production; photo files of an import that didn't happen
+#   moz-shop-move finish                                         sign-off: worker on, key and archive destroyed
+#   moz-shop-move forget                                         the list, once staging's copies are deleted
+#   moz-shop-move status                                         what is left to do; changes nothing
+#
+# Nothing in the repo installs, enables or starts this file: a person copies it beside moz-deploy for P6-01 (plan §12)
+# and removes it afterwards. The CI user can't run it. It uses moz-deploy's functions (Compose, psql, releases), so both
+# always speak of the same stack.
+#
+# What it promises: the archive key only on ramfs and on stdin; the archive sealed, root-only, never through a log
+# driver; the role moz_shop_import only while one container runs, dropped in the EXIT trap; and after every command, also
+# a cut-off one, the list of what is left. A kill -9 or a reboot skips the trap: `status` finds what it left, and the
+# next start, dry-run, import or finish removes the container and the role before anything else.
+# Exit codes: 0 done; 1 refused, failed or changes found; 64 bad arguments.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=moz-deploy
+source "${BASH_SOURCE[0]%/*}/moz-deploy"
+
+# Not readonly only because scripts/moz-shop-move.test.ts points them at a temporary directory; main() runs under a
+# scrubbed environment and reads no overrides.
+STATE_DIR=/var/lib/moz/shop-move
+KEY_DIR=/run/moz-shop-move
+MOVE_LOCK=/run/lock/moz-shop-move.lock
+# moz-deploy's and moz-backup's.
+DEPLOY_LOCK=/run/lock/moz-deploy.lock
+LOCK_WAIT=900
+CORE_PATTERN=/proc/sys/kernel/core_pattern
+readonly KEY_BYTES=32
+readonly IMPORT_ROLE=moz_shop_import
+# How often a real import starts again because something got between its backup and the lock.
+readonly ATTEMPTS=3
+
+CHILD=""
+CONTAINER_ENV=""
+ROLE_MADE=no
+EXPORTING=no
+
+die() {
+  printf 'moz-shop-move: %s\n' "$*" >&2
+  exit 1
+}
+usage_error() {
+  printf 'moz-shop-move: refused: %s\n' "$*" >&2
+  exit "$EX_USAGE"
+}
+log() { printf 'moz-shop-move: %s\n' "$*" >&2; }
+
+archive_file() { echo "$STATE_DIR/archive"; }
+list_file() { echo "$STATE_DIR/list"; }
+key_file() { echo "$KEY_DIR/key"; }
+one_off() { echo "moz-$1-shop-move"; }
+
+# ---------------------------------------------------------------------------------------------------------------
+# Arguments. What was typed is never repeated: it could be a name or an address.
+# ---------------------------------------------------------------------------------------------------------------
+readonly RE_CODES='^[A-Za-z0-9-]{6,12}(,[A-Za-z0-9-]{6,12})*$'
+readonly RE_ID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+readonly RE_TIME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+-][0-9]{2}:[0-9]{2})$'
+
+# check_move_args <args…>: sets COMMAND, COMMIT and ARGS (what goes on to the CLI), or exits EX_USAGE.
+check_move_args() {
+  local option value launch="" expect="" shops="" admin=""
+  local -a excluded=()
+  (($# >= 1)) || usage_error "no command (see the head of this file)"
+  COMMAND=$1
+  shift
+  COMMIT=no
+  ARGS=()
+  [[ $COMMAND =~ ^(start|export|dry-run|import|close-sign-in|reconcile|clean-files|finish|forget|status)$ ]] ||
+    usage_error "unknown command"
+  while (($# > 0)); do
+    option=$1
+    shift
+    if [[ $option == --commit ]]; then
+      [[ $COMMAND =~ ^(export|import|close-sign-in|clean-files)$ ]] || usage_error "--commit isn't for $COMMAND"
+      COMMIT=yes
+      continue
+    fi
+    (($# > 0)) || usage_error "an option that isn't known, or without its value"
+    value=$1
+    shift
+    case "$COMMAND $option" in
+      "export --shops")
+        [[ $value =~ $RE_CODES ]] || usage_error "--shops: shop codes, with commas"
+        shops=$value
+        ;;
+      "export --exclude-user")
+        [[ $value =~ ^$RE_ID$ ]] || usage_error "--exclude-user: a user id"
+        excluded+=(--exclude-user "$value")
+        ;;
+      "clean-files --shops")
+        [[ $value =~ ^$RE_ID(,$RE_ID)*$ ]] || usage_error "--shops: shop ids, with commas"
+        shops=$value
+        ;;
+      "dry-run --launch-at" | "import --launch-at")
+        [[ $value =~ $RE_TIME ]] || usage_error "--launch-at: a time with its zone, like 2027-01-05T09:00:00Z"
+        launch=$value
+        ;;
+      "import --expect")
+        [[ $value =~ ^[0-9a-f]{64}$ ]] || usage_error "--expect: the digest the dry run printed"
+        expect=$value
+        ;;
+      "close-sign-in --admin")
+        [[ $value =~ ^$RE_ID$ ]] || usage_error "--admin: a user id"
+        admin=$value
+        ;;
+      *) usage_error "an option that isn't known, or isn't $COMMAND's (the environment is fixed per command)" ;;
+    esac
+  done
+  case $COMMAND in
+    export)
+      [[ -n $shops ]] || usage_error "export needs --shops"
+      ARGS=(--shops "$shops" ${excluded[@]+"${excluded[@]}"})
+      ;;
+    clean-files)
+      [[ -n $shops ]] || usage_error "clean-files needs --shops"
+      ARGS=(--shops "$shops")
+      ;;
+    dry-run | import)
+      [[ -n $launch ]] || usage_error "$COMMAND needs --launch-at"
+      [[ $COMMIT == yes && -n $expect || $COMMIT == no && -z $expect ]] ||
+        usage_error "--commit and --expect go together"
+      ARGS=(--launch-at "$launch")
+      [[ $COMMIT == no ]] || ARGS+=(--commit --expect "$expect")
+      ;;
+    close-sign-in)
+      [[ -n $admin ]] || usage_error "close-sign-in needs --admin"
+      ARGS=(--admin "$admin")
+      ;;
+  esac
+  if [[ $COMMIT == yes && $COMMAND =~ ^(close-sign-in|clean-files)$ ]]; then ARGS+=(--commit); fi
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Seams: what the tests replace.
+# ---------------------------------------------------------------------------------------------------------------
+is_terminal() { [[ -t 0 && -t 2 ]]; }
+# make_dir <mode> <owner:group> <path>
+make_dir() { install -d -m "$1" -o "${2%:*}" -g "${2#*:}" "$3"; }
+keep_list() { install -m 0600 -o root -g root "$1" "$2"; }
+# ramfs, not tmpfs: the host has swap, and tmpfs pages can go there.
+mount_key_dir() {
+  mkdir -p "$KEY_DIR"
+  mount -t ramfs -o mode=0700,nosuid,nodev,noexec ramfs "$KEY_DIR"
+}
+unmount_key_dir() {
+  umount "$KEY_DIR" && rmdir "$KEY_DIR"
+}
+key_dir_is_ramfs() { [[ $(stat -f -c %T "$KEY_DIR" 2>/dev/null) == ramfs ]]; }
+run_backup() { /usr/local/sbin/moz-backup run production; }
+
+# ---------------------------------------------------------------------------------------------------------------
+# Looking. Each fails, or says "unknown", when Docker or Postgres doesn't answer: never "absent" or "stopped".
+# ---------------------------------------------------------------------------------------------------------------
+# service_ids <env> <service>: its running containers, one-off ones left out.
+service_ids() {
+  docker ps -q --filter "label=com.docker.compose.project=moz-$1" \
+    --filter "label=com.docker.compose.service=$2" --filter "label=com.docker.compose.oneoff=False"
+}
+worker_state() {
+  local ids
+  ids=$(service_ids production worker) || { echo unknown; return 0; }
+  if [[ -n $ids ]]; then echo running; else echo stopped; fi
+}
+# container_state <env>: this tool's one-off container.
+container_state() {
+  local id
+  id=$(docker ps -aq --filter "name=^/$(one_off "$1")\$") || { echo unknown; return 0; }
+  if [[ -n $id ]]; then echo there; else echo absent; fi
+}
+ask_production() { psql_super production -A -t -d moz -c "$1" </dev/null; }
+role_state() {
+  local n
+  n=$(ask_production "SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname = '$IMPORT_ROLE'") || n=""
+  case $n in
+    0) echo absent ;;
+    1) echo there ;;
+    *) echo unknown ;;
+  esac
+}
+# How many shops production holds that an import brought.
+imported_shops() {
+  local n
+  n=$(ask_production "SELECT count(*) FROM audit_logs WHERE action = 'shop.import'") || n=""
+  [[ $n =~ ^[0-9]+$ ]] || die "couldn't look at production's audit log"
+  echo "$n"
+}
+# What Caddy itself runs with (the Caddyfile reads its own environment), and only while its env file says the same: a
+# restart must not open the site half-way. Prints `on`, or anything else.
+caddy_maintenance() {
+  local id value
+  id=$(service_ids production caddy) || return 0
+  [[ -n $id && $id != *$'\n'* ]] || return 0
+  value=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id" | sed -n 's/^MAINTENANCE=//p') || return 0
+  grep -qx "MAINTENANCE='$value'" "$(etc_dir production)/env/caddy.env" 2>/dev/null || value="$value (its env file differs)"
+  printf '%s\n' "$value"
+}
+# Changes whenever a release or a rollback was recorded.
+release_mark() { cat "$(data_dir production)/release-current" "$(data_dir production)/release-history" | sha256sum; }
+
+# same_release: both environments run one release, and each image is its environment's own.
+same_release() {
+  local env sha
+  RELEASE=$(current_release production)
+  [[ $RELEASE =~ ^[0-9a-f]{40}$ && $(current_release staging) == "$RELEASE" ]] ||
+    die "staging and production must run the same release"
+  for env in staging production; do
+    sha=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(image_ref "$env" "$RELEASE")") ||
+      die "couldn't look at $env's image"
+    grep -qx "APP_ENV=$env" <<<"$sha" || die "$env's image isn't built for $env"
+  done
+}
+
+# print_left: everything that is still there, each with what ends it. Never fails.
+print_left() {
+  local env something=no
+  left() {
+    something=yes
+    log "left: $*"
+  }
+  for env in staging production; do
+    case $(container_state "$env") in
+      there) left "the container $(one_off "$env") is still there: 'finish' removes it" ;;
+      unknown) left "couldn't look for the container $(one_off "$env")" ;;
+    esac
+  done
+  case $(role_state) in
+    there) left "the role $IMPORT_ROLE is still on production, and no backup taken now can be restored: 'finish' drops it" ;;
+    unknown) left "couldn't look whether the role $IMPORT_ROLE is on production: 'status' looks again" ;;
+  esac
+  case $(worker_state) in
+    stopped) left "production's worker is stopped: 'finish' starts it" ;;
+    unknown) left "couldn't look whether production's worker runs" ;;
+  esac
+  [[ ! -e $(key_file) ]] || left "the archive key is on ramfs: 'finish' destroys it"
+  if [[ -e $(archive_file) ]]; then
+    if [[ -e $(key_file) ]]; then
+      left "the sealed archive is in $STATE_DIR: 'finish' destroys it"
+    else
+      left "the sealed archive is in $STATE_DIR, but its key is gone: 'start' and export again, or 'finish'"
+    fi
+  fi
+  [[ ! -e $(archive_file).part && ! -e $STATE_DIR/out ]] || left "a cut-off export's files are in $STATE_DIR: 'start' removes them"
+  [[ ! -e $(list_file) ]] || left "the list for reconcile is in $STATE_DIR: 'forget' removes it once staging's copies are deleted"
+  [[ $something == yes ]] || log "nothing is left to do"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Locks, containers, the role
+# ---------------------------------------------------------------------------------------------------------------
+# fd 8: one moz-shop-move at a time. Closed in every child, so what a kill -9 leaves running doesn't hold it.
+take_move_lock() {
+  exec 8>"$MOVE_LOCK"
+  flock -n 8 || die "another moz-shop-move is running"
+}
+# fd 9: moz-deploy's lock. The import's container client keeps it too: no release starts beside an orphaned import.
+take_deploy_lock() {
+  exec 9>"$DEPLOY_LOCK"
+  flock -w "$LOCK_WAIT" 9 || die "a release or a backup is still running"
+}
+release_deploy_lock() { exec 9>&-; }
+
+# attended <command…>: runs it so that a signal is acted on at once (bash runs a trap only between foreground commands),
+# in a process group of its own, so that all of it can be ended, and Ctrl-C reaches only this script.
+attended() {
+  local rc=0
+  set -m
+  "$@" 8>&- &
+  CHILD=$!
+  set +m
+  wait "$CHILD" || rc=$?
+  CHILD=""
+  return "$rc"
+}
+
+# move_run <env> [run options…] worker node cli/shop-move.mjs …: the one-off container. stdin is the caller's.
+move_run() {
+  local env=$1
+  shift
+  compose "$env" "$RELEASE" -f "$(release_dir "$env" "$RELEASE")/infra/compose/shop-move.yml" \
+    run --rm --no-deps -T --name "$(one_off "$env")" "$@"
+}
+remove_container() {
+  docker rm -f "$(one_off "$1")" >/dev/null 2>&1 || true
+  [[ $(container_state "$1") == absent ]]
+}
+
+# This command's own container, when it has one that didn't end by itself.
+end_container() {
+  [[ -z $CONTAINER_ENV || $(container_state "$CONTAINER_ENV") == absent ]] || remove_container "$CONTAINER_ENV"
+}
+
+role_sql() { psql_super production -d moz <"$(release_dir production "$(current_release production)")/infra/postgres/$1" >&2; }
+drop_role() {
+  role_sql shop-import-role-drop.sql && [[ $(role_state) == absent ]] || return 1
+  ROLE_MADE=no
+}
+create_role() {
+  [[ $(role_state) == absent ]] || die "the role $IMPORT_ROLE is already there"
+  # Before the call: one that is cut off may have made it.
+  ROLE_MADE=yes
+  role_sql shop-import-role.sql
+}
+end_role() {
+  drop_role || die "the role $IMPORT_ROLE could not be dropped"
+}
+
+# tidy: removes what a killed run left, containers first so nothing works on. Takes the deploy lock and keeps it.
+tidy() {
+  local env
+  for env in staging production; do
+    case $(container_state "$env") in
+      absent) ;;
+      there)
+        log "removing the container a killed run left ($env)"
+        remove_container "$env" || die "the container $(one_off "$env") can't be removed"
+        ;;
+      *) die "couldn't look for a killed run's container" ;;
+    esac
+  done
+  take_deploy_lock
+  case $(role_state) in
+    absent) ;;
+    there)
+      log "dropping the role a killed run left"
+      end_role
+      ;;
+    *) die "couldn't look for a killed run's role" ;;
+  esac
+}
+
+# EXIT trap of every command. The container goes before the role: it could still commit.
+on_exit() {
+  local rc=$?
+  trap - EXIT
+  trap '' HUP INT TERM PIPE
+  set +e
+  # Twice: the client may have been about to create it when it was ended.
+  end_container
+  if [[ -n $CHILD ]]; then
+    kill -TERM -- "-$CHILD" 2>/dev/null
+    wait "$CHILD" 2>/dev/null
+  fi
+  end_container || {
+    log "the container $(one_off "$CONTAINER_ENV") could not be removed"
+    ((rc != 0)) || rc=1
+  }
+  if [[ $ROLE_MADE == yes ]] && ! drop_role; then
+    log "the role $IMPORT_ROLE could not be dropped"
+    ((rc != 0)) || rc=1
+  fi
+  [[ $EXPORTING == no ]] || rm -rf "$(archive_file).part" "${STATE_DIR:?}/out"
+  print_left
+  exit "$rc"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Before real data
+# ---------------------------------------------------------------------------------------------------------------
+# Plan §12 "Before any real export", as statements a person confirms one by one, each time.
+readonly BEFORE_REAL=(
+  "The solicitor answered on the basis, the notice, objectors and under-18s, and each shop agreed in writing (Q1)."
+  "The solicitor agreed that marketing opt-ins and birthdays are left behind (Q2)."
+  "The client agreed that private feedback and owners' notes are left behind (Q3)."
+  "UK members who also joined a shop outside the UK are decided (Q4)."
+  "The client agreed the plan each moved shop has at launch (Q5)."
+  "Accepting the final Shop Terms before trading is arranged (Q6)."
+  "The home and the periods of the records left behind on staging are agreed (plan §8)."
+  "The ROPA and DPIA entries for the move are written."
+  "Members were told, the notice period is over, and everyone who objected is excluded."
+)
+confirm() {
+  local answer=""
+  printf 'moz-shop-move: %s [yes/no] ' "$1" >&2
+  IFS= read -r answer || true
+  [[ $answer == yes ]]
+}
+# Even a rolled-back import leaves people's data in the WAL and so in the backup bucket for 35 days (review point 8).
+ask_before_real() {
+  local statement
+  is_terminal || die "real data needs a person at a terminal to confirm each point"
+  log "before real data moves (also in a dry run on production), confirm each point by typing yes:"
+  for statement in "${BEFORE_REAL[@]}"; do
+    confirm "$statement" || {
+      printf '\n' >&2
+      die "not confirmed: no real data before every point is settled and the notice period is over"
+    }
+  done
+}
+# `ulimit -c 0` doesn't hold for a core dump that the kernel pipes to a program.
+no_core_pipe() {
+  [[ $(head -c 1 "$CORE_PATTERN") != "|" ]] ||
+    die "the host pipes core dumps to a program: 'sysctl -w kernel.core_pattern=core' until the move is over"
+}
+need_key() {
+  if ! key_dir_is_ramfs || [[ ! -f $(key_file) || $(wc -c <"$(key_file)") -ne $KEY_BYTES ]]; then
+    die "the archive key is gone (a reboot?) or was never made: 'start', then export again"
+  fi
+}
+need_archive() { [[ -s $(archive_file) ]] || die "no archive: export with --commit first"; }
+
+destroy_key() {
+  if [[ -e $(key_file) ]]; then
+    head -c "$KEY_BYTES" /dev/zero | dd of="$(key_file)" conv=notrunc status=none
+    rm -f "$(key_file)"
+  fi
+  if key_dir_is_ramfs; then unmount_key_dir; fi
+}
+# The key first: without it the archive says nothing.
+destroy_archive() {
+  destroy_key
+  rm -rf "$(archive_file)" "$(archive_file).part" "${STATE_DIR:?}/out"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Commands
+# ---------------------------------------------------------------------------------------------------------------
+cmd_start() {
+  same_release
+  tidy
+  if [[ -e $(archive_file) && $(imported_shops) != 0 ]]; then
+    die "an archive is here and production holds imported shops: 'finish' that move first"
+  fi
+  [[ ! -e $(archive_file) ]] || log "the archive that was here is destroyed: it was never imported"
+  destroy_archive
+  rm -f "$(list_file)"
+  make_dir 0700 root:root "$STATE_DIR"
+  mount_key_dir
+  key_dir_is_ramfs || die "$KEY_DIR isn't ramfs: no key was made"
+  head -c "$KEY_BYTES" /dev/urandom >"$(key_file)"
+  need_key
+  log "start: a new key is ready"
+}
+
+export_stream() {
+  move_run staging -v "$STATE_DIR/out:/out" worker node cli/shop-move.mjs export "$@" --commit --list /out/list \
+    <"$(key_file)" >"$(archive_file).part"
+}
+export_counts() { move_run staging worker node cli/shop-move.mjs export "$@" </dev/null >&2; }
+
+cmd_export() {
+  same_release
+  CONTAINER_ENV=staging
+  if [[ $COMMIT == no ]]; then
+    attended export_counts "${ARGS[@]}"
+    return
+  fi
+  no_core_pipe
+  need_key
+  [[ ! -e $(archive_file) ]] || die "an archive is already there: 'start' for a new one"
+  ask_before_real
+  EXPORTING=yes
+  rm -rf "${STATE_DIR:?}/out"
+  # The container's user writes the list; on the host only root gets through $STATE_DIR.
+  make_dir 0700 1000:1000 "$STATE_DIR/out"
+  attended export_stream "${ARGS[@]}"
+  [[ -s $(archive_file).part && -s $STATE_DIR/out/list ]] || die "the export gave no archive or no list"
+  keep_list "$STATE_DIR/out/list" "$(list_file)"
+  mv "$(archive_file).part" "$(archive_file)"
+  log "export: the sealed archive and the list are in $STATE_DIR"
+}
+
+# import_stream <maintenance> <args…>: the key, then the archive, on stdin.
+import_stream() {
+  local maintenance=$1
+  shift
+  move_run production -e "MAINTENANCE=$maintenance" worker node cli/shop-move.mjs import "$@" \
+    < <(cat "$(key_file)" "$(archive_file)") >&2
+}
+# with_role <maintenance> <args…>: the role lives exactly as long as this import. The deploy lock is held.
+with_role() {
+  CONTAINER_ENV=production
+  create_role
+  attended import_stream "$@"
+  end_role
+}
+
+need_maintenance() {
+  MAINTENANCE_NOW=$(caddy_maintenance)
+  [[ $MAINTENANCE_NOW == on ]] || die "production isn't in maintenance: Caddy doesn't run with MAINTENANCE=on"
+}
+stop_worker() {
+  [[ $(worker_state) == stopped ]] || compose production "$RELEASE" stop worker >&2
+  [[ $(worker_state) == stopped ]] || die "production's worker didn't stop"
+}
+# backed_up: worker stopped, no role, a good backup, and nothing in between. Ends with the deploy lock held.
+backed_up() {
+  local i mark
+  for ((i = 1; i <= ATTEMPTS; i++)); do
+    # Under the lock from `tidy`: moz-backup takes it itself, so it is let go for the backup.
+    stop_worker
+    [[ $(role_state) == absent ]] || die "the role $IMPORT_ROLE is there, or couldn't be looked for: no backup"
+    mark=$(release_mark)
+    release_deploy_lock
+    log "backup of production (the undo of this import)"
+    attended run_backup || die "the backup failed: nothing was imported"
+    take_deploy_lock
+    if [[ $(release_mark) == "$mark" && $(worker_state) == stopped && $(role_state) == absent ]]; then return 0; fi
+    log "something ran between the backup and the import: starting again"
+  done
+  die "something keeps running between the backup and the import: stop the deploys first"
+}
+
+cmd_import() {
+  same_release
+  no_core_pipe
+  need_key
+  need_archive
+  if [[ $COMMIT == no ]]; then
+    ask_before_real
+    tidy
+    with_role "" "${ARGS[@]}"
+    log "dry run: everything was rolled back"
+    return
+  fi
+  need_maintenance
+  ask_before_real
+  tidy
+  backed_up
+  # Again: a release in the meantime could have changed both.
+  same_release
+  need_maintenance
+  with_role "$MAINTENANCE_NOW" "${ARGS[@]}"
+  log "import: done. Next: close-sign-in, look at the shops in production's admin, finish"
+}
+
+list_run() { move_run staging worker node cli/shop-move.mjs "$@" <"$(list_file)" >&2; }
+need_list() { [[ -s $(list_file) ]] || die "the list is gone: without it nobody can say whose rights were used on staging"; }
+
+cmd_reconcile() {
+  same_release
+  need_list
+  CONTAINER_ENV=staging
+  attended list_run reconcile
+}
+cmd_close_sign_in() {
+  same_release
+  need_list
+  if [[ $COMMIT == yes && $(imported_shops) == 0 ]]; then
+    die "nothing is imported yet: people would be locked out of both"
+  fi
+  CONTAINER_ENV=staging
+  attended list_run close-sign-in "${ARGS[@]}"
+}
+clean_run() { move_run production worker node cli/shop-move.mjs clean-files "$@" </dev/null >&2; }
+cmd_clean_files() {
+  same_release
+  CONTAINER_ENV=production
+  attended clean_run "${ARGS[@]}"
+}
+
+# all_applied: a reconcile now; each change it finds is confirmed as applied on production, by id.
+all_applied() {
+  local out rc=0 line n=0
+  local -a changed=()
+  need_list
+  CONTAINER_ENV=staging
+  out=$(list_run reconcile 2>&1 8>&-) || rc=$?
+  printf '%s\n' "$out" >&2
+  while IFS= read -r line; do
+    if [[ $line =~ ^$RE_ID( [a-z]+)+$ ]]; then changed+=("$line"); fi
+    if [[ $line =~ ^reconcile:\ ([0-9]+)\ of\ [0-9]+\ people\ changed$ ]]; then n=${BASH_REMATCH[1]}; fi
+  done <<<"$out"
+  ((rc != 0)) || return 0
+  # Exit 1 is also a failure: only an answer whose lines add up counts.
+  ((rc == 1 && n > 0 && n == ${#changed[@]})) || die "the reconcile gave no answer: nothing is signed off"
+  for line in "${changed[@]}"; do
+    confirm "Applied on production: $line." || die "not applied yet: apply it on production, then finish again"
+  done
+}
+
+cmd_finish() {
+  local imported
+  same_release
+  tidy
+  imported=$(imported_shops)
+  if [[ $imported != 0 && (-e $(archive_file) || -e $(list_file)) ]]; then
+    is_terminal || die "the sign-off needs a person at a terminal"
+    all_applied
+    confirm "The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
+  elif [[ $imported == 0 ]]; then
+    log "finish: nothing was imported"
+    rm -f "$(list_file)"
+  fi
+  if [[ $(worker_state) != running ]]; then
+    compose production "$RELEASE" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker >&2 ||
+      die "production's worker didn't start"
+  fi
+  destroy_archive
+  log "finish: production's worker runs; the key and the archive are destroyed"
+}
+
+cmd_forget() {
+  is_terminal || die "this needs a person at a terminal"
+  [[ ! -e $(archive_file) && ! -e $(key_file) ]] || die "'finish' first"
+  confirm "The last reconcile was clean, the records left behind are stored, and staging's copies are deleted." ||
+    die "the list stays"
+  rm -f "$(list_file)"
+}
+
+# guarded <args…>: one command with its lock, its traps and the list of what is left (the tests enter here).
+guarded() {
+  check_move_args "$@"
+  if [[ $COMMAND == status ]]; then
+    print_left
+    return 0
+  fi
+  take_move_lock
+  trap on_exit EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 141' PIPE
+  trap 'exit 143' TERM
+  case $COMMAND in
+    start) cmd_start ;;
+    export) cmd_export ;;
+    dry-run | import) cmd_import ;;
+    close-sign-in) cmd_close_sign_in ;;
+    reconcile) cmd_reconcile ;;
+    clean-files) cmd_clean_files ;;
+    finish) cmd_finish ;;
+    forget) cmd_forget ;;
+  esac
+}
+
+move_main() {
+  if [[ -z ${MOZ_MOVE_SCRUBBED:-} ]]; then
+    exec /usr/bin/env -i PATH="$SAFE_PATH" HOME=/root LC_ALL=C MOZ_MOVE_SCRUBBED=1 SUDO_USER="${SUDO_USER:-}" \
+      /bin/bash -p "$0" "$@"
+  fi
+  ((EUID == 0)) || die "run as root (sudo)"
+  [[ ${SUDO_USER:-} != "$CI_USER" ]] || die "not for $CI_USER"
+  ulimit -c 0
+  guarded "$@"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  move_main "$@"
+fi
