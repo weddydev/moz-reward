@@ -17,7 +17,7 @@ The client chose to move the UK demo shops' data ("shops, members, points, rewar
 
 1. **Export** (one-off staging worker container): reads the allow-listed shops in one `REPEATABLE READ, READ ONLY` transaction (`readSnapshot`, `repos/_base.ts`), leaves out or blanks what must not travel (§3, §5: an excluded person's details never enter the archive), decrypts phone numbers in memory with staging's key, writes one sealed archive and the list for `reconcile` (step 5).
 2. **Dry-run import** (one-off production worker container): opens the archive, checks everything, does every insert, forces the deferred checks (`SET CONSTRAINTS ALL IMMEDIATE`), prints counts and a digest, **rolls back**.
-3. **Real import:** the same archive with `--commit --expect <digest>`: photos first, then all shops in one transaction.
+3. **Real import:** the same archive with `--commit --expect <digest>`: all shops in one transaction; the photos' files are written before it commits.
 4. **Verify**, then destroy the key and the archive.
 5. **Reconcile** [2] (read-only, staging): lists the moved people whose rights or choices changed on staging since the export. Run before launch and again before staging's copies are deleted (§8).
 
@@ -130,12 +130,12 @@ The tool **stops with nothing written** on:
 - an archive that is over 24 hours old, over 256 MB, cut short or altered.
 
 **Re-run:** when every shop of the archive is on production with its `shop.import` row, the run changes nothing and exits 0. An archive that mixes imported and new shops stops the run and names the imported ones (export only the new ones): simpler and safer than using half an archive. A shop that exists without that row stops the run. A person already moved with another shop keeps production's row, and an erased person is never brought back (their rows are written as for someone left out). Someone left out of this archive who is already on production by name stops the run: their history would join that account.
-**Partial failure:** one transaction and one advisory lock for all shops. A failed run can leave only unreferenced photos; the re-run overwrites them, or `clean-files` removes them.
+**Partial failure:** one transaction and one advisory lock for all shops. A failed run takes the photo files it wrote away again before its transaction ends; a killed one can leave unreferenced files. The re-run uses those with the same bytes and stops at a different one (it never overwrites), and `clean-files` removes them.
 
 ## 7. Archive
 
 `MOZMOVE1`, a random salt, then length-prefixed AES-256-GCM frames: header (format, source environment and database identity, release, time, shop IDs with each one's suspension time, schema fingerprint), rows by table, photos (≤ 8 MB each), trailer (counts and SHA-256). The frame key is HKDF-SHA256 of the run key and salt; the nonce is the frame counter; the frame number and a "last frame" flag are authenticated, so frames can't be reordered, dropped or cut.
-The importer treats the content as untrusted: allow-listed tables and columns only, Zod-checked values, photo keys only under `public/shops/<moved shop id>/`, hash and image type checked. Writer and reader both check that the `shops` rows are exactly the shops the header names, each once (step C). Each photo is decoded in full with sharp (the pixel limit of SECURITY §8) and refused if it is animated or carries EXIF, GPS or XMP metadata [15]. It isn't re-encoded: our own pipeline already did that, and a second pass would only lose quality and break the stored sizes.
+The importer treats the content as untrusted: allow-listed tables and columns only, Zod-checked values, photo keys only under `public/shops/<moved shop id>/`, hash and image type checked. Writer and reader both check that the `shops` rows are exactly the shops the header names, each once (step C). Each photo is decoded in full with sharp (the pixel limit of SECURITY §8) and refused if it is animated or carries EXIF, GPS or XMP metadata [15]. It isn't re-encoded: our own pipeline already did that, and a second pass would only lose quality and break the stored sizes. The exporter runs the same check before a file enters the archive, in a dry run too.
 Transport: container stdout → root-only file (0600) in a root-only directory on the VPS → stdin of the other container. It never leaves the VPS and is never backed up. The exporter is a one-off service with `logging: driver: none` [6]: the host's default driver is journald, which would keep the archive for 30 days. Destroying the key makes every copy unreadable; the file is then deleted.
 
 ## 8. Safety and undo
@@ -165,7 +165,7 @@ node cli/shop-move.mjs import --launch-at <time> [--commit --expect <digest>]   
 node cli/shop-move.mjs clean-files --shops <id,…> [--commit]                        # only shops with no row
 node cli/shop-move.mjs reconcile                                                    # staging, read-only; the list on stdin
 node cli/shop-move.mjs close-sign-in --admin <id> [--commit]                        # staging; the list on stdin
-sudo moz-shop-move start | export | dry-run | import | reconcile | finish           # host; dry-run and import make and drop the role; finish needs a clean reconcile
+sudo moz-shop-move start | export | dry-run | import | close-sign-in | reconcile | clean-files | finish | forget | status   # host; its head lists the options
 ```
 For `export`, `--commit` means "write the archive"; without it only counts are printed (the same path, sealed under a key nobody keeps, going nowhere). Lines go to stderr: counts, table names, shop codes and user IDs. Exit codes: 0 done; 1 refused, failed, changes found or sign-ins still open; 2 bad arguments, environment or admin. `--launch-at` is the planned opening time, used for the rewards' suspended time [14]; it is part of the digest, so the real import can't use another one than the dry run. Launch later than planned → the difference is given with a normal suspend and restore, or the import is run again from the backup.
 
@@ -179,7 +179,9 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 | `src/server/repos/shop-move.ts`, `shop-move-import.ts` | All SQL: staging's side, production's side |
 | `scripts/shop-move.ts`, `scripts/lib/shop-move-{main,cli}.ts` + entry in `scripts/bundle-cli.ts` | CLI |
 | `infra/postgres/shop-import-role.sql`, `shop-import-role-drop.sql` | Create `moz_shop_import`; drop it, also a leftover |
-| `infra/host/moz-shop-move` | Host wrapper |
+| `src/server/shop-move/photos.ts`, `photo-files.ts` | What a photo that moves must be; the files in both buckets, `clean-files` |
+| `movedPhotoStorage` in `src/server/integrations/storage/index.ts` | Write once, with the import's mark |
+| `infra/host/moz-shop-move`, `infra/compose/shop-move.yml` | Host wrapper; what it takes away from the one-off containers |
 
 ## 10. Steps (each ends in a pushed commit)
 
@@ -195,6 +197,16 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
   - *Where it runs:* `import` only with `APP_ENV` production (or local/test). On production it needs `APP_RELEASE`, and `--commit` also `MAINTENANCE=on` in its environment: **E's host script must read that from Caddy's setting and pass it on**; without it the command refuses.
   - A second import at the same time is turned away by an advisory lock. Photos are refused until E.
 - **E.** Photos [15] (until then `export --commit` refuses a shop that has any; a dry run counts them), a root-only folder for `--list` that the container's user can write, `clean-files`, host wrapper with shell tests: role trap [1], worker stopped and lock held [4], no log driver [6], ramfs, no swap, no core [7].
+  **Done as built:**
+  - *Photos:* a file's bytes must match the hash in its name (today's names and the older ones), its type, its row's size and the pipeline's limits; it is a bare WebP or AVIF that ends where it says, with no EXIF, XMP, IPTC, colour profile or comment, and decodes to the last pixel. Only ready public photos under their own shop's folder move. A missing file, one too many or one that no row names stops the import; a reward's picture must be one of its upload's files. Keys stay as they are (they hold ids that stay) and must be new in production's bucket: written with `If-None-Match: *` and marked in the object's metadata.
+  - *Taking away:* inside the transaction, so nothing can have committed. When the COMMIT itself fails, nobody knows, and the files stay for `clean-files`.
+  - *`clean-files`* takes shop ids (the shops have no row to look a code up in). It deletes only files with the import's mark, of shops with no row, when no upload names that folder and no import runs (the same advisory lock). Anything else there is counted and left; then it exits 1.
+  - *Host script:* it uses `moz-deploy`'s own functions, from the file beside it. One command, one environment, no way to name another. `import` without `--commit` is a dry run. Each point of §12's list is asked at a terminal before `export --commit`, every production dry run and every import; no flag, file or variable answers instead.
+  - *Order of a real import:* same release and right images → Caddy's `MAINTENANCE` (the running container's, and its env file must agree) → the questions → leftovers removed → worker stopped → role absent → backup → deploy lock → nothing changed since (release history, worker, role), else again, at most three times → maintenance again → role → import → role dropped and looked for. The worker stays stopped until `finish`, also after a failure.
+  - *Cut off:* TERM, HUP and Ctrl-C end the container first, then the role. After every command it lists what is left. A `kill -9` or a reboot skips that: `status` shows it; `start`, `dry-run`, `import` and `finish` remove the container and the role first. When Docker or Postgres doesn't answer, it says so and never takes that for "absent" or "stopped".
+  - *Core files:* `ulimit core=0` doesn't hold when the kernel pipes dumps to a program (Ubuntu's apport), so the script refuses until `kernel.core_pattern` is a plain name.
+  - *`finish`* is the sign-off: a reconcile run there and then, each change confirmed by id as applied on production, one last confirmation, then worker on, key and archive destroyed. It comes **before** launch (§12). `forget` removes the list once staging's copies are gone.
+  - **Nothing installs, enables or starts the script:** it is a file in the repo, tested with stubs. Installing it is P6-01's host step, with the humans (§12).
 - **F.** Full local rehearsal between two databases with different keys, including the backup and its restore [1]; P6-01 runbook text added to this file; `security-reviewer` on the full diff; `gate:task`; landing.
 
 ## 11. Acceptance criteria and tests
@@ -224,13 +236,22 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 - the retention home for the records left behind (§8) [13];
 - a ROPA entry and a DPIA entry for the move (`docs/compliance/ROPA.md`, `DPIA.md`), noting that free-text receipt items could reveal health or religion (a pharmacy, a halal butcher).
 
-After P5-12 (production up, backups on): the list above · members and owners told · shop list agreed against the approved applications, checking each is really in the UK · install the host script inside a staging freeze · an export dry run days ahead (counts only) · notice period over, objectors excluded · then in a quiet hour: suspend the shops on staging, export, import dry run, stop production's worker, backup, import, close staging sign-in, verify in the admin shop list · `reconcile`, sign-off, worker on, launch · send owner invites · new QR and NFC kits (the printed ones open staging) · `finish` · `reconcile` again, records left behind stored, then delete staging's copies on the human's word · remove the tool, the role SQL and T-34.
+After P5-12 (production up, backups on): the list above · members and owners told · shop list agreed against the approved applications, checking each is really in the UK · install the host script inside a staging freeze (below) · an export dry run days ahead (counts only) · notice period over, objectors excluded · then in a quiet hour: suspend the shops on staging, export, import dry run, stop production's worker, backup, import, close staging sign-in, verify in the admin shop list · `finish` (reconcile, sign-off, worker on, key and archive destroyed) · launch · send owner invites · new QR and NFC kits (the printed ones open staging) · `reconcile` again, records left behind stored, then delete staging's copies on the human's word · `forget` · remove the tool, the role SQL and T-34.
+
+**On the host (runbook text; the RUNBOOK gets it in P6-01).** With the humans, no Deploy running, inside `tmux` so a lost connection doesn't end a step. Undo of the installation: `sudo rm /usr/local/sbin/moz-shop-move`, and `core_pattern` back to the value noted.
+1. From a checkout of the release that runs on both: `sudo install -m 0755 -o root -g root infra/host/moz-shop-move /usr/local/sbin/`. The installed `moz-deploy` must be the same checkout's (`cmp`). Note `cat /proc/sys/kernel/core_pattern`; if it starts with `|`, `sudo sysctl -w kernel.core_pattern=core`.
+2. Days ahead: `sudo moz-shop-move export --shops <codes>` (counts only). Fix what it refuses.
+3. The day, shops suspended on staging: `start` · `export --shops <codes> --exclude-user <id> --commit` · `dry-run --launch-at <time>`; note the `expect` line.
+4. `import --launch-at <same time> --commit --expect <digest>`. It stops production's worker and takes the backup itself; on the 1st of a month the restore drill runs with it, so allow longer.
+5. `close-sign-in --admin <id>`, then again with `--commit` (exit 1 while team accounts are still open, Q8) · look at the shops in production's admin · `finish` · launch.
+6. Something stopped: `status` says what is left. A failed or cut-off import: run it again, or `finish` to put everything back. To undo an import before launch: restore the backup of step 4 (RUNBOOK §6), `clean-files --shops <ids>`, then with `--commit`, then `finish`.
 
 ## 13. Not confirmed (checked in the step named)
 
 - ~~That `moz_shop_import`'s rights (§2) are enough: EXECUTE on functions its triggers call.~~ Confirmed in D: the round trip runs as that role, through every guard.
 - ~~That `moz_worker` may read the cluster's system identifier for the header (`pg_control_system()`).~~ Confirmed in C on the local cluster, as `moz_worker`.
-- That `moz-backup run production` works while the worker is stopped (E).
+- ~~That `moz-backup run production` works while the worker is stopped.~~ E, from the code: it only talks to the Postgres container and the bucket; not run together (F).
+- What the VPS has as `kernel.core_pattern`, and that ramfs mounts there: P6-01. E tried the containers (no log driver, core 0, memswap = mem, binary stdin and stdout, a TERM at any moment) with real Docker locally; the ramfs mount and root ownership only through stubs.
 - ~~That `checks.sql` can see a leftover.~~ D: the check finds a role that is there (tested), but on a restored copy the restore itself fails first, so the live check stays `finish`'s (E).
 - That a receipt with no `pdf_key` re-renders on first download: read in D (`receipt-download.ts` queues it again), not run on an imported receipt (F).
 - ~~Whether the production fraud and expiry jobs react to old receipts right after the move.~~ D, from the code: award checks start only from an approval's outbox row, which the import doesn't write; the fraud cursors read device signals, which don't move; points expiry counts from the moved warnings. No cursor needs a change.
