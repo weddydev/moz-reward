@@ -153,19 +153,29 @@ function checkRow(table: MovedKey, row: unknown): Row {
 
 const PHOTO_KEY = /^public\/shops\/([^/]{36})\/([^/]{36})\/[\w-]{1,100}\.(?:avif|webp)$/;
 
-/** Keeps count, and refuses what neither side may put in: another shop's photo, a wrong order, a missing shop. */
+/** Keeps count, and refuses what neither side may put in: another shop, its photo, a wrong order, a missing shop. */
 function tally(header: ArchiveHeader) {
   const shops = new Set(header.shops.map((s) => s.id));
   const tables: Partial<Record<MovedKey, number>> = {};
   const photos = new Set<string>();
+  const shopRows = new Set<string>();
   let reached = 0;
   return {
-    rows(table: MovedKey, count: number) {
+    rows(table: MovedKey, rows: readonly Row[]) {
       const at = MOVED.indexOf(table);
       if (at < reached || photos.size > 0)
         throw new ArchiveError("content", `${table}: rows out of order`);
       reached = at;
-      tables[table] = (tables[table] ?? 0) + count;
+      tables[table] = (tables[table] ?? 0) + rows.length;
+      if (table !== "shops") return;
+      for (const { id } of rows) {
+        if (!id || !shops.has(id) || shopRows.has(id))
+          throw new ArchiveError(
+            "content",
+            "a shop's row isn't one the archive names, or is twice",
+          );
+        shopRows.add(id);
+      }
     },
     photo(key: string, size: number) {
       const [, shop = "", upload = ""] = PHOTO_KEY.exec(key) ?? [];
@@ -178,7 +188,7 @@ function tally(header: ArchiveHeader) {
     },
     /** The counts, once every named shop is there. An archive without rows ends here. */
     counts() {
-      if (tables.shops !== shops.size)
+      if (shopRows.size !== shops.size)
         throw new ArchiveError("content", "the archive doesn't hold exactly the shops it names");
       return { tables, photos: photos.size };
     },
@@ -280,7 +290,7 @@ export async function sealArchive(
         continue;
       }
       if (entry.rows.length === 0) continue;
-      count.rows(entry.table, entry.rows.length);
+      count.rows(entry.table, entry.rows);
       let batch: string[] = [];
       let bytes = 0;
       for (const row of entry.rows) {
@@ -431,8 +441,9 @@ export async function* openArchive(
         const batch = ROWS.safeParse(json(content, frame));
         if (!batch.success) throw new ArchiveError("content", `${at}: not in the planned form`);
         const { table } = batch.data;
-        count.rows(table, batch.data.rows.length);
-        yield { kind: "rows", table, rows: batch.data.rows.map((r) => checkRow(table, r)) };
+        const rows = batch.data.rows.map((r) => checkRow(table, r));
+        count.rows(table, rows);
+        yield { kind: "rows", table, rows };
       } else if (kind === KIND.photo) {
         const start = content.length < 2 ? 2 : 2 + content.readUInt16BE(0);
         const bytes = content.subarray(start);

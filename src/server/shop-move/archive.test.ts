@@ -556,3 +556,24 @@ describe("[P6-01] sealed archive: content that is sealed right but forged", () =
     expect(await refused(open(Buffer.concat(chunks)))).toBe("cut-short");
   });
 });
+
+describe("[P6-01] sealed archive: the shops' rows are the ones the header names (step C)", () => {
+  const other = { ...shop, id: OTHER_SHOP };
+  const both = { shops: [about.shops[0]!, { ...about.shops[0]!, id: OTHER_SHOP }] };
+
+  it("the writer refuses another shop's row, and one shop twice", async () => {
+    const rows = (...given: Row[]): ArchiveEntry[] => [
+      { kind: "rows", table: "shops", rows: given },
+    ];
+    expect(await refused(seal({ entries: rows(other) }))).toBe("content");
+    expect(await refused(seal({ about: both, entries: rows(shop, shop) }))).toBe("content");
+    expect((await seal({ about: both, entries: rows(shop, other) })).summary.tables.shops).toBe(2);
+  });
+
+  it("the reader refuses the same in a forged archive", async () => {
+    const forged = (header: object, ...rows: Row[]) =>
+      closed([headerFrame(header), rowsFrame("shops", rows)], { shops: rows.length });
+    expect(await refused(open(forged({}, other)))).toBe("content");
+    expect(await refused(open(forged(both, shop, shop)))).toBe("content");
+  });
+});
