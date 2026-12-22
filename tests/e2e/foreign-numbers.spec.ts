@@ -1,3 +1,4 @@
+import { demoModeOn } from "./support/demo-mode";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -25,9 +26,6 @@ async function saudiShop(
   expect(res.ok()).toBe(true);
   return (await res.json()) as { shopId: string; shopCode: string };
 }
-
-const demoModeOn = (page: Page) =>
-  page.setExtraHTTPHeaders({ ...testApiHeaders(), "x-test-flags": "demo-mode" });
 
 test("[DI-02] joining a Saudi shop: the country hint, a UK number asked for its code, a Saudi one joins", async ({
   page,

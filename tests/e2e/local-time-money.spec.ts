@@ -1,3 +1,4 @@
+import { demoModeOn } from "./support/demo-mode";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -24,9 +25,6 @@ const hhmm = (minutes: number): string => {
   const m = ((minutes % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
-
-const demoModeOn = (page: Page) =>
-  page.setExtraHTTPHeaders({ ...testApiHeaders(), "x-test-flags": "demo-mode" });
 
 async function saudiShop(
   page: Page,

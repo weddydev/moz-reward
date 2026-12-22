@@ -1,4 +1,5 @@
-import { expect, test, testApiHeaders, uniqueEmail } from "./support/test";
+import { demoModeOn } from "./support/demo-mode";
+import { expect, test, uniqueEmail } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -46,7 +47,7 @@ test.describe("[DI-01] /join outside the UK", () => {
 
   test("a Saudi shop applies with a pin in Riyadh and no postal code", async ({ page, shoot }) => {
     test.slow(true, "six full-page shots at 320/390/1440");
-    await page.setExtraHTTPHeaders({ ...testApiHeaders(), "x-test-flags": "demo-mode" });
+    await demoModeOn(page);
     const tiles = await routeTiles(page);
     await page.goto("/join");
     await expect(page.getByTestId("join-submit")).toBeEnabled();
@@ -95,7 +96,7 @@ test.describe("[DI-01] /join outside the UK", () => {
   test("back to the UK, the UK rules return: postcode lookup and the Find button", async ({
     page,
   }) => {
-    await page.setExtraHTTPHeaders({ ...testApiHeaders(), "x-test-flags": "demo-mode" });
+    await demoModeOn(page);
     await routeTiles(page);
     await page.goto("/join");
     await expect(page.getByTestId("join-submit")).toBeEnabled();
