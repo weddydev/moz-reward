@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | fu-A-c313 | A | wip/fu-A-c313 | 2026-12-23 00:26 | drizzle/ src/server/db/schema/ src/features/registration/ tests/integration/ |
-| fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 00:45 | scripts/ src/server/db/ docs/plans/fu-B-p601tool.md |
 | fu-A-c231 | A | wip/fu-A-c231 | 2026-12-23 01:06 | src/features/ src/app/api/ src/server/ tests/unit/ docs/SECURITY.md renovate.json |
 | fu-A-p512k | A | wip/fu-A-p512k | 2026-12-23 01:39 | infra/rehearsal/ scripts/rehearsal docs/plans/p5-12.md |
 
