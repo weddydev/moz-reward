@@ -41,6 +41,11 @@ export const CLI_ENTRIES = {
   "demo-signin-check": "scripts/demo-signin-check.ts",
   /** P5-12 step D: the synthetic checks (`moz-deploy synthetic <env>`, its timer, the production smoke). */
   "synthetic-check": "scripts/synthetic-check.ts",
+  /**
+   * TEMPORARY (T-34, P6-01): the one-off move of the UK demo shops (docs/plans/fu-B-p601tool.md). In every image,
+   * because the import (step D) runs on production; the staging commands refuse production themselves.
+   */
+  "shop-move": "scripts/shop-move.ts",
 } as const;
 
 /**

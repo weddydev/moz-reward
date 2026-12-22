@@ -111,14 +111,15 @@ After the insert, the seven checks of `repos/integrity.ts` run for the moved sho
 - **Tombstones** [9]: a person who must not move but has receipts at a moved shop is written the way `customer_erase` leaves someone: "Former member", `erased+<id>@erased.invalid`, no phone, birthday or preferences, `erased_at` set. Used for already erased people, seeded or load-test people, and every `--exclude-user` (objections, our own testers). `plan.ts` has the rule per table: their `age_refusals`, `referral_codes`, `notification_preferences` and `shop_staff` rows don't move; their memberships, receipts, ledger, rewards and referrals stay, pseudonymous (whether an objector's may is part of Q1). An application whose address isn't that of someone moving in full doesn't move either; the shop then stops the run until the human decides. A unit test reads the newest `customer_erase` and every erasure trigger from the migrations and fails if one clears a column or deletes from a table that the plan doesn't.
 - **Actor IDs without a foreign key** (`decided_by`, `ledger_entries.created_by`): kept, pseudonymous. Foreign keys to someone not moved become null.
 - **Logs:** counts, table names, shop codes and user IDs only; errors go through `errorSummary` (`jobs/redact`). Conflicts are looked up before inserting. A failed CHECK or unique key still makes Postgres log the row ("Failing row contains …"), so the import session sets `log_error_verbosity = terse`, which drops that detail [5]; the setting is superuser-only, hence the grant in §2. A test forces a CHECK failure and searches the server log for the row's values.
-- **Audit:** `shop.import` per shop on production, in the import transaction. On staging one `shop.export` row, written after the read-only transaction ends. Both hold counts, digest and shop ID; both are new entries in `audit-catalog.ts`.
+- **Audit:** `shop.import` per shop on production, in the import transaction. On staging one `shop.export` row per shop, written after the read-only transaction ends (if it fails, the run fails and the archive is thrown away). Both hold counts, digest and shop ID; both are new entries in `audit-catalog.ts`.
 
 ## 6. Conflicts and refusals
 
 The tool **stops with nothing written** on:
 - a shop not named, not `GB` (shop or its application), seeded, load-test, `pending` or `closed`; the importer repeats the country and seed checks on the archive;
 - a shop on staging without an open suspension, for a real export (this is the freeze: a suspended shop takes no joins, requests, awards or redemptions, `lib/plan-state.ts`). A dry-run export doesn't need it;
-- a member who is blocked, suspended from the marketplace, or has an open data request, complaint, account recovery or **fraud flag** [13]: finish it on staging first, or exclude them. An open fraud flag on the shop or its team stops the shop;
+- a shop without exactly one approved application, or without an active owner who moves in full (nobody could be invited); a picture in use that isn't `ready`; an `--exclude-user` who isn't one of the named shops' people (a typo would move someone who objected);
+- a member who is blocked, suspended from the marketplace, or has an open data request, complaint, account recovery or **fraud flag** [13]: finish it on staging first, or exclude them. An open fraud flag on the shop or its team stops the shop, whoever is excluded;
 - a person who also belongs to a non-UK shop, as a member **or on its team** [17]: the demo notice promises those shops' data is deleted (Q4);
 - an email, slug, shop code, member ID or referral code already on production under another ID. No merging: an address may belong to a production admin;
 - a person already on production under the same ID with a different email [16];
@@ -134,7 +135,7 @@ The tool **stops with nothing written** on:
 ## 7. Archive
 
 `MOZMOVE1`, a random salt, then length-prefixed AES-256-GCM frames: header (format, source environment and database identity, release, time, shop IDs with each one's suspension time, schema fingerprint), rows by table, photos (≤ 8 MB each), trailer (counts and SHA-256). The frame key is HKDF-SHA256 of the run key and salt; the nonce is the frame counter; the frame number and a "last frame" flag are authenticated, so frames can't be reordered, dropped or cut.
-The importer treats the content as untrusted: allow-listed tables and columns only, Zod-checked values, photo keys only under `public/shops/<moved shop id>/`, hash and image type checked. Each photo is decoded in full with sharp (the pixel limit of SECURITY §8) and refused if it is animated or carries EXIF, GPS or XMP metadata [15]. It isn't re-encoded: our own pipeline already did that, and a second pass would only lose quality and break the stored sizes.
+The importer treats the content as untrusted: allow-listed tables and columns only, Zod-checked values, photo keys only under `public/shops/<moved shop id>/`, hash and image type checked. Writer and reader both check that the `shops` rows are exactly the shops the header names, each once (step C). Each photo is decoded in full with sharp (the pixel limit of SECURITY §8) and refused if it is animated or carries EXIF, GPS or XMP metadata [15]. It isn't re-encoded: our own pipeline already did that, and a second pass would only lose quality and break the stored sizes.
 Transport: container stdout → root-only file (0600) in a root-only directory on the VPS → stdin of the other container. It never leaves the VPS and is never backed up. The exporter is a one-off service with `logging: driver: none` [6]: the host's default driver is journald, which would keep the archive for 30 days. Destroying the key makes every copy unreadable; the file is then deleted.
 
 ## 8. Safety and undo
@@ -147,10 +148,10 @@ Transport: container stdout → root-only file (0600) in a root-only directory o
 - The script is a separate root-only file, not part of `moz-deploy`, so the CI deploy user can't start a move.
 - **Undo before launch:** restore the pre-move backup (RUNBOOK; needs the human's private key), then `clean-files`, and lift the staging sign-in blocks. The ledger refuses deletes, so there is no delete-based undo. Expected `audit-verify` result after the restore [20]: **PASS**, because the worker, the only exporter, was stopped before the backup, so the bucket holds nothing newer than the restored rows. If the worker did run in between, it reports `content_mismatch` or `unrecorded_objects` for those hours: note it beside the restore and follow RUNBOOK's `audit.integrity`, never "repair" the bucket. **After launch there is no undo:** the move must be finished and signed off while maintenance is on.
 - **Rights used on staging after the export** [2] would otherwise never reach production:
-  - `export` also writes a root-only list on the VPS: each moved user ID with a keyed fingerprint (HMAC, staging's key) of their email, block, mutes, marketing answers and category switches. No other personal data; deleted with staging's copies.
-  - `reconcile` compares it with staging now and prints the IDs, and what kind of thing changed: erased, deletion or data request, mute, preferences, email, block.
+  - `export` also writes a root-only list on the VPS: each moved user ID with a keyed fingerprint (HMAC, staging's key) of their email, profile (name, phone, 18+ answer), data requests and complaints, mutes, shops left, marketing answers and category switches. Nobody blocked is exported, so any open block except the tool's own is a change and needs no fingerprint. No other personal data, no tombstones; read in the export's own snapshot; the whole list carries a MAC, so a cut or edited one is refused; deleted with staging's copies.
+  - `reconcile` compares it with staging now and prints the IDs, and what kind of thing changed: `erased`, `request` (deletion, data request or complaint), `email`, `profile` (a correction, or an under-18 answer), `mute`, `left`, `marketing`, `categories`, `block`.
   - It runs before launch and again before staging's copies are deleted. `finish` refuses the sign-off until the list is empty or each item is marked applied on production (through the normal admin and customer paths, with their audit rows).
-- **Staging sign-in closes for the moved people right after the import** [2]: `close-sign-in` blocks each moved account with the existing audited block, with the reason "moved to production"; `reconcile` ignores exactly these blocks. This, and one `shop.export` audit row, are the tool's only writes on staging. The shops stay suspended there until the human says delete.
+- **Staging sign-in closes for the moved people right after the import** [2]: `close-sign-in` blocks each moved account with the existing audited block (`admin_block_user`), with the reason "Moved to production…"; `reconcile` ignores exactly these blocks. That block is an admin's: `--admin` names the owner or support admin who runs the move, each block is their `customer.block`, and one `shop.move_sign_in_closed` row records the run and that admin. **It refuses anyone on a shop's team, and any admin (0131), so owners and staff keep their staging sign-in:** they are listed as still open and the command exits 1 (Q8). These blocks, their audit rows and the `shop.export` rows are the tool's only writes on staging. The shops stay suspended there until the human says delete.
 - **Records left behind** [13]: §3 skips staging's audit log, consent history, complaints and data requests, payments and invoices, account blocks, phone reveals and fraud flags, but some must outlive staging's copies.
   - *Where and how long (default, the solicitor confirms):* before staging's copies are deleted, these tables' rows for the moved shops and people go into one file, encrypted to the backup public key (private key with the humans only), in a private bucket outside the 35-day backup rule. Each kind keeps its COMPLIANCE §2.6 period: audit 2 years, complaints 3 years after closing, data requests 24 months, fraud flags 24 months after closing, consent records as evidence for as long as the audit log, and the £0.01 demo payments 6 years unless the solicitor says they aren't accounting records.
   - *Finding someone in it:* user IDs don't change in the move, so production's ID finds their rows. For a person who isn't on production, the file has an index of keyed email hashes. `docs/compliance/DSAR_AND_ERASURE.md` gets a line: until the file expires, a data request also searches it.
@@ -159,21 +160,23 @@ Transport: container stdout → root-only file (0600) in a root-only directory o
 ## 9. Commands and files
 
 ```
-node cli/shop-move.mjs export --shops <code,…> [--exclude-user <id>]… [--commit]    # key on stdin, archive on stdout
+node cli/shop-move.mjs export --shops <code,…> [--exclude-user <id>]… [--commit --list <new file>]    # key (32 raw bytes) on stdin, archive on stdout
 node cli/shop-move.mjs import --launch-at <time> [--commit --expect <digest>]       # key, then archive, on stdin
 node cli/shop-move.mjs clean-files --shops <id,…> [--commit]                        # only shops with no row
 node cli/shop-move.mjs reconcile                                                    # staging, read-only; the list on stdin
-node cli/shop-move.mjs close-sign-in [--commit]                                     # staging; the list on stdin
+node cli/shop-move.mjs close-sign-in --admin <id> [--commit]                        # staging; the list on stdin
 sudo moz-shop-move start | export | dry-run | import | reconcile | finish           # host; dry-run and import make and drop the role; finish needs a clean reconcile
 ```
-For `export`, `--commit` means "write the archive"; without it only counts are printed. `--launch-at` is the planned opening time, used for the rewards' suspended time [14]; it is part of the digest, so the real import can't use another one than the dry run. Launch later than planned → the difference is given with a normal suspend and restore, or the import is run again from the backup.
+For `export`, `--commit` means "write the archive"; without it only counts are printed (the same path, sealed under a key nobody keeps, going nowhere). Lines go to stderr: counts, table names, shop codes and user IDs. Exit codes: 0 done; 1 refused, failed, changes found or sign-ins still open; 2 bad arguments, environment or admin. `--launch-at` is the planned opening time, used for the rewards' suspended time [14]; it is part of the digest, so the real import can't use another one than the dry run. Launch later than planned → the difference is given with a normal suspend and restore, or the import is run again from the backup.
 
 | File | Holds |
 |---|---|
 | `src/server/shop-move/plan.ts`, `transform.ts`, `archive.ts` | The table map, pure transforms, sealing |
+| `src/server/shop-move/export.ts`, `refusals.ts`, `seeded.ts` | The export run, its refusals, what the seeds wrote |
+| `src/server/shop-move/moved-list.ts`, `left-behind.ts` | The list, `reconcile`, `close-sign-in` |
 | `src/server/repos/integrity.ts` | Checks take an executor and shop IDs [12] |
 | `src/server/repos/shop-move.ts` | All SQL, export and import |
-| `scripts/shop-move.ts` + entry in `scripts/bundle-cli.ts` | CLI |
+| `scripts/shop-move.ts`, `scripts/lib/shop-move-{main,cli}.ts` + entry in `scripts/bundle-cli.ts` | CLI |
 | `infra/postgres/shop-import-role.sql` | Create and drop `moz_shop_import` |
 | `infra/host/moz-shop-move` | Host wrapper |
 
@@ -182,8 +185,8 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 - **A.** `plan.ts`, `transform.ts` and their unit tests, including the schema coverage test, the tombstone test against `customer_erase` [9], carried refusals [10], no birthday [11]. TEMPORARY T-34 (tool and role are removed after P6-01).
 - **B.** `archive.ts` with tamper tests.
 - **C.** Exporter, refusals, CLI dry run, `reconcile` and `close-sign-in` [2], integration tests.
-- **D.** Role SQL with its exact rights and the `bootstrap.sql` / `checks.sql` guards [1][3], terse logging [5], the app's schemas on imported values [19], importer, re-run, integrity checks inside the transaction [12], integration tests.
-- **E.** Photos [15], `clean-files`, host wrapper with shell tests: role trap [1], worker stopped and lock held [4], no log driver [6], ramfs, no swap, no core [7].
+- **D.** Role SQL with its exact rights and the `bootstrap.sql` / `checks.sql` guards [1][3], terse logging [5], the app's schemas on imported values [19], importer, re-run, integrity checks inside the transaction [12], integration tests. Two things steps B and C leave to D: `--expect` is a digest of the archive's digest **and** `--launch-at` together (the archive's own digest doesn't know the launch time); and the archive says `active` = false for the whole team, so the importer can't tell which owner was active. The exporter refuses a shop with no active owner; D must let the source's `active` travel (and still write false) before it picks the longest-serving **active** one.
+- **E.** Photos [15] (until then `export --commit` refuses a shop that has any; a dry run counts them), a root-only folder for `--list` that the container's user can write, `clean-files`, host wrapper with shell tests: role trap [1], worker stopped and lock held [4], no log driver [6], ramfs, no swap, no core [7].
 - **F.** Full local rehearsal between two databases with different keys, including the backup and its restore [1]; P6-01 runbook text added to this file; `security-reviewer` on the full diff; `gate:task`; landing.
 
 ## 11. Acceptance criteria and tests
@@ -218,7 +221,7 @@ After P5-12 (production up, backups on): the list above · members and owners to
 ## 13. Not confirmed (checked in the step named)
 
 - That `moz_shop_import`'s rights (§2) are enough: EXECUTE on functions its triggers call (D).
-- That `moz_worker` may read the cluster's system identifier for the header (`pg_control_system()`); otherwise the host script passes it (C).
+- ~~That `moz_worker` may read the cluster's system identifier for the header (`pg_control_system()`).~~ Confirmed in C on the local cluster, as `moz_worker`.
 - That `moz-backup run production` works while the worker is stopped (E).
 - That `checks.sql` can see a leftover: it runs on a restored copy in a scratch cluster, where the restore itself already fails; the live check is `finish`'s (D).
 - That a receipt with no `pdf_key` re-renders on first download; `receipt-download.ts` has a regeneration path (D).
@@ -238,5 +241,6 @@ After P5-12 (production up, backups on): the list above · members and owners to
 | Q5 | Which plan do moved shops have at launch? | The same type and end date, no payment and no invoice | **Client** |
 | Q6 | Must owners accept the final Shop Terms before trading on production? | Yes, as part of P6-01; the tool carries only the draft version they accepted | **Human + solicitor** |
 | Q7 | Moving after launch? | Not supported | Default stands |
+| Q8 | How does staging's sign-in close for the shops' owners and staff? The existing block refuses team accounts on purpose (P4-09), even former ones; closing them needs a new definer (a migration) or the human's word that it can stay open | Left open and listed. Their shop stays suspended, and `reconcile` still finds what they change | **Human** (security) |
 
 The answers can become one human task (H-138, the next free ID in lane B's range); none of them blocks steps A–F, all of them block a real export (§12).

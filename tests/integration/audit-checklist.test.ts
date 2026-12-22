@@ -79,6 +79,10 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     "admin-customers.test.ts",
     "shows the profile with a masked phone, memberships, blocks and history, and audits the read",
   ),
+  "shop.export": T(
+    "shop-move-export.test.ts",
+    "a real export writes one shop.export row per shop, with counts and the archive's hash, and the list 0600",
+  ),
   "audit.export": T(
     "audit-log-viewer.test.ts",
     "streams a formula-safe CSV with free text replaced, counted and streamed in one snapshot, and audits it",

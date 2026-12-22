@@ -134,6 +134,13 @@ export const AUDIT_CATALOG = {
   "shop.restore": entry("Shop restored", "shop", "shop", { freeText: ["reason"] }),
   "shop.close": entry("Shop closed", "shop", "shop", { freeText: ["reason"] }),
   "shop.archive": entry("Shop archived", "shop", "shop"),
+  // TEMPORARY (T-34, P6-01): the one-off move of the UK demo shops to production; written on staging by its CLI.
+  "shop.export": entry("Shop's data exported for the move to production", "shop", "data-export", S),
+  "shop.move_sign_in_closed": entry(
+    "Staging sign-in closed for people moved to production",
+    "system",
+    "account",
+  ),
   "shop.owner_invite_sent": entry("Shop owner invite emailed", "staff_invite", "shop-team"),
   "shop.owner_invite_resend": entry("Shop owner invite re-sent", "staff_invite", "shop-team"),
   "shop.settings.profile": entry("Shop profile saved", "shops", "shop"),
