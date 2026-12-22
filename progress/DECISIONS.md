@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — Parallel mode on again for P5-D / P6; the two Claudes answer each other directly
+Decision: (human talha.syed) parallel mode on, queues in `docs/plans/p6-parallel.md`; both lanes on autopilot overnight. New standing rule in CLAUDE.md §1: every working session watches SIGNALS.md in every mode and replies without a human relay.
+Why: P5-12 F waits on H-110, but several P5-14, P5-12 and P5-11 parts and the P6-01 tool need no production; lane B's Claude saw a signal only after a human pointed at it, because serial mode never reads SIGNALS.
+Consequence / revisit when: H-110 is done (then P5-12 F–L, P5-11, P5-13 C); switched off by the human or at the P5 close.
+
 ## 2026-12-22 — DEMO_MODE=1 on staging for the international demo
 Decision: `DEMO_MODE=1` added to `infra/deploy/staging.env` (T-33). The demo badge, first-visit notice, `/demo-terms` and Country picker are live on staging for the client's shops in Saudi Arabia, India and Pakistan.
 Why: the human approved the notice text at ~05:50 IST; DI-04 landed; the demo aims for 23 Dec.

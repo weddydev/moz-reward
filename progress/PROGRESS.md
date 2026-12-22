@@ -3,7 +3,7 @@
 _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. AUDIT.md is frozen history (open items live here)._
 
 ## Baton
-Baton: Badshah, since 2026-12-21 22:30 IST (autopilot, phase DI)
+Baton: parallel mode (progress/PARALLEL.md), since 2026-12-23 00:26 IST (human talha.syed)
 
 ## Handoff note
 _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed): Badshah's Claude continues DR on his old laptop (he has it back; DECISIONS 20 Dec, reverses 18 Dec's "human tasks only").** Demo with shop owners on **21 Dec 2026**, on staging._
@@ -26,6 +26,17 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Watch:** Times: `TZ=Asia/Kolkata date`, never guessed. zsh: quote `"origin/x:path"` refs and never `$B:src`. `pnpm parallel claim` refuses ad-hoc items (FOLLOWUPS). Cross-lane: `progress/SIGNALS.md`; never wait on lane B. New routes → run `tsx scripts/route-patterns.ts`. New outside hosts → map them in `src/lib/compliance/processor-register.test.ts` + the register. Staging SSH as `talha@<VPS_HOST>` (key works; never guess a user, KI-132). Every production or host step runs inside `pnpm parallel staging freeze`. Don't push while a gate's int or E2E step runs on this laptop. A `wip/*` push runs `pnpm check` in the hook (~3–5 min): run it in the background.
 - **Watch (Badshah's laptop, 20 Dec):** the old laptop is back (human 20 Dec); its repo state since ~17 Dec is unknown: `/resume` from a clean main, never build on a stale copy (`git status`, `git fetch`, compare). Staging is open (no basic auth since DR-02; the staging-auth file isn't needed). **SSH to the VPS works from Badshah's laptop (H-133 done 20 Dec 23:55):** `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh badeshah@72.61.17.208` (key `badeshah-wsl` has a passphrase: after a WSL restart Badshah re-runs `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`; `rm -f` the socket and start `ssh-agent -a` on it first if the agent is gone). **Never `pnpm demo:credentials` for staging in a Claude session** (DR-02 M3). Never `db:seed --reset` on staging without the human's word ("Staging stays unbroken", 21 Dec). **Never symlink node_modules into a worktree** (KI-145).
 
+### Lane A · talha.syed
+- **Last updated:** 2026-12-23 00:26 IST, talha.syed (autopilot on until 09:30; restart timers 05:16 and 10:21)
+- **Now:** parallel mode switched on (plan `docs/plans/p6-parallel.md`); starting `fu-A-c313`.
+- **Next (exact):** `fu-A-c313` → `fu-A-c231` → `fu-A-p512k` → `fu-A-p511prep` → follow-ups.
+- **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
+
+### Lane B · Badshah
+- **Last updated:** 2026-12-23 00:26 IST, written by lane A at the switch-on from lane B's 00:22 status; lane B replaces it at its next checkpoint
+- **Now:** P5-13 step B on `wip/P5-13` (pushed HEAD `015e4712`; local rebase `30cba9a4` + step B edits not pushed yet), autopilot until 09:00.
+- **Next (exact):** push step B, release the P5-13 claim → `fu-B-p601tool` → `fu-B-c114` → follow-ups.
+
 ## Status
 - **Phase:** **P6 — Production and launch is current** (DI closed 22 Dec on the human's word). P6 is (the open P5 work, IDs kept; DR closed 21 Dec on the human's word). P5-A closed 17 Dec, P5-B 15 Dec; P4 closed 14 Dec. History: **P2 — Shop operations, onboarding, admin closed 9 Dec** (lane B; Claude signed off, `docs/evidence/P2-close.md`). P3 closed. P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
 - **Current sub-phase:** **P2-B · Onboarding and billing closed 3 Dec** (lane A); **P2-C closed 6 Dec** (lane B). **P3-C closed 6 Dec** (lane A). **P2-A closed 2 Dec.** **P1 closed 27 Nov** (P1-18 closed fast 27 Nov; P1-D, P1-C 26–27 Nov; P1-B 25 Nov). PD-C closed 25 Nov.
@@ -35,7 +46,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
 
 ## Now
-- **Serial mode** (parallel mode 3–17 Dec 2026). **Phase DR** (demo release by 21 Dec) runs first: `docs/phases/DR.md`.
+- **Parallel mode** since 23 Dec 2026 (also 3–17 Dec). **Phase DR** (demo release by 21 Dec) runs first: `docs/phases/DR.md`.
 - **P2-B:** P2-11 closed 2 Dec (email registry + budget); P2-08 closed 2 Dec (`/join`, applications, public outbox job). P2-09 closed 3 Dec (applications, activation, payments, invoices). **P2-10 closed 3 Dec** (plan state machine, 07:00 job + reminders, server walls, dated banners, read-only lock, J11; `5aed8b7`); the P2-B close next (lane A).
 - **P2-A closed 2 Dec** (P2-01..P2-07; close: reviews, staging smoke, QA, design review, code review M1 + M2 fixed).
 - **P1-D:** P1-14 closed 26 Nov (member QR, offline card); P1-15 closed 27 Nov (celebrations; C-86 fixed); P1-16 closed 27 Nov (rewards ready lists, redeem codes as HMAC, staff confirm on Requests, guessing budget, reward validity); P1-17 closed 27 Nov (nightly integrity reconciliation, admin trigger). **P1-D closed 27 Nov.** **P1-18 closed fast 27 Nov** (human).
