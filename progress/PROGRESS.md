@@ -33,10 +33,10 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-23 03:53 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
+- **Last updated:** 2026-12-23 04:19 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
 - **Landed tonight, all on staging and checked:** (1) `fix-osv-domutils` → main `ddbcf72a` (main CI 51160094323, Deploy 51167274952). (2) **P5-13 steps A + B** → main `667c2548` (main CI 51169218012 green, Deploy 51183912655 success, 13 pages 200 at 03:53).
 - **P5-13 is not ticked, claim released:** step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, criterion 2 for H-24 item 4, then step E.
-- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`, pushed HEAD `a3bc0751` (CI 51179607139 green): plan, A (table map), B (sealed archive), C (exporter, refusals, dry run, `reconcile`, `close-sign-in`). **Step D (importer with the temporary role) in progress, uncommitted work in the worktree.** Then E, F, the full-diff security review (incl. the new `adult-flag.test.ts` entry and `close-sign-in --admin`), landing. Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6. H-138 (8) decides shop teams' staging sign-in; it doesn't block D–F.
+- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`, pushed HEAD `a73b3c94`: plan, A (table map), B (sealed archive), C (exporter, refusals, `reconcile`, `close-sign-in`; CI 51179607139 green), D (importer with the temporary role; CI 51190419202 running). **Step E (photos, `clean-files`, host wrapper) in progress in the worktree.** Then F (rehearsal), the full-diff security review (incl. the `adult-flag.test.ts` entry and `close-sign-in --admin`), landing. **Its landing changes `infra/postgres`, so that Deploy rebuilds the image and restarts staging's Postgres briefly: land at a quiet hour, and signal lane A first.** Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6.
 - **After that:** `fu-B-c114` (WebKit scanner camera test), then lane B follow-ups. No host step on staging tonight.
 - **NOT VERIFIED:** Sentry after tonight's Deploys (Claude can't open it).
 
