@@ -1,0 +1,99 @@
+/*
+ * The install pages (DI-06; DECISIONS 21 Dec "DI-06 simplified"): an obsidian stage with a soft gold glow, built
+ * from the Molten tokens and parts only. The base styles are the end state; motion is added only when wanted
+ * (`html.rm` is the one reduced-motion signal, set before first paint), so reduced motion shows everything at once.
+ * CSS only, transform and opacity only (DESIGN §7.2): the headline, phone and chips rise and fade in 30–80 ms
+ * apart (expressive tier, ≤ 760 ms), then the phone floats slowly. The install button itself never animates in:
+ * it works and shows from the first paint. Chip hover (lift, gilded edge replay) is the existing dark Card's.
+ */
+.install-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--obsidian);
+  color: var(--on-obsidian);
+}
+/* The stage owns the whole page: below it (the cookie notice's reserved space) stays obsidian, and the pearl
+   living background, which would show there, sleeps on these two pages. */
+body:has(> .install-stage) {
+  background: var(--obsidian);
+}
+body:has(> .install-stage) .m-aurora {
+  display: none;
+}
+/* The soft gold glow: still, behind everything. */
+.install-stage::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10% auto;
+  height: 90%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      50% 45% at 72% 40%,
+      color-mix(in srgb, var(--gold) 30%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 35% at 15% 10%,
+      color-mix(in srgb, var(--gild-amber) 18%, transparent),
+      transparent 70%
+    );
+}
+.install-stage .m-eyebrow,
+.install-gold {
+  color: var(--gild-honey);
+}
+.install-lede {
+  color: var(--on-obsidian-2);
+}
+.install-link {
+  color: var(--on-obsidian);
+  text-decoration: underline;
+  text-decoration-color: var(--gild-honey);
+  text-underline-offset: 4px;
+}
+.install-chip-label {
+  color: var(--on-obsidian);
+}
+
+/* The phone: a dark card with the gilded edge, in a phone's proportions. */
+.install-phone {
+  width: min(280px, 72vw);
+  aspect-ratio: 9 / 18.5;
+  border-radius: 40px;
+  padding: 14px;
+}
+.install-screen {
+  height: 100%;
+  border-radius: 28px;
+  background: var(--pearl);
+  color: var(--ink);
+  overflow: hidden;
+}
+.install-member {
+  border-radius: 18px;
+  background-image: var(--metal);
+  color: var(--obsidian);
+  box-shadow: var(--lift);
+}
+
+html:not(.rm) .install-rise {
+  animation: install-rise var(--dur-expressive) var(--ease-out) var(--rise-delay, 0ms) backwards;
+}
+html:not(.rm) .install-float {
+  animation: install-float 6s var(--ease-io) calc(var(--dur-expressive) + 160ms) infinite alternate;
+}
+
+@keyframes install-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@keyframes install-float {
+  to {
+    transform: translateY(-10px);
+  }
+}

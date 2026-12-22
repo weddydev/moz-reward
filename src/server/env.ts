@@ -246,6 +246,20 @@ export const serverEnvSchema = z
      */
     DEMO_MODE: z.literal("1").optional(),
     /**
+     * DI-06: the Android app's Google Play listing, once it is live (H-125). Set → the customer install page shows
+     * "Get it on Google Play"; unset (staging today) → no Play link. Only a Play Store details URL is accepted.
+     */
+    PLAY_STORE_URL: z.preprocess(
+      (v) => (v === "" ? undefined : v),
+      z
+        .url()
+        .refine(
+          (v) => v.startsWith("https://play.google.com/store/apps/details?id="),
+          "must be a Google Play listing (https://play.google.com/store/apps/details?id=…)",
+        )
+        .optional(),
+    ),
+    /**
      * P2-16 step N (F1, H-83): staging only. While now < LOAD_TEST_UNTIL, refused per-IP hits from exactly this
      * public IPv4 on the public-read scopes are let through and counted (security/load-test-ip.ts). Set and removed
      * only by `moz-deploy load-test-ip` (a root-only env file of web-1/web-2); refused here outside staging, malformed,

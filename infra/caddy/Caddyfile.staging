@@ -78,7 +78,7 @@ https://:443 {
 	@pwa {
 		host {$APP_HOST}
 		method GET HEAD
-		expression `{http.request.uri} in ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-192.png", "/icons/maskable-512.png", "/screenshots/wallet-narrow.png", "/screenshots/vault-narrow.png", "/screenshots/wallet-wide.png", "/offline", "/sw.js", "/.well-known/assetlinks.json"]`
+		expression `{http.request.uri} in ["/manifest.webmanifest", "/shop.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-192.png", "/icons/maskable-512.png", "/screenshots/wallet-narrow.png", "/screenshots/vault-narrow.png", "/screenshots/wallet-wide.png", "/offline", "/sw.js", "/.well-known/assetlinks.json"]`
 	}
 	handle @pwa {
 		header X-Robots-Tag "noindex, nofollow"

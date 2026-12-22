@@ -742,6 +742,8 @@ test.describe("[P5-09] axe sweep", () => {
           { route: "/s/[code]", url: `/s/${closed.shopCode}`, state: "closed shop" },
           { route: "/t/[id]", url: "/t/nope", state: "unknown tag", status: 404 },
           { route: "/help" },
+          { route: "/install" },
+          { route: "/install/shops" },
           { route: "/offline" },
           { route: "/terms" },
           { route: "/terms/shop" },

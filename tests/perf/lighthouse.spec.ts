@@ -5,6 +5,7 @@ import { gzipSync } from "node:zlib";
 import { chromium, type APIRequestContext, type Browser } from "@playwright/test";
 import {
   CUSTOMER_BUDGET,
+  INSTALL_BUDGET,
   LANDING_BUDGET,
   evaluateBudget,
   formatVerdict,
@@ -117,6 +118,8 @@ const P508_R_CEILINGS: Readonly<Record<string, number>> = {
 
 /** Routes inside the 15% judgment zone on initial JS (CLAUDE.md §3: Claude's call, one DECISIONS line). */
 const P508_JUDGMENT_BY = "DECISIONS 2026-12-16 P5-08 judgment-zone routes";
+/** DI-06: the install pages' initial JS, over the 140 KB band by the shared shell (~140 KB on its own). */
+const DI06_JUDGMENT_BY = "DECISIONS 2026-12-22 DI-06 initial JS";
 const P508_JUDGMENT: ReadonlySet<string> = new Set([
   "sign-in",
   "offline",
@@ -466,6 +469,21 @@ const ROUTES: Route[] = [
   publicPage("help", "/help"),
   publicPage("legal", "/legal/cookie-notice"),
   publicPage("offline", "/offline"),
+  // DI-06 criterion 6: the two install pages (signed out, no data), on the shop-landing band.
+  {
+    name: "install",
+    task: "DI-06",
+    budget: INSTALL_BUDGET,
+    judgment: { jsGzipBytes: DI06_JUDGMENT_BY },
+    setup: () => Promise.resolve({ path: "/install" }),
+  },
+  {
+    name: "install-shops",
+    task: "DI-06",
+    budget: INSTALL_BUDGET,
+    judgment: { jsGzipBytes: DI06_JUDGMENT_BY },
+    setup: () => Promise.resolve({ path: "/install/shops" }),
+  },
   customerPage("me", "/me"),
   customerPage("me-profile", "/me/profile"),
   customerPage("me-security", "/me/security"),
@@ -643,7 +661,7 @@ function freePort(): Promise<number> {
 for (const route of ROUTES) {
   // Tags are literal for the title check: landing is P1-02, wallet-50 is P1-07, join is P2-08, offers is P3-05,
   // dashboard is P2-16, game is P4-06, market-home and listing-detail are P4-10, the rest P5-08 (`route.task`).
-  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06][P4-10][P5-08] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
+  test(`[P1-02][P1-07][P1-18][P2-08][P2-16][P3-05][P3-14][P4-06][P4-10][P5-08][DI-06] Lighthouse mobile: ${route.task} ${route.name} within DESIGN §12 budget`, async ({
     request,
     baseURL,
   }) => {

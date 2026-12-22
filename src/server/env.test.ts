@@ -201,6 +201,20 @@ describe("[P0-02] server env", () => {
     }
   });
 
+  it("[DI-06] PLAY_STORE_URL: unset or blank = no Play link; only a Google Play listing is accepted", () => {
+    expect(parseServerEnv(base).PLAY_STORE_URL).toBeUndefined();
+    expect(parseServerEnv({ ...base, PLAY_STORE_URL: "" }).PLAY_STORE_URL).toBeUndefined();
+    const url = "https://play.google.com/store/apps/details?id=uk.mozrewards.app";
+    expect(parseServerEnv({ ...prod, PLAY_STORE_URL: url }).PLAY_STORE_URL).toBe(url);
+    for (const bad of [
+      "http://play.google.com/store/apps/details?id=x",
+      "https://evil.example/",
+      "play",
+    ]) {
+      expect(() => parseServerEnv({ ...base, PLAY_STORE_URL: bad }), bad).toThrow(/PLAY_STORE_URL/);
+    }
+  });
+
   it("[P4-08] FRAUD_DEVICE_FINGERPRINT: off unless set to on (H1: option b), anything else refused", () => {
     expect(parseServerEnv(base).FRAUD_DEVICE_FINGERPRINT).toBe("off");
     expect(parseServerEnv(prod).FRAUD_DEVICE_FINGERPRINT).toBe("off");

@@ -1,36 +1,10 @@
 "use client";
 
-import { Crown, Share, SquarePlus } from "lucide-react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { IosSteps } from "./IosSteps";
 import { closeGuide, useInstall } from "./store";
 import "./install.css";
-
-function Step({
-  n,
-  picture,
-  children,
-}: {
-  n: number;
-  picture: React.ReactNode;
-  children: React.ReactNode;
-}): React.JSX.Element {
-  return (
-    <li
-      className="install-step flex items-center gap-4"
-      style={{ "--step": n } as React.CSSProperties}
-    >
-      <span
-        aria-hidden="true"
-        className="bg-champagne text-gold-deep grid size-14 shrink-0 place-items-center rounded-md"
-      >
-        {picture}
-      </span>
-      <span className="min-w-0 flex-1">{children}</span>
-    </li>
-  );
-}
 
 /**
  * How to add the app on iPhone and iPad (P5-03, PRODUCT §18): Safari has no install prompt, so the sheet shows the
@@ -75,29 +49,7 @@ export function InstallGuide(): React.JSX.Element {
         </>
       }
     >
-      <ol className="text-body flex flex-col gap-4" data-testid="install-ios-steps">
-        <Step n={0} picture={<Icon icon={Share} size={24} className="install-share" />}>
-          Tap <strong>Share</strong> in Safari&apos;s toolbar. Can&apos;t see it? Tap{" "}
-          <strong>•••</strong> first.
-        </Step>
-        <Step n={1} picture={<Icon icon={SquarePlus} size={24} className="install-add" />}>
-          Scroll down and tap <strong>Add to Home Screen</strong>.
-        </Step>
-        <Step
-          n={2}
-          picture={
-            <span className="install-switch">
-              <span className="install-switch-on" />
-              <span className="install-switch-knob" />
-            </span>
-          }
-        >
-          Keep <strong>Open as Web App</strong> on if you see it, then tap <strong>Add</strong>.
-        </Step>
-        <Step n={3} picture={<Icon icon={Crown} size={24} className="install-icon" />}>
-          Open <strong>Moz Rewards</strong> from your home screen.
-        </Step>
-      </ol>
+      <IosSteps testId="install-ios-steps" />
     </BottomSheet>
   );
 }

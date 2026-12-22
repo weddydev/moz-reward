@@ -125,6 +125,14 @@ export function DeviceCard(): React.JSX.Element {
           onCheckedChange={setOn}
         />
       </div>
+      {/* DI-06: the shop app's install page (a full page load, so the browser reads that page's manifest). */}
+      <a
+        href="/install/shops"
+        className="text-small text-ink inline-flex min-h-11 items-center self-start font-semibold underline underline-offset-4"
+        data-testid="settings-install"
+      >
+        Install on your phone
+      </a>
     </SettingsCard>
   );
 }

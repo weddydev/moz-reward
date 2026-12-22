@@ -37,7 +37,7 @@ const PARTIES: [RegExp, string][] = [
 
 /** Not a party: our own domains, XML namespaces, OS and Docker package mirrors, help and placeholder links. */
 const NOT_A_PARTY =
-  /(^|\.)mozrewards\.(com|co\.uk)$|^staging-mozrewards\.com$|^www\.w3\.org$|^ns\.adobe\.com$|ubuntu\.com$|^download\.docker\.com$|^developers\.google\.com$|^brewandbloom\.co\.uk$|^(www\.)?example\.(com|org)$|\.invalid$|^localhost$|^\d+\.\d+\.\d+\.\d+$/;
+  /(^|\.)mozrewards\.(com|co\.uk)$|^staging-mozrewards\.com$|^www\.w3\.org$|^ns\.adobe\.com$|ubuntu\.com$|^download\.docker\.com$|^(developers|play)\.google\.com$|^brewandbloom\.co\.uk$|^(www\.)?example\.(com|org)$|\.invalid$|^localhost$|^\d+\.\d+\.\d+\.\d+$/;
 
 const SCAN = ["src", "scripts", "infra", ".github"];
 const FILES = /\.(ts|tsx|mjs|js|ya?ml|sh|conf|sql)$|Caddyfile|Dockerfile/;

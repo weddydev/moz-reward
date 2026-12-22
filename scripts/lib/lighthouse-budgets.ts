@@ -28,6 +28,8 @@ export const JUDGMENT_MARGIN = 0.15;
 export const CUSTOMER_BUDGET: Budget = { lcpMs: 2500, cls: 0.05, jsGzipBytes: 170 * 1024 };
 /** DESIGN §12: the shop landing `/s/[code]` is the first page a scanning customer sees. */
 export const LANDING_BUDGET: Budget = { ...CUSTOMER_BUDGET, jsGzipBytes: 130 * 1024 };
+/** DI-06 criterion 6: the install pages `/install`, `/install/shops`, in the shop-landing band (≤ 140 KB gzip). */
+export const INSTALL_BUDGET: Budget = { ...CUSTOMER_BUDGET, jsGzipBytes: 140 * 1024 };
 
 const ORDER: MetricStatus[] = ["pass", "judgment", "fail"];
 

@@ -23,6 +23,8 @@ describe("[P5-08] sitemap.xml in production", () => {
       `${ORIGIN}/join`,
       `${ORIGIN}/offers`,
       `${ORIGIN}/help`,
+      `${ORIGIN}/install`,
+      `${ORIGIN}/install/shops`,
       `${ORIGIN}${legalHref("privacy-policy")}`,
       `${ORIGIN}${legalHref("game-rules")}`,
       `${ORIGIN}/s/BREW42`,

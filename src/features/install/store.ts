@@ -58,10 +58,19 @@ function openedByAndroidApp(): boolean {
   return OUR_APP_REFERRER.test(document.referrer);
 }
 
-function refresh(): void {
+function standalone(): boolean {
   const nav = navigator as Navigator & { standalone?: boolean };
+  return nav.standalone === true || window.matchMedia(STANDALONE).matches;
+}
+
+/** Running as an installed app (standalone) or inside our Android app: the install pages say "Installed" (DI-06). */
+export function inInstalledApp(): boolean {
+  return standalone() || openedByAndroidApp();
+}
+
+function refresh(): void {
   const mode = installMode({
-    standalone: nav.standalone === true || window.matchMedia(STANDALONE).matches,
+    standalone: standalone(),
     androidApp: openedByAndroidApp(),
     iosSafari: isIosSafari(navigator),
     promptReady: prompting || Boolean(window.__mozInstall),

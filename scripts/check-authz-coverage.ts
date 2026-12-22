@@ -23,6 +23,8 @@ const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "
 export const EXEMPT_ROUTES: Readonly<Record<string, string>> = {
   "src/app/.well-known/assetlinks.json/route.ts":
     "public by design: names our Android app and its certificates' public fingerprints, no session, no user data (tests/integration/asset-links.test.ts)",
+  "src/app/shop.webmanifest/route.ts":
+    "public by design: the shop app's web app manifest (DI-06), a constant, no session, no user data (src/lib/shop-manifest.test.ts)",
   "src/app/api/auth/[...all]/route.ts":
     "Better Auth's own handler; its endpoints are guarded by the hooks in src/server/auth/auth.ts (P0-06 tests)",
   "src/app/dev-cdn/[...key]/route.ts":

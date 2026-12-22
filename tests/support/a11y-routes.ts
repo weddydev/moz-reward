@@ -124,6 +124,8 @@ export const SWEEP_AREAS = {
     "/s/[code]",
     "/t/[id]",
     "/help",
+    "/install",
+    "/install/shops",
     "/offline",
     "/terms",
     "/terms/shop",

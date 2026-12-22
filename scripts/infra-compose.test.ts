@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import manifest from "../src/app/manifest";
+import { SHOP_MANIFEST_PATH, shopManifest } from "../src/lib/shop-manifest";
 
 /**
  * P0-15 infra lint: the staging/production Compose stacks, Caddyfiles and Redis configs keep the security and
@@ -338,9 +339,14 @@ describe("[P0-15] Caddy", () => {
   // fu-B-pwa-staging (DECISIONS 13 Dec): Chrome fetches the manifest and its icons without credentials, so these
   // exact files skip basic auth, GET/HEAD only. Pinned to the manifest's icons and screenshots: a new one fails here
   // until the Caddyfile list has it. `/offline` is there because the worker fetches it without credentials (P5-02).
-  it("[P0-15] staging: exactly the PWA install files skip basic auth (GET/HEAD, raw URI, no credentials passed on)", () => {
+  it("[P0-15][DI-06] staging: exactly the PWA install files skip basic auth (GET/HEAD, raw URI, no credentials passed on)", () => {
+    // DI-06: the shop app's manifest too; its icons are the customer app's (already listed).
+    expect((shopManifest().icons ?? []).map((i) => i.src)).toEqual(
+      (manifest().icons ?? []).map((i) => i.src),
+    );
     const expected = [
       "/manifest.webmanifest",
+      SHOP_MANIFEST_PATH,
       ...(manifest().icons ?? []).map((icon) => icon.src),
       ...(manifest().screenshots ?? []).map((shot) => shot.src),
       "/offline",

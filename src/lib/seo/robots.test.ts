@@ -39,6 +39,8 @@ const PUBLIC_PATHS = [
   "/privacy",
   "/terms",
   "/help",
+  "/install",
+  "/install/shops",
   "/market",
   "/market/123",
   "/market/sellers/ABC123",

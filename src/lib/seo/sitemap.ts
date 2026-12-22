@@ -12,7 +12,7 @@ export const SITEMAP_MAX_URLS = 50_000;
 export const SITEMAP_SHOP_STATUSES = ["active", "expiring", "grace", "restricted"] as const;
 
 /** Public pages that are always there, in sitemap order. */
-const STATIC_PATHS = ["/", "/join", "/offers", "/help"] as const;
+const STATIC_PATHS = ["/", "/join", "/offers", "/help", "/install", "/install/shops"] as const;
 
 export type SitemapEntry = { url: string };
 
