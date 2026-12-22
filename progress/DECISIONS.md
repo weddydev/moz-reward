@@ -3418,3 +3418,7 @@ Decision: the install pages' "Install now", "Copy link" and "Open …" are plain
 Why: CLAUDE.md "Judgment over rigid budgets" (≤ 15 % over for clear user value with a DECISIONS line); the flowing molten look stays (CSS), only the JS flourishes go.
 Consequence / revisit when: the shared shell gets lighter (P6) → re-measure; if the human wants the sparks back, that needs their ceiling.
 
+## 2026-12-22 — DI-04 notice text approved (human)
+Decision: Badshah approved the demo notice text in `docs/phases/DI.md` DI-04 as written (22 Dec, 08:24 IST, during the autopilot run). `DEMO_MODE=1` goes into staging's env in its own commit right after DI-04 lands (C-322), so DI-04's gate stays valid.
+Why: the brief asks for the human's approval of the wording at the task's start; the switch opens non-UK sign-up on staging.
+Consequence / revisit when: any later wording change is a new text version (the sheet shows once more).
