@@ -3401,3 +3401,8 @@ Consequence / revisit when: before any real non-UK launch (T-32); plan `docs/pla
 Decision: `overrides: "parse5@>=8.0.0 <8.1.1": ^8.1.1` for GHSA-wp8c-jm64-5g84 (high, denial of service on malformed surrogate pairs). Dev only, via jsdom (unit tests); 8.1.1 is from 7 Nov, past the 3-day age rule.
 Why: the advisory turned main's CI red on 22 Dec with DI-02's landing (`5242cc69`), so the Deploy was skipped; no app code was at fault (KI-118).
 Consequence / revisit when: remove the line once jsdom requires ≥ 8.1.1.
+
+## 2026-12-22 — DI-04 notice text approved (human)
+Decision: Badshah approved the demo notice text in `docs/phases/DI.md` DI-04 as written (22 Dec, 08:24 IST, during the autopilot run). `DEMO_MODE=1` goes into staging's env in its own commit right after DI-04 lands (C-322), so DI-04's gate stays valid.
+Why: the brief asks for the human's approval of the wording at the task's start; the switch opens non-UK sign-up on staging.
+Consequence / revisit when: any later wording change is a new text version (the sheet shows once more).
