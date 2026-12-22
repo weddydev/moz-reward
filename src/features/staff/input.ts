@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isInviteTokenShaped } from "@/lib/staff-invite";
+import { INVITE_TOKEN_SHAPE } from "@/lib/staff-invite";
 import { refineStepUpProof, stepUpProofFields } from "@/lib/step-up-proof";
 
 /**
@@ -56,7 +56,7 @@ export const stepUpInput = z
   .strict()
   .superRefine(refineStepUpProof);
 
-const token = z.string().refine(isInviteTokenShaped, "This invite link isn't valid.");
+const token = z.string().regex(INVITE_TOKEN_SHAPE, "This invite link isn't valid.");
 export const inviteTokenInput = z.object({ token }).strict();
 export const inviteAccountInput = z
   .object({

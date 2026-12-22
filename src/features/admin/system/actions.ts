@@ -7,6 +7,7 @@ import {
   stepUpProofFields,
   stepUpProofOf,
 } from "@/lib/step-up-proof";
+import { ISO_INSTANT_MAX } from "@/lib/time";
 import { defineAction } from "@/server/actionTemplate";
 import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
@@ -42,7 +43,7 @@ const discardLikeConfirm = z
   .object({
     failedJobId: z.uuid(),
     count: z.number().int().min(1).max(500),
-    shownAt: z.iso.datetime(),
+    shownAt: z.iso.datetime().max(ISO_INSTANT_MAX),
   })
   .strict();
 

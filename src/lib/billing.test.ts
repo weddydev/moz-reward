@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activationDatesProblem,
   addMonthsClamped,
+  INVOICE_SETTINGS_INPUT,
   invoiceNumber,
   paidOnProblem,
   planDescription,
@@ -73,6 +74,25 @@ describe("[P2-09] billing rules", () => {
     expect(planDescription("lifetime", "2026-12-03", null)).toBe(
       "Moz Rewards lifetime plan, from 3 Dec 2026",
     );
+  });
+});
+
+describe("[P5-14] invoice settings VAT number (C-231)", () => {
+  const save = (vatNumber: string) =>
+    INVOICE_SETTINGS_INPUT.safeParse({
+      supplierName: "Moz Ltd",
+      supplierAddress: "1 High Street",
+      companyNumber: "12345678",
+      vatRegistered: true,
+      vatNumber,
+      vatRateBps: 2000,
+    });
+
+  it("[P5-14] takes a spaced, lower-case number; an outsized one gets the usual message", () => {
+    expect(save(" gb 123 4567 89 012 ").data?.vatNumber).toBe("GB123456789012");
+    expect(save("GB1".repeat(2000)).error?.issues.map((i) => i.message)).toEqual([
+      "Enter a UK VAT number, like GB123456789.",
+    ]);
   });
 });
 

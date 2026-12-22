@@ -171,6 +171,8 @@ export type RenewalInput = z.infer<typeof RENEWAL_INPUT>;
 export const REJECTION_REASON = { min: 10, max: 500 } as const;
 export const NOTE_MAX = 2000;
 
+const VAT_NUMBER_MESSAGE = "Enter a UK VAT number, like GB123456789.";
+
 /** The supplier's invoice details (H2), as the invoice_settings CHECKs. */
 export const INVOICE_SETTINGS_INPUT = z
   .object({
@@ -186,6 +188,7 @@ export const INVOICE_SETTINGS_INPUT = z
       .string()
       .trim()
       .toUpperCase()
+      .max(40, VAT_NUMBER_MESSAGE)
       .transform((v) => v.replace(/\s+/g, ""))
       .nullable(),
     vatRateBps: z.number().int().min(1).max(10_000).nullable(),
@@ -202,7 +205,7 @@ export const INVOICE_SETTINGS_INPUT = z
       ctx.addIssue({
         code: "custom",
         path: ["vatNumber"],
-        message: "Enter a UK VAT number, like GB123456789.",
+        message: VAT_NUMBER_MESSAGE,
       });
     }
     if (v.vatRateBps === null) {

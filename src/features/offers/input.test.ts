@@ -41,6 +41,23 @@ describe("[P3-04] offer input (zod, the first wall)", () => {
     expect(createOfferInput.safeParse({ ...base, title: "🎉".repeat(61) }).success).toBe(false);
   });
 
+  it("[P5-14] an over-long text gets one message, however long it is (C-231)", () => {
+    for (const n of [61, 130, 10_000]) {
+      const r = createOfferInput.safeParse({ ...base, title: "W".repeat(n) });
+      expect(r.error?.issues.map((i) => i.message)).toEqual(["Use 60 characters or fewer."]);
+    }
+    const terms = createOfferInput.safeParse({ ...base, terms: "t".repeat(10_000) });
+    expect(terms.error?.issues.map((i) => i.message)).toEqual(["Use 500 characters or fewer."]);
+    expect(createOfferInput.safeParse({ ...base, terms: "🎉".repeat(500) }).success).toBe(true);
+  });
+
+  it("[P5-14] instants: any real one passes, an endless fraction doesn't (C-231)", () => {
+    const at = (endsAt: string) => createOfferInput.safeParse({ ...base, endsAt }).success;
+    expect(at("2027-02-12T09:00:00.000Z")).toBe(true);
+    expect(at("2027-02-12T09:00:00.123456789+05:30")).toBe(true);
+    expect(at(`2027-02-12T09:00:00.${"1".repeat(5000)}Z`)).toBe(false);
+  });
+
   it("[P3-04] empty terms become null; an empty title is refused", () => {
     const ok = createOfferInput.parse(base);
     expect(ok.terms).toBeNull();

@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { TERMS_INPUT } from "@/features/offers/input";
-import { codePoints } from "@/lib/offers/rules";
+import { offerText, TERMS_INPUT } from "@/features/offers/input";
 import { SUGGESTION_LIMITS as L } from "@/lib/suggestions";
 
 /**
@@ -9,17 +8,10 @@ import { SUGGESTION_LIMITS as L } from "@/lib/suggestions";
  */
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
-const text = (max: number, label: string) =>
-  z
-    .string()
-    .trim()
-    .min(1, `Add ${label}.`)
-    .refine((s) => codePoints(s) <= max, `Use ${String(max)} characters or fewer.`);
-
 export const suggestionDraftInput = z
   .object({
-    title: text(L.title, "a title"),
-    description: text(L.description, "a description"),
+    title: offerText(L.title, "a title"),
+    description: offerText(L.description, "a description"),
     terms: TERMS_INPUT,
     validDays: z
       .number()
