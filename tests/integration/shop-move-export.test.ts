@@ -383,6 +383,10 @@ describe("[P6-01] export: what the archive holds", () => {
     for (const id of [erased.id, load.id, seeded]) await makeMembership(id, w.shop.id);
     await approvedVisit({ ...theirs });
     await offersOff(out.id);
+    const link = (membershipId: string, code: string) =>
+      sql`INSERT INTO referral_codes (id, shop_id, membership_id, code)
+          VALUES (${newId()}, ${w.shop.id}, ${membershipId}, ${code})`;
+    await force(link(theirs.id, "AAAAABBBBB"), link(w.membership.id, "CCCCCDDDDD"));
     await db().insert(ageRefusals).values({ userId: out.id });
     await force(
       sql`UPDATE users SET erased_at = '2026-12-01 10:00:00.000001+00' WHERE id = ${erased.id}`,
@@ -407,6 +411,7 @@ describe("[P6-01] export: what the archive holds", () => {
     expect(a.of("receipts").map((r) => r.membershipId)).toEqual([theirs.id]);
     expect(a.of("notificationPreferences")).toEqual([]);
     expect(a.of("ageRefusals")).toEqual([]);
+    expect(a.of("referralCodes").map((c) => c.membershipId)).toEqual([w.membership.id]);
     // Nor are they in the list: nothing of theirs is carried over later.
     for (const id of [out.id, erased.id, load.id, seeded])
       expect(ran.list.toString()).not.toContain(id);
