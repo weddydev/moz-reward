@@ -1,6 +1,7 @@
+import AxeBuilder from "@axe-core/playwright";
 import QRCode from "qrcode";
 import { recordAnimations, started } from "./support/animations";
-import { expect, newClientContext, test, testApiHeaders } from "./support/test";
+import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Browser, BrowserContext, Page } from "@playwright/test";
 
 // P2-02 journey 4 (TESTING §2) on the production build: staff scan a customer's member QR at the counter and
@@ -16,7 +17,7 @@ const DECIDE_MS = 15_000;
 const FRAMES_MS = 15_000;
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
-type Camera = { decoder: "worker" | "native"; deny?: boolean };
+type Camera = { decoder: "worker" | "native"; deny?: boolean; blocked?: boolean };
 
 /**
  * The mocked camera, before any page script runs. `window.__scanImage` (a QR as a data URL) is drawn on a white
@@ -24,14 +25,16 @@ type Camera = { decoder: "worker" | "native"; deny?: boolean };
  * `window.__scanText` instead, so the native path runs on every engine without a real detector.
  */
 async function fakeCamera(page: Page, camera: Camera): Promise<void> {
-  await page.addInitScript(({ decoder, deny }) => {
+  await page.addInitScript(({ decoder, deny, blocked }) => {
     const w = window as unknown as {
       __scanImage: string | null;
       __scanText: string | null;
+      __cameraBlocked: boolean;
       BarcodeDetector?: unknown;
     };
     w.__scanImage = null;
     w.__scanText = null;
+    w.__cameraBlocked = blocked ?? false;
     if (decoder === "native") {
       w.BarcodeDetector = class {
         static getSupportedFormats(): Promise<string[]> {
@@ -44,6 +47,34 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
     } else {
       delete w.BarcodeDetector;
       w.BarcodeDetector = undefined;
+    }
+    // DI-07: mock navigator.permissions.query so classifyDenial sees the right state.
+    if (deny) {
+      type Listener = (this: PermissionStatus, ev: Event) => void;
+      const listeners: Listener[] = [];
+      const fakeStatus = {
+        state: blocked ? "denied" : "prompt",
+        addEventListener(_: string, fn: Listener) {
+          listeners.push(fn);
+        },
+        removeEventListener(_: string, fn: Listener) {
+          const i = listeners.indexOf(fn);
+          if (i >= 0) listeners.splice(i, 1);
+        },
+      };
+      (w as unknown as { __permListeners: Listener[] }).__permListeners = listeners;
+      (w as unknown as { __permStatus: typeof fakeStatus }).__permStatus = fakeStatus;
+      // On the prototype, as for getUserMedia below: WebKit replaces `navigator.permissions` after the init script.
+      const origQuery = Object.getOwnPropertyDescriptor(Permissions.prototype, "query")?.value as (
+        this: Permissions,
+        desc: PermissionDescriptor,
+      ) => Promise<PermissionStatus>;
+      Permissions.prototype.query = function (this: Permissions, desc: PermissionDescriptor) {
+        if (desc.name === ("camera" as PermissionName)) {
+          return Promise.resolve(fakeStatus as unknown as PermissionStatus);
+        }
+        return origQuery.call(this, desc);
+      };
     }
     // On the prototype: WebKit replaces `navigator.mediaDevices` after the init script, dropping an own property.
     const getUserMedia = (): Promise<MediaStream> => {
@@ -321,8 +352,8 @@ test("[P2-02] J4: camera denied → manual member ID: format, non-member and mem
     await page.setViewportSize({ width: 390, height: 844 });
     await openScanner(page);
     await page.getByTestId("scanner-start").click();
-    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "denied");
-    await expect(page.getByTestId("scanner-explainer")).toContainText("The camera is blocked");
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "dismissed");
+    await expect(page.getByTestId("scanner-explainer")).toContainText("Try the camera again");
 
     const manual = page.getByTestId("scanner-manual");
     const field = manual.getByLabel("Member ID");
@@ -443,8 +474,8 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/scan");
     await page.getByTestId("scanner-start").click();
-    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "denied");
-    await expect(page.getByTestId("scanner-explainer")).toContainText("enter the shop code below");
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "dismissed");
+    await expect(page.getByTestId("scanner-explainer")).toContainText("Try the camera again");
     await noHorizontalScroll(page);
     await shoot(`customer-scan-denied-${String(width)}`, { fullPage: false });
   }
@@ -458,6 +489,131 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
   await field.fill(`${shopCode.slice(0, 3).toLowerCase()} ${shopCode.slice(3).toLowerCase()}`);
   await page.getByTestId("scanner-open").click();
   await page.waitForURL(`**/s/${shopCode}?src=code`);
+});
+
+// --- DI-07: scanner camera re-ask after a block ---
+
+/** The steps sit outside the camera box (which clips its content), and both buttons show. */
+async function expectSheetUsable(page: Page): Promise<void> {
+  await expect(page.getByTestId("scanner-view").getByTestId("camera-blocked-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("camera-try-again")).toBeVisible();
+  await expect(page.getByTestId("camera-blocked-close")).toBeVisible();
+}
+
+test("[DI-07] camera blocked → sheet with browser-specific steps, 'Try again' and 'Close'", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.slow(); // three widths, screenshots and an axe scan: WebKit needs more than the default time.
+  await fakeCamera(page, { decoder: "worker", deny: true, blocked: true });
+  await signInAs("customer");
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/scan");
+    await page.getByTestId("scanner-start").click();
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "blocked");
+    await expect(page.getByTestId("camera-blocked-sheet")).toBeVisible();
+    await expect(page.getByTestId("camera-blocked-sheet")).toContainText("Your camera is blocked");
+    await expect(page.getByTestId("camera-blocked-sheet")).toContainText("Allow");
+    await expectSheetUsable(page);
+    await shoot(`DI-07-camera-blocked-${String(width)}`, { fullPage: false });
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  await page.getByTestId("camera-blocked-close").click();
+  await expect(page.getByTestId("camera-blocked-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "idle");
+});
+
+test("[DI-07] camera dismissed (prompt closed, not blocked) → 'Try the camera again' button", async ({
+  page,
+  signInAs,
+}) => {
+  await fakeCamera(page, { decoder: "worker", deny: true });
+  await signInAs("customer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/scan");
+  await page.getByTestId("scanner-start").click();
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "dismissed");
+  await expect(page.getByTestId("camera-blocked-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("scanner-start")).toContainText("Try the camera again");
+});
+
+test("[DI-07] camera blocked on staff scanner → sheet with steps, manual entry still works", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.slow(); // a second customer context and a staff sign-in: WebKit needs more than the default time.
+  const member = await customer(browser, baseURL ?? "");
+  try {
+    const { shopId } = await seedShop(page.request, member.userId);
+    await fakeCamera(page, { decoder: "worker", deny: true, blocked: true });
+    await signInAs("staff", { shopId });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openScanner(page);
+    await page.getByTestId("scanner-start").click();
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "blocked");
+    await expect(page.getByTestId("camera-blocked-sheet")).toBeVisible();
+    await expect(page.getByTestId("camera-blocked-sheet")).toContainText("Your camera is blocked");
+    await expectSheetUsable(page);
+    await shoot("DI-07-staff-camera-blocked-390", { fullPage: false });
+
+    // Manual entry still works while blocked.
+    const { memberId } = await member.card();
+    const manual = page.getByTestId("scanner-manual");
+    await manual.getByLabel("Member ID").fill(memberId);
+    await manual.getByTestId("scanner-find").click();
+    await expect(page.getByRole("dialog", { name: "Award gold" })).toContainText(memberId);
+  } finally {
+    await member.context.close();
+  }
+});
+
+test("[DI-07] grant permission while blocked → camera auto-starts", async ({ page, signInAs }) => {
+  await fakeCamera(page, { decoder: "worker", deny: true, blocked: true });
+  await signInAs("customer");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/scan");
+  await page.getByTestId("scanner-start").click();
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "blocked");
+  await expect(page.getByTestId("camera-blocked-sheet")).toBeVisible();
+
+  // Simulate the person allowing the camera in settings: flip the permission state and fire change.
+  await page.evaluate(() => {
+    const w = window as unknown as {
+      __cameraBlocked: boolean;
+      __permStatus: { state: string };
+      __permListeners: ((ev: Event) => void)[];
+    };
+    w.__cameraBlocked = false;
+    w.__permStatus.state = "granted";
+    // Also make getUserMedia succeed now.
+    Object.defineProperty(MediaDevices.prototype, "getUserMedia", {
+      value: () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 640;
+        canvas.height = 480;
+        return Promise.resolve(canvas.captureStream(20));
+      },
+      configurable: true,
+      writable: true,
+    });
+    // Fire the change event so the watcher picks it up.
+    for (const fn of w.__permListeners) {
+      fn.call(w.__permStatus as unknown as PermissionStatus, new Event("change"));
+    }
+  });
+
+  // The camera should auto-start (the sheet disappears and the view goes live).
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "live", {
+    timeout: 10_000,
+  });
+  await expect(page.getByTestId("camera-blocked-sheet")).toHaveCount(0);
 });
 
 async function seedShopForCode(

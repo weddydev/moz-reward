@@ -165,7 +165,7 @@ describe("[P4-07] validatePlay: each bound at its boundary", () => {
       { seed: 99, score: big.score, drops: big.drops },
       sentAfter(big.gameMs),
     );
-    expect(performance.now() - t0).toBeLessThan(50);
+    expect(performance.now() - t0).toBeLessThan(65);
     expect(verdict).toMatchObject({ ok: true, score: 2_000, perfects: 2_000 });
   });
 });

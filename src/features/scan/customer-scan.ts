@@ -11,7 +11,8 @@ export const CUSTOMER_SCAN_COPY = {
   explainer:
     "Point the camera at the shop's QR code at the counter. The picture stays on this device: only the code is read.",
   denied:
-    "The camera is blocked for this site. Allow it in your browser's site settings, or enter the shop code below.",
+    "The camera wasn\u2019t allowed. Tap \u201cTry the camera again\u201d to give it another go, or enter the shop code below.",
+  blocked: "Your camera is blocked. The steps to allow it are below.",
   noCamera: "This device has no camera we can use. Enter the shop code from the counter instead.",
   memberQr: "That's a member card. Point the camera at the shop's QR code at the counter.",
   otherQr:

@@ -9,6 +9,8 @@ import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { setTorch, startCamera, stopCamera } from "./camera";
+import { watchCameraPermission } from "./camera-permission";
+import { CameraBlockedSheet } from "./CameraBlockedSheet";
 import {
   CUSTOMER_SCAN_COPY,
   customerScanResult,
@@ -18,7 +20,7 @@ import {
 import type { Decoder } from "./decoder";
 import "./scan.css";
 
-type Cam = "idle" | "starting" | "live" | "denied" | "unavailable";
+type Cam = "idle" | "starting" | "live" | "blocked" | "dismissed" | "unavailable";
 
 /** How often a frame is read while the camera is live (the same pace as the staff scanner). */
 const READ_EVERY_MS = 150;
@@ -50,6 +52,7 @@ export function CustomerScanner(): React.JSX.Element {
   const decoder = useRef<Decoder | null>(null);
   const last = useRef<{ text: string; at: number } | null>(null);
   const resume = useRef(false);
+  const prompting = useRef(false);
 
   const stop = useCallback((): void => {
     stopCamera(stream.current);
@@ -59,9 +62,12 @@ export function CustomerScanner(): React.JSX.Element {
   }, []);
 
   const start = useCallback(async (): Promise<void> => {
+    if (prompting.current) return;
+    prompting.current = true;
     setMessage(null);
     setCam("starting");
     const started = await startCamera();
+    prompting.current = false;
     if (!started.ok) {
       setCam(started.reason);
       return;
@@ -110,6 +116,16 @@ export function CustomerScanner(): React.JSX.Element {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [start, stop]);
+
+  // DI-07: when the browser grants the camera (settings changed while the sheet is open), auto-start.
+  useEffect(() => {
+    const cleanup = watchCameraPermission((state) => {
+      if (state === "granted" && (cam === "blocked" || cam === "dismissed")) {
+        void start();
+      }
+    });
+    return () => cleanup?.();
+  }, [cam, start]);
 
   const open = useCallback(
     (path: string): void => {
@@ -197,13 +213,15 @@ export function CustomerScanner(): React.JSX.Element {
             </div>
           ) : (
             <div className="text-ivory absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <Icon icon={cam === "idle" ? Camera : CameraOff} size={32} />
+              <Icon icon={cam === "idle" || cam === "dismissed" ? Camera : CameraOff} size={32} />
               <p className="text-body max-w-sm" data-testid="scanner-explainer">
-                {cam === "denied"
+                {cam === "dismissed"
                   ? CUSTOMER_SCAN_COPY.denied
                   : cam === "unavailable"
                     ? CUSTOMER_SCAN_COPY.noCamera
-                    : CUSTOMER_SCAN_COPY.explainer}
+                    : cam === "blocked"
+                      ? CUSTOMER_SCAN_COPY.blocked
+                      : CUSTOMER_SCAN_COPY.explainer}
               </p>
             </div>
           )}
@@ -213,6 +231,16 @@ export function CustomerScanner(): React.JSX.Element {
             </p>
           ) : null}
         </div>
+        <CameraBlockedSheet
+          open={cam === "blocked"}
+          onTryAgain={() => void start()}
+          onReload={() => {
+            window.location.reload();
+          }}
+          onClose={() => {
+            setCam("idle");
+          }}
+        />
         <div className="flex flex-wrap items-center gap-2">
           {live ? (
             <Button
@@ -232,10 +260,10 @@ export function CustomerScanner(): React.JSX.Element {
               size={46}
               icon={<Icon icon={Camera} size={18} />}
               onClick={() => void start()}
-              disabled={cam === "unavailable"}
+              disabled={cam === "unavailable" || cam === "blocked"}
               data-testid="scanner-start"
             >
-              {cam === "denied" ? "Try the camera again" : "Start camera"}
+              {cam === "dismissed" ? "Try the camera again" : "Start camera"}
             </Button>
           )}
           {torch.supported && cam === "live" ? (

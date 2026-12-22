@@ -19,7 +19,8 @@ export const SCAN_COPY = {
   memberIdInvalid: "Member IDs are 6 letters and numbers, like K7Q-42M.",
   offline: "You're offline. Awards need a connection, so scanning waits until you're back online.",
   denied:
-    "The camera is blocked for this site. Allow it in your browser's site settings, or type the member ID below.",
+    "The camera wasn\u2019t allowed. Tap \u201cTry the camera again\u201d to give it another go, or type the member ID below.",
+  blocked: "Your camera is blocked. The steps to allow it are below.",
   noCamera:
     "This device has no camera we can use. Type the member ID from the customer's card instead.",
   explainer:

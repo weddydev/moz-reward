@@ -1,12 +1,15 @@
 /**
- * The scanner's camera (P2-02): the back camera where there is one, no audio. `startCamera` turns every failure
- * into one of two answers the page can explain: `denied` (the person or the browser blocked it; manual entry
- * still works) and `unavailable` (no camera, in use elsewhere, or no camera API at all).
+ * The scanner's camera (P2-02, DI-07): the back camera where there is one, no audio. `startCamera` turns every
+ * failure into one of three answers the page can explain: `blocked` (the browser's site setting refuses the camera;
+ * the sheet shows how to allow it), `dismissed` (the person closed the prompt without choosing Block; re-asking is
+ * possible), and `unavailable` (no camera, in use elsewhere, or no camera API at all).
  */
+
+import { classifyDenial } from "./camera-permission";
 
 export type CameraStart =
   | { ok: true; stream: MediaStream; torch: boolean }
-  | { ok: false; reason: "denied" | "unavailable" };
+  | { ok: false; reason: "blocked" | "dismissed" | "unavailable" };
 
 const DENIED = new Set(["NotAllowedError", "SecurityError", "PermissionDeniedError"]);
 
@@ -34,7 +37,9 @@ export async function startCamera(): Promise<CameraStart> {
     return { ok: true, stream, torch: caps.torch === true };
   } catch (err) {
     const name = err instanceof Error || err instanceof DOMException ? err.name : "";
-    return { ok: false, reason: DENIED.has(name) ? "denied" : "unavailable" };
+    if (!DENIED.has(name)) return { ok: false, reason: "unavailable" };
+    const denial = await classifyDenial();
+    return { ok: false, reason: denial === "denied" ? "blocked" : "dismissed" };
   }
 }
 

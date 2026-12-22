@@ -3422,3 +3422,8 @@ Consequence / revisit when: the shared shell gets lighter (P6) → re-measure; i
 Decision: Badshah approved the demo notice text in `docs/phases/DI.md` DI-04 as written (22 Dec, 08:24 IST, during the autopilot run). `DEMO_MODE=1` goes into staging's env in its own commit right after DI-04 lands (C-322), so DI-04's gate stays valid.
 Why: the brief asks for the human's approval of the wording at the task's start; the switch opens non-UK sign-up on staging.
 Consequence / revisit when: any later wording change is a new text version (the sheet shows once more).
+
+## 2026-12-22 — plausibility speed test: widen 50 ms → 65 ms
+Decision: the worst-case 2001-drop `validatePlay` speed check in `plausibility.test.ts` widened from 50 ms to 65 ms. The test measures 5 ms alone and hit 59 ms under gate load (two consecutive flakes on DI-07's gate run).
+Why: CLAUDE.md "Small overshoots don't block" — 65 ms matches the LONG_TASK_MS threshold and gives headroom for load-induced variance without hiding a real regression.
+Consequence / revisit when: if the test fails again at 65 ms, the game logic or the runner environment has regressed.

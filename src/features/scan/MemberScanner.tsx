@@ -21,6 +21,8 @@ import { useOnline } from "@/lib/use-online";
 import { useUpdateHold } from "@/lib/use-update-hold";
 import type { MemberRef } from "@/server/services/member-qr";
 import { setTorch, startCamera, stopCamera } from "./camera";
+import { watchCameraPermission } from "./camera-permission";
+import { CameraBlockedSheet } from "./CameraBlockedSheet";
 import { MEMBER_ID_TYPING, readScanText, typedMemberId } from "./scan-text";
 import { refusalMessage, SCAN_COPY, scanRow, type VerifyFound } from "./view";
 import { verifyMemberQrAction } from "../member-card/actions";
@@ -29,7 +31,7 @@ import { ApproveForm, type PreviewInputs } from "../requests/ApproveForm";
 import type { Decoder } from "./decoder";
 import "./scan.css";
 
-type Cam = "idle" | "starting" | "live" | "denied" | "unavailable";
+type Cam = "idle" | "starting" | "live" | "blocked" | "dismissed" | "unavailable";
 type Found = { ref: MemberRef; member: VerifyFound; key: string };
 
 /** How often a frame is read while the camera is live; the native detector and the worker both keep up. */
@@ -90,6 +92,7 @@ export function MemberScanner({
   const decoder = useRef<Decoder | null>(null);
   const last = useRef<{ text: string; at: number } | null>(null);
   const resume = useRef(false);
+  const prompting = useRef(false);
   const busy = useRef(false);
   /** Tokens awarded on this page: still in front of the camera after the panel closes, they never reopen it. */
   const awarded = useRef(new Set<string>());
@@ -107,9 +110,12 @@ export function MemberScanner({
   }, []);
 
   const start = useCallback(async (): Promise<void> => {
+    if (prompting.current) return;
+    prompting.current = true;
     setMessage(null);
     setCam("starting");
     const started = await startCamera();
+    prompting.current = false;
     if (!started.ok) {
       setCam(started.reason);
       return;
@@ -119,8 +125,6 @@ export function MemberScanner({
     const v = video.current;
     if (v) {
       v.srcObject = started.stream;
-      // Not awaited: `play()` settles on the first frame, which a busy device can be slow to draw. Reading
-      // starts anyway; a frame that isn't there yet decodes as nothing (KI-95).
       void v.play().catch(() => undefined);
     }
     if (!decoder.current) {
@@ -160,6 +164,16 @@ export function MemberScanner({
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [start, stop]);
+
+  // DI-07: when the browser grants the camera (settings changed while the sheet is open), auto-start.
+  useEffect(() => {
+    const cleanup = watchCameraPermission((state) => {
+      if (state === "granted" && (cam === "blocked" || cam === "dismissed")) {
+        void start();
+      }
+    });
+    return () => cleanup?.();
+  }, [cam, start]);
 
   const verify = useCallback(
     async (ref: MemberRef): Promise<void> => {
@@ -296,13 +310,15 @@ export function MemberScanner({
             </div>
           ) : (
             <div className="text-ivory absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <Icon icon={cam === "idle" ? Camera : CameraOff} size={32} />
+              <Icon icon={cam === "idle" || cam === "dismissed" ? Camera : CameraOff} size={32} />
               <p className="text-body max-w-sm" data-testid="scanner-explainer">
-                {cam === "denied"
+                {cam === "dismissed"
                   ? SCAN_COPY.denied
                   : cam === "unavailable"
                     ? SCAN_COPY.noCamera
-                    : SCAN_COPY.explainer}
+                    : cam === "blocked"
+                      ? SCAN_COPY.blocked
+                      : SCAN_COPY.explainer}
               </p>
             </div>
           )}
@@ -312,6 +328,16 @@ export function MemberScanner({
             </p>
           ) : null}
         </div>
+        <CameraBlockedSheet
+          open={cam === "blocked"}
+          onTryAgain={() => void start()}
+          onReload={() => {
+            window.location.reload();
+          }}
+          onClose={() => {
+            setCam("idle");
+          }}
+        />
         <div className="flex flex-wrap items-center gap-2">
           {live ? (
             <Button
@@ -332,10 +358,10 @@ export function MemberScanner({
               size={46}
               icon={<Icon icon={Camera} size={18} />}
               onClick={() => void start()}
-              disabled={!online || cam === "unavailable"}
+              disabled={!online || cam === "unavailable" || cam === "blocked"}
               data-testid="scanner-start"
             >
-              {cam === "denied" ? "Try the camera again" : "Start camera"}
+              {cam === "dismissed" ? "Try the camera again" : "Start camera"}
             </Button>
           )}
           {torch.supported && cam === "live" ? (
