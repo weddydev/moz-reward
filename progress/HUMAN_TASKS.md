@@ -95,4 +95,4 @@ _Kept for the final closure document (human talha.syed, 14 Dec 2026): these are 
 1. **Pen test:** optional and paid by the client. Without it, P5 relies on authenticated ZAP, the SECURITY checklist and our reviewers — we don't promise a pen test.
 2. **Support after launch:** best-effort business hours by the two developers, uptime alerts to both phones, no 24/7 rota. Ongoing support is outside the build scope and needs a separate agreement.
 3. Admin SSO is dropped (super admins use passkeys).
-4. **(P5-13 criterion 2) Confirm the support model in writing:** reply "confirmed" (or the changes) to the wording in item 2, as now written in `docs/RUNBOOK.md` §57 and `docs/ADMIN_GUIDE.md` §8, after checking it with the client. Claude records the date in DECISIONS.
+4. **(P5-13 criterion 2) Confirm the support model in writing:** Badshah and talha.syed only (support arrangements are not raised with the client during the build): reply "confirmed" (or the changes) to the wording in item 2, as now written in `docs/RUNBOOK.md` §57 and `docs/ADMIN_GUIDE.md` §8. Claude records the date in DECISIONS.
