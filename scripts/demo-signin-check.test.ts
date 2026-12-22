@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkDemoSignIn, checkUrl, type Send } from "./demo-signin-check";
+import {
+  checkDemoSignIn,
+  checkUrl,
+  REQUEST_TIMEOUT_MS,
+  resultLine,
+  type Send,
+} from "./demo-signin-check";
 
 const CRED = { email: "owner@example.test", password: "correct horse battery" };
 
@@ -94,6 +100,22 @@ describe("[P0-15] demo sign-in check on staging (C-38)", () => {
     const text = JSON.stringify(await checkDemoSignIn(send, CRED));
     expect(text).not.toContain(CRED.password);
     expect(text).not.toContain(CRED.email);
+  });
+
+  it("[P5-12] times each request, and a new replica's slow first sign-in is not a failed check", async () => {
+    const { send } = fake({
+      ...good,
+      "/sign-in/email": async () => {
+        await new Promise((r) => setTimeout(r, 60));
+        return good["/sign-in/email"]();
+      },
+    });
+    const [challenge, enrol] = await checkDemoSignIn(send, CRED);
+    expect(challenge?.ms).toBeGreaterThanOrEqual(50);
+    expect(enrol?.ms).toBeLessThan(challenge?.ms ?? 0);
+    expect(resultLine({ step: "s", ok: true, detail: "status 200", ms: 8_449 })).toBe("demo sign-in check: s: ok (status 200, 8.4 s)"); // prettier-ignore
+    expect(resultLine({ step: "s", ok: false, detail: "status 401", ms: 20 })).toBe("demo sign-in check: s: FAILED (status 401, 0.0 s)"); // prettier-ignore
+    expect(REQUEST_TIMEOUT_MS).toBe(30_000);
   });
 
   it.each([

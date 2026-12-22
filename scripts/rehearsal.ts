@@ -81,13 +81,14 @@ function run(
   args: string[],
   input?: string | Buffer,
   timeoutMs = 20 * 60_000,
+  withStderr = false,
 ): string {
   const r = spawnSync(cmd, args, { input, timeout: timeoutMs, maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0) {
     const tail = `${r.stdout.toString()}\n${r.stderr.toString()}`.trim().split("\n").slice(-12);
     throw new Error(`${cmd} ${args[0] ?? ""} failed (${String(r.status ?? r.signal)}):\n${tail.join("\n")}`); // prettier-ignore
   }
-  return r.stdout.toString();
+  return r.stdout.toString() + (withStderr ? r.stderr.toString() : "");
 }
 const quiet = (cmd: string, args: string[]) =>
   spawnSync(cmd, args, { stdio: "ignore" }).status === 0;
@@ -429,7 +430,9 @@ export class Rehearsal {
   }
 
   release(): void {
-    this.deploy(`release ${ENV} ${this.sha}`, `${this.ownerPassword}\n`, 30 * 60_000);
+    const log = run("ssh", ["-F", this.ssh.config ?? "", "ci", `release ${ENV} ${this.sha}`], `${this.ownerPassword}\n`, 30 * 60_000, true); // prettier-ignore
+    for (const line of log.split("\n"))
+      if (line.startsWith("demo sign-in check:")) say(`  ${line}`);
   }
 
   backupsOn(): void {
@@ -617,9 +620,13 @@ async function rehearse(r: Rehearsal): Promise<string[]> {
       await sleep(15_000);
       problems.push(...probeProblems(tallyProbes(await r.mails()), ["done", "lost", "late"]));
       const rows = JSON.parse(r.sql(r.snapshotSql)) as Snapshot;
-      const open = r.sql("SELECT count(*) FROM outbox WHERE completed_at IS NULL AND created_at < now() - interval '1 minute'"); // prettier-ignore
-      say(`outbox: ${String(rows.done)} done, ${String(rows.lost)} lost-and-replayed, ${String(rows.late)} from after the point; ${open} still open`); // prettier-ignore
-      if (rows.late !== 0 || open !== "0") problems.push(`outbox: ${String(rows.late)} late rows, ${open} open`); // prettier-ignore
+      // Waiting on purpose is not lost: a marketing push made in quiet hours is parked until 08:00 UK time.
+      const unfinished = (parked: boolean) =>
+        r.sql(`SELECT coalesce(string_agg(queue || '/' || job_name || CASE WHEN failed_at IS NULL THEN '' ELSE ' (failed)' END, ', '), 'none')
+          FROM outbox WHERE completed_at IS NULL AND created_at < now() - interval '1 minute' AND coalesce(deferred_until > now(), false) = ${String(parked)}`); // prettier-ignore
+      const open = unfinished(false);
+      say(`outbox: ${String(rows.done)} done, ${String(rows.lost)} lost-and-replayed, ${String(rows.late)} from after the point; still open: ${open}; parked until later on purpose: ${unfinished(true)}`); // prettier-ignore
+      if (rows.late !== 0 || open !== "none") problems.push(`outbox: ${String(rows.late)} late rows; still open: ${open}`); // prettier-ignore
     });
   }
   await r.phase("proof: the encrypted dump restores on the new host", false, async () => {

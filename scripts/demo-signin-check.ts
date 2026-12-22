@@ -18,7 +18,16 @@ import { env } from "@/server/env";
 import { purposeKey } from "@/server/security/keys";
 
 export type Send = (path: string, body: unknown, cookie?: string) => Promise<Response>;
-export type StepResult = { step: string; ok: boolean; detail: string };
+export type StepResult = { step: string; ok: boolean; detail: string; ms: number };
+
+/**
+ * The first sign-in a new replica serves is slow (cold code, argon2 on a 0.4 CPU limit; over 10 s on a rebuilt host,
+ * P5-12 step K). This proves what the answer is, not how fast it comes.
+ */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+export const resultLine = (r: StepResult): string =>
+  `demo sign-in check: ${r.step}: ${r.ok ? "ok" : "FAILED"} (${r.detail}, ${(r.ms / 1000).toFixed(1)} s)`;
 
 /** Internal targets only: a web replica on the Compose network, or this machine. */
 export function checkUrl(url: string): boolean {
@@ -49,12 +58,15 @@ async function attempt(
   step: string,
   run: () => Promise<{ ok: boolean; detail: string }>,
 ): Promise<StepResult> {
+  const start = performance.now();
+  const ms = () => performance.now() - start;
   try {
-    return { step, ...(await run()) };
+    const result = await run();
+    return { step, ...result, ms: ms() };
   } catch (err: unknown) {
     // The error's class only: a message could quote a URL, a header or a body.
     const name = err instanceof Error ? err.name : typeof err;
-    return { step, ok: false, detail: `request failed (${name})` };
+    return { step, ok: false, detail: `request failed (${name})`, ms: ms() };
   }
 }
 
@@ -101,7 +113,7 @@ async function main(): Promise<void> {
     fetch(`${base}/api/auth${path}`, {
       method: "POST",
       redirect: "manual",
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
         origin,
         "content-type": "application/json",
@@ -113,9 +125,7 @@ async function main(): Promise<void> {
     });
   const results = await checkDemoSignIn(send, { email: owner.email, password: owner.password });
   for (const r of results) {
-    process.stdout.write(
-      `demo sign-in check: ${r.step}: ${r.ok ? "ok" : "FAILED"} (${r.detail})\n`,
-    );
+    process.stdout.write(`${resultLine(r)}\n`);
   }
   if (results.some((r) => !r.ok)) process.exit(1);
 }
