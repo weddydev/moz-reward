@@ -27,8 +27,6 @@ import { type Executor, poolFor, readSnapshot, transaction } from "./_base";
  * query here names the shops or people it may see: an allow-list of ids, never "all but". Rows come through a cursor,
  * a few hundred at a time, as Postgres text in UTC (no microsecond is lost to a JS `Date`).
  */
-const FETCH_ROWS = 500;
-
 const uuids = (ids: Iterable<string>): SQL => sql`${sql.param([...ids])}::uuid[]`;
 
 /** Everyone with a membership or a team row, left and former ones too, at one of these shops. */
@@ -115,9 +113,9 @@ async function* streamed<T extends Record<string, unknown>>(
 ): AsyncGenerator<T[], void, undefined> {
   await q.execute(sql`DECLARE move_rows NO SCROLL CURSOR FOR ${query}`);
   for (;;) {
-    const rows = await q.execute<T>(sql.raw(`FETCH FORWARD ${String(FETCH_ROWS)} FROM move_rows`));
-    if (rows.length > 0) yield [...rows] as T[];
-    if (rows.length < FETCH_ROWS) break;
+    const rows = await q.execute<T>(sql`FETCH FORWARD 500 FROM move_rows`);
+    if (rows.length === 0) break;
+    yield [...rows] as T[];
   }
   await q.execute(sql`CLOSE move_rows`);
 }
