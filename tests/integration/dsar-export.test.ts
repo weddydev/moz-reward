@@ -64,6 +64,7 @@ import {
   setCustomerPhone,
 } from "@/server/testing/factories";
 import { approvedVisit, storeStubReceiptPdfs } from "@/server/testing/visits";
+import { chunkedBody } from "../support/chunked-body";
 import { latestEmailTo } from "../support/mailpit";
 
 /**
@@ -924,6 +925,17 @@ describe("[P2-13] the download routes (POST, same origin, form body)", () => {
     expect(
       reason(await linkDownload(post("/api/data-export", { requestId, token: "x".repeat(2_000) }))),
     ).toBe("expired");
+    // [P5-14] No declared length: read only up to the cap, even with a valid id and token in it (C-231).
+    const chunked = chunkedBody(100_000, { prefix: `requestId=${requestId}&token=${token}&x=` });
+    const streamed = await linkDownload(
+      new Request(`${origin()}/api/data-export`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: origin() },
+        ...chunked.init,
+      }),
+    );
+    expect(reason(streamed)).toBe("expired");
+    expect(chunked.sent()).toBeLessThanOrEqual(2 * 1024);
   });
 
   it("a stored file that is gone (or a key it can't have) is refused like an expired link", async () => {

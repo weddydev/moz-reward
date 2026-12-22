@@ -61,6 +61,7 @@ import {
   makeUser,
   setCustomerPhone,
 } from "@/server/testing/factories";
+import { chunkedBody } from "../support/chunked-body";
 import { latestEmailTo } from "../support/mailpit";
 
 /**
@@ -873,6 +874,17 @@ describe("[P2-13] account recovery: input, limits and the link routes' edges", (
       "invalid",
     );
     expect(result(await send({ origin: origin() }, `token=${"x".repeat(2_000)}`))).toBe("invalid");
+    // [P5-14] No declared length: read only up to the cap (C-231).
+    const chunked = chunkedBody(100_000, { prefix: `${form}&x=` });
+    const streamed = await cancelLink(
+      new Request(`${origin()}/api/account/recovery/cancel`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: origin() },
+        ...chunked.init,
+      }),
+    );
+    expect(result(streamed)).toBe("invalid");
+    expect(chunked.sent()).toBeLessThanOrEqual(2 * 1024);
     expect(result(await send({ origin: origin() }, ""))).toBe("invalid");
     expect(
       result(await postLink(confirmLink, "/api/account/recovery/confirm", "not-a-uuid", "short")),

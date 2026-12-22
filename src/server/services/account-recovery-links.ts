@@ -3,10 +3,11 @@ import { createHash } from "node:crypto";
 import { RECOVERY_CANCEL_PATH, RECOVERY_CONFIRM_PATH } from "@/lib/customer-admin";
 import { publicScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
-import { AppError, isAppError } from "@/server/errors";
+import { isAppError } from "@/server/errors";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { cancelRecovery, confirmRecoveryEmail } from "@/server/repos/account-recoveries";
+import { readUrlencodedForm } from "@/server/security/body";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
 import { audit } from "@/server/services/audit";
@@ -36,15 +37,6 @@ function backTo(path: string, result: RecoveryLinkResult): Response {
   return new Response(null, { status: 303, headers: { Location: url.toString(), ...NO_STORE } });
 }
 
-async function readForm(request: Request): Promise<URLSearchParams> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES)
-    throw new AppError("PAYLOAD_TOO_LARGE");
-  const text = await request.text();
-  if (text.length > MAX_FORM_BYTES) throw new AppError("PAYLOAD_TOO_LARGE");
-  return new URLSearchParams(text);
-}
-
 const sha256Hex = (token: string): string =>
   createHash("sha256").update(token, "utf8").digest("hex");
 
@@ -62,7 +54,7 @@ async function linkRoute(
     const ip = clientIp(request.headers);
     const perIp = ipLimit(`recovery-${kind}`, ip, RECOVERY_LINK_LIMIT);
     if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
-    const form = await readForm(request);
+    const form = await readUrlencodedForm(request, MAX_FORM_BYTES);
     const recoveryId = (form.get("recoveryId") ?? "").toLowerCase();
     const token = form.get("token") ?? "";
     if (!UUID.test(recoveryId) || !TOKEN.test(token)) return backTo(page, "invalid");

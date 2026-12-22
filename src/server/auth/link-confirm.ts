@@ -11,6 +11,7 @@ import {
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { authRequestLimit } from "@/server/security/auth-limit";
+import { readBody } from "@/server/security/body";
 import { assertSameOrigin } from "@/server/security/request";
 import { getAuth } from "./auth";
 
@@ -20,11 +21,15 @@ import { getAuth } from "./auth";
  *
  * 1. The email links to our page `/sign-in/confirm?token=…&returnTo=…`, which only renders a "Sign in" button
  *    (a plain HTML form: it works before hydration and without JavaScript).
- * 2. The button POSTs to `/api/sign-in/confirm` (this module): same-origin check, the blanket auth limit, then
+ * 2. The button POSTs to `/api/sign-in/confirm` (this module): same-origin check, the blanket auth limit (every
+ *    form counts, a malformed one too), the form read up to MAX_FORM_BYTES, then
  *    Better Auth's own verify endpoint is called through its handler — same token checks, session creation,
  *    staff/admin refusal and cookies as before.
  * 3. The library's public `GET /api/auth/magic-link/verify` answers 404 (routes.ts INTERNAL_AUTH_ROUTES).
  */
+/** Room for a token (at most 128 characters) and a long return path, in either form encoding. */
+const MAX_FORM_BYTES = 4 * 1024;
+
 /** POST /api/sign-in/confirm. Always answers with a 303 to a page (or 403 for a cross-site post). */
 export async function confirmSignInLink(request: Request): Promise<Response> {
   const appUrl = env().APP_URL;
@@ -33,7 +38,11 @@ export async function confirmSignInLink(request: Request): Promise<Response> {
   } catch {
     return new Response("Forbidden", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
-  const form = await request.formData().catch(() => null);
+  // After the origin check, so another site's forms can't use up a visitor's allowance.
+  const limited = await authRequestLimit(request, "/sign-in/confirm");
+
+  // Read even when limited: the retry page needs the token. The cap keeps that cheap.
+  const form = await readConfirmForm(request);
   const token = form?.get("token");
   const returnTo = safeReturnTo(
     typeof form?.get("returnTo") === "string" ? (form.get("returnTo") as string) : null,
@@ -41,7 +50,6 @@ export async function confirmSignInLink(request: Request): Promise<Response> {
   );
   if (!isTokenShaped(token)) return seeOther(appUrl, LINK_EXPIRED_PATH);
 
-  const limited = await authRequestLimit(request, "/sign-in/confirm");
   if (limited) {
     const retry: ConfirmRetry = limited.status === 503 ? "unavailable" : "busy";
     const back = new URL(CONFIRM_PAGE_PATH, appUrl);
@@ -86,6 +94,17 @@ export async function confirmSignInLink(request: Request): Promise<Response> {
   const out = seeOther(appUrl, target);
   for (const cookie of res.headers.getSetCookie()) out.headers.append("Set-Cookie", cookie);
   return out;
+}
+
+/** The posted form (urlencoded or multipart), or null when it is over the cap or can't be parsed. */
+async function readConfirmForm(request: Request): Promise<FormData | null> {
+  try {
+    const body = await readBody(request, MAX_FORM_BYTES);
+    const type = request.headers.get("content-type") ?? "";
+    return await new Response(body, { headers: { "content-type": type } }).formData();
+  } catch {
+    return null;
+  }
 }
 
 function sameOriginPath(location: string | null, appUrl: string): string | null {

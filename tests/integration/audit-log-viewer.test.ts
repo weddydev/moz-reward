@@ -6,6 +6,7 @@ import { parseAuditFilters } from "@/lib/audit-log";
 import { newId } from "@/lib/id";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { type AdminScope, mintAdminScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
@@ -16,7 +17,11 @@ import { adminRead, transaction, withScope } from "@/server/repos/_base";
 import { listAdminCustomerAudit } from "@/server/repos/admin-customers";
 import { readAuditActorNames } from "@/server/repos/audit-log";
 import { audit } from "@/server/services/audit";
-import { assertExportOrigin, refusalFor } from "@/server/services/audit-export-route";
+import {
+  assertExportOrigin,
+  auditExportRoute,
+  refusalFor,
+} from "@/server/services/audit-export-route";
 import {
   AUDIT_LOG_MESSAGES,
   auditFiltersHash,
@@ -24,6 +29,7 @@ import {
   readAuditLogPage,
 } from "@/server/services/audit-log";
 import { makeAdmin, makeShop, makeUser } from "../fixtures/factories";
+import { chunkedBody } from "../support/chunked-body";
 
 /**
  * P2-15 step C (plan docs/phases/P2-15-plan.md §3, §11; design check MEDIUM 1, MEDIUM 2, LOW 5): the read wall (full
@@ -475,6 +481,30 @@ describe("[P2-15] audit CSV export (design check MEDIUM 2, LOW 5)", () => {
     expect(reason("VALIDATION", AUDIT_LOG_MESSAGES.tooLong)).toBe("range");
     expect(reason("FORBIDDEN")).toBe("denied");
     expect(reason("PAYLOAD_TOO_LARGE")).toBe("denied");
+  });
+
+  it("[P5-14] the route reads a form sent in chunks only up to its cap, then goes back to the page (C-231)", async () => {
+    const owner = await admin("owner");
+    const principal = await loadPrincipal({
+      userId: owner.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    const appOrigin = new URL(env().APP_URL).origin;
+    const chunked = chunkedBody(100_000, { prefix: "action=shop.close&x=" });
+    const res = await runAsPrincipal(principal, () =>
+      auditExportRoute(
+        new Request(`${appOrigin}/api/admin/audit/export`, {
+          method: "POST",
+          headers: { origin: appOrigin, "content-type": "application/x-www-form-urlencoded" },
+          ...chunked.init,
+        }),
+      ),
+    );
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toMatch(/export=denied$/);
+    expect(chunked.sent()).toBeGreaterThan(0);
+    expect(chunked.sent()).toBeLessThanOrEqual(3 * 1024);
   });
 
   it("is a same-origin POST only: a foreign or missing Origin, or Sec-Fetch-Site cross-site / same-site, is refused", () => {

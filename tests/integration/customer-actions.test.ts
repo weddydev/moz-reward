@@ -67,6 +67,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { cookieHeaderFrom, createPasswordUser, TEST_PASSWORD, totpFromUri } from "../fixtures/auth";
+import { chunkedBody } from "../support/chunked-body";
 
 /**
  * P2-03 step B (design check 29 Nov, in the P2-03 brief): the services behind the Customers page. TOTP step-up
@@ -970,6 +971,19 @@ describe("[P2-03] export: refusals and failure paths", () => {
       const undeclared = await asOwner(owner, () => downloadExportRoute(post(big)));
       expect(undeclared.status).toBe(303);
       expect(undeclared.headers.get("location")).toMatch(/export=denied$/);
+      // [P5-14] Sent in chunks: read only up to the cap (C-231).
+      const chunked = chunkedBody(100_000, { prefix: `shopId=${shop.id}&token=` });
+      const streamed = await asOwner(owner, () =>
+        downloadExportRoute(
+          new Request(`${origin()}/api/customers/export`, {
+            method: "POST",
+            headers: { origin: origin(), "content-type": "application/x-www-form-urlencoded" },
+            ...chunked.init,
+          }),
+        ),
+      );
+      expect(streamed.headers.get("location")).toMatch(/export=denied$/);
+      expect(chunked.sent()).toBeLessThanOrEqual(2 * 1024);
       const badShop = await asOwner(owner, () =>
         downloadExportRoute(post(new URLSearchParams({ shopId: "nope", token: "t" }).toString())),
       );

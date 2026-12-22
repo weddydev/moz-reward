@@ -7,6 +7,7 @@ import { currentPrincipal } from "@/server/authz/principal";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
 import { log } from "@/server/log";
+import { readUrlencodedForm } from "@/server/security/body";
 import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
@@ -58,16 +59,6 @@ function reasonFor(err: AppError): "expired" | "unavailable" | "limited" | "deni
 
 const MAX_FORM_BYTES = 1024;
 
-async function readForm(request: Request): Promise<{ shopId: string; token: string }> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES)
-    throw new AppError("PAYLOAD_TOO_LARGE");
-  const text = await request.text();
-  if (text.length > MAX_FORM_BYTES) throw new AppError("PAYLOAD_TOO_LARGE");
-  const form = new URLSearchParams(text);
-  return { shopId: form.get("shopId") ?? "", token: form.get("token") ?? "" };
-}
-
 /**
  * `POST /api/customers/export` (P2-03): the CSV for a one-time token, sent as an urlencoded form body (never a
  * URL, so it can't land in history, logs or a Referer). Order: Origin check → per-IP limit → owner of the shop
@@ -80,8 +71,9 @@ export async function downloadExportRoute(request: Request): Promise<Response> {
     const ip = clientIp(request.headers);
     const perIp = ipLimit("customer-export-dl", ip, EXPORT_DOWNLOAD_LIMITS.ip);
     if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
-    const { shopId: rawShop, token } = await readForm(request);
-    const shopId = parseShopId(rawShop.toLowerCase());
+    const form = await readUrlencodedForm(request, MAX_FORM_BYTES);
+    const token = form.get("token") ?? "";
+    const shopId = parseShopId((form.get("shopId") ?? "").toLowerCase());
     if (!shopId) return backToPage("expired");
     const principal = await currentPrincipal();
     if (!principal) throw new AppError("UNAUTHENTICATED");
