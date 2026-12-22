@@ -81,6 +81,8 @@ export const withImportRole = <T>(database: string, fn: () => Promise<T>): Promi
       return await fn();
     } finally {
       await runAsSuperuser(database, DROP_ROLE_SQL);
+      // Asked while the lock is held: another test process may make the role right after.
+      if (await roleExists()) throw new Error("the import role is still there");
     }
   });
 

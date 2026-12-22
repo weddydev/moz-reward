@@ -6,6 +6,7 @@ import { normaliseShopCode } from "@/lib/codes";
 export const SHOP_MOVE_USAGE = `usage (key, archive or list on stdin, never as an argument):
   shop-move export --shops <code,…> [--exclude-user <id>]… [--commit --list <new file>]
   shop-move import --launch-at <time with its zone> [--commit --expect <the dry run's digest>]
+  shop-move clean-files --shops <id,…> [--commit]
   shop-move reconcile
   shop-move close-sign-in --admin <id> [--commit]`;
 
@@ -23,6 +24,12 @@ export type ShopMoveArgs =
       launchAt: Date;
       /** The dry run's digest; null: a dry run. */
       expect: string | null;
+    }
+  | {
+      command: "clean-files";
+      /** Shop ids, not codes: these shops have no row to look a code up in. */
+      shops: string[];
+      commit: boolean;
     }
   | { command: "reconcile" }
   | { command: "close-sign-in"; admin: string; commit: boolean };
@@ -83,6 +90,12 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
       return bad("--expect: the digest the dry run printed");
     return { command, launchAt: new Date(at.data), expect: values.expect ?? null };
   }
+  if (command === "clean-files" && only("shops", "commit")) {
+    const shops = (values.shops ?? "").split(",").map((id) => id.toLowerCase());
+    if (!shops.every((id) => uuid.safeParse(id).success)) return bad("--shops: a list of shop ids");
+    if (shops.length > MAX_SHOPS) return bad(`--shops: at most ${String(MAX_SHOPS)}`);
+    return { command, shops: [...new Set(shops)], commit };
+  }
   if (command === "reconcile" && only()) return { command };
   if (command === "close-sign-in" && only("admin", "commit")) {
     if (!uuid.safeParse(values.admin).success) return bad("--admin: the acting admin's user id");
@@ -92,8 +105,8 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
 }
 
 /**
- * Where a command may run: an allow-list, so an unset APP_ENV and a typo are refused. `import` writes production and
- * never staging; the others read or close the copy that is left behind, so never production. The real import also
+ * Where a command may run: an allow-list, so an unset APP_ENV and a typo are refused. `import` and `clean-files` write
+ * production and never staging; the others read or close the copy that is left behind, so never production. The real import also
  * needs production in maintenance: the host script passes Caddy's own setting along (plan §8).
  */
 export function shopMoveRefusal(
@@ -102,10 +115,11 @@ export function shopMoveRefusal(
 ): string | null {
   const { appEnv } = env;
   if (appEnv === "local" || appEnv === "test") return null;
-  if (what.command !== "import")
+  const { command } = what;
+  if (command !== "import" && command !== "clean-files")
     return appEnv === "staging" ? null : "refused: only on staging (APP_ENV)";
-  if (appEnv !== "production") return "refused: import runs only on production (APP_ENV)";
-  return what.commit && env.maintenance !== "on"
+  if (appEnv !== "production") return `refused: ${command} runs only on production (APP_ENV)`;
+  return command === "import" && what.commit && env.maintenance !== "on"
     ? "refused: production isn't in maintenance (MAINTENANCE)"
     : null;
 }

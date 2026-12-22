@@ -51,6 +51,10 @@ describe("[P6-01] shop-move arguments", () => {
     [["import", "--launch-at", "2027-01-05T09:00:00Z", "--expect", "a".repeat(64)]],
     [["import", "--launch-at", "2027-01-05T09:00:00Z", "--commit", "--expect", "not a code"]],
     [["import", "--launch-at", "2027-01-05T09:00:00Z", "--shops", "K7Q42M"]],
+    [["clean-files"]],
+    [["clean-files", "--shops", "K7Q42M"]],
+    [["clean-files", "--shops", `${ID},`]],
+    [["clean-files", "--shops", ID, "--expect", "a".repeat(64)]],
     [["reconcile", "--commit"]],
     [["close-sign-in"]],
     [["close-sign-in", "--admin", "zoe@example.test"]],
@@ -80,6 +84,17 @@ describe("[P6-01] shop-move arguments", () => {
     ).toEqual({ command: "import", launchAt, expect: digest });
   });
 
+  it("clean-files: shop ids, a dry run by default", () => {
+    expect(shopMoveArgs(["clean-files", "--shops", `${ID},${ADMIN},${ID}`])).toEqual({
+      command: "clean-files",
+      shops: [ID, ADMIN],
+      commit: false,
+    });
+    expect(shopMoveArgs(["clean-files", "--shops", ID, "--commit"])).toMatchObject({
+      commit: true,
+    });
+  });
+
   it("reconcile takes nothing; close-sign-in names the admin and is a dry run by default", () => {
     expect(shopMoveArgs(["reconcile"])).toEqual({ command: "reconcile" });
     expect(shopMoveArgs(["close-sign-in", "--admin", ADMIN])).toEqual({
@@ -105,6 +120,13 @@ describe("[P6-01] where shop-move runs", () => {
       for (const e of ["production", undefined, "", "Staging"])
         expect(at(command, e)).toMatch(/refused/);
     }
+  });
+
+  it("clean-files: production, local and test only", () => {
+    const clean = (appEnv: string | undefined) =>
+      shopMoveRefusal({ command: "clean-files", commit: true }, { appEnv });
+    for (const e of ["production", "local", "test"]) expect(clean(e)).toBeNull();
+    for (const e of ["staging", undefined, ""]) expect(clean(e)).toMatch(/refused/);
   });
 
   it("import: production, local and test only; the real one on production only while maintenance is on", () => {

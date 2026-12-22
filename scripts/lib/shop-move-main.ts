@@ -14,6 +14,7 @@ import {
   MovedListError,
   openMovedList,
 } from "@/server/shop-move/moved-list";
+import { cleanFiles } from "@/server/shop-move/photo-files";
 import { ImportRefused, MoveRefused, REFUSALS } from "@/server/shop-move/refusals";
 import { type ShopMoveArgs, shopMoveArgs, shopMoveRefusal } from "./shop-move-cli";
 
@@ -60,7 +61,7 @@ function printExport(io: ShopMoveIo, r: ExportReport, commit: boolean): void {
   io.line(`shops ${String(r.shops)} (not suspended yet: ${String(r.notSuspended)})`);
   io.line(`people ${String(r.people)}, as "Former member" ${String(r.excluded)}`);
   for (const [table, n] of Object.entries(r.summary.tables)) io.line(`${table} ${String(n)}`);
-  io.line(`photo files ${String(r.summary.photos)} of ${String(r.uploads)} uploads (step E)`);
+  io.line(`photo files ${String(r.summary.photos)} of ${String(r.uploads)} uploads`);
   if (commit) io.line(`digest ${r.summary.digest}`);
 }
 
@@ -146,6 +147,7 @@ async function runImport(args: Args<"import">, env: Env, io: ShopMoveIo): Promis
       blindIndexKey: purposeKey("blind-index"),
       launchAt: args.launchAt,
       commit: args.expect === null ? null : { expect: args.expect },
+      warn: io.line,
     });
     if (r.state === "already-imported") {
       io.line(`import: ${String(r.shops)} shops, all already imported; nothing changed`);
@@ -156,11 +158,24 @@ async function runImport(args: Args<"import">, env: Env, io: ShopMoveIo): Promis
     io.line(`people ${String(r.people)}, already there ${String(r.alreadyHere)}`);
     io.line(`as "Former member" ${String(r.excluded)}`);
     for (const [table, n] of Object.entries(r.tables)) io.line(`${table} ${String(n)}`);
+    io.line(`photo files ${String(r.photos)}`);
     io.line(`expect ${r.expect}`);
     return 0;
   } finally {
     key.fill(0);
   }
+}
+
+async function runCleanFiles(args: Args<"clean-files">, io: ShopMoveIo): Promise<number> {
+  const scope = systemScope("shop-move CLI: files of shops that aren't here (P6-01, T-34)");
+  const { files, others } = await cleanFiles(scope, args.shops, args.commit);
+  io.line(
+    args.commit
+      ? `clean-files: removed ${String(files)} files`
+      : `clean-files: dry run, would remove ${String(files)} files`,
+  );
+  if (others > 0) io.line(`left alone ${String(others)}: not written by an import, look at them`);
+  return others > 0 ? 1 : 0;
 }
 
 async function runReconcile(io: ShopMoveIo): Promise<number> {
@@ -226,6 +241,8 @@ export async function shopMoveMain(
         return await runExport(args, env, io);
       case "import":
         return await runImport(args, env, io);
+      case "clean-files":
+        return await runCleanFiles(args, io);
       case "reconcile":
         return await runReconcile(io);
       case "close-sign-in":
@@ -234,7 +251,7 @@ export async function shopMoveMain(
   } catch (e) {
     if (e instanceof MoveRefused) {
       for (const { kind, id } of e.refusals) io.line(`${id} ${REFUSALS[kind]}`);
-      io.line(`shop-move: ${e.message}; nothing was ${args.command}ed`);
+      io.line(`shop-move: ${e.message}; nothing was changed`);
     } else if (isPlain(e)) io.line(`shop-move: failed: ${e.message}`);
     else io.line(`shop-move: failed: ${errorSummary(e)}`);
     return 1;

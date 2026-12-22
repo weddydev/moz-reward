@@ -19,7 +19,10 @@ export const REFUSALS = {
   "shop-no-owner": "no active owner moves with the shop, so nobody could be invited",
   "shop-fraud-flag": "an open fraud flag on the shop or its team: close it first",
   "shop-picture": "a picture in use isn't ready",
-  "shop-photos": "the shop has photos, and this release can't carry them yet (step E)",
+  "shop-picture-missing":
+    "a picture in use isn't in storage: the owner uploads it again, or removes it",
+  "shop-picture-file":
+    "a picture in use isn't the plain picture its row names: the owner uploads it again, or removes it",
   "user-unknown": "--exclude-user: not a member or team member of these shops",
   "user-blocked": "blocked: unblock or exclude them",
   "user-market-suspended": "suspended from the marketplace: finish it or exclude them",
@@ -40,6 +43,7 @@ export const REFUSALS = {
   "user-member-id-taken": "another customer here has their member ID",
   "user-referral-code-taken": "another member here has their referral code",
   "user-seeded": "a seeded or load-test person who isn't left out",
+  "shop-in-use": "is on production, so its files are in use",
   "user-no-shop": "belongs to none of the shops in the archive",
 } as const;
 export type RefusalKind = keyof typeof REFUSALS;

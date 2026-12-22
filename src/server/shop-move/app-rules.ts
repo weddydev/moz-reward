@@ -11,6 +11,7 @@ import { suggestionDraftInput } from "@/features/suggestions/input";
 import { COUNTRY_CODES } from "@/lib/countries";
 import { fromWkbHex } from "@/lib/geo";
 import { happyHourProblems } from "@/lib/loyalty/happy-hour";
+import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import { normalisePostcode } from "@/lib/postcode";
 import { normaliseApplicationEmail, validateApplication } from "@/lib/registration";
 import { APPLICATION_LIMITS, type ApplicationInput } from "@/lib/registration-fields";
@@ -194,6 +195,11 @@ const RULES: Partial<Record<MovedKey, Rule>> = {
     if (phone !== null && !isMobile(phone)) throw bad("phoneEnc");
   },
   shops,
+  uploads(row, bad) {
+    // What a rendered banner says; the picture and its files are `photos.ts`'s.
+    const spec = parsed(row, "renderSpec");
+    if (spec !== null && !BANNER_SPEC.safeParse(spec).success) throw bad("renderSpec");
+  },
   loyaltyPrograms,
   offers,
   applications,

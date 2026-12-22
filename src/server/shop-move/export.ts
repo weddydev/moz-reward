@@ -6,13 +6,14 @@ import {
   type MoveSource,
   readMoveSource,
   recordShopExport,
-  type SourceShop,
 } from "@/server/repos/shop-move";
 import type { Keyring } from "@/server/security/field-crypto";
 import { type ArchiveEntry, type ArchiveHeader, type ArchiveSummary, sealArchive } from "./archive";
 import { sealMovedList } from "./moved-list";
+import { readPhotoFiles } from "./photo-files";
+import { type MovedPhoto, movedPhoto } from "./photos";
 import { INSERT_ORDER, MOVE_PLAN, type MovedKey, type MoveRule } from "./plan";
-import { refuseOn } from "./refusals";
+import { type Refusal, refuseOn } from "./refusals";
 import { type ExportContext, exportRow, type Row } from "./transform";
 
 /**
@@ -63,16 +64,37 @@ function whose(table: MovedKey, row: Row, m: MoveSet): "moves" | "excluded" {
 async function* entriesOf(
   source: MoveSource,
   m: MoveSet,
+  codes: ReadonlyMap<string, string>,
   ctx: ExportContext,
   atEnd: () => Promise<void>,
 ): AsyncGenerator<ArchiveEntry> {
+  const photos: MovedPhoto[] = [];
+  const refusals: Refusal[] = [];
+  const no = (kind: Refusal["kind"], shopId: string | null | undefined) => {
+    const id = codes.get(shopId ?? "") ?? "";
+    if (!refusals.some((r) => r.kind === kind && r.id === id)) refusals.push({ kind, id });
+  };
   for (const table of MOVED)
     for await (const batch of source.rows(table, m)) {
       const rows = batch
         .map((row) => exportRow(table, row, whose(table, row, m), ctx))
         .filter((row) => row !== null);
+      if (table === "uploads")
+        for (const row of rows) {
+          const photo = movedPhoto(row);
+          if (typeof photo === "string") no("shop-picture-file", row["shopId"]);
+          else photos.push(photo);
+        }
       yield { kind: "rows", table, rows };
     }
+  for (const photo of photos) {
+    await source.keepAlive();
+    const files = await readPhotoFiles(photo);
+    if (typeof files === "string") no(files, photo.shopId);
+    else for (const [key, bytes] of files) yield { kind: "photo", key, bytes };
+  }
+  // All of them at once, and before the last frame.
+  refuseOn(refusals);
   // Before the last frame: an archive whose list wasn't saved never opens to its end.
   await atEnd();
 }
@@ -95,7 +117,7 @@ export async function exportShops(
     refuseOn([
       ...refusals,
       ...(await source.refusals(shops, set)),
-      ...(commit ? refusalsOfCommit(waiting, shops, set) : []),
+      ...(commit ? waiting.map((s) => ({ kind: "shop-not-suspended", id: s.code }) as const) : []),
     ]);
 
     const full = [...set.people].filter((id) => !set.excluded.has(id));
@@ -121,6 +143,7 @@ export async function exportShops(
       entriesOf(
         source,
         set,
+        new Map(shops.map((s) => [s.id, s.code])),
         {
           keyring: request.keyring,
           exportedAt: database.at,
@@ -151,13 +174,3 @@ export async function exportShops(
   if (commit) await recordShopExport(scope, shops, report.summary.digest, counts);
   return report;
 }
-
-const refusalsOfCommit = (
-  waiting: readonly SourceShop[],
-  shops: readonly SourceShop[],
-  set: MoveSet,
-) => [
-  ...waiting.map((s) => ({ kind: "shop-not-suspended", id: s.code }) as const),
-  // Step E carries the files; until then an archive with their rows alone would leave broken pictures.
-  ...(set.uploads.size > 0 ? shops.map((s) => ({ kind: "shop-photos", id: s.code }) as const) : []),
-];

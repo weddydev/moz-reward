@@ -176,6 +176,11 @@ function targetOf(q: Executor) {
           WHERE shop_id = ${shopId}::uuid`);
     },
 
+    /** Between two photos: a transaction that sits idle for too long is ended. */
+    async keepAlive(): Promise<void> {
+      await q.execute(sql`SELECT 1`);
+    },
+
     /** Everything Postgres checks only at COMMIT, now: a dry run finds it too. */
     async checkNow(): Promise<void> {
       await q.execute(sql`SET CONSTRAINTS ALL IMMEDIATE`);
@@ -196,6 +201,37 @@ export const unusableToken = (): string => randomBytes(32).toString("base64url")
 export const fixedPeople = (): ReadonlySet<string> =>
   new Set([...demoPersonIds(), SYNTHETIC_USER_ID]);
 
+const aloneLock = sql`pg_try_advisory_xact_lock(hashtextextended('shop_move:import', 0))`;
+
+export type NoImport = {
+  /** Those of the shops that are here (by code), or whose folder an upload names (by id). */
+  readonly inUse: (shopIds: readonly string[]) => Promise<string[]>;
+  readonly keepAlive: () => Promise<void>;
+};
+/** Runs `fn` as moz_worker while no import runs or can start. For `clean-files`, which needs no other rights. */
+export function whileNoImport<T>(
+  scope: SystemScope,
+  fn: (here: NoImport) => Promise<T>,
+): Promise<T> {
+  return transaction(scope, async (tx) => {
+    const [start] = await tx.execute<{ alone: boolean }>(sql`SELECT ${aloneLock} AS alone`);
+    if (start?.alone !== true) throw new ImportRefused("an import is running");
+    return fn({
+      async inUse(shopIds) {
+        const found = await tx.execute<{ name: string }>(sql`
+          SELECT s.shop_code AS name FROM shops s WHERE s.id = ANY(${uuids(shopIds)})
+          UNION SELECT x.id FROM unnest(${texts(shopIds)}) AS x(id)
+            WHERE EXISTS (SELECT 1 FROM uploads u WHERE u.shop_id::text <> x.id
+              AND position('public/shops/' || x.id || '/' IN u.variants::text) > 0) ORDER BY 1`);
+        return [...found].map((r) => r.name);
+      },
+      async keepAlive() {
+        await tx.execute(sql`SELECT 1`);
+      },
+    });
+  });
+}
+
 /** Runs `fn` as moz_shop_import in one transaction: it commits when `fn` returns and leaves nothing when it throws. */
 export function writeMoveTarget<T>(
   scope: SystemScope,
@@ -204,7 +240,7 @@ export function writeMoveTarget<T>(
   return transaction(scope, async (tx) => {
     const [start] = await tx.execute<{ alone: boolean; role: boolean }>(sql`
       SELECT set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true),
-        pg_try_advisory_xact_lock(hashtextextended('shop_move:import', 0)) AS alone,
+        ${aloneLock} AS alone,
         EXISTS (SELECT 1 FROM pg_roles WHERE rolname = ${IMPORT_ROLE}) AS role`);
     if (start?.alone !== true) throw new ImportRefused("another import is running");
     if (!start.role)

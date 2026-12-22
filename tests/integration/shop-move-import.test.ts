@@ -1,7 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { eq, getTableName, type SQL, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
@@ -12,17 +9,11 @@ import { closeDbPools, testOwnerDb as db } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { sendShopActivated } from "@/server/jobs/billing-mail";
 import { transaction } from "@/server/repos/_base";
-import { readMoveSource } from "@/server/repos/shop-move";
 import { type Keyring, openField, parseKeyring } from "@/server/security/field-crypto";
 import { profilePhoneContext, setFieldKeyringForTests } from "@/server/security/field-keys";
 import { resendOwnerInvite } from "@/server/services/applications";
 import { phoneBlindIndexWith } from "@/server/services/phone";
-import {
-  type ArchiveEntry,
-  type ArchiveHeader,
-  openArchive,
-  sealArchive,
-} from "@/server/shop-move/archive";
+import { type ArchiveHeader } from "@/server/shop-move/archive";
 import { importShops } from "@/server/shop-move/import";
 import {
   INSERT_ORDER,
@@ -32,20 +23,16 @@ import {
   snake,
 } from "@/server/shop-move/plan";
 import type { Row } from "@/server/shop-move/transform";
-import { setCustomerPhone } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
 import { shopMoveMain } from "../../scripts/lib/shop-move-main";
 import {
   makeAdmin,
   makeCustomerProfile,
   makeMembership,
-  makeProgramme,
   makeShop,
   makeStaff,
   makeUser,
-  setShopPlan,
 } from "../fixtures/factories";
-import { makeApplication } from "../support/billing";
 import { latestEmailTo } from "../support/mailpit";
 import {
   DROP_ROLE_SQL,
@@ -60,215 +47,46 @@ import {
   withImportRole,
   withRoleLock,
 } from "../support/shop-move";
+import {
+  bytes,
+  cli,
+  digestOf,
+  exported,
+  force,
+  importsInto,
+  KEY,
+  LAUNCH,
+  movable,
+  person,
+  resealed,
+  SECRETS,
+  suspend,
+} from "../support/shop-move-fixtures";
 
 /**
  * fu-B-p601tool step D (docs/plans/fu-B-p601tool.md §2, §4–§7, §11): the importer, between two databases with
  * different keys. The worker's own database plays staging, its clone production. Every line printed is scanned for the
  * people's details. Generated people only.
  */
-const KEY = randomBytes(32);
 const TEST = systemScope("shop-move import test");
 const PRODUCTION_KEYS: Keyring = parseKeyring({ key: Buffer.alloc(32, 77).toString("base64") });
 const PRODUCTION_INDEX = Buffer.alloc(32, 78);
 const HOUR = 3_600_000;
-const LAUNCH = new Date(Date.now() + 24 * HOUR).toISOString();
 
-let dir = "";
 let production: Production;
 beforeAll(async () => {
-  dir = await mkdtemp(path.join(tmpdir(), "shop-import-"));
   await closeDbPools();
   production = await openProduction();
 }, 60_000);
 afterAll(async () => {
   await production.close();
-  await rm(dir, { recursive: true, force: true });
 });
 afterEach(() => {
   setFieldKeyringForTests(undefined);
 });
 
-// ── Staging's side ────────────────────────────────────────────────────────────────────────────────────────────
-const force = (...statements: SQL[]): Promise<void> =>
-  db().transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL session_replication_role = replica`);
-    for (const s of statements) await tx.execute(s);
-  });
-const SECRETS = new Set<string>();
-
-async function person(label: string, phone?: string) {
-  const name = `Zoë ${label} O’Brien`;
-  const user = await makeUser({
-    name,
-    email: `${label}.${newId()}@people.invalid`,
-    password: null,
-  });
-  const profile = await makeCustomerProfile(user.id, {
-    fullName: name,
-    birthdayDay: 3,
-    birthdayMonth: 4,
-  });
-  if (phone) await setCustomerPhone(user.id, phone);
-  for (const s of [name, user.email, profile.memberId, phone ?? name]) SECRETS.add(s);
-  return { ...user, name, memberId: profile.memberId, phone: phone ?? null };
-}
-const suspend = (shopId: string): Promise<void> =>
-  force(
-    sql`UPDATE shops SET status = 'suspended' WHERE id = ${shopId}`,
-    sql`INSERT INTO shop_suspensions (id, shop_id, suspended_at, suspended_by, reason)
-        VALUES (${newId()}, ${shopId}, now() - interval '1 hour', ${newId()}, 'Suspended for the move.')`,
-  );
-
-/** A UK shop, its owner and one member with one approved visit; suspended, ready to move. */
-async function movable(
-  opts: { trading?: boolean; member?: Awaited<ReturnType<typeof person>> } = {},
-) {
-  const shop = await makeShop({
-    addressLine1: "1 High Street",
-    town: "Camden",
-    postcode: "NW1 7JR",
-    phone: "+442079460958",
-    socialLinks: { instagram: "https://www.instagram.com/brewandbloom" },
-    quickPicks: [{ label: "Flat white", pricePence: 380 }],
-  });
-  const owner = await person("owner");
-  await makeStaff(shop.id, owner.id, "owner");
-  await makeProgramme(shop.id, 1_000);
-  await setShopPlan(shop.id, { type: "lifetime" });
-  const application = await makeApplication({
-    email: owner.email,
-    payload: { phone: "+447911123459" },
-  });
-  await force(sql`UPDATE applications SET status = 'approved', shop_id = ${shop.id}, reviewed_at = now()
-    WHERE id = ${application.id}`);
-  const member = opts.member ?? (await person("member", "+447911123456"));
-  const membership = await makeMembership(member.id, shop.id);
-  await approvedVisit(membership, { amountPence: 450, items: ["Flat white"] });
-  if (!opts.trading) await suspend(shop.id);
-  return { shop, owner, member, membership, applicationId: application.id };
-}
-
-async function* bytes(...parts: Buffer[]): AsyncGenerator<Buffer> {
-  // Cut at odd places, as a pipe does: the key and the archive share the first chunks.
-  const all = Buffer.concat(parts);
-  for (let at = 0; at < all.length; at += 7_001)
-    yield await Promise.resolve(all.subarray(at, at + 7_001));
-}
-
-type Ran = { code: number; lines: string[]; out: Buffer };
-async function cli(
-  argv: string[],
-  over: { stdin?: Buffer; appEnv?: string; maintenance?: string } = {},
-): Promise<Ran> {
-  const lines: string[] = [];
-  const chunks: Buffer[] = [];
-  const code = await shopMoveMain(
-    argv,
-    { appEnv: over.appEnv ?? "test", release: undefined, maintenance: over.maintenance },
-    {
-      line: (text) => lines.push(text),
-      stdin: bytes(over.stdin ?? Buffer.alloc(0)),
-      stdout: (chunk) => {
-        chunks.push(Buffer.from(chunk));
-        return Promise.resolve();
-      },
-    },
-    () => Promise.resolve(),
-  );
-  const printed = lines.join("\n");
-  expect([...SECRETS].filter((s) => printed.includes(s))).toEqual([]);
-  expect(printed).not.toContain(KEY.toString("hex"));
-  expect(printed).not.toContain("@");
-  return { code, lines, out: Buffer.concat(chunks) };
-}
-
-async function exported(codes: string[], extra: string[] = []): Promise<Buffer> {
-  const ran = await cli(
-    ["export", "--shops", codes.join(","), ...extra, "--commit", "--list", path.join(dir, newId())],
-    { stdin: KEY },
-  );
-  expect(ran.lines.join("\n")).toContain("export: archive written");
-  return ran.out;
-}
-
-/** The same archive with something changed inside, sealed again with the right key: a forged one. */
-async function resealed(
-  file: Buffer,
-  change: {
-    rows?: Partial<Record<MovedKey, (row: Row) => Row | readonly Row[]>>;
-    header?: Partial<ArchiveHeader>;
-    more?: ArchiveEntry[];
-    /** Rows of a table the archive has none of, at their place in the order. */
-    add?: { table: MovedKey; rows: Row[] };
-  },
-): Promise<Buffer> {
-  const schemaHash = await readMoveSource(TEST, async (s) => (await s.database()).schema);
-  const entries: ArchiveEntry[] = [];
-  let header: ArchiveHeader | undefined;
-  for await (const e of openArchive(KEY, bytes(file), {
-    environment: "test",
-    systemId: "1",
-    databaseOid: "1",
-    release: "local",
-    schema: schemaHash,
-    now: new Date(),
-  })) {
-    if (e.kind === "header") header = e.header;
-    else if (e.kind === "photo") entries.push(e);
-    else if (e.kind === "rows")
-      entries.push({
-        ...e,
-        rows: e.rows.flatMap((r): readonly Row[] => [change.rows?.[e.table]?.(r) ?? r].flat()),
-      });
-  }
-  if (!header) throw new Error("no header");
-  if (change.add) {
-    const { table } = change.add;
-    const at = entries.findIndex(
-      (e) => e.kind === "photo" || INSERT_ORDER.indexOf(e.table) > INSERT_ORDER.indexOf(table),
-    );
-    entries.splice(at < 0 ? entries.length : at, 0, { kind: "rows", ...change.add });
-  }
-  const chunks: Buffer[] = [];
-  await sealArchive(
-    KEY,
-    { ...header, ...change.header },
-    [...entries, ...(change.more ?? [])],
-    (c) => {
-      chunks.push(c);
-    },
-  );
-  return Buffer.concat(chunks);
-}
-
 // ── Production's side ─────────────────────────────────────────────────────────────────────────────────────────
-const bare = (file: Buffer, argv: string[] = [], launch = LAUNCH): Promise<Ran> =>
-  production.use(() =>
-    cli(["import", "--launch-at", launch, ...argv], { stdin: Buffer.concat([KEY, file]) }),
-  );
-const run = (file: Buffer, argv: string[] = [], launch = LAUNCH): Promise<Ran> =>
-  withImportRole(production.name, () => bare(file, argv, launch));
-const digestOf = (ran: Ran): string =>
-  ran.lines.find((l) => l.startsWith("expect "))?.slice("expect ".length) ?? "";
-/** A dry run, then the real import with its digest, as the host script does. */
-async function moved(file: Buffer): Promise<Ran> {
-  const dry = await run(file);
-  expect(dry.lines.join("\n")).toContain("dry run, nothing written");
-  const real = await run(file, ["--commit", "--expect", digestOf(dry)]);
-  expect(real.lines.join("\n")).toContain("import: done");
-  expect(real.code).toBe(0);
-  return real;
-}
-/** The import is refused: nothing changed anywhere, no role left; returns what it said. */
-async function refused(file: Buffer, argv: string[] = [], launch = LAUNCH): Promise<string> {
-  const before = await everything(production.owner);
-  const ran = await run(file, argv, launch);
-  expect(ran.lines.join("\n")).not.toContain("import: d");
-  expect(ran.code).toBe(1);
-  expect(await everything(production.owner)).toEqual(before);
-  expect(await roleExists()).toBe(false);
-  return ran.lines.join("\n");
-}
+const { bare, run, moved, refused } = importsInto(() => production);
 const rowsOf = async (d: typeof production.owner, q: SQL): Promise<Record<string, unknown>[]> => [
   ...(await d.execute(q)),
 ];
@@ -764,7 +582,7 @@ describe("[P6-01] import: refused, with nothing written", () => {
       expect(await refused(await resealed(file, change)), says).toContain(says);
   }, 90_000);
 
-  it("a forged archive: rows that point outside it, a person of no shop, photos, or values the app would refuse", async () => {
+  it("a forged archive: rows that point outside it, a person of no shop, or values the app would refuse", async () => {
     const outsider = await production.use(() => makeUser({ password: null }));
     const theirs = await production.use(async () =>
       makeMembership(outsider.id, (await makeShop()).id),
@@ -840,16 +658,6 @@ describe("[P6-01] import: refused, with nothing written", () => {
     SECRETS.add("extra@people.invalid");
     for (const [says, change] of cases)
       expect(await refused(await resealed(file, change)), says).toContain(says);
-    const photo = Buffer.from("not a photo");
-    expect(
-      await refused(
-        await resealed(file, {
-          more: [
-            { kind: "photo", key: `public/shops/${w.shop.id}/${newId()}/480.webp`, bytes: photo },
-          ],
-        }),
-      ),
-    ).toContain("step E");
     await production.owner.execute(sql`DELETE FROM shops WHERE id = ${theirs.shopId}`);
   }, 120_000);
 

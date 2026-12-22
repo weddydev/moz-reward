@@ -25,6 +25,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { demoPersonIds } from "@/server/demo-ids";
+import { storage } from "@/server/integrations/storage";
 import type * as Base from "@/server/repos/_base";
 import { transaction } from "@/server/repos/_base";
 import { readMoveSource } from "@/server/repos/shop-move";
@@ -44,6 +45,7 @@ import {
   makeStaff,
   makeUser,
 } from "../fixtures/factories";
+import { makePhoto, photoFolder } from "../support/shop-move-fixtures";
 
 /**
  * fu-B-p601tool step C (docs/plans/fu-B-p601tool.md §2, §5, §6, §8): the exporter, its refusals, the CLI's dry run,
@@ -321,8 +323,9 @@ describe("[P6-01] export: what the archive holds", () => {
   it("offers: drafts and live ones not yet over; never an ended, an over or a private one, nor its picture", async () => {
     const { shop } = await movable();
     const day = 86_400_000;
-    await makeOffer(shop.id);
-    await makeOffer(shop.id, { status: "draft" });
+    const banner = async () => (await makePhoto(shop.id, "offer_banner")).id;
+    await makeOffer(shop.id, { bannerUploadId: await banner() });
+    await makeOffer(shop.id, { status: "draft", bannerUploadId: await banner() });
     await force(
       sql`UPDATE offers SET status = 'ended', ended_at = now() WHERE id = ${await makeOffer(shop.id)}`,
       sql`UPDATE offers SET audience = 'private' WHERE id = ${await makeOffer(shop.id)}`,
@@ -332,6 +335,7 @@ describe("[P6-01] export: what the archive holds", () => {
     const ran = await cli(["export", "--shops", shop.shopCode]);
     expect(ran.lines).toContain("offers 2");
     expect(ran.lines).toContain("uploads 2");
+    await storage.deletePrefix(photoFolder(shop.id));
   });
 
   it("only confirmed reward codes, without their hash", async () => {
@@ -526,7 +530,7 @@ describe("[P6-01] export: refusals (plan §6), nothing written", () => {
     expect(why(ran).join("\n")).toMatch(reason);
     expect(await total()).toBe(before);
     // A dry run refuses for the same reason.
-    if (!/isn't suspended|step E/.test(reason.source))
+    if (!/isn't suspended/.test(reason.source))
       expect((await cli(["export", "--shops", codes.join(","), ...extra])).code).toBe(1);
     return ran;
   };
@@ -715,11 +719,9 @@ describe("[P6-01] export: refusals (plan §6), nothing written", () => {
     expect((await cli(["export", "--shops", w.shop.shopCode])).code).toBe(0);
   });
 
-  it("photos: a commit waits for step E, a dry run counts them; a picture that isn't ready stops both", async () => {
+  it("a picture that isn't ready", async () => {
     const { shop } = await movable();
     const offer = await makeOffer(shop.id);
-    await refusedFor([shop.shopCode], /step E/);
-    expect((await cli(["export", "--shops", shop.shopCode])).lines).toContain("uploads 1");
     await force(sql`UPDATE uploads SET status = 'discarded', reason = 'released', discarded_at = now()
       WHERE id = (SELECT banner_upload_id FROM offers WHERE id = ${offer})`);
     await refusedFor([shop.shopCode], /picture in use isn't ready/);

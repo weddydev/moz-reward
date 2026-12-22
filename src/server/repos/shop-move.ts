@@ -160,6 +160,11 @@ function sourceOf(q: Executor) {
   return {
     database: (): Promise<SourceDatabase> => databaseOf(q),
 
+    /** Between two photos: a transaction that sits idle for too long is ended. */
+    async keepAlive(): Promise<void> {
+      await q.execute(sql`SELECT 1`);
+    },
+
     /** The shops with these codes, and every reason a shop itself gives to stop. */
     async shops(codes: readonly string[]): Promise<{ shops: SourceShop[]; refusals: Refusal[] }> {
       type Found = Omit<SourceShop, "code"> & {
