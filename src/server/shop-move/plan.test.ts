@@ -72,15 +72,14 @@ function migrationForeignKeys(sql: string): Map<string, ForeignKey[]> {
   return out;
 }
 
-const lastFunction = (sql: string, name: string): string =>
-  [
-    ...sql.matchAll(
-      new RegExp(
-        `CREATE (?:OR REPLACE )?FUNCTION (?:public\\.)?"?${name}"?\\([\\s\\S]*?AS \\$\\$([\\s\\S]*?)\\$\\$;`,
-        "g",
-      ),
-    ),
-  ].at(-1)?.[1] ?? "";
+/** The body of the newest version of a function; "" when it isn't there, or isn't written as `AS $$ … $$;`. */
+const lastFunction = (sql: string, name: string): string => {
+  const newest = sql
+    .split(/(?=CREATE (?:OR REPLACE )?FUNCTION )/)
+    .filter((part) => /^CREATE .*?FUNCTION (?:public\.)?"?(\w+)"?\(/.exec(part)?.[1] === name)
+    .at(-1);
+  return /AS \$\$([\s\S]*?)\$\$;/.exec(newest ?? "")?.[1] ?? "";
+};
 
 /** What erasing a person does today: `customer_erase` and every trigger on `erased_at`, newest version of each. */
 function erasure(sql: string): { deletes: string[]; updates: Map<string, Map<string, string>> } {
