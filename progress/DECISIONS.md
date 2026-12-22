@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-22 — DEMO_MODE=1 on staging for the international demo
+Decision: `DEMO_MODE=1` added to `infra/deploy/staging.env` (T-33). The demo badge, first-visit notice, `/demo-terms` and Country picker are live on staging for the client's shops in Saudi Arabia, India and Pakistan.
+Why: the human approved the notice text at ~05:50 IST; DI-04 landed; the demo aims for 23 Dec.
+Consequence: remove T-33 after the demo period (P6-01). The env line is refused on production (`z.literal("1").optional()` + the production check).
+
 ## 2026-12-22 — DI-03 step D: rules on UK time are named "London time" outside the UK; near-me keeps its postcode box
 Decision: where a non-UK shop's screen names a rule that runs on UK time (T-31: happy-hour windows, streak weeks, the push quiet hours, Analytics' days), it says "London time" (`ruleClock`), never "UK"; UK shops keep "UK time" word for word. A Market listing priced in another currency asks for "Your town or district" instead of a postcode district. The customer's near-me fallback (a postcode box, shown only when location is refused) and the Market's district search stay as they are: they belong to no shop and look up UK postcodes only.
 Why: the screen must tell a Riyadh owner the truth about when a rule runs without the UK words AC 5 removes; London is the place, not the country.
