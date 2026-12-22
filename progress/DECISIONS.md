@@ -3475,3 +3475,7 @@ Decision: (1) **Sweep** (SECURITY §4): `src/server/input-schemas.test.ts` finds
 (3) `renovate.json` labels `@node-rs/argon2` security-relevant too (password hashing), so an upgrade comes as its own PR.
 Why: C-231 (P5-14), SECURITY_REPORT 4.1, 10.8, 14.1; every value made explicit is the one already in force, so nothing changes at runtime.
 Consequence / revisit when: a package on Renovate's security-relevant list is added or upgraded (re-read its line), or an input needs an open-ended shape (an exemption with its reason in the sweep).
+## 2026-12-23 — The landing check compares code, not commit counts (`codeBehind`, lane A)
+Decision: `pnpm parallel status` counts a branch as behind main only when merging main into it would change its code (docs/progress excluded). A conflict or an unreadable ref still counts as behind. The push hook's CI rule is unchanged: main takes only a commit whose exact code has a green CI run.
+Why: a `--no-ff` landing leaves a merge commit that a branch stacked on it "lacks" although the code is the same; the false BLOCK cost C-313 one CI round (35 min) on 23 Dec.
+Consequence / revisit when: if a landing ever turns main red on code its branch's CI passed, check this comparison first.

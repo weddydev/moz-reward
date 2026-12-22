@@ -29,7 +29,7 @@ import {
   unmet,
   verdict,
 } from "./lib/parallel";
-import { branchFor, describeNext, laneOverlap } from "./parallel";
+import { branchFor, codeBehind, describeNext, laneOverlap } from "./parallel";
 import {
   alreadyAfter,
   concurrentRenames,
@@ -852,6 +852,29 @@ describe("[PX-01] the other lane's overlap counts each branch's own work only, n
       "snapshot.json",
     ]);
     expect(laneOverlap("mine", "theirs", "main", dir)).toEqual([]);
+  });
+
+  it("codeBehind: a merge commit whose code the branch already has is not behind (C-313 false block, 23 Dec)", () => {
+    // Lane B lands `landed` with --no-ff; my branch was stacked on that exact commit, so CI saw the same code.
+    commit("landed", { "page.tsx": lines(30, { 20: "group 4", 9: "landed" }) }, "main");
+    commit("stacked", { "mine.ts": lines(30, { 3: "stacked" }) }, "landed");
+    run("checkout", "-q", "-b", "trunk", "main");
+    writeFileSync(path.join(dir, "NOTES.md"), "docs only\n");
+    run("add", "-A");
+    run("commit", "-q", "-m", "claim");
+    run("merge", "-q", "--no-ff", "-m", "merge: landed", "landed");
+    expect(codeBehind("stacked", "trunk", dir)).toBe(0);
+    // Main then takes real code: behind, even when my branch already contains the landing before it.
+    commit("trunk", { "snapshot.json": lines(30, { 5: "group 4", 25: "group 4", 14: "new" }) });
+    expect(codeBehind("stacked", "trunk", dir)).toBeGreaterThan(0);
+    // Main undoing code my branch still has is a real difference too, and so is a conflict.
+    run("checkout", "-q", "-b", "undone", "landed");
+    run("revert", "--no-edit", "HEAD");
+    expect(codeBehind("stacked", "undone", dir)).toBeGreaterThan(0);
+    commit("clash", { "mine.ts": lines(30, { 3: "other" }) }, "landed");
+    expect(codeBehind("stacked", "clash", dir)).toBeGreaterThan(0);
+    // Unknown ref: never "up to date" by accident.
+    expect(codeBehind("stacked", "no-such-ref", dir)).toBeGreaterThan(0);
   });
 
   it("still reports lines both branches change, whether the other branch is behind main or not", () => {
