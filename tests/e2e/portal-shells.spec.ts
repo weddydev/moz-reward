@@ -490,8 +490,19 @@ test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () =>
             data: { on },
             headers: testApiHeaders(),
           });
-        if (role === "admin_owner") expect((await fixture(true)).ok()).toBe(true);
-        await page.goto(path);
+        if (role === "admin_owner") {
+          // The cache key is shared: another test (a parallel copy, or the 390/1440 twin) may clear it between
+          // the call and the load, so it is set again until the fixture's numbers show, as visual-screens does.
+          await expect(async () => {
+            expect((await fixture(true)).ok()).toBe(true);
+            await page.goto(path);
+            await expect(page.getByRole("list", { name: "Key numbers" })).toContainText("14,250", {
+              timeout: 2_000,
+            });
+          }).toPass({ timeout: 30_000 });
+        } else {
+          await page.goto(path);
+        }
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await expect(page).toHaveScreenshot(`shell-${role}-${String(width)}.png`, {
