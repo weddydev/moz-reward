@@ -1,7 +1,7 @@
 import "server-only";
 
 /**
- * TEMPORARY (T-34, removed after P6-01). Why the exporter stops (fu-B-p601tool; plan §6). A refusal names a shop code
+ * TEMPORARY (T-34, removed after P6-01). Why the exporter or the importer stops (fu-B-p601tool; plan §6). A refusal names a shop code
  * or a user id, never anything else about them.
  */
 export const REFUSALS = {
@@ -28,6 +28,19 @@ export const REFUSALS = {
   "user-recovery": "an open account recovery: finish it first",
   "user-fraud-flag": "an open fraud flag: close it or exclude them",
   "user-other-country": "also belongs to a shop outside the UK: exclude them or decide by hand",
+  // The importer's own: what production already has, and what a sound archive never holds.
+  "shop-imported":
+    "already imported, while other shops of this archive aren't: export only the new ones",
+  "shop-here": "already here without an import of its own",
+  "shop-slug-taken": "another shop here has its web address",
+  "shop-code-taken": "another shop here has its shop code",
+  "user-email-taken": "another account here has their email",
+  "user-email-differs": "already here with a different email",
+  "user-left-out-here": "left out of this archive, but already here by name: decide by hand",
+  "user-member-id-taken": "another customer here has their member ID",
+  "user-referral-code-taken": "another member here has their referral code",
+  "user-seeded": "a seeded or load-test person who isn't left out",
+  "user-no-shop": "belongs to none of the shops in the archive",
 } as const;
 export type RefusalKind = keyof typeof REFUSALS;
 
@@ -38,6 +51,14 @@ export class MoveRefused extends Error {
   constructor(readonly refusals: readonly Refusal[]) {
     super(`the move is refused for ${String(refusals.length)} reason(s)`);
     this.name = "MoveRefused";
+  }
+}
+
+/** A fault in the archive or the run, in words that hold no value from it: safe to print. */
+export class ImportRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ImportRefused";
   }
 }
 

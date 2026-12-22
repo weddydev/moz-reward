@@ -45,6 +45,12 @@ describe("[P6-01] shop-move arguments", () => {
     [["export", "--shops", "K7Q42M", "--all"]],
     [["export", "extra", "--shops", "K7Q42M"]],
     [["import"]],
+    [["import", "--launch-at", "tomorrow"]],
+    [["import", "--launch-at", "2027-01-05T09:00:00"]],
+    [["import", "--launch-at", "2027-01-05T09:00:00Z", "--commit"]],
+    [["import", "--launch-at", "2027-01-05T09:00:00Z", "--expect", "a".repeat(64)]],
+    [["import", "--launch-at", "2027-01-05T09:00:00Z", "--commit", "--expect", "not a code"]],
+    [["import", "--launch-at", "2027-01-05T09:00:00Z", "--shops", "K7Q42M"]],
     [["reconcile", "--commit"]],
     [["close-sign-in"]],
     [["close-sign-in", "--admin", "zoe@example.test"]],
@@ -52,6 +58,26 @@ describe("[P6-01] shop-move arguments", () => {
     const args = shopMoveArgs(argv);
     if (!("error" in args)) throw new Error("not refused");
     expect(args.error).not.toMatch(/zoe|not a code|--all/);
+  });
+
+  it("import: a dry run unless --commit, which needs the dry run's digest; the launch time needs its zone", () => {
+    const launchAt = new Date("2027-01-05T09:00:00Z");
+    expect(shopMoveArgs(["import", "--launch-at", "2027-01-05T10:00:00+01:00"])).toEqual({
+      command: "import",
+      launchAt,
+      expect: null,
+    });
+    const digest = "0a".repeat(32);
+    expect(
+      shopMoveArgs([
+        "import",
+        "--launch-at",
+        "2027-01-05T09:00:00Z",
+        "--commit",
+        "--expect",
+        digest,
+      ]),
+    ).toEqual({ command: "import", launchAt, expect: digest });
   });
 
   it("reconcile takes nothing; close-sign-in names the admin and is a dry run by default", () => {
@@ -68,9 +94,28 @@ describe("[P6-01] shop-move arguments", () => {
 });
 
 describe("[P6-01] where shop-move runs", () => {
-  it("staging, local and test only: production, unset and a typo are refused", () => {
-    for (const e of ["staging", "local", "test"]) expect(shopMoveRefusal(e)).toBeNull();
-    for (const e of ["production", undefined, "", "Staging"])
-      expect(shopMoveRefusal(e)).toMatch(/refused/);
+  const at = (command: "export" | "reconcile" | "close-sign-in", appEnv: string | undefined) =>
+    shopMoveRefusal({ command, commit: true }, { appEnv, maintenance: "on" });
+  const into = (appEnv: string | undefined, commit: boolean, maintenance?: string) =>
+    shopMoveRefusal({ command: "import", commit }, { appEnv, maintenance });
+
+  it("what reads or closes the copy left behind: staging, local and test only", () => {
+    for (const command of ["export", "reconcile", "close-sign-in"] as const) {
+      for (const e of ["staging", "local", "test"]) expect(at(command, e)).toBeNull();
+      for (const e of ["production", undefined, "", "Staging"])
+        expect(at(command, e)).toMatch(/refused/);
+    }
+  });
+
+  it("import: production, local and test only; the real one on production only while maintenance is on", () => {
+    for (const e of ["staging", undefined, "", "Production"]) {
+      expect(into(e, false, "on")).toMatch(/refused/);
+      expect(into(e, true, "on")).toMatch(/refused/);
+    }
+    for (const e of ["local", "test"]) expect(into(e, true)).toBeNull();
+    expect(into("production", false)).toBeNull();
+    expect(into("production", true, "on")).toBeNull();
+    for (const m of [undefined, "", "off", "ON", "'on'"])
+      expect(into("production", true, m)).toMatch(/MAINTENANCE/);
   });
 });

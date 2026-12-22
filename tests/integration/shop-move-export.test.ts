@@ -308,7 +308,7 @@ describe("[P6-01] export: what the archive holds", () => {
     expect([answer(no.id), answer(yes.id), answer(w.member.id)]).toEqual(["false", null, null]);
     expect(a.of("notificationPreferences").map((p) => p.userId)).toEqual([no.id]);
     expect(a.of("ageRefusals").map((p) => p.userId)).toEqual([yes.id]);
-    expect(a.of("shopStaff").map((s) => s.active)).toEqual(["false"]);
+    expect(a.of("shopStaff").map((s) => s.active)).toEqual(["true"]);
     expect(a.of("receipts").map((r) => r.number)).toEqual(["1", "2"]);
     expect(a.of("ledgerEntries").length).toBeGreaterThanOrEqual(2);
     expect(a.of("ledgerEntries").every((l) => !("txId" in l))).toBe(true);

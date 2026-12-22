@@ -27,7 +27,13 @@ export type ExportTransform =
   | "erasedAt";
 /** Runs on production, on the archived row. */
 export type ImportTransform =
-  "sealPhone" | "phoneKeyId" | "phoneHash" | "photoUrl" | "rewardExpiry" | "randomHash";
+  | "sealPhone"
+  | "phoneKeyId"
+  | "phoneHash"
+  | "photoUrl"
+  | "rewardExpiry"
+  | "randomHash"
+  | "inactive";
 
 /** One column. Exactly one of `copy`, `set`, `omit`, `sql`, `given` or a transform; all but `copy` need a `why`. */
 export type Cell = {
@@ -322,7 +328,10 @@ export const MOVE_PLAN = {
       ...copied("id", "shopId", "userId", "role", "perAwardLimit", "createdAt", "updatedAt"),
       canRevealPhone: set("false", "the owner grants it again with the invite"),
       canManageOffers: set("false", "a re-activation resets it anyway (0065)"),
-      active: set("false", "the import grants no access: accepting an invite does"),
+      active: {
+        import: "inactive",
+        why: "travels to pick the owner to invite; the import grants no access, accepting an invite does",
+      },
       invitedBy: MOVED_USER,
     },
   },

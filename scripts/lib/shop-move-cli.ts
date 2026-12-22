@@ -5,6 +5,7 @@ import { normaliseShopCode } from "@/lib/codes";
 /** TEMPORARY (T-34). The `shop-move` CLI's arguments and environment rule (fu-B-p601tool step C; plan §9). */
 export const SHOP_MOVE_USAGE = `usage (key, archive or list on stdin, never as an argument):
   shop-move export --shops <code,…> [--exclude-user <id>]… [--commit --list <new file>]
+  shop-move import --launch-at <time with its zone> [--commit --expect <the dry run's digest>]
   shop-move reconcile
   shop-move close-sign-in --admin <id> [--commit]`;
 
@@ -17,10 +18,21 @@ export type ShopMoveArgs =
       /** Where the list for `reconcile` goes; only with `commit`. */
       list: string | null;
     }
+  | {
+      command: "import";
+      launchAt: Date;
+      /** The dry run's digest; null: a dry run. */
+      expect: string | null;
+    }
   | { command: "reconcile" }
   | { command: "close-sign-in"; admin: string; commit: boolean };
 
 const uuid = z.uuid().max(36);
+const launchTime = z.iso.datetime({ offset: true }).max(40);
+const digest = z
+  .string()
+  .max(64)
+  .regex(/^[0-9a-f]{64}$/);
 const MAX_SHOPS = 100;
 
 /** What was typed is never repeated in the error: it could be a name or an address. */
@@ -35,6 +47,8 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
         "exclude-user": { type: "string", multiple: true },
         list: { type: "string" },
         admin: { type: "string" },
+        "launch-at": { type: "string" },
+        expect: { type: "string" },
         commit: { type: "boolean" },
       },
       allowPositionals: true,
@@ -61,6 +75,14 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
     if (commit !== Boolean(list)) return bad("--commit and --list go together");
     return { command, shops: known, exclude: exclude.map((e) => e.toLowerCase()), commit, list };
   }
+  if (command === "import" && only("launch-at", "expect", "commit")) {
+    const at = launchTime.safeParse(values["launch-at"]);
+    if (!at.success) return bad("--launch-at: a time with its zone, like 2027-01-05T09:00:00Z");
+    if (commit !== (values.expect !== undefined)) return bad("--commit and --expect go together");
+    if (commit && !digest.safeParse(values.expect).success)
+      return bad("--expect: the digest the dry run printed");
+    return { command, launchAt: new Date(at.data), expect: values.expect ?? null };
+  }
   if (command === "reconcile" && only()) return { command };
   if (command === "close-sign-in" && only("admin", "commit")) {
     if (!uuid.safeParse(values.admin).success) return bad("--admin: the acting admin's user id");
@@ -69,9 +91,21 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
   return bad("not a command, or an option that isn't its own");
 }
 
-/** These commands read or change the copy that is left behind: an allow-list, so production and a typo are refused. */
-export function shopMoveRefusal(appEnv: string | undefined): string | null {
-  return appEnv === "staging" || appEnv === "local" || appEnv === "test"
-    ? null
-    : "refused: only on staging (APP_ENV)";
+/**
+ * Where a command may run: an allow-list, so an unset APP_ENV and a typo are refused. `import` writes production and
+ * never staging; the others read or close the copy that is left behind, so never production. The real import also
+ * needs production in maintenance: the host script passes Caddy's own setting along (plan §8).
+ */
+export function shopMoveRefusal(
+  what: { command: ShopMoveArgs["command"]; commit: boolean },
+  env: { appEnv: string | undefined; maintenance?: string | undefined },
+): string | null {
+  const { appEnv } = env;
+  if (appEnv === "local" || appEnv === "test") return null;
+  if (what.command !== "import")
+    return appEnv === "staging" ? null : "refused: only on staging (APP_ENV)";
+  if (appEnv !== "production") return "refused: import runs only on production (APP_ENV)";
+  return what.commit && env.maintenance !== "on"
+    ? "refused: production isn't in maintenance (MAINTENANCE)"
+    : null;
 }

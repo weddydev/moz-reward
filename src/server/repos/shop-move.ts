@@ -20,8 +20,8 @@ import { type Row, travels } from "@/server/shop-move/transform";
 import { type Executor, poolFor, readSnapshot, transaction } from "./_base";
 
 /**
- * TEMPORARY (T-34, removed after P6-01). All SQL of the tool that moves the UK demo shops from staging to production
- * (fu-B-p601tool; docs/plans/fu-B-p601tool.md §2, §3, §6). Step C: staging's side.
+ * TEMPORARY (T-34, removed after P6-01). Staging's side of the tool that moves the UK demo shops to production
+ * (fu-B-p601tool; docs/plans/fu-B-p601tool.md §2, §3, §6): all its SQL. Production's is in `shop-move-import.ts`.
  *
  * Reads run in `readSnapshot` (one REPEATABLE READ, READ ONLY transaction as moz_worker, which bypasses RLS), so every
  * query here names the shops or people it may see: an allow-list of ids, never "all but". Rows come through a cursor,
@@ -144,18 +144,21 @@ async function readSchema(q: Executor): Promise<string> {
   return createHash("sha256").update(lines.join("\n")).digest("hex");
 }
 
+/** Which database this is, and the columns the move finds there (both sides). */
+export async function databaseOf(q: Executor): Promise<SourceDatabase> {
+  const [row] = await q.execute<{ systemId: string; databaseOid: string; at: string }>(sql`
+    SELECT (SELECT system_identifier::text FROM pg_control_system()) AS "systemId",
+           (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS "databaseOid",
+           now()::text AS at`);
+  if (!row) throw new Error("the database doesn't say who it is");
+  return { ...row, schema: await readSchema(q) };
+}
+
 function sourceOf(q: Executor) {
   const list = async <T extends Record<string, unknown>>(query: SQL): Promise<T[]> =>
     [...(await q.execute<T>(query))] as T[];
   return {
-    async database(): Promise<SourceDatabase> {
-      const [row] = await list<{ systemId: string; databaseOid: string; at: string }>(sql`
-        SELECT (SELECT system_identifier::text FROM pg_control_system()) AS "systemId",
-               (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS "databaseOid",
-               now()::text AS at`);
-      if (!row) throw new Error("the database doesn't say who it is");
-      return { ...row, schema: await readSchema(q) };
-    },
+    database: (): Promise<SourceDatabase> => databaseOf(q),
 
     /** The shops with these codes, and every reason a shop itself gives to stop. */
     async shops(codes: readonly string[]): Promise<{ shops: SourceShop[]; refusals: Refusal[] }> {

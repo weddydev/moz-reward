@@ -5,6 +5,8 @@
  *
  *   node cli/shop-move.mjs export --shops <code,…> [--exclude-user <id>]… [--commit --list <new file>]
  *     key (32 bytes) on stdin and archive on stdout with --commit; without it, counts only
+ *   node cli/shop-move.mjs import --launch-at <time> [--commit --expect <digest>]
+ *     key, then archive, on stdin; needs the role moz_shop_import; without --commit everything is rolled back
  *   node cli/shop-move.mjs reconcile                                  the list on stdin; read-only
  *   node cli/shop-move.mjs close-sign-in --admin <id> [--commit]      the list on stdin
  */
@@ -15,7 +17,11 @@ import { shopMoveMain } from "./lib/shop-move-main";
 
 shopMoveMain(
   process.argv.slice(2),
-  { appEnv: process.env.APP_ENV, release: process.env.APP_RELEASE || undefined },
+  {
+    appEnv: process.env.APP_ENV,
+    release: process.env.APP_RELEASE || undefined,
+    maintenance: process.env.MAINTENANCE,
+  },
   {
     line: (text) => {
       console.warn(text);

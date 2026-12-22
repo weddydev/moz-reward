@@ -114,6 +114,8 @@ const IMPORT: Readonly<Record<ImportTransform, ImportFn>> = {
     });
   },
   randomHash: () => randomBytes(32).toString("hex"),
+  // Whatever the archive says: the importer reads the archived row to find the active owner.
+  inactive: () => "false",
 };
 
 /** Runs `fn` for one column; what it throws names the table and column. */
@@ -178,6 +180,21 @@ export function importRow(table: MovedKey, row: Row, ctx: ImportContext): Import
   return { insert, update };
 }
 
+/**
+ * An archived row of someone erased on production since: only what a tombstone keeps, as the exporter would have sent
+ * it, so the import never brings them back. Null: the row isn't written. (`users` and `customer_profiles` rows are
+ * production's own by then; the importer doesn't write them either.)
+ */
+export function erasedHere(table: MovedKey, row: Row): Row | null {
+  const rule: MoveRule = MOVE_PLAN[table];
+  if (rule.person === "none" || rule.person.excluded === "keep") return row;
+  if (rule.person.excluded === "skip") return null;
+  const fixed = Object.entries(rule.person.excluded).flatMap(([c, cell]) =>
+    cell.set === undefined ? [] : [[c, cell.set] as const],
+  );
+  return { ...row, ...Object.fromEntries(fixed) };
+}
+
 // ── Time, in microseconds ─────────────────────────────────────────────────────────────────────────────────────
 export const UTC_TEXT = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\+00$/;
 
@@ -188,6 +205,9 @@ function micros(text: string): bigint {
   if (Number.isNaN(ms)) throw new Error("not a UTC timestamp as Postgres writes it");
   return BigInt(ms) * 1000n + BigInt((m?.[3] ?? "").padEnd(6, "0"));
 }
+
+/** A moment as Postgres writes a timestamptz in a UTC session. */
+export const utcOf = (at: Date): string => utcText(BigInt(at.getTime()) * 1000n);
 
 function utcText(value: bigint): string {
   const seconds = value / 1_000_000n;

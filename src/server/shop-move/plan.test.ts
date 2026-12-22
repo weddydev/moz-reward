@@ -328,11 +328,9 @@ describe("[P6-01] move plan: secrets stay on staging", () => {
 
   it("[P6-01] an imported team member has no access and no extra permission", () => {
     const c = MOVE_PLAN.shopStaff.columns;
-    expect([c.active.set, c.canRevealPhone.set, c.canManageOffers.set]).toEqual([
-      "false",
-      "false",
-      "false",
-    ]);
+    expect([c.canRevealPhone.set, c.canManageOffers.set]).toEqual(["false", "false"]);
+    // Travels, so the importer can tell which owner was active; production writes false (transform.test.ts).
+    expect(c.active.import).toBe("inactive");
   });
 });
 
