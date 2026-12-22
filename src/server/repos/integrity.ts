@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, lt, type SQL, sql } from "drizzle-orm";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
 import type { LedgerRowForReplay } from "@/lib/loyalty/replay";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
@@ -11,7 +11,7 @@ import {
   loyaltyPrograms,
   memberships,
 } from "@/server/db/schema";
-import { readSnapshot, transaction, withScope } from "./_base";
+import { type Executor, readSnapshot, transaction, withScope } from "./_base";
 import { toVersion } from "./loyalty";
 
 /**
@@ -22,6 +22,20 @@ import { toVersion } from "./loyalty";
  */
 
 export const FIRST_KEY = "00000000-0000-0000-0000-000000000000";
+
+/**
+ * TEMPORARY (T-34): the shop move checks its own shops inside its open transaction, whose rows no snapshot sees.
+ * Without it every read is a `readSnapshot` over all shops.
+ */
+export type Within = { readonly tx: Transaction; readonly shopIds: readonly string[] };
+const read = <T>(
+  scope: SystemScope,
+  within: Within | undefined,
+  fn: (q: Executor) => Promise<T>,
+): Promise<T> => (within ? withScope(scope, fn, within.tx) : readSnapshot(scope, fn));
+/** ` AND shop_id = ANY(…)`, or nothing. */
+const andShops = (within: Within | undefined): SQL =>
+  within ? sql` AND shop_id = ANY(${sql.param([...within.shopIds])}::uuid[])` : sql``;
 
 /** One issue found by a run: what it is about and the numbers that disagree (ids and numbers only). */
 export type FoundIssue = {
@@ -49,9 +63,10 @@ export async function counterPage(
   scope: SystemScope,
   after: string,
   limit: number,
+  within?: Within,
 ): Promise<CounterPage> {
   // One snapshot: an approval committing between the two reads would otherwise look like a counter mismatch.
-  return readSnapshot(scope, async (q) => {
+  return read(scope, within, async (q) => {
     const members = await q
       .select({
         id: memberships.id,
@@ -62,7 +77,12 @@ export async function counterPage(
         goldShortfall: memberships.goldShortfall,
       })
       .from(memberships)
-      .where(gt(memberships.id, after))
+      .where(
+        and(
+          gt(memberships.id, after),
+          within ? inArray(memberships.shopId, [...within.shopIds]) : undefined,
+        ),
+      )
       .orderBy(asc(memberships.id))
       .limit(limit);
     const ledger = new Map<string, LedgerRowForReplay[]>();
@@ -119,11 +139,12 @@ export async function receiptNumberIssues(
   scope: SystemScope,
   after: string,
   limit: number,
+  within?: Within,
 ): Promise<{ issues: FoundIssue[]; last: string | null }> {
-  return readSnapshot(scope, async (q) => {
+  return read(scope, within, async (q) => {
     const res = await q.execute(sql`
       WITH page AS (
-        SELECT DISTINCT shop_id FROM receipts WHERE shop_id > ${after}::uuid ORDER BY shop_id LIMIT ${limit}
+        SELECT DISTINCT shop_id FROM receipts WHERE shop_id > ${after}::uuid${andShops(within)} ORDER BY shop_id LIMIT ${limit}
       )
       SELECT p.shop_id, count(r.id) AS n, coalesce(max(r.number), 0) AS max_number,
              count(DISTINCT r.number) AS distinct_numbers, coalesce(min(r.number), 0) AS min_number
@@ -175,8 +196,9 @@ export async function rowIssues(
   pass: RowPass,
   after: string,
   limit: number,
+  within?: Within,
 ): Promise<{ issues: FoundIssue[]; last: string | null }> {
-  return readSnapshot(scope, async (q) => {
+  return read(scope, within, async (q) => {
     const page = (driving: ReturnType<typeof sql>) => q.execute(driving);
     let res: unknown;
     let entity: string;
@@ -186,7 +208,7 @@ export async function rowIssues(
         // The redeem count goes through the partial index on `ref->>'rewardId'` (drizzle/concurrent/0036): one
         // index probe per reward, not a ledger scan per reward (P1-D close review HIGH).
         res = await page(sql`
-          WITH page AS (SELECT id, shop_id FROM rewards WHERE id > ${after}::uuid ORDER BY id LIMIT ${limit})
+          WITH page AS (SELECT id, shop_id FROM rewards WHERE id > ${after}::uuid${andShops(within)} ORDER BY id LIMIT ${limit})
           SELECT p.id, p.shop_id, (SELECT count(*) FROM redemption_codes c WHERE c.reward_id = p.id
                                      AND c.status = 'confirmed') AS confirmed,
                  (SELECT count(*) FROM ledger_entries l WHERE l.type = 'redeem'
@@ -198,13 +220,13 @@ export async function rowIssues(
         // Only the bad rows come back: a healthy ledger is one pass with an empty page.
         res = await page(sql`
           SELECT id, shop_id, points, true AS bad FROM ledger_entries
-           WHERE id > ${after}::uuid AND type = 'redeem' AND points <> 0 ORDER BY id LIMIT ${limit}`);
+           WHERE id > ${after}::uuid AND type = 'redeem' AND points <> 0${andShops(within)} ORDER BY id LIMIT ${limit}`);
         break;
       case "requests":
         entity = "point_requests";
         res = await page(sql`
           WITH page AS (SELECT id, shop_id, status, decided_at FROM point_requests
-                         WHERE id > ${after}::uuid ORDER BY id LIMIT ${limit})
+                         WHERE id > ${after}::uuid${andShops(within)} ORDER BY id LIMIT ${limit})
           SELECT p.id, p.shop_id, p.status, p.decided_at < now() - interval '15 minutes' AS settled,
                  (SELECT count(*) FROM ledger_entries l WHERE l.request_id = p.id AND l.type = 'earn') AS earns,
                  (SELECT count(*) FROM receipts r WHERE r.request_id = p.id) AS receipts
@@ -317,15 +339,19 @@ export async function recordIssues(
 export async function versionsOf(
   scope: SystemScope,
   shopIds: readonly string[],
+  within?: Within,
 ): Promise<Map<string, ProgrammeVersion[]>> {
   const out = new Map<string, ProgrammeVersion[]>();
   if (shopIds.length === 0) return out;
-  const rows = await withScope(scope, (q) =>
-    q
-      .select()
-      .from(loyaltyPrograms)
-      .where(inArray(loyaltyPrograms.shopId, [...shopIds]))
-      .orderBy(asc(loyaltyPrograms.shopId), asc(loyaltyPrograms.version)),
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .select()
+        .from(loyaltyPrograms)
+        .where(inArray(loyaltyPrograms.shopId, [...shopIds]))
+        .orderBy(asc(loyaltyPrograms.shopId), asc(loyaltyPrograms.version)),
+    within?.tx,
   );
   for (const r of rows) {
     const list = out.get(r.shopId) ?? [];

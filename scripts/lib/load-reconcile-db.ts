@@ -4,7 +4,7 @@ import { systemScope } from "@/server/authz/scope";
 import { dbAs } from "@/server/db/client";
 import { queueStats } from "@/server/jobs/health-monitor";
 import { getQueue } from "@/server/jobs/queues";
-import { findIntegrityIssues } from "@/server/services/integrity-job";
+import { findIntegrityIssues } from "@/server/services/integrity-checks";
 import type { Snapshot } from "./load-reconcile";
 
 /** A job handed to Redis this recently may simply not be there yet. */
@@ -115,7 +115,7 @@ export async function readSnapshot(since: string | null): Promise<Snapshot> {
         }
       : null,
     integrity: {
-      checked: integrity.checked,
+      checked: integrity.checkedMemberships,
       issues: Object.fromEntries([...integrity.found].map(([check, i]) => [check, i.length])),
     },
   };
