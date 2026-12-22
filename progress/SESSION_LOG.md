@@ -3221,3 +3221,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - H-137 (1) Sentry staging 7d unresolved: only `No handler for scheduled:provider-usage` (6 days old, 17 Dec rollback skew, FOLLOWUPS); nothing from DI releases.
 - Curls 23:58: health, /, /market, /s/BREW22, /s/PATE22, /s/BAKE22, /join, /sign-in, /demo-terms, /install, /install/shops all 200.
 - DI closed on the human's word; client note is the human's own. Next: P6 (P5-13 step B). H-137 (2) SSH reload open.
+
+## 2026-12-23 (02:34 IST) — lane B — domutils fix and P5-13 steps A + B landed; shop-move tool A + B
+- `ddbcf72a` (domutils 4.1.2, GHSA-42h4-gpjh-8xhf): CI 51154243978 green; all 24 email templates byte for byte the same before and after; main CI 51160094323 green; Deploy 51167274952 success, 13 staging pages 200 at 02:31.
+- `667c2548` (P5-13 A + B: RUNBOOK, ADMIN_GUIDE, SHOP_GUIDE): CI 51157783026 green on `e72a8401`; `scripts/runbook.test.ts` 6/6; code-reviewer APPROVE WITH FIXES (5 HIGH, 10 MEDIUM, all fixed). Not ticked: C–E wait.
+- `fu-B-p601tool` `a361bff1`: security design check APPROVE WITH FIXES (20 points in the plan); shop-move unit tests 112/112; CI 51167364702 running.
+- NOT VERIFIED: Sentry after the Deploys; staging after the P5-13 Deploy; `gate:task` not run (P5-13 step E; the other two rely on CI).
