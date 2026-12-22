@@ -48,11 +48,11 @@ Running. (The 21–22 Dec run's section is in git history; its open question is 
 ### Done
 - P5-13 steps A + B (runbook, admin guide, shop guide): main `667c2548`, CI 51157783026, reviewed; the task stays open for its production steps
 - New high-severity advisory (`domutils`) fixed for both lanes: main `ddbcf72a`, CI 51154243978; all 24 emails unchanged
-- Shop-move tool: design, security design check, steps A–C pushed (`a3bc0751`, CI 51179607139 green)
+- Shop-move tool: steps A–E built and pushed (`a31408e5`); full security review PASS WITH FIXES (0 high, 3 medium, 8 low), fixes and local rehearsal in progress
 - Staging checked after both Deploys (51167274952, 51183912655): 13 pages 200, no error pages
 ### Parked (needs you)
 - Sentry glance for tonight's two Deploys (from 02:25 IST): Claude can't open it
-- H-138 — 8 decisions on moving the UK demo shops — reply "all default" or your choices; needed only before the real move
+- H-138 — 9 decisions on moving the UK demo shops — reply "all default" or your choices; needed only before the real move
 - H-24 item 4 — confirm the support wording (you and talha.syed, not the client) — reply "confirmed"
 - H-137 (2) — reload the SSH key — needed before any host step from this laptop
 ### Decisions to review
