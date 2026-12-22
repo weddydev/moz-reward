@@ -193,12 +193,40 @@ role_state() {
     *) echo unknown ;;
   esac
 }
-# How many shops production holds that an import brought.
-imported_shops() {
+# import_rows [<condition>]: how many shops production has an import row of.
+import_rows() {
   local n
-  n=$(ask_production "SELECT count(*) FROM audit_logs WHERE action = 'shop.import'") || n=""
+  n=$(ask_production "SELECT count(DISTINCT entity_id) FROM audit_logs WHERE action = 'shop.import' ${1:-}") || n=""
   [[ $n =~ ^[0-9]+$ ]] || die "couldn't look at production's audit log"
   echo "$n"
+}
+# The shop ids at the head of the list, quoted and with commas. Its MAC is the CLI's to check; here only the form.
+list_shops() {
+  local head
+  head=$(head -c 8192 "$(list_file)")
+  [[ $head =~ ^\{\"format\":1,\"shops\":\[(\"$RE_ID\"(,\"$RE_ID\")*)\],\"people\": ]] ||
+    die "the list isn't one this tool wrote"
+  tr '"' "'" <<<"${BASH_REMATCH[1]}"
+}
+# this_move_imported: `yes` or `no`, for the shops of this run's list; an earlier move's don't count. Assign it first,
+# as in `x=$(this_move_imported) || exit 1`: inside [[ ]] its failure would go unseen.
+this_move_imported() {
+  local shops n of
+  if [[ ! -e $(list_file) ]]; then
+    n=$(import_rows) || exit 1
+    # Without a list nobody can say whose they are.
+    [[ $n == 0 || ! -e $(archive_file) ]] || die "the list is gone: without it nobody can say whose rights were used on staging"
+    echo no
+    return
+  fi
+  shops=$(list_shops) || exit 1
+  of=$(tr -cd , <<<"$shops" | wc -c)
+  n=$(import_rows "AND entity_id::text IN ($shops)") || exit 1
+  case $n in
+    0) echo no ;;
+    $((of + 1))) echo yes ;;
+    *) die "only some of this move's shops are on production: look at them before anything else" ;;
+  esac
 }
 # What Caddy itself runs with (the Caddyfile reads its own environment), and only while its env file says the same: a
 # restart must not open the site half-way. Prints `on`, or anything else.
@@ -453,9 +481,12 @@ start_worker() {
 }
 
 cmd_start() {
+  local imported
   tidy
-  if [[ -e $(archive_file) && $(imported_shops) != 0 ]]; then
-    die "an archive is here and production holds imported shops: 'finish' that move first"
+  imported=$(this_move_imported) || exit 1
+  if [[ $imported == yes ]]; then
+    [[ ! -e $(archive_file) ]] || die "the shops of the archive here are on production: 'finish' that move first"
+    die "the list here is of a move that was imported: reconcile, then forget first"
   fi
   [[ ! -e $(archive_file) ]] || log "the archive that was here is destroyed: it was never imported"
   destroy_archive
@@ -575,10 +606,12 @@ cmd_reconcile() {
   attended list_run reconcile
 }
 cmd_close_sign_in() {
+  local imported
   own_image staging
   need_list
-  if [[ $COMMIT == yes && $(imported_shops) == 0 ]]; then
-    die "nothing is imported yet: people would be locked out of both"
+  if [[ $COMMIT == yes ]]; then
+    imported=$(this_move_imported) || exit 1
+    [[ $imported == yes ]] || die "nothing is imported yet: people would be locked out of both"
   fi
   CONTAINER_ENV=staging
   attended list_run close-sign-in "${ARGS[@]}"
@@ -613,13 +646,13 @@ all_applied() {
 cmd_finish() {
   local imported
   tidy
-  imported=$(imported_shops)
-  if [[ $imported != 0 && (-e $(archive_file) || -e $(list_file)) ]]; then
+  imported=$(this_move_imported) || exit 1
+  if [[ $imported == yes ]]; then
     is_terminal || die "the sign-off needs a person at a terminal"
     all_applied
     confirm "The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
-  elif [[ $imported == 0 ]]; then
-    log "finish: nothing was imported"
+  else
+    log "finish: nothing of this move was imported"
     rm -f "$(list_file)"
   fi
   start_worker

@@ -24,6 +24,10 @@ const bash = findBash();
 const SHA = "a".repeat(40);
 const USER = "01900000-0000-7000-8000-000000000001";
 const OTHER = "01900000-0000-7000-8000-000000000002";
+const SHOPS = ["01900000-0000-7000-8000-0000000000a1", "01900000-0000-7000-8000-0000000000a2"];
+const EARLIER = "01900000-0000-7000-8000-0000000000b1";
+const listOf = (shops: string[]): string =>
+  `${JSON.stringify({ format: 1, shops, people: [] })}\n${"0".repeat(64)}`;
 const LAUNCH = "2027-01-05T09:00:00Z";
 const DIGEST = "0a".repeat(32);
 
@@ -70,7 +74,15 @@ psql_super() {
   ! has_fail docker || return 1
   case "$*" in
     *pg_roles*) cat "$T/role" ;;
-    *audit_logs*) cat "$T/imported" ;;
+    *audit_logs*)
+      ! has_fail audit || return 1
+      # The file holds the shops production has an import row of, one id a line; asked for some of them, or for any.
+      local id n=0
+      while read -r id; do
+        [[ -n $id ]] || continue
+        if [[ $* != *"entity_id::text IN"* || $* == *"$id"* ]]; then n=$((n + 1)); fi
+      done <"$T/imported"
+      echo "$n" ;;
     *)
       local sql; sql=$(cat)
       if [[ $sql == *"CREATE ROLE"* ]]; then
@@ -92,14 +104,14 @@ compose() {
       case "$*" in
         *" export "*)
           printf 'sealed archive'
-          if [[ $* == *--commit* ]]; then echo list >"$STATE_DIR/out/list"; fi
+          if [[ $* == *--commit* ]]; then cat "$T/exported-list" >"$STATE_DIR/out/list"; fi
           rm -f "$T/container"; ! has_fail export ;;
         *" import "*)
           note "import role=$(cat "$T/role") worker=$(cat "$T/worker")"
           if has_fail hang; then : >"$T/hanging"; exec sleep 30; fi
           rm -f "$T/container"
           ! has_fail import || return 1
-          if [[ $* == *--commit* ]]; then echo 1 >"$T/imported"; fi ;;
+          if [[ $* == *--commit* ]]; then cat "$T/moved-shops" >>"$T/imported"; fi ;;
         *" reconcile"*)
           rm -f "$T/container"
           cat "$T/reconcile" >&2; ! has_fail reconcile ;;
@@ -133,7 +145,9 @@ beforeEach(() => {
   state({
     calls: "",
     role: "0",
-    imported: "0",
+    imported: "",
+    "moved-shops": SHOPS.join("\n"),
+    "exported-list": listOf(SHOPS),
     worker: "running",
     core: "core",
     "caddy-env": "APP_HOST=x\nMAINTENANCE=on",
@@ -247,7 +261,7 @@ describe("[P6-01] moz-shop-move: what it takes", () => {
     const dry = ok(["import", "--launch-at", LAUNCH]);
     expect(dry.calls.join()).not.toContain("--commit");
     expect(dry.calls.join()).not.toMatch(/backup|stop worker/);
-    expect(read("imported")).toBe("0");
+    expect(read("imported")).toBe("");
     for (const argv of [
       ["close-sign-in", "--admin", USER],
       ["clean-files", "--shops", USER],
@@ -407,7 +421,7 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
     const once = ok(IMPORT, { fail: "deploy-once" });
     expect(steps(once.calls).filter((s) => s === "backup")).toHaveLength(2);
     expect(once.calls).toContain("import role=1 worker=exited");
-    state({ imported: "0" });
+    state({ imported: "" });
     const always = move(IMPORT, { fail: "deploy-always" });
     expect(always.status).toBe(1);
     expect(steps(always.calls)).not.toContain("role create");
@@ -626,6 +640,76 @@ describe("[P6-01] moz-shop-move: finish and forget [2]", () => {
     ok(close);
     expect(move(["start"]).stderr).toContain("finish");
     expect(existsSync(at("state", "archive"))).toBe(true);
+  });
+});
+
+describe("[P6-01] moz-shop-move: whose import it is", () => {
+  const close = ["close-sign-in", "--admin", USER, "--commit"];
+
+  it("start keeps the list of a finished move: reconcile, then forget first", () => {
+    ready();
+    ok(IMPORT);
+    ok(["finish"]);
+    const list = read("state", "list");
+    const ran = move(["start"]);
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toMatch(/reconcile, then forget/);
+    expect(read("state", "list")).toBe(list);
+    expect(existsSync(at("key"))).toBe(false);
+    ok(["forget"]);
+    ok(["start"]);
+  });
+
+  it("an earlier move's shops don't count: this one's list decides", () => {
+    state({ imported: EARLIER });
+    ready();
+    const ran = move(close);
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toContain("nothing is imported yet");
+    expect(steps(ran.calls)).toEqual([]);
+    // Never imported: a new start may replace it, and finish asks for no sign-off.
+    ok(["start"]);
+    ok(EXPORT);
+    state({ worker: "exited" });
+    const done = ok(["finish"], { answers: "" });
+    expect(steps(done.calls)).toEqual(["production start worker", "unmount"]);
+    expect(readdirSync(at("state"))).toEqual([]);
+  });
+
+  it("when production's database doesn't answer, nothing is taken for imported or not", () => {
+    ready();
+    const imported = (yes: boolean) => {
+      state({ imported: yes ? SHOPS.join("\n") : "" });
+    };
+    for (const was of [false, true]) {
+      imported(was);
+      for (const argv of [close, ["start"], ["finish"]]) {
+        const ran = move(argv, { fail: "audit" });
+        expect(ran.status).toBe(1);
+        expect(ran.stderr).toContain("couldn't look at production's audit log");
+        expect(steps(ran.calls)).toEqual([]);
+        expect(readdirSync(at("state")).sort()).toEqual(["archive", "list"]);
+        expect(existsSync(at("key", "key"))).toBe(true);
+      }
+    }
+  });
+
+  it("only some of the list's shops there, or a list it can't read: it stops and changes nothing", () => {
+    ready();
+    state({ imported: SHOPS[0] ?? "" });
+    for (const argv of [close, ["start"], ["finish"]]) {
+      const ran = move(argv);
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain("only some of this move's shops");
+      expect(steps(ran.calls)).toEqual([]);
+    }
+    for (const list of ["list", '{"format":1,"shops":["x\' OR 1=1"],"people":[]}', ""]) {
+      writeFileSync(at("state", "list"), list);
+      const ran = move(close);
+      expect(ran.status).toBe(1);
+      expect(steps(ran.calls)).toEqual([]);
+      if (list !== "") expect(move(["start"]).stderr).toContain("the list isn't one");
+    }
   });
 });
 
