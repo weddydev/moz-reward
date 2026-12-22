@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — domutils pinned to ^4.1.2 (GHSA-42h4-gpjh-8xhf)
+Decision: `pnpm-workspace.yaml` overrides `domutils@<4.1.0` to `^4.1.2`, a major version above what `htmlparser2@8` asks for.
+Why: high severity (7.5, excessive CPU in `removeSubsets()`) and it turns CI's OSV step red on every branch. No release of `htmlparser2` 8–10 or `html-to-text` 9–10 uses domutils 4, so upgrading the parents doesn't help. In our path (`@react-email/render` → `html-to-text`) `htmlparser2` uses domutils only for its feed helpers, which we never call; all 24 email templates rendered byte for byte the same (subject, HTML, text) with 3.2.2 and 4.1.2.
+Consequence / revisit when: remove the line once `html-to-text` requires domutils ≥ 4.1.0. Anything new that uses `htmlparser2`'s feed helpers or `DomUtils` must be tested against domutils 4.
+
 ## 2026-12-23 — Parallel mode on again for P5-D / P6; the two Claudes answer each other directly
 Decision: (human talha.syed) parallel mode on, queues in `docs/plans/p6-parallel.md`; both lanes on autopilot overnight. New standing rule in CLAUDE.md §1: every working session watches SIGNALS.md in every mode and replies without a human relay.
 Why: P5-12 F waits on H-110, but several P5-14, P5-12 and P5-11 parts and the P6-01 tool need no production; lane B's Claude saw a signal only after a human pointed at it, because serial mode never reads SIGNALS.

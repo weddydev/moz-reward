@@ -203,6 +203,27 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
     expect(() => setKey(PARALLEL, "Nope", "x")).toThrow(/no "Nope:" line/);
   });
 
+  /** `PX-nn`, or an ad-hoc item (`fix-…`, `fu-<this lane>-…`): `claim` takes only queued items (KI-249). */
+  const isProcessItem = (raw: string, lane: string) =>
+    /^(?:PX-\d{2}|fix(?:-[a-z0-9]+)+)$/.test(raw) ||
+    /^fu-([AB])(?:-[a-z0-9]+)+$/.exec(raw)?.[1] === lane;
+
+  it("a queue's process item is PX-nn or a well-formed ad-hoc item of that lane, nothing else", () => {
+    for (const ok of ["PX-04", "fu-A-c313", "fix-qa-1212-1"])
+      expect(isProcessItem(ok, "A"), ok).toBe(true);
+    for (const bad of [
+      "DR-01 (finish)",
+      "fu-B-c114",
+      "fu-A-",
+      "fu-c313",
+      "fix",
+      "P5-1",
+      "notes",
+      "",
+    ])
+      expect(isProcessItem(bad, "A"), bad).toBe(false);
+  });
+
   // The queues are live data the human re-orders (PX-02 was queued on 3 Dec), so this checks their
   // shape, never which items sit where (KI-200).
   it("the committed PARALLEL.md parses: both lanes, well-formed queues, no item twice", () => {
@@ -213,7 +234,7 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
       expect(queue.length).toBeGreaterThan(0);
       for (const raw of queue) {
         const item = parseItem(raw);
-        if (item.kind === "process") expect(raw).toMatch(/^PX-\d{2}$/);
+        if (item.kind === "process") expect(isProcessItem(raw, lane), raw).toBe(true);
       }
     }
     const all = [...s.queues.values()].flat();
