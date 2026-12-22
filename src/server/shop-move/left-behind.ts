@@ -5,7 +5,7 @@ import {
   MOVED_BLOCK_REASON,
   readMoveSource,
   readSignInStates,
-  recordSignInClosed,
+  recordSignInRun,
   type SignInState,
 } from "@/server/repos/shop-move";
 import { blockCustomer } from "@/server/services/admin-customers";
@@ -50,18 +50,24 @@ export type SignInReport = {
  * Blocks the moved people's staging accounts through the admin's own block (`admin_block_user`), one transaction and
  * one `customer.block` audit row each, in the name of the admin who runs the move. That block refuses anyone on a
  * shop's team and any admin (P4-09): they are reported, never worked around. A second run takes up where one stopped.
+ * The run's own audit row comes before the first block, so one that is cut off is on record too; a second one says
+ * how it ended.
  */
 export async function closeSignIn(
   scope: SystemScope,
   // admin-scope: the audited block of the accounts the list names, one by one
   admin: AdminScope,
   list: MovedList,
-  commit: boolean,
+  /** Who runs it, by their login on the host; null: a dry run. */
+  operator: string | null,
 ): Promise<SignInReport> {
   const ids = list.people.map((p) => p.id);
   const before = await readSignInStates(scope, ids);
   let after = before;
-  if (commit) {
+  const run = { adminId: admin.userId, operator: operator ?? "", listed: ids.length };
+  if (operator !== null) {
+    const open = [...before.values()].filter((s) => s === "open").length;
+    await recordSignInRun(scope, { ...run, step: "start", open });
     for (const [userId, state] of before) {
       if (state !== "open") continue;
       try {
@@ -79,12 +85,7 @@ export async function closeSignIn(
   const blocked = [...before].filter(
     ([id, s]) => s === "open" && after.get(id) === "closed",
   ).length;
-  if (commit)
-    await recordSignInClosed(scope, {
-      adminId: admin.userId,
-      listed: ids.length,
-      blocked,
-      stillOpen: stillOpen.length,
-    });
+  if (operator !== null)
+    await recordSignInRun(scope, { ...run, step: "end", blocked, stillOpen: stillOpen.length });
   return { listed: ids.length, blocked, stillOpen };
 }

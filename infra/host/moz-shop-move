@@ -150,6 +150,12 @@ check_move_args() {
 # Seams: what the tests replace.
 # ---------------------------------------------------------------------------------------------------------------
 is_terminal() { [[ -t 0 && -t 2 ]]; }
+# operator: who runs this, by their login on the host. sudo sets the name; it is checked before it goes anywhere.
+operator() {
+  local name=${SUDO_USER:-root}
+  [[ $name =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "the login that runs this isn't a plain user name"
+  echo "$name"
+}
 # make_dir <mode> <owner:group> <path>
 make_dir() { install -d -m "$1" -o "${2%:*}" -g "${2#*:}" "$3"; }
 keep_list() { install -m 0600 -o root -g root "$1" "$2"; }
@@ -606,12 +612,17 @@ cmd_reconcile() {
   attended list_run reconcile
 }
 cmd_close_sign_in() {
-  local imported
+  local imported who
   own_image staging
   need_list
   if [[ $COMMIT == yes ]]; then
+    who=$(operator) || exit 1
+    is_terminal || die "closing sign-ins needs a person at a terminal"
     imported=$(this_move_imported) || exit 1
     [[ $imported == yes ]] || die "nothing is imported yet: people would be locked out of both"
+    # The first two arguments are --admin and the id (check_move_args).
+    confirm "Admin ${ARGS[1]} runs this move and agreed that every block is made in their name." || die "not confirmed"
+    ARGS+=(--operator "$who")
   fi
   CONTAINER_ENV=staging
   attended list_run close-sign-in "${ARGS[@]}"

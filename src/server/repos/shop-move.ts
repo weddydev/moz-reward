@@ -409,9 +409,12 @@ export async function readSignInStates(
   return new Map([...rows].map((r) => [r.id, r.state]));
 }
 
-export async function recordSignInClosed(
+/** One row before the first block, one after the last. */
+export async function recordSignInRun(
   scope: SystemScope,
-  meta: { adminId: string; listed: number; blocked: number; stillOpen: number },
+  meta: { adminId: string; operator: string; listed: number } & (
+    { step: "start"; open: number } | { step: "end"; blocked: number; stillOpen: number }
+  ),
 ): Promise<void> {
   await transaction(scope, (tx) =>
     audit(tx, { actor: scope, action: "shop.move_sign_in_closed", entity: "system", meta }),

@@ -162,12 +162,12 @@ afterEach(() => {
 type Ran = { status: number | null; stdout: string; stderr: string; calls: string[] };
 const program = `source "$1"; shift; ${STUBS}\nguarded "$@"`;
 const YES = "yes\n".repeat(30);
-function move(argv: string[], opts: { fail?: string; answers?: string } = {}): Ran {
+function move(argv: string[], opts: { fail?: string; answers?: string; user?: string } = {}): Ran {
   writeFileSync(at("calls"), "");
   const r = spawnSync(bash, ["-c", program, "_", script, ...argv], {
     encoding: "utf8",
     input: opts.answers ?? YES,
-    env: { ...process.env, MOZ_T: t, FAIL: opts.fail ?? "" },
+    env: { ...process.env, MOZ_T: t, FAIL: opts.fail ?? "", SUDO_USER: opts.user ?? "" },
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls: read("calls").split("\n") };
 }
@@ -630,6 +630,26 @@ describe("[P6-01] moz-shop-move: finish and forget [2]", () => {
     const ran = ok(["finish"]);
     expect(steps(ran.calls)).toEqual(["production start worker", "unmount"]);
     expect(readdirSync(at("state"))).toEqual([]);
+  });
+
+  it("close-sign-in --commit asks whether the named admin agreed, and passes on who runs it", () => {
+    ready();
+    ok(IMPORT);
+    const close = ["close-sign-in", "--admin", USER, "--commit"];
+    const no = move(close, { answers: "no\n" });
+    expect(no.status).toBe(1);
+    expect(no.stderr).toContain(`Admin ${USER}`);
+    expect(steps(no.calls)).toEqual([]);
+    state({ "no-terminal": "" });
+    expect(move(close).stderr).toContain("terminal");
+    rmSync(at("no-terminal"));
+    expect(ok(close, { user: "zoe" }).calls.join()).toMatch(/--commit --operator zoe$/);
+    expect(ok(close).calls.join()).toMatch(/--operator root$/);
+    // What sudo says is checked, not trusted, and never repeated.
+    const odd = move(close, { user: "zoe; reboot" });
+    expect(odd.status).toBe(1);
+    expect(odd.stderr).not.toContain("reboot");
+    expect(steps(odd.calls)).toEqual([]);
   });
 
   it("start refuses while an imported archive waits for finish; close-sign-in --commit waits for the import", () => {

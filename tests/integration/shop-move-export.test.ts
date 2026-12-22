@@ -883,7 +883,7 @@ describe("[P6-01] close-sign-in", () => {
 
   it("blocks with the existing audited block, ends sessions, reports the team, audits the run; reconcile stays clean", async () => {
     const w = await world();
-    const ran = await w.run(["--commit"]);
+    const ran = await w.run(["--commit", "--operator", "zoe"]);
     // The owner is on a team: the block refuses team accounts, so the run says it isn't finished.
     expect(ran).toMatchObject({
       code: 1,
@@ -901,24 +901,44 @@ describe("[P6-01] close-sign-in", () => {
     const audits = await db()
       .select()
       .from(auditLogs)
-      .where(inArray(auditLogs.action, ["customer.block", "shop.move_sign_in_closed"]));
+      .where(inArray(auditLogs.action, ["customer.block", "shop.move_sign_in_closed"]))
+      .orderBy(auditLogs.at);
     expect(audits.find((a) => a.entityId === w.member.id)).toMatchObject({
       action: "customer.block",
       actorId: w.admin.id,
     });
-    const runRow = audits.find((a) => (a.meta as { adminId?: string }).adminId === w.admin.id);
-    expect(runRow).toMatchObject({
-      action: "shop.move_sign_in_closed",
-      actorRole: "system",
-      meta: { listed: 2, blocked: 1, stillOpen: 1 },
-    });
+    const runRows = audits.filter((a) => (a.meta as { adminId?: string }).adminId === w.admin.id);
+    const as = { adminId: w.admin.id, operator: "zoe", listed: 2 };
+    expect(runRows.map((a) => [a.action, a.actorRole, a.meta])).toEqual([
+      ["shop.move_sign_in_closed", "system", { ...as, step: "start", open: 1 }],
+      ["shop.move_sign_in_closed", "system", { ...as, step: "end", blocked: 1, stillOpen: 1 }],
+    ]);
     expect((await cli(["reconcile"], { stdin: w.list })).lines).toEqual([
       "reconcile: 0 of 2 people changed",
     ]);
     // Again: nothing left to block.
-    expect((await w.run(["--commit"])).lines.at(-1)).toBe(
+    expect((await w.run(["--commit", "--operator", "zoe"])).lines.at(-1)).toBe(
       "close-sign-in: blocked 0 of 2, still open 1",
     );
+  });
+
+  it("the run's own record comes first: when it can't be written, nobody is blocked", async () => {
+    const w = await world();
+    await db().execute(sql`REVOKE INSERT ON audit_logs FROM moz_worker`);
+    try {
+      expect((await w.run(["--commit", "--operator", "zoe"])).code).toBe(1);
+    } finally {
+      await db().execute(sql`GRANT INSERT ON audit_logs TO moz_worker`);
+    }
+    expect(await w.blockedAt(w.member.id)).toBeNull();
+    // A dry run leaves none.
+    await w.run([]);
+    expect(
+      await db()
+        .select({ id: auditLogs.id })
+        .from(auditLogs)
+        .where(sql`${auditLogs.meta} ->> 'adminId' = ${w.admin.id}`),
+    ).toEqual([]);
   });
 
   it("someone an admin blocked for another reason stays that way, and reconcile still names them", async () => {
@@ -929,7 +949,7 @@ describe("[P6-01] close-sign-in", () => {
       reason: "Abusive messages to staff.",
       ip: "",
     });
-    expect((await w.run(["--commit"])).lines.at(-1)).toBe(
+    expect((await w.run(["--commit", "--operator", "zoe"])).lines.at(-1)).toBe(
       "close-sign-in: blocked 0 of 2, still open 1",
     );
     expect((await cli(["reconcile"], { stdin: w.list })).lines[0]).toBe(`${w.member.id} block`);
@@ -938,10 +958,12 @@ describe("[P6-01] close-sign-in", () => {
   it("refuses production, an unknown admin, a moderator, a removed admin and the break-glass account", async () => {
     const w = await world();
     const refusedAs = async (id: string) => {
-      const ran = await cli(["close-sign-in", "--admin", id, "--commit"], { stdin: w.list });
+      const ran = await cli(["close-sign-in", "--admin", id, "--commit", "--operator", "zoe"], {
+        stdin: w.list,
+      });
       expect(ran).toMatchObject({ code: 2 });
     };
-    expect((await w.run(["--commit"], { appEnv: "production" })).code).toBe(2);
+    expect((await w.run(["--commit", "--operator", "zoe"], { appEnv: "production" })).code).toBe(2);
     await refusedAs(newId());
     await refusedAs(w.member.id);
     const [moderator, removed, glass] = [

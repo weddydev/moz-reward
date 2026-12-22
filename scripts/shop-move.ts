@@ -10,7 +10,7 @@
  *   node cli/shop-move.mjs clean-files --shops <id,…> [--commit]
  *     photo files of an import that didn't happen; only shops with no row on production
  *   node cli/shop-move.mjs reconcile                                  the list on stdin; read-only
- *   node cli/shop-move.mjs close-sign-in --admin <id> [--commit]      the list on stdin
+ *   node cli/shop-move.mjs close-sign-in --admin <id> [--commit --operator <login>]   the list on stdin
  */
 import "./load-env";
 import { bootOrExit, runBootChecks } from "@/server/boot";

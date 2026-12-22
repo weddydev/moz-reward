@@ -58,6 +58,11 @@ describe("[P6-01] shop-move arguments", () => {
     [["reconcile", "--commit"]],
     [["close-sign-in"]],
     [["close-sign-in", "--admin", "zoe@example.test"]],
+    [["close-sign-in", "--admin", ADMIN, "--commit"]],
+    [["close-sign-in", "--admin", ADMIN, "--operator", "zoe"]],
+    [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe smith"]],
+    [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", ""]],
+    [["reconcile", "--operator", "zoe"]],
   ])("refuses %j without repeating what was typed", (argv) => {
     const args = shopMoveArgs(argv);
     if (!("error" in args)) throw new Error("not refused");
@@ -95,16 +100,17 @@ describe("[P6-01] shop-move arguments", () => {
     });
   });
 
-  it("reconcile takes nothing; close-sign-in names the admin and is a dry run by default", () => {
+  it("reconcile takes nothing; close-sign-in names the admin and is a dry run by default; for real it names the operator", () => {
     expect(shopMoveArgs(["reconcile"])).toEqual({ command: "reconcile" });
     expect(shopMoveArgs(["close-sign-in", "--admin", ADMIN])).toEqual({
       command: "close-sign-in",
       admin: ADMIN,
       commit: false,
+      operator: null,
     });
-    expect(shopMoveArgs(["close-sign-in", "--admin", ADMIN, "--commit"])).toMatchObject({
-      commit: true,
-    });
+    expect(
+      shopMoveArgs(["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe-s"]),
+    ).toMatchObject({ commit: true, operator: "zoe-s" });
   });
 });
 

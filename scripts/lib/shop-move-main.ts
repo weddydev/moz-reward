@@ -196,7 +196,7 @@ async function runCloseSignIn(args: Args<"close-sign-in">, io: ShopMoveIo): Prom
     return 2;
   }
   const admin = mintAdminScope({ userId: args.admin, role });
-  const { listed, blocked, stillOpen } = await closeSignIn(scope, admin, list, args.commit);
+  const { listed, blocked, stillOpen } = await closeSignIn(scope, admin, list, args.operator);
   for (const { id, state } of stillOpen)
     if (args.commit || state !== "open") io.line(`${id} still open: ${state}`);
   io.line(

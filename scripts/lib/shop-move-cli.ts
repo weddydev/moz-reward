@@ -8,7 +8,7 @@ export const SHOP_MOVE_USAGE = `usage (key, archive or list on stdin, never as a
   shop-move import --launch-at <time with its zone> [--commit --expect <the dry run's digest>]
   shop-move clean-files --shops <id,…> [--commit]
   shop-move reconcile
-  shop-move close-sign-in --admin <id> [--commit]`;
+  shop-move close-sign-in --admin <id> [--commit --operator <login>]`;
 
 export type ShopMoveArgs =
   | {
@@ -32,7 +32,13 @@ export type ShopMoveArgs =
       commit: boolean;
     }
   | { command: "reconcile" }
-  | { command: "close-sign-in"; admin: string; commit: boolean };
+  | {
+      command: "close-sign-in";
+      admin: string;
+      commit: boolean;
+      /** Who runs it on the host (their login there), for the audit row; only with `commit`. */
+      operator: string | null;
+    };
 
 const uuid = z.uuid().max(36);
 const launchTime = z.iso.datetime({ offset: true }).max(40);
@@ -40,6 +46,10 @@ const digest = z
   .string()
   .max(64)
   .regex(/^[0-9a-f]{64}$/);
+const login = z
+  .string()
+  .max(32)
+  .regex(/^[a-z_][a-z0-9_-]*$/);
 const MAX_SHOPS = 100;
 
 /** What was typed is never repeated in the error: it could be a name or an address. */
@@ -56,6 +66,7 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
         admin: { type: "string" },
         "launch-at": { type: "string" },
         expect: { type: "string" },
+        operator: { type: "string" },
         commit: { type: "boolean" },
       },
       allowPositionals: true,
@@ -97,9 +108,13 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
     return { command, shops: [...new Set(shops)], commit };
   }
   if (command === "reconcile" && only()) return { command };
-  if (command === "close-sign-in" && only("admin", "commit")) {
+  if (command === "close-sign-in" && only("admin", "commit", "operator")) {
     if (!uuid.safeParse(values.admin).success) return bad("--admin: the acting admin's user id");
-    return { command, admin: values.admin ?? "", commit };
+    const { operator } = values;
+    if (commit !== (operator !== undefined)) return bad("--commit and --operator go together");
+    if (commit && !login.safeParse(operator).success)
+      return bad("--operator: the login of who runs it");
+    return { command, admin: values.admin ?? "", commit, operator: operator ?? null };
   }
   return bad("not a command, or an option that isn't its own");
 }
