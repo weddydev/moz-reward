@@ -1,6 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
+import * as authRoute from "@/app/api/auth/[...all]/route";
 import { FRAUD_LIMITS } from "@/lib/fraud/rules";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
@@ -380,7 +381,8 @@ async function passkeySignIn(userId: string, device: Headers): Promise<Response>
   );
   const headers = withDevice(cookieHeaderFrom(options));
   headers.set("content-type", "application/json");
-  return getAuth().handler(
+  // Through our own route, as the browser does (it reads the body itself, C-231).
+  return authRoute.POST(
     new Request(`${appUrl.origin}/api/auth/passkey/verify-authentication`, {
       method: "POST",
       headers,

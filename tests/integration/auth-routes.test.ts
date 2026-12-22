@@ -7,6 +7,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { sessions, users } from "@/server/db/schema";
 import { markSessionMfaVerified } from "@/server/testing/factories";
 import { TEST_PASSWORD, cookieHeaderFrom, createPasswordUser } from "../fixtures/auth";
+import { chunkedBody } from "../support/chunked-body";
 
 type Endpoint = { path?: string; options?: { metadata?: { SERVER_ONLY?: boolean } } };
 const ORIGIN = "http://localhost:3000";
@@ -87,5 +88,90 @@ describe("[P0-19] /update-user accepts only a bounded display name", () => {
     expect(res.status).toBe(200);
     const [row] = await db().select().from(users).where(eq(users.id, user.id));
     expect(row?.name.trim()).toBe("Priya Patel");
+  });
+});
+
+describe("[P5-14] /api/auth/* reads a POST body only up to the route's own cap (C-231)", () => {
+  const CAP = 64 * 1024;
+  const JSON_POST = { origin: ORIGIN, "content-type": "application/json" };
+  /** A valid sign-in with a long extra field: only its size can refuse it. */
+  const prefix = '{"email":"cap@test.moz.invalid","password":"not-the-password","x":"';
+  const send = (body: ReturnType<typeof chunkedBody>, headers: Record<string, string>) =>
+    call("POST", "/sign-in/email", { headers: { ...JSON_POST, ...headers }, ...body.init });
+
+  async function expectTooLarge(res: Response): Promise<void> {
+    expect(res.status).toBe(413);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toEqual({
+      code: "PAYLOAD_TOO_LARGE",
+      message: "That's too much to send in one go. Please shorten it and try again.",
+    });
+  }
+
+  it.each([
+    ["a plain request", {}],
+    ["a prefetch request", { "next-router-prefetch": "1", purpose: "prefetch" }],
+  ])("%s over the cap: 413, and reading stops at the cap", async (_name, extra) => {
+    const declared = chunkedBody(1024 * 1024, { prefix });
+    await expectTooLarge(await send(declared, { ...extra, "content-length": "1048576" }));
+    expect(declared.sent()).toBe(0);
+
+    for (const headers of [{}, { "content-length": "10" }]) {
+      const chunked = chunkedBody(1024 * 1024, { prefix });
+      await expectTooLarge(await send(chunked, { ...extra, ...headers }));
+      expect(chunked.sent()).toBe(CAP + 1024);
+      expect(chunked.cancelled()).toBe(true);
+    }
+  });
+
+  it("a path that isn't served answers 404 without reading the body", async () => {
+    const body = chunkedBody(1024 * 1024);
+    const res = await call("POST", "/not-a-route", { headers: JSON_POST, ...body.init });
+    expect(res.status).toBe(404);
+    expect(body.sent()).toBe(0);
+  });
+
+  it("sign-out with an empty body ends the session", async () => {
+    const user = await createPasswordUser();
+    const signedIn = await call("POST", "/sign-in/email", {
+      headers: JSON_POST,
+      body: JSON.stringify({ email: user.email, password: TEST_PASSWORD }),
+    });
+    expect(signedIn.status).toBe(200);
+    const mine = () => db().select().from(sessions).where(eq(sessions.userId, user.id));
+    expect(await mine()).toHaveLength(1);
+    const headers = cookieHeaderFrom(signedIn);
+    headers.set("content-type", "application/json");
+    const out = await call("POST", "/sign-out", { headers, body: "" });
+    expect(out.status).toBe(200);
+    expect(await mine()).toHaveLength(0);
+  });
+
+  it("the largest passkey registration a browser can send is far below the cap and reaches the library", async () => {
+    // Attestation "none", the longest credential id WebAuthn allows (1,023 bytes) and an RSA-4096 key.
+    const b64url = (bytes: number) => Buffer.alloc(bytes, 1).toString("base64url");
+    const id = b64url(1023);
+    const authData = 37 + 16 + 2 + 1023 + 540;
+    const body = JSON.stringify({
+      name: "x".repeat(100),
+      response: {
+        id,
+        rawId: id,
+        type: "public-key",
+        authenticatorAttachment: "cross-platform",
+        clientExtensionResults: { credProps: { rk: true } },
+        response: {
+          clientDataJSON: b64url(512),
+          attestationObject: b64url(authData + 64),
+          authenticatorData: b64url(authData),
+          publicKey: b64url(550),
+          publicKeyAlgorithm: -257,
+          transports: ["usb", "nfc", "ble", "hybrid", "internal"],
+        },
+      },
+    });
+    expect(body.length).toBeLessThan(9 * 1024);
+    const res = await call("POST", "/passkey/verify-registration", { headers: JSON_POST, body });
+    expect([400, 401, 403]).toContain(res.status); // refused for having no session, not for its size
   });
 });
