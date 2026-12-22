@@ -35,7 +35,7 @@ export const applications = pgTable(
     /**
      * P5-05 (C-132): the Shop Terms version agreed (`SHOP_TERMS_VERSION`, src/lib/consent-versions.ts), set by the
      * service beside `terms_accepted_at` on every new row. NULL on rows from before versions (shown as "v0"); 1–32
-     * characters otherwise (0137).
+     * characters otherwise (0137). The web role's INSERT policy needs a known version (0147, C-313).
      */
     termsVersion: text(),
     /** End of this application's 24-hour duplicate window (default now() + 24 h; exclusion constraint). */

@@ -14,7 +14,9 @@ import { NOTIFICATION_CATEGORY_CONSENT_VERSION } from "@/lib/notification-prefer
  * - `marketing`: `marketing_consents.wording_version` (a shop's offers and news opt-in).
  * - `notification-category`: `notification_category_consents.wording_version` (global marketing categories).
  * - `analytics-cookie`: the `v<N>` in the analytics consent cookie (not stored in the database).
- * - `shop-terms`: `applications.terms_version` (the Shop Terms page agreed on `/join`, C-132).
+ * - `shop-terms`: `applications.terms_version` (the Shop Terms page agreed on `/join`, C-132). The database keeps the
+ *   same list in the `applications_public_insert` policy (0147, C-313): appending here needs a migration in the same
+ *   release that ALTERs the policy with the new list (earlier versions kept), or `/join` refuses every application.
  *
  * Server and tests only (it pulls in the Shop Terms text); the `/join` page hands the form the version as a prop.
  */

@@ -1,17 +1,18 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
+import { CONSENT_VERSION_HISTORY, SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import {
   mintAdminScope,
   mintCustomerScope,
   mintShopScope,
   publicScope,
+  systemScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { applications } from "@/server/db/schema";
 import { transaction, withScope } from "@/server/repos/_base";
-import { insertApplication } from "@/server/repos/applications";
+import { insertApplication, markApplicationConfirmed } from "@/server/repos/applications";
 import { ipKey, LOCAL_IP, limiterKey, limiterRedis } from "@/server/security/rate-limit";
 import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
 import { fakeEmail } from "@/server/testing/factories";
@@ -121,6 +122,7 @@ describe("[P2-08] the database walls around applications", () => {
           payload: p,
           submissionId: newId(),
           termsAcceptedAt: new Date(),
+          termsVersion: SHOP_TERMS_VERSION,
           ...extra,
         }),
       );
@@ -142,17 +144,83 @@ describe("[P2-08] the database walls around applications", () => {
       const state = await sqlState(
         withScope(scope, (q) =>
           q.execute(
-            // The same statement the public scope runs, under a tenant scope's settings.
-            insertSql(newId(), payload()),
+            // The same statement the public scope runs (a known terms version included, so the scope is the only
+            // thing refused), under a tenant scope's settings.
+            insertSql(newId(), payload(), SHOP_TERMS_VERSION),
           ),
         ),
       );
       expect(state, scope.kind).toBe("42501");
     }
   });
+
+  /** [P5-14] C-313: the INSERT policy needs a Shop Terms version the registry knows (0147). */
+  it("[P5-14] an application without a known Shop Terms version is refused by the database (C-313)", async () => {
+    const attempt = (version: string | null | undefined) =>
+      sqlState(withScope(visitor, (q) => q.execute(insertSql(newId(), payload(), version))));
+    expect(await attempt(undefined), "column left out").toBe("42501");
+    expect(await attempt(null), "NULL").toBe("42501");
+    for (const version of ["", " ", "v0", "2026-01-01", `${SHOP_TERMS_VERSION} `, "x".repeat(33)]) {
+      expect(await attempt(version), JSON.stringify(version)).toBe("42501");
+    }
+    // Every version ever shipped is taken, not only today's: while a new wording deploys, the release still running
+    // sends the one before.
+    for (const version of CONSENT_VERSION_HISTORY["shop-terms"]) {
+      expect(await attempt(version), version).toBe("ok");
+    }
+  });
+
+  it("[P5-14] the policy's versions are exactly the registry's (a new wording needs a migration)", async () => {
+    const [policy] = await db().execute<{ check: string }>(sql`
+      SELECT with_check AS "check" FROM pg_policies
+       WHERE tablename = 'applications' AND policyname = 'applications_public_insert'`);
+    const list = /terms_version = (?:ANY \(ARRAY\[(.+?)\]\)|('[^']*'::text))/.exec(
+      policy?.check ?? "",
+    );
+    const versions = [...(list?.[1] ?? list?.[2] ?? "").matchAll(/'([^']*)'::text/g)].map(
+      (m) => m[1],
+    );
+    expect(
+      versions.sort(),
+      "append the version to applications_public_insert in the same release (drizzle/0147, src/lib/consent-versions.ts)",
+    ).toEqual([...CONSENT_VERSION_HISTORY["shop-terms"]].sort());
+  });
+
+  it("[P5-14] a row from before versions (NULL) is untouched: an admin still rejects it, the worker still stamps it", async () => {
+    const w = await world();
+    const admin = w.principals.admin_owner;
+    if (!admin) throw new Error("world principals");
+    const id = newId();
+    // As the table owner: how such a row exists today (written before 0137).
+    await db().execute(insertSql(id, payload(), null));
+    await markApplicationConfirmed(systemScope("test: C-313 old row"), id);
+    const rejected = await withScope(mintAdminScope({ userId: admin.userId, role: "owner" }), (q) =>
+      q.execute(sql`
+        UPDATE applications SET status = 'rejected', rejection_reason = 'Outside the area we cover',
+          reviewed_by = ${admin.userId}, reviewed_at = now()
+         WHERE id = ${id} RETURNING id`),
+    );
+    expect(rejected).toHaveLength(1);
+    const [row] = await db().select().from(applications).where(eq(applications.id, id));
+    expect(row).toMatchObject({ status: "rejected", termsVersion: null });
+    expect(row?.confirmationSentAt).toBeInstanceOf(Date);
+  });
+
+  it("[P5-14] the version's length CHECK is validated, so it holds for the old rows too", async () => {
+    const [check] = await db().execute<{ convalidated: boolean }>(sql`
+      SELECT convalidated FROM pg_constraint WHERE conname = 'applications_terms_version_length'`);
+    expect(check?.convalidated).toBe(true);
+  });
 });
 
-function insertSql(id: string, p: { email: string; businessName: string }) {
-  return sql`INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at)
-    VALUES (${id}, ${p.email}, ${p.businessName}, 'monthly', ${JSON.stringify(p)}::jsonb, ${newId()}, now())`;
+/** `version` undefined leaves the column out (the statement of a release from before 0137). */
+function insertSql(
+  id: string,
+  p: { email: string; businessName: string },
+  version: string | null | undefined,
+) {
+  const column = version === undefined ? sql`` : sql`, terms_version`;
+  const value = version === undefined ? sql`` : sql`, ${version}`;
+  return sql`INSERT INTO applications (id, email, business_name, plan, payload, submission_id, terms_accepted_at${column})
+    VALUES (${id}, ${p.email}, ${p.businessName}, 'monthly', ${JSON.stringify(p)}::jsonb, ${newId()}, now()${value})`;
 }
