@@ -42,12 +42,16 @@ async function saudiShop(
 
 /**
  * The page's visible text has none of the UK words; a hit names the page and the words around it. A picker's
- * options are left out: the sell form's currency picker rightly offers "British pound (£)" as one choice.
+ * options are left out: the sell form's currency picker rightly offers "British pound (£)" as one choice. So are
+ * other sellers' listings ("Similar near you"): each shows its own currency, and in a full run they include the
+ * UK listings other specs create, priced in £ (main CI 50927865410).
  */
 async function expectNoUkWords(page: Page, where: string): Promise<void> {
   let text = await page.locator("body").innerText();
   for (const option of await page.locator("select option").allInnerTexts())
     text = text.replace(option, "");
+  for (const other of await page.getByTestId("listing-similar").allInnerTexts())
+    text = text.replace(other, "");
   const hit = UK_WORDS.exec(text);
   expect(
     hit ? `${where}: …${text.slice(Math.max(0, hit.index - 80), hit.index + 80)}…` : null,
