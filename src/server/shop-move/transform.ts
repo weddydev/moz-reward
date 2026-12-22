@@ -128,7 +128,7 @@ function at<T>(table: string, column: string, fn: () => T): T {
 }
 
 /** True for a column that travels in the archive. */
-const travels = (cell: Cell): boolean => !cell.omit && cell.sql === undefined;
+export const travels = (cell: Cell): boolean => !cell.omit && cell.sql === undefined;
 
 /** One source row as it enters the archive, or null when an excluded person's row stays behind (plan §5). */
 export function exportRow(
@@ -179,7 +179,7 @@ export function importRow(table: MovedKey, row: Row, ctx: ImportContext): Import
 }
 
 // ── Time, in microseconds ─────────────────────────────────────────────────────────────────────────────────────
-const UTC_TEXT = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\+00$/;
+export const UTC_TEXT = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?\+00$/;
 
 /** Postgres's text of a timestamptz in a UTC session, as microseconds since 1970. */
 function micros(text: string): bigint {
