@@ -27,9 +27,9 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Watch (Badshah's laptop, 20 Dec):** the old laptop is back (human 20 Dec); its repo state since ~17 Dec is unknown: `/resume` from a clean main, never build on a stale copy (`git status`, `git fetch`, compare). Staging is open (no basic auth since DR-02; the staging-auth file isn't needed). **SSH to the VPS works from Badshah's laptop (H-133 done 20 Dec 23:55):** `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh badeshah@72.61.17.208` (key `badeshah-wsl` has a passphrase: after a WSL restart Badshah re-runs `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`; `rm -f` the socket and start `ssh-agent -a` on it first if the agent is gone). **Never `pnpm demo:credentials` for staging in a Claude session** (DR-02 M3). Never `db:seed --reset` on staging without the human's word ("Staging stays unbroken", 21 Dec). **Never symlink node_modules into a worktree** (KI-145).
 
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-23 04:26 IST, talha.syed (autopilot; soft stop 09:30; restart timers 05:16 and 10:21)
-- **Now:** `fu-A-c313` merged to main (C-313 closed, migration 0147; CI 51186094568 green on `1f83ab6b`); main's CI, the Deploy and the staging check (incl. `/join`) follow.
-- **Next (exact):** `fu-A-c231` (worktree `../moz-c231`, local `10041c94`, `gate:task` PASS 04:25, security reviews PASS: rebase, push, green CI, land) → `fu-A-p512k` (worktree `moz-reward`, `45088bdd`: CI, land) → `fu-A-p511prep` (worktree `../moz-p511prep`, `d0183c51` local only; integration, k6 local runs and `gate:task` NOT run) → follow-ups.
+- **Last updated:** 2026-12-23 05:09 IST, talha.syed (autopilot; soft stop 09:30; restart timers 05:16 and 10:21)
+- **Now:** `fu-A-c313` on main (`1a796c76`, main CI 51191935190 green); Deploy 51197531652 attempt 1 failed on the KI-252 ssh timeout, attempt 2 running. Then the staging check (incl. `/join`).
+- **Next (exact):** land `fu-A-c231` (`../moz-c231` `92b8879c`: CI 51192477787 green, `gate:task` PASS on the same code, security reviews PASS) once that Deploy is good → `fu-A-p512k` (`moz-reward` `c30a1bc2`, stacked on c231, CI 51193944624) → `fu-A-p511prep` (`../moz-p511prep`, not pushed; a subagent is running its local tests and `gate:task`) → follow-ups.
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
