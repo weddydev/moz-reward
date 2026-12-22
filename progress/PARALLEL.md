@@ -32,4 +32,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| — | — | — | — |
+| pnpm-lock.yaml | B | fix-osv-domutils | 2026-12-23 01:02 |
