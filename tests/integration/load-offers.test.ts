@@ -189,7 +189,7 @@ describe("[P3-14] load seed: the scan shop's load offers (step K, criterion 3)",
 
       const removed = await cli(["remove"]);
       expect(removed.rc, removed.log.join("\n")).toBe(0);
-      expect(removed.log[0]).toMatch(/^load-seed: removed; left \{"users":0,"shops":0,/);
+      expect(removed.log[1]).toMatch(/^load-seed: removed; left \{"users":0,"shops":0,/);
       const left = await one<{ offers: number; claims: number; codes: number; priv: number }>(sql`
         SELECT (SELECT count(*)::int FROM offers WHERE shop_id = ${SHOP}::uuid) AS offers,
                (SELECT count(*)::int FROM offer_claims WHERE shop_id = ${SHOP}::uuid) AS claims,

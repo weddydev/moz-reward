@@ -129,8 +129,10 @@ describe("[P3-14] load seed: the fan-out shop (criterion 4)", () => {
     await cli(["seed", "--fanout", String(MEMBERS)]);
     const out = await cli(["remove"]);
     expect(out.rc).toBe(0);
-    expect(out.log[0]).toMatch(/^load-seed: removed; left \{"users":0,"shops":0,/);
-    expect(out.log[0]).toMatch(/consent record\(s\) kept \(append-only\)/);
+    // P5-11: what is about to go is printed first.
+    expect(out.log[0]).toMatch(/^load-seed: removing \{"users":251,"shops":1,/);
+    expect(out.log[1]).toMatch(/^load-seed: removed; left \{"users":0,"shops":0,/);
+    expect(out.log[1]).toMatch(/consent record\(s\) kept \(append-only\)/);
     const left = await one<{ shops: number; staff: number; members: number }>(sql`
       SELECT (SELECT count(*)::int FROM shops WHERE id = ${SHOP}::uuid) AS shops,
              (SELECT count(*)::int FROM users WHERE id = ${OWNER}::uuid) AS staff,
@@ -186,7 +188,7 @@ describe("[P3-14] fan-out timer (criterion 4)", () => {
       // The CLI's own cleanup after a real fan-out (inbox rows, push jobs, the announcement and its slot): all gone.
       const removed = await cli(["remove"]);
       expect(removed.rc).toBe(0);
-      expect(removed.log[0]).toMatch(
+      expect(removed.log[1]).toMatch(
         /^load-seed: removed; left \{"users":0,"shops":0,"customers":0,"staff":0,"memberships":0,"ledgerEntries":0\}; /,
       );
       expect(await announcements()).toBe(0);
