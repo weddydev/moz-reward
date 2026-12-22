@@ -116,6 +116,7 @@ compose() {
           if [[ $* == *--commit* ]]; then cat "$T/moved-shops" >>"$T/imported"; fi ;;
         *" reconcile"*)
           rm -f "$T/container"
+          if [[ $* == *--sign-ins* ]]; then cat "$T/sign-ins" >&2; fi
           cat "$T/reconcile" >&2; ! has_fail reconcile ;;
         *) rm -f "$T/container" ;;
       esac ;;
@@ -154,6 +155,7 @@ beforeEach(() => {
     core: "core",
     "caddy-env": "APP_HOST=x\nMAINTENANCE=on",
     reconcile: "reconcile: 0 of 2 people changed",
+    "sign-ins": "sign-ins: 1 of 2 still open on staging",
   });
   writeFileSync(at("calls"), "");
 });
@@ -227,7 +229,10 @@ describe("[P6-01] moz-shop-move: what it takes", () => {
         .map((c) => c.split(" ")[0]);
     expect(where(["export", "--shops", "K7Q42M"])).toEqual(["staging"]);
     expect(where(DRY)).toEqual(["production"]);
-    expect(where(IMPORT)).toEqual(["production"]);
+    // The real import first asks staging who used a right there, and imports into production alone.
+    expect(where(IMPORT)).toEqual(["staging", "production"]);
+    expect(read("calls")).toMatch(/^staging run .* reconcile$/m);
+    expect(read("calls")).not.toMatch(/^staging run .* import /m);
     expect(where(["close-sign-in", "--admin", USER])).toEqual(["staging"]);
     expect(where(["reconcile"])).toEqual(["staging"]);
     expect(where(["clean-files", "--shops", USER])).toEqual(["production"]);
@@ -416,10 +421,11 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
     gone();
   });
 
-  it("import: worker stopped, role absent, backup with the lock free, then lock, role, import, drop; the worker stays stopped", () => {
+  it("import: reconcile, worker stopped, role absent, backup with the lock free, then lock, role, import, drop; the worker stays stopped", () => {
     ready();
     const ran = ok(IMPORT);
     expect(steps(ran.calls)).toEqual([
+      "staging run",
       "production stop worker",
       "backup",
       "role create",
@@ -456,11 +462,47 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
     expect(read("worker")).toBe("running");
   });
 
+  it.each([["erased"], ["email request"]])(
+    "someone who %s on staging since the export stops the real import before anything is touched",
+    (kinds) => {
+      ready();
+      state({
+        reconcile: `${OTHER} mute\n${USER} ${kinds}\nreconcile: 2 of 5 people changed`,
+      });
+      const ran = move(IMPORT, { fail: "reconcile" });
+      expect(ran.status).toBe(1);
+      expect(steps(ran.calls)).toEqual(["staging run"]);
+      expect(ran.stderr).toContain(`${USER} ${kinds}`);
+      expect(ran.stderr).toMatch(/export again/);
+      expect(read("worker")).toBe("running");
+      gone();
+      // Nothing is written in a dry run, and it finds the rest.
+      ok(DRY);
+    },
+  );
+
+  it("other changes don't stop the import: finish asks for them; a reconcile without an answer does", () => {
+    ready();
+    for (const [said, fail] of [
+      ["shop-move: failed: Error", "reconcile"],
+      ["reconcile: 1 of 5 people changed", "reconcile"],
+      ["reconcile: 1 of 5 people changed", ""],
+      ["", ""],
+    ] as const) {
+      state({ reconcile: said });
+      const ran = move(IMPORT, { fail });
+      expect(ran.status).toBe(1);
+      expect(steps(ran.calls)).toEqual(["staging run"]);
+    }
+    state({ reconcile: `${USER} email mute\nreconcile: 1 of 5 people changed` });
+    expect(ok(IMPORT, { fail: "reconcile" }).stderr).toContain(`${USER} email mute`);
+  });
+
   it("a failed backup stops it: no role, no import", () => {
     ready();
     const ran = move(IMPORT, { fail: "backup" });
     expect(ran.status).toBe(1);
-    expect(steps(ran.calls)).toEqual(["production stop worker", "backup"]);
+    expect(steps(ran.calls)).toEqual(["staging run", "production stop worker", "backup"]);
     expect(ran.stderr).toMatch(/worker is stopped/);
     gone();
   });
@@ -656,6 +698,19 @@ describe("[P6-01] moz-shop-move: finish and forget [2]", () => {
     const ran = ok(["finish"], { answers: "yes\nyes\nyes\n", fail: "reconcile" });
     expect(ran.stderr).toContain(`${OTHER} erased`);
     expect(read("worker")).toBe("running");
+  });
+
+  it("the sign-off says how many can still sign in on staging, and doesn't go on without that number", () => {
+    imported();
+    state({ "sign-ins": "" });
+    const without = move(["finish"]);
+    expect(without.status).toBe(1);
+    expect(read("worker")).toBe("exited");
+    state({ "sign-ins": "sign-ins: 17 of 40 still open on staging" });
+    const asked = move(["finish"], { answers: "no\n" });
+    expect(asked.status).toBe(1);
+    expect(asked.stderr).toMatch(/17 of 40 .*still sign in on staging.*\[yes\/no\]/);
+    ok(["finish"]);
   });
 
   it("a reconcile that failed, or whose lines don't add up, is no answer", () => {

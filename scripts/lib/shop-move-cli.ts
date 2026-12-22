@@ -7,7 +7,7 @@ export const SHOP_MOVE_USAGE = `usage (key, archive or list on stdin, never as a
   shop-move export --shops <code,…> [--exclude-user <id>]… [--commit --list <new file>]
   shop-move import --launch-at <time with its zone> [--commit --expect <the dry run's digest>]
   shop-move clean-files --shops <id,…> [--commit]
-  shop-move reconcile
+  shop-move reconcile [--sign-ins]
   shop-move close-sign-in --admin <id> [--commit --operator <login>]`;
 
 export type ShopMoveArgs =
@@ -31,7 +31,11 @@ export type ShopMoveArgs =
       shops: string[];
       commit: boolean;
     }
-  | { command: "reconcile" }
+  | {
+      command: "reconcile";
+      /** Also counts who can still sign in on staging. */
+      signIns: boolean;
+    }
   | {
       command: "close-sign-in";
       admin: string;
@@ -67,6 +71,7 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
         "launch-at": { type: "string" },
         expect: { type: "string" },
         operator: { type: "string" },
+        "sign-ins": { type: "boolean" },
         commit: { type: "boolean" },
       },
       allowPositionals: true,
@@ -107,7 +112,8 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
     if (shops.length > MAX_SHOPS) return bad(`--shops: at most ${String(MAX_SHOPS)}`);
     return { command, shops: [...new Set(shops)], commit };
   }
-  if (command === "reconcile" && only()) return { command };
+  if (command === "reconcile" && only("sign-ins"))
+    return { command, signIns: values["sign-ins"] === true };
   if (command === "close-sign-in" && only("admin", "commit", "operator")) {
     if (!uuid.safeParse(values.admin).success) return bad("--admin: the acting admin's user id");
     const { operator } = values;

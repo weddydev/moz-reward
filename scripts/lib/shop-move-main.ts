@@ -7,7 +7,7 @@ import { purposeKey } from "@/server/security/keys";
 import { ArchiveError } from "@/server/shop-move/archive";
 import { type ExportReport, exportShops } from "@/server/shop-move/export";
 import { importShops } from "@/server/shop-move/import";
-import { closeSignIn, reconcileMoved } from "@/server/shop-move/left-behind";
+import { closeSignIn, countOpenSignIns, reconcileMoved } from "@/server/shop-move/left-behind";
 import {
   MAX_LIST_BYTES,
   type MovedList,
@@ -178,10 +178,14 @@ async function runCleanFiles(args: Args<"clean-files">, io: ShopMoveIo): Promise
   return others > 0 ? 1 : 0;
 }
 
-async function runReconcile(io: ShopMoveIo): Promise<number> {
+async function runReconcile(args: Args<"reconcile">, io: ShopMoveIo): Promise<number> {
   const list = await readList(io.stdin);
   const scope = systemScope("shop-move CLI: rights used since the export (P6-01, T-34)");
   const changes = await reconcileMoved(scope, listKey(), list);
+  if (args.signIns) {
+    const open = await countOpenSignIns(scope, list);
+    io.line(`sign-ins: ${String(open)} of ${String(list.people.length)} still open on staging`);
+  }
   for (const { id, kinds } of changes) io.line(`${id} ${kinds.join(" ")}`);
   io.line(`reconcile: ${String(changes.length)} of ${String(list.people.length)} people changed`);
   return changes.length === 0 ? 0 : 1;
@@ -244,7 +248,7 @@ export async function shopMoveMain(
       case "clean-files":
         return await runCleanFiles(args, io);
       case "reconcile":
-        return await runReconcile(io);
+        return await runReconcile(args, io);
       case "close-sign-in":
         return await runCloseSignIn(args, io);
     }

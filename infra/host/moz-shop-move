@@ -610,8 +610,10 @@ cmd_import() {
     return
   fi
   need_maintenance
+  need_list
   ask_before_real
   tidy
+  none_withdrew
   backed_up
   # Again: a release in the meantime could have changed both.
   same_release
@@ -652,24 +654,42 @@ cmd_clean_files() {
   attended clean_run "${ARGS[@]}"
 }
 
-# all_applied: a reconcile now; each change it finds is confirmed as applied on production, by id.
-all_applied() {
-  local out rc=0 line n=0
-  local -a changed=()
+# read_changes [--sign-ins]: a reconcile now. CHANGED gets its lines, `<id> <kinds>`, and SIGN_INS its count. Exit 1 of
+# the CLI also means a failure, so only an answer whose lines add up counts; anything else ends the command.
+read_changes() {
+  local out rc=0 line n=""
   need_list
   CONTAINER_ENV=staging
-  out=$(list_run reconcile 2>&1 8>&-) || rc=$?
+  CHANGED=()
+  SIGN_INS=""
+  out=$(list_run reconcile "$@" 2>&1 8>&-) || rc=$?
   printf '%s\n' "$out" >&2
   while IFS= read -r line; do
-    if [[ $line =~ ^$RE_ID( [a-z]+)+$ ]]; then changed+=("$line"); fi
+    if [[ $line =~ ^$RE_ID( [a-z]+)+$ ]]; then CHANGED+=("$line"); fi
     if [[ $line =~ ^reconcile:\ ([0-9]+)\ of\ [0-9]+\ people\ changed$ ]]; then n=${BASH_REMATCH[1]}; fi
+    if [[ $line =~ ^sign-ins:\ ([0-9]+\ of\ [0-9]+)\ still\ open ]]; then SIGN_INS=${BASH_REMATCH[1]}; fi
   done <<<"$out"
-  ((rc != 0)) || return 0
-  # Exit 1 is also a failure: only an answer whose lines add up counts.
-  ((rc == 1 && n > 0 && n == ${#changed[@]})) || die "the reconcile gave no answer: nothing is signed off"
-  for line in "${changed[@]}"; do
+  [[ -n $n && $n == "${#CHANGED[@]}" ]] && (((n == 0 && rc == 0) || (n > 0 && rc == 1))) ||
+    die "the reconcile gave no answer: nothing goes on without one"
+}
+# An erasure or a request made on staging since the export must not be undone by importing the person all the same.
+none_withdrew() {
+  local line stop=no
+  read_changes
+  for line in ${CHANGED[@]+"${CHANGED[@]}"}; do
+    [[ ! " $line " =~ \ (erased|request)\  ]] || stop=yes
+  done
+  [[ $stop == no ]] ||
+    die "someone was erased or made a request on staging since the export: settle it there, then 'start' and export again"
+}
+# all_applied: each change since the export is confirmed as applied on production, by id.
+all_applied() {
+  local line
+  read_changes --sign-ins
+  for line in ${CHANGED[@]+"${CHANGED[@]}"}; do
     confirm "Applied on production: $line." || die "not applied yet: apply it on production, then finish again"
   done
+  [[ -n $SIGN_INS ]] || die "couldn't count who can still sign in on staging"
 }
 
 cmd_finish() {
@@ -679,7 +699,7 @@ cmd_finish() {
   if [[ $imported == yes ]]; then
     is_terminal || die "the sign-off needs a person at a terminal"
     all_applied
-    confirm "The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
+    confirm "$SIGN_INS moved people can still sign in on staging. The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
   else
     log "finish: nothing of this move was imported"
     rm -f "$(list_file)"

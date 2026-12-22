@@ -9,7 +9,7 @@
  *     key, then archive, on stdin; needs the role moz_shop_import; without --commit everything is rolled back
  *   node cli/shop-move.mjs clean-files --shops <id,…> [--commit]
  *     photo files of an import that didn't happen; only shops with no row on production
- *   node cli/shop-move.mjs reconcile                                  the list on stdin; read-only
+ *   node cli/shop-move.mjs reconcile [--sign-ins]                     the list on stdin; read-only
  *   node cli/shop-move.mjs close-sign-in --admin <id> [--commit --operator <login>]   the list on stdin
  */
 import "./load-env";

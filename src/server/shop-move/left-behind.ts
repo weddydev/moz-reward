@@ -36,6 +36,15 @@ export async function reconcileMoved(
   });
 }
 
+/** Read-only: how many of the listed people can still sign in on staging, team and admins included. */
+export async function countOpenSignIns(scope: SystemScope, list: MovedList): Promise<number> {
+  const states = await readSignInStates(
+    scope,
+    list.people.map((p) => p.id),
+  );
+  return [...states.values()].filter((s) => s !== "closed").length;
+}
+
 export type SignInReport = {
   readonly listed: number;
   readonly blocked: number;

@@ -100,8 +100,12 @@ describe("[P6-01] shop-move arguments", () => {
     });
   });
 
-  it("reconcile takes nothing; close-sign-in names the admin and is a dry run by default; for real it names the operator", () => {
-    expect(shopMoveArgs(["reconcile"])).toEqual({ command: "reconcile" });
+  it("reconcile takes only --sign-ins; close-sign-in names the admin and is a dry run by default; for real it names the operator", () => {
+    expect(shopMoveArgs(["reconcile"])).toEqual({ command: "reconcile", signIns: false });
+    expect(shopMoveArgs(["reconcile", "--sign-ins"])).toEqual({
+      command: "reconcile",
+      signIns: true,
+    });
     expect(shopMoveArgs(["close-sign-in", "--admin", ADMIN])).toEqual({
       command: "close-sign-in",
       admin: ADMIN,

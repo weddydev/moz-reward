@@ -916,6 +916,11 @@ describe("[P6-01] close-sign-in", () => {
     expect((await cli(["reconcile"], { stdin: w.list })).lines).toEqual([
       "reconcile: 0 of 2 people changed",
     ]);
+    // The sign-off asks for this too: who can still sign in on staging, as a count.
+    expect((await cli(["reconcile", "--sign-ins"], { stdin: w.list })).lines).toEqual([
+      "sign-ins: 1 of 2 still open on staging",
+      "reconcile: 0 of 2 people changed",
+    ]);
     // Again: nothing left to block.
     expect((await w.run(["--commit", "--operator", "zoe"])).lines.at(-1)).toBe(
       "close-sign-in: blocked 0 of 2, still open 1",
