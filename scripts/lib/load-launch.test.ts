@@ -118,6 +118,16 @@ describe("[P2-16] launch runner", () => {
     ]);
   });
 
+  it("[P5-11] reads the skipped flows from k6's own console line, as k6 writes it to a pipe", () => {
+    // k6 2.4.0, `k6 run tests/load/launch.js` without a token file, 23 Dec 2026.
+    const line =
+      'time="2026-12-23T04:39:13+05:30" level=info msg="k6-flows-skipped: claim,staff,scans" source=console';
+    const v = launchVerdict({ ...base, k6Out: K6_OK.replace("k6-flows-skipped: claim", line) });
+    expect(v.notVerified).toEqual(["staff", "scans"]);
+    expect(v.lines).toContain("k6-flows-skipped: claim,staff,scans");
+    expect(v.lines.at(-1)).toBe("launch: NOT VERIFIED (flows skipped: staff,scans)");
+  });
+
   it("[P2-16] calls the timings invalid when the wall clock and the monotonic clock part (laptop slept, WSL clock step)", () => {
     // Seen in the step I dry run: the machine slept ~81 min mid-run and k6 reported an 81-minute request.
     expect(

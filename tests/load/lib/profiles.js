@@ -185,7 +185,9 @@ const show = (value, unit) =>
  */
 export function targetLines(m) {
   return TARGETS.map((t) => {
-    const value = m[t.metric] ? m[t.metric].values[t.stat] : undefined;
+    const values = m[t.metric] ? m[t.metric].values : {};
+    // k6 gives a submetric without one sample as zeros: no request of that kind, so nothing was measured.
+    const value = t.stat !== "count" && values.count === 0 ? undefined : values[t.stat];
     const goal = `target < ${show(t.max, t.unit)}`;
     // k6 leaves dropped_iterations out when nothing was dropped.
     if (value === undefined)

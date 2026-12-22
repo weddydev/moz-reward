@@ -90,6 +90,13 @@ describe("[P5-11] load profiles", () => {
     ]);
   });
 
+  it("[P5-11] a kind of request the profile never sent is not measured, never a met target", () => {
+    // k6 2.4.0's summary of a `scans` run: a submetric a threshold names is there with zeros.
+    const none = { avg: 0, med: 0, "p(95)": 0, "p(99)": 0, max: 0, count: 0 };
+    const lines = targetLines({ "http_req_duration{kind:page}": { values: none } });
+    expect(lines).toContain("k6-target: pages p95 not measured (target < 800ms)");
+  });
+
   it("[P5-11] prints counts and a failure's kind only", () => {
     expect(classLine({ internal: 2, overload: 5 })).toBe(
       "k6-failures: internal 2 wrong-data 0 broken-flow 0 overload 5 limited 0",

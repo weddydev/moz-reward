@@ -3,6 +3,7 @@
  * seen during a deploy window, and one result. Timings and error rates are recorded, never judged (human, 8 Dec
  * 2026); an error in our code, a lost live event or an unfinished run is a problem. Pure; counts and timings only.
  */
+import { k6ConsoleLines } from "./load-launch";
 import type { LoadProfile } from "../../tests/load/lib/profiles.js";
 
 // ── the load client's CPU ─────────────────────────────────────────────────────────────────────────────────────
@@ -64,12 +65,12 @@ export function releaseChanges(
   const out: ReleaseChange[] = [];
   let stable: string | null = null;
   let start: number | null = null;
-  let streak: { build: string; from: number; n: number } | null = null;
+  let streak = { build: "", from: 0, n: 0 };
   for (const s of samples) {
     if (s.build === null) continue;
     stable ??= s.build;
     streak =
-      streak?.build === s.build
+      streak.build === s.build
         ? { ...streak, n: streak.n + 1 }
         : { build: s.build, from: s.at, n: 1 };
     if (start === null && s.build !== stable) start = s.at;
@@ -153,11 +154,9 @@ const matching = (text: string, re: RegExp): string[] =>
   text.split(/\r?\n/).filter((l) => re.test(l));
 
 function readK6(part: Part, r: ProfileResult): void {
+  const out = k6ConsoleLines(part.out);
   r.lines.push(
-    ...matching(
-      part.out,
-      /^k6-(flow|refusals|totals|failures|target|flows-skipped|launch-inputs):/,
-    ),
+    ...matching(out, /^k6-(flow|refusals|totals|failures|target|flows-skipped|launch-inputs):/),
   );
   const counts = classCounts(part.out);
   if (part.code !== 0 || counts === null) {
@@ -170,7 +169,7 @@ function readK6(part: Part, r: ProfileResult): void {
       `errors in our code: ${wrong.map((c) => `${c} ${String(counts[c])}`).join(", ")}`,
     );
   // Claim needs offers, which the launch mix has never sent (launch.js).
-  const skipped = (/^.*k6-flows-skipped: ([a-z,-]*)/m.exec(part.out)?.[1] ?? "")
+  const skipped = (/^k6-flows-skipped: ([a-z,-]*)/m.exec(out)?.[1] ?? "")
     .split(",")
     .filter((f) => f !== "" && f !== "claim");
   if (skipped.length > 0) r.notVerified.push(`flows skipped: ${skipped.join(", ")}`);
