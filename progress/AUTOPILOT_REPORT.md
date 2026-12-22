@@ -16,6 +16,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 - vault [PD-10] + celebrations [P1-15] @perf on slow CI runners (71–97 ms vs 65): optimise or a per-spec allowance? Blocks a fully green every-spec run (FOLLOWUPS #266). Suggested: optimise the celebration's `showModal()` frame first (KI-133); allowance only if that fails.
 - <task> — why — what you must do or decide — suggested answer
 ### Decisions to review
+- DI-04 notice text: approved by Badshah at about 05:50 (the staging switch follows DI-04's landing).
 - P3 gate E2E evidence: CI's every-spec 5-project run (scheduled.yml suite=e2e) on the landing commit, as the P2 close did — instead of the Mac's local 5-project run, which hit different load flakes each time (runs 2–3: 2/7 failures, all pass alone; KI-77). Other gate steps local. Undo: re-run `gate:phase --part local` with fewer workers.
 - P3 close taken back by lane A (human 04:48); lane B's soft stop moved to 09:00 (human 04:38, CLAUDE.md + autopilot.md, backup `docs/backup/CLAUDE.md.2026-12-10.bak`).
 - P3-14 criterion 3 claims: staging (H-71) saturated before any claim (ok 0) → capacity note (indicative rule, 8 Dec) + a claims-only medium-load k6 pass on a local production build for genuine errors — instead of a second staging run with you at the terminal. Undo: run H-71's k6 step with fewer VUs.
@@ -60,7 +61,6 @@ _Run in progress._
 - DI-03 Local time, money and wording: main `b6a44a07`, CI 50923438192 (staging check pending)
 - Main red 01:50–02:41 on a new `parse5` advisory (test tools only): fixed, `bd1d0923`
 ### Parked (needs you)
-- DI-04: approve the demo notice text (DI.md DI-04, drafted 21 Dec) — then Claude adds `DEMO_MODE=1` to staging (one line, `docs/plans/DI-04.md`), which opens non-UK sign-up and the badge on staging; DI-05 waits on it. Suggested: approve as written.
 - H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
 - DI-03: loyalty limits scale per currency at about £1 = SAR 5 = ₹100 = PKR 200 (award cap, gold per unit, quick picks, starter rewards: "£15 off" → "SAR 75 off"); without it a PKR 500 cap and earning rates would break earning in the demo. UK unchanged. Receipt PDFs write "INR" (no ₹ in the PDF fonts). (DECISIONS 22 Dec "DI-03 step C")
