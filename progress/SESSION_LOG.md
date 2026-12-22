@@ -3227,3 +3227,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `667c2548` (P5-13 A + B: RUNBOOK, ADMIN_GUIDE, SHOP_GUIDE): CI 51157783026 green on `e72a8401`; `scripts/runbook.test.ts` 6/6; code-reviewer APPROVE WITH FIXES (5 HIGH, 10 MEDIUM, all fixed). Not ticked: C–E wait.
 - `fu-B-p601tool` `a361bff1`: security design check APPROVE WITH FIXES (20 points in the plan); shop-move unit tests 112/112; CI 51167364702 running.
 - NOT VERIFIED: Sentry after the Deploys; staging after the P5-13 Deploy; `gate:task` not run (P5-13 step E; the other two rely on CI).
+
+## 2026-12-23 (04:26 IST) — lane A — fu-A-c313 landed (autopilot)
+- C-313: the `/join` insert policy needs a known Shop Terms version (migration 0147); insert without it as `moz_app` refused (integration + authz). CI 51186094568 green on `1f83ab6b`.
+- `gate:task P5-14 P2-08` PASS on `e0b06587` (unit 6138, int 8507, `db:release-check`, SAST, E2E 12); the rebases changed no C-313 code. `security-reviewer` PASS on `b3313e71` (same diff), 2 LOW in FOLLOWUPS.
+- NOT VERIFIED yet: staging after this Deploy (`/join` included).
