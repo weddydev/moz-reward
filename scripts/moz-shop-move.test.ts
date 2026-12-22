@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +38,7 @@ const STUBS = String.raw`
 T=$MOZ_T
 has_fail() { [[ " $FAIL " == *" $1 "* ]]; }
 note() { echo "$*" >>"$T/calls"; }
-STATE_DIR=$T/state; KEY_DIR=$T/key; MOVE_LOCK=$T/move.lock; DEPLOY_LOCK=$T/deploy.lock; CORE_PATTERN=$T/core
+STATE_DIR=$T/state; RECORD_DIR=$T/record; KEY_DIR=$T/key; MOVE_LOCK=$T/move.lock; DEPLOY_LOCK=$T/deploy.lock; CORE_PATTERN=$T/core
 LOCK_WAIT=2
 data_dir() { echo "$T/data/$1"; }
 etc_dir() { echo "$T/etc/$1"; }
@@ -45,6 +46,7 @@ release_dir() { echo "$T/releases/$1/$2"; }
 is_terminal() { [[ ! -e $T/no-terminal ]]; }
 make_dir() { mkdir -p -m "$1" "$3"; }
 keep_list() { cat "$1" >"$2"; }
+root_only() { note "root only"; }
 mount_key_dir() { note mount; mkdir -p "$KEY_DIR"; : >"$T/ramfs"; }
 unmount_key_dir() { note unmount; rm -rf "$KEY_DIR" "$T/ramfs"; }
 key_dir_is_ramfs() { [[ -e $T/ramfs ]]; }
@@ -104,7 +106,7 @@ compose() {
       case "$*" in
         *" export "*)
           printf 'sealed archive'
-          if [[ $* == *--commit* ]]; then cat "$T/exported-list" >"$STATE_DIR/out/list"; fi
+          if [[ $* == *--commit* ]]; then cp -P "$T/exported-list" "$STATE_DIR/out/list"; fi
           rm -f "$T/container"; ! has_fail export ;;
         *" import "*)
           note "import role=$(cat "$T/role") worker=$(cat "$T/worker")"
@@ -287,6 +289,39 @@ describe("[P6-01] moz-shop-move: before real data [8]", () => {
     },
   );
 
+  it("the answers are kept: time, who, which run and the statements' version, root-only, whatever is cleaned up later", () => {
+    ok(["start"]);
+    move(EXPORT, { answers: "yes\nno\n", user: "zoe" });
+    expect(existsSync(at("record"))).toBe(false);
+    ok(EXPORT, { user: "zoe" });
+    ok(DRY);
+    ok(IMPORT, { user: "zoe" });
+    ok(["finish"]);
+    ok(["forget"]);
+    ok(["start"]);
+    const lines = read("record", "answers").split("\n");
+    const line = (who: string, what: string) =>
+      new RegExp(
+        `^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ operator=${who} command=${what} release=${SHA} statements=[0-9a-f]{12} yes=9$`,
+      );
+    expect(lines).toEqual([
+      expect.stringMatching(line("zoe", "export commit=yes")),
+      expect.stringMatching(line("root", "dry-run commit=no")),
+      expect.stringMatching(line("zoe", "import commit=yes")),
+    ]);
+    expect(statSync(at("record")).mode & 0o777).toBe(0o700);
+    expect(statSync(at("record", "answers")).mode & 0o777).toBe(0o600);
+    expect(ok(["status"]).stderr).toMatch(/answers.*kept in/);
+  });
+
+  it("when the answers can't be kept, no data moves", () => {
+    ok(["start"]);
+    writeFileSync(at("record"), "");
+    const ran = move(EXPORT);
+    expect(ran.status).toBe(1);
+    expect(steps(ran.calls)).toEqual([]);
+  });
+
   it("without a terminal it refuses: no flag or variable answers for a person", () => {
     ready();
     state({ "no-terminal": "" });
@@ -329,6 +364,20 @@ describe("[P6-01] moz-shop-move: key and archive [6] [7]", () => {
     expect(ok(DRY).calls.join()).toContain(
       `production run stdin=${String(32 + "sealed archive".length)} `,
     );
+  });
+
+  it("root takes over the container's folder before it reads the list, and takes only a plain file from it", () => {
+    ok(["start"]);
+    const calls = steps(ok(EXPORT).calls);
+    expect(calls).toEqual(["staging run", "root only"]);
+    writeFileSync(at("elsewhere"), listOf(SHOPS));
+    rmSync(at("exported-list"));
+    symlinkSync(at("elsewhere"), at("exported-list"));
+    ok(["start"]);
+    const ran = move(EXPORT);
+    expect(ran.status).toBe(1);
+    expect(ran.stderr).toContain("isn't a plain file");
+    expect(readdirSync(at("state"))).toEqual([]);
   });
 
   it("no key without ramfs, and a key that is gone stops the import", () => {
