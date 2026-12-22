@@ -24,6 +24,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | P5-13 | B | wip/P5-13 | 2026-12-23 00:26 | docs/RUNBOOK.md docs/ADMIN_GUIDE.md docs/SHOP_GUIDE.md scripts/runbook.test.ts scripts/ci-usage* scripts/gate.test.ts |
+| fu-A-c313 | A | wip/fu-A-c313 | 2026-12-23 00:26 | drizzle/ src/server/db/schema/ src/features/registration/ tests/integration/ |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
