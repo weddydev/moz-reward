@@ -3208,3 +3208,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - DI-04 `gate:task` PASS on `065e3fdb` (unit 6118, int 8503, E2E DI-01..04 44/0/4/0); push to `wip/DI-04-r2` in progress. Human approved the notice text at ~05:50 IST.
 - DI-06 built locally `ac062be3` on `wip/DI-06` (install pages, E2E 295 lines, Lighthouse entries); needs rebase onto DI-04 and its own gate.
 - NOT VERIFIED: DI-04-r2 CI; Sentry (H-137).
+
+## 2026-12-22 (23:20 IST) — lane B — DI-04, DI-06, DI-07 landed; DEMO_MODE on staging
+- DI-06 `6a21909b` (Deploy 51009062272, /install + /install/shops 200). DI-07 `3c46b981`: CI 51079386216 green; E2E DI-07 20/20 on all five projects; screenshot check found the sheet clipped in the camera box → moved below it; WebKit mock fix (KI-94); admin_owner visual race (KI-391).
+- DEMO_MODE `84827d82` didn't reach the containers (deploy-env key list) → `218dbe52`: CI 51117566460, Deploy 51123596138; test that every infra/deploy key reaches a container (also caught production SECURITY_*).
+- Staging 23:07: 9 routes 200, /demo-terms served, badge + notice at 390, /join Saudi Arabia at 390/1440, no page errors.
+- gate:task: 7 DI-07 runs, never green in one run (int load timeouts, KI-390); failing files pass alone, other steps separately; CI full run is the evidence.
+- NOT VERIFIED: Sentry (H-137); real devices (H-136); a Saudi application landing (C-322 → DI-05).
