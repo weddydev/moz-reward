@@ -131,7 +131,7 @@ describe("[P5-14] /api/auth/* reads a POST body only up to the route's own cap (
     expect(body.sent()).toBe(0);
   });
 
-  it("sign-out with an empty body ends the session", async () => {
+  it("sign-out as our client sends it (JSON `{}`) ends the session; an empty JSON body is refused", async () => {
     const user = await createPasswordUser();
     const signedIn = await call("POST", "/sign-in/email", {
       headers: JSON_POST,
@@ -139,13 +139,36 @@ describe("[P5-14] /api/auth/* reads a POST body only up to the route's own cap (
     });
     expect(signedIn.status).toBe(200);
     const mine = () => db().select().from(sessions).where(eq(sessions.userId, user.id));
-    expect(await mine()).toHaveLength(1);
     const headers = cookieHeaderFrom(signedIn);
     headers.set("content-type", "application/json");
-    const out = await call("POST", "/sign-out", { headers, body: "" });
+    const empty = await call("POST", "/sign-out", { headers, body: "" });
+    expect(empty.status).toBe(400);
+    expect(empty.headers.getSetCookie()).toEqual([]);
+    expect(await mine()).toHaveLength(1);
+    const out = await call("POST", "/sign-out", { headers, body: "{}" });
     expect(out.status).toBe(200);
     expect(await mine()).toHaveLength(0);
   });
+
+  it.each([
+    ["a form", { "content-type": "application/x-www-form-urlencoded" }],
+    ["plain text", { "content-type": "text/plain" }],
+    ["no content type", {}],
+  ])(
+    "an empty POST is still held to the library's content types: %s → 415, no cookie set",
+    async (_name, type) => {
+      // Bytes, not "": a string body would add a content type of its own.
+      const declared = { body: new Uint8Array() };
+      for (const init of [declared, chunkedBody(0).init]) {
+        const res = await call("POST", "/sign-out", {
+          headers: { origin: "https://evil.example", ...type },
+          ...init,
+        });
+        expect(res.status).toBe(415);
+        expect(res.headers.getSetCookie()).toEqual([]);
+      }
+    },
+  );
 
   it("the largest passkey registration a browser can send is far below the cap and reaches the library", async () => {
     // Attestation "none", the longest credential id WebAuthn allows (1,023 bytes) and an RSA-4096 key.

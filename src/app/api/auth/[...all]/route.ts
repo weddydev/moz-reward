@@ -32,16 +32,15 @@ const handler = async (request: Request): Promise<Response> => {
   return getAuth().handler(withBody(request, body));
 };
 
-/** The same POST for the library, with the body already read. It uses the URL, method, headers and body only. */
+/**
+ * The same POST for the library, with the body already read. It uses the URL, method, headers and body only. An empty
+ * body is passed on as one, so the library's content-type and JSON checks answer as they do for the original request.
+ */
 function withBody(request: Request, body: Buffer<ArrayBuffer>): Request {
   const headers = new Headers(request.headers);
   headers.delete("content-length");
   headers.delete("transfer-encoding");
-  return new Request(request.url, {
-    method: request.method,
-    headers,
-    ...(body.byteLength > 0 ? { body } : {}),
-  });
+  return new Request(request.url, { method: request.method, headers, body });
 }
 
 /** In Better Auth's error shape, so the auth client shows the message. */
