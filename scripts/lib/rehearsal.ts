@@ -106,10 +106,15 @@ export function report(phases: Phase[], rpo: number | null): { lines: string[]; 
  */
 export function swapConstant(script: string, name: string, value: string): string {
   if (/['\n]/.test(value)) throw new Error(`${name}: value can't be quoted`);
-  const line = new RegExp(`^((?:readonly )?${name})=.*$`, "gm");
-  const found = script.match(line)?.length ?? 0;
+  let found = 0;
+  const lines = script.split("\n").map((line) => {
+    const left = [name, `readonly ${name}`].find((l) => line.startsWith(`${l}=`));
+    if (left === undefined) return line;
+    found++;
+    return `${left}='${value}'`;
+  });
   if (found !== 1) throw new Error(`${name}: expected one line, found ${String(found)}`);
-  return script.replace(line, (_all, left: string) => `${left}='${value}'`);
+  return lines.join("\n");
 }
 
 /** An anchored bash regex that matches exactly this URL. */

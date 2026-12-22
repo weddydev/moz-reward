@@ -227,7 +227,7 @@ export class Rehearsal {
   async startStandIns(): Promise<void> {
     const compose = readFileSync(path.join(ROOT, "infra", "docker-compose.dev.yml"), "utf8");
     const image = (name: string) =>
-      new RegExp(`image: (\\S*${name}\\S*)`).exec(compose)?.[1] ??
+      [...compose.matchAll(/image: (\S+)/g)].map((m) => m[1]).find((i) => i?.includes(name)) ??
       ((): never => {
         throw new Error(`no ${name} image in docker-compose.dev.yml`);
       })();
