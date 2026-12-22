@@ -220,12 +220,19 @@ describe("[P6-01] moz-shop-move: what it takes", () => {
   it("stops when the releases differ, or an image isn't its environment's", () => {
     ready();
     writeFileSync(at("data", "staging", "release-current"), `${"b".repeat(40)}\n`);
-    for (const argv of [["start"], EXPORT, DRY, IMPORT]) {
+    for (const argv of [EXPORT, DRY, IMPORT]) {
       const ran = move(argv);
       expect(ran.status).toBe(1);
       expect(ran.stderr).toContain("same release");
       expect(steps(ran.calls)).toEqual([]);
     }
+    // `start` destroys the old key and archive all the same, and makes no new key.
+    const start = move(["start"]);
+    expect(start.status).toBe(1);
+    expect(start.stderr).toContain("same release");
+    expect(steps(start.calls)).toEqual(["unmount"]);
+    expect(existsSync(at("key"))).toBe(false);
+    expect(readdirSync(at("state"))).toEqual([]);
     writeFileSync(at("data", "staging", "release-current"), `${SHA}\n`);
     state({ "image-env": "staging" });
     expect(move(DRY).stderr).toContain("isn't built for production");
@@ -495,6 +502,48 @@ describe("[P6-01] moz-shop-move: a run that is cut off", () => {
     expect(readdirSync(at("state"))).toEqual([]);
     expect(done.stderr).toContain("nothing is left to do");
     gone();
+  });
+
+  it.each([["finish"], ["start"]])(
+    "SIGKILL and then a staging deploy: %s still clears everything, by production's own release",
+    async (command) => {
+      ready();
+      await cut("SIGKILL");
+      expect(read("role")).toBe("1");
+      writeFileSync(at("data", "staging", "release-current"), `${"b".repeat(40)}\n`);
+      const ran = move([command]);
+      expect(ran.stderr).not.toMatch(/^moz-shop-move: left:/m);
+      expect(steps(ran.calls).slice(0, 2)).toEqual(["docker rm", "role drop"]);
+      expect(steps(ran.calls)).toContain("production start worker");
+      expect(read("worker")).toBe("running");
+      expect(existsSync(at("key"))).toBe(false);
+      expect(readdirSync(at("state"))).toEqual([]);
+      gone();
+      // Only `start` has something left to do that needs one release: a new key.
+      expect(ran.status).toBe(command === "finish" ? 0 : 1);
+      if (command === "start") expect(ran.stderr).toContain("same release");
+    },
+  );
+
+  it("after a deploy on one side, each clean-up runs on its own environment's release", () => {
+    ready();
+    ok(IMPORT);
+    const newer = "b".repeat(40);
+    writeFileSync(at("data", "staging", "release-current"), `${newer}\n`);
+    for (const argv of [["reconcile"], ["close-sign-in", "--admin", USER], ["finish"]])
+      expect(ok(argv).calls.find((c) => c.includes(" run "))).toContain(
+        `/releases/staging/${newer}/infra/compose/shop-move.yml`,
+      );
+    expect(read("worker")).toBe("running");
+    expect(ok(["clean-files", "--shops", USER]).calls.join()).toContain(
+      `/releases/production/${SHA}/infra/compose/shop-move.yml`,
+    );
+    // No release recorded is no answer.
+    writeFileSync(at("data", "staging", "release-current"), "");
+    const none = move(["reconcile"]);
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("no release");
+    expect(steps(none.calls)).toEqual([]);
   });
 
   it("two at once: the second is turned away", async () => {

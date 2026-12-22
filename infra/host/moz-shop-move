@@ -213,17 +213,30 @@ caddy_maintenance() {
 # Changes whenever a release or a rollback was recorded.
 release_mark() { cat "$(data_dir production)/release-current" "$(data_dir production)/release-history" | sha256sum; }
 
-# same_release: both environments run one release, and each image is its environment's own.
+# own_release <env>: the release that environment runs. Clean-up goes by this alone: a deploy on one side must not
+# keep the role, the key or a stopped worker where they are.
+own_release() {
+  local sha
+  sha=$(current_release "$1")
+  [[ $sha =~ ^[0-9a-f]{40}$ ]] || die "no release is recorded for $1"
+  echo "$sha"
+}
+# own_image <env>: that release's image is the environment's own.
+own_image() {
+  local env=$1 sha vars
+  sha=$(own_release "$env") || exit 1
+  vars=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(image_ref "$env" "$sha")") ||
+    die "couldn't look at $env's image"
+  grep -qx "APP_ENV=$env" <<<"$vars" || die "$env's image isn't built for $env"
+}
+# same_release: what moves data needs both environments on one release, each on its own image.
 same_release() {
-  local env sha
-  RELEASE=$(current_release production)
-  [[ $RELEASE =~ ^[0-9a-f]{40}$ && $(current_release staging) == "$RELEASE" ]] ||
-    die "staging and production must run the same release"
-  for env in staging production; do
-    sha=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$(image_ref "$env" "$RELEASE")") ||
-      die "couldn't look at $env's image"
-    grep -qx "APP_ENV=$env" <<<"$sha" || die "$env's image isn't built for $env"
-  done
+  local staging production
+  staging=$(own_release staging) || exit 1
+  production=$(own_release production) || exit 1
+  [[ $staging == "$production" ]] || die "staging and production must run the same release"
+  own_image staging
+  own_image production
 }
 
 # print_left: everything that is still there, each with what ends it. Never fails.
@@ -290,9 +303,10 @@ attended() {
 
 # move_run <env> [run options…] worker node cli/shop-move.mjs …: the one-off container. stdin is the caller's.
 move_run() {
-  local env=$1
+  local env=$1 sha
   shift
-  compose "$env" "$RELEASE" -f "$(release_dir "$env" "$RELEASE")/infra/compose/shop-move.yml" \
+  sha=$(own_release "$env") || return 1
+  compose "$env" "$sha" -f "$(release_dir "$env" "$sha")/infra/compose/shop-move.yml" \
     run --rm --no-deps -T --name "$(one_off "$env")" "$@"
 }
 remove_container() {
@@ -430,8 +444,15 @@ destroy_archive() {
 # ---------------------------------------------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------------------------------------------
+start_worker() {
+  local sha
+  [[ $(worker_state) != running ]] || return 0
+  sha=$(own_release production) || exit 1
+  compose production "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker >&2 ||
+    die "production's worker didn't start"
+}
+
 cmd_start() {
-  same_release
   tidy
   if [[ -e $(archive_file) && $(imported_shops) != 0 ]]; then
     die "an archive is here and production holds imported shops: 'finish' that move first"
@@ -439,6 +460,9 @@ cmd_start() {
   [[ ! -e $(archive_file) ]] || log "the archive that was here is destroyed: it was never imported"
   destroy_archive
   rm -f "$(list_file)"
+  start_worker
+  # Everything old is gone, whatever runs; a new key only makes sense for an export that can be imported.
+  same_release
   make_dir 0700 root:root "$STATE_DIR"
   mount_key_dir
   key_dir_is_ramfs || die "$KEY_DIR isn't ramfs: no key was made"
@@ -495,7 +519,9 @@ need_maintenance() {
   [[ $MAINTENANCE_NOW == on ]] || die "production isn't in maintenance: Caddy doesn't run with MAINTENANCE=on"
 }
 stop_worker() {
-  [[ $(worker_state) == stopped ]] || compose production "$RELEASE" stop worker >&2
+  local sha
+  sha=$(own_release production) || exit 1
+  [[ $(worker_state) == stopped ]] || compose production "$sha" stop worker >&2
   [[ $(worker_state) == stopped ]] || die "production's worker didn't stop"
 }
 # backed_up: worker stopped, no role, a good backup, and nothing in between. Ends with the deploy lock held.
@@ -543,13 +569,13 @@ list_run() { move_run staging worker node cli/shop-move.mjs "$@" <"$(list_file)"
 need_list() { [[ -s $(list_file) ]] || die "the list is gone: without it nobody can say whose rights were used on staging"; }
 
 cmd_reconcile() {
-  same_release
+  own_image staging
   need_list
   CONTAINER_ENV=staging
   attended list_run reconcile
 }
 cmd_close_sign_in() {
-  same_release
+  own_image staging
   need_list
   if [[ $COMMIT == yes && $(imported_shops) == 0 ]]; then
     die "nothing is imported yet: people would be locked out of both"
@@ -559,7 +585,7 @@ cmd_close_sign_in() {
 }
 clean_run() { move_run production worker node cli/shop-move.mjs clean-files "$@" </dev/null >&2; }
 cmd_clean_files() {
-  same_release
+  own_image production
   CONTAINER_ENV=production
   attended clean_run "${ARGS[@]}"
 }
@@ -586,7 +612,6 @@ all_applied() {
 
 cmd_finish() {
   local imported
-  same_release
   tidy
   imported=$(imported_shops)
   if [[ $imported != 0 && (-e $(archive_file) || -e $(list_file)) ]]; then
@@ -597,10 +622,7 @@ cmd_finish() {
     log "finish: nothing was imported"
     rm -f "$(list_file)"
   fi
-  if [[ $(worker_state) != running ]]; then
-    compose production "$RELEASE" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker >&2 ||
-      die "production's worker didn't start"
-  fi
+  start_worker
   destroy_archive
   log "finish: production's worker runs; the key and the archive are destroyed"
 }
