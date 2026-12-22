@@ -42,31 +42,21 @@ Running.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-21 night · started 22:30 IST · no soft stop (human, 22 Dec 09:00) · serial mode, phase DI
+Run: 2026-12-23 night · started 00:00 IST · soft stop 09:00 · parallel mode from 00:26, phase P6 (P5-D)
 ### Summary
-DI-01..04, 06, 07 are live on staging and demo mode is on (badge, notice, /demo-terms, Country on /join). DI-07's blocked-camera sheet was fixed before landing after the screenshot check; demo mode needed a deploy-script fix. DI-05 is ready for your walk (H-136) and the client message is in DEMO_HANDOVER §3. The local gate never passed in one run (laptop load, KI-390); CI was the evidence.
+Running. (The 21–22 Dec run's section is in git history; its open question is carried below.)
 ### Done
-- DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
-- DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS, live on staging (public pages checked)
-- DI-03 Local time, money and wording: main `b6a44a07`, CI 50923438192, staging Deploy 50975711588 success (all pages 200)
-- Main red 01:50–02:41 on a new `parse5` advisory (test tools only): fixed, `bd1d0923`
-- DI-04 Demo notice and demo terms: main `2e2ce5bc`, DEMO_MODE on staging after a deploy fix `218dbe52` (Deploy 51123596138); /join with Saudi Arabia checked
-- DI-06 Install pages: main `6a21909b`, Deploy 51009062272, /install + /install/shops 200
-- DI-07 Scanner camera re-ask: main `3c46b981`, CI 51079386216 (the blocked sheet was clipped in the camera box; fixed before landing)
+- P5-13 step B (runbook, admin guide, shop guide) on `wip/P5-13` `e72a8401`, reviewed; landing after its CI
+- New high-severity advisory (`domutils`) fixed for both lanes: main `ddbcf72a`, CI 51154243978; all 24 emails unchanged
+- Shop-move tool: design, security design check, step A (`f07b9c1e`)
 ### Parked (needs you)
-- **DI-05** (last DI task) — Claude's part is done (staging check, DEMO_HANDOVER §3 with the client message) — you: walk H-136 (~30 min, steps in HUMAN_TASKS) and glance at Sentry (H-137); then Claude ticks DI-05 and you say whether DI is closed.
-- H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
+- H-138 — 7 decisions on moving the UK demo shops — reply "all default" or your choices; needed only before the real move
+- H-24 item 4 — confirm the support wording (you and talha.syed, not the client) — reply "confirmed"
+- H-137 (2) — reload the SSH key — needed before any host step from this laptop
 ### Decisions to review
-- gate:task never passed in one run on this laptop today (integration tests time out under load, a different one each run; KI-390): failing files re-run alone and pass, the other steps run separately, CI's full run is the evidence (as 17 Dec). Undo: a quieter laptop, or fewer integration workers.
-- The game speed unit test now allows 65 ms instead of 50 ms (measured 5 ms alone, 59 ms under the gate's load). Undo: revert in `plausibility.test.ts` (DECISIONS 22 Dec).
-- C-322's last part (a Saudi application landing on staging) moved to DI-05's walk (H-136) instead of Claude filing a test application on the live staging.
-- DI-03: loyalty limits scale per currency at about £1 = SAR 5 = ₹100 = PKR 200 (award cap, gold per unit, quick picks, starter rewards: "£15 off" → "SAR 75 off"); without it a PKR 500 cap and earning rates would break earning in the demo. UK unchanged. Receipt PDFs write "INR" (no ₹ in the PDF fonts). (DECISIONS 22 Dec "DI-03 step C")
-- Autopilot used for phase DI although `docs/phases/DI.md` says none, on Badshah's command.
-- Moderation speed test fails above 6 ms instead of 5 (one gate run measured 5.01 ms under load; the budget stays 5 ms) — undo: revert `0decb461` (DECISIONS 21 Dec).
-- DI-02: with `DEMO_MODE` off again, foreign members keep their account but can't use phone-based recovery or be found by phone (member ID or email instead).
-- DI-02: a mistyped mobile when joining a shop now counts towards the 30 joins an hour limit, UK users too.
-- DI-03: a Daily Drop still ends at UK midnight (03:00 in Riyadh), and inbox texts, feedback, staff, settings and the CSV export stay on UK time at non-UK shops (FOLLOWUPS `[P6]`).
+- domutils is pinned one major version above what its parent asks for, because no parent release uses the fixed version — undo: remove the override once `html-to-text` moves (DECISIONS 23 Dec)
+- Shop-move tool: opt-outs move, opt-ins and birthdays don't; private offers stay behind; staff arrive inactive (DECISIONS 23 Dec, H-138)
 ### Questions
-- Announcement pushes keep UK quiet hours (21:00–08:00 UK, T-31), so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India (the inbox gets it on time, the page says so). Change it before the trip? — went with: leave it, as the DI plan puts it out of scope
+- Carried from 22 Dec: announcement pushes keep UK quiet hours, so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India. Change it? — went with: leave it, as the DI plan says
 ### Awaiting sign-off
 - none
