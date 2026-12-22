@@ -3215,3 +3215,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Staging 23:07: 9 routes 200, /demo-terms served, badge + notice at 390, /join Saudi Arabia at 390/1440, no page errors.
 - gate:task: 7 DI-07 runs, never green in one run (int load timeouts, KI-390); failing files pass alone, other steps separately; CI full run is the evidence.
 - NOT VERIFIED: Sentry (H-137); real devices (H-136); a Saudi application landing (C-322 → DI-05).
+
+## 2026-12-22 (23:59 IST) — Badshah — DI-05 done, DI closed
+- H-136 walked by Badshah on staging (Saudi shop, join, earn, redeem, installs, camera re-ask): "tested everything working fine"; closes C-322.
+- H-137 (1) Sentry staging 7d unresolved: only `No handler for scheduled:provider-usage` (6 days old, 17 Dec rollback skew, FOLLOWUPS); nothing from DI releases.
+- Curls 23:58: health, /, /market, /s/BREW22, /s/PATE22, /s/BAKE22, /join, /sign-in, /demo-terms, /install, /install/shops all 200.
+- DI closed on the human's word; client note is the human's own. Next: P6 (P5-13 step B). H-137 (2) SSH reload open.

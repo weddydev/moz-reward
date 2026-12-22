@@ -243,8 +243,8 @@ Details: [`docs/phases/DI.md`](phases/DI.md). Demo only, on staging, English onl
 - [x] DI-04 · Demo notice and demo terms (22 Dec)
 - [x] DI-06 · Install pages: one for customers, one for shops (22 Dec)
 - [x] DI-07 · Scanner: ask for the camera again after a "Block" (22 Dec)
-- [ ] DI-05 · Staging check and hand-over
-- [ ] DI closed: the client has the international demo (human's word)
+- [x] DI-05 · Staging check and hand-over (22 Dec)
+- [x] DI closed: the client has the international demo (human's word, 22 Dec)
 
 ## P5 — Completeness, hardening, PWA, Play Store, release candidate
 Details: [`docs/phases/P5.md`](phases/P5.md)
