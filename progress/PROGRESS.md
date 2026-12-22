@@ -27,9 +27,9 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Watch (Badshah's laptop, 20 Dec):** the old laptop is back (human 20 Dec); its repo state since ~17 Dec is unknown: `/resume` from a clean main, never build on a stale copy (`git status`, `git fetch`, compare). Staging is open (no basic auth since DR-02; the staging-auth file isn't needed). **SSH to the VPS works from Badshah's laptop (H-133 done 20 Dec 23:55):** `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh badeshah@72.61.17.208` (key `badeshah-wsl` has a passphrase: after a WSL restart Badshah re-runs `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`; `rm -f` the socket and start `ssh-agent -a` on it first if the agent is gone). **Never `pnpm demo:credentials` for staging in a Claude session** (DR-02 M3). Never `db:seed --reset` on staging without the human's word ("Staging stays unbroken", 21 Dec). **Never symlink node_modules into a worktree** (KI-145).
 
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-23 00:26 IST, talha.syed (autopilot on until 09:30; restart timers 05:16 and 10:21)
-- **Now:** parallel mode switched on (plan `docs/plans/p6-parallel.md`); starting `fu-A-c313`.
-- **Next (exact):** `fu-A-c313` → `fu-A-c231` → `fu-A-p512k` → `fu-A-p511prep` → follow-ups.
+- **Last updated:** 2026-12-23 03:56 IST, talha.syed (autopilot; soft stop 09:30; restart timers 05:16 and 10:21)
+- **Now:** landing `fu-A-c313` (`wip/fu-A-c313` `1f83ab6b`, rebased on main; same code as `063af7fb`, CI 51164199297 green; the new HEAD needs its own green CI). `security-reviewer` PASS on `b3313e71` (same diff, 2 LOW). `gate:task` PASS on `e0b06587`.
+- **Next (exact):** `fu-A-c231` (`6365b7b2`, CI 51167372132 green, security reviews PASS; `gate:task` still to run; rebase after C-313 lands) → `fu-A-p512k` (`wip/fu-A-p512k`, worktree `moz-reward`: rebase for the domutils fix, CI, land) → `fu-A-p511prep` (claimed, `../moz-p511prep`) → follow-ups.
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
