@@ -1,4 +1,4 @@
-# Demo handover (DR-05, 21 Dec 2026)
+# Demo handover (DR-05, 21 Dec 2026; international section DI-05, 22 Dec 2026)
 
 Two parts: the message talha.syed sends to the client (with `docs/DEMO_SHOP_GUIDE.md` attached as a PDF or
 pasted), and the steps a developer follows when a demo shop applies.
@@ -46,3 +46,41 @@ pasted), and the steps a developer follows when a demo shop applies.
    "Moz Rewards invoice <number>" (the guide tells them there's nothing to pay).
 4. If the owner's invite expires: the application → **Re-send owner invite**.
 5. Moderation: while the Marketplace is on, badeshah checks **/admin/moderation** daily (T-24).
+
+## 3. International demo: Saudi Arabia, India and Pakistan (DI-05)
+
+Staging runs in demo mode (`DEMO_MODE=1`): every visitor sees a **Demo version** badge, a one-time notice the
+first time they open the site, and the demo terms at **/demo-terms**. Shops outside the UK work the same way as UK
+shops, in English.
+
+**Message to the client (international shops):**
+
+> Subject: Moz Rewards demo for shops in Saudi Arabia, India and Pakistan
+>
+> Hi,
+>
+> Shops in Saudi Arabia, India and Pakistan can now try the Moz Rewards demo at
+> **https://staging.mozrewards.com**.
+>
+> **For each shop owner:**
+> 1. Send them **https://staging.mozrewards.com/join**. At the top of the form they choose their **country**; the
+>    address, postal code, phone number and registration fields then follow that country, and the map starts in
+>    their country so they can drop the pin on their front door.
+> 2. Tell them it's a demo: the site says so on every page, and the demo terms are at
+>    **https://staging.mozrewards.com/demo-terms**. Data entered by shops outside the UK is used only for the
+>    demo, kept on servers in Europe, and deleted after the demo (sooner if they ask).
+> 3. Billing works as in the UK demo: nothing is charged.
+> 4. To put the app on a phone's home screen: customers use **https://staging.mozrewards.com/install**, shop
+>    owners and staff use **https://staging.mozrewards.com/install/shops**. On Android it's one tap; on iPhone the
+>    page shows the Add to Home Screen steps.
+> 5. Customers join with their own mobile number in their country's format. Times, money and wording on a shop's
+>    pages follow its country (for example SAR, ₹ or PKR, and local time).
+>
+> If the camera is blocked when scanning, the scanner now shows the exact steps to allow it again.
+>
+> Thanks,
+> badeshah
+
+**Approving an international shop:** exactly as §2 (Monthly, expires 31 Mar 2027, £0.01 "Demo – no charge").
+These shops are removed when the demo ends (P6-01).
+

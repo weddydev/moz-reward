@@ -54,7 +54,7 @@ DR closed on your word; rule "Staging stays unbroken" added. **P5-10 landed** (v
 ## Lane B · Badshah
 Run: 2026-12-21 night · started 22:30 IST · no soft stop (human, 22 Dec 09:00) · serial mode, phase DI
 ### Summary
-_Run in progress._
+DI-01..04, 06, 07 are live on staging and demo mode is on (badge, notice, /demo-terms, Country on /join). DI-07's blocked-camera sheet was fixed before landing after the screenshot check; demo mode needed a deploy-script fix. DI-05 is ready for your walk (H-136) and the client message is in DEMO_HANDOVER §3. The local gate never passed in one run (laptop load, KI-390); CI was the evidence.
 ### Done
 - DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
 - DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS, live on staging (public pages checked)
@@ -64,6 +64,7 @@ _Run in progress._
 - DI-06 Install pages: main `6a21909b`, Deploy 51009062272, /install + /install/shops 200
 - DI-07 Scanner camera re-ask: main `3c46b981`, CI 51079386216 (the blocked sheet was clipped in the camera box; fixed before landing)
 ### Parked (needs you)
+- **DI-05** (last DI task) — Claude's part is done (staging check, DEMO_HANDOVER §3 with the client message) — you: walk H-136 (~30 min, steps in HUMAN_TASKS) and glance at Sentry (H-137); then Claude ticks DI-05 and you say whether DI is closed.
 - H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
 - gate:task never passed in one run on this laptop today (integration tests time out under load, a different one each run; KI-390): failing files re-run alone and pass, the other steps run separately, CI's full run is the evidence (as 17 Dec). Undo: a quieter laptop, or fewer integration workers.
