@@ -50,6 +50,22 @@ function alertOwnerProblems(section: Section): string[] {
 
 const runbook = readFileSync(path.join(process.cwd(), "docs/RUNBOOK.md"), "utf8");
 
+/** The alert kinds in `src/server/ops/alert-kinds.ts`, read as text (the module is server-only). */
+function alertKindsFromSource(source: string): string[] {
+  const list = /ALERT_KINDS = \[([\s\S]*?)\] as const/.exec(source)?.[1] ?? "";
+  const withoutComments = list.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  return [...withoutComments.matchAll(/"([a-z_.]+)"/g)].map((m) => m[1]!);
+}
+
+/** The kinds §1's table has a row for (first column, in backticks). */
+function alertTableKinds(markdown: string): string[] {
+  const section = runbookSections(markdown).find((s) => s.num === 1);
+  return (section?.body ?? []).flatMap((line) => {
+    const kind = /^\| `([a-z_.]+)` \|/.exec(line)?.[1];
+    return kind ? [kind] : [];
+  });
+}
+
 describe("[P5-13] RUNBOOK alert and owner lines", () => {
   const sections = runbookSections(runbook);
 
@@ -68,6 +84,37 @@ describe("[P5-13] RUNBOOK alert and owner lines", () => {
       .filter((s) => !REFERENCE_SECTIONS.includes(s.title))
       .flatMap(alertOwnerProblems);
     expect(problems).toEqual([]);
+  });
+
+  it("has a row in §1's alert table for every alert kind the code raises, and none for a kind it doesn't", () => {
+    const kinds = alertKindsFromSource(
+      readFileSync(path.join(process.cwd(), "src/server/ops/alert-kinds.ts"), "utf8"),
+    );
+    expect(kinds.length).toBeGreaterThan(40);
+    const rows = alertTableKinds(runbook);
+    expect(kinds.filter((k) => !rows.includes(k))).toEqual([]);
+    expect(rows.filter((k) => !kinds.includes(k))).toEqual([]);
+  });
+
+  it("reads kinds from the source list and §1's rows only (fixture)", () => {
+    const source = [
+      "export const ALERT_KINDS = [",
+      '  "a.one",',
+      '  /** "not.this" */',
+      '  // "nor.this"',
+      '  "b.two",',
+      "] as const;",
+    ].join("\n");
+    expect(alertKindsFromSource(source)).toEqual(["a.one", "b.two"]);
+    const markdown = [
+      "## 1. Alerts",
+      "| Kind | Means |",
+      "|---|---|",
+      "| `a.one` | x |",
+      "## 2. Next",
+      "| `b.two` | y |",
+    ];
+    expect(alertTableKinds(markdown.join("\n"))).toEqual(["a.one"]);
   });
 
   it("flags a procedure with a missing or empty line (negative fixture)", () => {
