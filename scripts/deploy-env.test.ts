@@ -150,6 +150,47 @@ describe("[P0-15] deploy env files", () => {
     expect(production).not.toContain(value);
   });
 
+  it("[DI-04] DEMO_MODE reaches the web and worker processes, and only when set; staging sets it", () => {
+    const set = parseConfig("APP_URL=https://staging.example.com\nDEMO_MODE=1");
+    for (const role of ["web", "worker"])
+      expect(buildEnv("staging", role, set, fullSecrets())).toMatch(/^DEMO_MODE=1$/m);
+    for (const [role, config] of [
+      ["caddy", set],
+      ["backup", set],
+      ["web", CONFIG],
+      ["worker", CONFIG],
+    ] as const)
+      expect(keysOf(buildEnv("staging", role, config, fullSecrets()))).not.toContain("DEMO_MODE");
+    const staging = parseConfig(
+      readFileSync(path.join(root, "infra", "deploy", "staging.env"), "utf8"),
+    );
+    expect(staging.get("DEMO_MODE")).toBe("1");
+  });
+
+  it("[DI-06] PLAY_STORE_URL reaches the web process only (the install page), and only when set", () => {
+    const set = parseConfig(
+      "APP_URL=https://staging.example.com\nPLAY_STORE_URL=https://play.google.com/store/apps/details?id=x",
+    );
+    expect(buildEnv("staging", "web", set, fullSecrets())).toMatch(/^PLAY_STORE_URL=https:/m);
+    for (const role of ["worker", "caddy", "backup"])
+      expect(keysOf(buildEnv("staging", role, set, fullSecrets()))).not.toContain("PLAY_STORE_URL");
+  });
+
+  it("[DI-04] every setting in infra/deploy/<env>.env reaches at least one container (none silently dropped)", () => {
+    for (const env of ["staging", "production"] as const) {
+      const config = parseConfig(
+        readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"),
+      );
+      const written = new Set(
+        ROLES[env].flatMap((role) => keysOf(buildEnv(env, role, config, fullSecrets()))),
+      );
+      expect(
+        [...config.keys()].filter((k) => !written.has(k)),
+        env,
+      ).toEqual([]);
+    }
+  });
+
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(

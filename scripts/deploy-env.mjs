@@ -50,7 +50,19 @@ const STORAGE_SECRETS = ["S3_ENDPOINT", ...Object.values(STORAGE.worker).flat()]
 /** Settings each role takes from infra/deploy/<env>.env (only those present are written). */
 const CONFIG_KEYS = {
   // ANDROID_CERT_FINGERPRINTS (P5-04): the web process answers /.well-known/assetlinks.json; public values.
-  web: [...APP_CONFIG, ...STORAGE_CONFIG, ...Object.keys(STORAGE.web), "ANDROID_CERT_FINGERPRINTS"],
+  // DEMO_MODE (DI-04): the demo badge, notice, /demo-terms and the Country picker (web); the demo seed and the
+  // non-UK phone rules (worker). PLAY_STORE_URL (DI-06): the customer install page links the Play listing.
+  web: [
+    ...APP_CONFIG,
+    ...STORAGE_CONFIG,
+    ...Object.keys(STORAGE.web),
+    "ANDROID_CERT_FINGERPRINTS",
+    "DEMO_MODE",
+    "PLAY_STORE_URL",
+    // The production web process answers /.well-known/security.txt from these (P5); staging leaves them out.
+    "SECURITY_CONTACT",
+    "SECURITY_TXT_EXPIRES",
+  ],
   // Only the worker runs the health monitor (health.origin_firewall, health.backup).
   // VAPID_SUBJECT (P3-07): only the worker sends Web Push.
   worker: [
@@ -61,6 +73,7 @@ const CONFIG_KEYS = {
     "SYNTHETIC_ENABLED",
     "BACKUPS_ENABLED",
     "VAPID_SUBJECT",
+    "DEMO_MODE",
   ],
   caddy: ["APP_HOST", "BASIC_AUTH_USER", "UMAMI_HOST", "MAINTENANCE"],
   cloudflared: [],
