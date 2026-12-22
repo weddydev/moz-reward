@@ -24,3 +24,5 @@ overrides:
   "vite@>=8.0.0 <8.3.7": 8.3.7
   # GHSA-wp8c-jm64-5g84 (high, denial of service on malformed surrogate pairs), fixed in 8.1.1; dev only, via jsdom (KI-118, DECISIONS 22 Dec).
   "parse5@>=8.0.0 <8.1.1": ^8.1.1
+  # GHSA-42h4-gpjh-8xhf (high, excessive CPU in removeSubsets()), fixed in 4.1.0; via @react-email/render > html-to-text > htmlparser2, none of which has a release on domutils 4 (KI-118, DECISIONS 23 Dec).
+  "domutils@<4.1.0": ^4.1.2
