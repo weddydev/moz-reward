@@ -82,6 +82,8 @@ function createDb(url: string, kind: DbProcess, max: number, role: DbRole | null
     // A transaction-mode pooler (PgBouncer, ARCHITECTURE §12) needs no server-side prepared statements.
     prepare: false,
     onnotice: () => {},
+    // Explicit, so a stray PGDEBUG can't make the driver log parameters (SECURITY §14; inventory in DECISIONS C-231).
+    debug: false,
     connection: { ...DB_SESSION[kind] },
   });
   return drizzle(client, {

@@ -46,6 +46,7 @@
       "matchPackageNames": [
         "better-auth",
         "@better-auth/**",
+        "@node-rs/argon2",
         "next",
         "ioredis",
         "bullmq",

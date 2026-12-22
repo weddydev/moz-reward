@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isMfaSessionPath, sessionIsMfaVerified } from "./mfa";
-import { hashPassword, verifyPassword } from "./password";
+import { ARGON2_OPTIONS, hashPassword, verifyPassword } from "./password";
 
 describe("[P0-06] password hashing", () => {
   it("uses Argon2id and verifies only the right password", async () => {
@@ -10,6 +10,20 @@ describe("[P0-06] password hashing", () => {
       true,
     );
     await expect(verifyPassword({ hash: h, password: "wrong-password-here" })).resolves.toBe(false);
+  });
+  it("[P5-14] every parameter is ours, never the library's default (C-231, SECURITY §14)", async () => {
+    expect(ARGON2_OPTIONS).toEqual({
+      algorithm: 2,
+      version: 1,
+      memoryCost: 19_456,
+      timeCost: 2,
+      parallelism: 1,
+      outputLen: 32,
+    });
+    // What reaches the database: v=19 (0x13), our costs, a 16-byte salt and a 32-byte hash.
+    expect(await hashPassword("a-long-enough-password")).toMatch(
+      /^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/,
+    );
   });
   it("treats malformed hashes as a mismatch", async () => {
     await expect(verifyPassword({ hash: "not-a-hash", password: "x" })).resolves.toBe(false);

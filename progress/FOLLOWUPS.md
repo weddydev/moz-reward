@@ -494,3 +494,6 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-14, C-313 review LOW] `tests/authz/registration.authz.test.ts` "the policy's versions are exactly the registry's": also assert it is the only INSERT/ALL policy on `applications`.
 - [parallel tooling, LOW, lane A] `pnpm parallel status --land` counts a merge commit whose code the branch already has as "1 code commit behind" (`behindMain`, `scripts/parallel.ts`): a false BLOCK that cost C-313 one CI round (23 Dec).
 - [test tooling, lane A] Integration runs in two checkouts on one Mac share the `moz_test_*` databases (`tests/support/db.ts`): give each checkout its own prefix, or take a lock (KI-275).
+
+- [P5-14] From C-231 (LOW): `POST /api/sign-in/confirm` (`src/server/auth/link-confirm.ts`) reads `request.formData()` before the auth limit and with no size cap of its own (Next buffers up to 10 MB); read it like `readForm` in `dsar-download.ts` (a few KB, by Content-Length and by count).
+- [P5-14] From C-231 (LOW): `infra/host/moz-deploy` `RESERVED_KEYS` lets `write-env` set `NODE_TLS_REJECT_UNAUTHORIZED` and `PG*` names, which would turn off certificate checks (Redis TLS, providers) or change unset `postgres` options. Only our deploy workflow calls it and it sets neither: refuse them like `NODE_OPTIONS`.
