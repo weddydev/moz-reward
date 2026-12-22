@@ -46,9 +46,9 @@ Run: 2026-12-23 night · started 00:00 IST · soft stop 09:00 · parallel mode f
 ### Summary
 Running. (The 21–22 Dec run's section is in git history; its open question is carried below.)
 ### Done
-- P5-13 step B (runbook, admin guide, shop guide) on `wip/P5-13` `e72a8401`, reviewed; landing after its CI
+- P5-13 steps A + B (runbook, admin guide, shop guide): main `667c2548`, CI 51157783026, reviewed; the task stays open for its production steps
 - New high-severity advisory (`domutils`) fixed for both lanes: main `ddbcf72a`, CI 51154243978; all 24 emails unchanged
-- Shop-move tool: design, security design check, step A (`f07b9c1e`)
+- Shop-move tool: design, security design check, steps A and B pushed (`a361bff1`)
 ### Parked (needs you)
 - H-138 — 7 decisions on moving the UK demo shops — reply "all default" or your choices; needed only before the real move
 - H-24 item 4 — confirm the support wording (you and talha.syed, not the client) — reply "confirmed"

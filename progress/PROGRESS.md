@@ -33,12 +33,12 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-23 01:50 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
-- **Landed tonight:** `fix-osv-domutils` → main `ddbcf72a` (domutils 4.1.2 for GHSA-42h4-gpjh-8xhf + lane A's queue-shape test fix; CI 51154243978 green on `77242d17`). Main CI 51160094323 and its staging Deploy: running, **staging check still to do**.
-- **P5-13 step B done, not landed:** `wip/P5-13` `e72a8401` (steps A + B; code-reviewer's 5 HIGH + 10 MEDIUM fixed), CI 51157783026 running. **Next:** when it is green and the Deploy above has finished → `lane-watcher` "land", slot, merge, `pnpm parallel release P5-13` + `slot free`, signal lane A (RUNBOOK free; the SECURITY.md secrets table changed; FOLLOWUPS conflict with c231). P5-13 is **not ticked**: step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, criterion 2 for H-24 item 4.
-- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`: plan `docs/plans/fu-B-p601tool.md` (security design check: APPROVE WITH FIXES, all 20 points in), step A done (`f07b9c1e`), step B (sealed archive) in progress. Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6. The final security review must confirm the new entry in `adult-flag.test.ts`.
+- **Last updated:** 2026-12-23 02:33 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
+- **Landed tonight:** (1) `fix-osv-domutils` → main `ddbcf72a` (main CI 51160094323 green, Deploy 51167274952 success, 13 staging pages 200 at 02:31). (2) **P5-13 steps A + B** → main `667c2548` (CI 51157783026 green on `e72a8401`); main's CI and Deploy for it are running, **staging check still to do**.
+- **P5-13 is not ticked, claim released:** step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, criterion 2 for H-24 item 4, then step E.
+- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`, pushed HEAD `a361bff1`: plan (security design check's 20 points in), step A (table map), step B (sealed archive); CI 51167364702 running. **Step C (exporter, refusals, dry run, `reconcile`, `close-sign-in`) in progress, uncommitted work in the worktree.** Then D, E, F, the full-diff security review (incl. the new `adult-flag.test.ts` entry), landing. Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6.
 - **After that:** `fu-B-c114` (WebKit scanner camera test), then lane B follow-ups. No host step on staging tonight.
-- **NOT VERIFIED:** staging after the domutils Deploy; integration tests, build and CI for `fu-B-p601tool`.
+- **NOT VERIFIED:** Sentry after tonight's Deploys (Claude can't open it); staging after the P5-13 Deploy; `fu-B-p601tool`'s integration tests, build and CI.
 
 ## Status
 - **Phase:** **P6 — Production and launch is current** (DI closed 22 Dec on the human's word). P6 is (the open P5 work, IDs kept; DR closed 21 Dec on the human's word). P5-A closed 17 Dec, P5-B 15 Dec; P4 closed 14 Dec. History: **P2 — Shop operations, onboarding, admin closed 9 Dec** (lane B; Claude signed off, `docs/evidence/P2-close.md`). P3 closed. P1 — Core loyalty **closed 27 Nov** (human; demo walkthrough H-55 and side-by-side H-54 with the human). PD closed 25 Nov. P0 closed 17 Nov (human).
