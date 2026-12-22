@@ -138,7 +138,7 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RTO ≤ 2 h.
 1. *(P0-15)* Stop the web and worker containers (keep Postgres): no writes during the restore.
 2. *(P0-15)* Restore: base backup + WAL to the chosen point (`wal-g backup-fetch` + `recovery_target_time`), or the latest nightly dump (`gpg --decrypt` with the private key from the password manager, then `pg_restore`). Note the **restore point** time with its time zone.
-3. Start Postgres, run `pnpm db:migrate` (no-op if already current) and the integrity checks.
+3. Start Postgres. Migrations run only as part of a release (the host has no pnpm): if the restored data is older than the running release's last migration, deploy the current SHA again (§4) before step 4; it applies what is missing and changes nothing if the database is current. Once the worker is up (step 4), check the data: `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue.
 4. **Start the worker, then replay the outbox.** redis-queue died with the old data, so jobs written shortly before the restore point may never have run. On the host, with the restore point minus ~10 min; first count, then send:
    ```
    sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00" --dry-run
