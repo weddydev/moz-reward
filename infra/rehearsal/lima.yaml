@@ -1,0 +1,35 @@
+# The rebuild-and-restore rehearsal's throwaway host (P5-12 step K; scripts/rehearsal.ts creates and deletes it as
+# the Lima instance `moz-rehearsal`). A fresh Ubuntu 24.04 server like the VPS, but arm64 on an Apple-silicon Mac:
+# the staging/production Postgres image is amd64 only, so its containers run through Rosetta. Nothing is mounted
+# from the laptop and no guest port is forwarded to it; files go in over SSH only, as on the VPS.
+minimumLimaVersion: 2.0.0
+base:
+  - template:_images/ubuntu-24.04
+vmType: vz
+vmOpts:
+  vz:
+    rosetta:
+      enabled: true
+      binfmt: true
+cpus: 4
+memory: 4GiB
+disk: 30GiB
+mounts: []
+containerd:
+  system: false
+  user: false
+# harden.sh keeps SSH for infra/host/files/admins/*.pub only: the rehearsal swaps that directory for one key, this
+# user's, so the developers' real keys are never on the machine and Lima still gets in afterwards.
+user:
+  name: rehearsal
+  home: /home/rehearsal
+  shell: /bin/bash
+ssh:
+  loadDotSSHPubKeys: false
+  forwardAgent: false
+portForwards:
+  - guestIPMustBeZero: false
+    guestIP: 0.0.0.0
+    guestPortRange: [1, 65535]
+    proto: any
+    ignore: true

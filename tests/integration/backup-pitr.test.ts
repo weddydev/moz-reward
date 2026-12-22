@@ -344,6 +344,43 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(workDirs().filter((d) => !before.has(d))).toEqual([]);
   }, 600_000);
 
+  it("[P5-12] replays to the end of the archive for a lost host, into the environment's volume, and leaves a cluster that starts on its own", async () => {
+    const volume = "moz-staging_pgdata";
+    sh("docker", ["volume", "rm", volume]);
+    try {
+      const result = await verifyPitr(
+        opts({ target: "latest", intoVolume: true, testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } }),
+      ); // prettier-ignore
+      expect(result.error).toBeUndefined();
+      expect(result.testOutput).toBe("A,B");
+      expect(result.checks[0]).toMatch(/ replayed to the end of the archive; last commit at /);
+      expect(new Date(result.stoppedAt ?? 0).getTime()).toBeGreaterThan(target.getTime());
+      expect(containerGone()).toBe(true);
+      // What moz-deploy's Compose Postgres does next: the image's own entrypoint on that volume, no initdb.
+      const started = `moz-pitr-restored-${String(process.pid)}`;
+      try {
+        must("docker", ["run", "-d", "--name", started, "--platform", "linux/amd64", "--network", "none", "--user", "999:999", "-v", `${volume}:/var/lib/postgresql/data`, "-e", "POSTGRES_PASSWORD=not-used", IMAGE]); // prettier-ignore
+        await until(() => sh("docker", ["exec", started, "pg_isready", "-q"]).status === 0, "the restored cluster to start"); // prettier-ignore
+        expect(must("docker", ["exec", "-u", "postgres", started, "psql", "-X", "-A", "-t", "-d", "postgres", "-c", "SELECT string_agg(v, ',' ORDER BY v) || ' ' || pg_is_in_recovery() FROM pitr_probe"]).toString().trim()).toBe("A,B false"); // prettier-ignore
+      } finally {
+        sh("docker", ["rm", "-f", started]);
+      }
+      // A second restore never touches a volume that is already there.
+      const again = await verifyPitr(opts({ intoVolume: true }));
+      expect(again.error).toMatch(/^the volume moz-staging_pgdata already exists/);
+      expect(sh("docker", ["volume", "inspect", volume]).status).toBe(0);
+    } finally {
+      sh("docker", ["volume", "rm", volume]);
+    }
+  }, 900_000);
+
+  it("[P5-12] a failed restore into the volume leaves no volume behind", async () => {
+    const result = await verifyPitr(opts({ intoVolume: true, keyFile: path.join(T, "secret.asc"), target: new Date() })); // prettier-ignore
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/^the archived WAL ends before /);
+    expect(sh("docker", ["volume", "inspect", "moz-staging_pgdata"]).status).not.toBe(0);
+  }, 600_000);
+
   it("[P0-15] fails when no base backup finished before the target", async () => {
     const result = await verifyPitr(opts({ target: beforeBase }));
     expect(result.error).toBe(
