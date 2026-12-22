@@ -3407,3 +3407,7 @@ Decision: (1) the notice's words live only in `src/lib/demo-notice.ts`; the loca
 Why: one-line wording edits; DESIGN's dialog split; nothing the badge covers; the brief's approval step (nobody awake on 22 Dec night).
 Consequence / revisit when: the human approves (or edits) the text and gives the contact address → the one-line `staging.env` change, Deploy, C-322's staging checks.
 
+## 2026-12-22 — DI-04 notice text approved (human)
+Decision: Badshah approved the demo notice text in `docs/phases/DI.md` DI-04 as written (22 Dec, 08:24 IST, during the autopilot run). `DEMO_MODE=1` goes into staging's env in its own commit right after DI-04 lands (C-322), so DI-04's gate stays valid.
+Why: the brief asks for the human's approval of the wording at the task's start; the switch opens non-UK sign-up on staging.
+Consequence / revisit when: any later wording change is a new text version (the sheet shows once more).

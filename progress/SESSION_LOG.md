@@ -3202,3 +3202,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Steps: A shop clock (open status, announcements), B requests/receipts/offers/customers, C money + `listings.currency` (migration 0146, expand-only; limits scaled per currency), D wording ("London time"), E2E `local-time-money.spec.ts`; screens 320/390/1440 viewed.
 - DI-04 started on `wip/DI-04` (notice text awaits the human; staging switch held back).
 - NOT VERIFIED: DI-03's Deploy + staging check; Sentry (H-137).
+
+## 2026-12-22 10:00 IST — Badshah (autopilot) — DI-03 staging verified; DI-04 gated
+- DI-03 fix `e421bcf0` (KI-389: scoped no-UK-words check): main CI green, Deploy 50975711588 success; staging all pages 200, 0 page errors, `/demo-terms` 404 (switch off, correct).
+- DI-04 `gate:task` PASS on `065e3fdb` (unit 6118, int 8503, E2E DI-01..04 44/0/4/0); push to `wip/DI-04-r2` in progress. Human approved the notice text at ~05:50 IST.
+- DI-06 built locally `ac062be3` on `wip/DI-06` (install pages, E2E 295 lines, Lighthouse entries); needs rebase onto DI-04 and its own gate.
+- NOT VERIFIED: DI-04-r2 CI; Sentry (H-137).
