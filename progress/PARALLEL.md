@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-c313 by talha.syed since 2026-12-23 04:25
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| fu-A-c313 | A | wip/fu-A-c313 | 2026-12-23 00:26 | drizzle/ src/server/db/schema/ src/features/registration/ tests/integration/ |
 | fu-A-c231 | A | wip/fu-A-c231 | 2026-12-23 01:06 | src/features/ src/app/api/ src/server/ tests/unit/ docs/SECURITY.md renovate.json |
 | fu-A-p512k | A | wip/fu-A-p512k | 2026-12-23 01:39 | infra/rehearsal/ scripts/rehearsal docs/plans/p5-12.md |
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 02:34 | scripts/ src/server/db/ src/server/shop-move/ src/lib/compliance/adult-flag.test.ts docs/plans/fu-B-p601tool.md |
