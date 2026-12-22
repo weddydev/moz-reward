@@ -16,7 +16,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 - vault [PD-10] + celebrations [P1-15] @perf on slow CI runners (71–97 ms vs 65): optimise or a per-spec allowance? Blocks a fully green every-spec run (FOLLOWUPS #266). Suggested: optimise the celebration's `showModal()` frame first (KI-133); allowance only if that fails.
 - <task> — why — what you must do or decide — suggested answer
 ### Decisions to review
-- DI-04 notice text: approved by Badshah at about 05:50 (the staging switch follows DI-04's landing).
+- DI-04 notice text: approved by Badshah at ~05:50 IST; gate PASS, landing next.
 - P3 gate E2E evidence: CI's every-spec 5-project run (scheduled.yml suite=e2e) on the landing commit, as the P2 close did — instead of the Mac's local 5-project run, which hit different load flakes each time (runs 2–3: 2/7 failures, all pass alone; KI-77). Other gate steps local. Undo: re-run `gate:phase --part local` with fewer workers.
 - P3 close taken back by lane A (human 04:48); lane B's soft stop moved to 09:00 (human 04:38, CLAUDE.md + autopilot.md, backup `docs/backup/CLAUDE.md.2026-12-10.bak`).
 - P3-14 criterion 3 claims: staging (H-71) saturated before any claim (ok 0) → capacity note (indicative rule, 8 Dec) + a claims-only medium-load k6 pass on a local production build for genuine errors — instead of a second staging run with you at the terminal. Undo: run H-71's k6 step with fewer VUs.
@@ -52,14 +52,15 @@ DR closed on your word; rule "Staging stays unbroken" added. **P5-10 landed** (v
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-21 night · started 22:30 IST · soft stop 22 Dec 09:00 · restart timer 04:40 (usage reset 04:30, human) · serial mode, phase DI
+Run: 2026-12-21 night · started 22:30 IST · no soft stop (human, 22 Dec 09:00) · serial mode, phase DI
 ### Summary
 _Run in progress._
 ### Done
 - DI-01 Shop country and sign-up outside the UK: main `0decb461`, CI 50869374438, live on staging and checked
 - DI-02 Mobile numbers from the four countries: main `5242cc69`, CI 50880589059, security review PASS, live on staging (public pages checked)
-- DI-03 Local time, money and wording: main `b6a44a07`, CI 50923438192 (staging check pending)
+- DI-03 Local time, money and wording: main `b6a44a07`, CI 50923438192, staging Deploy 50975711588 success (all pages 200)
 - Main red 01:50–02:41 on a new `parse5` advisory (test tools only): fixed, `bd1d0923`
+- DI-04 gate:task PASS on `065e3fdb` (unit 6118, int 8503, E2E 44/0/4/0); push + CI next
 ### Parked (needs you)
 - H-137: Sentry glance for tonight's releases, and reload the SSH key (nothing waits on it)
 ### Decisions to review
