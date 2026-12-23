@@ -45,7 +45,7 @@ async function expectPages(
 
 test.describe("[P0-12] portal pages", () => {
   // Each test opens many pages (KI-10 above; FOLLOWUPS, CI 45728932726).
-  test.describe.configure({ timeout: 60_000 });
+  test.describe.configure({ timeout: 90_000 }); // 55-61 s on a busy laptop (gate of 23 Dec)
 
   test("a shop owner can open every shop route and sees its title", async ({
     page,
