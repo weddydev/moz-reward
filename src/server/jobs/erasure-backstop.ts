@@ -13,8 +13,8 @@ import { eraseRequest, removeErasedFiles } from "./erasure-job";
  * `scheduled:deletions-backstop` (hourly, P5-01 plan §2 [3] [12]). A customer's own deletion queues
  * `exports:customer-erase` at once; if that job is lost (a bad restore, a dead letter), this sweep erases a request
  * still pending an hour later, as the system, through the same routine. Only a request the customer opened
- * themself (`source = 'self'`, requested by the account) is erased here: an admin's request waits for the admin
- * owner's "Erase now". An account already erased (any source) whose stored files couldn't be deleted then is tidied
+ * themself (`source = 'self'`, requested by the account) or confirmed (`self_confirmed_at`, an hour from the confirm)
+ * is erased here: any other admin's request waits for the admin owner's "Erase now". An account already erased (any source) whose stored files couldn't be deleted then is tidied
  * here, every hour until they are gone. Each request is handled on its own: one that fails is logged by its id and
  * never stops the rest or the alert, and the run fails at the end. Then any deletion request (any source) still
  * pending 5 days before its legal due date (one calendar month) raises `erasure.overdue` (one alert per run: count
@@ -58,8 +58,8 @@ export async function sweepPendingDeletions(
     BATCH,
   );
   for (const r of stale) {
-    // The query already asks for source 'self'; the requester must also be the account itself.
-    if (r.source !== "self" || r.requestedBy !== r.userId) continue;
+    // The query already asks for these; an own request's requester must also be the account itself.
+    if (r.selfConfirmedAt === null && (r.source !== "self" || r.requestedBy !== r.userId)) continue;
     await each(r.id, async () => {
       const result = await eraseRequest(r.id, { userId: null, kind: "system" });
       if ("erased" in result) erased += 1;

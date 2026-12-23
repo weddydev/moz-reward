@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — A customer's confirm on an admin's deletion request is recorded beside it (P5-14, lane A)
+Decision: `data_requests.self_confirmed_at` (0149) marks when the customer confirmed a deletion somebody else opened. The request stays the admin's (source, requester, due date). Sign-in block, export-ready mail and the hourly backstop treat "opened by the customer" and "confirmed by the customer" alike; the backstop's hour runs from the confirm.
+Why: rewriting `source` to `self` would break the rule that a request's origin never changes and lose who asked first. Confirms from before 0149 stay as they are: their erase job was queued then, and the due-date alert covers them.
+Consequence / revisit when: a new reader of a customer's own deletion requests must use both conditions (`customersOwn` in `src/server/repos/account-deletion.ts`).
+
 ## 2026-12-23 — Demo seed: only a rejected photo stops it (P5-14, lane A)
 Decision: when a worker took a demo photo's image job first, `ready` is used, `rejected` stops the seed, and anything else (`submitted`, `failed`, `expired`, gone) skips that listing's photos with a warning that names the status.
 Why: the seed runs in every staging release, so a worker hiccup must not break a deploy; a rejected committed photo is our own mistake and every later run would meet it again.

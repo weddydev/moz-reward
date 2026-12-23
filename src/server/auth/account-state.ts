@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, or } from "drizzle-orm";
 import { authScope } from "@/server/authz/scope";
 import { dataRequests, users } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
@@ -13,8 +13,8 @@ const IDENTITY = authScope(
  * P2-13: why an account may not get a session, or null when it may. A blocked account (an open admin block) and an
  * erased one are refused at `session.create.before`, so no session row is ever written for them; a missing user is
  * left to Better Auth (it can't create a session for one anyway). P5-01 (plan §2 [4]): `deleting` while the
- * customer's own deletion request is pending (moz_auth reads only those rows, migration 0139); an admin's pending
- * request doesn't lock the person out.
+ * customer's own deletion is pending: a request they opened, or an admin's that they confirmed (moz_auth reads only
+ * those rows, migrations 0139 and 0149). An admin's request they haven't confirmed doesn't lock the person out.
  */
 export async function accountSignInBlock(
   userId: string,
@@ -35,7 +35,7 @@ export async function accountSignInBlock(
       and(
         eq(dataRequests.userId, userId),
         eq(dataRequests.kind, "deletion"),
-        eq(dataRequests.source, "self"),
+        or(eq(dataRequests.source, "self"), isNotNull(dataRequests.selfConfirmedAt)),
         eq(dataRequests.status, "pending"),
       ),
     )

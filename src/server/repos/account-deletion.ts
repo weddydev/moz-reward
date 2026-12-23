@@ -55,6 +55,8 @@ export type PendingDeletion = {
   source: "admin" | "self" | "retention";
   requestedBy: string | null;
   requestedAt: Date;
+  /** When the customer confirmed a request somebody else opened. */
+  selfConfirmedAt: Date | null;
   dueAt: Date;
 };
 
@@ -64,10 +66,16 @@ const pendingDeletionColumns = {
   source: dataRequests.source,
   requestedBy: dataRequests.requestedBy,
   requestedAt: dataRequests.requestedAt,
+  selfConfirmedAt: dataRequests.selfConfirmedAt,
   dueAt: dataRequests.dueAt,
 };
 
-/** Self-service deletion requests still pending that were opened at or before `before` (oldest first). */
+/** The customer's own deletion: a request they opened, or somebody else's that they confirmed (0149). */
+const customersOwn = or(eq(dataRequests.source, "self"), isNotNull(dataRequests.selfConfirmedAt));
+/** When the customer asked for it (`customersOwn` requests). */
+const customerAskedAt = sql`coalesce(${dataRequests.selfConfirmedAt}, ${dataRequests.requestedAt})`;
+
+/** The customers' own deletions still pending that they asked for at or before `before` (oldest first). */
 export async function staleSelfDeletions(
   scope: SystemScope,
   before: Date,
@@ -80,12 +88,12 @@ export async function staleSelfDeletions(
       .where(
         and(
           eq(dataRequests.kind, "deletion"),
-          eq(dataRequests.source, "self"),
+          customersOwn,
           eq(dataRequests.status, "pending"),
-          lte(dataRequests.requestedAt, before),
+          lte(customerAskedAt, sql`${before.toISOString()}::timestamptz`),
         ),
       )
-      .orderBy(asc(dataRequests.requestedAt))
+      .orderBy(asc(customerAskedAt))
       .limit(limit),
   );
 }
@@ -112,7 +120,7 @@ export async function deletionsDueBy(
   );
 }
 
-/** Whether the account's own deletion request is pending (the export-ready mail skips such an account [11]). */
+/** Whether a deletion the customer asked for is pending (the export-ready mail skips such an account [11]). */
 export async function hasPendingSelfDeletion(scope: SystemScope, userId: string): Promise<boolean> {
   const [row] = await withScope(scope, (q) =>
     q
@@ -122,7 +130,7 @@ export async function hasPendingSelfDeletion(scope: SystemScope, userId: string)
         and(
           eq(dataRequests.userId, userId),
           eq(dataRequests.kind, "deletion"),
-          eq(dataRequests.source, "self"),
+          customersOwn,
           eq(dataRequests.status, "pending"),
         ),
       )
