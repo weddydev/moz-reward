@@ -16,6 +16,7 @@ import {
 } from "@/server/db/demo-photo-sources";
 import {
   type DemoPhotoOption,
+  DemoPhotoRaced,
   type PhotoJobRunner,
   photoSkipped,
   photoStorageReady,
@@ -333,7 +334,7 @@ async function photoPlan(opt: DemoPhotoOption | false): Promise<PhotoPlan> {
 
 /**
  * One listing's photos through the pipeline, all or none (D2). A quota or storage refusal, or a worker that took a
- * photo's image job first and hasn't finished it (security review MEDIUM 2), leaves the listing without photos for
+ * photo's image job first and hasn't finished it or gave up (security review MEDIUM 2), leaves the listing without photos for
  * the next run, which adds them to it; anything else stops the seed.
  */
 async function photosOf(
@@ -349,8 +350,9 @@ async function photosOf(
   } catch (err) {
     if (!photoSkipped(err)) throw err;
     result.photosSkipped += 1;
+    const why = err instanceof DemoPhotoRaced ? `: ${err.message}` : "";
     console.warn(
-      `[db] demo listing "${title}" photos not seeded (${err.code}); the next run adds them`,
+      `[db] demo listing "${title}" photos not seeded (${err.code}); the next run adds them${why}`,
     );
     return [];
   }

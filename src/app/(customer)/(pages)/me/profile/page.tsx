@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { FreshSignIn } from "@/features/me/FreshSignIn";
 import { ProfileEdit } from "@/features/me/ProfileForm";
 import { countryInText } from "@/lib/countries";
+import { isPrivilegedUser } from "@/server/auth/privileged";
 import { requireCustomer } from "@/server/authz";
 import { demoModeForRequest } from "@/server/demo-mode";
 import { gateCustomerRoute } from "@/server/portal/gate";
@@ -27,10 +28,12 @@ const PATH = "/me/profile";
 export default async function EditProfilePage(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/me/profile");
   const scope = await requireCustomer(principal);
-  const [profile, account, demo] = await Promise.all([
+  const [profile, account, demo, team] = await Promise.all([
     readOwnProfile(scope),
     ownAccountEmail(scope),
     demoModeForRequest(),
+    // The session hook's own rule (inactive team rows count too): who can't sign in with an email link.
+    isPrivilegedUser(scope.userId),
   ]);
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-6 pb-10 lg:pt-10">
@@ -58,6 +61,7 @@ export default async function EditProfilePage(): Promise<React.JSX.Element> {
                   email={account.email}
                   returnTo={PATH}
                   reason={PROFILE_MESSAGES.phoneReauth}
+                  team={team}
                 />
               ) : null
             }

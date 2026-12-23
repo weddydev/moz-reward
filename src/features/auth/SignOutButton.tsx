@@ -7,7 +7,13 @@ import { secondaryButtonClass } from "./AuthCard";
 import { clearAccountDataOnDevice } from "./clear-device";
 import { networkErrorMessage } from "./network";
 
-export function SignOutButton({ to = "/" }: { to?: string }): React.JSX.Element {
+export function SignOutButton({
+  to = "/",
+  label = "Sign out",
+}: {
+  to?: string;
+  label?: string;
+}): React.JSX.Element {
   // Disabled until React owns the page: a press before hydration would do nothing (P0-14).
   const hydrated = useHydrated();
   const [failed, setFailed] = useState<string | null>(null);
@@ -39,7 +45,7 @@ export function SignOutButton({ to = "/" }: { to?: string }): React.JSX.Element 
           });
         }}
       >
-        Sign out
+        {label}
       </button>
       {failed ? (
         <p role="alert" className="text-danger text-sm" data-testid="sign-out-failed">

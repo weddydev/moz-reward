@@ -6,6 +6,7 @@ import {
   PARITY_PARTS,
   parityLimit,
   parityWhy,
+  type ParityAllowance,
   REFERENCE_FIXES,
   withAppFonts,
   withFxProbe,
@@ -98,6 +99,41 @@ describe("[PD-01] parity parts and the reference copy", () => {
     // The existing Linux Chromium allowance is unchanged.
     expect(parityLimit(part("shop"), "chromium", 0.01, "static")).toBe(0.015);
     expect(parityLimit(part("shop"), "chromium", 0.02, "frames")).toBe(0.02);
+  });
+
+  it("[P5-14] every allowance is small, has a DECISIONS entry and is the only one for its browser and check", () => {
+    const decisions = readFileSync(path.join(ROOT, "progress/DECISIONS.md"), "utf8");
+    const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+    const overlap = (a: string | undefined, b: string | undefined, any: string | undefined) =>
+      a === b || a === any || b === any;
+    let seen = 0;
+    for (const { name, tolerance } of PARITY_PARTS) {
+      const list: readonly ParityAllowance[] = tolerance === undefined ? [] : [tolerance].flat();
+      for (const [i, a] of list.entries()) {
+        seen += 1;
+        expect(a.max, name).toBeGreaterThan(0.01); // the harness limit: less would allow nothing
+        expect(a.max, name).toBeLessThanOrEqual(0.1);
+        // "DECISIONS 9 Dec "Title"" (later dates of the same list may leave the word out).
+        const dates = [...a.why.matchAll(/\b(\d{1,2}) ([A-Z][a-z]{2})\b(?: "([^"]+)")?/g)];
+        expect(a.why, name).toMatch(/DECISIONS \d{1,2} [A-Z][a-z]{2}/);
+        for (const [, day = "", month = "", title] of dates) {
+          const iso = `2026-${String(MONTHS.indexOf(month) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
+          const headings = decisions.split("\n").filter((l) => l.startsWith(`## ${iso}`));
+          expect(headings, `${name}: ${iso}`).not.toEqual([]);
+          if (title !== undefined)
+            expect(
+              headings.some((h) => h.includes(title)),
+              `${name}: ${title}`,
+            ).toBe(true);
+        }
+        for (const b of list.slice(i + 1)) {
+          const twice =
+            overlap(a.browser, b.browser, "all") && overlap(a.check, b.check, undefined);
+          expect(twice, `${name}: two allowances for one browser and check`).toBe(false);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("[PD-06] reference fixes: the phone's .back rule no longer reaches the member card's back face; a stale fix fails loudly", () => {

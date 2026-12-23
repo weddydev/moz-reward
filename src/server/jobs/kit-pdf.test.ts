@@ -147,6 +147,16 @@ describe("[P2-06] kit PDFs: copy, names and the logo", () => {
     },
   );
 
+  it.each(["poster", "tent"] as const)(
+    "[P5-14] %s: a name with < and > is drawn as typed, with no link or script",
+    async (kind) => {
+      const bytes = await renderKitPdf(input({ kind, shopName: "<b>Ana</b> & Co" }));
+      expect(await pageText(bytes)).toContain("<b>Ana</b> & Co");
+      const raw = bytes.toString("latin1");
+      for (const name of ["/Annot", "/URI", "/JavaScript"]) expect(raw, name).not.toContain(name);
+    },
+  );
+
   it("a short name keeps the largest size", () => {
     expect(fitShopName("poster", "Kiln").size).toBe(NAME_BOX.poster.maxSize);
   });

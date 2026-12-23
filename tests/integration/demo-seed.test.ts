@@ -1806,6 +1806,25 @@ describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () 
     expect(raced).toBeInstanceOf(DemoPhotoRaced);
     expect(photoSkipped(raced)).toBe(true);
 
+    // [P5-14] How the worker's own run ended: only a refused photo stops the seed (it runs in every staging release).
+    for (const status of ["rejected", "failed", "expired"] as const) {
+      const ended =
+        status === "expired"
+          ? { status, submittedAt: null, discardedAt: new Date() }
+          : { status, reason: "stalled", processedAt: new Date() };
+      const workerEnded: PhotoJobRunner = async (input) => {
+        await db().update(uploads).set(ended).where(eq(uploads.id, input.uploadId));
+        return { uploadId: input.uploadId, skipped: "not-submitted" };
+      };
+      const stopped = await uploadListingPhotos(priya, photoDir, [one], workerEnded).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(stopped).toBeInstanceOf(Error);
+      expect((stopped as Error).message).toContain(status);
+      expect(photoSkipped(stopped), status).toBe(status !== "rejected");
+    }
+
     // Through the seed (the staging release step): every photo job lost to a busy worker. The seed succeeds, lists
     // every listing and skips each one's photos with one line; the next run adds them.
     await clearMarket();

@@ -29,7 +29,7 @@ Top risks, in order:
 - [x] No account enumeration: identical responses/timing for known and unknown emails.
 - [x] Login throttling per account and per IP (exponential backoff after 5 failures); lockout notifications by email.
 - [x] Lockout cannot be used for denial of service: when an account is locked, the next attempt requires a Turnstile challenge instead of a flat refusal; repeated failures from one source lock by account + IP, not the account alone. Every lockout raises an alert.
-- [x] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures.
+- [x] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures. A passkey **sign-in** has no password step before it, so its failures lock by account + IP, never the account alone; every refused passkey gets the same answer, and its counter must increase (0 → 0 aside, synced passkeys).
 - [x] Re-authentication (2FA) for sensitive actions: changing staff roles, exporting customer lists, deleting a shop, admin team changes.
 - [x] Sign-out all devices; session list in Me and in dashboard.
 - [x] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.

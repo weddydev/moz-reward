@@ -1,4 +1,5 @@
 import { getAuth } from "@/server/auth/auth";
+import { maskPasskeyRefusal, PASSKEY_SIGN_IN_PATH } from "@/server/auth/passkey-sign-in";
 import { isAllowedAuthRequest } from "@/server/auth/routes";
 import { type AppError, isAppError } from "@/server/errors";
 import { authRequestLimit } from "@/server/security/auth-limit";
@@ -29,7 +30,8 @@ const handler = async (request: Request): Promise<Response> => {
     if (isAppError(err)) return tooLarge(err);
     throw err;
   }
-  return getAuth().handler(withBody(request, body));
+  const res = await getAuth().handler(withBody(request, body));
+  return path === PASSKEY_SIGN_IN_PATH ? maskPasskeyRefusal(res) : res;
 };
 
 /**

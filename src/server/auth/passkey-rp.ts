@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/server/env";
+import { afterPasskeyVerification } from "./passkey-sign-in";
 import type { PasskeyOptions } from "@better-auth/passkey";
 
 /**
@@ -35,5 +36,7 @@ export function passkeyPluginOptions(): PasskeyOptions {
     authenticatorSelection: { userVerification: rp.userVerification, residentKey: "preferred" },
     // A passkey is only ever added inside a session (auth.ts then also asks for the `passkey-add` step-up).
     registration: { requireSession: true },
+    // Sign-in: the counter must move (0 → 0 aside), checked and written in one statement before the session exists.
+    authentication: { afterVerification: afterPasskeyVerification },
   };
 }

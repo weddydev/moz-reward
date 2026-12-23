@@ -4,6 +4,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { mobileFieldCopy } from "@/lib/mobile-copy";
+import { useHydrated } from "@/lib/use-hydrated";
 import { NAME_MAX } from "./profile-input";
 
 export type ProfileField = "fullName" | "phone" | "birthday" | "over13";
@@ -60,6 +61,8 @@ const MONTHS = [
 /**
  * The first-join profile (P1-04): full name, mobile, optional birthday (day and month, never the year) and
  * the 13+ confirmation (not on Me → Edit profile, P5-01). Controlled by the join sheet, which validates and sends it.
+ * On a page rendered by the server (Edit profile) the text fields wait for hydration like the selects, so nothing
+ * typed early is lost (KI-20).
  */
 export function ProfileFields({
   value,
@@ -78,6 +81,7 @@ export function ProfileFields({
 }): React.JSX.Element {
   const birthdayDescribedBy = errors.birthday ? "join-birthday-error" : "join-birthday-hint";
   const mobile = mobileFieldCopy(phoneHome);
+  const hydrated = useHydrated();
   return (
     <>
       <TextField
@@ -86,6 +90,7 @@ export function ProfileFields({
         autoComplete="name"
         maxLength={NAME_MAX}
         value={value.fullName}
+        disabled={!hydrated}
         onChange={(e) => {
           onChange({ fullName: e.target.value });
         }}
@@ -100,6 +105,7 @@ export function ProfileFields({
         autoComplete="tel"
         maxLength={20}
         value={value.phone}
+        disabled={!hydrated}
         onChange={(e) => {
           onChange({ phone: e.target.value });
         }}

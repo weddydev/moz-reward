@@ -95,7 +95,12 @@ authzMatrix("stepUpForAuditExportAction", {
   allowCodes: ["VALIDATION"],
   run: async () => {
     const code = await myCode();
-    return withSession(() => stepUpForAuditExportAction({ code, query: "action=shop.close" }));
+    return withSession(() =>
+      stepUpForAuditExportAction({
+        code,
+        query: "action=shop.close&from=2026-12-01&to=2026-12-07",
+      }),
+    );
   },
 });
 

@@ -6,6 +6,7 @@ import {
   auditFilterParams,
   auditRangeBounds,
   auditRangeDays,
+  auditRangeGiven,
   canonicalAuditFilters,
   decodeAuditCursor,
   encodeAuditCursor,
@@ -29,6 +30,22 @@ describe("[P2-15] audit log filters", () => {
     });
     expect(notes).toEqual([]);
     expect(auditRangeDays(filters)).toBe(7);
+  });
+
+  it("[P5-14] the page's own parameters name both days, so the filters stay the same across UK midnight", () => {
+    const before = new Date("2026-12-04T23:59:59Z");
+    const after = new Date("2026-12-05T00:00:01Z");
+    const params = Object.fromEntries(auditFilterParams(parseAuditFilters({}, before).filters));
+    expect(auditRangeGiven(params)).toBe(true);
+    const read = (now: Date) => canonicalAuditFilters(parseAuditFilters(params, now).filters);
+    expect(read(after)).toBe(read(before));
+    for (const missing of [
+      {},
+      { from: "2026-12-01" },
+      { to: "2026-12-01" },
+      { from: "x", to: "y" },
+    ])
+      expect(auditRangeGiven(missing)).toBe(false);
   });
 
   it("reads every filter; system and a pasted user id as the actor", () => {

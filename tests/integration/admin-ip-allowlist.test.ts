@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as authRoute from "@/app/api/auth/[...all]/route";
 import { getAuth } from "@/server/auth/auth";
+import { passkeyRp } from "@/server/auth/passkey-rp";
 import { STAFF_LOGIN } from "@/server/auth/staff-login";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs } from "@/server/db/schema";
@@ -11,8 +13,9 @@ import { securityAlert } from "@/server/security/alert";
 import type * as RequestModule from "@/server/security/request";
 import { hashIp } from "@/server/services/audit";
 import { markSessionMfaVerified } from "@/server/testing/factories";
-import { TEST_PASSWORD, testEmail } from "../fixtures/auth";
+import { cookieHeaderFrom, TEST_PASSWORD, testEmail } from "../fixtures/auth";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { registerSoftPasskey, softAuthenticator } from "../support/webauthn";
 
 /**
  * C-24 (P0-12): ADMIN_IP_ALLOWLIST at sign-in and on Better Auth's account endpoints. The client address is
@@ -103,6 +106,43 @@ describe("[P0-12] C-24 admin IP allowlist at sign-in", () => {
     const call = vi.mocked(securityAlert).mock.calls.find((c) => c[0] === "auth.admin_ip_denied");
     expect(call?.[1]).toMatchObject({ userId: a.id, where: "password" });
     expect(Object.keys(call?.[1] ?? {}).sort()).toEqual(["ipHash", "userId", "where"]);
+  });
+
+  it("[P5-14] set: the right passkey from an off-list address answers like a wrong one, and the audit says why", async () => {
+    state.list = LIST;
+    const a = await admin("ip-passkey");
+    const auth = softAuthenticator();
+    await registerSoftPasskey(a.id, auth);
+    const attempt = async (from: string, counter: number) => {
+      const options = await authRoute.GET(
+        new Request(`${ORIGIN}/api/auth/passkey/generate-authenticate-options`, {
+          headers: { origin: ORIGIN, "x-forwarded-for": from },
+        }),
+      );
+      const { challenge } = (await options.json()) as { challenge: string };
+      const headers = cookieHeaderFrom(options);
+      headers.set("content-type", "application/json");
+      headers.set("x-forwarded-for", from);
+      const { origin, rpID } = passkeyRp();
+      const response = auth.assert({ challenge, origin, rpID, counter });
+      return authRoute.POST(
+        new Request(`${ORIGIN}/api/auth/passkey/verify-authentication`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ response: { ...response, clientExtensionResults: {} } }),
+        }),
+      );
+    };
+    const res = await attempt(offList(), 1);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: "AUTHENTICATION_FAILED" });
+    expect(hasSession(res)).toBe(false);
+    await vi.waitFor(async () => {
+      expect((await failedAudit(a.id)).map((r) => r.meta)).toContainEqual(
+        expect.objectContaining({ factor: "second-factor", reason: "admin-ip-allowlist" }),
+      );
+    });
+    expect((await attempt(onList(), 2)).status).toBe(200);
   });
 
   it("set: an on-list address (incl. its IPv4-mapped IPv6 form) signs in", async () => {

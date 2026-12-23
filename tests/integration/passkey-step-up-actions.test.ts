@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { auditFilterParams, parseAuditFilters } from "@/lib/audit-log";
 import { newId } from "@/lib/id";
 import { STEP_UP_PROOF_MESSAGE } from "@/lib/step-up-proof";
 import { passkeyRp } from "@/server/auth/passkey-rp";
@@ -156,6 +157,38 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
         purpose: "audit-export",
       }),
     ).toBe(true);
+  });
+
+  it("[P5-14] the audit export's target is the same either side of UK midnight; without both days it is refused", async () => {
+    const { p, auth } = await adminOwner();
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-04T23:59:58Z") });
+    try {
+      // What the page sends when nobody chose a date: its default range, spelled out.
+      const query = new URLSearchParams(
+        auditFilterParams(parseAuditFilters({}, new Date()).filters),
+      ).toString();
+      let calls = 0;
+      const res = await passkeyRound(
+        p,
+        auth,
+        (proof) => {
+          calls += 1;
+          if (calls === 2) vi.setSystemTime(new Date("2026-12-05T00:00:02Z"));
+          return audit.stepUpForAuditExportAction({ query, ...proof });
+        },
+        1,
+      );
+      expect(calls).toBe(2);
+      expect(res).toEqual({ ok: true, data: { confirmed: true } });
+      for (const open of ["", "from=2026-12-01", "to=2026-12-01"]) {
+        const refused = await runAsPrincipal(p, () =>
+          audit.stepUpForAuditExportAction({ query: open, passkey: "options" }),
+        );
+        expect(refused, open).toMatchObject({ ok: false, error: { code: "VALIDATION" } });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("[C-118] a shop owner confirms the customer export with a passkey (no code), and the export is queued", async () => {

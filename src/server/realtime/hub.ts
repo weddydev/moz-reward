@@ -8,7 +8,8 @@ import { parseRealtimeEvent, type RealtimeTarget } from "./events";
  * its first local stream opens and unsubscribing when its last one closes.
  *
  * - Caps: per user and per shop channel; over a cap the **oldest** stream is closed (`closed: replaced`), the
- *   new one is always accepted. Per client IP and process-wide the **new** stream is refused (503 + Retry-After).
+ *   new one is always accepted. Per client IP the user's own oldest stream there is closed, and with none of their
+ *   own the **new** stream is refused (503 + Retry-After), as it is process-wide.
  *   Caps are per process (DECISIONS 25 Nov).
  * - One process-wide heartbeat timer: each tick re-checks every stream's session in one batched query
  *   (revoked or expired → `auth: signed_out` and closed) and its local deadline (role session limits), then
@@ -268,10 +269,18 @@ export function createHub(deps: HubDeps): Hub {
     open(conn) {
       if (stopping) return { ok: false, reason: "stopping" };
       if (streams.size >= deps.caps.total) return { ok: false, reason: "busy" };
-      // Per IP the new stream is refused, never the oldest closed: on a shared Wi-Fi the oldest is someone else's.
+      // Per IP the new stream takes the place of this user's own oldest one there (a reconnect whose old stream is
+      // still open), closed first so the IP never holds more than its cap. With none of their own to close it is
+      // refused: on a shared Wi-Fi the others are someone else's.
       const ip = conn.ip;
-      if (ip && [...streams.values()].filter((x) => x.ip?.key === ip.key).length >= ip.cap)
-        return { ok: false, reason: "busy" };
+      if (ip) {
+        const here = [...streams.values()].filter((x) => x.ip?.key === ip.key);
+        const own = here.filter((x) => x.userId === conn.userId);
+        const excess = here.length - ip.cap + 1;
+        if (excess > own.length) return { ok: false, reason: "busy" };
+        for (const old of own.slice(0, Math.max(0, excess)))
+          close(old, frame("closed", { reason: "replaced" }));
+      }
       const s = subscriber();
       const name = channelName(conn.channel);
       let st: Stream | undefined;

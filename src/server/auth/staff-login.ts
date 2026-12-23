@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
 import { authScope } from "@/server/authz/scope";
@@ -35,7 +36,8 @@ import { isBreakGlassUser, privilegedKind, privilegedUserByEmail } from "./privi
  *   check. The account is never shut, so nobody can keep its owner out with one wrong guess every few
  *   minutes; a correct password plus the check signs in.
  * Second factor (TOTP / backup code): 10 per 15 minutes per IP, and per user a backoff after 5 failures
- * (whoever is there already knows the password, so this one locks).
+ * (whoever is there already knows the password, so this one locks). A passkey sign-in needs no password first, so its
+ * backoff is per user **and** address (`beginPasskeySignIn`).
  *
  * Failures are counted for unknown addresses too, so responses never reveal whether an account exists. A
  * correct credential clears the counters. When a lockout starts it raises a security alert, writes an audit
@@ -63,6 +65,11 @@ const accountKey = (email: string): string => limiterKey(`staff-login:acct:${ema
 const sourceKey = (email: string, ip: string): string =>
   limiterKey(`staff-login:src:${emailKey(email)}:${hashIp(ipBucket(ip))}`);
 const secondFactorKey = (userId: string): string => limiterKey(`staff-2fa:user:${userId}`);
+/** One passkey's owner (or, unknown, the credential id itself) from one address: never the account alone. */
+const passkeySourceKey = (who: PasskeyAttemptOf, ip: string): string =>
+  limiterKey(
+    `staff-pk:src:${who.userId ?? `cred:${createHash("sha256").update(who.credentialId).digest("hex")}`}:${hashIp(ipBucket(ip))}`,
+  );
 
 function tooMany(retryAfterSec: number): GuardFailure {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
@@ -241,6 +248,64 @@ export async function finishSecondFactor(input: {
       return kind ? { id: input.userId, kind } : null;
     },
   });
+}
+
+/** Whose passkey a sign-in names: the credential's owner, or null for a credential id nobody has. */
+export type PasskeyAttemptOf = { credentialId: string; userId: string | null };
+
+/**
+ * Before a passkey sign-in is checked (P5-14, SECURITY §2): the per-IP second-factor allowance, then the failures of
+ * this user **from this address**. A passkey sign-in starts without a password, so anyone may name a credential id:
+ * unlike a step-up (which needs the user's own session) its failures never touch the account-wide second-factor
+ * lock, or a stranger could hold the owner out. An unknown credential id is counted the same way, so the answers
+ * never say whether it exists.
+ */
+export async function beginPasskeySignIn(
+  input: PasskeyAttemptOf & { ip: string; now?: number },
+): Promise<GuardResult> {
+  const blocked = await perIpCheck("staff-2fa", input.ip, STAFF_LOGIN.secondFactorPerIp, input.now);
+  if (blocked) return blocked;
+  try {
+    const decision = await reserveAttempt({
+      account: passkeySourceKey(input, input.ip),
+      spec: STAFF_LOGIN.secondFactor,
+      mode: "lock",
+      ...(input.now === undefined ? {} : { now: input.now }),
+    });
+    if (decision.kind === "reserved") return { ok: true, reservation: decision.reservation };
+    return decision.kind === "locked"
+      ? tooMany(decision.retryAfterSec)
+      : tooMany(STAFF_LOGIN.secondFactor.baseLockSec);
+  } catch (err) {
+    if (err instanceof AttemptGuardUnavailable) return UNAVAILABLE;
+    throw err;
+  }
+}
+
+/** Settles `beginPasskeySignIn`: a failure on a real account is audit-logged, and its lockout raises the alert. */
+export async function finishPasskeySignIn(input: {
+  userId: string | null;
+  ip: string;
+  reservation: Reservation;
+  outcome: AttemptOutcome;
+  deniedBy?: string | undefined;
+}): Promise<void> {
+  const { userId, reservation, outcome } = input;
+  if (outcome === "succeeded") return clearAttempts(reservation.keys);
+  if (outcome === "aborted") return releaseAttempt(reservation);
+  if (!userId) return;
+  auditFailure(
+    async () => {
+      const kind = await privilegedKind(userId);
+      return kind ? { id: userId, kind } : null;
+    },
+    input.ip,
+    "second-factor",
+    input.deniedBy,
+  );
+  if (reservation.counts[0] !== STAFF_LOGIN.secondFactor.lockAfter) return;
+  // Alert only, as for a password lock of one address: an email here would let a stranger write to the owner.
+  lockoutStarted({ reason: "second-factor", scope: "account+ip", ip: input.ip, tag: userId });
 }
 
 /** The address is read when the email job runs (lockout-email.ts), so it never sits in a job payload. */

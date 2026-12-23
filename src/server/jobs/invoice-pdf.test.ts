@@ -106,6 +106,19 @@ describe("[P2-09] invoice PDF text (parsed from the rendered file)", () => {
     expect(text).not.toMatch(/VAT/i);
   });
 
+  it("[P5-14] a name with < and > is drawn as typed: a PDF page has no markup to break", async () => {
+    const legalName = '<b>Ana</b> <a href="/x">& Co</a>';
+    const pdf = await renderInvoicePdf(
+      notRegistered({ customer: { legalName, address: "1 <i>High</i> Street" } }),
+    );
+    const text = await pdfPageText(pdf);
+    expect(text).toContain(legalName);
+    expect(text).toContain("1 <i>High</i> Street");
+    for (const name of ["/Annot", "/URI", "/JavaScript"]) {
+      expect(pdf.toString("latin1"), name).not.toContain(name);
+    }
+  });
+
   it("[P2-09] a VAT-registered invoice adds the VAT number, rate and amounts", async () => {
     const text = await pdfPageText(await renderInvoicePdf(registered()));
     for (const field of [

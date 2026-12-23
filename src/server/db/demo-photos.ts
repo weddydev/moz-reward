@@ -36,16 +36,17 @@ import type { Database } from "./client";
 
 /**
  * D2 security review MEDIUM 2: the photo's image job was run by someone else first (a worker up during the staging
- * seed takes the job from `submitUpload`'s outbox row) and the upload isn't `ready` yet. The listing's photos are
- * skipped like a quota refusal; the next run adds them.
+ * seed takes the job from `submitUpload`'s outbox row) and the upload isn't `ready`: still `submitted`, or the worker
+ * gave up on it (`failed`, `expired`). The listing's photos are skipped like a quota refusal; the next run adds them.
+ * Only a `rejected` photo stops the seed, which runs in every staging release.
  */
 export class DemoPhotoRaced extends Error {
   readonly code = "RACED";
   constructor(
     readonly file: string,
-    readonly status: string | null,
+    readonly status: string,
   ) {
-    super(`demo photo ${file}: the image job ran elsewhere (upload ${status ?? "gone"})`);
+    super(`demo photo ${file}: the image job ran elsewhere (upload ${status})`);
     this.name = "DemoPhotoRaced";
   }
 }
@@ -97,7 +98,9 @@ async function uploadOne(
   if ("skipped" in done && (done.skipped === "not-submitted" || done.skipped === "lost-race")) {
     const row = await readUpload(scope, issued.uploadId);
     if (row?.status === "ready") return issued.uploadId;
-    throw new DemoPhotoRaced(file, row?.status ?? null);
+    // Refused: the committed photo itself is the problem, and every later run would meet it again.
+    if (row?.status === "rejected") throw new Error(`demo photo ${file}: the upload was rejected`);
+    throw new DemoPhotoRaced(file, row?.status ?? "gone");
   }
   throw new Error(`demo photo ${file}: the image job answered ${JSON.stringify(done)}`);
 }
