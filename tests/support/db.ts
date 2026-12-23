@@ -4,6 +4,7 @@
  *  - each Vitest worker gets `<base>_w<poolId>` cloned from the template,
  *  - every test file starts with all app tables truncated.
  */
+import path from "node:path";
 import postgres from "postgres";
 import { ensureLocalLoginRoles, RLS_ROLES, runMigrations } from "../../src/server/db/migrate";
 
@@ -107,6 +108,42 @@ async function withSetupLock<T>(fn: () => Promise<T>): Promise<T> {
     return await fn();
   } finally {
     await sql.end();
+  }
+}
+
+/** First key of the run lock's pair (the second is the databases' name); no other advisory lock uses it. */
+const RUN_LOCK = 7_310_229;
+
+/**
+ * Takes the test databases for this run, or throws at once when another run has them (KI-275): two checkouts on one
+ * machine share their names, and the second run's setup used to drop them under the first. The lock lives on its own
+ * connection, so a run that dies frees it. Call the returned function when the run is over.
+ */
+export async function lockTestDatabases(name = baseName()): Promise<() => Promise<void>> {
+  const sql = postgres(withDatabase(baseTestUrl(), "postgres"), {
+    max: 1,
+    max_lifetime: null, // the lock is the connection's: never recycled
+    onnotice: () => {},
+    // Names this run to the next one (Postgres keeps 63 bytes).
+    connection: {
+      application_name: `${path.basename(process.cwd()).slice(0, 40)}, process ${String(process.pid)}`,
+    },
+  });
+  try {
+    const [row] = await sql<{ locked: boolean }[]>`
+      select pg_try_advisory_lock(${RUN_LOCK}::int, hashtext(${name})) as locked`;
+    if (row?.locked) return () => sql.end();
+    const [holder] = await sql<{ name: string }[]>`
+      select a.application_name as name from pg_locks l join pg_stat_activity a using (pid)
+       where l.locktype = 'advisory' and l.granted and l.classid = ${RUN_LOCK}::int::oid
+         and l.objid = (hashtext(${name})::bigint & 4294967295)::oid`;
+    throw new Error(
+      `Another integration run is using the test databases (${holder?.name ?? "just finished"}). ` +
+        "Wait for it to finish, then run this again (KI-275).",
+    );
+  } catch (err) {
+    await sql.end();
+    throw err;
   }
 }
 
