@@ -3244,3 +3244,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P5-12 step K preparation: `scripts/rehearsal.ts` PASS on generated data in a local VM: RTO 7 min 46 s, RPO 23 s; RUNBOOK §14 and §6 rewritten; the release's demo sign-in check waits 30 s (KI-274).
 - `gate:task P5-12` PASS on `982cc00a` (unit 6166, int 8505, E2E 6); CI 51205666496 green on `8583a308`, which adds the rebase, `codeBehind` and the deploy's six SSH tries (KI-252).
 - NOT VERIFIED: P5-12 criterion 1 (the human's run with the real dump and key), `--source staging`, x86_64, R2; an actual recovery by the SSH retries.
+
+## 2026-12-23 (07:32 IST) — lane A — fu-A-p511prep landed, step K on staging (autopilot)
+- Step K on staging: Deploy 51220719438 success on attempt 2 (attempt 1: KI-252 ssh timeout, all six tries); 12 pages 200, `/portal` redirects, sign-in routes as expected (07:31).
+- P5-11 tools (`docs/plans/p5-11.md`): seven k6 profiles with a target guard, restart and reconcile tools, launch-size seed. On a laptop: no error in our code, four services back in 2.4–3.5 s, a lost and a doubled job both caught. The skipped-flows bug in `launchVerdict` fixed.
+- `gate:task P5-11` PASS on `a1f7efea` (unit 6196, int 8511; no E2E carries the tag); CI 51211466486 green on `f97955ce`.
+- NOT VERIFIED (P5-11 stays open): full lengths and rates, two web replicas, a real release in `deploy-window`, SSH and the host lock.

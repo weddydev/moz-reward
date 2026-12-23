@@ -37,6 +37,7 @@ Running.
 - **C-313** on main (`1a796c76`) and on staging, checked 05:53: the database refuses a `/join` application without a known Shop Terms version (migration 0147).
 - **C-231** parts 4.1, 10.8, 14.1 on main (`b0be637b`) and on staging, checked 06:44: every action and route input is strict and bounded, library options are listed and guarded, sign-in routes cap request size. Only 13.8 (launch statement, H-24) is left.
 - **P5-12 step K preparation** on main: the rebuild-and-restore rehearsal tool, a corrected runbook, a longer wait for a new host's first sign-in, and deploy connection retries.
+- **P5-11 preparation** on main: load-test profiles, a restart test and a lost-or-doubled-job check, tried on a laptop only.
 ### Parked (needs you)
 - **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
 - **Sentry:** Claude can't open it. Look for new errors since 02:00 on 23 Dec.
