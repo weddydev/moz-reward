@@ -563,6 +563,33 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
     expect(await flagsFor(receiptId)).toEqual([]);
   });
 
+  it("[P5-14] two overlapping approvals: the one that began first writes last, and last seen stays", async () => {
+    const { ownerUser, owner } = await world();
+    const record = sql`SELECT public.device_signal_record(${ownerUser.id}::uuid, NULL, ${randomBytes(32)}, 'Safari',
+      'team'::device_signal_scope, 'approval'::device_signal_source) AS ok`;
+    const seen = () =>
+      db()
+        .select({ first: deviceSignals.firstSeenAt, last: deviceSignals.lastSeenAt })
+        .from(deviceSignals)
+        .where(eq(deviceSignals.userId, ownerUser.id));
+    // now() is the transaction's start: the earlier transaction stores nothing until the later one is done.
+    const earlierWritesLast = () =>
+      transaction(owner, async (earlier) => {
+        await earlier.execute(sql`SELECT now(), pg_sleep(0.02)`);
+        await transaction(owner, (later) => later.execute(record));
+        const rows = await seen();
+        await earlier.execute(record);
+        return rows;
+      });
+    const created = await earlierWritesLast();
+    expect(created).toHaveLength(1);
+    expect(await seen()).toEqual(created);
+    // The row exists already: an earlier time never moves it back either.
+    const moved = await earlierWritesLast();
+    expect(moved[0]!.last.getTime()).toBeGreaterThan(created[0]!.last.getTime());
+    expect(await seen()).toEqual(moved);
+  });
+
   it("[P4-08] a NULL-IP signal is stored but never matches another NULL-IP signal", async () => {
     const w = await world();
     await signIn(w.customerUser.id, device(null));
