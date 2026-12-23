@@ -837,7 +837,11 @@ test("[P5-14] View receipt on the gold moment: the receipt takes the focus, with
     [1440, 900],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await receipt.scrollIntoViewIfNeeded();
+    // Crossing the desktop width swaps the dialog for the sheet, which draws the receipt again (KI-279).
+    await expect(async () => {
+      await receipt.scrollIntoViewIfNeeded({ timeout: 5_000 });
+    }).toPass({ timeout: 20_000 });
+    await expect(receipt.getByTestId("receipt-card")).toBeVisible();
     await shoot(`celebration-receipt-${String(width)}`, { fullPage: false });
   }
 });
