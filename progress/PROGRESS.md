@@ -29,7 +29,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 ### Lane A · talha.syed
 - **Last updated:** 2026-12-23 10:22 IST, talha.syed (autopilot; **no soft stop for this session: runs until talha.syed says stop**, human 23 Dec ~06:40; restart timer 10:21)
 - **Now:** `fu-A-p514low2` on staging and checked. `fu-A-p514db` (migrations 0148–0151) merged to main (CI 51229775906 green on `a2494bef`); main's CI, Deploy (runs the migrations) and the staging check follow. A Deploy that times out on ssh: re-run it (KI-252).
-- **Next (exact):** `fu-A-p514ui` (`../moz-p514ui`, `5cf0ea60`, stacked on p514db; gate and security PASS, CI red on its own new WebKit test and a keyboard test, being fixed) → `fu-A-p514tools` (`../moz-p514tools` a subagent is rebasing it onto p514ui and gating it; security PASS).
+- **Next (exact):** `fu-A-p514ui` (`../moz-p514ui`, `5cf0ea60`, stacked on p514db; gate and security PASS, CI red on its own new WebKit test only, being fixed) → `fu-A-p514tools` (`../moz-p514tools` a subagent is rebasing it onto p514ui and gating it; security PASS).
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
