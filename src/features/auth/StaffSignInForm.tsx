@@ -299,10 +299,11 @@ export function StaffSignInForm(): React.JSX.Element {
         maxLength={128}
         aria-describedby={error ? ids.error : undefined}
       />
+      {/* A real 44 px high, its margins inside the gaps: the field and the button beside it would cover a `hit-44`. */}
       <Link
         href={FORGOT_PASSWORD_PATH}
         prefetch={false}
-        className="text-gold-deep hit-44 self-start text-sm font-semibold underline-offset-4 hover:underline"
+        className="text-gold-deep -my-2.5 inline-flex min-h-11 items-center self-start text-sm font-semibold underline-offset-4 hover:underline"
       >
         Forgotten your password?
       </Link>
