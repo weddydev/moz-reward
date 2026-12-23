@@ -1305,14 +1305,16 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   position: relative;
 }
 /* Right padding keeps a long value clear of the tick (the field at rest is the reference's). The focus ring is
-   the global one (DESIGN §13); the reference draws none on its field. */
+   the global one (DESIGN §13); the reference draws none on its field. Heights and the label's place are in em so they
+   grow with a larger text size (200% text, fu-A-p6low): at the field's 16 px they are the reference's 58, 22, 6, 19
+   and -11 px. */
 .m-field :is(input, textarea, select) {
   width: 100%;
-  height: 58px;
+  height: 3.625em;
   border: 0;
   border-radius: 16px 16px 6px 6px;
   background: var(--ivory);
-  padding: 22px 44px 6px 16px;
+  padding: 1.375em 44px 0.375em 16px;
   font:
     600 16px/1 var(--font-manrope),
     system-ui,
@@ -1337,7 +1339,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-field label {
   position: absolute;
   left: 16px;
-  top: 19px;
+  top: 1.1875em;
   max-width: calc(100% - 60px);
   overflow: hidden;
   white-space: nowrap;
@@ -1354,17 +1356,17 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-field :is(input, textarea):focus + label,
 .m-field :is(input, textarea):not(:placeholder-shown) + label,
 .m-field[data-placeholder] label {
-  transform: translateY(-11px) scale(0.76);
+  transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
 }
 .m-field input:-webkit-autofill + label {
-  transform: translateY(-11px) scale(0.76);
+  transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
 }
 .m-field input:autofill + label {
-  transform: translateY(-11px) scale(0.76);
+  transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
 }
@@ -1391,7 +1393,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-okmark {
   position: absolute;
   right: 14px;
-  top: 17px;
+  top: calc(50% - 12px); /* the reference's 17 px in a 58 px field */
   width: 24px;
   height: 24px;
   stroke: var(--success);
@@ -1414,7 +1416,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   height: auto;
   min-height: 116px;
   /* The label's room is a border: scrolled text never runs under the label. */
-  border-top: 28px solid transparent;
+  border-top: 1.75em solid transparent;
   padding: 0 16px 12px;
   line-height: 1.45;
   resize: vertical;
@@ -1435,7 +1437,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 .m-field-chev {
   position: absolute;
   right: 16px;
-  top: 20px;
+  top: calc(50% - 9px); /* 20 px in a 58 px field */
   display: grid;
   color: var(--ink-2);
   pointer-events: none;
