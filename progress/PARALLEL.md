@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-p514low2 by talha.syed since 2026-12-23 08:41
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
-| fu-A-p514low2 | A | wip/fu-A-p514low2 | 2026-12-23 06:22 | src/server/auth/ src/server/realtime/hub.ts src/features/admin/audit/ src/app/(customer)/(pages)/me/profile/ src/server/db/demo-photos.ts src/features/dev/molten/ |
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
 | fu-A-p514db | A | wip/fu-A-p514db | 2026-12-23 07:16 | drizzle/ src/server/db/schema/ src/server/auth/ src/server/jobs/erasure-backstop.ts tests/ |
 | fu-A-p514ui | A | wip/fu-A-p514ui | 2026-12-23 07:52 | src/features/market/ src/features/registration/ src/features/auth/prove-with-passkey.ts src/features/landing/ src/components/ui/ShopImage.tsx src/server/services/sitemap.ts src/lib/a11y-watch.ts src/lib/announce.ts public/ tests/e2e/ |
