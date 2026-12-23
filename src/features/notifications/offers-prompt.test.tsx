@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OFFERS_ACCEPTED_EVENT } from "@/lib/push-support";
+import { LazyWalletOffersPrompt } from "./LazyWalletOffersPrompt";
 import { OffersPrompt } from "./OffersPrompt";
+import { WalletOffersPrompt } from "./WalletOffersPrompt";
 
 const { accept, refresh, toast } = vi.hoisted(() => ({
   accept: vi.fn(),
@@ -21,7 +24,52 @@ const consent = {
 
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
   vi.clearAllMocks();
+});
+
+describe("WalletOffersPrompt", () => {
+  const shop = { shopId: "s1", name: "Bean & Leaf", consent };
+  const card = () => screen.queryByTestId("wallet-offers-prompt");
+
+  it("[P3-07] one shop's card with the full wording; Not now sends it away on this device", () => {
+    const { unmount } = render(<WalletOffersPrompt shop={shop} />);
+    expect(card()).toHaveTextContent(consent.question);
+    expect(card()).toHaveTextContent(consent.details);
+    fireEvent.click(screen.getByTestId("wallet-offers-prompt-not-now"));
+    expect(card()).toBeNull();
+    expect(accept).not.toHaveBeenCalled();
+    unmount();
+    render(<WalletOffersPrompt shop={shop} />);
+    expect(card()).toBeNull();
+  });
+
+  it("[P3-07] after a yes the page hears it, and the next shop isn't asked about on the same visit", async () => {
+    accept.mockResolvedValue({ ok: true, data: { optedIn: true, changed: true } });
+    const heard = vi.fn();
+    window.addEventListener(OFFERS_ACCEPTED_EVENT, heard);
+    const { rerender } = render(<WalletOffersPrompt shop={shop} />);
+    fireEvent.click(screen.getByTestId("wallet-offers-prompt-accept"));
+    await waitFor(() => {
+      expect(card()).toBeNull();
+    });
+    rerender(<WalletOffersPrompt shop={{ ...shop, shopId: "s2", name: "Second" }} />);
+    expect(card()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener(OFFERS_ACCEPTED_EVENT, heard);
+  });
+
+  it("[P3-07] the Wallet fetches the card's code only when there is a shop to ask about", async () => {
+    const { container } = render(<LazyWalletOffersPrompt shop={null} />);
+    expect(container.innerHTML).toBe("");
+    render(<LazyWalletOffersPrompt shop={shop} />);
+    expect(await screen.findByTestId("wallet-offers-prompt")).toHaveTextContent(consent.question);
+  });
+
+  it("[P3-07] no shop to ask about: nothing", () => {
+    render(<WalletOffersPrompt shop={null} />);
+    expect(card()).toBeNull();
+  });
 });
 
 describe("OffersPrompt", () => {

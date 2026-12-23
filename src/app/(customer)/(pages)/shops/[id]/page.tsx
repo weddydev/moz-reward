@@ -1,4 +1,5 @@
 import { JoinCta } from "@/features/join/JoinCta";
+import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
 import { OffersPrompt } from "@/features/notifications/OffersPrompt";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
@@ -130,7 +131,7 @@ export default async function ShopPage({
           ) : null
         }
         feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
-        invite={
+        offersPrompt={
           <>
             {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card. */}
             {landing.kind === "live" && !shop.marketingOptIn ? (
@@ -144,6 +145,12 @@ export default async function ShopPage({
                 testId="shop-offers-prompt"
               />
             ) : null}
+            {/* After a yes: "Turn on notifications", where the card was. */}
+            <LazyPushExplainer />
+          </>
+        }
+        invite={
+          <>
             {/* P3-11: while the shop is live and has referrals on. */}
             {landing.kind === "live" && referralBonus !== null ? (
               <InviteCard

@@ -1,3 +1,4 @@
+import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
 import { OffersPrompt } from "@/features/notifications/OffersPrompt";
 import type { OffersQuery } from "@/features/offers-feed/href";
 import { OffersPage } from "@/features/offers-feed/OffersPage";
@@ -46,21 +47,29 @@ export default async function Offers({
       signedIn={viewer !== null}
       now={now}
       prompts={
-        notOptedIn.length > 0 ? (
-          <section
-            aria-label="Get offers from your shops"
-            className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
-            data-testid="offers-prompts"
-          >
-            {notOptedIn.map((s) => (
-              <OffersPrompt
-                key={s.shopId}
-                shopId={s.shopId}
-                shopName={s.name}
-                consent={{ version: MARKETING_CONSENT_VERSION, ...marketingConsentParts(s.name) }}
-              />
-            ))}
-          </section>
+        viewer ? (
+          <>
+            {notOptedIn.length > 0 ? (
+              <section
+                aria-label="Get offers from your shops"
+                className="grid gap-3 md:grid-cols-2 lg:grid-cols-3"
+                data-testid="offers-prompts"
+              >
+                {notOptedIn.map((s) => (
+                  <OffersPrompt
+                    key={s.shopId}
+                    shopId={s.shopId}
+                    shopName={s.name}
+                    consent={{
+                      version: MARKETING_CONSENT_VERSION,
+                      ...marketingConsentParts(s.name),
+                    }}
+                  />
+                ))}
+              </section>
+            ) : null}
+            <LazyPushExplainer />
+          </>
         ) : null
       }
     />

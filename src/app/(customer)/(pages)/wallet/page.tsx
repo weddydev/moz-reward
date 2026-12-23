@@ -1,8 +1,11 @@
+import { LazyWalletOffersPrompt } from "@/features/notifications/LazyWalletOffersPrompt";
 import { readyRewardView } from "@/features/rewards/view";
 import { firstNameOf, greeting } from "@/features/wallet/view";
 import { WalletPage } from "@/features/wallet/WalletPage";
+import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
+import { readOwnOffersPromptShop } from "@/server/repos/memberships";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReadyRewards } from "@/server/repos/redemptions";
 import { isEnabledForRequest } from "@/server/services/flags-request";
@@ -20,12 +23,13 @@ export default async function Wallet(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/wallet");
   const scope = await requireCustomer(principal);
   const now = new Date();
-  const [view, profile, ready, unread, paused] = await Promise.all([
+  const [view, profile, ready, unread, paused, askShop] = await Promise.all([
     loadWallet(scope, now),
     ownMemberCard(scope),
     readOwnReadyRewards(scope, { now }),
     countInboxUnread(scope),
     isEnabledForRequest("game_paused"),
+    readOwnOffersPromptShop(scope),
   ]);
   return (
     <WalletPage
@@ -34,6 +38,19 @@ export default async function Wallet(): Promise<React.JSX.Element> {
       rewards={ready.map(readyRewardView)}
       unread={unread.all}
       game={!paused}
+      offersPrompt={
+        <LazyWalletOffersPrompt
+          shop={
+            askShop && {
+              ...askShop,
+              consent: {
+                version: MARKETING_CONSENT_VERSION,
+                ...marketingConsentParts(askShop.name),
+              },
+            }
+          }
+        />
+      }
     />
   );
 }

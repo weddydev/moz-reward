@@ -6,6 +6,12 @@ export type PushState = "unsupported" | "webview" | "needs-install" | "denied" |
 /** "Not now" on the explainer: never shown again by itself (push stays one switch away in the settings). */
 export const PUSH_ASK_KEY = "moz:push-ask";
 
+/** "Not now" on the Wallet's offers card: it stays away on this device (each shop's page and Offers still ask). */
+export const OFFERS_ASK_KEY = "moz:offers-ask";
+
+/** Fired when a member says yes to a shop's offers, so the page can offer notifications there and then. */
+export const OFFERS_ACCEPTED_EVENT = "moz:offers-accepted";
+
 export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const b64 = value.replace(/-/g, "+").replace(/_/g, "/");
   const raw = atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4));

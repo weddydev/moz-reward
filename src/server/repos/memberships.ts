@@ -1,11 +1,11 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, shops } from "@/server/db/schema";
 import { ownedBy, withScope } from "./_base";
 import { forfeitOwnLeftProgress } from "./points-expiry";
-import { isLandingLive } from "./shops";
+import { isLandingLive, LANDING_LIVE_STATUSES } from "./shops";
 
 /** Whether the caller is a current member of `shopId` (P1-02 landing: per request, never cached). */
 export async function isOwnMember(scope: CustomerScope, shopId: string): Promise<boolean> {
@@ -334,6 +334,36 @@ export type NotificationShop = {
   /** The shop's landing is live (`LANDING_LIVE_STATUSES`): only then does the one-tap offers prompt show. */
   live: boolean;
 };
+
+/**
+ * The one shop the Wallet's "Get offers" card asks about: the caller's first live, unmuted shop (by name) whose offers
+ * they haven't said yes to. A shop whose offers they turned off in the settings has its answer and is never asked here.
+ */
+export async function readOwnOffersPromptShop(
+  scope: CustomerScope,
+): Promise<{ shopId: string; name: string } | null> {
+  const name = sql<string>`coalesce(${shops.tradingName}, ${shops.name})`;
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ shopId: memberships.shopId, name })
+      .from(memberships)
+      .innerJoin(shops, eq(shops.id, memberships.shopId))
+      .where(
+        and(
+          ownedBy(memberships.userId, scope),
+          isNull(memberships.leftAt),
+          eq(memberships.muted, false),
+          sql`${memberships.marketingOptIn} IS NOT TRUE`,
+          inArray(shops.status, [...LANDING_LIVE_STATUSES]),
+          sql`NOT EXISTS (SELECT 1 FROM marketing_consents c WHERE c.membership_id = ${memberships.id}
+                            AND c.source = 'settings' AND NOT c.opted_in)`,
+        ),
+      )
+      .orderBy(name, memberships.shopId)
+      .limit(1),
+  );
+  return row ?? null;
+}
 
 /** The caller's current shops with their opt-in and mute (the notification settings, P3-07), by name. */
 export async function listOwnNotificationShops(scope: CustomerScope): Promise<NotificationShop[]> {

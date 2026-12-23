@@ -15,7 +15,7 @@ import { gateStorageKey } from "@/lib/motion/gilded-gate";
 import { pourSeenKey } from "@/lib/motion/ingot";
 import { TIER_OVERRIDE_KEY } from "@/lib/motion/tier";
 import { STORAGE_KEYS } from "@/lib/preferences";
-import { PUSH_ASK_KEY } from "@/lib/push-support";
+import { OFFERS_ASK_KEY, PUSH_ASK_KEY } from "@/lib/push-support";
 import { clearAccountDataOnDevice } from "./clear-device";
 
 /**
@@ -76,6 +76,13 @@ const LEDGER: readonly Entry[] = [
     why: "the notifications card was dismissed on this device",
   },
   {
+    key: OFFERS_ASK_KEY,
+    in: "local",
+    file: "features/notifications/WalletOffersPrompt.tsx",
+    on: "kept",
+    why: "the Wallet's offers card was dismissed on this device",
+  },
+  {
     key: "umami.disabled",
     in: "local",
     file: "features/consent/CookieNotice.tsx",
@@ -123,6 +130,7 @@ const NOT_STORAGE = new Set([
   "moz:celebration-claim",
   "moz:consent-changed",
   "moz:push-changed",
+  "moz:offers-accepted",
   "moz:rate-visit",
   "moz:feedback-queued",
   "moz:feedback-sent",

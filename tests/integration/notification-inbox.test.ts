@@ -19,7 +19,7 @@ import { AppError } from "@/server/errors";
 import { INBOX_GROUP, inboxTypesFor } from "@/server/notifications/inbox";
 import { NOTIFICATION_TYPES, type NotificationType } from "@/server/notifications/types";
 import { transaction } from "@/server/repos/_base";
-import { listOwnNotificationShops } from "@/server/repos/memberships";
+import { listOwnNotificationShops, readOwnOffersPromptShop } from "@/server/repos/memberships";
 import { listOwnInbox } from "@/server/repos/notifications";
 import { CONSENT_OUTDATED } from "@/server/services/join";
 import { setShopMarketing } from "@/server/services/membership";
@@ -446,6 +446,38 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
         .update(marketingConsentText("Bean & Leaf"), "utf8")
         .digest("hex"),
     });
+  });
+
+  it("[P3-07] the Wallet asks about one live, unmuted shop not answered yet; never one turned off in the settings", async () => {
+    const me = await makeUser();
+    const scope = mintCustomerScope({ userId: me.id });
+    expect(await readOwnOffersPromptShop(scope)).toBeNull();
+    const join = async (
+      name: string,
+      over: Parameters<typeof makeMembership>[2],
+      shop: Parameters<typeof makeShop>[0] = {},
+    ) => {
+      const s = await makeShop({ name, status: "active", ...shop });
+      await makeMembership(me.id, s.id, over);
+      return s;
+    };
+    await join("A said yes", { marketingOptIn: true });
+    await join("B muted", { marketingOptIn: false, muted: true });
+    await join("C closed", { marketingOptIn: false }, { status: "closed" });
+    await join("D left", { marketingOptIn: false, leftAt: new Date() });
+    const off = await join("E turned off", { marketingOptIn: false });
+    for (const optedIn of [true, false])
+      await transaction(scope, (tx) => setShopMarketing(scope, off.id, optedIn, tx));
+    expect(await readOwnOffersPromptShop(scope)).toBeNull();
+    const second = await join("Second", { marketingOptIn: null });
+    const first = await join("First", { marketingOptIn: false });
+    expect(await readOwnOffersPromptShop(scope)).toEqual({ shopId: first.id, name: "First" });
+    await transaction(scope, (tx) => setShopMarketing(scope, first.id, true, tx));
+    expect(await readOwnOffersPromptShop(scope)).toEqual({ shopId: second.id, name: "Second" });
+    // Someone else's shops are never asked about.
+    expect(
+      await readOwnOffersPromptShop(mintCustomerScope({ userId: (await makeUser()).id })),
+    ).toBeNull();
   });
 
   it("[P3-07] the one-tap Get offers (fix-qa-1212) refuses wording the person didn't see: a stale version is CONFLICT and nothing is recorded", async () => {

@@ -277,6 +277,80 @@ test("[P3-06] C-201: the offers feed sends no claim script", async ({ page, sign
     expect(await (await page.request.get(src)).text(), src).not.toContain("claim-skip");
 });
 
+test("[P3-06] a member says yes to the shop's offers; the owner's private offer reaches their inbox (demo fix)", async ({
+  page,
+  browser,
+  baseURL,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(120_000);
+  const member = await phone(browser, baseURL ?? "");
+  try {
+    const shop = await seedShop(page, member.userId);
+    await member.page.goto(`/shops/${shop.shopId}`);
+    await hydrated(member.page);
+    await member.page.getByTestId("shop-offers-prompt-accept").click();
+    await expect(member.page.getByTestId("shop-offers-prompt")).toHaveCount(0, {
+      timeout: SERVER_MS,
+    });
+
+    await signInAs("owner", { shopId: shop.shopId });
+    await page.goto("/dashboard/customers");
+    await hydrated(page);
+    await page.getByTestId("private-offer-open").click();
+    const form = page.getByTestId("private-offer-form");
+    await expect(form).toBeVisible({ timeout: SERVER_MS });
+    // The Customers page chooses no group for the owner: no Send until they have.
+    await expect(form.getByTestId("private-offer-segment")).toHaveValue("");
+    await expect(form.getByTestId("private-offer-send")).toBeDisabled();
+    await expect(form.getByTestId("private-offer-reach")).toContainText(
+      "Members who said yes to your offers get it in their inbox now, at most 2 a week each.",
+    );
+    await atSizes(page, SIZES, (w) =>
+      shoot(`private-offer-group-${String(w)}`, { fullPage: false }),
+    );
+    await form.getByTestId("private-offer-segment").selectOption({ label: "New this month" });
+    await expect(form.getByTestId("private-offer-send")).toBeEnabled();
+    const title = `A slice on us ${unique()}`;
+    await form.getByTestId("private-offer-title").fill(title);
+    await form.getByTestId("private-offer-description").fill("Any cake, any day this week.");
+    await form.getByTestId("private-offer-send").click();
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText("Sent. Members who said yes to your offers"),
+    ).toBeVisible({ timeout: SERVER_MS });
+
+    expect(await post(page, "private-offer-jobs", { shopId: shop.shopId })).toEqual({ sent: 1 });
+    // On a phone the header's bell counts it on every page, not only the Wallet.
+    await member.page.setViewportSize({ width: 390, height: 844 });
+    await member.page.goto("/offers");
+    await expect(member.page.getByTestId("header-bell-badge")).toHaveText("1", {
+      timeout: SERVER_MS,
+    });
+    await expect(
+      member.page.getByRole("banner").getByRole("link", { name: "Notifications, 1 new" }),
+    ).toBeVisible();
+    await member.page.screenshot({
+      path: path.join(
+        ".artifacts",
+        "screens",
+        "P3-06",
+        `member-bell-390--${test.info().project.name}.png`,
+      ),
+      animations: "disabled",
+    });
+    await member.page.goto("/notifications");
+    await expect(member.page.getByTestId("inbox-row").filter({ hasText: shop.name })).toHaveCount(
+      1,
+      { timeout: SERVER_MS },
+    );
+  } finally {
+    await member.context.close();
+  }
+});
+
 test("[P3-06] the owner sends a private offer from a member's profile; a moderator removes an offer", async ({
   page,
   browser,
@@ -308,7 +382,9 @@ test("[P3-06] the owner sends a private offer from a member's profile; a moderat
     await form.getByTestId("private-offer-description").fill("Any size, any day this week.");
     await form.getByTestId("private-offer-send").click();
     await expect(
-      page.getByRole("region", { name: "Notifications" }).getByText("Sent to members who accept"),
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText("Sent. Members who said yes to your offers"),
     ).toBeVisible({ timeout: SERVER_MS });
     await expect(form).toHaveCount(0);
 

@@ -67,6 +67,7 @@ export function MemberShopPage({
   now,
   availability = "live",
   request = null,
+  offersPrompt = null,
   receipts = [],
   offers = null,
   rate = null,
@@ -91,6 +92,8 @@ export function MemberShopPage({
    * the button (the availability note or the Vault card says why).
    */
   request?: { open: OpenRequestView | null; userId: string; country?: string } | null;
+  /** The "Get offers" card, right after the points request (demo fix, 23 Dec: it was low on the page). */
+  offersPrompt?: React.ReactNode;
   /** P1-12: the member's latest receipts at this shop, newest first. */
   receipts?: readonly ReceiptRow[];
   /** P3-05 (C-74): the shop's running offers; null when it has none. */
@@ -183,6 +186,12 @@ export function MemberShopPage({
             userId={request.userId}
             country={request.country}
           />
+        </div>
+      ) : null}
+
+      {member && offersPrompt ? (
+        <div data-rise={5} className="flex flex-col gap-3 empty:hidden lg:max-w-md">
+          {offersPrompt}
         </div>
       ) : null}
 
