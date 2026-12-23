@@ -311,6 +311,7 @@ test("[P3-02] [J5] help for a member who hasn't confirmed 18+: asked in the shee
     }).toPass(SETTLE);
     await shoot(`review-help-age-${String(width)}`, { fullPage: false });
   }
+  if (loaded) await page.setViewportSize(loaded);
   await ask.click();
   await sheet.getByTestId("age-month").selectOption("3");
   await sheet.getByTestId("age-year").selectOption("1990");

@@ -287,6 +287,7 @@ test("[P3-03] a shop without a Google Place ID is told customers can't post on G
   signInAs,
   shoot,
 }) => {
+  test.slow(); // the phone project draws the 1440 shot too (KI-233)
   const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
     status: "active",
     name: "Brew & Bloom Café",
@@ -296,10 +297,12 @@ test("[P3-03] a shop without a Google Place ID is told customers can't post on G
   await page.goto("/dashboard/feedback");
   const notice = page.getByTestId("feedback-no-google");
   await expect(notice).toBeVisible({ timeout: SERVER_MS });
+  const size = page.viewportSize();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await shoot(`feedback-no-google-${String(width)}`);
   }
+  if (size) await page.setViewportSize(size);
   await notice.getByRole("link", { name: "Open Settings" }).click();
   await expect(page.getByLabel("Google Place ID")).toBeVisible({ timeout: SERVER_MS });
 });
