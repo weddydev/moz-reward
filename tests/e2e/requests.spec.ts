@@ -726,3 +726,58 @@ test("[P2-02] keyboard only on desktop: Tab to a request, approve it, the receip
     await member.context.close();
   }
 });
+
+// Human, 23 Dec 2026 (the demo): on a slow connection a request just approved stayed in the list, was tapped again and
+// refused, and the next amount went to another request. Here the refreshed page never arrives until it is let go.
+for (const where of ["/dashboard/requests", "/dashboard"])
+  for (const decision of ["approve", "reject"] as const)
+    test(`[P2-02] ${where}: a request leaves the list as soon as it is decided (${decision}), before the page refreshes`, async ({
+      page,
+      browser,
+      baseURL,
+      signInAs,
+    }) => {
+      test.setTimeout(120_000);
+      const member = await device(browser, baseURL ?? "", { role: "customer" });
+      try {
+        const { shopId } = await seedPerPoundShop(page.request, member.userId);
+        await askForGold(member.page, shopId);
+        await signInAs("owner", { shopId });
+        await page.goto(where);
+        const row = page.getByTestId("request-row");
+        await expect(row).toHaveCount(1);
+
+        let letGo = (): void => undefined;
+        const held = new Promise<void>((resolve) => {
+          letGo = resolve;
+        });
+        await page.route(
+          (url) => url.pathname.startsWith("/dashboard"),
+          async (route) => {
+            if (route.request().method() === "GET" && route.request().headers()["rsc"]) await held;
+            await route.continue().catch(() => undefined);
+          },
+        );
+        if (decision === "approve") {
+          await row.getByRole("button", { name: `Approve ${NAME}` }).click();
+          await page.getByLabel("Amount spent (£)").fill("20");
+          await page.getByTestId("approve-submit").click();
+          await closeReceipt(page);
+        } else {
+          await row.getByRole("button", { name: `Reject ${NAME}` }).click();
+          await page.getByTestId("reject-form").getByRole("radio").first().check();
+          await page.getByTestId("reject-submit").click();
+          await expect(toasts(page)).toContainText(`Request from ${NAME} rejected.`, {
+            timeout: DECIDE_MS,
+          });
+        }
+        await expect(row).toHaveCount(0);
+        await expect(page.getByTestId("requests-empty")).toBeVisible();
+        if (where === "/dashboard/requests")
+          await expect(page.getByRole("tab", { name: /^Pending/ })).not.toContainText("1");
+        letGo();
+        await expect(row).toHaveCount(0);
+      } finally {
+        await member.context.close();
+      }
+    });
