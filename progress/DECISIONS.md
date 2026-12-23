@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — Demo feedback: reviews show at once, and the sheet says why help or Google is missing (P3-01–P3-03, lane A)
+
+Decision: every private review, 1 to 5 stars alike, sends the same live hint (no rating, no name) to the shop's open pages and the customer's own devices; before, 1–2 stars reached an open dashboard and nothing refreshed the customer's page. "Confirm your age" stands where review help would be for a member who hasn't answered yet (the 18+ rule itself stays, it is in the published terms and privacy policy). A shop without a Google Place ID reads on its Feedback page that customers can't post on Google yet. A points request leaves the owner's list as soon as it is decided, before the page refreshes.
+Why: demo users read each of these as "it doesn't work" (talha.syed, 23 Dec).
+Consequence / revisit when: posting on Google for the customer is not possible (Google has no such service), so the paste step stays.
+
 ## 2026-12-23 — H-24 item 4: the support model is confirmed in writing (P5-13 criterion 2, Badshah)
 
 Decision: support is best effort in business hours by the two developers, with uptime alerts on both phones and no 24/7 rota; support after launch is outside the build and needs a separate agreement. Confirmed by Badshah ("h-24 item 4 confirmed", 23 Dec, 10:09 IST) as written in `docs/RUNBOOK.md` §57 and `docs/ADMIN_GUIDE.md` §8.
