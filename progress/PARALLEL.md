@@ -23,8 +23,8 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| fu-A-p511prep | A | wip/fu-A-p511prep | 2026-12-23 03:55 | tests/load/ scripts/load-* |
-| fu-A-p514low | A | wip/fu-A-p514low | 2026-12-23 05:37 | infra/host/moz-deploy src/server/auth/ src/server/security/ tests/ |
+| fu-A-p511prep | A | wip/fu-A-p511prep | 2026-12-23 03:55 | tests/load/ scripts/load-* scripts/lib/load-* scripts/lib/profiles.test.ts scripts/bundle-cli src/server/db/load-seed.ts src/server/services/integrity-job.ts tests/integration/load- docs/plans/p5-11.md |
+| fu-A-p514low | A | wip/fu-A-p514low | 2026-12-23 05:37 | infra/host/moz-deploy src/server/auth/ src/server/security/ src/server/observability/tunnel.ts src/server/authz/scope.ts src/features/ scripts/lib/ docs/TESTING.md tests/ |
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
 | fu-A-p514low2 | A | wip/fu-A-p514low2 | 2026-12-23 06:22 | src/server/auth/ src/server/realtime/hub.ts src/features/admin/audit/ src/app/(customer)/(pages)/me/profile/ src/server/db/demo-photos.ts src/features/dev/molten/ |
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
