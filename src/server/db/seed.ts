@@ -10,6 +10,7 @@ import {
 import { isDirectRun } from "@/lib/is-direct-run";
 import { env } from "@/server/env";
 import { purposeKey } from "@/server/security/keys";
+import { recordAudit } from "@/server/services/audit";
 import { FLAGS } from "@/server/services/flags";
 import { type Database, dbAs, setDbProcess } from "./client";
 import { demoEmailBase, privilegedTotpCheck, resetDemo, runDemoSeed } from "./demo-seed";
@@ -47,25 +48,37 @@ export function seedPlan(): {
 /**
  * fix-qa-1212 Customer 5 (human, 12 Dec; H-65): on staging the seed turns review help on, so the demo shows "Help me
  * write it ✦". Only while no admin has set the flag (`updated_by` NULL): an admin's off stays off. Never anywhere
- * else: production keeps it off until launch (H-65), and local/test start from the baseline.
+ * else: production keeps it off until launch (H-65), and local/test start from the baseline. The switch and its audit row
+ * (`feature_flag.set`, by the system) commit together.
  */
 export async function seedStagingReviewHelp(
   database: Database,
   appEnv: string | undefined,
 ): Promise<boolean> {
   if (appEnv !== "staging") return false;
-  const turned = await database
-    .update(featureFlags)
-    .set({ enabled: true })
-    .where(
-      and(
-        eq(featureFlags.key, "ai_review_help"),
-        eq(featureFlags.enabled, false),
-        isNull(featureFlags.updatedBy),
-      ),
-    )
-    .returning({ key: featureFlags.key });
-  return turned.length > 0;
+  return database.transaction(async (tx) => {
+    const turned = await tx
+      .update(featureFlags)
+      .set({ enabled: true })
+      .where(
+        and(
+          eq(featureFlags.key, "ai_review_help"),
+          eq(featureFlags.enabled, false),
+          isNull(featureFlags.updatedBy),
+        ),
+      )
+      .returning({ key: featureFlags.key });
+    if (turned.length === 0) return false;
+    await recordAudit(tx, {
+      actorId: null,
+      actorRole: "system",
+      action: "feature_flag.set",
+      entity: "feature_flag",
+      entityId: "ai_review_help",
+      meta: { enabled: true, source: "db:seed" },
+    });
+    return true;
+  });
 }
 
 export function assertSeedAllowed(appEnv: string | undefined): void {

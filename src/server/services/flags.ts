@@ -15,7 +15,8 @@ import { findFlagEnabled, upsertFlag } from "@/server/repos/flags";
 
 /**
  * Known flags (ARCHITECTURE §3). Env override: FLAG_<KEY>=true|false wins over the DB. `ai_review_help` (review help,
- * P3-02b; the key keeps its first name) is turned on only from the admin card: the environment can only force it off.
+ * P3-02b; the key keeps its first name) is turned on from the admin card, and on staging by the seed while no admin has
+ * set it (`seedStagingReviewHelp`, src/server/db/seed.ts); both are audited. The environment can only force it off.
  */
 export const FLAGS = {
   ai_review_help: "Review help: a suggested draft from what the customer chose and wrote",
