@@ -80,7 +80,7 @@ export const SWEEPS = {
     everySec: 3_600,
     graceSec: 3_600,
     maxRunSec: 300,
-    audit: { entity: "data_requests", changes: ["erased", "refused", "overdue"] },
+    audit: { entity: "data_requests", changes: ["erased", "refused", "overdue", "files"] },
   },
   /** P5-01 (C-314): daily at 08:20 UK time; alerts on open complaints within 7 days of their acknowledgement date. */
   "complaints-due": {

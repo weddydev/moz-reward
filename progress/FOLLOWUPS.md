@@ -393,8 +393,6 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-13, security LOW] Bubblewrap's 314 packages aren't locked in git: commit its lockfile under `twa/`, use `npm ci`, add it to OSV.
 - [P5-13, docs LOW] SECURITY.md:200 omits `/offline` and `/.well-known/assetlinks.json` from staging's basic-auth exceptions.
 - [P5-13, design LOW] Screenshots: listing `4-shop.png` (the dock cuts the offers heading) and `1-wallet.png` (dark first digits); web manifest shots show monogram shops and a Market tab; `landing-install-ios-390--pixel7.png` is blank (`shop-landing.spec.ts:411` probably shoots the wrong page).
-- [P5-13, security LOW] `src/server/ops/sweeps.ts:83`: add `files` to the erasure sweep's audit `changes`, or an hour that only removes leftover files writes no audit row.
-- [P5-13, security LOW] RUNBOOK §28: the erasure sweep takes the oldest 25 accounts; 25 that always fail would hold back newer ones. Also test leftover receipt and listing photos (only exports are covered).
 - [P5-04, security LOW, before the first Play upload] `twa/README.md` step 3: `jarsigner -verify` exits 0 on an unsigned bundle; require "jar verified" and compare `keytool -printcert -jarfile`. Add the SDK folder setup (H-123 steps) to "Once per laptop".
 - [P5-13, docs LOW] ROPA row 27: name postcodes.io as a recipient of a shop application's postcode (check the form's lookup first).
 - ~~[P5-A close] E2E "Me: profile header…" (pixel7) timed out once in `gate:task` and takes ~32 s alone against ~30 s: split or shorten it.~~ Done 16 Dec (P5-A close): split into content + axe and layout at three sizes; the longest goes from 11.5 s to 7.8 s on an idle laptop.
