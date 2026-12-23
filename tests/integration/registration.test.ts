@@ -429,7 +429,7 @@ describe("[P5-05] the Shop Terms version is stored with the application (C-132)"
       label: LEGACY_CONSENT_VERSION,
       known: true,
     });
-    // The new CHECK is NOT VALID and allows NULL: an old row can still be stamped and approved.
+    // The CHECK (validated since 0147) allows NULL: an old row can still be stamped and approved.
     await db()
       .update(applications)
       .set({ confirmationSentAt: new Date() })
