@@ -56,13 +56,15 @@ Running.
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-23 night · started 00:00 IST · soft stop 09:00 · parallel mode from 00:26, phase P6 (P5-D)
+Run: 2026-12-23 night · started 00:00 IST · ended 08:53 IST (soft stop 09:00) · parallel mode from 00:26, phase P6 (P5-D)
 ### Summary
-Running. (The 21–22 Dec run's section is in git history; its open question is carried below.)
+Two items landed and checked on staging (P5-13 steps A + B, the `domutils` security fix). The shop-move tool is built, reviewed and green on CI; it needs one more rebase, a full gate run and its landing. The scanner camera test that was switched off on Safari's engine works again and waits for its CI run. (The 21–22 Dec run's section is in git history; its open question is carried below.)
 ### Done
 - P5-13 steps A + B (runbook, admin guide, shop guide): main `667c2548`, CI 51157783026, reviewed; the task stays open for its production steps
 - New high-severity advisory (`domutils`) fixed for both lanes: main `ddbcf72a`, CI 51154243978; all 24 emails unchanged
-- Shop-move tool: steps A–E built and pushed (`a31408e5`); full security review PASS WITH FIXES (0 high, 3 medium, 8 low), fixes and local rehearsal in progress
+- Shop-move tool: finished on its branch (`a00a6d86`, CI 51232034186 green), security review and re-reviews passed, rehearsed end to end on generated data. **Not landed**: rebase, `gate:task` in one run and the production build are still open
+- C-114, the scanner camera test: solved (`e77d84bf`), 40/40 on both WebKit projects; not landed
+- Lint's memory cap on CI raised from 4 to 6 GB (KI-386), on the shop-move branch
 - Staging checked after both Deploys (51167274952, 51183912655): 13 pages 200, no error pages
 ### Parked (needs you)
 - Sentry glance for tonight's two Deploys (from 02:25 IST): Claude can't open it

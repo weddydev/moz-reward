@@ -3262,3 +3262,11 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `fu-A-p514low` on staging: main CI 51229805591 green, Deploy 51233618209 success on try 1, 12 pages fine and sign-in limits as expected (08:41).
 - `fu-A-p514db` security re-review PASS. Its CI had one red test of ~14,900: the forged unsubscribe token equalled the real one (about 1 run in 1,024, KI-278); test fixed on `wip/fu-A-p514tools`, job re-running.
 - NOT VERIFIED: Sentry after tonight's deploys; a real Google sign-in once 0151 is on staging.
+
+## 2026-12-23 (08:53 IST) — lane B — shop-move tool ready to land after one rebase; C-114 solved (autopilot stop)
+
+- `fu-B-p601tool` pushed at `a00a6d86`, CI 51232034186 green (15 jobs, image job skipped). Rebased over c231, p512k, p511prep (one `findIntegrityIssues` kept). Security: full review and two re-reviews, last PASS; the MEDIUM (a list with an already moved shop left key and archive stuck) fixed in `f247108b`.
+- `test:int` 282 files / 8601 passed in one run, `db:release-check` PASS, `lint:sh` clean. Rehearsal 74 proofs on `474f51c7`. NOT VERIFIED: `gate:task` in one run, the production build, the rehearsal on the final SHA.
+- CI 51218340332 was red only from ESLint out of heap at 4 GB: cap 6 GB (`a00a6d86`, KI-386; `package.json` lock held until landing).
+- `fu-B-c114` pushed at `e77d84bf`: the mock camera restarts a stalled WebKit track; spec-repeat ×20 of both tests 40/40 on webkit and 40/40 on iphone14 (KI-96). Its full CI run not read yet.
+- Left off: rebase `fu-B-p601tool` onto main, CI, `gate:task`, land; then `fu-B-c114`.
