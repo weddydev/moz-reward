@@ -433,6 +433,7 @@ describe("[P2-16] gate:phase output keeps counts and ids only; secrets never rea
     expect(stagingMissing(ENV, () => "staging.example.test")).toMatch(/host must be/);
     // A pinned host that is production or an apex is itself refused.
     expect(() => pinnedStagingHost("APP_HOST=mozrewards.com\n")).toThrow(/staging subdomain/);
+    expect(() => pinnedStagingHost("APP_HOST=app.mozrewards.com\n")).toThrow(/staging subdomain/);
     expect(() => pinnedStagingHost("APP_HOST=production.mozrewards.com\n")).toThrow(
       /staging subdomain/,
     );

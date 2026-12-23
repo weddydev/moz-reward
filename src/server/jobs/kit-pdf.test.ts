@@ -109,7 +109,7 @@ describe("[P2-06] kit PDFs: the QR decodes to the shop's URL", () => {
   });
 
   it("the environment's domain is what the QR carries (production URL)", async () => {
-    const url = "https://mozrewards.com/s/AB3CDE?src=qr";
+    const url = "https://app.mozrewards.com/s/AB3CDE?src=qr";
     const bytes = await renderKitPdf(input({ qrUrl: url, shopCode: "AB3CDE" }));
     const { raster } = await renderPdfPage(bytes, { scale: 2 });
     expect(decodeQr(raster)).toBe(url);

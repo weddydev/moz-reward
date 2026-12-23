@@ -21,7 +21,7 @@ function board(files: Record<"poster" | "tent", "ready" | "preparing" | "failed"
     <KitBoard
       shopId={SHOP}
       shopCode="K7M2QX"
-      nfcUrl="https://mozrewards.com/s/K7M2QX?src=nfc"
+      nfcUrl="https://app.mozrewards.com/s/K7M2QX?src=nfc"
       files={files}
       tags={[]}
       canRequestReplacement
@@ -110,7 +110,7 @@ describe("[P2-16] KitBoard: a replacement request", () => {
       <KitBoard
         shopId={SHOP}
         shopCode="K7M2QX"
-        nfcUrl="https://mozrewards.com/s/K7M2QX?src=nfc"
+        nfcUrl="https://app.mozrewards.com/s/K7M2QX?src=nfc"
         files={READY}
         tags={[{ id: "t1", label: "04:A2:9F", status: "active", lastArrival: null }]}
         canRequestReplacement

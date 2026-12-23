@@ -2,8 +2,8 @@
   "language": "en-GB",
   "title": "Moz Rewards",
   "shortDescription": "Collect gold at your local shops and turn it into rewards.",
-  "privacyPolicyUrl": "https://mozrewards.com/privacy",
-  "accountDeletionUrl": "https://mozrewards.com/delete-account",
-  "website": "https://mozrewards.com",
+  "privacyPolicyUrl": "https://app.mozrewards.com/privacy",
+  "accountDeletionUrl": "https://app.mozrewards.com/delete-account",
+  "website": "https://app.mozrewards.com",
   "category": "Shopping"
 }

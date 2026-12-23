@@ -11,7 +11,7 @@ Play's words: **collected** = sent off the phone; **shared** = passed to another
 | Does the app collect or share user data? | Yes | Below |
 | Is all of it encrypted in transit? | Yes | HTTPS only (SECURITY; ROPA "Security measures") |
 | Can people create an account? | Yes: Google sign-in or an email link | ROPA 1 |
-| Can they ask for their data to be deleted? | Yes: in the app, and at `https://mozrewards.com/delete-account` | ROPA 25 |
+| Can they ask for their data to be deleted? | Yes: in the app, and at `https://app.mozrewards.com/delete-account` | ROPA 25 |
 | Independent security review? | No | None has been done |
 | Is any of it used for advertising or marketing? | Only messages from a shop the person said yes to | ROPA 10, 17, 18 |
 

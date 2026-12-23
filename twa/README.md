@@ -5,7 +5,7 @@ Moz Rewards on Google Play is a Trusted Web Activity: a small Android app that o
 | | Staging app | Production app |
 |---|---|---|
 | Package | `com.mozrewards.app.staging` | `com.mozrewards.app` |
-| Opens | `staging.mozrewards.com` (asks for the staging password) | `mozrewards.com` |
+| Opens | `staging.mozrewards.com` (asks for the staging password) | `app.mozrewards.com` |
 | Goes to | Our own phones: the signed APK, or Play's internal track | Play: internal → closed → production |
 
 Package names can't be changed after the first upload. They are written in `src/lib/android-app.ts` and the two `twa-manifest.json` files (a test compares them).
@@ -89,7 +89,7 @@ The developer account belongs to the client and is an individual one, so Google 
 1. Create the app `com.mozrewards.app` in the console: Play App Signing on, listing from `listing/`, data safety, content rating, target age 13 and over.
 2. **App integrity → App signing:** copy the SHA-256 of Google's *app signing key*. Put it, and only it, into `ANDROID_CERT_FINGERPRINTS` in `production.env` (never the upload key's). Deploy, then run `check production` with that fingerprint. Without this step every copy installed from Play shows the address bar.
 3. **Internal testing** (up to 100 people, no waiting): upload the `.aab`, install from the link, repeat the phone check.
-4. **Closed testing:** upload the same build, invite the 12 or more testers by their Google accounts. The 14 days start when the twelfth has opted in. A tester who leaves can stop the count, so invite a few more. It can't start before `mozrewards.com` is live: testers must not be given the staging password.
+4. **Closed testing:** upload the same build, invite the 12 or more testers by their Google accounts. The 14 days start when the twelfth has opted in. A tester who leaves can stop the count, so invite a few more. It can't start before `app.mozrewards.com` is live: testers must not be given the staging password.
 5. Write down the start date. **Production unlocks: start + 14 days**, then "Apply for production access" (Google reviews that too).
 
 **Reviewers must be able to sign in.** Play asks for working sign-in details ("App access"), but our customers sign in with Google or a one-time email link, which a reviewer can't open. Not solved yet: decide it before the first closed-test upload.

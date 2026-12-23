@@ -12,7 +12,7 @@ const keys = deriveMemberQrKeys(Buffer.alloc(32, 7).toString("base64"));
 
 describe("[P1-02] the customer's scanner (fix-qa-1212 Customer 7)", () => {
   it("[fix-qa-1212] a shop's entry QR opens that shop's page here, marked src=qr, whatever host it names", () => {
-    expect(customerScanResult("https://mozrewards.com/s/BREW42?src=qr")).toEqual({
+    expect(customerScanResult("https://app.mozrewards.com/s/BREW42?src=qr")).toEqual({
       kind: "open",
       path: "/s/BREW42?src=qr",
     });

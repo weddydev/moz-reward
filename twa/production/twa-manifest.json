@@ -1,6 +1,6 @@
 {
   "packageId": "com.mozrewards.app",
-  "host": "mozrewards.com",
+  "host": "app.mozrewards.com",
   "name": "Moz Rewards",
   "launcherName": "Moz Rewards",
   "display": "standalone",

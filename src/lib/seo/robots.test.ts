@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PORTAL_ROUTES } from "@/features/portal/routes";
 import { robotsRules, type RobotsRules } from "./robots";
 
-const ORIGIN = "https://mozrewards.com";
+const ORIGIN = "https://app.mozrewards.com";
 
 /**
  * RFC 9309 matching for one `User-agent: *` group: the longest matching rule wins, `Allow` wins a tie, no rule
@@ -105,7 +105,7 @@ describe("[P5-08] robots.txt in production", () => {
 
   it("[P5-08] points to the sitemap on the app's own origin", () => {
     expect(rules.sitemap).toBe(`${ORIGIN}/sitemap.xml`);
-    expect(robotsRules("production", "https://mozrewards.com/some/path").sitemap).toBe(
+    expect(robotsRules("production", "https://app.mozrewards.com/some/path").sitemap).toBe(
       `${ORIGIN}/sitemap.xml`,
     );
   });

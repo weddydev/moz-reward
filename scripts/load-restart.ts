@@ -3,7 +3,7 @@
  * and records how long each takes to be healthy again (target ≤ 2 min, strict). Run it beside a load profile.
  *
  *   pnpm exec tsx scripts/load-restart.ts                       # dry run: prints the steps, touches nothing
- *   VPS_SSH_USER=<you> pnpm exec tsx scripts/load-restart.ts --execute --allow-production --target-host mozrewards.com
+ *   VPS_SSH_USER=<you> pnpm exec tsx scripts/load-restart.ts --execute --allow-production --target-host app.mozrewards.com
  *   pnpm exec tsx scripts/load-restart.ts --project mozp511x --lock <file> --execute     # a throwaway local stack
  *
  * Production only behind its maintenance page (scripts/lib/load-target.ts); staging never. Refused while a deploy

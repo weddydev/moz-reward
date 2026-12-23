@@ -491,7 +491,8 @@ const secretsOf = (env: Readonly<NodeJS.ProcessEnv>): string[] => {
 export function pinnedStagingHost(stagingEnv: string): string {
   const host = /^APP_HOST=([a-z0-9.-]+)\s*$/m.exec(stagingEnv)?.[1]?.toLowerCase() ?? "";
   if (!host) throw new Error("APP_HOST not found in infra/deploy/staging.env");
-  if (/production/.test(host) || host.split(".").length < 3)
+  // By name, not by shape: production is a subdomain too (app.mozrewards.com).
+  if (!/^staging\.[^.]+\./.test(host))
     throw new Error(`refused: pinned staging host "${host}" is not a staging subdomain`);
   return host;
 }
