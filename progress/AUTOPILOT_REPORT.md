@@ -54,7 +54,7 @@ Run: 2026-12-23 evening · started 21:02 IST · soft stop 09:00 (24 Dec) · para
 ### Summary
 Running.
 ### Done
-- none yet
+- `fu-B-ki233` + `fu-B-p513low` landed 01:08: flaky tests fixed, and what stays on a phone when someone else signs in (photos, saved card, notifications); CI 51412800102, gate settled by parts (KI-390): on 48bb9af8 every step PASS up to E2E (unit 6891, int 8704), E2E 639 passed; then here the failed and the cut-off tests green, parity PD-06 70/70 (one tile 6/6 on repeat), no @perf spec in these tasks
 ### Parked (needs you)
 - One look at Sentry (project mozrewards, staging) for tonight's Deploys: lane A's `fu-A-p6low`, Deploy 51380509717 (22:02), `fu-A-p6low2`, Deploy 51392986651 (23:04), and any later one named under Done. NOT VERIFIED until then; pages and health checks are fine
 ### Decisions to review
