@@ -43,8 +43,25 @@ const isRequestType = (type: ts.TypeNode): boolean =>
     ? type.types.some(isRequestType)
     : ts.isTypeReferenceNode(type) && /^(Next)?Request$/.test(type.typeName.getText());
 
+/**
+ * False only when the file can't hold a finding, so it isn't parsed (parsing all of `src` passed 5 s on CI). A finding
+ * is a request with a reader, `body` or a spread (`...rest`), or in server code a reader taken from anything.
+ */
+function mayRead(file: string, source: string): boolean {
+  if (
+    /\b(?:req|request|Request|NextRequest)\b/.test(source) &&
+    /\b(?:text|json|formData|arrayBuffer|blob|bytes|body)\b|\.\.\./.test(source)
+  )
+    return true;
+  return (
+    SERVER.test(file) &&
+    /(?:\.|\[\s*["'`])\s*(?:text|json|formData|arrayBuffer|blob|bytes)\b/.test(source)
+  );
+}
+
 /** The raw body reads in one file, as `<receiver>.<name>` (with `()` when it is called). */
 function bodyReads(file: string, source: string): string[] {
+  if (!mayRead(file, source)) return [];
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const server = SERVER.test(file);
   const requests = new Set(["request", "req"]);
@@ -127,7 +144,7 @@ describe("[P5-14] request bodies are read through readBody (C-231, SECURITY §4)
     );
     expect(found.filter((f) => !(f in REVIEWED))).toEqual([]);
     expect(Object.keys(REVIEWED).filter((r) => !found.includes(r))).toEqual([]); // no stale entry
-  });
+  }, 30_000); // reads the whole of src (KI-127)
 
   it.each<[string, string, string[]]>([
     ["json()", "const f = (request: Request) => request.json();", ["request.json()"]],
