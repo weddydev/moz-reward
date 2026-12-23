@@ -33,6 +33,7 @@ Run: 2026-12-23 · started 20:53 · running
 ### Summary
 In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55. It is moving again.
 ### Done
+- fu-A-mfareset, an admin owner can reset a shop team member's lost two-step — CI 51399721024 green on `549b6b30`
 - fu-A-p6low2 and fu-A-cispeed landed together — CI 51373536272 green on `4889c6f7` (faster CI, honest sign-out, two dependency fixes)
 - fu-A-p6low, fu-A-p512host, fu-A-rehash landed together — merge on main `61567cbb`, CI 51347081129 green on `b9251d92`
 ### Parked (needs you)

@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-23 (23:58 IST) — lane A — fu-A-mfareset landed (a shop team's lost two-step)
+- `549b6b30`: CI 51399721024 green (first every-page push with 8 WebKit shards: 18-32 min each, was 41-44 for the longest of 6); one confirmed flake, `offer-claims:280` (lane B's fix is on its branch). `gate:task P5-14` PASS (unit 6884, int 8803, E2E 49; 0 failed).
+- Migrations 0153 to 0156, expand-only. Design check and three diff reviews: every finding fixed or in FOLLOWUPS; the last re-review PASS. Screens looked at: dialog and team list at 320 and 1440, link and enrol pages at 390 and 1440.
+- `fu-A-p6low2` on staging: main CI 51387302419 (27 min), Deploy 51392986651, both containers on `e1b08e9e`; pages as expected; a foreign-origin sign-out with a cookie is refused (403).
+- NOT VERIFIED: this merge on staging; a real reset there (needs an admin owner); RUNBOOK §63's rollback SQL on a host; real devices.
+
 ## 2026-12-23 (22:23 IST) — lane A — fu-A-p6low2 and fu-A-cispeed landed; fu-A-p6low on staging
 - `4889c6f7`: CI 51373536272 green (first run with 8 WebKit shards; a task-spec run, 2-3 min each, so the every-page case is NOT VERIFIED); `gate:task P5-14` PASS (unit 6851, int 8704, E2E 40; 0 failed); sign-out pages on pixel7 + iphone14 104 passed, 18 skipped.
 - Sign-out answers 503 and keeps the cookie when the session can't be deleted (Better Auth said success); the new int tests fail without the fix. Security PASS twice. `pnpm audit --prod` clean.
