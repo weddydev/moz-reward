@@ -216,7 +216,7 @@ const BAKE = DEMO_SHOPS[3].id;
 /**
  * fix-qa-1212 Visitor 3: demo social links, so the shop page shows its icons. Never a real person's or business's
  * account: the networks' own official accounts, a WhatsApp number in Ofcom's drama range (07700 900xxx) and the
- * reserved example.com. A link the shop's owner set later is never overwritten.
+ * reserved example.com. Written only with a new demo shop, so what its owner sets or clears later stays.
  */
 export const DEMO_SOCIAL_LINKS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   [DEMO_SHOPS[0].id]: {
@@ -581,16 +581,6 @@ export async function runDemoSeed(
         .update(shops)
         .set({ googlePlaceId: shop.googlePlaceId })
         .where(and(eq(shops.id, shop.id), isNull(shops.googlePlaceId)));
-    // Demo shops with no social links get the demo ones, so links an owner saved stay theirs, but links an owner
-    // cleared (`{}`) come back on the next db:seed (FOLLOWUPS, fix-qa-1212-3 security review).
-    for (const shop of DEMO_SHOPS) {
-      const links = DEMO_SOCIAL_LINKS[shop.id];
-      if (!links) continue;
-      await tx
-        .update(shops)
-        .set({ socialLinks: { ...links } })
-        .where(and(eq(shops.id, shop.id), sql`${shops.socialLinks} = '{}'::jsonb`));
-    }
 
     for (const { account, email, passwordHash, totp } of prepared) {
       const [created] = await tx
