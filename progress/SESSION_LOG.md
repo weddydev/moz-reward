@@ -3302,3 +3302,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Rebased together onto `fu-B-p601tool`; the rebase changed only neighbouring FOLLOWUPS lines (range-diff); `infra-compose` and `moz-shop-move` tests pass (109). CI 51275656171 green on `48956d3b`.
 - `fu-A-rehash` built (security design check: 1 HIGH, 7 MEDIUM taken into the plan; diff review PASS, 3 MEDIUM in the runbook fixed). Internet down 13:02–13:57, nothing lost.
 - NOT VERIFIED: the push badge on a real Android phone; `load-seed --cleanup-only` on a real host.
+
+## 2026-12-23 (15:01 IST) — lane A — fu-A-p514tools and fu-A-p514visual on staging (autopilot)
+- Main CI 51287826123 green, Deploy 51296155124 success on try 1, 12 pages fine, sign-in limits as expected (15:01).
+- NOT VERIFIED: Sentry since the 10:04 look; the push badge on a real Android phone.
