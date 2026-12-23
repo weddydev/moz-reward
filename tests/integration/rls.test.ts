@@ -905,6 +905,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "account_recovery_confirm", // P2-13: the new address's link
       "account_recovery_ineligible", // P2-13: who can be recovered (called by the other recovery definers)
       "account_recovery_open", // P2-13: the three proofs, then the request
+      "admin_block_moved_team", // P6-01, C-323, temporary T-34: a moved shop's team, staging (moz_account_block)
       "admin_block_user", // P2-13: block + session revoke (moz_account_block)
       "admin_customer_audit", // P2-15 M1: the customer page's meta-free history (moz_audit_customer)
       "admin_email_is_active_admin", // P2-15: the admin invite guard's "already an admin" (moz_admin_team)

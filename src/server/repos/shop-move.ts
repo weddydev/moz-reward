@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { type SQL, sql } from "drizzle-orm";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { AdminRole } from "@/server/authz/policies";
-import type { SystemScope } from "@/server/authz/scope";
+import type { AdminScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { demoPersonIds } from "@/server/demo-ids";
 import { audit } from "@/server/services/audit";
 import type { Rights } from "@/server/shop-move/moved-list";
@@ -17,7 +18,7 @@ import {
 import type { Refusal } from "@/server/shop-move/refusals";
 import { isLoadShop, isSeededShop, LOAD_EMAIL_LIKE, LOAD_ID_LIKE } from "@/server/shop-move/seeded";
 import { type Row, travels } from "@/server/shop-move/transform";
-import { type Executor, poolFor, readSnapshot, transaction } from "./_base";
+import { type Executor, poolFor, readSnapshot, transaction, withScope } from "./_base";
 
 /**
  * TEMPORARY (T-34, removed after P6-01). Staging's side of the tool that moves the UK demo shops to production
@@ -392,6 +393,31 @@ export async function recordShopExport(
 // ── Closing staging's sign-in ─────────────────────────────────────────────────────────────────────────────────
 /** The block's reason, by which `reconcile` knows the tool's own blocks. */
 export const MOVED_BLOCK_REASON = "Moved to production: this account is used there now.";
+
+/** `other_shop`: a shop they are or were on isn't suspended and exported since. Nothing is written but for `blocked`. */
+export type MovedTeamOutcome =
+  "blocked" | "missing" | "erased" | "admin" | "not_team" | "other_shop" | "already";
+
+/**
+ * Closes a moved shop's owner or staff account on staging (definer `admin_block_moved_team`, C-323), with
+ * `MOVED_BLOCK_REASON` as the reason. `admin_block_user` keeps refusing teams.
+ */
+export async function blockMovedTeam(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; userId: string },
+): Promise<MovedTeamOutcome> {
+  // admin-scope: the definer acts on this one account only
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ outcome: MovedTeamOutcome }>(
+        sql`SELECT public.admin_block_moved_team(${v.id}::uuid, ${v.userId}::uuid) AS outcome`,
+      ),
+    tx,
+  );
+  return rows[0]?.outcome ?? "missing";
+}
 
 /** The role of the admin a run is made for: an active owner or support admin, never the break-glass account. */
 export async function readActingAdmin(scope: SystemScope, id: string): Promise<AdminRole | null> {
