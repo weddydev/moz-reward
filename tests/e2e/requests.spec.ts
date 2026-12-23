@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { recordAnimations, started } from "./support/animations";
+import { watchNetwork } from "./support/quiet";
 import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
@@ -324,6 +325,7 @@ test.describe("offline counter", () => {
       const { shopId } = await seedShop(page.request, member.userId);
       await askForGold(member.page, shopId);
       await signInAs("staff", { shopId });
+      const quiet = watchNetwork(page);
       await openQueue(page);
       const approve = page.getByRole("button", { name: `Approve ${NAME}` });
       const reject = page.getByRole("button", { name: `Reject ${NAME}` });
@@ -333,8 +335,7 @@ test.describe("offline counter", () => {
       await expect(page.getByTestId("approve-form")).toBeVisible();
       // The page's lazy chunks and the Sentry SDK's: cutting the network before they have arrived fails that fetch
       // (KI-49).
-      await page.waitForLoadState("networkidle");
-      await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
+      await quiet();
       await page.context().setOffline(true);
       await page.getByTestId("approve-submit").click();
       await expect(toasts(page)).toContainText(offline);

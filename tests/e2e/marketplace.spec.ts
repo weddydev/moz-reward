@@ -281,6 +281,7 @@ test("[P5-14] a listing's photos: each a slide with its place, stepped by the th
   page,
   shoot,
 }) => {
+  test.slow(); // a full-page shot at each width: 32-35 s on a busy laptop (gate of 23 Dec)
   const tag = unique();
   const { ids } = await seed(page, "Leo Hart", [
     { title: `Desk lamp ${tag}`, pricePence: 1500, category: "home", photos: 3 },

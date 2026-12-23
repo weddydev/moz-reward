@@ -67,10 +67,8 @@ test.describe("[P2-07] Analytics", () => {
     baseURL,
     signInAs,
     shoot,
-    browserName,
-    isMobile,
   }) => {
-    test.slow(browserName === "webkit" || isMobile, "CPU-rendered WebKit; phone screenshots");
+    test.slow(); // four full-page shots: ~35 s on a busy laptop (gate of 23 Dec), CPU-rendered in WebKit
     const member = await memberUserId(browser, baseURL ?? "");
     const shopId = await seedShop(page.request, { memberUserId: member, visits: 2 });
     await signInAs("owner", { shopId });

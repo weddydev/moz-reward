@@ -4,6 +4,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
+import { watchNetwork } from "./support/quiet";
 import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
@@ -182,6 +183,7 @@ test.describe("Overview with a full queue", () => {
     test.setTimeout(90_000);
     const { shopId } = await seedShop(page.request, { status: "active", openRequests: 6 });
     await signInAs("owner", { shopId });
+    const quiet = watchNetwork(page);
     await openOverview(page);
     const queue = page.getByTestId("overview-queue");
     const rows = queue.getByTestId("request-row");
@@ -195,8 +197,7 @@ test.describe("Overview with a full queue", () => {
     const approve = queue.getByRole("button", { name: "Approve Member 1" });
     // The page's lazy chunks (the account menu's, about 0.1 s after the load) and the Sentry SDK's, on idle: cutting
     // the network before they have arrived fails that fetch (KI-49).
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
+    await quiet();
     await page.context().setOffline(true);
     await expect(queue.getByTestId("requests-offline")).toContainText("You're offline");
     await expect(approve).toBeDisabled();
