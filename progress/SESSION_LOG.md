@@ -3232,3 +3232,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-313: the `/join` insert policy needs a known Shop Terms version (migration 0147); insert without it as `moz_app` refused (integration + authz). CI 51186094568 green on `1f83ab6b`.
 - `gate:task P5-14 P2-08` PASS on `e0b06587` (unit 6138, int 8507, `db:release-check`, SAST, E2E 12); the rebases changed no C-313 code. `security-reviewer` PASS on `b3313e71` (same diff), 2 LOW in FOLLOWUPS.
 - NOT VERIFIED yet: staging after this Deploy (`/join` included).
+
+## 2026-12-23 (05:54 IST) — lane A — fu-A-c231 landed, C-313 on staging (autopilot)
+- C-313 on staging: Deploy 51197531652 success on attempt 3 (05:53; attempts 1 and 2 timed out on ssh, KI-252). 12 pages answer 200 and `/portal` redirects, `/join` form shown. NOT VERIFIED: a real `/join` submission on staging (would create data), Sentry.
+- C-231 parts 4.1, 10.8, 14.1: 198 input schemas swept (12 unbounded inputs fixed), option inventories with a guard, body caps on `/api/sign-in/confirm` (4 KB) and `/api/auth/*` (64 KB).
+- `gate:task P5-14 P3-04 P4-01 P2-04` PASS (unit 6219, int 8521, E2E 45) on `10041c94`, same code as `92b8879c`; an earlier run failed only because another checkout dropped the shared test databases (KI-275). CI 51192477787 green.
+- `security-reviewer`: PASS on all commits after one MEDIUM was fixed (`6365b7b2`, rebased as `4d07c024`).
