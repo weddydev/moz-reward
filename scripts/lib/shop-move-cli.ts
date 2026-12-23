@@ -8,7 +8,7 @@ export const SHOP_MOVE_USAGE = `usage (key, archive or list on stdin, never as a
   shop-move import --launch-at <time with its zone> [--commit --expect <the dry run's digest>]
   shop-move clean-files --shops <id,…> [--commit]
   shop-move reconcile [--sign-ins]
-  shop-move close-sign-in --admin <id> [--commit --operator <login>]`;
+  shop-move close-sign-in --admin <id> [--commit --operator <login> [--accept <id,…>]]`;
 
 export type ShopMoveArgs =
   | {
@@ -42,6 +42,8 @@ export type ShopMoveArgs =
       commit: boolean;
       /** Who runs it on the host (their login there), for the audit row; only with `commit`. */
       operator: string | null;
+      /** Accounts that stay open on a human's yes; only with `commit`. */
+      accept: string[];
     };
 
 const uuid = z.uuid().max(36);
@@ -55,6 +57,8 @@ const login = z
   .max(32)
   .regex(/^[a-z_][a-z0-9_-]*$/);
 const MAX_SHOPS = 100;
+/** Each one is a person's decision, and is named in the audit row. */
+const MAX_ACCEPT = 100;
 
 /** What was typed is never repeated in the error: it could be a name or an address. */
 export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: string } {
@@ -68,6 +72,7 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
         "exclude-user": { type: "string", multiple: true },
         list: { type: "string" },
         admin: { type: "string" },
+        accept: { type: "string" },
         "launch-at": { type: "string" },
         expect: { type: "string" },
         operator: { type: "string" },
@@ -114,13 +119,24 @@ export function shopMoveArgs(argv: readonly string[]): ShopMoveArgs | { error: s
   }
   if (command === "reconcile" && only("sign-ins"))
     return { command, signIns: values["sign-ins"] === true };
-  if (command === "close-sign-in" && only("admin", "commit", "operator")) {
+  if (command === "close-sign-in" && only("admin", "commit", "operator", "accept")) {
     if (!uuid.safeParse(values.admin).success) return bad("--admin: the acting admin's user id");
     const { operator } = values;
     if (commit !== (operator !== undefined)) return bad("--commit and --operator go together");
     if (commit && !login.safeParse(operator).success)
       return bad("--operator: the login of who runs it");
-    return { command, admin: values.admin ?? "", commit, operator: operator ?? null };
+    const accept = (values.accept?.split(",") ?? []).map((id) => id.toLowerCase());
+    if (!accept.every((id) => uuid.safeParse(id).success))
+      return bad("--accept: a list of user ids");
+    if (accept.length > 0 && !commit) return bad("--accept only goes with --commit");
+    if (accept.length > MAX_ACCEPT) return bad(`--accept: at most ${String(MAX_ACCEPT)}`);
+    return {
+      command,
+      admin: values.admin ?? "",
+      commit,
+      operator: operator ?? null,
+      accept: [...new Set(accept)],
+    };
   }
   return bad("not a command, or an option that isn't its own");
 }

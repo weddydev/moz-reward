@@ -100,7 +100,7 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_viewas_end'
                AND proname = 'admin_view_sessions_end_on_signout')
            OR (pg_get_userbyid(proowner) = 'moz_account_block'
-               AND proname IN ('admin_block_user', 'admin_unblock_user'))
+               AND proname IN ('admin_block_moved_team', 'admin_block_user', 'admin_unblock_user'))
            OR (pg_get_userbyid(proowner) = 'moz_data_request'
                AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices'))
            OR (pg_get_userbyid(proowner) = 'moz_account_recovery'

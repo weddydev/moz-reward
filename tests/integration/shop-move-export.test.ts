@@ -416,9 +416,15 @@ describe("[P6-01] export: what the archive holds", () => {
     expect(a.of("notificationPreferences")).toEqual([]);
     expect(a.of("ageRefusals")).toEqual([]);
     expect(a.of("referralCodes").map((c) => c.membershipId)).toEqual([w.membership.id]);
-    // Nor are they in the list: nothing of theirs is carried over later.
-    for (const id of [out.id, erased.id, load.id, seeded])
-      expect(ran.list.toString()).not.toContain(id);
+    // Nor are they in the list: nothing of theirs is carried over later. Only the objector's bare id is there, so that
+    // close-sign-in leaves them alone (C-323).
+    for (const id of [erased.id, load.id, seeded]) expect(ran.list.toString()).not.toContain(id);
+    const kept = JSON.parse(ran.list.toString().split("\n")[0] ?? "") as {
+      people: { id: string }[];
+      excluded: string[];
+    };
+    expect(kept.excluded).toEqual([out.id]);
+    expect(kept.people.map((p) => p.id)).not.toContain(out.id);
     expect(ran.list.toString()).toContain(w.member.id);
   });
 
@@ -903,24 +909,21 @@ describe("[P6-01] close-sign-in", () => {
     const w = await world();
     const before = await total();
     const ran = await w.run([]);
-    expect(ran.lines).toEqual([
-      `${w.owner.id} still open: team`,
-      "close-sign-in: dry run, would block 1 of 2",
-    ]);
+    // Exit 1 while anyone can still sign in, a dry run too.
+    expect(ran).toMatchObject({ code: 1, lines: ["close-sign-in: dry run, would block 2 of 2"] });
     expect(await total()).toBe(before);
     expect(await w.blockedAt(w.member.id)).toBeNull();
   });
 
-  it("blocks with the existing audited block, ends sessions, reports the team, audits the run; reconcile stays clean", async () => {
+  it("blocks the member and the team, one audited block each, ends sessions, audits the run; reconcile stays clean", async () => {
     const w = await world();
     const ran = await w.run(["--commit", "--operator", "zoe"]);
-    // The owner is on a team: the block refuses team accounts, so the run says it isn't finished.
     expect(ran).toMatchObject({
-      code: 1,
-      lines: [`${w.owner.id} still open: team`, "close-sign-in: blocked 1 of 2, still open 1"],
+      code: 0,
+      lines: ["close-sign-in: blocked 2 of 2, still open 0, accepted 0"],
     });
     expect(await w.blockedAt(w.member.id)).not.toBeNull();
-    expect(await w.blockedAt(w.owner.id)).toBeNull();
+    expect(await w.blockedAt(w.owner.id)).not.toBeNull();
     expect(await db().select().from(sessions).where(eq(sessions.userId, w.member.id))).toEqual([]);
     const [block] = await db()
       .select()
@@ -937,23 +940,32 @@ describe("[P6-01] close-sign-in", () => {
       action: "customer.block",
       actorId: w.admin.id,
     });
+    expect(audits.find((a) => a.entityId === w.owner.id)).toMatchObject({
+      action: "customer.block",
+      actorId: w.admin.id,
+      meta: { team: true },
+    });
     const runRows = audits.filter((a) => (a.meta as { adminId?: string }).adminId === w.admin.id);
-    const as = { adminId: w.admin.id, operator: "zoe", listed: 2 };
+    const as = { adminId: w.admin.id, operator: "zoe", listed: 2, team: 0 };
     expect(runRows.map((a) => [a.action, a.actorRole, a.meta])).toEqual([
-      ["shop.move_sign_in_closed", "system", { ...as, step: "start", open: 1 }],
-      ["shop.move_sign_in_closed", "system", { ...as, step: "end", blocked: 1, stillOpen: 1 }],
+      ["shop.move_sign_in_closed", "system", { ...as, step: "start", open: 2 }],
+      [
+        "shop.move_sign_in_closed",
+        "system",
+        { ...as, step: "end", blocked: 2, stillOpen: 0, accepted: [] },
+      ],
     ]);
     expect((await cli(["reconcile"], { stdin: w.list })).lines).toEqual([
       "reconcile: 0 of 2 people changed",
     ]);
     // The sign-off asks for this too: who can still sign in on staging, as a count.
     expect((await cli(["reconcile", "--sign-ins"], { stdin: w.list })).lines).toEqual([
-      "sign-ins: 1 of 2 still open on staging",
+      "sign-ins: 0 of 2 still open on staging",
       "reconcile: 0 of 2 people changed",
     ]);
     // Again: nothing left to block.
     expect((await w.run(["--commit", "--operator", "zoe"])).lines.at(-1)).toBe(
-      "close-sign-in: blocked 0 of 2, still open 1",
+      "close-sign-in: blocked 0 of 2, still open 0, accepted 0",
     );
   });
 
@@ -985,9 +997,91 @@ describe("[P6-01] close-sign-in", () => {
       ip: "",
     });
     expect((await w.run(["--commit", "--operator", "zoe"])).lines.at(-1)).toBe(
-      "close-sign-in: blocked 0 of 2, still open 1",
+      "close-sign-in: blocked 1 of 2, still open 0, accepted 0",
     );
     expect((await cli(["reconcile"], { stdin: w.list })).lines[0]).toBe(`${w.member.id} block`);
+  });
+
+  it("[P6-01] closes the team the list doesn't hold too: a leaver, and whoever joined after the export", async () => {
+    const w = await world();
+    const [leaver, joined] = [await person("leaver"), await person("joined")];
+    await makeStaff(w.shop.id, leaver.id, "staff", { active: false });
+    await makeStaff(w.shop.id, joined.id, "staff");
+    const signIns = ["reconcile", "--sign-ins"];
+    expect((await cli(signIns, { stdin: w.list })).lines[0]).toBe(
+      "sign-ins: 4 of 4 still open on staging",
+    );
+    expect(await w.run(["--commit", "--operator", "zoe"])).toMatchObject({
+      code: 0,
+      lines: ["close-sign-in: blocked 4 of 4, still open 0, accepted 0"],
+    });
+    for (const p of [leaver, joined]) expect(await w.blockedAt(p.id)).not.toBeNull();
+    expect((await cli(signIns, { stdin: w.list })).lines[0]).toBe(
+      "sign-ins: 0 of 4 still open on staging",
+    );
+  });
+
+  it("[P6-01] leaves an objector, someone at another shop and an admin open until a human accepts each by id", async () => {
+    const w = await movable();
+    const admin = await person("admin");
+    await makeAdmin(admin.id, "owner");
+    const [objector, elsewhere, colleague] = [
+      await person("objector"),
+      await person("elsewhere"),
+      await person("colleague"),
+    ];
+    for (const p of [objector, elsewhere, colleague]) await makeStaff(w.shop.id, p.id, "staff");
+    const { list, code } = await commit([w.shop.shopCode], ["--exclude-user", objector.id]);
+    expect(code).toBe(0);
+    await makeStaff((await makeShop()).id, elsewhere.id, "staff");
+    await makeAdmin(colleague.id, "support");
+    const run = (...extra: string[]) =>
+      cli(["close-sign-in", "--admin", admin.id, "--commit", "--operator", "zoe", ...extra], {
+        stdin: list,
+      });
+    const before = await total();
+
+    // A closable account can't be kept open this way, nor can a stranger's id pass: nothing is written.
+    for (const id of [w.owner.id, w.member.id, newId()]) {
+      const refused = await run("--accept", `${objector.id},${id}`);
+      expect(refused.code).toBe(2);
+      expect(refused.lines[0]).toContain(id);
+      expect(refused.lines.join()).not.toContain(objector.id);
+    }
+    expect(await total()).toBe(before);
+
+    const open = [
+      `${objector.id} still open: excluded`,
+      `${elsewhere.id} still open: other_shop`,
+      `${colleague.id} still open: admin`,
+    ];
+    const first = await run();
+    expect(first.code).toBe(1);
+    expect(first.lines.slice(0, -1).sort()).toEqual([...open].sort());
+    expect(first.lines.at(-1)).toBe("close-sign-in: blocked 2 of 5, still open 3, accepted 0");
+
+    expect((await run("--accept", `${objector.id},${elsewhere.id}`)).code).toBe(1);
+    const all = await run("--accept", [objector, elsewhere, colleague].map((p) => p.id).join());
+    expect(all.code).toBe(0);
+    expect(all.lines.slice(0, -1).sort()).toEqual(open.map((l) => `${l}, accepted`).sort());
+    for (const p of [objector, elsewhere, colleague]) {
+      const [row] = await db().select().from(users).where(eq(users.id, p.id));
+      expect(row?.blockedAt).toBeNull();
+    }
+    const [last] = await db()
+      .select()
+      .from(auditLogs)
+      .where(
+        sql`${auditLogs.action} = 'shop.move_sign_in_closed' AND ${auditLogs.meta} ->> 'adminId' = ${admin.id}`,
+      )
+      .orderBy(sql`${auditLogs.at} DESC`)
+      .limit(1);
+    const { accepted } = last?.meta as { accepted: { id: string; state: string }[] };
+    expect([...accepted].sort((a, b) => a.state.localeCompare(b.state))).toEqual([
+      { id: colleague.id, state: "admin" },
+      { id: objector.id, state: "excluded" },
+      { id: elsewhere.id, state: "other_shop" },
+    ]);
   });
 
   it("refuses production, an unknown admin, a moderator, a removed admin and the break-glass account", async () => {

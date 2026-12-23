@@ -5,7 +5,7 @@ import { z } from "zod";
 /**
  * TEMPORARY (T-34, removed after P6-01). The list an export leaves on staging's host, so `reconcile` can tell whose
  * rights or choices changed there afterwards (fu-B-p601tool; plan §8 [2]). It holds the moved people's ids and keyed
- * fingerprints, nothing readable. First line: JSON; second line: its MAC, so a cut or changed list is refused instead
+ * fingerprints, and the ids of whoever said no to the move, nothing readable. First line: JSON; second line: its MAC, so a cut or changed list is refused instead
  * of silently missing someone.
  */
 export const RIGHT_KINDS = [
@@ -51,9 +51,12 @@ const PERSON = z.strictObject({
   categories: mark,
 });
 const LIST = z.strictObject({
-  format: z.literal(1),
+  /** 2: with `excluded`. A list without it is refused, never read as "nobody objected". */
+  format: z.literal(2),
   shops: z.array(id).min(1).max(MAX_SHOPS),
   people: z.array(PERSON).max(MAX_PEOPLE),
+  /** Who said no to the move (`--exclude-user`): `close-sign-in` never closes them by itself. */
+  excluded: z.array(id).max(MAX_PEOPLE),
 });
 export type MovedPerson = z.infer<typeof PERSON>;
 export type MovedList = z.infer<typeof LIST>;
@@ -90,10 +93,16 @@ export function movedPerson(key: Buffer, rights: Rights): MovedPerson {
 
 export function sealMovedList(
   key: Buffer,
-  list: { readonly shops: readonly string[]; readonly people: readonly Rights[] },
+  list: {
+    readonly shops: readonly string[];
+    readonly people: readonly Rights[];
+    readonly excluded: readonly string[];
+  },
 ): string {
   const people = list.people.map((p) => movedPerson(key, p));
-  const body = JSON.stringify(LIST.parse({ format: 1, shops: [...list.shops], people }));
+  const body = JSON.stringify(
+    LIST.parse({ format: 2, shops: [...list.shops], people, excluded: [...list.excluded] }),
+  );
   return `${body}\n${macOf(key, body)}\n`;
 }
 

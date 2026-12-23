@@ -9,7 +9,8 @@
 #   moz-shop-move import --launch-at <time> [--commit --expect <the dry run's digest>]  production; a dry run without
 #                                                                --commit. With it: staging asked the same, worker
 #                                                                stopped, backup, import
-#   moz-shop-move close-sign-in --admin <id> [--commit]          staging, after the import
+#   moz-shop-move close-sign-in --admin <id> [--commit [--accept <id,…>]]  staging, after the import; --accept: who may
+#                                                                stay open (no to the move, another shop, an admin)
 #   moz-shop-move reconcile                                      staging; rights used there since the export
 #   moz-shop-move clean-files --shops <id,…> [--commit]          production; photo files of an import that didn't happen
 #   moz-shop-move finish                                         sign-off: worker on, key and archive destroyed
@@ -79,7 +80,7 @@ readonly RE_TIME='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+
 
 # check_move_args <args…>: sets COMMAND, COMMIT and ARGS (what goes on to the CLI), or exits EX_USAGE.
 check_move_args() {
-  local option value launch="" expect="" shops="" admin=""
+  local option value launch="" expect="" shops="" admin="" accept=""
   local -a excluded=()
   (($# >= 1)) || usage_error "no command (see the head of this file)"
   COMMAND=$1
@@ -124,6 +125,10 @@ check_move_args() {
         [[ $value =~ ^$RE_ID$ ]] || usage_error "--admin: a user id"
         admin=$value
         ;;
+      "close-sign-in --accept")
+        [[ $value =~ ^$RE_ID(,$RE_ID)*$ ]] || usage_error "--accept: user ids, with commas"
+        accept=$value
+        ;;
       *) usage_error "an option that isn't known, or isn't $COMMAND's (the environment is fixed per command)" ;;
     esac
   done
@@ -145,7 +150,9 @@ check_move_args() {
       ;;
     close-sign-in)
       [[ -n $admin ]] || usage_error "close-sign-in needs --admin"
+      [[ -z $accept || $COMMIT == yes ]] || usage_error "--accept only goes with --commit"
       ARGS=(--admin "$admin")
+      [[ -z $accept ]] || ARGS+=(--accept "$accept")
       ;;
   esac
   if [[ $COMMIT == yes && $COMMAND =~ ^(close-sign-in|clean-files)$ ]]; then ARGS+=(--commit); fi
@@ -217,7 +224,7 @@ import_rows() {
 list_shops() {
   local head
   head=$(head -c 8192 "$(list_file)")
-  [[ $head =~ ^\{\"format\":1,\"shops\":\[(\"$RE_ID\"(,\"$RE_ID\")*)\],\"people\": ]] ||
+  [[ $head =~ ^\{\"format\":2,\"shops\":\[(\"$RE_ID\"(,\"$RE_ID\")*)\],\"people\": ]] ||
     die "the list isn't one this tool wrote"
   tr '"' "'" <<<"${BASH_REMATCH[1]}"
 }
@@ -652,6 +659,8 @@ cmd_close_sign_in() {
     [[ $imported == yes ]] || die "nothing is imported yet: people would be locked out of both"
     # The first two arguments are --admin and the id (check_move_args).
     confirm "Admin ${ARGS[1]} runs this move and agreed that every block is made in their name." || die "not confirmed"
+    [[ ${ARGS[2]:-} != --accept ]] ||
+      confirm "These accounts stay open on staging, as decided: ${ARGS[3]}." || die "not confirmed"
     ARGS+=(--operator "$who")
   fi
   CONTAINER_ENV=staging
@@ -710,7 +719,7 @@ cmd_finish() {
   if [[ $imported == yes ]]; then
     is_terminal || die "the sign-off needs a person at a terminal"
     all_applied
-    confirm "$SIGN_INS moved people can still sign in on staging. The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
+    confirm "$SIGN_INS people of the moved shops can still sign in on staging, those accepted to stay open included. The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
   else
     log "finish: this archive was not imported"
     # Before the list, and before the worker, which may not start: with an archive and no list, nobody could say

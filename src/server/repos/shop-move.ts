@@ -427,8 +427,11 @@ export async function readActingAdmin(scope: SystemScope, id: string): Promise<A
   return row?.role ?? null;
 }
 
-/** `team` and `admin`: the block refuses these accounts (0131), so they can still sign in. */
-export type SignInState = "open" | "closed" | "team" | "admin";
+/**
+ * Whether someone can still sign in on staging, and who may close it. `team`: on the team, now or before, of moved shops
+ * only; `other_shop`: also of one that isn't suspended and exported since, the check of `admin_block_moved_team` (0152).
+ */
+export type SignInState = "open" | "closed" | "team" | "other_shop" | "admin";
 
 export async function readSignInStates(
   scope: SystemScope,
@@ -437,17 +440,37 @@ export async function readSignInStates(
   const rows = await poolFor(scope).execute<{ id: string; state: SignInState }>(sql`
     SELECT u.id::text AS id, CASE WHEN u.blocked_at IS NOT NULL OR u.erased_at IS NOT NULL THEN 'closed'
       WHEN EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = u.id) THEN 'admin'
-      WHEN EXISTS (SELECT 1 FROM shop_staff s WHERE s.user_id = u.id) THEN 'team'
+      WHEN EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = u.id AND NOT EXISTS (
+        SELECT 1 FROM shops s
+          JOIN shop_suspensions x ON x.shop_id = s.id AND x.restored_at IS NULL
+          JOIN audit_logs l ON l.entity_id = s.id::text AND l.at >= x.suspended_at
+        WHERE s.id = t.shop_id AND s.status = 'suspended' AND l.action = 'shop.export' AND l.entity = 'shop'
+          AND l.actor_role = 'system' AND l.actor_id IS NULL)) THEN 'other_shop'
+      WHEN EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = u.id) THEN 'team'
       ELSE 'open' END AS state
     FROM users u WHERE u.id = ANY(${uuids(people)}) ORDER BY u.id`);
   return new Map([...rows].map((r) => [r.id, r.state]));
 }
 
+/** Everyone on these shops' teams, former ones and those who joined after the export included. */
+export async function readTeamOf(scope: SystemScope, shops: readonly string[]): Promise<string[]> {
+  const rows = await poolFor(scope).execute<{ id: string }>(sql`
+    SELECT DISTINCT user_id::text AS id FROM shop_staff WHERE shop_id = ANY(${uuids(shops)}) ORDER BY 1`);
+  return [...rows].map((r) => r.id);
+}
+
 /** One row before the first block, one after the last. */
 export async function recordSignInRun(
   scope: SystemScope,
-  meta: { adminId: string; operator: string; listed: number } & (
-    { step: "start"; open: number } | { step: "end"; blocked: number; stillOpen: number }
+  /** `team`: on a moved shop's team but not on the list. `accepted`: who stays open on a human's yes, with why. */
+  meta: { adminId: string; operator: string; listed: number; team: number } & (
+    | { step: "start"; open: number }
+    | {
+        step: "end";
+        blocked: number;
+        stillOpen: number;
+        accepted: readonly { id: string; state: string }[];
+      }
   ),
 ): Promise<void> {
   await transaction(scope, (tx) =>
