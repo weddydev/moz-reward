@@ -18,9 +18,10 @@ const SAFE_KEY = /^(id|[a-z]+Id|[a-z]+Ids|kind|type|status|attempt|version|reaso
 const NEVER_SAFE_KEY = /(member|session|token|device|push|code|external|email|phone)/i;
 const ID_VALUE = /^[A-Za-z0-9._:-]{1,64}$/;
 
-const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+// Each match starts where a word starts, and a name has a length limit: long text without spaces stays quick.
+const EMAIL = /(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)]+/gi;
-const QUERY_VALUE = /([?&][^=\s&#]+=)[^&\s#)]+/g;
+const QUERY_VALUE = /([?&][^=\s&#]{1,256}=)[^&\s#)]+/g;
 const LONG_DIGITS = /\p{Nd}{7,}/gu;
 const MAX_DEPTH = 5;
 const MAX_ITEMS = 50;
@@ -65,7 +66,7 @@ export function redact(value: unknown, depth = 0, stringsAllowed = false): unkno
 const FAILED_QUERY = /^Failed query\b[\s\S]*$/;
 const MAX_CAUSES = 4;
 /** Connection strings and URLs (`postgres://user:pass@localhost/db`) can carry credentials. */
-const URL_LIKE = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const URL_LIKE = /\b[a-z][a-z0-9+.-]{0,40}:\/\/\S+/gi;
 const QUOTED = /"[^"]*"/g;
 
 /**

@@ -14,8 +14,8 @@ function isPhoneLength(run: string): boolean {
  * Digits of any script (DI-02: the phone fields take Arabic-Indic and full-width ones) with spaces, dots, brackets or
  * any dash between them; `SLASHED` allows slashes too.
  */
-const RUN = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().\-\u2010-\u2015\u2212]{7,}\p{Nd}/gu;
-const SLASHED = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s()./\-\u2010-\u2015\u2212]{7,}\p{Nd}/gu;
+const RUN = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().\-\u2010-\u2015\u2212\uFF0D]{7,}\p{Nd}/gu;
+const SLASHED = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s()./\-\u2010-\u2015\u2212\uFF0D]{7,}\p{Nd}/gu;
 /** 23/12/2026 or 2026/12/23. */
 const SLASH_DATE =
   /(?<!\d)(?:(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])\/\d{4}|\d{4}\/(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01]))(?!\d)/;

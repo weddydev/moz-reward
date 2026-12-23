@@ -243,4 +243,18 @@ describe("[DI-02] numbers from the demo countries", () => {
       expect(redactText(text), text).toBe(text);
     expect(redactText("23/12/2026 07700 900123")).not.toMatch(/7700|900123/);
   });
+
+  it("[P5-14] a full-width hyphen doesn't hide a number", () => {
+    expect(redactText("Call 07700\uFF0D900123 now")).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] long text without spaces is redacted in time that grows with its length only", () => {
+    for (const part of ["1/", "a.", "?", "?a", "&b", "a@", "+", "a-"]) {
+      const text = part.repeat(50_000);
+      const start = performance.now();
+      redactText(text);
+      errorSummary(new Error(text));
+      expect(performance.now() - start, part).toBeLessThan(1_000);
+    }
+  });
 });

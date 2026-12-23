@@ -285,6 +285,10 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "501234567",
       "5O1234567",
       "size 10, 50.123.4567",
+      "98765\u201343210",
+      "(98765) 43210",
+      "07700\u2013900123",
+      "+44 7700\u2013900123",
     ])
       expect(m.match(text), text).toEqual(["contact:phone"]);
   });
@@ -312,6 +316,10 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "+91 more in the shop, 92 left",
       "Lot 0092, 966 pieces",
       "Bought 9 Jan 2026, £91.92",
+      "£650000. 2019 build",
+      "Rs 650000. 2021 model",
+      "Price 85000 (12345 km)",
+      "Sizes 14+16 18 20 22 24",
     ]) {
       expect(m.match(text), text).toEqual([]);
     }

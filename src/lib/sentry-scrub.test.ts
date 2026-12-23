@@ -339,4 +339,21 @@ describe("[DI-02] numbers from the demo countries", () => {
       expect(scrubText(text), text).toBe(text);
     expect(scrubText("23/12/2026 07700 900123")).not.toMatch(/7700|900123/);
   });
+
+  it("[P5-14] a full-width hyphen doesn't hide a number, and a search for a number leaves the URL", () => {
+    expect(scrubText("Call \uFF10\uFF17\uFF17\uFF10\uFF10\uFF0D900123 now")).toBe(
+      "Call [redacted] now",
+    );
+    for (const url of ["/market?q=07700%20900123", "/market?q=07700+900123"])
+      expect(scrubUrl(url), url).not.toMatch(/7700|900123/);
+  });
+
+  it("[P5-14] long text without spaces is scrubbed in time that grows with its length only", () => {
+    for (const part of ["1/", "a.", "?", "?a", "&b", "a@", "+", "a-"]) {
+      const text = part.repeat(50_000);
+      const start = performance.now();
+      scrubText(text);
+      expect(performance.now() - start, part).toBeLessThan(1_000);
+    }
+  });
 });
