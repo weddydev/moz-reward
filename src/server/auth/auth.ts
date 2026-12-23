@@ -62,6 +62,13 @@ import {
   privilegedSessionAllowed,
 } from "./mfa";
 import { passkeyPluginOptions } from "./passkey-rp";
+import {
+  PASSKEY_SIGN_IN_PATH,
+  assertedCredentialId,
+  passkeyOwner,
+  passkeyRefused,
+  passkeySignInOutcome,
+} from "./passkey-sign-in";
 import { hashPassword, verifyPassword } from "./password";
 import {
   isBreakGlassUser,
@@ -74,8 +81,10 @@ import { DISABLED_PATHS } from "./routes";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
 import {
   type AttemptOutcome,
+  beginPasskeySignIn,
   beginSecondFactor,
   beginStaffLogin,
+  finishPasskeySignIn,
   finishSecondFactor,
   finishStaffLogin,
   type GuardFailure,
@@ -86,14 +95,10 @@ import type { Reservation } from "./attempt-guard";
 
 /**
  * Second-factor endpoints: limited per IP, and per user when the user is known before the check (TOTP and
- * backup codes, via the session or the two_factor cookie). Passkey sign-in names no user until the assertion
- * is verified, so it gets the per-IP limit only (a WebAuthn signature can't be guessed; SECURITY §2).
+ * backup codes, via the session or the two_factor cookie; SECURITY §2). Passkey sign-in has its own guard
+ * (`beginPasskeySignIn`): nobody has proved anything yet when it names a credential.
  */
-const SECOND_FACTOR_PATHS = new Set([
-  "/two-factor/verify-totp",
-  "/two-factor/verify-backup-code",
-  "/passkey/verify-authentication",
-]);
+const SECOND_FACTOR_PATHS = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 /** The two-factor plugin's pending-sign-in cookie (better-auth/plugins/two-factor/constant). */
 const TWO_FACTOR_COOKIE = "two_factor";
 
@@ -113,6 +118,14 @@ type PendingAttempt =
   | {
       kind: "second-factor";
       userId: string;
+      ip: string;
+      reservation: Reservation;
+      deniedBy?: string | undefined;
+    }
+  | {
+      kind: "passkey";
+      /** The credential's owner; null for a credential nobody has. */
+      userId: string | null;
       ip: string;
       reservation: Reservation;
       deniedBy?: string | undefined;
@@ -295,7 +308,7 @@ function createAuth() {
               await auditAdminSessionDenied(session.userId, offListAdmin.ip);
               // Step E2 (E review LOW-5): the failed code step carries why (the break-glass alert names it).
               const attempt = ctx?.request ? pendingAttempts.get(ctx.request) : undefined;
-              if (attempt?.kind === "second-factor") attempt.deniedBy = ADMIN_IP_DENIED_REASON;
+              if (attempt && attempt.kind !== "password") attempt.deniedBy = ADMIN_IP_DENIED_REASON;
               throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
             }
             // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
@@ -484,14 +497,29 @@ function createAuth() {
             }
           }
         }
+        if (ctx.path === PASSKEY_SIGN_IN_PATH && ctx.request) {
+          const credentialId = assertedCredentialId(ctx.body);
+          if (!credentialId) throw passkeyRefused();
+          const ip = clientIp(ctx.request.headers);
+          const userId = await passkeyOwner(credentialId);
+          const guard = await beginPasskeySignIn({ credentialId, userId, ip });
+          if (!guard.ok) throw guardError(guard);
+          if (guard.reservation) {
+            pendingAttempts.set(ctx.request, {
+              kind: "passkey",
+              userId,
+              ip,
+              reservation: guard.reservation,
+            });
+          }
+          return;
+        }
         if (SECOND_FACTOR_PATHS.has(ctx.path) && ctx.request) {
           const ip = clientIp(ctx.request.headers);
           // The user being verified: the session's (enrolment) or the pending sign-in's (two_factor cookie, the
-          // same signed identifier the plugin itself reads). Unknown, or a passkey (no user until verified) → per-IP
-          // limit only.
-          const perUser = ctx.path !== "/passkey/verify-authentication";
-          let userId = perUser ? ((await getSessionFromCtx(ctx))?.user.id ?? null) : null;
-          if (perUser && !userId) {
+          // same signed identifier the plugin itself reads). Unknown → per-IP limit only.
+          let userId = (await getSessionFromCtx(ctx))?.user.id ?? null;
+          if (!userId) {
             const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
             const identifier = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
             const pending = identifier
@@ -575,7 +603,10 @@ function createAuth() {
           // on to the second factor.
           const outcome = attemptOutcome(ctx.context.returned);
           if (pending.kind === "password") await finishStaffLogin({ ...pending, outcome });
-          else {
+          else if (pending.kind === "passkey") {
+            const judged = passkeySignInOutcome(ctx.context.returned);
+            await finishPasskeySignIn({ ...pending, outcome: judged });
+          } else {
             await finishSecondFactor({ ...pending, outcome });
             // The code that just signed in can't be replayed for a step-up (P2-03 review LOW, P2-04).
             const code = (ctx.body as { code?: unknown } | undefined)?.code;
