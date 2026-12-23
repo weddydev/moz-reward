@@ -29,6 +29,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-A-rehash | A | wip/fu-A-rehash | 2026-12-23 12:46 | src/server/jobs/rehash.ts scripts/keys-rehash.ts src/server/security/key-rotation.ts scripts/bundle-cli.ts src/lib/audit-catalog.ts docs/RUNBOOK.md docs/SECURITY.md docs/plans/ |
 | fu-A-p6low | A | wip/fu-A-p6low | 2026-12-23 12:54 | src/lib/sentry-scrub.ts src/server/jobs/redact.ts src/lib/moderation/contact.ts src/server/jobs/erasure-backstop.ts src/server/jobs/handlers.ts src/features/join src/features/auth src/features/offline docs/plans/ |
 | fu-B-ki112 | B | wip/fu-B-ki112 | 2026-12-23 13:50 | tests/e2e/support/ tests/support/ |
+| fu-A-camera | A | wip/fu-A-camera | 2026-12-23 14:08 | src/lib/static-security-headers.ts src/features/scan src/server/security/headers.test.ts tests/e2e/security-headers.spec.ts tests/e2e/security-conformance.spec.ts tests/e2e/scan-camera.spec.ts docs/SECURITY.md |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
