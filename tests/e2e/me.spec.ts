@@ -352,6 +352,41 @@ test("[P5-01] Edit profile saves the name and birthday", async ({ page, signInAs
   await expect(page.getByLabel("UK mobile number")).toHaveValue("07400 123456");
 });
 
+test("[P5-14] Edit profile: a team member's phone change asks for the staff sign-in, a customer's for the email link", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(60_000);
+  const changePhone = async (): Promise<void> => {
+    await page.goto("/me/profile");
+    await page.getByLabel("UK mobile number").fill("07400 123457");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("fresh-sign-in")).toContainText(
+      "please sign in again to change your mobile number",
+    );
+  };
+  const customer = await signInAs("customer");
+  await seed(page.request, "age-sessions", { userId: customer.userId, createdAgoMs: 20 * 60_000 });
+  await changePhone();
+  const panel = page.getByTestId("fresh-sign-in");
+  await expect(panel.getByLabel("Email")).toHaveValue(customer.email);
+
+  // A customer who is also on a shop's team.
+  const both = await signInAs("customer", { extraShops: 1 });
+  await seed(page.request, "age-sessions", { userId: both.userId, createdAgoMs: 20 * 60_000 });
+  await changePhone();
+  await expect(panel.getByLabel("Email")).toHaveCount(0);
+  const go = panel.getByRole("button", { name: "Go to staff sign-in" });
+  await expect(go).toBeEnabled();
+  await axeClean(page);
+  await shootSizes(page, shoot, "me-profile-team-sign-in");
+  await go.click();
+  await expect(page).toHaveURL(/\/staff\/sign-in\?returnTo=%2Fme%2Fprofile$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Staff sign in" })).toBeVisible();
+  expect(await session(page.request)).toBeNull();
+});
+
 test("[P5-01] Privacy and data: asking for a copy shows it being prepared, once", async ({
   page,
   signInAs,
