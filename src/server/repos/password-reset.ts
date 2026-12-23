@@ -1,13 +1,15 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import type { PasswordResetRole } from "@/lib/password-reset";
-import type { AuthScope, SystemScope } from "@/server/authz/scope";
+import type { PasswordLink, PasswordResetRole } from "@/lib/password-reset";
+import { PASSWORD_RESET_MINUTES } from "@/lib/password-reset";
+import type { AdminScope, AuthScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { poolFor, withScope } from "./_base";
 
 /**
  * Password links by email for shop team members and admins (P5-14, docs/plans/fu-A-pwreset.md): the 0157 definers. The
- * identity layer opens, checks and uses a link; only the mail job may put a token on one (0158).
+ * identity layer opens, checks and uses a link; only the mail job may put a token on one (0158). An admin owner opens one
+ * for someone else (0159); the web roles never read the table, so the admin pages read the audit log.
  */
 
 /** Why a person may not get, or use, a link now (`password_reset_refusal`). For the audit log, never for the page. */
@@ -207,4 +209,131 @@ export async function markPasswordResetMailed(
     tx,
   );
   return [...rows][0]?.ok === true;
+}
+
+// ── "Send password link" (step D) ──────────────────────────────────────────────────────────────────────────────
+/** `admin_password_reset_open`: every check on the sender and the person, and the new link's row. */
+// admin-scope: the definer checks the caller is an active admin owner and who the person is
+export async function openAdminPasswordReset(
+  scope: AdminScope,
+  input: { userId: string; resetId: string },
+  tx: Transaction,
+): Promise<AdminPasswordResetOpenStatus> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ status: AdminPasswordResetOpenStatus }>(
+        sql`SELECT public.admin_password_reset_open(${input.userId}::uuid, ${input.resetId}::uuid) AS status`,
+      ),
+    tx,
+  );
+  const r = [...rows][0];
+  if (!r) throw new Error("openAdminPasswordReset: no row");
+  return r.status;
+}
+
+/** Whether the person is on the admin team, and their role at that shop; read after the definer locked both rows. */
+// admin-scope: the one person an audited password link is for, inside its transaction
+export async function passwordLinkPerson(
+  scope: AdminScope,
+  input: { userId: string; shopId: string | null },
+  tx: Transaction,
+): Promise<{ isAdmin: boolean; shopRole: "owner" | "staff" | null }> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ is_admin: boolean; shop_role: "owner" | "staff" | null }>(sql`
+        SELECT EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = ${input.userId}::uuid) AS is_admin,
+               (SELECT s.role FROM shop_staff s WHERE s.user_id = ${input.userId}::uuid
+                   AND s.shop_id = ${input.shopId}::uuid AND s.active) AS shop_role`),
+    tx,
+  );
+  const r = [...rows][0];
+  if (!r) throw new Error("passwordLinkPerson: no row");
+  return { isAdmin: r.is_admin, shopRole: r.shop_role };
+}
+
+/** Did this admin send this link to this person? The mail job asks before it acts on a payload a request wrote. */
+export async function isAdminsPasswordLink(
+  scope: SystemScope,
+  input: { resetId: string; userId: string; adminId: string },
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ ok: boolean }>(sql`
+        SELECT EXISTS (SELECT 1 FROM audit_logs a
+                        WHERE a.entity = 'user' AND a.entity_id = ${input.userId}
+                          AND a.action = 'admin.password_reset_sent' AND a.actor_id = ${input.adminId}::uuid
+                          AND a.meta->>'resetId' = ${input.resetId}) AS ok`),
+    tx,
+  );
+  return [...rows][0]?.ok === true;
+}
+
+/**
+ * The last link an admin sent each of these people in 24 h, from the audit log. Left out once something else ended it: a
+ * two-step reset, or a newer link of the person's own. Its 30 minutes run from the token's audit row, written in the
+ * transaction that set them.
+ */
+// admin-scope: people on a page the admin owner is reading, inside its audited adminRead
+export async function listAdminPasswordLinks(
+  scope: AdminScope,
+  tx: Transaction,
+  userIds: readonly string[],
+): Promise<Map<string, PasswordLink>> {
+  if (userIds.length === 0) return new Map();
+  const ids = sql.join(
+    userIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{
+        user_id: string;
+        asked_at: Date | string;
+        expires_at: Date | string | null;
+        mailed: boolean;
+        refused: boolean;
+        used: boolean;
+      }>(sql`
+        WITH sent AS (
+          SELECT DISTINCT ON (a.entity_id) a.entity_id AS user_id, a.at AS asked_at, a.meta->>'resetId' AS reset_id
+            FROM audit_logs a
+           WHERE a.entity = 'user' AND a.entity_id IN (${ids}) AND a.action = 'admin.password_reset_sent'
+             AND a.at > now() - interval '24 hours'
+           ORDER BY a.entity_id, a.at DESC)
+        SELECT s.user_id, s.asked_at, l.made_at + make_interval(mins => ${PASSWORD_RESET_MINUTES}::int) AS expires_at,
+               l.mailed, l.refused, l.used
+          FROM sent s
+          CROSS JOIN LATERAL (
+            SELECT max(e.at) FILTER (WHERE e.action = 'auth.password_reset_link_made'
+                                       AND e.meta->>'resetId' = s.reset_id) AS made_at,
+                   count(*) FILTER (WHERE e.action = 'auth.password_reset_link_sent'
+                                      AND e.meta->>'resetId' = s.reset_id) > 0 AS mailed,
+                   count(*) FILTER (WHERE e.action = 'auth.password_reset_refused'
+                                      AND e.meta->>'resetId' = s.reset_id) > 0 AS refused,
+                   count(*) FILTER (WHERE e.action = 'auth.password_reset_completed') > 0 AS used,
+                   count(*) FILTER (WHERE e.action IN ('staff.second_factor_reset', 'admin.second_factor_reset')
+                                       OR (e.action = 'auth.password_reset_link_sent'
+                                           AND e.meta->>'resetId' <> s.reset_id)) > 0 AS ended
+              FROM audit_logs e
+             WHERE e.entity IN ('user', 'admin_member') AND e.entity_id = s.user_id AND e.at >= s.asked_at) l
+         WHERE l.used OR NOT l.ended`),
+    tx,
+  );
+  return new Map(
+    [...rows].map((r) => [
+      r.user_id,
+      {
+        askedAt: new Date(r.asked_at),
+        expiresAt: r.expires_at === null ? null : new Date(r.expires_at),
+        mailed: r.mailed,
+        refused: r.refused,
+        used: r.used,
+      },
+    ]),
+  );
 }

@@ -5,13 +5,14 @@ import {
   type PasswordResetRole,
   passwordResetUrl,
 } from "@/lib/password-reset";
-import { systemScope } from "@/server/authz/scope";
+import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { transaction } from "@/server/repos/_base";
 import {
+  isAdminsPasswordLink,
   markPasswordResetMailed,
   type PasswordResetTokenStatus,
   setPasswordResetToken,
@@ -82,6 +83,29 @@ export async function sendPasswordResetLink(
     await recordAudit(tx, { ...row, action: "auth.password_reset_link_sent", meta: { resetId } });
   });
   return "sent";
+}
+
+/**
+ * Job `email:password-reset-admin-link`: the link an admin owner sent someone. The payload comes from a request, so it
+ * counts only if the audit log says this admin sent this link to this person (C-30). Whether the admin still may, and the
+ * person still can have one, `password_reset_token` checks as for every link.
+ */
+export async function sendAdminPasswordLink(
+  scope: TenantScope,
+  payload: { resetId: string; userId: string },
+  inTransaction: typeof transaction = transaction,
+): Promise<"sent" | "skipped"> {
+  const { resetId, userId } = payload;
+  const theirs =
+    scope.kind === "admin" &&
+    (await inTransaction(SCOPE, (tx) =>
+      isAdminsPasswordLink(SCOPE, { resetId, userId, adminId: scope.userId }, tx),
+    ));
+  if (!theirs) {
+    log().warn({ resetId }, "password link skipped: not one this admin sent");
+    return "skipped";
+  }
+  return sendPasswordResetLink(payload, inTransaction);
 }
 
 /** Job `email:password-reset-refused`: why there is no link. */

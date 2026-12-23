@@ -19,8 +19,6 @@ import { ADMIN_TEAM_ROLES, type AdminTeamRole } from "@/lib/admin-team";
 import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import type { ActionResult } from "@/server/actionTemplate";
-import { ConfirmDialog } from "../customers/ConfirmDialog";
-import { StepUpDialog } from "../StepUpDialog";
 import {
   changeAdminRoleAction,
   inviteAdminAction,
@@ -39,6 +37,9 @@ import {
   type TeamMemberView,
   teamSuccessMessage,
 } from "./view";
+import { ConfirmDialog } from "../customers/ConfirmDialog";
+import { PasswordLinkDialog } from "../password-link/PasswordLinkDialog";
+import { StepUpDialog } from "../StepUpDialog";
 
 /**
  * The admin Team page (P2-15, PRODUCT §2 + §16; plan docs/phases/P2-15-plan.md §2, §10): admin owner only. Every
@@ -75,7 +76,7 @@ async function send(c: TeamChange): Promise<Outcome> {
   }
 }
 
-type DialogKind = "invite" | "manage" | "step-up" | "revoke";
+type DialogKind = "invite" | "manage" | "step-up" | "revoke" | "password-link";
 
 export function TeamBoard({
   members,
@@ -176,7 +177,20 @@ export function TeamBoard({
           setDialog(null);
         }}
         run={run}
+        onPasswordLink={() => {
+          setDialog("password-link");
+        }}
       />
+      {managing ? (
+        <PasswordLinkDialog
+          key={managing.userId}
+          open={dialog === "password-link"}
+          onClose={() => {
+            setDialog(null);
+          }}
+          target={{ userId: managing.userId, name: managing.name, shopId: null, role: "admin" }}
+        />
+      ) : null}
       <StepUpDialog
         open={dialog === "step-up"}
         description={step?.description ?? ""}
@@ -254,6 +268,11 @@ function MemberName({ m, wrap = false }: { m: TeamMemberView; wrap?: boolean }):
       <span className={`text-ink-2 ${fit}`} title={wrap ? undefined : m.email}>
         {wrap ? <SoftBreaks text={m.email} /> : m.email}
       </span>
+      {m.passwordLink === null ? null : (
+        <span className="text-caption text-ink-2" data-testid="team-password-link">
+          {m.passwordLink}
+        </span>
+      )}
     </div>
   );
 }
@@ -666,11 +685,13 @@ function ManageDialog({
   member,
   onClose,
   run,
+  onPasswordLink,
 }: {
   open: boolean;
   member: TeamMemberView | null;
   onClose: () => void;
   run: (c: TeamChange) => Promise<string | null>;
+  onPasswordLink: () => void;
 }): React.JSX.Element {
   const [role, setRole] = useState<AdminTeamRole | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -750,6 +771,24 @@ function ManageDialog({
             </Button>
           </form>
           <div className="border-line flex flex-col gap-3 border-t pt-4">
+            {member.can.passwordLink ? (
+              <div className="flex flex-col gap-1">
+                <Button
+                  size={46}
+                  variant="ghost"
+                  celebrate={false}
+                  disabled={busy !== null}
+                  onClick={onPasswordLink}
+                  data-testid="team-password-link-open"
+                >
+                  Send password link
+                </Button>
+                <span className="text-small text-ink-2">
+                  For a forgotten password: they get an email to choose a new one. Two-step stays as
+                  it is.
+                </span>
+              </div>
+            ) : null}
             {member.can.reset ? (
               <div className="flex flex-col gap-1">
                 <Button

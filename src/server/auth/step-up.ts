@@ -41,6 +41,7 @@ export const STEP_UP_PURPOSES = [
   "admin-remove",
   "admin-2fa-reset",
   "staff-2fa-reset",
+  "admin-password-reset",
   "audit-export",
   "award-cap",
   "fraud-reverse",
@@ -188,7 +189,15 @@ export type StaffResetStepUpTarget = {
   staffResetTarget: string;
   purpose: "staff-2fa-reset";
 };
+/** P5-14 (docs/plans/fu-A-pwreset.md rule 1): an admin owner's password link, bound to the person it goes to. */
+export type PasswordLinkStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  passwordLinkFor: string;
+  purpose: "admin-password-reset";
+};
 export type StepUpTarget =
+  | PasswordLinkStepUpTarget
   | StaffResetStepUpTarget
   | PasskeyStepUpTarget
   | AdminTeamStepUpTarget
@@ -209,31 +218,33 @@ export type StepUpTarget =
  * for its unit test only.
  */
 export const stepUpTargetId = (t: StepUpTarget): string =>
-  "staffResetTarget" in t
-    ? `staff-reset:${t.staffResetTarget}`
-    : "passkeyTarget" in t
-      ? `passkey:${t.passkeyTarget}`
-      : "discardTarget" in t
-        ? `discard:${t.discardTarget}`
-        : "broadcastHash" in t
-          ? `broadcast:${t.broadcastHash}`
-          : "flagId" in t
-            ? `flag:${t.flagId}`
-            : "teamTarget" in t
-              ? t.teamTarget
-              : "capTarget" in t
-                ? t.capTarget
-                : "filtersHash" in t
-                  ? `export:${t.filtersHash}`
-                  : "shopId" in t
-                    ? t.shopId
-                    : "applicationId" in t
-                      ? t.applicationId
-                      : "recoveryId" in t
-                        ? t.recoveryId
-                        : "customerId" in t
-                          ? t.customerId
-                          : t.invoiceId;
+  "passwordLinkFor" in t
+    ? `password-link:${t.passwordLinkFor}`
+    : "staffResetTarget" in t
+      ? `staff-reset:${t.staffResetTarget}`
+      : "passkeyTarget" in t
+        ? `passkey:${t.passkeyTarget}`
+        : "discardTarget" in t
+          ? `discard:${t.discardTarget}`
+          : "broadcastHash" in t
+            ? `broadcast:${t.broadcastHash}`
+            : "flagId" in t
+              ? `flag:${t.flagId}`
+              : "teamTarget" in t
+                ? t.teamTarget
+                : "capTarget" in t
+                  ? t.capTarget
+                  : "filtersHash" in t
+                    ? `export:${t.filtersHash}`
+                    : "shopId" in t
+                      ? t.shopId
+                      : "applicationId" in t
+                        ? t.applicationId
+                        : "recoveryId" in t
+                          ? t.recoveryId
+                          : "customerId" in t
+                            ? t.customerId
+                            : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${stepUpTargetId(t)}:${t.purpose}`);

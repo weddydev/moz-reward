@@ -1,6 +1,7 @@
 import "server-only";
 import { type AdminTeamRole, type AdminTeamStepUpFor, adminTeamStepUp } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
+import type { PasswordLink } from "@/lib/password-reset";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -26,6 +27,7 @@ import {
   rotateAdminInviteToken,
   updateAdminMember,
 } from "@/server/repos/admin-team";
+import { listAdminPasswordLinks } from "@/server/repos/password-reset";
 import { emailKey } from "@/server/security/email-key";
 import { newInviteToken } from "@/server/security/invite-token";
 import { limitOrThrow } from "@/server/security/rate-limit";
@@ -136,6 +138,8 @@ const normalise = (email: string): string => email.trim().toLowerCase();
 
 export type AdminTeamPage = {
   members: AdminMember[];
+  /** P5-14: how the last password link an admin owner sent each of them stands. */
+  passwordLinks: Map<string, PasswordLink>;
   invites: (AdminInviteRecord & { expired: boolean })[];
 };
 
@@ -149,8 +153,14 @@ export async function readAdminTeamPage(
   return adminRead(scope, { entity: "admin_member", reason: "team" }, async (tx) => {
     const members = await readAdminTeam(scope, tx);
     const invites = await readOpenAdminInvites(scope, tx);
+    const passwordLinks = await listAdminPasswordLinks(
+      scope,
+      tx,
+      members.map((m) => m.userId),
+    );
     return {
       members,
+      passwordLinks,
       invites: invites.map((i) => ({ ...i, expired: i.expiresAt.getTime() <= now.getTime() })),
     };
   });

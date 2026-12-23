@@ -741,7 +741,7 @@ describe("[P5-14] choosing the new password", () => {
     const target = await admin("support");
     const resetId = newId();
     const { token, hash } = newInviteToken();
-    // Step D's button, by hand: no login role may run its definer yet.
+    // An admin owner's link, by hand; through its button: password-link.test.ts.
     await db()
       .insert(passwordResets)
       .values({

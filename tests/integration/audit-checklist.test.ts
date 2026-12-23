@@ -97,6 +97,10 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     ADMIN_TEAM,
     "[P5-14] a refused reset is on record with its reason, and changes nothing",
   ),
+  "admin.password_reset_sent": T(
+    "password-link.test.ts",
+    "another admin, a shop owner and a staff member get one: ids only, on record with how they were checked, never shown",
+  ),
   "staff.second_factor_reset": T(
     "staff-second-factor-reset.test.ts",
     "clears the factor and sessions, queues the mails and audits both answers, with no token or address anywhere",

@@ -41,12 +41,12 @@ import {
  * P5-14 fu-A-pwreset step A (docs/plans/fu-A-pwreset.md; security design check 23 Dec 2026): migration 0157's walls.
  * Who gets a link and every refusal, the caps, the token's life, the one transaction that changes the password, and rule
  * 4 both ways: one mailbox never replaces the password and the second factor within 72 h. Each definer is called as the
- * login role 0158 lets run it; the admin's, which none may yet, on the owner connection.
+ * login role that 0158 or 0159 lets run it.
  */
-/** Each definer and who else may run it: the identity layer, the mail job, or the invites' definers. */
+/** Each definer and who else may run it: the web, the identity layer, the mail job, or the invites' definers. */
 const DEFINERS: Readonly<Record<string, readonly string[]>> = {
   "password_reset_open(uuid, uuid)": ["moz_auth"],
-  "admin_password_reset_open(uuid, uuid)": [],
+  "admin_password_reset_open(uuid, uuid)": ["moz_app"],
   "password_reset_token(uuid, text)": ["moz_worker"],
   "password_reset_mailed(uuid)": ["moz_worker"],
   "password_reset_live(text)": ["moz_auth"],
@@ -128,10 +128,10 @@ const open = async (userId: string) => {
   );
   return { ...r, id };
 };
-/** With an admin scope's settings, as `withScope` sets them. */
+/** As the web, with an admin scope's settings, as `withScope` sets them. */
 const adminOpen = async (scope: { userId: string }, userId: string) => {
   const id = newId();
-  const status = await db().transaction(async (tx) => {
+  const status = await dbAs("app").transaction(async (tx) => {
     await tx.execute(sql`SELECT set_config('app.scope', 'admin', true),
                                 set_config('app.user_id', ${scope.userId}, true)`);
     const rows = await tx.execute<{ s: string }>(
@@ -299,7 +299,7 @@ describe("[P5-14] password reset: rights", () => {
       const grants = DEFINERS[fn];
       expect(got, fn).toMatchObject({
         config: ["search_path=pg_catalog, public, pg_temp"],
-        login: (grants ?? []).filter((r) => r === "moz_auth" || r === "moz_worker"),
+        login: (grants ?? []).filter((r) => ["moz_app", "moz_auth", "moz_worker"].includes(r)),
       });
       if (grants) {
         expect(got, fn).toMatchObject({ owner: "moz_admin_2fa_reset", secdef: true });
