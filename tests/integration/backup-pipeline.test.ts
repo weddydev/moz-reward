@@ -384,6 +384,29 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     ).toBe("");
   }, 240_000);
 
+  it("[P5-12] the drill's age is read from its heartbeat: 27, 29 days, none, the future (fu-A-p512host F)", async () => {
+    const age = async (days: number | null): Promise<string> => {
+      await src`DELETE FROM job_heartbeats WHERE name = 'backup:restore-drill'`;
+      if (days !== null)
+        await src`INSERT INTO job_heartbeats (name, last_run_at)
+                  VALUES ('backup:restore-drill', now() - make_interval(days => ${days}))`;
+      return host("drill_age staging").stdout.trim();
+    };
+    const [kept] = await src<{ at: Date }[]>`
+      SELECT last_run_at AS at FROM job_heartbeats WHERE name = 'backup:restore-drill'`;
+    try {
+      expect(await age(27)).toBe("recent");
+      expect(await age(28)).toBe("due");
+      expect(await age(29)).toBe("due");
+      expect(await age(null)).toBe("never");
+      expect(await age(-1)).toBe("future");
+    } finally {
+      await age(null);
+      if (kept)
+        await src`INSERT INTO job_heartbeats (name, last_run_at) VALUES ('backup:restore-drill', ${kept.at})`;
+    }
+  }, 60_000);
+
   it("[P0-15] drill: a restore that fails a check writes backup:restore-drill-failed and removes the container", async () => {
     await src.unsafe("ALTER TABLE shops NO FORCE ROW LEVEL SECURITY");
     try {
