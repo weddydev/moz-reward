@@ -102,38 +102,58 @@ async function activeWorker(): Promise<ServiceWorker | null> {
   }
 }
 
-/** Tells the worker, and waits (≤ 1 s) for its answer. */
+/** Tells the worker, and waits (≤ 1 s) for its answer; false when none came. No worker: nothing to tell, true. */
 async function tellWorker(
   message: { type: "signed-out" } | { type: "owner"; owner: string | null },
   waitMs = 1000,
-): Promise<void> {
+): Promise<boolean> {
   const worker = await activeWorker();
-  if (!worker) return;
+  if (!worker) return true;
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const done = (): void => {
+    const done = (answered: boolean): void => {
       clearTimeout(timer);
-      resolve();
+      resolve(answered);
     };
-    const timer = setTimeout(done, waitMs);
-    channel.port1.onmessage = done;
+    const timer = setTimeout(() => {
+      done(false);
+    }, waitMs);
+    channel.port1.onmessage = () => {
+      done(true);
+    };
     try {
       worker.postMessage(message, [channel.port2]);
     } catch {
-      done();
+      done(false);
     }
   });
 }
 
-/**
- * Forgets the person: aborts card fetches in flight, deletes their caches and has the worker drop any write
- * from a fetch that began earlier. Awaited before a sign-out navigates away (design check H1).
- */
-export async function clearCardCache(): Promise<void> {
+/** The page's own half of forgetting a person: card fetches in flight are aborted, their caches deleted. */
+async function dropPerson(): Promise<void> {
   for (const ctrl of inflight) ctrl.abort();
   inflight.clear();
   await dropPersonalCaches();
+}
+
+/**
+ * A real sign-out (or account deletion): forgets the person, has the worker drop any write from a fetch that began
+ * earlier, and ends this browser's push subscription. Awaited before a sign-out navigates away (design check H1).
+ */
+export async function clearCardCache(): Promise<void> {
+  await dropPerson();
   await tellWorker({ type: "signed-out" });
+}
+
+/**
+ * What is kept turned out to be someone else's: the same forgetting, but push is left alone (P5-13). The server only
+ * sends to a live session, and the next signed-in load binds the subscription or drops it (`rebindPush`). "No owner"
+ * voids every fetch still on its way in each worker since P5-02; an older one doesn't know the message and never
+ * answers, so it gets the one it does know.
+ */
+async function forgetOther(): Promise<void> {
+  await dropPerson();
+  if (!(await tellWorker({ type: "owner", owner: null }))) await tellWorker({ type: "signed-out" });
 }
 
 type Kept = { owner: string; receivedAt: number } | null;
@@ -162,7 +182,11 @@ export const keptWallet = (): Promise<Kept> => keptOf(WALLET_CACHE, WALLET_URL);
  */
 export async function syncOwner(owner: string | null): Promise<void> {
   const kept = await Promise.all([keptCard(), keptWallet()]);
-  if (kept.some((k) => k !== null && k.owner !== owner)) await clearCardCache();
+  if (kept.some((k) => k !== null && k.owner !== owner)) {
+    await forgetOther();
+    // Signed out: that was the whole message.
+    if (owner === null) return;
+  }
   await tellWorker({ type: "owner", owner });
 }
 
@@ -181,7 +205,7 @@ export async function offlineWallet(): Promise<{
     if (res.status !== 200) return null;
     const wallet = (await res.json()) as WalletSnapshot;
     if (wallet.owner !== card.owner) {
-      await clearCardCache();
+      await forgetOther();
       return null;
     }
     const stamped = Number(res.headers.get(RECEIVED_HEADER));

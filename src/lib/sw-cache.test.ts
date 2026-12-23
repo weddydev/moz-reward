@@ -445,4 +445,46 @@ describe("[P5-02] photos: our own public ones, 60 at most, gone at sign-out", ()
     await asked;
     expect(w.names()).toEqual([]);
   });
+
+  /** A's visit: a photo and a card kept, then the worker stopped and started again `later` ms on. */
+  async function restarted(later: number) {
+    const before = worker();
+    before.net.current = (path) => (path === CARD ? snapshot("A", before.clock.now) : image());
+    await before.post({ type: "owner", owner: "A" });
+    await before.get("/demo/shops/a.jpg");
+    await before.get(CARD);
+    const after = worker({ from: before.all, net: image });
+    after.clock.now += later;
+    return after;
+  }
+
+  it("[P5-13] after a lapsed session, expired snapshots and a worker restart, another account's page drops them", async () => {
+    const w = await restarted(DAY);
+    await w.post({ type: "owner", owner: "B" });
+    expect(w.names()).toEqual([]);
+    expect(w.unsubscribe).not.toHaveBeenCalled();
+    await w.get("/demo/shops/b.jpg");
+    await w.post({ type: "owner", owner: "B" });
+    expect(w.paths("moz-images-v1")).toEqual(["/demo/shops/b.jpg"]);
+  });
+
+  it("[P5-13] a restart keeps them while a snapshot says it is the same person", async () => {
+    const w = await restarted(DAY - 1);
+    await w.post({ type: "owner", owner: "A" });
+    expect(w.names()).toEqual(["moz-card-token", "moz-images-v1"]);
+  });
+
+  it("[P5-13] a first page's card, still on its way when the page says whose it is, is kept", async () => {
+    const w = worker();
+    let land: (res: Response) => void = () => undefined;
+    w.net.current = () => new Promise<Response>((resolve) => (land = resolve));
+    const asked = w.get(CARD);
+    await vi.waitFor(() => {
+      expect(w.fetched).toHaveLength(1);
+    });
+    await w.post({ type: "owner", owner: "A" });
+    land(snapshot("A", w.clock.now));
+    await asked;
+    expect(w.names()).toEqual(["moz-card-token"]);
+  });
 });

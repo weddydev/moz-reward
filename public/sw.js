@@ -311,16 +311,25 @@ async function forgetPerson() {
   await Promise.all(PERSONAL_CACHES.map((name) => caches.delete(name)));
 }
 
-/** A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. */
+/**
+ * A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. Photos name nobody:
+ * they stay only when this worker already knew the account, or a snapshot says they are the same person's. A worker
+ * that has just started, with every snapshot past its day, can't tell, so they go (P5-13). `generation` is not bumped
+ * then: this page's own card may be on its way, and `keepSnapshot` checks whose it is.
+ */
 async function setOwner(/** @type {unknown} */ tag) {
   if (tag === null) return forgetPerson();
   if (typeof tag !== "string" || tag.length === 0 || tag.length > 22) return;
-  if (owner !== undefined && owner !== tag) await forgetPerson();
+  let samePerson = owner === tag;
+  if (owner !== undefined && !samePerson) await forgetPerson();
   owner = tag;
   for (const url of SNAPSHOTS.keys()) {
     const hit = await keptSnapshot(url);
-    if (hit && (await hit.json()).owner !== tag) await forgetPerson().then(() => (owner = tag));
+    if (!hit) continue;
+    if ((await hit.json()).owner === tag) samePerson = true;
+    else await forgetPerson().then(() => (owner = tag));
   }
+  if (!samePerson) await caches.delete(IMAGE_CACHE);
 }
 
 /** Our own public shop photos, plain or through the image optimiser; anything unusual in the address is not one. */
