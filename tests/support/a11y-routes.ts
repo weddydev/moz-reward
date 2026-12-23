@@ -111,6 +111,8 @@ export const SWEEP_AREAS = {
     "/staff/sign-in",
     "/staff/security",
     "/staff/invite",
+    "/staff/forgot-password",
+    "/staff/reset-password",
     "/account/recovery/confirm",
     "/account/recovery/cancel",
     "/my-data/download",

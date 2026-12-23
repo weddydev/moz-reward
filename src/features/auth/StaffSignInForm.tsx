@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { TextField } from "@/components/ui/TextField";
 import { PORTAL_HOME } from "@/features/portal/routes";
 import { authClient } from "@/lib/auth-client";
+import { FORGOT_PASSWORD_PATH, passwordChangedNotice } from "@/lib/password-reset";
 import { safeReturnTo } from "@/lib/return-to";
 import { INVITE_PATH, inviteDoneNotice } from "@/lib/staff-invite";
 import { TURNSTILE_HEADER, TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
@@ -41,6 +43,7 @@ export function StaffSignInForm(): React.JSX.Element {
   const params = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"), PORTAL_HOME);
   const inviteDone = inviteDoneNotice(params);
+  const passwordChanged = passwordChangedNotice(params);
   const ids = { email: useId(), password: useId(), code: useId(), error: useId() };
   const [step, setStep] = useState<"password" | "code">("password");
   const [useBackup, setUseBackup] = useState(false);
@@ -272,6 +275,11 @@ export function StaffSignInForm(): React.JSX.Element {
           {inviteDone}
         </p>
       ) : null}
+      {passwordChanged ? (
+        <p role="status" className={`${noticeClass} text-sm`} data-testid="password-changed-notice">
+          {passwordChanged}
+        </p>
+      ) : null}
       <TextField
         id={ids.email}
         label="Email"
@@ -291,6 +299,13 @@ export function StaffSignInForm(): React.JSX.Element {
         maxLength={128}
         aria-describedby={error ? ids.error : undefined}
       />
+      <Link
+        href={FORGOT_PASSWORD_PATH}
+        prefetch={false}
+        className="text-gold-deep hit-44 self-start text-sm font-semibold underline-offset-4 hover:underline"
+      >
+        Forgotten your password?
+      </Link>
       {/* Always mounted, so screen readers announce the text when the check starts (a live region that
           appears together with its content is often not read). */}
       <p role="status" className={check ? `${noticeClass} text-sm` : "sr-only"}>

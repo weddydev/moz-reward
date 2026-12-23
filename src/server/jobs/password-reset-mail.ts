@@ -38,19 +38,20 @@ const OVER: readonly PasswordResetTokenStatus[] = ["closed", "mailed"];
  * mail; "sent" and the end of the older links wait for a provider to take it. If that fails, the retry makes another
  * token and the last mailed link still works.
  */
-export async function sendPasswordResetLink(payload: {
-  resetId: string;
-  userId: string;
-}): Promise<"sent" | "skipped"> {
+export async function sendPasswordResetLink(
+  payload: { resetId: string; userId: string },
+  /** E2E only: the test server has no worker pool, so its hook brings `moz_worker` transactions of its own. */
+  inTransaction: typeof transaction = transaction,
+): Promise<"sent" | "skipped"> {
   const { resetId, userId } = payload;
   const row = { actorId: null, actorRole: "system", entity: "user", entityId: userId } as const;
-  const email = await userEmailById(SCOPE, userId);
+  const email = await inTransaction(SCOPE, (tx) => userEmailById(SCOPE, userId, tx));
   if (!email) {
     log().warn({ resetId }, "password link skipped: account gone");
     return "skipped";
   }
   const { token, hash } = newInviteToken();
-  const status = await transaction(SCOPE, async (tx) => {
+  const status = await inTransaction(SCOPE, async (tx) => {
     const s = await setPasswordResetToken(SCOPE, { resetId, tokenHash: hash }, tx);
     if (s === "set") {
       await recordAudit(tx, {
@@ -75,7 +76,7 @@ export async function sendPasswordResetLink(payload: {
     url: passwordResetUrl(env().APP_URL, token),
     minutes: PASSWORD_RESET_MINUTES,
   });
-  await transaction(SCOPE, async (tx) => {
+  await inTransaction(SCOPE, async (tx) => {
     // False: used or ended while the provider answered. It was sent all the same.
     await markPasswordResetMailed(SCOPE, resetId, tx);
     await recordAudit(tx, { ...row, action: "auth.password_reset_link_sent", meta: { resetId } });

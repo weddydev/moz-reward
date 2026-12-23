@@ -379,3 +379,33 @@ describe("[P3-12] proxy: the weekly email unsubscribe page and endpoint (plan we
     }
   });
 });
+
+describe("[P5-14] proxy: the forgotten password pages (docs/plans/fu-A-pwreset.md rule 6)", () => {
+  const PAGES = ["/staff/forgot-password", "/staff/reset-password"];
+
+  it("[P5-14] never stored, no Referer leaves, not indexed, however the path is spelled", async () => {
+    for (const path of [
+      ...PAGES,
+      "/staff/reset-password/",
+      "/staff/reset%2Dpassword",
+      "/%73taff/forgot-password",
+    ]) {
+      const { res } = await run(path);
+      expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      expect(res.headers.get("referrer-policy"), path).toBe("no-referrer");
+      expect(res.headers.get("x-robots-tag"), path).toBe("noindex");
+    }
+    const { res } = await run("/staff/sign-in");
+    expect(res.headers.get("referrer-policy")).not.toBe("no-referrer");
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+  });
+
+  it("[P5-14] a prefetch doesn't skip them", async () => {
+    const { unstable_doesMiddlewareMatch: matches } =
+      await import("next/experimental/testing/server");
+    const { config } = await import("./proxy");
+    for (const url of PAGES) {
+      expect(matches({ config, url, headers: { "next-router-prefetch": "1" } }), url).toBe(true);
+    }
+  });
+});

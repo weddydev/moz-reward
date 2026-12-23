@@ -1,6 +1,7 @@
 import "server-only";
 import type { AdminInviteKind, AdminTeamRole } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
+import { PASSWORD_LENGTH_MESSAGE, passwordLengthOk } from "@/lib/password-rules";
 import { INVITE_RECENT_RESET, isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -53,8 +54,6 @@ export const INVITEE_SCOPE = SCOPE;
 export const INVITE_PAGE_LIMIT = { max: 30, windowSec: 60 } as const;
 /** How fresh a customer's own sign-in must be before an invite may give the account a password. */
 export const FRESH_CUSTOMER_SESSION_MS = 15 * 60 * 1000;
-export const PASSWORD_MIN = 12;
-export const PASSWORD_MAX = 128;
 
 export const INVITE_MESSAGES = {
   closed:
@@ -62,7 +61,7 @@ export const INVITE_MESSAGES = {
   wrongAccount:
     "This invite can't be used with this account. Sign out, then open the link from your email again.",
   verifyEmailFirst: "Sign in with an email link first, so we know this address is yours.",
-  passwordLength: `Use between ${String(PASSWORD_MIN)} and ${String(PASSWORD_MAX)} characters.`,
+  passwordLength: PASSWORD_LENGTH_MESSAGE,
   breached: "This password has appeared in a data breach. Please choose a different one.",
   needsSignIn: "Sign in with your password and authenticator app to accept.",
   noTotp: "Turn on two-step verification first.",
@@ -170,7 +169,7 @@ export async function readInvitePage(input: {
 
 /** 12 to 128 characters; also for a password chosen with an emailed link (password-reset.ts). */
 export function assertPasswordLength(password: string): void {
-  if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+  if (!passwordLengthOk(password)) {
     throw new AppError("VALIDATION", INVITE_MESSAGES.passwordLength, {
       password: [INVITE_MESSAGES.passwordLength],
     });

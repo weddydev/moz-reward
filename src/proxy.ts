@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
 import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
+import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from "@/lib/password-reset";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import {
   WEEKLY_UNSUBSCRIBE_API_PATH,
@@ -34,17 +35,22 @@ import { colourTokens } from "@/styles/tokens";
  *   so a refused request never reaches the cache or the database; over the limit → a friendly 429 page with
  *   Retry-After.
  * - The weekly email unsubscribe page and endpoint (their URL carries a signed token): `Cache-Control: private,
- *   no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex` (plan weekly-unsubscribe §7).
+ *   no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex` (plan weekly-unsubscribe §7). The same for
+ *   the forgotten password pages (P5-14; their link's token is in the fragment, which never gets here).
  */
 export const SIGN_OUT_PATH = "/api/auth/sign-out";
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;
 
-/** The unsubscribe page and endpoint, with or without a trailing slash. */
-const isWeeklyUnsubscribePath = (pathname: string): boolean => {
-  const path = pathname.replace(/\/+$/, "");
-  return path === WEEKLY_UNSUBSCRIBE_PAGE_PATH || path === WEEKLY_UNSUBSCRIBE_API_PATH;
-};
+const EMAILED_LINK_PATHS: ReadonlySet<string> = new Set([
+  WEEKLY_UNSUBSCRIBE_PAGE_PATH,
+  WEEKLY_UNSUBSCRIBE_API_PATH,
+  FORGOT_PASSWORD_PATH,
+  RESET_PASSWORD_PATH,
+]);
+/** The unsubscribe page and endpoint and the password link pages, with or without a trailing slash. */
+const isEmailedLinkPath = (pathname: string): boolean =>
+  EMAILED_LINK_PATHS.has(pathname.replace(/\/+$/, ""));
 
 function requestId(request: NextRequest, trustedProxy: string): string {
   const incoming = request.headers.get("x-request-id");
@@ -165,7 +171,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // Shop landing HTML is never stored by a shared cache (ARCHITECTURE §5: only its public data is cached).
   if (isPortalPath(pathname) || landing) response.headers.set("Cache-Control", "private, no-store");
   // Raw and decoded, as the limits above: `/email/weekly-%75nsubscribe` reaches the same page (P3-D close L2).
-  if (isWeeklyUnsubscribePath(pathname) || isWeeklyUnsubscribePath(routed)) {
+  if (isEmailedLinkPath(pathname) || isEmailedLinkPath(routed)) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
     response.headers.set("X-Robots-Tag", "noindex");
@@ -197,5 +203,8 @@ export const config = {
     // (P3-14 security review L5). Literals: Next reads this config statically (WEEKLY_UNSUBSCRIBE_*_PATH).
     "/email/weekly-unsubscribe",
     "/api/email/weekly-unsubscribe",
+    // The forgotten password pages, for the same three headers (P5-14; FORGOT_/RESET_PASSWORD_PATH).
+    "/staff/forgot-password",
+    "/staff/reset-password",
   ],
 };

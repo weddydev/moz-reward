@@ -67,6 +67,7 @@ import {
   runOfferBannerJobs,
   seedOffers,
 } from "@/server/testing/offers";
+import { runPasswordResetMail } from "@/server/testing/password-reset";
 import { relayShopRealtime } from "@/server/testing/realtime";
 import { seedRecap, userRewards } from "@/server/testing/recaps";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
@@ -408,6 +409,8 @@ const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
 const adminInviteMailInput = z.object({ email: z.email() }).strict();
 /** P5-14: one shop member's two-step resets: the worker's link mail (no worker in E2E), and out of the day's count. */
 const staffResetInput = z.object({ email: z.email() }).strict();
+/** P5-14: the worker's password link mail for one account (no worker in E2E). */
+const passwordResetMailInput = z.object({ email: z.email() }).strict();
 /** P2-15: dead letters for the System page (`erased`: the payload an erasure leaves). */
 const failedJobsInput = z
   .object({
@@ -743,6 +746,11 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = staffResetInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ sent: await runStaffResetMail(parsed.data.email) });
+    }
+    case "password-reset-mail": {
+      const parsed = passwordResetMailInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ sent: await runPasswordResetMail(parsed.data.email) });
     }
     case "staff-reset-forget": {
       const parsed = staffResetInput.safeParse(body);

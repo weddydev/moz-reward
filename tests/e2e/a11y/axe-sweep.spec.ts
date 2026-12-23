@@ -708,6 +708,9 @@ test.describe("[P5-09] axe sweep", () => {
             url: `${invite.pathname}${invite.search}`,
             lands: "/staff/invite",
           },
+          { route: "/staff/forgot-password" },
+          { route: "/staff/reset-password", state: "link missing" },
+          { route: "/staff/reset-password", url: `/staff/reset-password#${"a".repeat(43)}` },
           { route: "/account/recovery/confirm", state: "link missing" },
           {
             route: "/account/recovery/confirm",
