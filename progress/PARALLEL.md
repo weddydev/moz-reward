@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-signin by talha.syed since 2026-12-24 04:42
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow, fu-A-signin
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | fu-A-pwreset | A | wip/fu-A-pwreset | 2026-12-23 23:20 | see the task's brief |
-| fu-A-signin | A | wip/fu-A-signin | 2026-12-24 03:59 | see the task's brief |
 | fu-B-p513low2 | B | wip/fu-B-p513low2 | 2026-12-24 04:38 | public/sw.js src/features/member-card src/features/notifications |
 
 ## Shared-file locks
