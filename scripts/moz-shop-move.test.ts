@@ -305,14 +305,12 @@ describe("[P6-01] moz-shop-move: before real data [8]", () => {
     ok(["forget"]);
     ok(["start"]);
     const lines = read("record", "answers").split("\n");
-    const line = (who: string, what: string) =>
-      new RegExp(
-        `^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ operator=${who} command=${what} release=${SHA} statements=[0-9a-f]{12} yes=9$`,
-      );
-    expect(lines).toEqual([
-      expect.stringMatching(line("zoe", "export commit=yes")),
-      expect.stringMatching(line("root", "dry-run commit=no")),
-      expect.stringMatching(line("zoe", "import commit=yes")),
+    const form =
+      /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ operator=(.+) command=(.+) release=(.+) statements=[0-9a-f]{12} yes=9$/;
+    expect(lines.map((l) => form.exec(l)?.slice(1))).toEqual([
+      ["zoe", "export commit=yes", SHA],
+      ["root", "dry-run commit=no", SHA],
+      ["zoe", "import commit=yes", SHA],
     ]);
     expect(statSync(at("record")).mode & 0o777).toBe(0o700);
     expect(statSync(at("record", "answers")).mode & 0o777).toBe(0o600);
