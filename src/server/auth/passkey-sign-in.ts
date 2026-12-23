@@ -75,10 +75,27 @@ type AfterVerification = NonNullable<
   NonNullable<PasskeyOptions["authentication"]>["afterVerification"]
 >;
 
-/** The plugin's hook between a verified assertion and its session. */
+/**
+ * The plugin's hook between a verified assertion and its session. A database error is ours, not the user's: 503, which
+ * `passkeySignInOutcome` doesn't count (the plugin would turn any other error into a refused passkey).
+ */
 export const afterPasskeyVerification: AfterVerification = async ({ verification }) => {
   const { credentialID, newCounter } = verification.authenticationInfo;
-  if (await advancePasskeyCounter(credentialID, newCounter)) return;
+  let moved: boolean;
+  try {
+    moved = await advancePasskeyCounter(credentialID, newCounter);
+  } catch (err) {
+    log().error({ err }, "passkey sign-in: the counter could not be written");
+    throw new APIError(
+      "SERVICE_UNAVAILABLE",
+      {
+        code: "UNAVAILABLE",
+        message: "Sign-in is briefly unavailable. Please try again in a minute.",
+      },
+      { "Retry-After": "60" },
+    );
+  }
+  if (moved) return;
   log().warn("passkey sign-in refused: the counter did not increase");
   throw passkeyRefused();
 };

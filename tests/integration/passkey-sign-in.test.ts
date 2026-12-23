@@ -248,6 +248,21 @@ describe("[P5-14] passkey sign-in: failures", () => {
     expect(securityAlert).not.toHaveBeenCalled();
   });
 
+  it("a database error while the counter is written answers 503 and counts nothing against the user", async () => {
+    const { userId, auth } = await staffWithPasskey();
+    const ip = address();
+    // A counter past the column's range: the assertion is right and the UPDATE itself fails.
+    for (let i = 0; i < lockAfter + 1; i += 1) {
+      const res = await signIn({ auth, ip, counter: 2 ** 31 });
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect(await res.json()).toMatchObject({ code: "UNAVAILABLE" });
+    }
+    expect(await sessionsOf(userId)).toBe(0);
+    expect((await signIn({ auth, ip, counter: 1 })).status).toBe(200);
+    expect(await failuresOf(userId)).toBe(0);
+  });
+
   it("a passkey that works clears this address's failures", async () => {
     const { auth } = await staffWithPasskey();
     const wrong = softAuthenticator();
