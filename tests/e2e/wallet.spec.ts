@@ -243,6 +243,7 @@ test("[PD-08] wallet stack: phones stack cards in threes with their header strip
   signInAs,
   shoot,
 }) => {
+  test.slow(); // four shots over three sizes: 26-46 s in CI's CPU-rendered WebKit (24 Dec, KI-393)
   const me = await signInAs("customer");
   for (const [i, name] of [
     "Alpha Café",

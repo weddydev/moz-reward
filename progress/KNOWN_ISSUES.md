@@ -757,3 +757,7 @@ _Update 12 Dec (P4-09 step E):_ string *values* are scrubbed too: `redactText` c
 **KI-392 · WSL2 laptop: a new `wsl.exe` call hangs 30 s and fails with `Wsl/Service/WSAETIMEDOUT`; what already runs inside WSL goes on** — 23 Dec 2026 (lane B, four times in one day of gates).
 - Cause: the kernel can't find 512 KB of unbroken memory for the new Windows-to-WSL connection (`dmesg -T`: `page allocation failure: order:7` in `vmbus_alloc_ring`, then `accept4 failed 110`); memory is fragmented, not full. Not the cause of hanging page loads in the gate (KI-01): the times differ.
 - Do: try the call again; run long jobs detached inside WSL and let waiters retry. Don't restart WSL for it.
+
+**KI-393 · WebKit E2E: `[PD-08] wallet stack` (`wallet.spec.ts`, iphone14) runs out of its 30 s on every attempt; the page is right in the report** — 24 Dec 2026 (lane B, main CI 51421232341, shard 8/8).
+- Cause: four shots over three sizes in a CPU-rendered browser. The trace: 47 frames in 39 s, each step that waits for a redraw 2–9 s, nothing hung. ×20 alone, three CI machines each: 4 of 60 failed at `45c837fa`, 4 of 60 at `1076adfd`, 21 of 60 at `06dddd7c`; one machine differs from the next by more than half.
+- Fix: `test.slow()` (90 s); every assertion stays. A retry in the red shard proves nothing here: compare durations (`playwright-report/index.html` of the spec-repeat artifact), not pass counts.
