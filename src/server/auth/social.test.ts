@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getAuth } from "./auth";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
 
 describe("[P0-06] social sign-in: only verified emails create accounts", () => {
@@ -21,6 +22,23 @@ describe("[P0-06] social sign-in: only verified emails create accounts", () => {
       expect(socialSignUpAllowed({ path, emailVerified: false }), path).toBe(false);
       expect(socialSignUpAllowed({ path, emailVerified: true }), path).toBe(true);
     }
+  });
+});
+
+describe("[P5-14] a Google sign-in never rewrites the account's profile (SECURITY §2, §14)", () => {
+  it("neither on sign-in nor when Google is linked, set explicitly", () => {
+    // The identity role has no grant for an address or a picture (0151): either option would break the sign-in.
+    expect(googleProviderOptions({ clientId: "id", clientSecret: "secret" })).toEqual({
+      clientId: "id",
+      clientSecret: "secret",
+      disableIdTokenSignIn: true,
+      overrideUserInfoOnSignIn: false,
+    });
+    expect(getAuth().options.account.accountLinking).toEqual({
+      enabled: true,
+      trustedProviders: [],
+      updateUserInfoOnLink: false,
+    });
   });
 });
 
