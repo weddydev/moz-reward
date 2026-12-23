@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { PASSWORD_RESET_TURNSTILE_ACTION } from "@/lib/password-reset";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import type * as AdminIp from "@/server/auth/admin-ip";
 import { getAuth } from "@/server/auth/auth";
@@ -58,6 +59,8 @@ const hooks = vi.hoisted(() => ({
   /** What `after()` was given: run by `respond()`, as Next does once the answer is sent. */
   after: [] as (() => Promise<void>)[],
   turnstile: undefined as string | undefined,
+  /** What the last security check was asked to match. */
+  turnstileExpect: undefined as Turnstile.TurnstileExpect | undefined,
   /** The limiter key prefix for which Redis is "down". */
   downFor: undefined as string | undefined,
   mailDown: false,
@@ -72,10 +75,12 @@ vi.mock("@/server/security/turnstile", async (importOriginal) => {
   const actual = await importOriginal<typeof Turnstile>();
   return {
     ...actual,
-    verifyTurnstile: (...a: Parameters<typeof Turnstile.verifyTurnstile>) =>
-      hooks.turnstile
+    verifyTurnstile: (...a: Parameters<typeof Turnstile.verifyTurnstile>) => {
+      hooks.turnstileExpect = a[2];
+      return hooks.turnstile
         ? Promise.resolve({ ok: false, reason: hooks.turnstile })
-        : actual.verifyTurnstile(...a),
+        : actual.verifyTurnstile(...a);
+    },
   };
 });
 vi.mock("@/server/security/rate-limit", async (importOriginal) => {
@@ -399,7 +404,7 @@ describe("[P5-14] asking for a password link", () => {
     expect(await mails()).toBe(0);
   });
 
-  it("the developers hear of the 40th link in a day, of every 20th after it, and that the 100th was the last", async () => {
+  it("the developers hear of the 40th link in a day, of every 20th after it, and under a kind of its own that the 100th was the last", async () => {
     const filler = (await member()).user;
     const fill = (n: number) =>
       db()
@@ -416,19 +421,18 @@ describe("[P5-14] asking for a password link", () => {
       await askAndRespond(user.email);
       return user;
     };
-    const told = (last24h: number, stopped: boolean) => [
-      "auth.password_reset_volume",
-      { last24h, stopped },
-    ];
+    // Its own kind: alerts of one kind are folded together and capped, so "they have stopped" could be lost in the rest.
+    const at40 = ["auth.password_reset_volume", { last24h: 40 }];
+    const at100 = ["auth.password_reset_stopped", { last24h: 100 }];
     await fill(38);
     await once();
     expect(securityAlert).not.toHaveBeenCalled();
     await once();
     await once();
-    expect(vi.mocked(securityAlert).mock.calls).toEqual([told(40, false)]);
+    expect(vi.mocked(securityAlert).mock.calls).toEqual([at40]);
     await fill(58);
     await once();
-    expect(vi.mocked(securityAlert).mock.calls).toEqual([told(40, false), told(100, true)]);
+    expect(vi.mocked(securityAlert).mock.calls).toEqual([at40, at100]);
     // The 101st: no link, on record, and no flood of alerts either.
     const late = await once();
     expect((await audits(late.id))[0]?.meta).toEqual({ reason: "capped" });
@@ -449,6 +453,8 @@ describe("[P5-14] asking: the security check and the limits, all closed when in 
   it("no Turnstile answer is refused; Cloudflare down or not set up is 503", async () => {
     const email = fakeEmail("human");
     expect(await refused(() => ask(email, { turnstileToken: null }))).toBe("VALIDATION");
+    // An answer solved for another form doesn't count; the page's widget names the same action.
+    expect(hooks.turnstileExpect).toEqual({ action: PASSWORD_RESET_TURNSTILE_ACTION });
     for (const reason of ["unavailable", "http-503", "not-configured"]) {
       hooks.turnstile = reason;
       expect(await refused(() => ask(email)), reason).toBe("UNAVAILABLE");
@@ -640,7 +646,8 @@ describe("[P5-14] choosing the new password", () => {
   });
 
   it("every dead link has one answer, before the breach check and Argon2: malformed, unknown, used, expired, blocked since", async () => {
-    const used = await mailedLink((await member()).user);
+    const spent = (await member()).user;
+    const used = await mailedLink(spent);
     await use(used.token);
     const late = (await member()).user;
     const expired = await mailedLink(late);
@@ -665,6 +672,16 @@ describe("[P5-14] choosing the new password", () => {
     }
     expect(answers).toEqual(Array(5).fill(["NOT_FOUND", PASSWORD_RESET_MESSAGES.dead]));
     expect(hooks.slow).toEqual([]);
+    // Rule 10: the reason is on record for a link that was once somebody's (ids only), and nowhere else.
+    for (const [user, reason] of [
+      [spent, "used"],
+      [late, "expired"],
+      [gone, "unavailable"],
+    ] as const) {
+      const last = (await audits(user.id)).at(-1);
+      expect(last?.action, reason).toBe("auth.password_reset_refused");
+      expect(last?.meta, reason).toEqual({ reason, resetId: (await resets(user.id))[0]?.id });
+    }
   });
 
   it("11 or 129 characters or a breached password: said so, and the link still works", async () => {

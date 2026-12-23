@@ -9,7 +9,11 @@ import { raiseAlert } from "@/server/ops/alerts";
  * (P0-13, C-22). Callers never pass personal data: hashed keys, ids and counts only.
  */
 export type SecurityAlertEvent =
-  "auth.lockout" | "auth.admin_ip_denied" | "auth.password_reset_volume" | "audit.integrity";
+  | "auth.lockout"
+  | "auth.admin_ip_denied"
+  | "auth.password_reset_volume"
+  | "auth.password_reset_stopped"
+  | "audit.integrity";
 
 /** `urgent` (P5-07: the audit chain's integrity) is sent past the daily ceilings (alerts.ts). */
 export function securityAlert(

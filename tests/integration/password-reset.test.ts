@@ -151,11 +151,18 @@ const setToken = async (id: string, h = hash()) => {
 const mailed = async (id: string) =>
   (await one<{ ok: boolean }>(sql`SELECT password_reset_mailed(${id}::uuid) AS ok`, dbAs("system")))
     .ok;
-const live = (h: string) =>
-  one<{ live: boolean; is_admin: boolean }>(
-    sql`SELECT * FROM password_reset_live(${h})`,
-    dbAs("auth"),
-  );
+const liveRow = (h: string) =>
+  one<{
+    live: boolean;
+    is_admin: boolean;
+    reason: string | null;
+    reset_id: string | null;
+    user_id: string | null;
+  }>(sql`SELECT * FROM password_reset_live(${h})`, dbAs("auth"));
+const live = async (h: string) => {
+  const { live: usable, is_admin } = await liveRow(h);
+  return { live: usable, is_admin };
+};
 const NEW_HASH = await hashPassword("a-brand-new-long-password-7");
 const complete = (h: string, network = false) =>
   one<{
@@ -673,10 +680,51 @@ describe("[P5-14] password reset: choosing the new password", () => {
       const before = await passwordOf(user.id);
       const l = await link(user.id);
       await change(user.id);
-      expect((await live(l.hash)).live, reason).toBe(false);
+      // The same reason before the slow checks, for the audit log.
+      expect(await liveRow(l.hash), reason).toMatchObject({
+        live: false,
+        is_admin: false,
+        reason,
+        user_id: user.id,
+      });
       expect(await complete(l.hash, true), reason).toMatchObject({ status: "refused", reason });
       expect(await passwordOf(user.id), reason).toBe(before);
     }
+  });
+});
+
+describe("[P5-14] password reset: why a link is dead, for the audit log (rule 10)", () => {
+  it("used, revoked or expired, with its row and its person; an unknown one names nobody; asking changes nothing", async () => {
+    const { user } = await member();
+    const used = await link(user.id);
+    await complete(used.hash);
+    const revoked = await link((await member()).user.id);
+    const expired = await link((await member()).user.id);
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+      await tx.execute(
+        sql`UPDATE password_resets SET revoked_at = now() WHERE id = ${revoked.id}::uuid`,
+      );
+      await tx.execute(
+        sql`UPDATE password_resets SET expires_at = now() WHERE id = ${expired.id}::uuid`,
+      );
+    });
+    const before = await passwordOf(user.id);
+    for (const [reason, l] of Object.entries({ used, revoked, expired })) {
+      const row = await liveRow(l.hash);
+      expect(row, reason).toMatchObject({ live: false, is_admin: false, reason, reset_id: l.id });
+      expect(row.user_id, reason).toEqual(expect.any(String));
+    }
+    expect(await liveRow(hash())).toEqual({
+      live: false,
+      is_admin: false,
+      reason: "unknown",
+      reset_id: null,
+      user_id: null,
+    });
+    const open = await link((await member()).user.id);
+    expect(await liveRow(open.hash)).toMatchObject({ live: true, reason: null, reset_id: open.id });
+    expect(await passwordOf(user.id)).toBe(before);
   });
 });
 
