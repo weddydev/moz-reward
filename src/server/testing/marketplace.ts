@@ -85,6 +85,7 @@ async function addListingPhotos(ownerId: string, listingId: string, count: numbe
       contentType: "image/jpeg",
       size: bytes.length,
       status: "submitted",
+      etag: '"seeded"',
       submittedAt: now,
       expiresAt: now,
     });
