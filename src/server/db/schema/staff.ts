@@ -13,6 +13,7 @@ import {
   check,
   index,
   integer,
+  pgEnum,
   pgTable,
   text,
   uniqueIndex,
@@ -21,6 +22,12 @@ import {
 import { id, timestamps, tz } from "./_columns";
 import { users } from "./auth";
 import { shopStaffRole, shops } from "./core";
+
+/**
+ * `join`: a person joins the shop's team. `reenrol` (P5-14, migration 0153): an active member sets up their second
+ * factor again after an admin owner's reset; only `admin_reset_staff_second_factor` creates one (guard).
+ */
+export const staffInviteKind = pgEnum("staff_invite_kind", ["join", "reenrol"]);
 
 export const staffInvites = pgTable(
   "staff_invites",
@@ -32,6 +39,9 @@ export const staffInvites = pgTable(
     /** Lower-case address the invite was sent to; only the account with this email can accept it. */
     email: text().notNull(),
     role: shopStaffRole().notNull(),
+    kind: staffInviteKind().notNull().default("join"),
+    /** `reenrol` only: the member whose second factor was reset. Like `kind`, it never changes (guard). */
+    targetUserId: uuid().references(() => users.id, { onDelete: "cascade" }),
     /** Staff: gold one award may carry without owner approval (1..award_cap().gold). Owners: null. */
     perAwardLimit: integer(),
     canRevealPhone: boolean().notNull().default(false),
@@ -74,6 +84,7 @@ export const staffInvites = pgTable(
       .on(t.email)
       .where(sql`${t.acceptedAt} IS NULL AND ${t.revokedAt} IS NULL`),
     index("staff_invites_invited_by_idx").on(t.invitedBy),
+    index("staff_invites_target_user_idx").on(t.targetUserId),
     index("staff_invites_enrolled_user_idx").on(t.enrolledUserId),
     index("staff_invites_credential_user_idx").on(t.credentialUserId),
     index("staff_invites_sweep_idx")
@@ -92,6 +103,7 @@ export const staffInvites = pgTable(
       "staff_invites_limit_by_role",
       sql`(${t.role} = 'owner' AND ${t.perAwardLimit} IS NULL) OR (${t.role} = 'staff' AND ${t.perAwardLimit} > 0)`,
     ),
+    check("staff_invites_target_by_kind", sql`(${t.kind} = 'join') = (${t.targetUserId} IS NULL)`),
     check("staff_invites_send_count", sql`${t.sendCount} BETWEEN 1 AND 50`),
     check(
       "staff_invites_enrolled_shape",

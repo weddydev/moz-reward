@@ -30,7 +30,7 @@ Revised after the security design check of 23 Dec 2026 (CHANGE FIRST on b9ebe378
 Open the emailed link within 24 h → sign in with their password → connect the authenticator app → save the new backup codes → sign in again with password and code. Phone stolen, not just lost: change the email password first. Password forgotten too: this doesn't help (FOLLOWUPS P5-14, no staff password reset).
 
 ## Build steps (each: failing tests first, own commit; `security-reviewer` on the whole diff before landing)
-**A. Database** (migration 0153 or next free, expand only; no new role, setting or host step).
+**A. Database** (migrations 0153 and 0154, or the next free, expand only; no new role, setting or host step). 0154 validates 0153's constraints: the backup check refuses a dump with an unvalidated foreign key.
 - `staff_invite_kind` (`join` default, `reenrol`), `staff_invites.kind` + `target_user_id`, CHECK, index. Definer `admin_reset_staff_second_factor(shop, user, invite id, token hash)` owned by `moz_admin_2fa_reset`, with its column grants and policies. Lock order: `invite_accept:` lock → all the person's team rows → invites.
 - Guard: only that definer inserts a `reenrol`; kind and target immutable; a `reenrol` is rotated only by the admin owner who made it, for exactly 24 h, never once it was used to enrol [5][8]. `kind = 'join'` added to `staff_invites_admin_reissue`, `staff_invites_admin_activate`, `owner_invite_plan` and the `repos/owner-invites.ts` queries [5].
 - `staff_invite_preview` (drop + create: owner `moz_invite`, PUBLIC revoke and `moz_auth` grant restored), `_mark_credential` (`join` only), `_mark_enrolled`, `_accept`. `infra/backup/checks.sql` lists the new function; `shop-move/plan.ts` the two columns.

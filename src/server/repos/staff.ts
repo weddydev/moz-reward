@@ -374,6 +374,7 @@ export async function readInviteSender(
 
 // ── Invitee side (auth scope; moz_invite definers) ─────────────────────────────────────────────────────────
 
+export type StaffInviteKind = (typeof staffInvites.$inferSelect)["kind"];
 export type InviteStatus = "open" | "expired" | "revoked" | "accepted" | "shop_closed" | "unknown";
 
 export type InvitePreview = {
@@ -383,6 +384,9 @@ export type InvitePreview = {
   role: ShopRole | null;
   email: string | null;
   expiresAt: Date | null;
+  /** P5-14: `reenrol` = an active member's new second factor after a reset, for `targetUserId` only. */
+  kind: StaffInviteKind | null;
+  targetUserId: string | null;
 };
 
 export async function previewInvite(scope: AuthScope, tokenHash: string): Promise<InvitePreview> {
@@ -393,6 +397,8 @@ export async function previewInvite(scope: AuthScope, tokenHash: string): Promis
     role: ShopRole | null;
     email: string | null;
     expires_at: Date | string | null;
+    kind: StaffInviteKind | null;
+    target_user_id: string | null;
   }>(sql`SELECT * FROM staff_invite_preview(${tokenHash})`);
   const r = [...rows][0];
   if (!r) throw new Error("previewInvite: no row");
@@ -403,6 +409,8 @@ export async function previewInvite(scope: AuthScope, tokenHash: string): Promis
     role: r.role,
     email: r.email,
     expiresAt: r.expires_at === null ? null : new Date(r.expires_at),
+    kind: r.kind,
+    targetUserId: r.target_user_id,
   };
 }
 

@@ -1072,6 +1072,20 @@
       "when": 1798010612108,
       "tag": "0152_p6_01_block_moved_team",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1798042482579,
+      "tag": "0153_p5_14_staff_reenrol",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1798042973417,
+      "tag": "0154_p5_14_validate_staff_invites",
+      "breakpoints": true
     }
   ]
 }
