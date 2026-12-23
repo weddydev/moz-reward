@@ -49,6 +49,8 @@ Running.
 - Lane A queued an extra item, `fu-A-p514low`: eight small fixes from earlier security reviews.
 ### Questions
 - **P5-11 load test on production:** a full run leaves about 50,000 points entries and 10,000 consent records that can't be deleted, by design. Suggested: run it on the empty production database, then re-create that database. Not needed before P5-12 F–L.
+- **A shop owner or team member who loses both their phone and their backup codes** can't get back in: nothing resets their two-step sign-in. It changes a security control, so nothing was built. Suggested: the same rule as customer account recovery (one admin opens it after an identity check, a different admin approves it, a wait with a cancel link to the owner's email, then they set up two-step again).
+- **Should the admin portal only open from listed internet addresses?** The setting exists but reaches neither staging nor production. Suggested: leave it off for launch (two-step already protects admins, and home addresses change), and say so in SECURITY.md.
 ### Awaiting sign-off
 - none
 
