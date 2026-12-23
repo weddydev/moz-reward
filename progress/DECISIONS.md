@@ -11,6 +11,12 @@ Template:
 Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.
 Why: the bare minimum of data (DECISIONS 23 Dec "Data questions"): no real person's data is copied, so no notice, consent or legal basis for a move is needed.
 Consequence: the members, gold and history on the demo shops are not carried over. The shop-move tool is never run (no export, dry runs included); once the client has agreed it is removed from the code (T-34, with migration 0152's function). Staging's copies are deleted later, only on the human's word, with C-324 and C-325 as before.
+## 2026-12-23 — A shop member's two-step is reset by one admin owner, by a link to their mailbox (P5-14, fu-A-mfareset)
+
+Decision: "Reset two-step" on the admin shop page (admin owner, step-up, identity check of RUNBOOK §63); the person enrols again under a 24 h `staff_invites` row of kind `reenrol`. One admin decides, with no waiting time, also for a shop owner; Support can't. After a reset the password alone opens nothing for an active member.
+Why: without it, someone who lost phone and codes was locked out for good, and SQL by hand has no step-up or audit row. The caller still needs the mailbox and the password.
+Consequence / revisit when: an emailed staff password reset is built (SECURITY §2 "Binding for later"); the human's answers to the plan's five questions (`docs/plans/fu-A-mfareset.md`); or the client wants a second admin's approval.
+
 ## 2026-12-23 — Sign-out deletes the session itself, before the auth library (fu-A-p6low2)
 
 Decision: a before hook on `/sign-out` (`src/server/auth/auth.ts`) deletes the session named by the signed cookie, as `moz_auth`; if that fails it answers 503 and clears no cookie.

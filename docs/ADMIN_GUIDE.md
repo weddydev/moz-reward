@@ -64,6 +64,10 @@ is never the only protection. Each admin has exactly one role.
   - **View as shop:** opens the shop's dashboard read-only for 30 minutes, with a banner. It can't change
     anything, can't see invoices, plans or customer exports, and every page you open is recorded (RUNBOOK §30).
     Use it only to help the shop with a question.
+  - **Reset two-step** (admin owner only, in the **Team** list): for a shop owner or staff member who lost their phone
+    and their backup codes. **Check who they are first** and never act on the call or email that asks: the steps are in
+    RUNBOOK §63. It signs them out everywhere and emails them a link that works for 24 hours; the Team list says whether
+    it went out. Support passes these requests to an admin owner.
 - **Plans & payments** (`/admin/plans`, owner and finance): record payments, issue and re-issue invoices, credit
   notes (step-up). Invoices are kept for 6 years (RUNBOOK §26, §51).
 - **QR & NFC** (`/admin/qr-nfc`): generate batches of shop codes and tag IDs with printable sheets; mark batches

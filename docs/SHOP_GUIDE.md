@@ -24,7 +24,9 @@ in your welcome email. We answer in business hours.
 
 When you connect the app you're shown **backup codes**: write them down or keep them in a password manager. If
 you lose your phone, tap **Use a backup code** on the sign-in page; each code works once. Lost the codes too?
-Contact us.
+Contact us. We first check it's really you (we usually ring the shop's owner on the number in your application), then email you a
+link to set it up again. It works for 24 hours, and you need your password. If a member of your team is locked out, you
+contact us for them. **Phone stolen?** Change the password of your email account first.
 
 ## 2. Your shop's QR code and NFC tag
 

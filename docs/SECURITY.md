@@ -34,6 +34,11 @@ Top risks, in order:
 - [x] Sign-out all devices; session list in Me and in dashboard.
 - [x] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.
 - [x] Staff and admin sign-ins (success and failure) are audit-logged (§12).
+- [x] **Two-step reset for a shop team (P5-14):** a shop owner or staff member who lost every second factor is reset by an admin **owner** on the shop's page, after an identity check (RUNBOOK §63) and a step-up bound to that person at that shop. It removes their authenticator, backup codes, passkeys, trusted devices and sessions, and changes nothing else. Then:
+  - **The password alone opens nothing:** an active team member with no confirmed second factor gets a session from their password only in the browser that holds their own open 24 h link, and that session can only enrol. Their password can't be changed until they have enrolled. The link works only for that person, at that shop, while they are active, and never for an admin.
+  - **Past members:** someone removed from the team before they enrolled again signs in with their password as any former member does: it reaches their own customer account, no shop. Email link and Google stay refused to former members, so the password is their only way in (the narrower rule is a FOLLOWUPS line, P5-14).
+  - **Told every time:** the person (the link), the shop's other owners, the other admin owners and both developers. The audit log keeps both answers of the identity check, every refusal with its reason, and each step of the enrolment.
+  - **Binding for later:** when an emailed password reset for staff exists, it is refused while a two-step link is open and for 72 h after a two-step reset, and a two-step reset is refused for 72 h after a password reset; the only other way is a second admin's approval. One mailbox must never replace both factors.
 
 ## 3. Authorisation
 
@@ -95,6 +100,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Registration form | 5 / hour / IP + 3 / 24 h / email + Turnstile |
 | All `/api/auth/*` and `/api/sign-in/confirm` (blanket, one shared bucket) | 100 / min / IP on every auth request, a malformed one too, in addition to the per-route limits above; fails closed (sign-out open) |
 | Second factor (TOTP / recovery code) | Counted per user; backoff after 5 failures |
+| Two-step reset of a shop member (P5-14) | 5 / hour and 10 / 24 h per admin owner, 3 / 24 h per person, 20 / 24 h platform-wide; all fail closed (503). The database counts the 24 h ones again, so they hold without Redis. The person's and the platform's count only once the step-up is spent |
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
 | Upload URL requests | Per-user limit on presigned URLs (shop files 30 / 10 min, listing photos 20 / 10 min), fail closed · a shop's open uploads ≤ 20 per hour (`OPEN_UPLOADS_MAX`), and a customer's own ≤ 20 · **customer daily quota (P4-02): 30 files and 180 MB per account per London day** (listing photos; bytes = the size the URL signs; counted at issue, so an unused URL counts; one atomic Redis count, key kept ≥ 48 h); over it → 429 with `Retry-After` to London midnight, Redis down → 503 + `Retry-After`, nothing issued. Staff uploads for a shop keep the shop's limits and never touch a personal quota |
 | Offer publish (P3-13 follow-up, DECISIONS 7 Dec) | 20 / 24 h / shop, counted after the publish rules and the banner check pass, fails open (429 with `Retry-After`); drafts and edits not counted |

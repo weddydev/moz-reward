@@ -238,7 +238,7 @@ Dashboard access: restricted = read-only except approvals, redeem and claims; su
 Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers, Moderation, Fraud monitor, Featured slots, Content settings, Broadcasts, Audit log, Team.
 
 - **Overview**: KPIs, applications waiting, alerts (reports, fraud flags, expiring plans), activity chart, shops by region list.
-- **Shops**: search/filter, detail (profile, plan, payments, staff, stats), suspend/restore, **View as shop** (read-only, banner, logged).
+- **Shops**: search/filter, detail (profile, plan, payments, staff, stats), suspend/restore, **View as shop** (read-only, banner, logged). **Reset two-step** for a shop owner or staff member who lost their phone and backup codes (admin owner only, after an identity check; they get a 24 h link by email).
 - **QR & NFC**: batch-generate shop codes and tag IDs, printable sheets, replace tag (old link redirects to new).
 - **Customers**: lookup by name/email/phone/member ID; data export and deletion requests with due date (1 month); block account.
 - **Account recovery** (lost Google/email access): the customer proves member ID + last shop visited + phone number. One admin opens the request; a second, different admin approves. The change then waits a 72 h hold, with a notice and cancel link sent to the old email. Every step is audited.
