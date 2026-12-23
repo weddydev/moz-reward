@@ -394,7 +394,7 @@ export default function ReviewSheet({
               ref={helpRef}
               tabIndex={-1}
               role="group"
-              aria-label="Help with your review"
+              aria-label="Writing help"
               className="shadow-none! outline-none!"
             >
               {askAge && !aiHelp && !adultNow ? (

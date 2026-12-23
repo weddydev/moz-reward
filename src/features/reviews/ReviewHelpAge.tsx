@@ -49,7 +49,7 @@ export function ReviewHelpAge({
         Want help writing it? Review help is for people aged 18 or over. We ask once.
       </p>
       <Button
-        variant="orbit"
+        variant="ghost"
         size={46}
         block
         celebrate={false}
