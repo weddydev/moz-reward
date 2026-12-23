@@ -27,7 +27,8 @@ Usage: VPS_SSH_USER=<your VPS admin user> bash scripts/gate-staging-run.sh [--lo
                   (LOAD_CUSTOMERS default 5,000). Step N: --load-test-ip --launch; smoke re-run: --load-test-ip --load-seed.
   --cleanup-only  only the cleanup, after a run that was killed or whose cleanup failed: remove the load seed and its
                   backstop timer, turn the exemption off, check the limit is back (same first prompts, nothing else).
-                  With staging down it still does all of it but the limit check (NOT VERIFIED, exit 1).
+                  With staging down it still does all of it but the limit check (NOT VERIFIED, exit 1). It doesn't
+                  ask first: check that no Deploy is running and take the staging freeze before you start it.
 Ctrl+C stops the run and cleans up (about 2 min; Ctrl+C is ignored while it cleans up). Ctrl+Z is ignored.
 One run at a time on this laptop (a lock under ~/.cache/moz-staging).
 EOF
@@ -125,6 +126,7 @@ export STAGING_BASIC_AUTH_USER
 # app's own 429) needs the site.
 if ! staging_ask_password; then
   ((cleanup_only && STAGING_DOWN)) || exit 2
+  echo "[cleanup-only] staging may be down because of a Deploy: check that no Deploy is running and take the staging freeze (pnpm parallel staging freeze \"load cleanup\"); if one was running, run --cleanup-only again after it" >&2
   echo "[cleanup-only] cleaning up over SSH anyway; the limit check needs the site and is skipped" >&2
 fi
 # The value goes straight into the 0600 file (never a variable of this script); an empty file = skipped. Not asked

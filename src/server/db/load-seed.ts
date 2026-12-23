@@ -700,7 +700,9 @@ export type LoadRemoval = {
  * runs as the table's owner, so no `current_user`-keyed retention guard stops it, KI-255), then the load shops.
  * Their uploads go first, as `uploads.owner_user_id` is RESTRICT: every stored file (the raw original, the private
  * variants, the public copy), then the rows. Storage failing stops the run before any row is deleted; an upload made
- * in between fails the foreign key and rolls everything back. Both are safe to run again.
+ * in between fails the foreign key and rolls everything back. Both are safe to run again. A presigned upload link
+ * works for 5 minutes, so a file can still land under `incoming/` after its row is gone: no sweep can find it, and the
+ * bucket's `incoming/` expiry rule (C-127) is what removes it.
  * An open moderation item on a load listing is not touched (a person's report): it is counted in `moderationOpen`. A load-id account with a
  * non-load email is not deleted and shows in `left.users`: loud, never silently widened.
  */

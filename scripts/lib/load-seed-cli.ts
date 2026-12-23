@@ -125,3 +125,13 @@ export function loadSeedArgs(argv: readonly string[]): LoadSeedArgs | { error: s
   if (out === undefined || customers < 1 || customers > 5_000) return { error: usage };
   return { command, out, customers };
 }
+
+/**
+ * The end of `remove`'s last line when load accounts had uploads: a presigned upload link works for 5 minutes
+ * (`PRESIGN_EXPIRES_S`), so a file can still arrive after its row is gone.
+ */
+export function lateUploadNote(uploads: number): string {
+  return uploads === 0
+    ? ""
+    : "; an upload link opened in the last 5 minutes can still leave a file with no row under incoming/ in the private bucket: only the bucket's expiry rule removes it (C-127)";
+}
