@@ -22,8 +22,11 @@
   flex-direction: column;
   gap: 4px;
 }
+/* The shine paints the letters through the box's background, and the line is shorter than the letters: the room
+   under them (given back by the margin, so nothing moves) keeps the tail of the "g" (P5-14). */
 .m-cel-gold {
-  margin: 0;
+  margin: 0 0 -0.12em;
+  padding-bottom: 0.12em;
   font: 600 44px/1.05 var(--font-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
