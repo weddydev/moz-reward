@@ -319,7 +319,7 @@ describe("[P3-08] an offer's notification at publish (P3-04 notify)", () => {
     expect(pushes).toHaveLength(1);
   });
 
-  it("a notice nobody accepts reads as one few accept; an 18+ one and a group's name no count", async () => {
+  it("a notice nobody accepts reads as one few accept; an 18+ one names no count", async () => {
     const t = await team();
     await member(t.shopId, { marketingOptIn: false });
     const r = await publish(t.owner);
@@ -679,6 +679,10 @@ describe("[P3-08] who an offer notification reaches", () => {
     const r = await publish(t.owner, { audience: "segment", audienceSegment: "lapsed" });
     await sendOfferNotice(SYSTEM, r.offerId, T);
     expect(await recipientsOf(r.offerId)).toEqual([lapsed]);
+    // A group can be one member: the owner reads no number.
+    expect((await loadOfferEditor(t.owner, r.offerId, T)).noticeLine).toMatch(
+      /^Members were told on /,
+    );
   });
 
   it("an 18+ offer: only members who confirmed they're adults", async () => {
