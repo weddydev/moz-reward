@@ -7,13 +7,15 @@
  *     `/_next/static/` files it names, the manifest and its icons. Built whole or not at all.
  *  2. Two named snapshots of the signed-in customer, and nothing else from `/api/`: the member card and the Wallet.
  *     One copy each, a day at most, dropped at sign-out, on a 401 and when another account signs in. A response that
- *     left the server before a sign-out, or belongs to another account, is never stored.
+ *     left the server before a sign-out, or belongs to another account, is never stored; and a copy the phone refused
+ *     to delete is never served to anyone but its owner (P5-14; `servable` says what a worker just started can't know).
  *  3. Public shop photos of our own origin: shown from the cache, refreshed behind it, at most IMAGE_LIMIT.
  *  4. Page navigations: network first, never stored; no network → the shell.
  *  5. Web Push (P3-07): every push shows one notification (a generic one when the message is unreadable), with our
  *     own fixed icons, `tag` = the notification id (a re-sent push replaces, never doubles). No image or action URL is
  *     ever taken from a message. A click opens the message's path only when it resolves to this origin
- *     (`clickTarget`), else the inbox. "signed-out" also ends this browser's push subscription.
+ *     (`clickTarget`), else the inbox. "signed-out" also ends this browser's push subscription, and
+ *     notifications still showing are closed whenever a person is forgotten (P5-14).
  *  6. Updates: a new version waits until the customer taps "Update available" ("apply-update"; PRODUCT §18).
  * Nothing else is cached or intercepted: only same-origin GETs are looked at, never a POST (server actions, forms).
  *
@@ -56,8 +58,11 @@ const PUSH_GENERIC = { title: "Moz Rewards", body: "You have a new notification.
 
 /** Bumped when the account ends here: a response whose fetch began before it is never stored. */
 let generation = 0;
-/** The signed-in account's tag as its pages report it; undefined when unknown (worker just started, signed out). */
-let owner = /** @type {string | undefined} */ (undefined);
+/**
+ * The signed-in account's tag, as its pages report it or, after a sign-out, as its first stored snapshot names it. null:
+ * the last this worker heard is that nobody is signed in. undefined: it has heard nothing yet (it has just started).
+ */
+let owner = /** @type {string | null | undefined} */ (undefined);
 /** The account the kept photos are known to go with (`claimPhotos`); undefined until checked in this worker's life. */
 let photosOf = /** @type {string | undefined} */ (undefined);
 let shellFetchedAt = 0;
@@ -94,13 +99,22 @@ sw.addEventListener("activate", (/** @type {ExtendableEvent} */ event) => {
 sw.addEventListener("message", (/** @type {ExtendableMessageEvent} */ event) => {
   const data = event.data;
   const type = data && data.type;
-  const reply = () => event.ports[0] && event.ports[0].postMessage({ ok: true });
+  /** `ok: false`: a delete failed. A page from before P5-14 takes any answer as done, as it always did. */
+  const answer = (/** @type {Promise<void>} */ work) => {
+    const reply = (/** @type {boolean} */ ok) =>
+      event.ports[0] && event.ports[0].postMessage({ ok });
+    const answered = work.then(
+      () => reply(true),
+      () => reply(false),
+    );
+    event.waitUntil(answered.then(() => closing));
+  };
   if (type === "signed-out") {
     // The answer waits for the caches only; a slow push service must not hold up the sign-out.
-    event.waitUntil(forgetPerson().then(reply, reply));
+    answer(forgetPerson());
     event.waitUntil(endPushSubscription());
   } else if (type === "owner") {
-    event.waitUntil(setOwner(data.owner).then(reply, reply));
+    answer(setOwner(data.owner));
   } else if (type === "apply-update") {
     void sw.skipWaiting();
   } else if (type === "refresh-shell") {
@@ -269,7 +283,7 @@ async function snapshotResponse(/** @type {Request} */ req, /** @type {string} *
   try {
     res = await fetch(req);
   } catch {
-    return (await keptSnapshot(url)) || offline();
+    return (await servable(url)) || offline();
   }
   if (res.status === 200) {
     // Storage refused or full: the page still gets its answer.
@@ -277,15 +291,33 @@ async function snapshotResponse(/** @type {Request} */ req, /** @type {string} *
     return res;
   }
   if (res.status === 401) {
-    await forgetPerson();
+    // A refused delete must not cost the page its answer.
+    await forgetPerson().catch(() => undefined);
   } else if (res.status === 403 || res.status === 404) {
-    await caches.delete(cacheOf(url));
+    await caches.delete(cacheOf(url)).catch(() => false);
   } else if (url === CARD_URL && (res.status === 429 || res.status >= 500)) {
     // Rate limited or a server error: the kept card only while its QR token is still good. The Wallet has none.
-    const hit = await keptSnapshot(url);
+    const hit = await servable(url);
     if (hit && (await tokenFresh(hit))) return hit;
   }
   return res;
+}
+
+/**
+ * The kept snapshot, when it may be shown: never one of somebody else than the person this worker last heard of (it is
+ * only still here because the phone refused to delete it). A worker that has just started has heard of nobody, and
+ * offline there is no page to tell it: then the kept copy is served, or a signed-in person would lose their card.
+ */
+async function servable(/** @type {string} */ url) {
+  try {
+    const hit = await keptSnapshot(url);
+    if (!hit || owner === undefined) return hit;
+    const of = (await hit.clone().json()).owner;
+    return typeof of === "string" && of === owner ? hit : null;
+  } catch {
+    // Storage refused: as if nothing were kept.
+    return null;
+  }
 }
 
 const cacheOf = (/** @type {string} */ url) => /** @type {string} */ (SNAPSHOTS.get(url));
@@ -299,8 +331,10 @@ async function keepSnapshot(
   const copy = await stamped(res);
   const of = (await copy.clone().json()).owner;
   const allowed = () =>
-    startedIn === generation && typeof of === "string" && (owner === undefined || owner === of);
+    startedIn === generation && typeof of === "string" && (owner == null || owner === of);
   if (!allowed()) return;
+  // Asked for after the sign-out and answered with a card: this person is signed in now.
+  if (owner === null) owner = of;
   // Before the put: this copy must not vouch for photos that were here first.
   await claimPhotos(of);
   const name = cacheOf(url);
@@ -308,23 +342,47 @@ async function keepSnapshot(
   if (!allowed()) await caches.delete(name);
 }
 
-/** The account has ended on this phone: nothing of it stays, and nothing still on its way is stored. */
-async function forgetPerson() {
+/**
+ * The account has ended on this phone (`next`: the one signed in instead, null for nobody): nothing of it stays, and
+ * nothing still on its way is stored. Every cache is tried; rejects when the phone refused to delete one.
+ */
+async function forgetPerson(/** @type {string | null} */ next = null) {
   generation += 1;
-  owner = undefined;
+  owner = next;
   photosOf = undefined;
-  await Promise.all(PERSONAL_CACHES.map((name) => caches.delete(name)));
+  closing = closeNotifications();
+  const gone = await Promise.allSettled(PERSONAL_CACHES.map((name) => caches.delete(name)));
+  if (gone.some((r) => r.status === "rejected")) throw new Error("a cache could not be deleted");
 }
 
-/** A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. */
+/** The last `closeNotifications`: a message event waits for it, the page's answer doesn't. */
+let closing = Promise.resolve();
+
+/**
+ * The notifications still showing were for the person who has gone. A push that arrives later is shown as it is: a
+ * push usually starts the worker afresh, so it can't know that the session has ended.
+ */
+async function closeNotifications() {
+  try {
+    for (const shown of await sw.registration.getNotifications()) shown.close();
+  } catch {
+    // A browser without the call, or one that refuses it: they stay, as before.
+  }
+}
+
+/**
+ * A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. The new owner counts
+ * from the start, also when a delete fails (this then rejects): what stays behind is not served to them.
+ */
 async function setOwner(/** @type {unknown} */ tag) {
   if (tag === null) return forgetPerson();
   if (typeof tag !== "string" || tag.length === 0 || tag.length > 22) return;
-  if (owner !== undefined && owner !== tag) await forgetPerson();
-  owner = tag;
+  if (typeof owner === "string" && owner !== tag) await forgetPerson(tag);
+  else owner = tag;
   for (const url of SNAPSHOTS.keys()) {
     const hit = await keptSnapshot(url);
-    if (hit && (await hit.json()).owner !== tag) await forgetPerson().then(() => (owner = tag));
+    // Unless another message came in between: that one does its own forgetting.
+    if (hit && (await hit.json()).owner !== tag && owner === tag) await forgetPerson(tag);
   }
   await claimPhotos(tag);
 }

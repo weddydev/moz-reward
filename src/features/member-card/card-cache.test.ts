@@ -32,6 +32,11 @@ let told: Message[];
 /** The message types the worker in charge knows (an older version ignores the others and never answers). */
 let knows: string[];
 let online: boolean;
+/** What the worker answers a message it knows (P5-14: `ok: false` when a delete failed). */
+let answers: (type: string) => { ok: boolean };
+/** How many times the page asked the phone to delete each cache. */
+let deletes: string[];
+let showing: number;
 
 const keep = (cache: string, url: string, owner: string): void => {
   stored.set(cache, new Map([[url, kept(owner)]]));
@@ -41,6 +46,9 @@ beforeEach(() => {
   stored = new Map();
   told = [];
   online = true;
+  answers = () => ({ ok: true });
+  deletes = [];
+  showing = 0;
   knows = ["owner", "signed-out"];
   rebindPush.mockReset().mockResolvedValue(true);
   vi.stubGlobal("window", new EventTarget());
@@ -50,7 +58,10 @@ beforeEach(() => {
       Promise.resolve({
         match: (url: string) => Promise.resolve(stored.get(name)?.get(url)?.clone()),
       }),
-    delete: (name: string) => Promise.resolve(stored.delete(name)),
+    delete: (name: string) => {
+      deletes.push(name);
+      return Promise.resolve(stored.delete(name));
+    },
   });
   vi.stubGlobal("navigator", {
     get onLine() {
@@ -60,9 +71,16 @@ beforeEach(() => {
       controller: {
         postMessage: (message: Message, [port]: [MessagePort]) => {
           told.push(message);
-          if (knows.includes(message.type)) port.postMessage({ ok: true });
+          if (knows.includes(message.type)) port.postMessage(answers(message.type));
         },
       },
+      getRegistration: () =>
+        Promise.resolve({
+          getNotifications: () =>
+            Promise.resolve(
+              Array.from({ length: showing }, () => ({ close: () => (showing -= 1) })),
+            ),
+        }),
     },
   });
 });
@@ -216,6 +234,62 @@ describe("[P5-13] a page says whose phone it is", () => {
     expect([...stored.keys()]).toEqual([]);
     vi.stubGlobal("caches", undefined);
     await expect(syncOwner("B")).resolves.toBeUndefined();
+  });
+});
+
+describe("[P5-14] a worker that couldn't delete says so", () => {
+  it("[P5-14] another account: the page tries once more itself; their own push is not ended for it", async () => {
+    answers = () => ({ ok: false });
+    phoneOfA();
+    await syncOwner("B");
+    expect(told).toEqual([
+      { type: "owner", owner: null },
+      { type: "owner", owner: "B" },
+    ]);
+    expect(deletes).toEqual([...PERSONAL_CACHES, ...PERSONAL_CACHES]);
+  });
+
+  it("[P5-14] a sign-out: the page tries once more itself, then goes on", async () => {
+    answers = () => ({ ok: false });
+    phoneOfA();
+    await clearCardCache();
+    expect(told).toEqual([{ type: "signed-out" }]);
+    expect(deletes).toEqual([...PERSONAL_CACHES, ...PERSONAL_CACHES]);
+  });
+
+  it("[P5-14] the phone refusing the page's deletes too is never an error, nor asked for ever", async () => {
+    answers = () => ({ ok: false });
+    phoneOfA();
+    vi.stubGlobal("caches", {
+      has: (name: string) => Promise.resolve(stored.has(name)),
+      open: (name: string) =>
+        Promise.resolve({ match: (url: string) => Promise.resolve(stored.get(name)?.get(url)) }),
+      delete: (name: string) => {
+        deletes.push(name);
+        return Promise.reject(new DOMException("storage", "UnknownError"));
+      },
+    });
+    await expect(syncOwner("B")).resolves.toBeUndefined();
+    await expect(clearCardCache()).resolves.toBeUndefined();
+    expect(deletes).toHaveLength(4 * PERSONAL_CACHES.length);
+  });
+});
+
+describe("[P5-14] notifications already showing (the worker in charge may be an older version)", () => {
+  it("[P5-14] a sign-out and another account's page close them; the same account's doesn't", async () => {
+    showing = 2;
+    phoneOfA();
+    await syncOwner("A");
+    expect(showing).toBe(2);
+    await syncOwner("B");
+    await vi.waitFor(() => {
+      expect(showing).toBe(0);
+    });
+    showing = 1;
+    await clearCardCache();
+    await vi.waitFor(() => {
+      expect(showing).toBe(0);
+    });
   });
 });
 

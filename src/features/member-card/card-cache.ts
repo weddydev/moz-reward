@@ -103,57 +103,81 @@ async function activeWorker(): Promise<ServiceWorker | null> {
   }
 }
 
-/** Tells the worker, and waits (≤ 1 s) for its answer; false when none came. No worker: nothing to tell, true. */
+/**
+ * What became of a message: "done" (also without a worker: nothing to tell), "failed" when the phone refused the worker
+ * a delete (P5-14; a worker from before it never says so), "silent" when no answer came.
+ */
+type Told = "done" | "failed" | "silent";
+
+/** Tells the worker, and waits (≤ 1 s) for its answer. */
 async function tellWorker(
   message: { type: "signed-out" } | { type: "owner"; owner: string | null },
   waitMs = 1000,
-): Promise<boolean> {
+): Promise<Told> {
   const worker = await activeWorker();
-  if (!worker) return true;
+  if (!worker) return "done";
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const done = (answered: boolean): void => {
+    const done = (told: Told): void => {
       clearTimeout(timer);
-      resolve(answered);
+      resolve(told);
     };
     const timer = setTimeout(() => {
-      done(false);
+      done("silent");
     }, waitMs);
-    channel.port1.onmessage = () => {
-      done(true);
+    channel.port1.onmessage = (event: MessageEvent<{ ok?: boolean } | null>) => {
+      done(event.data?.ok === false ? "failed" : "done");
     };
     try {
       worker.postMessage(message, [channel.port2]);
     } catch {
-      done(false);
+      done("silent");
     }
   });
 }
 
-/** The page's own half of forgetting a person: card fetches in flight are aborted, their caches deleted. */
+/** Closes what this app still shows on the phone: it was for the person who has gone (public/sw.js does the same). */
+async function closeNotifications(): Promise<void> {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    for (const shown of (await reg?.getNotifications()) ?? []) shown.close();
+  } catch {
+    // No worker, or a browser without the call: nothing to close.
+  }
+}
+
+/**
+ * The page's own half of forgetting a person: card fetches in flight are aborted, their caches deleted, and the
+ * notifications still showing closed (not waited for). The page does it too since an older worker may be in charge.
+ */
 async function dropPerson(): Promise<void> {
   for (const ctrl of inflight) ctrl.abort();
   inflight.clear();
+  void closeNotifications();
   await dropPersonalCaches();
 }
 
 /**
  * The person is gone from this phone (a sign-out, an account deletion, a page loaded signed out): forgets them, has the worker drop any write from a fetch that began
- * earlier, and ends this browser's push subscription. Awaited before a sign-out navigates away (design check H1).
+ * earlier, and ends this browser's push subscription. Awaited before a sign-out navigates away (design check H1). When
+ * the worker's delete failed the page tries once more, never longer: the next page load tries again, and until then the
+ * worker serves nothing of it.
  */
 export async function clearCardCache(): Promise<void> {
   await dropPerson();
-  await tellWorker({ type: "signed-out" });
+  if ((await tellWorker({ type: "signed-out" })) === "failed") await dropPersonalCaches();
 }
 
 /**
  * The same forgetting when another account has signed in; its push is settled by `settlePush` (P5-13). "No owner" voids
  * every fetch still on its way in each worker since P5-02; an older one doesn't know the message and never answers, so
- * it gets the one it does know.
+ * it gets the one it does know (not one that answered "failed": "signed-out" would end the new account's own push).
  */
 async function forgetOther(): Promise<void> {
   await dropPerson();
-  if (!(await tellWorker({ type: "owner", owner: null }))) await tellWorker({ type: "signed-out" });
+  const told = await tellWorker({ type: "owner", owner: null });
+  if (told === "silent") await tellWorker({ type: "signed-out" });
+  else if (told === "failed") await dropPersonalCaches();
 }
 
 /** How long the server may take to say whose this browser's push subscription is. */
@@ -161,9 +185,10 @@ export const PUSH_ANSWER_MS = 10_000;
 
 /**
  * Whether this browser's push is the signed-in account's now, or gone (`rebindPush`); false without an answer. A sign-in
- * doesn't end the session before it, so the server alone would go on sending the last person's pushes here, and
- * `PushRebind` isn't on every page (admin, public and view-as pages have none). It only ever touches the signed-in
- * user's own subscription, so an admin's view of a shop is fine too. Offline, nothing is fetched (KI-369).
+ * doesn't end the session before it, so the server alone would go on sending the last person's pushes here.
+ * `PushRebind` asks the same on every signed-in page (P5-14), but nobody waits for its answer: this page saw the change
+ * of hands, so it ends push when no answer comes. It only ever touches the signed-in user's own subscription, so an
+ * admin's view of a shop is fine too. Offline, nothing is fetched (KI-369).
  */
 async function settlePush(): Promise<boolean> {
   if (!navigator.onLine) return false;
@@ -219,7 +244,7 @@ export async function syncOwner(owner: string | null): Promise<void> {
     return;
   }
   if (owner === null) return clearCardCache();
-  const endPush = (): Promise<boolean> => tellWorker({ type: "signed-out" });
+  const endPush = (): Promise<Told> => tellWorker({ type: "signed-out" });
   // Once the caches are gone no later page sees the change of hands, so this one must finish the job.
   const left = (): void => void endPush();
   window.addEventListener("pagehide", left, { once: true });
