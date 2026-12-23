@@ -735,6 +735,15 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
         q.insert(dataRequests).values({ ...values, selfConfirmedAt: new Date() }),
       ),
     ).rejects.toHaveProperty("cause.code", "42501");
+    // Nor the worker, or the tables' owner: nobody confirms on the customer's behalf.
+    const preset = { ...values, selfConfirmedAt: new Date() };
+    await expect(
+      withScope(sys, (q) => q.insert(dataRequests).values(preset)),
+    ).rejects.toHaveProperty("cause.code", "42501");
+    await expect(db().insert(dataRequests).values(preset)).rejects.toHaveProperty(
+      "cause.code",
+      "42501",
+    );
     await withScope(support, (q) => q.insert(dataRequests).values(values));
     const set = (at: Date | null) =>
       withScope(sys, (q) =>

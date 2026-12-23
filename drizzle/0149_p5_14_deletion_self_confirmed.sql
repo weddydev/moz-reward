@@ -7,7 +7,7 @@
 --   the due-date alert don't change, and "Erase now" works as before.
 -- * customer_deletion_start: 0139's body plus two steps: it locks such a request before the account (customer_erase's
 --   order, so the two can't wait for each other), and records the confirm. Owner and grants are kept.
--- * data_requests_guard: 0094's body plus the column: refused on the web role's insert; on an update written only by
+-- * data_requests_guard: 0094's body plus the column: refused on every insert, whatever the role; on an update written only by
 --   customer_deletion_start's owner, once, while the deletion is pending, at now().
 -- * moz_deletion_start may write that column on the caller's own pending deletion request only. moz_auth reads the
 --   requests a customer confirmed as well as the ones they opened.
@@ -37,9 +37,13 @@ BEGIN
          NEW.status <> 'pending' OR NEW.requested_at <> now() OR NEW.finished_at IS NOT NULL
          OR NEW.file_key IS NOT NULL OR NEW.link_token_hash IS NOT NULL OR NEW.link_expires_at IS NOT NULL
          OR NEW.download_count <> 0 OR NEW.swept_at IS NOT NULL OR NEW.failure IS NOT NULL
-         OR NEW.created_at <> now() OR NEW.updated_at <> now() OR NEW.self_confirmed_at IS NOT NULL) THEN
+         OR NEW.created_at <> now() OR NEW.updated_at <> now()) THEN
       RAISE EXCEPTION 'data_requests: a request may not set server-owned columns'
         USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    -- P5-14: no role opens a request that is confirmed already (the customer's confirm is a later write, below).
+    IF NEW.self_confirmed_at IS NOT NULL THEN
+      RAISE EXCEPTION 'data_requests: a new request is not confirmed yet' USING ERRCODE = 'insufficient_privilege';
     END IF;
     RETURN NEW;
   END IF;
