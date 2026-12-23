@@ -599,6 +599,7 @@ export const MOVE_PLAN = {
   sessions: CREDENTIAL,
   verifications: CREDENTIAL,
   accountRecoveries: CREDENTIAL,
+  passwordResets: CREDENTIAL,
   adminMembers: PLATFORM,
   adminInvites: PLATFORM,
   adminTasks: PLATFORM,

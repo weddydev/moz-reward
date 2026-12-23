@@ -183,6 +183,14 @@ describe("[P2-13] retention purge: row rules at their boundaries", () => {
     const aKept = await insertApplication("rejected", kept("12 months"));
     const aPending = await insertApplication("pending", null);
 
+    const linkPast = newId();
+    const linkKept = newId();
+    // P5-14: emailed password links, 30 days after they were asked for.
+    await db().execute(sql`
+      INSERT INTO password_resets (id, user_id, channel, created_at)
+      VALUES (${linkPast}::uuid, ${user.id}::uuid, 'self', ${past("30 days")}),
+             (${linkKept}::uuid, ${user.id}::uuid, 'self', ${kept("30 days")})`);
+
     // Finished recoveries, 24 months after their last change (written past the guard, as the definers would).
     const recPast = newId();
     const recKept = newId();
@@ -239,6 +247,7 @@ describe("[P2-13] retention purge: row rules at their boundaries", () => {
       ["fraud_flags", fPast],
       ["applications", aPast.id],
       ["application_notes", aPast.noteId],
+      ["password_resets", linkPast],
       ["account_recoveries", recPast],
       ["data_requests", dPast],
     ] as const;
@@ -255,6 +264,7 @@ describe("[P2-13] retention purge: row rules at their boundaries", () => {
       ["applications", aKept.id],
       ["application_notes", aKept.noteId],
       ["applications", aPending.id],
+      ["password_resets", linkKept],
       ["account_recoveries", recKept],
       ["data_requests", dKept],
       ["data_requests", dPending],
@@ -287,6 +297,7 @@ describe("[P2-13] retention purge: row rules at their boundaries", () => {
       "fraudFlags",
       "rejectedApplications",
       "recoveries",
+      "resetLinks",
       "dataRequests",
     ] as const)
       expect(result[k], k).toBeGreaterThanOrEqual(1);

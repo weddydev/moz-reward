@@ -12,6 +12,7 @@ export * from "./ledger";
 export * from "./integrity";
 export * from "./customers";
 export * from "./staff";
+export * from "./password-resets";
 export * from "./applications";
 export * from "./billing";
 export * from "./shop-admin";

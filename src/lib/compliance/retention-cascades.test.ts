@@ -145,6 +145,8 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       "users → listing_reveals",
       "users → listings",
       "users → marketing_push_ledger",
+      // P5-14: an emailed password link's record goes with its account; the guard lets that through and nothing else.
+      "users → password_resets",
       "users → point_requests",
       "users → push_deliveries",
       "users → saved_offers",
@@ -166,6 +168,7 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       "0099_p3_07_push_foundations.sql: push_subscriptions",
       "0120_p2_c_erasure_whole_address.sql: private_offers",
       "0153_p5_14_staff_reenrol.sql: private_offers",
+      "0157_p5_14_password_resets.sql: private_offers",
       // Staging demo reset and load-test data only (seeds): users and shops of seeded accounts.
       "src/server/db/demo-seed.ts: shops",
       "src/server/db/demo-seed.ts: users",

@@ -343,7 +343,7 @@ export async function updateAdminMember(
 
 export type ResetOutcome =
   | { status: "reset"; email: string; revokedInvites: number }
-  | { status: "self" | "not_admin" | "sealed" };
+  | { status: "self" | "not_admin" | "sealed" | "password_reset" };
 
 /** `admin_reset_second_factor` (design check HIGH 2): everything in the definer, in the caller's transaction. */
 // admin-scope: the definer checks the caller is an active owner and the target an active admin, not themself
@@ -356,7 +356,7 @@ export async function resetAdminSecondFactorRow(
     scope,
     (q) =>
       q.execute<{
-        status: "reset" | "self" | "not_admin" | "sealed";
+        status: "reset" | "self" | "not_admin" | "sealed" | "password_reset";
         email: string | null;
         revoked_invites: number;
       }>(
@@ -368,7 +368,7 @@ export async function resetAdminSecondFactorRow(
   if (!r) throw new Error("resetAdminSecondFactorRow: no row");
   return r.status === "reset" && r.email
     ? { status: "reset", email: r.email, revokedInvites: r.revoked_invites }
-    : { status: r.status === "self" || r.status === "sealed" ? r.status : "not_admin" };
+    : { status: r.status === "reset" ? "not_admin" : r.status };
 }
 
 /** Recoveries `userId` opened that still wait for a second admin (removal cancels them; MEDIUM 7). */
@@ -471,6 +471,8 @@ export type AdminAcceptStatus =
   | "expired"
   | "wrong_account"
   | "no_totp"
+  /** P5-14: their password was reset by an emailed link in the last 72 h and no second factor predates it. */
+  | "password_reset"
   | "needs_sign_in"
   | "unknown";
 

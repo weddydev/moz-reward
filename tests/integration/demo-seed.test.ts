@@ -320,6 +320,19 @@ describe("[P0-16] demo seed is idempotent and consistent", () => {
     await seed();
   });
 
+  it("[P5-14] --reset still works minutes after demo people asked for password links: the 30-day guard lets them go", async () => {
+    await seed();
+    await db().execute(sql`
+      INSERT INTO password_resets (id, user_id, channel)
+      SELECT gen_random_uuid(), u.id, 'self' FROM users u
+       WHERE u.id IN ${DEMO_ACCOUNTS.map((a) => a.id)}`);
+    await resetDemo(dbAs("system"));
+    const [left] = await db().execute<{ n: number }>(sql`
+      SELECT count(*)::int AS n FROM password_resets WHERE user_id IN ${DEMO_ACCOUNTS.map((a) => a.id)}`);
+    expect(left?.n).toBe(0);
+    await seed();
+  });
+
   it("[P0-16] --reset still works after a demo admin made NFC tag batches (one generating, one ready): they stay, with no producer", async () => {
     // fix-seed-reset (13 Dec, staging): `moz-seed-reset` failed at "delete from users" (nfc_tag_batches_guard).
     await seed();

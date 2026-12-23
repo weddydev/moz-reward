@@ -75,7 +75,7 @@ SELECT pg_temp.backup_check('definer-functions',
          -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
          -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13); moz_admin_team only
          -- the admin team definers (and the audit log's actor names) and moz_admin_2fa_reset only the admin
-         -- and shop team second-factor resets; moz_audit_customer only the customer page's audit history;
+         -- and shop team second-factor resets and the emailed password resets (P5-14); moz_audit_customer only the customer page's audit history;
          -- moz_ops_admin only the
          -- System page's failed-job definers and moz_admin_overview only the Overview's aggregates (P2-15);
          -- moz_push only the push subscription move (P3-07); moz_referral only the referral attribution (P3-11);
@@ -117,7 +117,9 @@ SELECT pg_temp.backup_check('definer-functions',
                                'is_break_glass_user'))
            OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset'
                AND proname IN ('admin_reset_second_factor', 'admin_reset_staff_second_factor',
-                               'break_glass_forget_devices'))
+                               'break_glass_forget_devices', 'admin_password_reset_open', 'password_reset_open',
+                               'password_reset_token', 'password_reset_mailed', 'password_reset_live',
+                               'password_reset_complete', 'password_reset_hold'))
            OR (pg_get_userbyid(proowner) = 'moz_audit_customer' AND proname = 'admin_customer_audit')
            OR (pg_get_userbyid(proowner) = 'moz_ops_admin'
                AND proname IN ('failed_jobs_page', 'failed_job_request', 'failed_jobs_like',

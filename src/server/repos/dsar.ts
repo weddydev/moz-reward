@@ -885,6 +885,8 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   shop_suspensions: "admin actions on shops",
   shops: "shop profiles (named in each row as `shop`)",
   spatial_ref_sys: "PostGIS reference data",
+  password_resets:
+    "emailed password links of shop team members and admins (a token's hash and times, 30 days), not customer data",
   staff_invites: "team invites by email; an accepted one appears in teams",
   two_factors:
     "authenticator secret and backup codes only (secrets); whether it is on is in profile.two_factor_enabled",

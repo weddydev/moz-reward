@@ -121,6 +121,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Data protection complaints | A customer's complaint about how their data was handled (P5-01, §2.5): what it was about, its text, when it was made, acknowledged and closed. Kept 3 years after it was closed (open ones stay until closed). On erasure the text is removed at once and the record stays pseudonymous |
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 | Copies on the customer's own phone | For use without signal: the member card with its latest QR token and a short copy of the Wallet, not used after a day and deleted the next time the app opens after that; up to 60 of the app's own sample shop photos. The card, the Wallet copy and the sample photos are all removed at sign-out, when a page loads signed out, and when another account signs in (P5-02, P5-13); notifications still showing from the app are closed at sign-out (P5-14). The `moz-push` cookie (this browser had notifications on for this sign-in; no personal data readable in it): 30 days at most |
+| Password reset links | 30 days after a shop team member or admin asked for one: ids, times and the token's hash, never the address (P5-14) |
 
 ### 2.7 Ledger, erasure and DSAR
 
