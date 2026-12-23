@@ -92,7 +92,7 @@ export function PasswordLinkDialog({
         open={open && !confirming}
         onClose={close}
         title={`Send ${name} a password link?`}
-        description="We email them a link to choose a new password. It works once, for 30 minutes, and signs them out everywhere. They still need their authenticator app or a backup code to sign in."
+        description="We email them a link to choose a new password. It works once, for 30 minutes. They still need their authenticator app or a backup code to sign in."
         footer={
           <Button
             block
@@ -116,6 +116,12 @@ export function PasswordLinkDialog({
             setConfirming(true);
           }}
         >
+          {/* First: the dialog opens at its top, and on a phone the end is below the fold. */}
+          {error === null ? null : (
+            <p role="alert" className="text-body text-danger" data-testid="password-link-error">
+              {error}
+            </p>
+          )}
           {role === "admin" ? null : (
             <p className="text-body text-ink-2">
               They can do this themselves with “Forgotten your password?” on the staff sign-in page.
@@ -139,11 +145,6 @@ export function PasswordLinkDialog({
             Lost their phone and backup codes too? Send this first. You can reset their two-step 3
             days after they change the password.
           </p>
-          {error === null ? null : (
-            <p role="alert" className="text-small text-danger" data-testid="password-link-error">
-              {error}
-            </p>
-          )}
         </form>
       </ResponsiveDialog>
       <StepUpDialog
