@@ -14,7 +14,7 @@ Thank you for trying Moz Rewards. **This is a demo version**, so please read the
    **Google Authenticator**, free on the App Store and Google Play). The app gives you a 6-digit code each time
    you sign in.
 4. To sign in later, go to **https://staging.mozrewards.com/staff/sign-in** and enter your email, your password
-   and the code from the app.
+   and the code from the app. Forgotten your password? Tap **Forgotten your password?** there; you still need the code.
 
 ## 2. Put your QR code at the till
 1. In your dashboard menu, open **QR & NFC kit**.
