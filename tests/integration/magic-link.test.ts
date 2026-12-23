@@ -4,10 +4,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import { getAuth } from "@/server/auth/auth";
 import { MAGIC_LINK_LIMITS, checkMagicLinkRequest } from "@/server/auth/magic-link";
+import { SYNTHETIC_EMAIL } from "@/server/auth/synthetic-account";
 import { testOwnerDb as db } from "@/server/db/client";
 import { verifications } from "@/server/db/schema";
 import { createRedis } from "@/server/jobs/connection";
-import { ipKey, limiterKey, limiterRedis } from "@/server/security/rate-limit";
+import { emailKey } from "@/server/security/email-key";
+import { ipKey, limiterKey, limiterRedis, userKey } from "@/server/security/rate-limit";
 import type * as TurnstileModule from "@/server/security/turnstile";
 import { confirmSignInLink, testEmail } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
@@ -149,6 +151,23 @@ describe("[P0-06] magic-link over HTTP", () => {
     expect(responses[0]?.status).toBe(200);
     expect(responses[1]).toEqual(responses[0]);
     expect(responses[2]).toEqual(responses[0]);
+  });
+
+  it("[P5-14] the synthetic checks' address gets the identical answer and no email (P5-12 review LOW 5)", async () => {
+    const other = testEmail("unknown-beside-synthetic");
+    const expected = await requestLink(other);
+    // A fixed address: earlier runs' requests must not use up its hourly limit, nor their mail count here.
+    await limiterRedis().del(limiterKey(userKey("magic-link", emailKey(SYNTHETIC_EMAIL))));
+    const before = await countEmailsTo(SYNTHETIC_EMAIL);
+    for (const email of [SYNTHETIC_EMAIL, SYNTHETIC_EMAIL.toUpperCase()]) {
+      const res = await requestLink(email);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(await expected.clone().text());
+    }
+    const later = testEmail("after-synthetic");
+    await requestLink(later);
+    await latestEmailTo(later); // later mail arrived, so the refused ones would have too
+    expect(await countEmailsTo(SYNTHETIC_EMAIL)).toBe(before);
   });
 
   it("sends a branded HTML + text email; the stored token is hashed, not the one in the link", async () => {
