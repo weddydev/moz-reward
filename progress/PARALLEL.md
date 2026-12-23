@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | fu-A-p512k | A | wip/fu-A-p512k | 2026-12-23 01:39 | infra/rehearsal/ scripts/rehearsal scripts/lib/rehearsal.ts scripts/restore-host scripts/backup-pitr scripts/backup-verify.ts scripts/demo-signin-check scripts/parallel scripts/lint-sh.ts scripts/deploy-env.test.ts docs/plans/p5-12.md docs/RUNBOOK.md docs/SECURITY.md |
-| fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 02:34 | scripts/ src/server/db/ src/server/shop-move/ src/lib/compliance/adult-flag.test.ts docs/plans/fu-B-p601tool.md |
 | fu-A-p511prep | A | wip/fu-A-p511prep | 2026-12-23 03:55 | tests/load/ scripts/load-* |
 | fu-A-p514low | A | wip/fu-A-p514low | 2026-12-23 05:37 | infra/host/moz-deploy src/server/auth/ src/server/security/ tests/ |
 
