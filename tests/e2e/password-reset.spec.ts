@@ -156,8 +156,10 @@ test.describe("[P5-14] a forgotten password", () => {
       await page.goto("/dashboard");
       await expect(page).toHaveURL(/\/staff\/sign-in\?returnTo=/);
       const tab = await theirs.newPage();
-      await tab.goto("/dashboard");
-      await expect(tab).toHaveURL(/\/staff\/sign-in\?returnTo=/);
+      for (const portal of ["/dashboard", "/admin", "/me"]) {
+        await tab.goto(portal);
+        await expect(tab).toHaveURL(/\/sign-in\?returnTo=/);
+      }
       await tab.close();
 
       // Straight on, on the page the new password led to, as people do.
@@ -200,7 +202,14 @@ test.describe("[P5-14] a forgotten password", () => {
     const { email: known } = await signInAs("owner", { totp: true });
     await page.context().clearCookies();
     const unknown = uniqueEmail("e2e-pwreset-unknown");
-    const answers: { status: number; body: string; text: string }[] = [];
+    const answers: { status: number; headers: unknown; body: string; text: string }[] = [];
+    /** Every header but those that differ between any two requests. */
+    const stable = (h: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(h)
+          .filter(([name]) => !["date", "x-request-id", "content-security-policy"].includes(name))
+          .sort(),
+      );
     for (const email of [unknown, known]) {
       await page.goto("/staff/forgot-password");
       const answer = page.waitForResponse(
@@ -211,13 +220,65 @@ test.describe("[P5-14] a forgotten password", () => {
       const sent = page.getByTestId("password-link-sent");
       await expect(sent).toContainText("If that address belongs to a shop team account");
       await expect(page.locator("main")).not.toContainText(email);
-      answers.push({ status: res.status(), body: await res.text(), text: await sent.innerText() });
+      answers.push({
+        status: res.status(),
+        headers: stable(await res.allHeaders()),
+        body: await res.text(),
+        text: await sent.innerText(),
+      });
     }
     expect(answers[0]).toEqual(answers[1]);
     // The known one's mail comes after the unknown one's request: by then nothing went to that address.
     await mailLink(page, known);
     await mail.latestTo(known);
     expect(await mail.countTo(unknown)).toBe(0);
+  });
+
+  test("used in a browser signed in as someone else: they stay signed in; a sign-in begun with the old password can't be finished", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+    mail,
+  }) => {
+    test.setTimeout(120_000); // two devices, a mail and two forms (KI-10)
+    const owner = await signInAs("owner", { totp: true });
+    await signInAs("staff"); // this browser is now a colleague's
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const thief = await newClientContext(browser, baseURL ?? "");
+    try {
+      const t = await thief.newPage();
+      await t.goto("/staff/sign-in");
+      await signIn(t, owner.email, owner.password ?? "");
+      const field = t.getByLabel("6-digit code from your authenticator app");
+      await expect(field).toBeVisible({ timeout: 15_000 });
+
+      const asks = await thief.newPage();
+      await asks.goto("/staff/forgot-password");
+      await ask(asks, owner.email);
+      await expect(asks.getByTestId("password-link-sent")).toBeVisible();
+      await mailLink(asks, owner.email);
+      const link = mail.firstLink((await mail.latestTo(owner.email)).text) ?? "";
+      await asks.close();
+
+      await openLink(page, link);
+      await choose(page, NEW_PASSWORD);
+      await expect(page).toHaveURL(/\/staff\/sign-in\?changed=1$/, { timeout: 15_000 });
+      await expect(page.getByTestId("password-changed-notice")).toBeVisible();
+      await page.goto("/dashboard");
+      await expect(page).toHaveURL(/\/dashboard$/);
+
+      // The right code, after the old password: the half-finished sign-in ended with the reset.
+      await field.fill(code(owner.totpSecret, Date.now() + 30_000));
+      await t.getByRole("button", { name: "Verify" }).click();
+      await expect(t.locator("form").getByRole("alert")).toBeVisible();
+      await t.goto("/dashboard");
+      await expect(t).toHaveURL(/\/staff\/sign-in\?returnTo=/);
+    } finally {
+      await thief.close();
+    }
   });
 
   test("asking: a wrong address, then too many tries, each said in words", async ({ page }) => {

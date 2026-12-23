@@ -67,6 +67,8 @@ const hooks = vi.hoisted(() => ({
   offList: false,
   lookups: 0,
   slow: [] as string[],
+  /** The breach list can't be reached: the real check with a range API that is down. */
+  breachDown: false,
 }));
 vi.mock("next/server", () => ({
   after: (work: () => Promise<void>) => void hooks.after.push(work),
@@ -128,6 +130,10 @@ vi.mock("@/server/integrations/breach", async (importOriginal) => {
     ...actual,
     checkBreachedPassword: (p: string) => {
       hooks.slow.push("breach");
+      if (hooks.breachDown) {
+        const down = () => Promise.reject(new Error("range API is down (test)"));
+        return actual.createBreachChecker({ fetch: down })(p);
+      }
       return actual.checkBreachedPassword(p);
     },
   };
@@ -159,6 +165,7 @@ beforeEach(async () => {
   hooks.downFor = undefined;
   hooks.mailDown = false;
   hooks.offList = false;
+  hooks.breachDown = false;
   hooks.lookups = 0;
   hooks.slow.length = 0;
   vi.mocked(securityAlert).mockClear();
@@ -535,6 +542,14 @@ describe("[P5-14] the link's mail", () => {
     expect(await run(job)).toBe("skipped");
     expect((await resets(user.id))[0]?.tokenHash).toBe(inviteTokenHash(token));
     expect(await countEmailsTo(user.email)).toBe(1);
+
+    // Used, then tried again: neither the token, the address nor the password is written anywhere.
+    await use(token);
+    expect(await codeOf(() => use(token))).toBe("NOT_FOUND");
+    const after = [await audits(user.id), await queued(user.id), spies.map((s) => s.mock.calls)];
+    expect((after[0] as unknown[]).length).toBe(5);
+    for (const secret of [token, inviteTokenHash(token), user.email, NEW_PASSWORD])
+      expect(JSON.stringify(after)).not.toContain(secret);
   });
 
   it("the provider fails: no `sent`, and the older link still works; the retry's new token replaces the lost one", async () => {
@@ -700,6 +715,13 @@ describe("[P5-14] choosing the new password", () => {
       fieldErrors: { password: [expect.stringContaining("data breach")] },
     });
     expect(hooks.slow).toEqual(["breach"]);
+    expect(await use(token)).toEqual({ changed: true });
+  });
+
+  it("the breach list can't be reached: the password is allowed, as for an invite", async () => {
+    const { user } = await member();
+    const { token } = await mailedLink(user);
+    hooks.breachDown = true;
     expect(await use(token)).toEqual({ changed: true });
   });
 

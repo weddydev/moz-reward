@@ -416,6 +416,16 @@ describe("[P5-14] password reset: who gets a link", () => {
         dueAt: new Date(),
       });
     cases[leaving.id] = "unavailable";
+    const erased = (await member()).user;
+    await db().update(users).set({ erasedAt: new Date() }).where(eq(users.id, erased.id));
+    cases[erased.id] = "unavailable";
+    // Invited: a password, but no finished two-step and no team yet.
+    cases[(await makeUser()).id] = "no_factor";
+    // Removed without two-step: refused, also after a two-step reset long ago (that exception is for active members).
+    const left = await member("staff", false);
+    await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.userId, left.user.id));
+    await reenrolRow(left.user, left.shop.id, OUTSIDE);
+    cases[left.user.id] = "no_factor";
     cases[newId()] = "unavailable";
     const removed = await admin("support");
     await db()
@@ -443,6 +453,24 @@ describe("[P5-14] password reset: who gets a link", () => {
     const target = await admin("support", false);
     await reenrolRow(target.user, null, OUTSIDE);
     expect((await adminOpen(boss.scope, target.user.id)).status).toBe("no_factor");
+  });
+
+  it("someone removed from every team with two-step on, and the owner of a suspended or closed shop, still may", async () => {
+    const removed = await member();
+    await db()
+      .update(shopStaff)
+      .set({ active: false })
+      .where(eq(shopStaff.userId, removed.user.id));
+    const l = await link(removed.user.id);
+    expect((await complete(l.hash)).status).toBe("completed");
+    const team = await db().select().from(shopStaff).where(eq(shopStaff.userId, removed.user.id));
+    expect(team.map((t) => t.active)).toEqual([false]);
+    for (const status of ["suspended", "closed"] as const) {
+      const { shop, user } = await member("owner");
+      await pastTheGuard(sql`UPDATE shops SET status = ${status} WHERE id = ${shop.id}::uuid`);
+      const own = await link(user.id);
+      expect((await complete(own.hash)).status, status).toBe("completed");
+    }
   });
 
   it("only an active admin owner sends one: to another admin or an active team member, never to themself", async () => {
@@ -670,7 +698,7 @@ describe("[P5-14] password reset: choosing the new password", () => {
     expect((await complete(sent.hash, true)).status).toBe("completed");
   });
 
-  it("the person is checked again at use: blocked, off the team or without a factor since", async () => {
+  it("the person is checked again at use: blocked, without a factor or an admin since", async () => {
     const changes: [string, (id: string) => Promise<unknown>][] = [
       [
         "unavailable",

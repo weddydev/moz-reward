@@ -765,6 +765,10 @@ _Update 12 Dec (P4-09 step E):_ string *values* are scrubbed too: `redactText` c
 - Cause: code inside a transaction asked the same pool for a second connection. The auth pool has 4 per process: four sign-ins at one moment each held one and waited for another, until `idle_in_transaction_session_timeout` (15 s) ended them. It was the sign-in's device signal (`accountKind`, `src/server/auth/device-signal.ts`).
 - Fix: the read takes the transaction. Test: `fraud-device-signals.test.ts` "as many sign-ins at one moment as the auth pool has connections". Inside a transaction use only its `tx`, never `poolFor(…)`; test with as many at once as `DB_POOL_MAX`.
 
+**KI-284 · WebKit: a click on a row far down a scrolling table does nothing, about 1 in 30 (`admin-password-link.spec` Team page: the dialog never opens)** — 24 Dec 2026 (P5-14; Mac WebKit, many specs' admins on one list).
+- Cause: the row needs two scrolls, the table's and the page's. WebKit moves the page a few ms after Playwright took the button's position: `pointerdown` hits it, `mouseup` lands beside it, so the click goes to a parent. No script of ours scrolls (every scroll and focus call was logged). A person's click isn't affected.
+- Do: in a spec, open such a row by keyboard (`locator.press("Enter")`).
+
 **KI-282 · A `#token` taken out of the address bar comes back after a router update** — 24 Dec 2026 (P5-14 password reset, Chromium; shown by a test).
 - Cause: Next's router keeps its own copy of the address from the load, fragment included, and writes it back with its next state change (`router.refresh()`). `history.replaceState(history.state, …)` passes the router by: that state carries its `__NA` mark, so it isn't told. In a page's own effect it isn't listening yet either.
 - Do: replace at once with `history.state`, then again in a microtask with `null` (`src/features/auth/use-link-token.ts`), and test the address after a `router.refresh()`.

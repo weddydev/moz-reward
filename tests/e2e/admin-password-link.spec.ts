@@ -200,13 +200,15 @@ test.describe("[P5-14] Send password link", () => {
     const row = (userId: string) =>
       page.locator(`[data-testid="team-member-row"][data-user-id="${userId}"]`);
     // The server's phone cards stay inert until React owns them (KI-321).
-    await row(admin.userId).getByTestId("team-manage-open").click();
+    // Opened by keyboard: every spec's admins are on this list, and WebKit can still be scrolling the page to a far row
+    // when a click lands (KI-284).
+    await row(admin.userId).getByTestId("team-manage-open").press("Enter");
     await expect(page.getByTestId("team-manage-self")).toBeVisible();
     await expect(page.getByTestId("team-password-link-open")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("team-manage-self")).toHaveCount(0);
 
-    await row(target.userId).getByTestId("team-manage-open").click();
+    await row(target.userId).getByTestId("team-manage-open").press("Enter");
     const open = page.getByTestId("team-password-link-open");
     await expect(open).toBeVisible();
     await shootWidths(page, shoot, "team-manage");
