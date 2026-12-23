@@ -7,7 +7,9 @@ name: CI
 on:
   push:
     # wip/dbg-* : scratch pushes for `spec-repeat.yml` (TESTING §10); they get no CI run and never go to main.
-    branches: ["**", "!wip/dbg-**"]
+    # renovate/** : their pull request runs the same jobs below; the push run was a second full set of ~14 jobs
+    # per rebuild, and with 20 runners for the account it queued the lanes' own runs up to 46 min (23 Dec).
+    branches: ["**", "!wip/dbg-**", "!renovate/**"]
     # Keep equal to DOCS_ONLY_GLOBS in scripts/pre-push.ts (a unit test enforces it).
     paths-ignore:
       - "docs/**"
@@ -175,10 +177,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pushes: 6 since 15 Dec (with 5, shard 3 took 42 of 45 min, then was cut: 49591397282; KI-54, DECISIONS 15 Dec).
-        # A manual run is every spec (`e2e:ci-webkit`): 8, as shard 3/5 took 41.1 min of tests and was cancelled
-        # in confirm-flakes (48125654322; KI-54, DECISIONS 9 Dec). Public repo: minutes are free.
-        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]' || '["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]') }}
+        # 8 on every event since 23 Dec (was 6 on pushes since 15 Dec, 8 on manual runs since 9 Dec): the longest of
+        # the 6 took 41-44 of 45 min on every-page pushes and one was cut off (51316091187; KI-54, DECISIONS 23 Dec).
+        # Same specs, same limit. Public repo: minutes are free.
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

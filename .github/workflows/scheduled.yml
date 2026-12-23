@@ -180,10 +180,16 @@ jobs:
           key: pw-all-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: scripts/ci/playwright-install.sh chromium webkit
         timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
+      # Each step's HTML report in its own folder: a run empties its report folder first, so the second would
+      # otherwise replace the first one's. Both are under playwright-report/, uploaded below.
       - name: Perf-budget and frame-rate specs alone (@perf + @fps, one worker)
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/perf
         run: PERF=1 FPS=1 pnpm e2e --grep "@perf|@fps" --workers 1 --fail-on-flaky-tests
       - name: Molten parity, Chromium + WebKit (PD-01)
         if: ${{ !cancelled() }}
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/parity
         run: pnpm test:parity --fail-on-flaky-tests
       - name: artefacts on failure (small, 7 days)
         if: failure()

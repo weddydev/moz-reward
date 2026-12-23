@@ -1,11 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { endSession } from "@/lib/auth-sign-out";
 import { useHydrated } from "@/lib/use-hydrated";
 import { secondaryButtonClass } from "./AuthCard";
 import { clearAccountDataOnDevice } from "./clear-device";
 import { networkErrorMessage } from "./network";
+
+/** The server answered but didn't end the session (429, 5xx): not the connection's fault, so not its words. */
+const REFUSED_MESSAGE =
+  "We couldn't sign you out, so you may still be signed in. Please wait a moment and try again.";
+
+/** No answer says nothing about the session, so on a sign-out the usual words also say what that means. */
+const unreachableMessage = (): string => `${networkErrorMessage()} You may still be signed in.`;
 
 export function SignOutButton({
   to = "/",
@@ -17,15 +24,37 @@ export function SignOutButton({
   // Disabled until React owns the page: a press before hydration would do nothing (P0-14).
   const hydrated = useHydrated();
   const [failed, setFailed] = useState<string | null>(null);
+  // One sign-out at a time. `aria-disabled`, not `disabled`, while it runs: a disabled button loses keyboard focus,
+  // and after a failure this is the button to press again. The ref stops a second press before the re-render.
+  const sent = useRef(false);
+  const [pending, setPending] = useState(false);
+  const setBusy = (busy: boolean): void => {
+    sent.current = busy;
+    setPending(busy);
+  };
+  // Signed out, the Back button can bring this signed-in page back from the browser's page cache as it was: leave it
+  // again at once. A sign-out still under way when the page was left settles by itself (`endSession` has a time limit).
+  const ended = useRef(false);
+  useEffect(() => {
+    const leave = (e: PageTransitionEvent): void => {
+      if (e.persisted && ended.current) window.location.replace(to);
+    };
+    window.addEventListener("pageshow", leave);
+    return () => {
+      window.removeEventListener("pageshow", leave);
+    };
+  }, [to]);
   return (
     <>
       <button
         type="button"
         className={secondaryButtonClass}
         disabled={!hydrated}
+        aria-disabled={pending || undefined}
         // For the E2E axe guard, which waits for no [data-hydrating] (see DeviceList).
         data-hydrating={hydrated ? undefined : ""}
         onClick={() => {
+          if (sent.current) return;
           // A full page load (P0-12): nothing of the signed-in pages stays in the router cache. Requests and private
           // feedback queued offline (`clearQueue` empties both, P3-A close) go with the session, once it has really
           // ended: a sign-out that failed (offline) keeps them (security review M1 and its re-check, P1-C close). The
@@ -35,11 +64,14 @@ export function SignOutButton({
           // A sign-out that didn't end the session (offline, refused) stays on the page and says so (P5-C close): going
           // on as if signed out would leave a shared phone signed in without a word.
           setFailed(null);
-          void endSession().then(async (ended) => {
-            if (!ended) {
-              setFailed(networkErrorMessage());
+          setBusy(true);
+          void endSession().then(async (result) => {
+            if (result !== "ended") {
+              setBusy(false);
+              setFailed(result === "refused" ? REFUSED_MESSAGE : unreachableMessage());
               return;
             }
+            ended.current = true;
             await clearAccountDataOnDevice();
             window.location.assign(to);
           });

@@ -7,7 +7,7 @@
  * A push that touches a file every page depends on (`EVERY_PAGE_GLOBS`: root layout, global CSS, proxy, Next
  * config, E2E fixtures) runs every spec on both projects instead (CLAUDE.md "every-page" rule; `--only-changed`
  * follows test-side imports only, so it would miss them: PD-A close review HIGH). So does a range that can't be
- * computed, and so does every manual run (workflow_dispatch, any branch: ci.yml gives it 8 shards; KI-54).
+ * computed, and so does every manual run (workflow_dispatch, any branch: 8 shards like every run; KI-54).
  * Base of the pushed range: the previous main on a push to main, else the fork point from origin/main (every
  * commit of a wip branch, each push). Needs fetch-depth 0. Exit 0 only if every run passed.
  */

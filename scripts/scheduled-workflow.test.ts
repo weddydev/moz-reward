@@ -143,3 +143,48 @@ describe("[P5-07] CodeQL and workflow hygiene (criterion 12, LOW-12)", () => {
     expect(sbom).toContain("--format cyclonedx");
   });
 });
+
+describe("[P5-14] CI's push runs stay inside their time limit and the runner pool (KI-54)", () => {
+  type Ci = {
+    on: { push: { branches: string[] }; pull_request: { branches: string[] } };
+    jobs: { webkit: { strategy: { matrix: { shard: string[] } } } };
+  };
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as Ci;
+
+  it("[P5-14] WebKit is split into 8 shards that together are every test: 1/8 to 8/8, none missing or doubled", () => {
+    expect(ci.jobs.webkit.strategy.matrix.shard).toEqual(
+      Array.from({ length: 8 }, (_, i) => `${String(i + 1)}/8`),
+    );
+  });
+
+  it("[P5-14] a Renovate branch runs CI once, through its pull request to main; every lane branch still runs on push", () => {
+    expect(ci.on.push.branches).toEqual(["**", "!wip/dbg-**", "!renovate/**"]);
+    expect(ci.on.pull_request.branches).toEqual(["main"]);
+  });
+});
+
+describe("[P5-14] the scheduled runs keep every HTML report (P2-16 T code review)", () => {
+  const jobs = workflow("scheduled.yml").jobs;
+  const PLAYWRIGHT = /pnpm (e2e(?! --build-only)|test:parity)/;
+  const playwrightSteps = (job: Job): Step[] =>
+    (job.steps ?? []).filter((s) => PLAYWRIGHT.test(s.run ?? ""));
+
+  it("[P5-14] in a job with several Playwright steps each writes its report to its own uploaded folder", () => {
+    const several = Object.values(jobs).filter((job) => playwrightSteps(job).length > 1);
+    expect(several, "e2e-extra: @perf + @fps, then parity").toHaveLength(1);
+    for (const job of several) {
+      const dirs = playwrightSteps(job).map((s) => s.env?.PLAYWRIGHT_HTML_OUTPUT_DIR ?? "");
+      expect(new Set(dirs).size).toBe(dirs.length);
+      // Inside `playwright-report/`, which the job uploads; never the folder itself, which a report empties first.
+      for (const dir of dirs) expect(dir).toMatch(/^playwright-report\/[a-z-]+$/);
+      expect(JSON.stringify(job.steps)).toContain("playwright-report/\\n");
+    }
+  });
+
+  it("[P5-14] every E2E shard uploads its report under its own name", () => {
+    const upload = (jobs.e2e?.steps ?? []).find((s) =>
+      s.uses?.startsWith("actions/upload-artifact"),
+    ) as (Step & { with?: Record<string, string> }) | undefined;
+    expect(upload?.with?.name).toContain("strategy.job-index");
+  });
+});

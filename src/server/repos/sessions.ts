@@ -21,6 +21,14 @@ export async function deleteUserSessions(
 }
 
 /**
+ * Ends the one session a verified cookie names (`/sign-out`, P5-14); an unknown token deletes nothing. Its push
+ * subscription goes with it (foreign key). Throws when the database can't do it, so nobody is told it ended.
+ */
+export async function deleteSessionByToken(scope: AuthScope, token: string): Promise<void> {
+  await poolFor(scope).delete(sessions).where(eq(sessions.token, token));
+}
+
+/**
  * P5-12 step D (design check M1): deletes the synthetic checks' sessions started more than
  * `SYNTHETIC_SESSION_MAX_MS` ago (the health job, every minute), so a run killed before its own clean-up leaves
  * nothing behind even while the timer is off. Returns how many.

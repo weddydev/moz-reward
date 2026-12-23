@@ -11,6 +11,23 @@ Template:
 Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.
 Why: the bare minimum of data (DECISIONS 23 Dec "Data questions"): no real person's data is copied, so no notice, consent or legal basis for a move is needed.
 Consequence: the members, gold and history on the demo shops are not carried over. The shop-move tool is never run (no export, dry runs included); once the client has agreed it is removed from the code (T-34, with migration 0152's function). Staging's copies are deleted later, only on the human's word, with C-324 and C-325 as before.
+## 2026-12-23 — Sign-out deletes the session itself, before the auth library (fu-A-p6low2)
+
+Decision: a before hook on `/sign-out` (`src/server/auth/auth.ts`) deletes the session named by the signed cookie, as `moz_auth`; if that fails it answers 503 and clears no cookie.
+Why: Better Auth swallows a failed lookup or delete, clears the cookie and answers success, so the session stayed usable from a copy of the cookie.
+Consequence / revisit when: a Better Auth release makes `/sign-out` fail when its delete fails: drop the hook (`tests/integration/sign-out.test.ts` stays).
+
+## 2026-12-23 — Overrides: semver 7.8.6 and minimatch 11.0.10 (fu-A-p6low2, KI-118)
+
+Decision: `pnpm-workspace.yaml` overrides lift semver to ≥ 7.8.6 (GHSA-rfgr-cjwv-66j6, moderate; via bullmq) and minimatch 11 to ≥ 11.0.10 (GHSA-3924-r96c-gp9w, low; via @sentry/bundler-plugins, build time only).
+Why: bullmq pins semver 7.8.5 but only calls `valid`, `coerce` and `lt` on the Redis version, never the range parser the advisory is about, so the patch release is safe for it.
+Consequence / revisit when: bullmq ships with 7.8.6 or later: drop the override.
+
+## 2026-12-23 — CI: WebKit in 8 shards on every push, and one run per Renovate rebuild (fu-A-cispeed)
+
+Decision: `ci.yml` splits WebKit into 8 shards on pushes too (was 6); `renovate/**` no longer runs on push, only through its pull request. Same specs, same 45-minute limit, same retry and confirm rules.
+Why: the longest of the 6 took 41-44 min on five every-page pushes on 23 Dec, and 51316091187 was cut at 45, which cost lane B a re-run of 37 min. Renovate's two branches ran CI four times per rebuild (push and pull request each); beside the lanes' runs, jobs waited up to 46 min for a runner.
+Consequence / revisit when: two more jobs per run, so two runs at once still queue (20 runners assumed, GitHub Free). Before the repo goes private (C-43) the shard count is decided again.
 
 ## 2026-12-23 — Demo feedback: reviews show at once, and the sheet says why help or Google is missing (P3-01–P3-03, lane A)
 
