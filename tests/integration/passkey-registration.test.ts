@@ -1,12 +1,14 @@
 import { and, eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { passkeyRp } from "@/server/auth/passkey-rp";
+import type * as Passkeys from "@/server/auth/passkeys";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, outbox, passkeys, sessions } from "@/server/db/schema";
+import { log } from "@/server/log";
 import { createPasswordUser } from "../fixtures/auth";
 import { makeShop, makeStaff } from "../fixtures/factories";
 import {
@@ -19,6 +21,24 @@ import {
  * P5-14 (SECURITY §2): adding a passkey through our auth route. A credential that is already on an account, anyone's,
  * is refused with the answer every failed registration gets, and nothing is recorded or emailed about it.
  */
+const fail = vi.hoisted(() => ({ keep: false, drop: false }));
+vi.mock("@/server/auth/passkeys", async (importOriginal) => {
+  const actual = await importOriginal<typeof Passkeys>();
+  const down = () => Promise.reject(new Error("no database"));
+  return {
+    ...actual,
+    keepNewPasskey: (...a: Parameters<typeof Passkeys.keepNewPasskey>) =>
+      fail.keep ? down() : actual.keepNewPasskey(...a),
+    dropNewPasskey: (...a: Parameters<typeof Passkeys.dropNewPasskey>) =>
+      fail.drop ? down() : actual.dropNewPasskey(...a),
+  };
+});
+afterEach(() => {
+  fail.keep = false;
+  fail.drop = false;
+  vi.restoreAllMocks();
+});
+
 type Member = { userId: string; sessionId: string; cookie: string };
 
 async function staffSession(): Promise<Member> {
@@ -179,6 +199,32 @@ describe("[P5-14] adding a passkey", () => {
     const res = await answer;
     expect(res?.status).toBe(403);
     expect(await holders(auth)).toEqual([]);
+    expect(await recorded(m.userId)).toEqual({ audits: 0, mails: 0 });
+  });
+
+  it("whether it may stay can't be read: refused and taken off again, nothing recorded", async () => {
+    const m = await staffSession();
+    const auth = softAuthenticator();
+    fail.keep = true;
+    const res = await register(m, auth);
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { message: string }).message).toMatch(/passkey wasn't added/);
+    expect(await holders(auth)).toEqual([]);
+    expect(await recorded(m.userId)).toEqual({ audits: 0, mails: 0 });
+  });
+
+  it("nor can it be taken off: still refused, and an error names the account and the passkey for a person to put right", async () => {
+    const m = await staffSession();
+    const auth = softAuthenticator();
+    const error = vi.spyOn(log(), "error").mockImplementation(() => undefined);
+    fail.keep = true;
+    fail.drop = true;
+    expect((await register(m, auth)).status).toBe(503);
+    const [left] = await db().select().from(passkeys).where(eq(passkeys.userId, m.userId));
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: m.userId, passkeyId: left?.id }),
+      "new passkey neither checked nor removed",
+    );
     expect(await recorded(m.userId)).toEqual({ audits: 0, mails: 0 });
   });
 });

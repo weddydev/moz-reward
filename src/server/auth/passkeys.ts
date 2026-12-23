@@ -80,6 +80,13 @@ export async function keepNewPasskey(input: {
   });
 }
 
+/** P5-14: takes a just-stored passkey off again when `keepNewPasskey` couldn't be answered: it would count as a factor. */
+export async function dropNewPasskey(input: { userId: string; passkeyId: string }): Promise<void> {
+  await poolFor(SCOPE)
+    .delete(passkeys)
+    .where(and(eq(passkeys.id, input.passkeyId), eq(passkeys.userId, input.userId)));
+}
+
 /** After the plugin stored a new passkey: audit row + email, together. Best effort for the response, logged. */
 export async function recordPasskeyAdded(input: {
   userId: string;

@@ -156,6 +156,9 @@ const passkeySessions = new WeakMap<Request, string>();
 const PASSKEY_NOT_KEPT_MESSAGE =
   "You've been signed out, so the passkey wasn't added. Sign in again.";
 
+const PASSKEY_NOT_CHECKED_MESSAGE =
+  "Something went wrong, so the passkey wasn't added. Please try again in a moment.";
+
 const ENROL_REFUSED = "Open the link from your email again to set up two-step verification.";
 
 /** P5-14 rule 4: an active team member without a second factor, in a browser that doesn't hold their own link. */
@@ -704,14 +707,28 @@ function createAuth() {
         ) {
           const added = ctx.context.returned as { id?: unknown; userId?: unknown } | undefined;
           if (added && typeof added.userId === "string") {
-            const { keepNewPasskey, recordPasskeyAdded } = await import("./passkeys");
+            const { dropNewPasskey, keepNewPasskey, recordPasskeyAdded } =
+              await import("./passkeys");
             const passkeyId = typeof added.id === "string" ? added.id : null;
             // P5-14: a two-step reset may have ended this session while the passkey was being stored.
-            const kept = await keepNewPasskey({
-              userId: added.userId,
-              passkeyId,
-              sessionId: passkeySessions.get(ctx.request) ?? null,
-            });
+            let kept: boolean;
+            try {
+              kept = await keepNewPasskey({
+                userId: added.userId,
+                passkeyId,
+                sessionId: passkeySessions.get(ctx.request) ?? null,
+              });
+            } catch (err) {
+              const ids = { userId: added.userId, passkeyId };
+              log().error({ err, ...ids }, "new passkey not checked against a two-step reset");
+              try {
+                if (passkeyId) await dropNewPasskey({ userId: added.userId, passkeyId });
+              } catch (dropErr) {
+                // A person has to put this right: RUNBOOK §63 (the passkey would count as a second factor).
+                log().error({ err: dropErr, ...ids }, "new passkey neither checked nor removed");
+              }
+              throw new APIError("SERVICE_UNAVAILABLE", { message: PASSKEY_NOT_CHECKED_MESSAGE });
+            }
             if (!kept) throw new APIError("FORBIDDEN", { message: PASSKEY_NOT_KEPT_MESSAGE });
             try {
               await recordPasskeyAdded({
