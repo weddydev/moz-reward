@@ -247,11 +247,14 @@ const SIGN_IN_SCOPE = authScope(
  * (active or not) → `team`, else `customer` (rule 6 counts customer accounts only). A password credential alone
  * doesn't make an account a team member here; it does make it `privileged` (as for the sign-in rules,
  * `privilegedKind`: only staff and admins have one), which decides whether a sign-in needs its second factor first.
+ * Read in the capture's own transaction: a second connection of the small auth pool, asked for while holding one, would
+ * leave as many sign-ins at one moment as it has connections all waiting for each other, and everyone else with them.
  */
 async function accountKind(
+  tx: Transaction,
   userId: string,
 ): Promise<{ kind: "customer" | "team" | "admin"; privileged: boolean }> {
-  const [row] = await poolFor(SIGN_IN_SCOPE).execute<{
+  const [row] = await tx.execute<{
     admin: boolean;
     team: boolean;
     credential: boolean;
@@ -289,7 +292,7 @@ export function scheduleSignInSignal(
           trusted: ctx?.trusted ?? env().TRUSTED_PROXY,
           ...(ctx?.fingerprint === undefined ? {} : { fingerprint: ctx.fingerprint }),
         });
-        const account = await accountKind(userId);
+        const account = await accountKind(tx, userId);
         if (account.privileged && !opts.mfaVerified) return "skipped";
         const scopeKind = account.kind;
         const rows = await tx.execute<{ ok: boolean | null }>(

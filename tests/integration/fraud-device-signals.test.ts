@@ -12,7 +12,7 @@ import {
   sharedDeviceSignals,
 } from "@/server/auth/device-signal";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
-import { testOwnerDb as db } from "@/server/db/client";
+import { DB_POOL_MAX, testOwnerDb as db } from "@/server/db/client";
 import { deviceSignals, fraudFlags, passkeys, sessions, users } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { AWARD_SAME_DEVICE, checkAward } from "@/server/jobs/fraud-award-check";
@@ -506,6 +506,15 @@ describe("[P4-08] capture never blocks or fails the action (S5)", () => {
       expect(Date.now() - started).toBeLessThan(5_000);
     });
     expect(await signalsOf(w.ownerUser.id)).toEqual([]);
+  });
+
+  it("[P5-14] as many sign-ins at one moment as the auth pool has connections: every one is recorded, none waits for another", async () => {
+    const connections = DB_POOL_MAX.test.auth ?? 0;
+    expect(connections).toBeGreaterThan(1);
+    const people = await Promise.all(Array.from({ length: connections }, () => makeUser()));
+    setDeviceTestContext({ trusted: "caddy" });
+    for (const { id } of people) scheduleSignInSignal(id, device(HOME_IP), { mfaVerified: true });
+    expect(await settleDeviceSignals()).toEqual(people.map(() => "recorded"));
   });
 
   it("[P4-08] no headers to read (a script, a job): nothing is captured and nothing fails", async () => {
