@@ -30,6 +30,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-A-p6low | A | wip/fu-A-p6low | 2026-12-23 12:54 | src/lib/sentry-scrub.ts src/server/jobs/redact.ts src/lib/moderation/contact.ts src/server/jobs/erasure-backstop.ts src/server/jobs/handlers.ts src/features/join src/features/auth src/features/offline docs/plans/ |
 | fu-B-ki112 | B | wip/fu-B-ki112 | 2026-12-23 13:50 | tests/e2e/support/ tests/support/ |
 | fu-B-c324 | B | wip/fu-B-c324 | 2026-12-23 15:34 | infra/postgres/ infra/host/ infra/backup/ scripts/ src/server/shop-move/ tests/integration/ tests/rehearsal/ docs/ |
+| fu-A-demofix | A | wip/fu-A-demofix | 2026-12-23 15:40 | wip/fu-A-demofix |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
