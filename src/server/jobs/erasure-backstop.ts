@@ -60,7 +60,9 @@ export async function sweepPendingDeletions(
   for (const r of hourlyTurn(await erasedWithFilesLeft(scope, PER_RUN), now)) {
     if (Date.now() > stopAt) break;
     await each(r.id, async () => {
-      files += await removeErasedFiles(scope, r.userId);
+      await removeErasedFiles(scope, r.userId, () => {
+        files += 1;
+      });
     });
   }
   const stale = await staleSelfDeletions(
@@ -74,9 +76,11 @@ export async function sweepPendingDeletions(
     // The query already asks for these; an own request's requester must also be the account itself.
     if (r.selfConfirmedAt === null && (r.source !== "self" || r.requestedBy !== r.userId)) continue;
     await each(r.id, async () => {
-      const result = await eraseRequest(r.id, { userId: null, kind: "system" });
-      if ("erased" in result) erased += 1;
-      else if ("refused" in result) refused += 1;
+      // Counted when it is erased, not when its files are gone too: those may still fail.
+      const result = await eraseRequest(r.id, { userId: null, kind: "system" }, () => {
+        erased += 1;
+      });
+      if ("refused" in result) refused += 1;
     });
   }
   const due = await deletionsDueBy(
@@ -94,6 +98,9 @@ export async function sweepPendingDeletions(
   }
   const counts = { erased, refused, overdue: due.length, files };
   if (failed > 0)
-    throw new SweepIncomplete(`deletions-backstop: ${String(failed)} request(s) failed`, counts);
+    throw new SweepIncomplete(`deletions-backstop: ${String(failed)} request(s) failed`, {
+      ...counts,
+      failed,
+    });
   return counts;
 }

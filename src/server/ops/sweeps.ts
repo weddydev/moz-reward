@@ -17,11 +17,13 @@ export type SweepDef = {
   /**
    * The audit row of a run that changed rows (SECURITY §3; security review M2, P1-C close): the table it
    * changes, and the counters in its result that count changed rows. Empty runs write none (DECISIONS P0-20).
+   * `adds`: the counters of work done, which add up over the attempts of one run; any other is a state each attempt
+   * sees again, so the last one stands.
    */
-  audit: { entity: string; changes: readonly string[] };
+  audit: { entity: string; changes: readonly string[]; adds?: readonly string[] };
 };
 
-/** A sweep that failed part-way, with what it did change: `timedSweep` audits the counts, then fails the run. */
+/** A sweep that failed part-way, with what it did change: `timedSweep` puts the counts on record, then fails the run. */
 export class SweepIncomplete extends Error {
   constructor(
     message: string,
@@ -91,7 +93,11 @@ export const SWEEPS = {
     everySec: 3_600,
     graceSec: 3_600,
     maxRunSec: 300,
-    audit: { entity: "data_requests", changes: ["erased", "refused", "overdue", "files"] },
+    audit: {
+      entity: "data_requests",
+      changes: ["erased", "refused", "overdue", "files"],
+      adds: ["erased", "files"],
+    },
   },
   /** P5-01 (C-314): daily at 08:20 UK time; alerts on open complaints within 7 days of their acknowledgement date. */
   "complaints-due": {

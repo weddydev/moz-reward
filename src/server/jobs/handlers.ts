@@ -6,7 +6,13 @@ import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice"
 import { reportUnexpected } from "@/server/observability/sentry";
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { checkProviderUsage } from "@/server/ops/provider-usage";
-import { SweepIncomplete, type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
+import {
+  type SweepDef,
+  SweepIncomplete,
+  type SweepName,
+  SWEEPS,
+  sweepHeartbeat,
+} from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { returnStuckRetries } from "@/server/repos/failed-jobs";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
@@ -41,6 +47,7 @@ import {
 } from "./account-recovery-job";
 import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
 import { sendApplicationReceived } from "./application-received";
+import { isFinalAttempt } from "./attempts";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
 import { runCustomerExportAttempt, sweepCustomerExports } from "./customer-export-job";
 import { runDsarExportJob, sendDsarReadyMail, sweepDsarExports } from "./dsar-export-job";
@@ -100,13 +107,35 @@ async function settleNoticeSweep(run: () => Promise<NoticeSweepRun>): Promise<No
   }
 }
 
+type Counts = Readonly<Record<string, number | boolean>>;
+export type SweepJob = Pick<Job, "attemptsMade" | "opts" | "progress" | "updateProgress">;
+
+/** What earlier attempts of this run did, kept on the job (`updateProgress`) until the run's one audit row. */
+function keptCounts(job: SweepJob | undefined): Record<string, number> {
+  const p = job?.progress;
+  const kept =
+    typeof p === "object" ? (p as { sweepCounts?: Record<string, number> }).sweepCounts : undefined;
+  return { ...kept };
+}
+
+/**
+ * `job`: a sweep that can fail part-way passes it, so its retries share one audit row: a failed attempt's counts wait on
+ * the job, and the attempt that finishes the run (or the last one) writes them all. If they can't be kept, the
+ * attempt writes its own row: twice on record rather than never.
+ */
 export async function timedSweep<T extends Record<string, number | boolean>>(
   name: SweepName,
   run: () => Promise<T>,
+  job?: SweepJob,
 ): Promise<T> {
   const start = performance.now();
-  const { entity, changes } = SWEEPS[name].audit;
-  const auditChanges = async (result: Readonly<Record<string, number | boolean>>) => {
+  const { entity, changes, adds = [] }: SweepDef["audit"] = SWEEPS[name].audit;
+  const kept = keptCounts(job);
+  const withKept = (now: Counts): Counts => ({
+    ...now,
+    ...Object.fromEntries(adds.map((k) => [k, (kept[k] ?? 0) + Number(now[k] ?? 0)])),
+  });
+  const auditChanges = async (result: Counts) => {
     if (changes.some((k) => Number(result[k] ?? 0) > 0)) {
       await auditAs(JOBS_SCOPE, {
         action: "system.sweep",
@@ -114,17 +143,27 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
         meta: { job: name, ...result },
       });
     }
+    // On record: a retry by hand doesn't count it again.
+    if (Object.keys(kept).length > 0) await job?.updateProgress({}).catch(() => undefined);
   };
   let result: T;
   try {
     result = await run();
   } catch (err) {
     // What a failed run did change is on record before it fails.
-    if (err instanceof SweepIncomplete) await auditChanges({ ...err.counts, incomplete: true });
+    const done = err instanceof SweepIncomplete ? withKept(err.counts) : kept;
+    const waits =
+      job !== undefined &&
+      !isFinalAttempt(job, err) &&
+      (await job.updateProgress({ sweepCounts: done }).then(
+        () => true,
+        () => false,
+      ));
+    if (!waits) await auditChanges({ ...done, incomplete: true });
     throw err;
   }
   const ms = Math.round(performance.now() - start);
-  await auditChanges(result);
+  await auditChanges(withKept(result));
   await recordHeartbeat(JOBS_SCOPE, sweepHeartbeat(name), ms);
   log().info({ sweep: name, ms, result }, `sweep ${name} done`);
   return result;
@@ -313,8 +352,8 @@ export const HANDLERS: Handlers = {
       timedSweep("customer-exports-sweep", () => sweepCustomerExports(JOBS_SCOPE)),
     "dsar-exports-sweep": () =>
       timedSweep("dsar-exports-sweep", () => sweepDsarExports(JOBS_SCOPE)),
-    "deletions-backstop": () =>
-      timedSweep("deletions-backstop", () => sweepPendingDeletions(JOBS_SCOPE)),
+    "deletions-backstop": (_payload, job) =>
+      timedSweep("deletions-backstop", () => sweepPendingDeletions(JOBS_SCOPE), job),
     "complaints-due": async () => {
       const { sweepComplaintsDue } = await import("@/server/services/complaints");
       return timedSweep("complaints-due", () => sweepComplaintsDue(JOBS_SCOPE));

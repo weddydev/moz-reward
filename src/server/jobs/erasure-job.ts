@@ -54,17 +54,27 @@ async function auditSystem(
 
 /**
  * Deletes an erased account's stored files (idempotent): ready DSAR exports, receipt photos and (P4-01) listing
- * photos with their public copies.
+ * photos with their public copies. `onRemoved` hears of each file as it goes, so a caller can still count the ones
+ * deleted before a failure.
  */
-export async function removeErasedFiles(scope: SystemScope, userId: string): Promise<number> {
+export async function removeErasedFiles(
+  scope: SystemScope,
+  userId: string,
+  onRemoved?: () => void,
+): Promise<number> {
   let files = 0;
+  const removed = (): void => {
+    files += 1;
+    onRemoved?.();
+  };
   for (const r of await dsarFilesOfUser(scope, userId)) {
     // Only the key this row's file can have is deleted; a row with any other key is just cleared.
     if (r.fileKey === dsarFileKey(r)) await privateStorage.delete(r.fileKey);
-    if (await markDsarSwept(scope, r.id)) files += 1;
+    if (await markDsarSwept(scope, r.id)) removed();
   }
-  files += await discardUploadsNow(scope, await readyReceiptPhotosOfUser(scope, userId), "erased");
-  files += await discardUploadsNow(scope, await readyListingPhotosOfUser(scope, userId), "erased");
+  for (const photosOf of [readyReceiptPhotosOfUser, readyListingPhotosOfUser])
+    for (const photo of await photosOf(scope, userId))
+      if ((await discardUploadsNow(scope, [photo], "erased")) > 0) removed();
   return files;
 }
 
@@ -94,11 +104,13 @@ export async function runCustomerEraseJob(
 /**
  * The erasure itself, for a request whose requester was checked: the definer, the confirmation mail's outbox row
  * and the audit row in one transaction, then the stored files. Shared with the backstop sweep (P5-01,
- * erasure-backstop.ts), which erases as the system for a customer's own request (`by.kind` "system").
+ * erasure-backstop.ts), which erases as the system for a customer's own request (`by.kind` "system"). `onErased` is
+ * called once the erasure is committed, before the stored files, whose deletion may still fail.
  */
 export async function eraseRequest(
   requestId: string,
   by: { userId: string | null; kind: "admin" | "customer" | "system" },
+  onErased?: () => void,
 ): Promise<Exclude<ErasureJobResult, { failed: string }>> {
   const sys = JOB_SCOPE;
   const done = await transaction(sys, async (tx) => {
@@ -116,6 +128,7 @@ export async function eraseRequest(
     return result;
   });
 
+  if (done.outcome === "erased") onErased?.();
   if (done.outcome === "erased" || done.outcome === "already") {
     // The Market's cached visitor pages drop the erased seller's listings at once (P4-01 review L6).
     if (done.outcome === "erased") await bumpMarketFeed();

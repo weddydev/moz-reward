@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SweepIncomplete } from "@/server/ops/sweeps";
-import { timedSweep } from "./handlers";
+import { type SweepJob, timedSweep } from "./handlers";
 
 const mocks = vi.hoisted(() => ({ auditAs: vi.fn(), recordHeartbeat: vi.fn() }));
 vi.mock("@/server/services/audit", async (original) => ({
@@ -47,5 +47,75 @@ describe("[P5-14] timedSweep: a run that fails part-way", () => {
       meta: { job: "deletions-backstop", ...counts },
     });
     expect(mocks.recordHeartbeat).toHaveBeenCalledTimes(1);
+  });
+
+  /** A job as BullMQ hands it to each attempt: its progress outlives a failed one. */
+  const fakeJob = () => {
+    const job = {
+      attemptsMade: 0,
+      opts: { attempts: 3 },
+      progress: 0 as unknown,
+      updateProgress: vi.fn((p: unknown) => {
+        job.progress = p;
+        return Promise.resolve();
+      }),
+    };
+    return job;
+  };
+  type FakeJob = ReturnType<typeof fakeJob>;
+  const attempt = async (job: FakeJob, run: () => Promise<typeof counts>) => {
+    try {
+      return await timedSweep("deletions-backstop", run, job as unknown as SweepJob);
+    } finally {
+      job.attemptsMade += 1;
+    }
+  };
+  const failing = (c: typeof counts) => () =>
+    Promise.reject(new SweepIncomplete("x", { ...c, failed: 1 }));
+
+  it("[P5-14] three failed attempts of one run write one incomplete row, with all they did", async () => {
+    const job = fakeJob();
+    await expect(attempt(job, failing({ ...counts, erased: 1, overdue: 2 }))).rejects.toThrow("x");
+    await expect(attempt(job, failing({ ...counts, files: 0, overdue: 2 }))).rejects.toThrow("x");
+    expect(mocks.auditAs).not.toHaveBeenCalled();
+    await expect(attempt(job, failing({ ...counts, files: 2, overdue: 1 }))).rejects.toThrow("x");
+    expect(mocks.auditAs).toHaveBeenCalledTimes(1);
+    // What was done adds up; what was only seen (overdue, failed) is as the last attempt saw it.
+    expect(mocks.auditAs.mock.calls[0]?.[1]).toMatchObject({
+      meta: { erased: 1, files: 5, overdue: 1, failed: 1, incomplete: true },
+    });
+    // Retried by hand from the failed jobs: what is already on record isn't counted again.
+    await attempt(job, () => Promise.resolve({ ...counts, files: 1 }));
+    expect(mocks.auditAs.mock.calls[1]?.[1]).toMatchObject({ meta: { erased: 0, files: 1 } });
+  });
+
+  it("[P5-14] a retry that finishes the run writes the one row, not incomplete, with the first attempt's work", async () => {
+    const job = fakeJob();
+    await expect(attempt(job, failing(counts))).rejects.toThrow("x");
+    await attempt(job, () => Promise.resolve({ ...counts, files: 0 }));
+    expect(mocks.auditAs).toHaveBeenCalledTimes(1);
+    expect(mocks.auditAs.mock.calls[0]?.[1]).toEqual({
+      action: "system.sweep",
+      entity: "data_requests",
+      meta: { job: "deletions-backstop", ...counts },
+    });
+  });
+
+  it("[P5-14] earlier work is on record when the last attempt dies of something else, or can't be kept for it", async () => {
+    const job = fakeJob();
+    await expect(attempt(job, failing(counts))).rejects.toThrow("x");
+    job.attemptsMade = 2;
+    await expect(attempt(job, () => Promise.reject(new Error("database down")))).rejects.toThrow(
+      "database down",
+    );
+    expect(mocks.auditAs).toHaveBeenCalledTimes(1);
+    expect(mocks.auditAs.mock.calls[0]?.[1]).toMatchObject({
+      meta: { files: 3, incomplete: true },
+    });
+
+    const lost = fakeJob();
+    lost.updateProgress.mockRejectedValueOnce(new Error("redis down"));
+    await expect(attempt(lost, failing(counts))).rejects.toThrow("x");
+    expect(mocks.auditAs).toHaveBeenCalledTimes(2);
   });
 });
