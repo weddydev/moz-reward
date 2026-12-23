@@ -472,6 +472,8 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
   signInAs,
   shoot,
 }) => {
+  // The 1440 shot alone takes ~9 s on a phone project (KI-233): the journey ran at its 30 s limit, no step hung.
+  test.slow();
   const { shopCode } = await seedShopForCode(page.request);
   await fakeCamera(page, { decoder: "worker", deny: true });
   await signInAs("customer");

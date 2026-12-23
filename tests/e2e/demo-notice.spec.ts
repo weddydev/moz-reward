@@ -110,6 +110,8 @@ test.describe("[DI-04] demo notice", () => {
     page,
     shoot,
   }) => {
+    // Its 1440 shot takes several seconds on a phone project (KI-233).
+    test.slow();
     await demoOn(page);
     await page.goto("/");
     await hydrated(page);
