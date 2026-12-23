@@ -43,6 +43,7 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 - Lost phone and backup codes (`docs/plans/fu-A-mfareset.md`): may Support reset a shop owner's two-step, or only the admin owner? Going with: admin owner only
 - The same plan: is one approver enough, or a second person or a waiting time? Going with: one approver, no wait (accepted by the security check, with daily caps, an alert to both developers every time, and no way in with the password alone)
 - Is ringing the shop back on its application's phone number an acceptable identity check for the client's team? Going with: yes
+- Former shop workers can sign in to their own customer account only with their old password; email link and Google are refused. Allow both once they are on no shop team, have no admin role and no two-step left? It loosens a sign-in rule, so going with: no change until you say yes
 - Forgotten-password reset for shop staff and admins was never built (FOLLOWUPS): before launch? Going with: yes, as its own item
 ### Awaiting sign-off
 - none
