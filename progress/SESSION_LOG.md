@@ -3238,3 +3238,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-231 parts 4.1, 10.8, 14.1: 198 input schemas swept (12 unbounded inputs fixed), option inventories with a guard, body caps on `/api/sign-in/confirm` (4 KB) and `/api/auth/*` (64 KB).
 - `gate:task P5-14 P3-04 P4-01 P2-04` PASS (unit 6219, int 8521, E2E 45) on `10041c94`, same code as `92b8879c`; an earlier run failed only because another checkout dropped the shared test databases (KI-275). CI 51192477787 green.
 - `security-reviewer`: PASS on all commits after one MEDIUM was fixed (`6365b7b2`, rebased as `4d07c024`).
+
+## 2026-12-23 (06:44 IST) — lane A — fu-A-p512k landed, C-231 on staging (autopilot)
+- C-231 on staging: Deploy 51214693378 success; 12 pages 200, `/portal` redirects; a 70 KB sign-in body now answers 413 (400 before), signed-out session read 200.
+- P5-12 step K preparation: `scripts/rehearsal.ts` PASS on generated data in a local VM: RTO 7 min 46 s, RPO 23 s; RUNBOOK §14 and §6 rewritten; the release's demo sign-in check waits 30 s (KI-274).
+- `gate:task P5-12` PASS on `982cc00a` (unit 6166, int 8505, E2E 6); CI 51205666496 green on `8583a308`, which adds the rebase, `codeBehind` and the deploy's six SSH tries (KI-252).
+- NOT VERIFIED: P5-12 criterion 1 (the human's run with the real dump and key), `--source staging`, x86_64, R2; an actual recovery by the SSH retries.
