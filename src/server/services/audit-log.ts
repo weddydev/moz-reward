@@ -51,6 +51,7 @@ export const AUDIT_EXPORT_BATCH = 1000;
 
 export const AUDIT_LOG_MESSAGES = {
   tooLong: `Exports cover at most ${String(AUDIT_EXPORT_MAX_DAYS)} days. Narrow the date range and try again.`,
+  noDates: "Choose the first and last day to export, then try again.",
   tooMany: `That range holds more than ${AUDIT_EXPORT_MAX_ROWS.toLocaleString("en-GB")} rows. Narrow the filters and try again.`,
   stepUp: "Please confirm it's you with your authenticator app first.",
 } as const;

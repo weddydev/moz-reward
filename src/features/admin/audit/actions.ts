@@ -1,12 +1,13 @@
 "use server";
 
+import { auditRangeGiven } from "@/lib/audit-log";
 import { type PasskeyStepUpOptions, stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
 import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { Principal } from "@/server/authz/policies";
 import { AppError } from "@/server/errors";
-import { auditFiltersHash, exportFilters } from "@/server/services/audit-log";
+import { AUDIT_LOG_MESSAGES, auditFiltersHash, exportFilters } from "@/server/services/audit-log";
 import { auditExportStepUpInput } from "./input";
 
 /**
@@ -31,7 +32,11 @@ export const stepUpForAuditExportAction = defineAction({
     { ip },
   ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-    const filters = exportFilters(Object.fromEntries(new URLSearchParams(input.query)), new Date());
+    const params = Object.fromEntries(new URLSearchParams(input.query));
+    // Both days must be named (the page always sends them): a default range is today's, so a passkey's two calls either
+    // side of UK midnight would have different targets. Refused before a challenge or a code is spent.
+    if (!auditRangeGiven(params)) throw new AppError("VALIDATION", AUDIT_LOG_MESSAGES.noDates);
+    const filters = exportFilters(params, new Date());
     return stepUp({
       target: {
         sessionId,

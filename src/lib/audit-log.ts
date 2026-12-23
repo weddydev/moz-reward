@@ -106,6 +106,10 @@ export function parseAuditFilters(
   return { filters: { actor, action, entity, entityId, from, to }, notes };
 }
 
+/** Whether the parameters name both days themselves, so the filters they give don't depend on today's date. */
+export const auditRangeGiven = (params: AuditSearchParams): boolean =>
+  validDay(first(params["from"])) && validDay(first(params["to"]));
+
 /** Days covered, inclusive. */
 export const auditRangeDays = (f: Pick<AuditFilters, "from" | "to">): number =>
   daysBetween(f.from, f.to) + 1;
