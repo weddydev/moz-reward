@@ -39,3 +39,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | package.json | A | fu-A-rehash | 2026-12-23 14:04 |
 | next.config.ts | A | fu-A-camera | 2026-12-23 15:03 |
 | tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-p6low | 2026-12-23 15:22 |
+| src/styles/molten.css | A | fu-A-p6low | 2026-12-23 15:22 |
