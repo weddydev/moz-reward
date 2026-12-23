@@ -20,9 +20,14 @@ const one = (v: string | string[] | undefined): string | undefined =>
   typeof v === "string" ? v : undefined;
 
 /** By kind: someone whose two-step was reset is on the team already (P5-14); a closed link says nothing about either. */
-function titleOf(state: InvitePageState): string {
+function titleOf(state: InvitePageState): React.ReactNode {
   if (state.kind === "closed") return "Link expired";
-  return state.inviteKind === "reenrol" ? "Set up two-step verification" : "Join the team";
+  if (state.inviteKind === "join") return "Join the team";
+  return (
+    <>
+      Set up <span className="whitespace-nowrap">two-step</span> again
+    </>
+  );
 }
 
 /**

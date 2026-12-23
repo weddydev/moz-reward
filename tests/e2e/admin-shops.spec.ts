@@ -1,4 +1,6 @@
-import { expect, test, testApiHeaders } from "./support/test";
+import AxeBuilder from "@axe-core/playwright";
+import { TOTP } from "otpauth";
+import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
 /**
@@ -185,5 +187,259 @@ test.describe("[P2-12] admin shops", () => {
     // The view is over: the dashboard is no longer the admin's to open.
     await page.goto("/dashboard");
     await expect(page.getByTestId("view-as-banner")).toHaveCount(0);
+  });
+});
+
+const authenticator = (secret: string): TOTP => new TOTP({ secret, digits: 6, period: 30 });
+
+/** axe on the page as it stands (the guard scans only the one a test ends on), once its animations are over. */
+async function axeClean(page: Page): Promise<void> {
+  // Finite ones only: a loop never finishes.
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (a) =>
+          a.effect?.getComputedTiming().iterations === Infinity ||
+          (a.playState !== "running" && !a.pending),
+      ),
+  );
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(AXE_TAGS)
+    .exclude(".m-toast")
+    .analyze();
+  expect(
+    violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+  ).toEqual([]);
+}
+
+/** On a phone and a desktop width, then the project's own size again. */
+async function atWidths(
+  page: Page,
+  widths: readonly number[],
+  at: (width: number) => Promise<void>,
+): Promise<void> {
+  const before = page.viewportSize();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    await noHorizontalScroll(page);
+    await at(width);
+  }
+  if (before) await page.setViewportSize(before);
+}
+
+/**
+ * P5-14 (docs/plans/fu-A-mfareset.md): the admin owner resets a shop member's two-step from the shop page. Every refusal,
+ * race and limit: tests/integration/staff-second-factor{,-reset,-walls}.test.ts.
+ */
+test.describe("[P5-14] admin shops: reset two-step", () => {
+  /** Who this test resets. The platform allows 20 a day, which every spec and repeat run shares: out of the count. */
+  let member = "";
+  const forget = async (page: Page): Promise<void> => {
+    const res = await page.request.post("/api/test/staff-reset-forget", {
+      data: { email: member },
+      headers: testApiHeaders(),
+    });
+    expect(res.status()).toBe(200);
+  };
+  test.afterEach(async ({ page }) => {
+    if (member) await forget(page);
+    member = "";
+  });
+
+  test("[P5-14] the dialog asks how the person was checked, for their role; support sees no button", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.slow(); // phone projects draw the 1440 shots too (KI-233)
+    const owner = await signInAs("owner");
+    await signInAs("admin_support");
+    const path = await openShop(page, owner.shopCode ?? "");
+    await expect(page.getByTestId("shop-staff-row")).toHaveCount(1);
+    await expect(page.getByTestId("two-step-reset")).toHaveCount(0);
+
+    await signInAs("admin_owner", { totp: true });
+    await page.goto(path);
+    await page.getByTestId("two-step-reset").click();
+    const dialog = page.getByRole("dialog", { name: /^Reset two-step for / });
+    const go = page.getByTestId("two-step-reset-continue");
+    await expect(dialog).toBeVisible();
+    await expect(go).toBeDisabled();
+    await dialog.getByRole("radio", { name: "No", exact: true }).check();
+    await expect(dialog.getByRole("radio", { name: "Rang the owner back" })).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: /confirmed their staff member/ })).toHaveCount(
+      0,
+    );
+    await atWidths(page, [320, 1440], async (width) => {
+      await shoot(`reset-two-step-dialog-${String(width)}`, { fullPage: false });
+    });
+    await dialog.getByRole("radio", { name: "Rang the owner back" }).check();
+    await expect(go).toBeEnabled();
+    // A number that may be in someone else's hands: ringing it no longer counts.
+    await dialog.getByRole("radio", { name: "Yes, or I'm not sure" }).check();
+    await expect(go).toBeDisabled();
+    await expect(dialog.getByRole("radio", { name: "Rang the owner back" })).toHaveCount(0);
+    await dialog.getByRole("radio", { name: "Met in person" }).check();
+    await atWidths(page, [320, 1440], async (width) => {
+      await go.scrollIntoViewIfNeeded();
+      await expect(go).toBeInViewport();
+      await shoot(`reset-two-step-dialog-lost-${String(width)}`, { fullPage: false });
+    });
+    await axeClean(page);
+    await go.click();
+    const stepUp = page.getByRole("dialog", { name: "Confirm it's you" });
+    await expect(stepUp).toContainText("This resets two-step for");
+    // Changing their mind keeps the answers and resets nothing.
+    await page.keyboard.press("Escape");
+    await expect(stepUp).toHaveCount(0);
+    await expect(dialog.getByRole("radio", { name: "Met in person" })).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("two-step-link")).toHaveText("");
+  });
+
+  test("[P5-14] reset → the password alone opens nothing → the mailed link → a new authenticator → signed in", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+    mail,
+  }) => {
+    // Two devices, a step-up, an enrolment and two sign-ins: Linux WebKit needs the room (KI-10).
+    test.setTimeout(180_000);
+    const owner = await signInAs("owner", { totp: true });
+    member = owner.email;
+    await forget(page);
+    const admin = await signInAs("admin_owner", { totp: true });
+    await page.goto(`/admin/shops/${owner.shopId ?? ""}`);
+    await page.getByTestId("two-step-reset").click();
+    await page.getByRole("radio", { name: "No", exact: true }).check();
+    await page.getByRole("radio", { name: "Rang the owner back" }).check();
+    await page.getByTestId("two-step-reset-continue").click();
+    await page
+      .getByTestId("two-step-reset-step-up-code")
+      .fill(authenticator(admin.totpSecret ?? "").generate());
+    await page.getByTestId("two-step-reset-step-up-confirm").click();
+    const link = page.getByTestId("two-step-link");
+    await expect(link).toHaveText("Two-step was reset. The link is on its way.");
+    await expect(page.getByTestId("shop-staff-row")).toContainText("2FA off");
+
+    const theirs = await newClientContext(browser, baseURL ?? "");
+    try {
+      const p = await theirs.newPage();
+      const signIn = async (): Promise<void> => {
+        await p.getByLabel("Email").fill(owner.email);
+        await p.getByLabel("Password").fill(owner.password ?? "");
+        await p.getByRole("button", { name: "Continue" }).click();
+      };
+      await p.goto("/staff/sign-in");
+      await signIn();
+      await expect(p.getByRole("alert").filter({ hasText: "Open the link" })).toHaveText(
+        "Open the link in your two-step verification email on this device, then sign in.",
+      );
+      await p.goto("/dashboard");
+      await expect(p).toHaveURL(/\/staff\/sign-in/);
+
+      const sent = await page.request.post("/api/test/staff-reset-mail", {
+        data: { email: owner.email },
+        headers: testApiHeaders(),
+      });
+      expect(await sent.json()).toEqual({ sent: 1 });
+      const message = await mail.latestTo(owner.email);
+      expect(message.subject).toBe("Set up two-step verification for Moz Rewards again");
+      await p.goto(mail.firstLink(message.text) ?? "");
+      await expect(p).toHaveURL(/\/staff\/invite$/);
+      await expect(p.getByRole("heading", { name: "Set up two-step again" })).toBeVisible();
+      await expect(p.getByTestId("invite-intro")).toContainText(owner.email);
+      await expect(p.getByTestId("invite-sign-in")).not.toContainText(/invite|join/i);
+      await atWidths(p, [390, 1440], async (width) => {
+        await p.screenshot({
+          path: `.artifacts/screens/P5-14/reset-link-page-${String(width)}--${test.info().project.name}.png`,
+          fullPage: true,
+          animations: "disabled",
+          caret: "initial",
+        });
+      });
+      await axeClean(p);
+
+      await p.getByRole("link", { name: "Sign in", exact: true }).click();
+      await expect(p).toHaveURL(/\/staff\/sign-in\?/);
+      await signIn();
+      // Straight back to the link's page, where the new authenticator is connected.
+      await expect(p.getByTestId("invite-enrol")).toBeVisible({ timeout: 15_000 });
+      await p.getByLabel("Confirm your password").fill(owner.password ?? "");
+      await p.getByRole("button", { name: "Set up two-step verification" }).click();
+      await expect(p.getByAltText("QR code for your authenticator app")).toBeVisible();
+      await atWidths(p, [390, 1440], async (width) => {
+        await p.screenshot({
+          path: `.artifacts/screens/P5-14/reset-enrol-${String(width)}--${test.info().project.name}.png`,
+          fullPage: true,
+          animations: "disabled",
+          caret: "initial",
+        });
+      });
+      await p.getByText("Can't scan? Enter this key").click();
+      const mine = authenticator((await p.locator("details code").innerText()).trim());
+      await p.getByLabel("6-digit code").fill(mine.generate());
+      await p.getByRole("button", { name: "Turn on two-step verification" }).click();
+
+      await expect(p).toHaveURL(/\/staff\/sign-in\?reenrolled=1&returnTo=%2Fdashboard$/);
+      await expect(p.getByTestId("joined-notice")).toContainText(
+        "Two-step verification is set up again.",
+      );
+      await signIn();
+      const code = p.getByLabel("6-digit code from your authenticator app");
+      await code.fill(authenticator(owner.totpSecret ?? "").generate());
+      await p.getByRole("button", { name: "Verify" }).click();
+      await expect(p.getByText("That code didn't work.")).toBeVisible();
+      await code.fill(mine.generate({ timestamp: Date.now() + 30_000 }));
+      await p.getByRole("button", { name: "Verify" }).click();
+      await expect(p).toHaveURL(/\/dashboard$/);
+      await expect(p.getByRole("heading", { level: 1 })).toBeVisible();
+    } finally {
+      await theirs.close();
+    }
+
+    // The list once the link is used: two-step on, nothing left open.
+    await page.reload();
+    await expect(page.getByTestId("shop-staff-row")).toContainText("2FA on");
+    await expect(page.getByTestId("two-step-link")).toHaveText("");
+  });
+
+  test("[P5-14] the team list says how the emailed link stands, on a phone and a desktop", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.slow(); // phone projects draw the 1440 shot too (KI-233)
+    const owner = await signInAs("owner");
+    member = (await signInAs("staff", { shopId: owner.shopId ?? "" })).email;
+    await forget(page);
+    const admin = await signInAs("admin_owner", { totp: true });
+    await page.goto(`/admin/shops/${owner.shopId ?? ""}`);
+    const rows = page.getByTestId("shop-staff-row");
+    await expect(rows).toHaveCount(2);
+    const row = rows.filter({ hasText: "Staff" }).last();
+    await row.getByTestId("two-step-reset").click();
+    await page.getByRole("radio", { name: "No", exact: true }).check();
+    await page.getByRole("radio", { name: "Owner confirmed their staff member" }).check();
+    await page.getByTestId("two-step-reset-continue").click();
+    await page
+      .getByTestId("two-step-reset-step-up-code")
+      .fill(authenticator(admin.totpSecret ?? "").generate());
+    await page.getByTestId("two-step-reset-step-up-confirm").click();
+    await expect(page.getByText("Two-step was reset. The link is on its way.")).toBeVisible();
+    // Once the mail has gone, the list says until when the link works.
+    const staff = await page.request.post("/api/test/staff-reset-mail", {
+      data: { email: member },
+      headers: testApiHeaders(),
+    });
+    expect(await staff.json()).toEqual({ sent: 1 });
+    await page.reload();
+    await expect(page.getByText(/^Two-step was reset\. The link works until /)).toBeVisible();
+    await atWidths(page, [320, 1440], async (width) => {
+      await shoot(`reset-two-step-team-${String(width)}`);
+    });
   });
 });

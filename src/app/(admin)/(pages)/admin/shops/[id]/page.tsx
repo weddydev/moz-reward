@@ -102,13 +102,16 @@ function TwoStepReset({
         {note ?? (facts.link ? RESET_LINK[resetLinkState(facts.link, new Date())](facts.link) : "")}
       </p>
       {note === null ? (
-        <ResetTwoStep
-          shopId={shopId}
-          userId={member.userId}
-          name={member.name}
-          role={member.role}
-          otherShops={facts.otherShops}
-        />
+        // Right-aligned when the line above wraps too; the margin takes back the ghost button's own padding.
+        <div className="-mr-5 ml-auto">
+          <ResetTwoStep
+            shopId={shopId}
+            userId={member.userId}
+            name={member.name}
+            role={member.role}
+            otherShops={facts.otherShops}
+          />
+        </div>
       ) : null}
     </div>
   );

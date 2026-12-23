@@ -135,6 +135,8 @@ type SignedIn = {
   extraShopIds: string[];
   /** With `totp: true`: the enrolled authenticator secret (base32). */
   totpSecret?: string;
+  /** With `totp: true`: what they sign in with through the form (P5-14). */
+  password?: string;
   /** A customer's member ID (P2-13). */
   memberId?: string | null;
 };
