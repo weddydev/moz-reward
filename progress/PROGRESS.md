@@ -50,7 +50,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **GITHUB_MODE:** `free` (H-25, 9 Nov; ENGINEERING §16).
 - **Target:** none: no deadline (human, 20 Nov 2026; CLAUDE.md "Pace").
 - **Last updated:** 2026-12-22 23:59 IST, Badshah (DI-05 done, DI closed; P6 next)
-- **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed.
+- **Staging and production:** one Hostinger VPS 72.61.17.208; staging live since 15 Nov (origin lock via Cloudflare proxy + firewall + AOP until launch, T-5). Production not deployed; its address will be `app.mozrewards.com` (the root domain is for the website; human, 23 Dec).
 
 ## Now
 - **Parallel mode** since 23 Dec 2026 (also 3–17 Dec). **Phase DR** (demo release by 21 Dec) runs first: `docs/phases/DR.md`.

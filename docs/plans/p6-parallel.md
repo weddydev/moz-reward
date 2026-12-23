@@ -14,6 +14,16 @@ P5-12 → P5-11 → P5-13 step C → P6-01 → P5-14 is a chain, and P5-12's nex
 | 4 | `fu-A-p511prep`: P5-11 k6 profiles, restart and reconcile scripts, written and checked locally, not run on staging | follow-ups in its own area |
 | 5 | follow-ups in its own area: `fu-A-p514low` (C-231/C-313 review LOWs, script guards, one test database set per checkout, KI-275), `fu-A-p514low2` (older review LOWs of P5-01, P5-07, P5-A and P2-16, no migration), `fu-A-p514db` (the follow-ups that need a migration: passkeys, self-deletion confirm, auth role grants, device signals) | |
 
+## Added by the human, 23 Dec 2026 (15:40 IST), ahead of the other open items
+1. **`fu-A-demofix` (lane A, first):** six issues talha.syed found on the demo. Each is reproduced before it is fixed, fixed test first, and lands on staging as soon as it is green.
+   1. Review help ("Help me write it") isn't there in the reviews and ratings section.
+   2. Reviews don't reach Google.
+   3. A new review shows only after a long wait and several refreshes.
+   4. An offer a shop sends reaches the customer neither as a push message nor in the app.
+   5. The shop owner's scanner doesn't open the camera (`fu-A-camera` was landing at the time; check on staging after it).
+   6. **Major:** several gold requests in a row: approving one does nothing, and a later request pays an earlier request's amount.
+2. **`fu-B-appdomain` (lane B):** the production app moves from `mozrewards.com` to `app.mozrewards.com` in every setting, guide and listing (DECISIONS 23 Dec). Staging's settings don't change.
+
 ## Rules for this run
 - **Security:** `fu-B-p601tool` (personal data) gets the `security-reviewer` design check before building and a full diff review. `fu-A-c313` (public insert policy) gets a diff review before landing.
 - **`docs/RUNBOOK.md` is lane B's** until P5-13 step B is on main. Lane A keeps runbook text for step K in `docs/plans/p5-12.md` and signals it.
