@@ -6,6 +6,7 @@
   "schedule": ["before 7am on monday"],
   "internalChecksFilter": "strict",
   "prConcurrentLimit": 4,
+  "rebaseWhen": "conflicted",
   "automerge": false,
   "rangeStrategy": "pin",
   "lockFileMaintenance": {
