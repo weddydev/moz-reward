@@ -39,6 +39,7 @@ Running.
 - **P5-12 step K preparation** on main: the rebuild-and-restore rehearsal tool, a corrected runbook, a longer wait for a new host's first sign-in, and deploy connection retries.
 - **P5-11 preparation** on main: load-test profiles, a restart test and a lost-or-doubled-job check, tried on a laptop only. On staging, checked 08:06.
 - **Follow-up batch 1** (`fu-A-p514low`) on main: eight small security and robustness fixes from earlier reviews, and test runs in two folders no longer disturb each other.
+- **Follow-up batch 2** (`fu-A-p514low2`) on main: eight older review fixes, and Edit profile no longer loses a name or phone number typed before the page is ready. Batch 1 is on staging, checked 08:41.
 ### Parked (needs you)
 - **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
 - **Sentry:** Claude can't open it. Look for new errors since 02:00 on 23 Dec.

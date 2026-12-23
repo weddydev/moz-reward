@@ -3256,3 +3256,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P5-11 prep on staging: main CI 51224117989 green, Deploy 51228336328 success on try 1, 12 pages fine and sign-in limits as expected (08:06).
 - Batch 2's first CI (51222471320) was red on iphone14: a phone number typed on Edit profile before the page was ready was cleared. Fixed in the product (`1218d002`, KI-20), test first.
 - NOT VERIFIED: Sentry after tonight's deploys; the `moz-deploy` changes on the host (they reach it at the next `harden.sh` run).
+
+## 2026-12-23 (08:42 IST) — lane A — fu-A-p514low2 landed, fu-A-p514low on staging (autopilot)
+- `fu-A-p514low2`: `gate:task` PASS on `0b3659f5` (unit 6350, int 8550, E2E 95 passed, 4 skipped); after it only `body-reads.test.ts` and the Edit profile fix `1218d002`, covered by the pre-push check and CI 51228858395 (green, no flakes). Security PASS.
+- `fu-A-p514low` on staging: main CI 51229805591 green, Deploy 51233618209 success on try 1, 12 pages fine and sign-in limits as expected (08:41).
+- `fu-A-p514db` security re-review PASS. Its CI had one red test of ~14,900: the forged unsubscribe token equalled the real one (about 1 run in 1,024, KI-278); test fixed on `wip/fu-A-p514tools`, job re-running.
+- NOT VERIFIED: Sentry after tonight's deploys; a real Google sign-in once 0151 is on staging.
