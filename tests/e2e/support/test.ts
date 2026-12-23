@@ -16,6 +16,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import type { ActorRole } from "@/server/testing/factories";
+import { readsRetryOnReset } from "./route-fetch";
 import { CONSENT_COOKIE, CONSENT_VERSION } from "../../../src/lib/consent";
 import { TEST_API_HEADER, testApiToken } from "../../../src/lib/test-api-token";
 import { countEmailsTo, firstLink, latestEmailTo } from "../../support/mailpit";
@@ -375,6 +376,17 @@ export const test = base.extend<Fixtures & Options>({
 
   analyticsConsent: ["denied", { option: true }],
   realtime: [false, { option: true }],
+
+  // KI-112: a test's own GETs survive an idle keep-alive socket the server has just closed (`page.request` is
+  // `context.request`).
+  context: async ({ context }, provide) => {
+    readsRetryOnReset(context.request);
+    await provide(context);
+  },
+  request: async ({ request }, provide) => {
+    readsRetryOnReset(request);
+    await provide(request);
+  },
 
   // Unhandled promise rejections don't always surface as `pageerror` (WebKit); re-raise them as errors.
   page: async ({ page, analyticsConsent, baseURL }, provide) => {
