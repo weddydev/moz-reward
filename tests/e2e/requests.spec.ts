@@ -132,11 +132,13 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
     await expect(row).toContainText(/Last visit \d{1,2} [A-Z][a-z]{2} \d{4}/);
     await expect(row).toHaveAttribute("data-status", "pending");
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`requests-queue-${String(width)}`);
     }
+    if (home) await page.setViewportSize(home);
 
     await row.getByRole("button", { name: `Approve ${NAME}` }).click();
     const form = page.getByTestId("approve-form");

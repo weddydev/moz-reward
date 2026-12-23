@@ -112,10 +112,12 @@ test("[P3-03] the team filters and pages its feedback, and replies once; a colle
     await expect(page.getByText("No ratings yet")).toBeVisible({ timeout: SERVER_MS });
     await expect(page.getByText("No feedback yet")).toBeVisible();
     const both = async (name: string, fullPage = true): Promise<void> => {
+      const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
       for (const width of [320, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await shoot(`${name}-${String(width)}`, { fullPage });
       }
+      if (home) await page.setViewportSize(home);
     };
     await both("feedback-empty", false);
 

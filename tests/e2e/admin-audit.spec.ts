@@ -71,6 +71,7 @@ test.describe("[P2-15] admin Audit log", () => {
     await page.goto(`/admin/audit?action=admin.read&entityId=no-such-entity`);
     await expect(page.getByTestId("audit-empty")).toBeVisible({ timeout: 15_000 });
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await page.goto("/admin/audit?action=admin.read");
@@ -78,6 +79,7 @@ test.describe("[P2-15] admin Audit log", () => {
       await noHorizontalScroll(page);
       await shoot(`audit-${String(width)}`, { fullPage: true });
     }
+    if (home) await page.setViewportSize(home);
 
     // Export: a wrong code is refused; the right one downloads the CSV for these filters.
     await page.getByTestId("audit-export").click();

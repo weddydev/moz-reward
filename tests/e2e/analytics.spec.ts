@@ -101,6 +101,7 @@ test.describe("[P2-07] Analytics", () => {
     await expect(top.locator("td").nth(1)).toHaveText("2");
     await expect(page.locator("body")).not.toContainText("NaN");
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
@@ -113,6 +114,7 @@ test.describe("[P2-07] Analytics", () => {
       }
       await shoot(`analytics-30-${String(width)}`);
     }
+    if (home) await page.setViewportSize(home);
 
     // The range tabs: 7 and 90 days, in the URL.
     await page.getByRole("tab", { name: "7 days" }).click();
