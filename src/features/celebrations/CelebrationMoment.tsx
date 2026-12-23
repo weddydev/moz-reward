@@ -367,7 +367,13 @@ export default function CelebrationMoment({
           }
         />
         {receipt && moment.receipt ? (
-          <div ref={printed} tabIndex={-1} aria-label="Receipt" className="outline-none">
+          <div
+            ref={printed}
+            tabIndex={-1}
+            role="group"
+            aria-label="Receipt"
+            className="outline-none"
+          >
             <ReceiptCard receipt={moment.receipt} print />
           </div>
         ) : null}

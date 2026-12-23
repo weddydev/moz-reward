@@ -1,4 +1,4 @@
-import { expect, test } from "./support/test";
+import { expect, taskIdFrom, test } from "./support/test";
 
 /**
  * Self-tests for the console/network guard (P0-17 acceptance: "fails a deliberately erroring page
@@ -13,6 +13,15 @@ test.describe("[P0-17] console/network guard", () => {
   test("passes on a clean page", async ({ page }) => {
     await page.goto("/dev/guard-check?mode=ok");
     await expect(page.getByTestId("guard-status")).toHaveText("ready");
+  });
+
+  test("[P5-14] a title's ID names its screenshots' folder, for every kind of task", () => {
+    for (const id of ["P5-14", "P3-02b", "PD-01", "PX-04", "DR-02", "DI-01", "S-03", "J2"])
+      expect(taskIdFrom({ titlePath: ["file.spec.ts", `[${id}] a page looks right`] })).toBe(id);
+    // The innermost title that has one; nothing else in brackets counts.
+    expect(taskIdFrom({ titlePath: ["f", "[DI-01] /join", "[P5-14] labels"] })).toBe("P5-14");
+    for (const title of ["no ID", "[DX-01] unknown", "[DI-1] short", "DI-01 without brackets"])
+      expect(taskIdFrom({ titlePath: ["f", title] })).toBe("untagged");
   });
 
   for (const mode of ["console-error", "throw", "rejection", "hydration", "axe"] as const) {

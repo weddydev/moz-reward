@@ -59,9 +59,10 @@ export function SellerCardView({
           prefetch={false}
           direction="forward"
           className="flex items-center gap-4"
-          aria-label={`${seller.name}'s profile`}
         >
+          {/* Named by what it shows, then where it goes: a label in its place would hide the rest (WCAG 2.5.3). */}
           {body}
+          <span className="sr-only">View profile</span>
           <Icon icon={ChevronRight} size={20} />
         </TransitionLink>
       ) : (

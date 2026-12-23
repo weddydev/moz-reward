@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { StepUpDialog } from "@/features/admin/StepUpDialog";
+import { isChunkLoadError } from "@/lib/chunk-load";
 import { cx } from "@/lib/cx";
 import { LAST_OWNER_PASSKEY_MESSAGE } from "@/lib/passkeys";
 import { useHydrated } from "@/lib/use-hydrated";
-import { thrownErrorMessage } from "./network";
+import { networkErrorMessage, thrownErrorMessage } from "./network";
 import { removePasskeyAction, stepUpForPasskeyAddAction } from "./passkey-actions";
 import { PasskeyStepUpProvider, useWebAuthn } from "./passkey-step-up";
 
@@ -97,7 +98,9 @@ export function PasskeyManager({
       setStatus({ tone: "ok", text: "Passkey added." });
       router.refresh();
     } catch (err) {
-      setStatus({ tone: "error", text: thrownErrorMessage(err) });
+      // The passkey code couldn't be fetched (offline, a deploy replaced it: KI-384): no bug, and trying again helps.
+      const text = isChunkLoadError(err) ? networkErrorMessage() : thrownErrorMessage(err);
+      setStatus({ tone: "error", text });
     } finally {
       setAdding(false);
     }

@@ -544,6 +544,7 @@ const marketListingsInput = z
               .regex(/^\+44\d{10}$/)
               .optional(),
             phoneHidden: z.boolean().optional(),
+            photos: z.number().int().min(1).max(5).optional(),
           })
           .strict(),
       )

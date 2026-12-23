@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { render } from "@testing-library/react";
+import { createElement } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { keepFocus, LANDING, quietAnnouncer, watchScrolled } from "./a11y-watch";
 import { focusNewPage } from "./focus-page";
@@ -132,6 +134,23 @@ it("[P5-09] a page's name is said once: by the heading that takes the focus, els
   goTo("/wallet");
   await seen();
   expect(region.getAttribute("aria-live")).toBe("assertive");
+  off();
+});
+
+// Next.js's own component, not a copy: an upgrade that drops or renames its element, or closes its root, fails here.
+it("[P5-14] Next.js still announces a new page from the element quietAnnouncer looks for", async () => {
+  const { AppRouterAnnouncer } = await import("next/dist/client/components/app-router-announcer");
+  render(createElement(AppRouterAnnouncer, { tree: ["", {}] }));
+  const region = document
+    .querySelector("next-route-announcer")
+    ?.shadowRoot?.querySelector("[aria-live]");
+  expect(region?.getAttribute("aria-live")).toBe("assertive");
+  const off = quietAnnouncer();
+  history.pushState(null, "", "/offers");
+  el("main").innerHTML = "<h1>Offers</h1>";
+  focusNewPage(el("main"));
+  await seen();
+  expect(region?.getAttribute("aria-live")).toBe("off");
   off();
 });
 

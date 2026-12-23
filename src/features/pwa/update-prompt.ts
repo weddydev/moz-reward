@@ -44,6 +44,8 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
     if (tapped?.state === "redundant") forget();
     if (tapped?.state === "activated") {
       hide();
+      // Started, whatever still delays the reload: nothing has to leave the old worker alone any more (KI-370).
+      setUpdateStarting(false);
       if (updatesHeld()) return;
       forget();
       off.abort();

@@ -169,6 +169,18 @@ describe("[P5-02] update prompt", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it("[P5-13] a version that starts while a flow is open frees the offline warm-up at once, not at the reload", () => {
+    const worker = arrive();
+    press("onPress");
+    const release = holdUpdates("pending-request");
+    expect(updateStarting()).toBe(true);
+    takeOver(worker);
+    expect(updateStarting()).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+    release();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("[P5-02] hidden while offline, offered once back online", () => {
     online = false;
     arrive();

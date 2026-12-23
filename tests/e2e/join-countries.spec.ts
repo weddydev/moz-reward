@@ -23,6 +23,17 @@ async function routeTiles(page: Page): Promise<string[]> {
   return asked;
 }
 
+/** The empty form's labels that don't fit their field at 320 px (they end in "…"). */
+async function cutLabels(page: Page): Promise<string[]> {
+  const before = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 900 });
+  const cut = await page.locator(".m-field label").evaluateAll((labels) => {
+    return labels.filter((l) => l.scrollWidth > l.clientWidth).map((l) => l.textContent);
+  });
+  if (before) await page.setViewportSize(before);
+  return cut;
+}
+
 async function shootWidths(
   page: Page,
   shoot: (name: string, opts?: { fullPage?: boolean }) => Promise<string>,
@@ -60,7 +71,10 @@ test.describe("[DI-01] /join outside the UK", () => {
     await expect(page.getByTestId("join-postcode-find")).toHaveCount(0);
     await expect(page.getByTestId("join-pin-map")).toBeVisible();
     await expect(page.getByText("Optional. Like 12271.")).toBeVisible();
-    await expect(page.getByText("Company registration number")).toBeVisible();
+    await expect(page.getByLabel("Company number")).toHaveAccessibleDescription(
+      "Optional. Your Commercial Registration (CR) number.",
+    );
+    expect(await cutLabels(page), "labels cut at 320").toEqual([]);
     await expect.poll(() => tiles.length).toBeGreaterThan(0);
 
     const email = uniqueEmail("join-sa");

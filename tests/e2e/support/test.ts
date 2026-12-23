@@ -276,7 +276,8 @@ async function resizeObserved(page: Page): Promise<void> {
 const SCREENSHOT_MAX_PX = 32_767;
 /** Segment height (CSS px) when a page is taller than the limit even at CSS scale. */
 const SCREENSHOT_SEGMENT_PX = 16_000;
-const TASK_ID = /\[((?:P\d|PD|S)-\d{2}|J\d{1,2})\]/;
+/** The IDs a title may carry (`scripts/check-test-titles.ts`): the screenshots' folder. */
+const TASK_ID = /\[(P\d-\d{2}[a-z]?|(?:PD|PX|DR|DI|S)-\d{2}|J\d{1,2})\]/;
 
 export function taskIdFrom(info: Pick<TestInfo, "titlePath">): string {
   for (const part of [...info.titlePath].reverse()) {

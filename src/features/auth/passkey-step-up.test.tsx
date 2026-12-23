@@ -21,6 +21,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
+const { networkErrorMessage } = await import("./network");
 const { PasskeyStepUpProvider } = await import("./passkey-step-up");
 const { PASSKEY_CANCELLED_MESSAGE, proveWithPasskey } = await import("./prove-with-passkey");
 const { StepUpDialog } = await import("@/features/admin/StepUpDialog");
@@ -89,6 +90,29 @@ describe("[P5-07] proveWithPasskey: the two calls of one step-up action", () => 
       },
     });
     expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] the prompt's code can't be fetched: the network's words, not \"cancelled\" (KI-384)", async () => {
+    vi.stubGlobal("reportError", vi.fn());
+    vi.resetModules();
+    vi.doMock("@simplewebauthn/browser", () => {
+      throw new Error("Failed to load chunk");
+    });
+    try {
+      const { proveWithPasskey: prove } = await import("./prove-with-passkey");
+      const call = vi.fn().mockResolvedValue({ ok: true, data: OPTIONS });
+      const res = await prove(call);
+      expect(res).toMatchObject({
+        ok: false,
+        error: { code: "VALIDATION", fieldErrors: { code: [networkErrorMessage()] } },
+      });
+      expect(call).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doMock("@simplewebauthn/browser", () => ({
+        startAuthentication: webauthn.startAuthentication,
+      }));
+      vi.unstubAllGlobals();
+    }
   });
 
   it("[P5-07] a refused first call (e.g. no passkey on the account) is answered as is, with no prompt", async () => {

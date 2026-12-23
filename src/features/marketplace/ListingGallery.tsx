@@ -48,7 +48,12 @@ export function ListingGallery({
           tabIndex={0}
         >
           {photos.map((p, i) => (
-            <div key={p.url} aria-label={`Photo ${String(i + 1)} of ${String(photos.length)}`}>
+            <div
+              key={p.url}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`Photo ${String(i + 1)} of ${String(photos.length)}`}
+            >
               <ListingPhotoImage
                 photo={p}
                 sizes="(min-width: 1024px) 560px, 100vw"

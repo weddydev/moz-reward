@@ -8,6 +8,7 @@ import { leaveSheets, sheetHistory } from "@/components/ui/sheet-history";
 import { watchStatuses } from "./announce";
 import { watchForms } from "./focus-invalid";
 import { focusNewPage, nowhere } from "./focus-page";
+import { onPageChange } from "./page-changes";
 
 /** Marks the block that took the focus: not a control, so it draws no ring (globals.css). */
 export const LANDING = "data-focus-landing";
@@ -92,7 +93,7 @@ export function keepFocus(): () => void {
       to.el.focus({ preventScroll: true });
     else if (!land(to.places)) focusNewPage(document.body);
   };
-  const gone = new MutationObserver(() => {
+  const unwatch = onPageChange(() => {
     if (!used || used.el.isConnected) return;
     const was = used;
     used = null;
@@ -112,12 +113,11 @@ export function keepFocus(): () => void {
   document.addEventListener("focusin", onFocus);
   document.addEventListener("focusout", onBlur);
   document.addEventListener(FOCUS_LOST, onLost);
-  gone.observe(document.body, { childList: true, subtree: true });
   return () => {
     document.removeEventListener("focusin", onFocus);
     document.removeEventListener("focusout", onBlur);
     document.removeEventListener(FOCUS_LOST, onLost);
-    gone.disconnect();
+    unwatch();
   };
 }
 
@@ -128,7 +128,7 @@ export function keepFocus(): () => void {
  */
 export function quietAnnouncer(): () => void {
   let path = location.pathname;
-  const watch = new MutationObserver(() => {
+  return onPageChange(() => {
     if (path === location.pathname) return;
     path = location.pathname;
     const moving = nowhere() || document.activeElement?.matches("h1[tabindex='-1']");
@@ -138,10 +138,6 @@ export function quietAnnouncer(): () => void {
       ?.shadowRoot?.querySelector("[aria-live]")
       ?.setAttribute("aria-live", moving ? "off" : "assertive");
   });
-  watch.observe(document.body, { childList: true, subtree: true });
-  return () => {
-    watch.disconnect();
-  };
 }
 
 /** Once an overlay's body is scrolled, `data-scrolled` fades its top edge under the pinned heading. */
