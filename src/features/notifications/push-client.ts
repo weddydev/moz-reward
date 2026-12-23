@@ -166,19 +166,27 @@ export async function turnOffPush(): Promise<{ ok: boolean; message: string }> {
  * the browser's subscription is dropped too, so the screens show push as off and only a press turns it on.
  * With permission but no subscription (the phone cleared the site's storage), it is made again when the server
  * remembers that push was on here in this very session (P5-02).
+ * The answer: true when nothing of someone else's can ring here any more; false when a subscription may still be here
+ * and the server didn't say whose it is (a limit, an error, no network). A phone that changed hands needs it (P5-13).
  */
-export async function rebindPush(): Promise<void> {
+export async function rebindPush(): Promise<boolean> {
   const key = vapidKey();
-  if (process.env.NODE_ENV !== "production" || !key || !pushApis()) return;
-  if (Notification.permission !== "granted") return;
+  if (process.env.NODE_ENV !== "production" || !key || !pushApis()) return true;
+  if (Notification.permission !== "granted") return true;
   try {
-    await oneTab(() => rebindOrRestore(key));
+    let settled = false;
+    await oneTab(async () => {
+      settled = await rebindOrRestore(key);
+    });
+    return settled;
   } catch {
     // Push service unreachable, or a browser that wants a press to subscribe again: the settings screen can.
+    return false;
   }
 }
 
-async function rebindOrRestore(key: Uint8Array<ArrayBuffer>): Promise<void> {
+/** `rebindPush`'s work and answer. */
+async function rebindOrRestore(key: Uint8Array<ArrayBuffer>): Promise<boolean> {
   const reg = await existingRegistration();
   if (reg && (await reg.pushManager.getSubscription())) {
     const { sub, replaced } = await currentSubscription(reg, key);
@@ -187,17 +195,18 @@ async function rebindOrRestore(key: Uint8Array<ArrayBuffer>): Promise<void> {
       rebind: true,
       ...(replaced === null ? {} : { previousEndpoint: replaced }),
     });
-    if (res.ok && !res.data.subscribed) {
-      await sub.unsubscribe().catch(() => false);
-      changed();
-    }
-    return;
+    if (!res.ok) return false;
+    if (res.data.subscribed) return true;
+    const dropped = await sub.unsubscribe().catch(() => false);
+    changed();
+    return dropped;
   }
   const answer = await pushRestorable({});
-  if (!answer.ok || !answer.data.restorable) return;
+  if (!answer.ok || !answer.data.restorable) return true;
   const { sub } = await currentSubscription(await registration(), key);
   // Refused or unreachable: a subscription the server doesn't hold would show push as on and never ring.
   const saved = await restorePush(subscriptionInput(sub)).catch(() => null);
   if (!saved?.ok) await sub.unsubscribe().catch(() => false);
   changed();
+  return true;
 }

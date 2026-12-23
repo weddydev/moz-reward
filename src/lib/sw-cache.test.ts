@@ -468,6 +468,29 @@ describe("[P5-02] photos: our own public ones, 60 at most, gone at sign-out", ()
     expect(w.paths("moz-images-v1")).toEqual(["/demo/shops/b.jpg"]);
   });
 
+  it("[P5-13] also when the other account's card lands before its page says whose it is", async () => {
+    const w = await restarted(DAY);
+    w.net.current = () => snapshot("B", w.clock.now);
+    await w.get(CARD);
+    expect(w.names()).toEqual(["moz-card-token"]);
+    await w.post({ type: "owner", owner: "B" });
+    expect(w.names()).toEqual(["moz-card-token"]);
+  });
+
+  it("[P5-13] or at the same moment", async () => {
+    const w = await restarted(DAY);
+    w.net.current = () => snapshot("B", w.clock.now);
+    await Promise.all([w.post({ type: "owner", owner: "B" }), w.get(CARD)]);
+    expect(w.names()).toEqual(["moz-card-token"]);
+  });
+
+  it("[P5-13] the same person's fresh card after a restart keeps them", async () => {
+    const w = await restarted(DAY - 1);
+    w.net.current = () => snapshot("A", w.clock.now);
+    await w.get(CARD);
+    expect(w.names()).toEqual(["moz-card-token", "moz-images-v1"]);
+  });
+
   it("[P5-13] a restart keeps them while a snapshot says it is the same person", async () => {
     const w = await restarted(DAY - 1);
     await w.post({ type: "owner", owner: "A" });

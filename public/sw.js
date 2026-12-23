@@ -58,6 +58,8 @@ const PUSH_GENERIC = { title: "Moz Rewards", body: "You have a new notification.
 let generation = 0;
 /** The signed-in account's tag as its pages report it; undefined when unknown (worker just started, signed out). */
 let owner = /** @type {string | undefined} */ (undefined);
+/** The account the kept photos are known to go with (`claimPhotos`); undefined until checked in this worker's life. */
+let photosOf = /** @type {string | undefined} */ (undefined);
 let shellFetchedAt = 0;
 /**
  * Set when a navigation fails for lack of network, cleared when one succeeds. Static files are intercepted only
@@ -299,6 +301,8 @@ async function keepSnapshot(
   const allowed = () =>
     startedIn === generation && typeof of === "string" && (owner === undefined || owner === of);
   if (!allowed()) return;
+  // Before the put: this copy must not vouch for photos that were here first.
+  await claimPhotos(of);
   const name = cacheOf(url);
   await (await caches.open(name)).put(url, copy);
   if (!allowed()) await caches.delete(name);
@@ -308,28 +312,37 @@ async function keepSnapshot(
 async function forgetPerson() {
   generation += 1;
   owner = undefined;
+  photosOf = undefined;
   await Promise.all(PERSONAL_CACHES.map((name) => caches.delete(name)));
 }
 
-/**
- * A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. Photos name nobody:
- * they stay only when this worker already knew the account, or a snapshot says they are the same person's. A worker
- * that has just started, with every snapshot past its day, can't tell, so they go (P5-13). `generation` is not bumped
- * then: this page's own card may be on its way, and `keepSnapshot` checks whose it is.
- */
+/** A page says whose it is (null: signed out). Another account's snapshots go; push is left alone. */
 async function setOwner(/** @type {unknown} */ tag) {
   if (tag === null) return forgetPerson();
   if (typeof tag !== "string" || tag.length === 0 || tag.length > 22) return;
-  let samePerson = owner === tag;
-  if (owner !== undefined && !samePerson) await forgetPerson();
+  if (owner !== undefined && owner !== tag) await forgetPerson();
   owner = tag;
   for (const url of SNAPSHOTS.keys()) {
     const hit = await keptSnapshot(url);
-    if (!hit) continue;
-    if ((await hit.json()).owner === tag) samePerson = true;
-    else await forgetPerson().then(() => (owner = tag));
+    if (hit && (await hit.json()).owner !== tag) await forgetPerson().then(() => (owner = tag));
+  }
+  await claimPhotos(tag);
+}
+
+/**
+ * Photos name nobody, so the first time this worker hears of an account (its page or its snapshot) they stay only when
+ * a snapshot already kept is that account's. A worker that has just started, with every snapshot past its day, can't
+ * tell whose they are: they go (P5-13). `generation` is not bumped: this account's own card may be on its way.
+ */
+async function claimPhotos(/** @type {string} */ tag) {
+  if (photosOf === tag) return;
+  let samePerson = false;
+  for (const url of SNAPSHOTS.keys()) {
+    const hit = await keptSnapshot(url);
+    if (hit && (await hit.json()).owner === tag) samePerson = true;
   }
   if (!samePerson) await caches.delete(IMAGE_CACHE);
+  photosOf = tag;
 }
 
 /** Our own public shop photos, plain or through the image optimiser; anything unusual in the address is not one. */

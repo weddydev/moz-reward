@@ -12,12 +12,16 @@ const OLD_KEY = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 9)]).toString(
 const actions = vi.hoisted(() => ({
   calls: [] as Array<[string, unknown]>,
   subscribed: true,
+  answer: "ok",
   restorable: false,
   restore: "ok",
 }));
 vi.mock("./push-actions", () => ({
   subscribePush: (input: unknown) => {
     actions.calls.push(["subscribe", input]);
+    if (actions.answer === "down") return Promise.reject(new TypeError("Failed to fetch"));
+    if (actions.answer === "refused")
+      return Promise.resolve({ ok: false, error: { code: "RATE_LIMITED", message: "no" } });
     return Promise.resolve({ ok: true, data: { subscribed: actions.subscribed, dropped: 0 } });
   },
   pushRestorable: () => {
@@ -70,6 +74,7 @@ const pushManager = {
 beforeEach(() => {
   actions.calls.length = 0;
   actions.subscribed = true;
+  actions.answer = "ok";
   actions.restorable = false;
   actions.restore = "ok";
   current = null;
@@ -148,6 +153,37 @@ describe("[P3-07] push re-bind and key change in the browser (step C review #1, 
       ["browser-unsubscribe", OLD],
       ["subscribe", { endpoint: "https://fcm.googleapis.com/fcm/send/new", keys }],
     ]);
+  });
+});
+
+describe("[P5-13] a re-bind says whether this browser's push is settled (a phone that changed hands)", () => {
+  it.each([
+    ["the signed-in user's own", true],
+    ["someone else's: dropped", false],
+  ])("[P5-13] the server answers, %s", async (_what, subscribed) => {
+    const { rebindPush } = await import("./push-client");
+    current = browserSub(OLD, KEY);
+    actions.subscribed = subscribed;
+    expect(await rebindPush()).toBe(true);
+    expect(current.unsubscribe).toHaveBeenCalledTimes(subscribed ? 0 : 1);
+  });
+
+  it.each(["refused", "down"])(
+    "[P5-13] no answer (%s): not settled, the subscription is still there",
+    async (how) => {
+      const { rebindPush } = await import("./push-client");
+      current = browserSub(OLD, KEY);
+      actions.answer = how;
+      expect(await rebindPush()).toBe(false);
+      expect(current.unsubscribe).not.toHaveBeenCalled();
+    },
+  );
+
+  it("[P5-13] no subscription, or no permission: nothing can ring", async () => {
+    const { rebindPush } = await import("./push-client");
+    expect(await rebindPush()).toBe(true);
+    vi.stubGlobal("Notification", { permission: "default" });
+    expect(await rebindPush()).toBe(true);
   });
 });
 
