@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { inviteAllowsEnrolment } from "@/server/auth/invite-enrolment";
-import { hasConfirmedFactor } from "@/server/auth/second-factor-wall";
+import { hasConfirmedFactor, sessionWall } from "@/server/auth/second-factor-wall";
 import type { AuthSession } from "@/server/auth/session";
 import { acceptInvite, readInvitePage, startInviteAccount } from "@/server/auth/staff-invite";
 import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
@@ -317,6 +317,53 @@ describe("[P5-14] rule 4: after a two-step reset the password alone opens nothin
       expect(hasSession(res), path).toBe(false);
     }
     expect(await sessionsOf(m.user.id)).toHaveLength(0);
+  });
+
+  it("removed from the team after a reset: the password opens nothing and changes nothing, until another shop invites them", async () => {
+    const m = await member();
+    const { token } = await reset(m.shop.id, m.user.id);
+    const inside = cookieOf(await signIn(m.user.email, held(token)));
+    await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.userId, m.user.id));
+    const other = await member();
+    const theirs = await joinInvite(other.user.email);
+    for (const cookie of ["", held(token), held(theirs), held("x".repeat(43))]) {
+      const res = await signIn(m.user.email, cookie);
+      expect(res.status, cookie).toBe(403);
+      expect(hasSession(res), cookie).toBe(false);
+    }
+    // Leaving the team ended the session begun under the link; one of another kind changes no password either.
+    const change = { currentPassword: TEST_PASSWORD, newPassword: NEW_PASSWORD };
+    expect((await post("/change-password", change, inside)).status).toBeGreaterThanOrEqual(400);
+    const join = await joinInvite(m.user.email);
+    const res = await signIn(m.user.email, held(join));
+    expect(res.status).toBe(200);
+    const cookie = cookieOf(res);
+    expect((await sessionsOf(m.user.id)).map((s) => s.mfaVerified)).toEqual([false]);
+    expect((await post("/change-password", change, held(join, cookie))).status).toBe(403);
+    // The invite does what it is for: a new second factor, after which password and code sign them in.
+    const { totpURI } = await enrol(cookie, join);
+    const verified = await post(
+      "/two-factor/verify-totp",
+      { code: totpFromUri(totpURI) },
+      held(join, cookie),
+    );
+    expect(verified.status).toBe(200);
+    const challenge = await signIn(m.user.email);
+    expect(challenge.status).toBe(200);
+    expect(hasSession(challenge)).toBe(false);
+  });
+
+  it("a former member who kept their two-step signs in as before, and so does one without any by a customer's link", async () => {
+    const m = await member();
+    await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.userId, m.user.id));
+    expect((await signIn(m.user.email)).status).toBe(200);
+    const wall = (path: string | undefined, userId: string) =>
+      sessionWall(userId, new Headers(), { trusted: false, path });
+    expect(await wall("/sign-in/email", m.user.id)).toBe("open");
+    await db().delete(twoFactors).where(eq(twoFactors.userId, m.user.id));
+    expect(await wall("/sign-in/email", m.user.id)).toBe("refused");
+    expect(await wall("/magic-link/verify", m.user.id)).toBe("open");
+    expect(await wall("/callback/:id", m.user.id)).toBe("open");
   });
 
   it("nothing changes for a member who has two-step and no reset, for a password account on no team, or for one who only has a passkey", async () => {

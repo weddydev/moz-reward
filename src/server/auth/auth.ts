@@ -346,6 +346,7 @@ function createAuth() {
             // P5-14 rule 4: after a two-step reset the password alone opens nothing (second-factor-wall.ts).
             const wall = await sessionWall(session.userId, hookHeaders(ctx), {
               trusted: isTest && !ctx?.request,
+              path: ctx?.path,
             });
             if (wall === "refused") throw new APIError("FORBIDDEN", TWO_STEP_LINK_NEEDED);
             // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
@@ -379,7 +380,7 @@ function createAuth() {
             const allowed = await sessionStillAllowed(
               { id: session.id, userId: session.userId, mfaVerified: session.mfaVerified === true },
               hookHeaders(ctx),
-              { trusted: isTest && !ctx?.request },
+              { trusted: isTest && !ctx?.request, path: ctx?.path },
             );
             if (!allowed) throw new APIError("FORBIDDEN", TWO_STEP_LINK_NEEDED);
             // P4-08 (C-102): a hashed device signal for the fraud rules, recorded after the response and bounded,
