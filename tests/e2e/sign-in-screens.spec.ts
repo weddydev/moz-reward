@@ -66,7 +66,7 @@ test("[P0-06] staff sign-in and TOTP enrolment screens", async ({ page, createUs
   await shoot("staff-totp-needs-invite");
 });
 
-/** What a browser's text size setting does (Android's font size, Safari's text zoom): every text doubles, boxes don't. */
+/** Stands in for a larger text size: every text doubles, boxes don't. A real phone's own text setting isn't checked here. */
 async function doubleText(page: Page): Promise<void> {
   await page.evaluate(() => {
     const all = [...document.querySelectorAll<HTMLElement>("body *")];
@@ -77,33 +77,38 @@ async function doubleText(page: Page): Promise<void> {
   });
 }
 
-test("[P5-14] text at twice its size: the sign-in button's words stay inside the button", async ({
-  page,
-  shoot,
-}) => {
-  for (const width of [320, 390, 1440]) {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/sign-in");
-    const send = page.getByRole("button", { name: "Email me a sign-in link" });
-    await expect(send).toBeEnabled();
-    await doubleText(page);
-    await expect(send).toHaveCSS("font-size", "32px");
-    const over = await send.evaluate((button) => {
-      const range = document.createRange();
-      range.selectNodeContents(button);
-      const text = range.getBoundingClientRect(); // the letters' own height, tails included, not the line's
-      const box = button.getBoundingClientRect();
-      return Math.max(
-        box.top - text.top,
-        text.bottom - box.bottom,
-        box.left - text.left,
-        text.right - box.right,
-      );
-    });
-    expect(over, `${String(width)} px: words past the button's edge, px`).toBeLessThanOrEqual(0);
-    await shoot(`customer-sign-in-text-200-${String(width)}`, { fullPage: true });
-  }
-});
+for (const { route, name, shot } of [
+  { route: "/sign-in", name: "Email me a sign-in link", shot: "customer-sign-in" },
+  { route: "/join", name: "Submit application", shot: "join" },
+]) {
+  test(`[P5-14] ${route}: text at twice its size: the button's words stay inside the button`, async ({
+    page,
+    shoot,
+  }) => {
+    for (const width of [320, 390, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(route);
+      const send = page.getByRole("button", { name });
+      await expect(send).toBeEnabled();
+      await doubleText(page);
+      await expect(send).toHaveCSS("font-size", "32px");
+      const over = await send.evaluate((button) => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const text = range.getBoundingClientRect(); // the letters' own height, tails included, not the line's
+        const box = button.getBoundingClientRect();
+        return Math.max(
+          box.top - text.top,
+          text.bottom - box.bottom,
+          box.left - text.left,
+          text.right - box.right,
+        );
+      });
+      expect(over, `${String(width)} px: words past the button's edge, px`).toBeLessThanOrEqual(0);
+      await shoot(`${shot}-text-200-${String(width)}`, { fullPage: true });
+    }
+  });
+}
 
 /** The fields whose label leaves the field or, once floated, runs into the value's line (empty = all fine). */
 async function misplacedLabels(page: Page): Promise<string[]> {

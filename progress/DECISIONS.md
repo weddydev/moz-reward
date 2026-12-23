@@ -46,6 +46,10 @@ Consequence / revisit when: …
 Decision: `pnpm keys:rehash` makes `customer_profiles.phone_hash` again after a new `BLIND_INDEX_KEY`; there is no old-keys list. Account recoveries in progress are counted, never changed or a reason to refuse; old device signals stay until their 90 days end; the unsubscribe page's message is enough for links in older emails. A batch that changed nothing writes no audit row.
 Why: the hash is only a lookup, so a few minutes of missed phone searches cost less than reading with two keys everywhere; approval and completion of a recovery check the address again.
 Consequence / revisit when: a new purpose of the key or a new `*_hash` / `*_key` column must be listed (typecheck and preflight). Staging waits for new demo sign-in details (FOLLOWUPS P5-14).
+## 2026-12-23 — One audit row per deletions-backstop run, however often it retries (P5-14, fu-A-p6low)
+Decision: a failed attempt keeps its counts on the queue job (BullMQ progress, in Redis); the attempt that finishes the run, or the last one, writes the one `system.sweep` row. If the counts can't be kept, that attempt writes its own row.
+Why: each retry wrote its own `incomplete` row for the same accounts, and work done before a failure wasn't counted.
+Consequence / revisit when: if the job is lost between attempts (Redis data lost, or the worker crashes past the stall limit), that run's summary row is lost. Every erasure still has its own `customer.erase` row, written with the erasure; only the count of leftover files removed has no other record. The next hourly run carries on.
 
 ## 2026-12-23 — The identity role updates six `users` columns only (P5-14, lane A)
 Decision: `moz_auth` may update `name`, `email_verified`, `two_factor_enabled`, `last_sign_in_at`, `inactive_flagged_at` and `updated_at` (0151; 0009 had given it the whole table). That is every column Better Auth 1.7.18 writes on the endpoints we allow, our invite code, and the `sessions` trigger that runs as this role.

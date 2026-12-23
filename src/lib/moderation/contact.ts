@@ -40,7 +40,7 @@ const mobileOf = (c: CountryCode): string =>
   `(${MOBILES[c].first}\\d(?:${GAP}\\d){${String(MOBILES[c].length - 2)}})(?!\\d)`;
 /**
  * A full mobile without + or 00 (its country's code first), and an Indian or Saudi one without its 0: nothing marks
- * these as numbers but their shape, so lists of sizes (short groups) and price ranges (`PRICES`) are told apart.
+ * these as numbers but their shape, so lists of sizes (short groups) and price ranges (`isPrices`) are told apart.
  */
 const PHONE_BARE = [
   ...COUNTRY_CODES.map(

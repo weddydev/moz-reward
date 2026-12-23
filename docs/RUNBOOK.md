@@ -846,6 +846,8 @@ sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
 ```
 `remove` prints counts only; a second run prints zeros. On the laptop, `rm -f ~/.cache/moz-staging/*` (the wrapper also clears it at its next start).
 
+**Terminal closed during a run** (`gate-staging-run.sh` or `staging-fanout-run.sh`): the cleanup carries on, but nobody sees its result, so check it with `VPS_SSH_USER=<you> bash scripts/gate-staging-run.sh --cleanup-only` (safe to repeat).
+
 ## 32. Staging load-test IP exemption (P2-16 step N)
 
 **Alert:** none (a planned step of a staging load run).
