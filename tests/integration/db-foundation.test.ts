@@ -409,6 +409,44 @@ describe("[P0-03] seed", () => {
     }
   });
 
+  it("[P5-14] staging's seed leaves review help off when an admin switched it, even once that admin's account is deleted", async () => {
+    await runSeed(db());
+    const key = "ai_review_help";
+    const flag = async () =>
+      (await db().select().from(featureFlags).where(eq(featureFlags.key, key)))[0];
+    const switchOff = (updatedBy: string | null) =>
+      db().update(featureFlags).set({ enabled: false, updatedBy }).where(eq(featureFlags.key, key));
+    const record = (actorId: string | null, actorRole: string, entityId: string) =>
+      db()
+        .insert(auditLogs)
+        .values({
+          actorId,
+          actorRole,
+          action: "feature_flag.set",
+          entity: "feature_flag",
+          entityId,
+          meta: { enabled: false },
+        });
+    const seedRun = () => seedStagingReviewHelp(dbAs("system"), "staging");
+    try {
+      const admin = await makeUser();
+      // Another flag's switch, and the seed's own row for this one, are no admin's word on it.
+      await record(admin.id, "admin:owner", "game_rewards");
+      await record(null, "system", key);
+      await switchOff(null);
+      expect(await seedRun()).toBe(true);
+
+      await switchOff(admin.id);
+      await record(admin.id, "admin:owner", key);
+      await db().delete(users).where(eq(users.id, admin.id));
+      expect(await flag()).toMatchObject({ enabled: false, updatedBy: null });
+      expect(await seedRun()).toBe(false);
+      expect((await flag())?.enabled).toBe(false);
+    } finally {
+      await switchOff(null);
+    }
+  });
+
   it("[P4-01] replaces a stored value that fails its schema (the P0-03 plain-label categories) with the default", async () => {
     await runSeed(db());
     await db()
