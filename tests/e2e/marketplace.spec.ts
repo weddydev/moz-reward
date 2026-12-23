@@ -193,7 +193,7 @@ test("[P4-01] a listing page: price, details, seller card, safety tips, similar;
   await shootAll(page, shoot, "listing");
 
   // The seller card opens the profile.
-  await page.getByRole("link", { name: "Aisha K.'s profile" }).click();
+  await page.getByRole("link", { name: /^Aisha K\..*View profile$/ }).click();
   await expect(page).toHaveURL(new RegExp(`/market/sellers/${sellerCode}$`));
   await expect(page.getByTestId("seller-listings").getByTestId("listing-card")).toHaveCount(2);
   expect(helmet).toBeTruthy();

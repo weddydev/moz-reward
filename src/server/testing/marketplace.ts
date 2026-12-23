@@ -2,16 +2,26 @@ import "server-only";
 /**
  * Test-only (APP_ENV=test, `/api/test/market-listings`): a seller (18+ confirmed, with a seller code) and their
  * listings, written by the owner role so status, places and times are exact (P4-01 step G E2E: the Market's grid,
- * a listing page, the seller profile, Report and Block). Photos and the create form go through the real pipeline in
- * their own specs. The visitors' feed cache is bumped after the commit, as every listing change does.
+ * a listing page, the seller profile, Report and Block). `photos` puts drawn photos on a listing, already processed and
+ * published; uploading them and the create form go through the real pipeline in their own specs. The visitors' feed cache is bumped after the commit, as every listing change does.
  */
 import { randomInt } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import type { Currency } from "@/lib/money";
+import { publishedListingKey } from "@/lib/uploads";
 import { testOwnerDb as db } from "@/server/db/client";
-import { customerProfiles, listings, marketplaceSellers } from "@/server/db/schema";
+import {
+  customerProfiles,
+  listingPhotos,
+  listings,
+  marketplaceSellers,
+  uploads,
+} from "@/server/db/schema";
+import { storage } from "@/server/integrations/storage";
+import { writeVariants } from "@/server/jobs/images-pipeline";
+import { lockUploadForJob } from "@/server/repos/uploads";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { limiterRedis } from "@/server/security/rate-limit";
@@ -19,6 +29,7 @@ import { UPLOAD_QUOTA, uploadQuotaKey } from "@/server/security/upload-quota";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { dayKeys } from "@/server/services/listing-reveal";
 import { makeCustomerProfile, makeUser } from "./factories";
+import { testImagePipeline } from "./image-pipeline";
 
 const DAY = 86_400_000;
 const CODE_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
@@ -42,7 +53,62 @@ export type SeedListing = {
   phoneHidden?: boolean | undefined;
   /** DI-03: default GBP. */
   currency?: Currency | undefined;
+  /** P5-14: how many photos it shows (1 to 5); none when left out. */
+  photos?: number | undefined;
 };
+
+const PHOTO_GROUNDS = ["#8c6a3f", "#3f5d8c", "#4f7a52", "#8c3f55", "#5b4f7a"];
+
+/** Plain-coloured photos on a listing, through the same `processImage` and file names as a seller's own. */
+async function addListingPhotos(ownerId: string, listingId: string, count: number): Promise<void> {
+  const { processImage } = await testImagePipeline();
+  const { default: sharp } = await import("sharp");
+  for (let position = 0; position < count; position++) {
+    const bytes = await sharp({
+      create: {
+        width: 1200,
+        height: 900,
+        channels: 3,
+        background: PHOTO_GROUNDS[position] ?? "#8c6a3f",
+      },
+    })
+      .jpeg()
+      .toBuffer();
+    const processed = await processImage(bytes, "image/jpeg", "listing");
+    const now = new Date();
+    const id = newId();
+    await db().insert(uploads).values({
+      id,
+      ownerUserId: ownerId,
+      requestedBy: ownerId,
+      purpose: "listing",
+      contentType: "image/jpeg",
+      size: bytes.length,
+      status: "submitted",
+      submittedAt: now,
+      expiresAt: now,
+    });
+    const row = await db().transaction((tx) => lockUploadForJob(tx, id));
+    if (!row) throw new Error(`no upload ${id}`);
+    const files = processed.variants.map((v) => ({ ...v, body: new Uint8Array(v.body) }));
+    const variants = await writeVariants(row, files);
+    for (const [i, v] of variants.entries()) {
+      const file = files[i];
+      if (file)
+        await storage.put(
+          publishedListingKey(id, v.key),
+          Buffer.from(file.body),
+          `image/${v.format}`,
+        );
+    }
+    await db()
+      .update(uploads)
+      .set({ status: "ready", processedAt: now, attachedAt: now, variants })
+      .where(eq(uploads.id, id));
+    // After it: `listing_photos_guard` takes a ready upload only.
+    await db().insert(listingPhotos).values({ listingId, uploadId: id, position });
+  }
+}
 
 export type SeededSeller = { sellerUserId: string; sellerCode: string; ids: string[] };
 
@@ -101,6 +167,7 @@ export async function seedMarketListings(input: {
         expiresAt: new Date(Date.now() + 30 * DAY),
         endedAt: status === "active" || status === "pending_review" ? null : new Date(),
       });
+    if (l.photos) await addListingPhotos(userId, id, l.photos);
     ids.push(id);
   }
   await bumpMarketFeed();

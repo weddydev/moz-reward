@@ -371,7 +371,13 @@ test.describe("[P5-09] axe sweep", () => {
               district: "NW1",
               phone: "+447911123456",
             },
-            { title: "Free plant pots", pricePence: 0, category: "home", district: "E14" },
+            {
+              title: "Free plant pots",
+              pricePence: 0,
+              category: "home",
+              district: "E14",
+              photos: 3,
+            },
           ],
         });
         const mine = await post<{ ids: string[] }>(page, "market-listings", {
@@ -393,6 +399,7 @@ test.describe("[P5-09] axe sweep", () => {
         return [
           { route: "/market" },
           { route: "/market/[id]", url: `/market/${others.ids[0] ?? ""}` },
+          { route: "/market/[id]", url: `/market/${others.ids[1] ?? ""}`, state: "photos" },
           { route: "/market/sellers/[code]", url: `/market/sellers/${others.sellerCode}` },
           { route: "/market/sell" },
           { route: "/market/sell/[id]", url: `/market/sell/${mine.ids[0] ?? ""}` },
