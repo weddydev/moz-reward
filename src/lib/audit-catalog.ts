@@ -70,6 +70,17 @@ export const AUDIT_CATALOG = {
   // Passkeys (P5-07 plan row 6, HIGH-3): adding or removing one is a step-up change, audited and emailed.
   "auth.passkey_added": entry("Passkey added", "passkey", "security", S),
   "auth.passkey_removed": entry("Passkey removed", "passkey", "security", S),
+  // A forgotten password, by emailed link (P5-14, docs/plans/fu-A-pwreset.md rule 10)
+  "auth.password_reset_requested": entry("Password link asked for", "user", "security", S),
+  "auth.password_reset_link_made": entry("Password link made for its email", "user", "security"),
+  "auth.password_reset_link_sent": entry("Password link emailed", "user", "security", S),
+  "auth.password_reset_refused": entry("Password link refused", "user", "security", S),
+  "auth.password_reset_completed": entry(
+    "Password changed with an emailed link",
+    "user",
+    "security",
+    S,
+  ),
 
   // Admin team (P2-15)
   "admin.invite": entry("Admin invited", "admin_invite", "admin-team", S),

@@ -57,7 +57,7 @@ export async function offListAdminSession(
 export function adminIpDenied(
   userId: string,
   ip: string,
-  where: "password" | "session" | "account",
+  where: "password" | "session" | "account" | "reset",
 ): void {
   try {
     securityAlert("auth.admin_ip_denied", { userId, ipHash: hashIp(ip), where });

@@ -8,7 +8,8 @@ import { raiseAlert } from "@/server/ops/alerts";
  * email, deduplicated per kind (one email per 5 minutes with a count of the rest): src/server/ops/alerts.ts
  * (P0-13, C-22). Callers never pass personal data: hashed keys, ids and counts only.
  */
-export type SecurityAlertEvent = "auth.lockout" | "auth.admin_ip_denied" | "audit.integrity";
+export type SecurityAlertEvent =
+  "auth.lockout" | "auth.admin_ip_denied" | "auth.password_reset_volume" | "audit.integrity";
 
 /** `urgent` (P5-07: the audit chain's integrity) is sent past the daily ceilings (alerts.ts). */
 export function securityAlert(

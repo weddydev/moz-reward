@@ -4,6 +4,7 @@ import { ADMIN_OWNER_ALERTS, ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { PLAY } from "@/lib/game/plausibility";
 import { GAME_FLAG_REASONS, type GameFlagReason } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
+import { PASSWORD_RESET_MAIL_REASONS, PASSWORD_RESET_ROLES } from "@/lib/password-reset";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
 import { STAFF_RESET_CHECKS } from "@/lib/staff-second-factor";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
@@ -299,7 +300,9 @@ export const JOBS = {
     "admin-owner-alert": defineJob(
       z
         .object({
-          event: z.enum(ADMIN_OWNER_ALERTS).exclude(["staff_second_factor_reset"]),
+          event: z
+            .enum(ADMIN_OWNER_ALERTS)
+            .exclude(["staff_second_factor_reset", "password_reset"]),
           exceptUserId: z.uuid(),
         })
         .strict(),
@@ -336,6 +339,31 @@ export const JOBS = {
         })
         .strict(),
       { runAs: "tenant" },
+    ),
+    /**
+     * P5-14: a password link (ids only; the job makes the token it mails), why there is none, and who hears that a
+     * password was changed. Written by the identity layer, before there is a session, so they run as the system. A
+     * worker of the release before keeps names it doesn't know for the new one.
+     */
+    "password-reset-link": defineJob(z.object({ resetId: z.uuid(), userId: z.uuid() }).strict()),
+    "password-reset-refused": defineJob(
+      z.object({ userId: z.uuid(), reason: z.enum(PASSWORD_RESET_MAIL_REASONS) }).strict(),
+    ),
+    "password-changed": defineJob(z.object({ userId: z.uuid() }).strict()),
+    "password-changed-notice": defineJob(
+      z.object({ ownerId: z.uuid(), shopId: z.uuid(), userId: z.uuid() }).strict(),
+    ),
+    "password-changed-owner-alert": defineJob(z.object({ exceptUserId: z.uuid() }).strict()),
+    "password-changed-alert": defineJob(
+      z
+        .object({
+          userId: z.uuid(),
+          resetId: z.uuid(),
+          role: z.enum(PASSWORD_RESET_ROLES).exclude(["staff"]),
+          channel: z.enum(["self", "admin"]),
+          at: z.iso.datetime(),
+        })
+        .strict(),
     ),
     /** P2-13: a ready DSAR export's mail (the request id only; the job mints the link token when it sends). */
     "data-export-ready": defineJob(z.object({ requestId: z.uuid() }).strict()),

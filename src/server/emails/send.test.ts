@@ -47,6 +47,10 @@ describe("[P2-11] sendTemplate applies the budget before anything is rendered or
     ["ops-alert", 10_000, "sent"],
     ["staff-second-factor-reset", 10_000, "sent"],
     ["staff-second-factor-notice", 10_000, "sent"],
+    ["password-reset-link", 10_000, "sent"],
+    ["password-reset-refused", 10_000, "sent"],
+    ["password-changed", 10_000, "sent"],
+    ["password-changed-notice", 10_000, "sent"],
   ] as const)("%s at %i sent today → %s", async (id, count, expected) => {
     const { sent, deps } = harness(count);
     const out = await sendTemplate(id, "someone@example.test", samples[id] as never, deps);

@@ -66,6 +66,7 @@ const PRIVILEGED_ALWAYS_PATHS = new Set([
   "/two-factor/verify-otp",
   "/passkey/generate-authenticate-options",
   "/passkey/verify-authentication",
+  // Both answer 404 (routes.ts): a forgotten password is password-reset.ts, outside the library (P5-14).
   "/request-password-reset",
   "/reset-password",
 ]);

@@ -191,6 +191,10 @@ export async function finishStaffLogin(input: {
   }
 }
 
+/** A new password was chosen with an emailed link (P5-14): the old one's wrong tries no longer count, for the account and here. */
+export const clearStaffLoginFailures = (email: string, ip: string): Promise<void> =>
+  clearAttempts([accountKey(email), sourceKey(email, ip)]);
+
 /** Before a second-factor code is checked. `userId` is the account being verified, when known. */
 export async function beginSecondFactor(input: {
   ip: string;

@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
+import type { PasswordResetRole } from "@/lib/password-reset";
 import type { AuthScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { poolFor, withScope } from "./_base";
@@ -120,6 +121,31 @@ export async function completePasswordResetRow(
     userId: r.user_id,
     channel: r.channel,
   } as PasswordResetCompletion;
+}
+
+export type PasswordResetPerson = { email: string; role: PasswordResetRole };
+
+/** Whose password was just changed: who else is told, and whose failed sign-ins are forgotten. */
+export async function passwordResetPerson(
+  scope: AuthScope,
+  userId: string,
+  tx: Transaction,
+): Promise<PasswordResetPerson> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<PasswordResetPerson>(sql`
+        SELECT u.email,
+               CASE WHEN EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = u.id) THEN 'admin'
+                    WHEN EXISTS (SELECT 1 FROM shop_staff s
+                                  WHERE s.user_id = u.id AND s.active AND s.role = 'owner') THEN 'owner'
+                    ELSE 'staff' END AS role
+          FROM users u WHERE u.id = ${userId}::uuid`),
+    tx,
+  );
+  const r = [...rows][0];
+  if (!r) throw new Error("passwordResetPerson: no row");
+  return { email: r.email, role: r.role };
 }
 
 /** Whether a recent reset holds this person's invites back (plan rule 4). */
