@@ -32,7 +32,7 @@ const listOf = (shops: string[]): string =>
 const LAUNCH = "2027-01-05T09:00:00Z";
 const DIGEST = "0a".repeat(32);
 
-// FAIL tokens: export, import, reconcile, backup, create, drop, docker (every read fails), hang (the import never ends),
+// FAIL tokens: export, import, reconcile, backup, create, drop, worker (it won't start), docker (every read fails), hang (the import never ends),
 // deploy-once / deploy-always (a release lands while the backup runs).
 const STUBS = String.raw`
 T=$MOZ_T
@@ -98,7 +98,7 @@ compose() {
   local env=$1; shift 2
   case "$*" in
     *"stop worker"*) note "$env stop worker"; echo exited >"$T/worker" ;;
-    *" worker" ) note "$env start worker"; echo running >"$T/worker" ;;
+    *" worker" ) note "$env start worker"; ! has_fail worker || return 1; echo running >"$T/worker" ;;
     *shop-move.mjs*)
       local in; in=$(cat | wc -c)
       note "$env run stdin=$((in)) :: $*"
@@ -228,8 +228,8 @@ describe("[P6-01] moz-shop-move: what it takes", () => {
         .calls.filter((c) => c.includes(" run "))
         .map((c) => c.split(" ")[0]);
     expect(where(["export", "--shops", "K7Q42M"])).toEqual(["staging"]);
-    expect(where(DRY)).toEqual(["production"]);
-    // The real import first asks staging who used a right there, and imports into production alone.
+    // Both first ask staging who used a right there, and write to production alone.
+    expect(where(DRY)).toEqual(["staging", "production"]);
     expect(where(IMPORT)).toEqual(["staging", "production"]);
     expect(read("calls")).toMatch(/^staging run .* reconcile$/m);
     expect(read("calls")).not.toMatch(/^staging run .* import /m);
@@ -405,11 +405,12 @@ describe("[P6-01] moz-shop-move: key and archive [6] [7]", () => {
 });
 
 describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
-  it("dry run: the role is made under the deploy lock, used once and gone; the worker runs on", () => {
+  it("dry run: reconcile, then the role is made under the deploy lock, used once and gone; the worker runs on", () => {
     ready();
     const ran = ok(DRY);
     expect(ran.calls).toContain("role create lock=held");
     expect(steps(ran.calls).map((s) => s.replace(/ run$/, " run"))).toEqual([
+      "staging run",
       "role create",
       "production run",
       "import",
@@ -461,21 +462,22 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
   });
 
   it.each([["erased"], ["email request"]])(
-    "someone who %s on staging since the export stops the real import before anything is touched",
+    "someone who %s on staging since the export stops the dry run and the real import before anything is touched",
     (kinds) => {
       ready();
       state({
         reconcile: `${OTHER} mute\n${USER} ${kinds}\nreconcile: 2 of 5 people changed`,
       });
-      const ran = move(IMPORT, { fail: "reconcile" });
-      expect(ran.status).toBe(1);
-      expect(steps(ran.calls)).toEqual(["staging run"]);
-      expect(ran.stderr).toContain(`${USER} ${kinds}`);
-      expect(ran.stderr).toMatch(/export again/);
-      expect(read("worker")).toBe("running");
-      gone();
-      // Nothing is written in a dry run, and it finds the rest.
-      ok(DRY);
+      // A dry run too: what it rolls back still reaches production's WAL and backups.
+      for (const argv of [DRY, IMPORT]) {
+        const ran = move(argv, { fail: "reconcile" });
+        expect(ran.status).toBe(1);
+        expect(steps(ran.calls)).toEqual(["staging run"]);
+        expect(ran.stderr).toContain(`${USER} ${kinds}`);
+        expect(ran.stderr).toMatch(/export again/);
+        expect(read("worker")).toBe("running");
+        gone();
+      }
     },
   );
 
@@ -488,11 +490,14 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
       ["", ""],
     ] as const) {
       state({ reconcile: said });
-      const ran = move(IMPORT, { fail });
-      expect(ran.status).toBe(1);
-      expect(steps(ran.calls)).toEqual(["staging run"]);
+      for (const argv of [DRY, IMPORT]) {
+        const ran = move(argv, { fail });
+        expect(ran.status).toBe(1);
+        expect(steps(ran.calls)).toEqual(["staging run"]);
+      }
     }
     state({ reconcile: `${USER} email mute\nreconcile: 1 of 5 people changed` });
+    ok(DRY, { fail: "reconcile" });
     expect(ok(IMPORT, { fail: "reconcile" }).stderr).toContain(`${USER} email mute`);
   });
 
@@ -613,6 +618,9 @@ describe("[P6-01] moz-shop-move: a run that is cut off", () => {
     expect(existsSync(at("key"))).toBe(false);
     expect(readdirSync(at("state"))).toEqual([]);
     expect(done.stderr).toContain("nothing is left to do");
+    // The role is gone now, so nothing else would say that a backup taken beside it is no use.
+    expect(done.stderr).toMatch(/can't be restored.*moz-backup run production/);
+    expect(ok(["finish"]).stderr).not.toContain("moz-backup");
     gone();
   });
 
@@ -739,8 +747,33 @@ describe("[P6-01] moz-shop-move: finish and forget [2]", () => {
     ready();
     state({ worker: "exited" });
     const ran = ok(["finish"]);
-    expect(steps(ran.calls)).toEqual(["production start worker", "unmount"]);
+    expect(steps(ran.calls)).toEqual(["unmount", "production start worker"]);
     expect(readdirSync(at("state"))).toEqual([]);
+  });
+
+  it.each([[["finish"]], [["start"]]])(
+    "nothing imported and the worker won't start: %j destroys key and archive all the same, and can run again",
+    (argv) => {
+      // An earlier move's rows: without the list nobody could say whose the archive is.
+      state({ imported: EARLIER });
+      ready();
+      state({ worker: "exited" });
+      const ran = move(argv, { fail: "worker" });
+      expect(ran.status).toBe(1);
+      expect(ran.stderr).toContain("worker didn't start");
+      expect(existsSync(at("key"))).toBe(false);
+      expect(readdirSync(at("state"))).toEqual([]);
+      ok(argv);
+      expect(read("worker")).toBe("running");
+    },
+  );
+
+  it("imported and the worker won't start: finish keeps the list and can run again", () => {
+    imported();
+    expect(move(["finish"], { fail: "worker" }).status).toBe(1);
+    expect(existsSync(at("state", "list"))).toBe(true);
+    ok(["finish"]);
+    expect(readdirSync(at("state"))).toEqual(["list"]);
   });
 
   it("close-sign-in --commit asks whether the named admin agreed, and passes on who runs it", () => {
@@ -803,7 +836,7 @@ describe("[P6-01] moz-shop-move: whose import it is", () => {
     ok(EXPORT);
     state({ worker: "exited" });
     const done = ok(["finish"], { answers: "" });
-    expect(steps(done.calls)).toEqual(["production start worker", "unmount"]);
+    expect(steps(done.calls)).toEqual(["unmount", "production start worker"]);
     expect(readdirSync(at("state"))).toEqual([]);
   });
 
@@ -825,15 +858,28 @@ describe("[P6-01] moz-shop-move: whose import it is", () => {
     }
   });
 
-  it("only some of the list's shops there, or a list it can't read: it stops and changes nothing", () => {
-    ready();
-    state({ imported: SHOPS[0] ?? "" });
-    for (const argv of [close, ["start"], ["finish"]]) {
-      const ran = move(argv);
+  // An import is one transaction and refuses such an archive, so this one was never imported.
+  it.each([[["finish"]], [["start"]]])(
+    "a shop of an earlier move among the new ones: close-sign-in refuses, %j clears it away without a sign-off",
+    (argv) => {
+      state({ imported: SHOPS[0] ?? "" });
+      ready();
+      const ran = move(close);
       expect(ran.status).toBe(1);
       expect(ran.stderr).toContain("only some of this move's shops");
       expect(steps(ran.calls)).toEqual([]);
-    }
+      expect(readdirSync(at("state")).sort()).toEqual(["archive", "list"]);
+      state({ worker: "exited" });
+      const cleared = ok(argv, { answers: "" });
+      expect(steps(cleared.calls)).toContain("unmount");
+      expect(read("worker")).toBe("running");
+      expect(readdirSync(at("state"))).toEqual([]);
+      expect(existsSync(at("key", "key"))).toBe(argv[0] === "start");
+    },
+  );
+
+  it("a list it can't read: it stops and changes nothing", () => {
+    ready();
     for (const list of ["list", '{"format":1,"shops":["x\' OR 1=1"],"people":[]}', ""]) {
       writeFileSync(at("state", "list"), list);
       const ran = move(close);

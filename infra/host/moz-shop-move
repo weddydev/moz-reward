@@ -220,8 +220,10 @@ list_shops() {
     die "the list isn't one this tool wrote"
   tr '"' "'" <<<"${BASH_REMATCH[1]}"
 }
-# this_move_imported: `yes` or `no`, for the shops of this run's list; an earlier move's don't count. Assign it first,
-# as in `x=$(this_move_imported) || exit 1`: inside [[ ]] its failure would go unseen.
+# this_move_imported: `yes`, `no` or `some`, for the shops of this run's list; an earlier move's don't count. `some`
+# means that an earlier move brought them: an import is one transaction and refuses an archive that mixes such shops
+# with new ones, so this archive was never imported. Assign it first, as in `x=$(this_move_imported) || exit 1`:
+# inside [[ ]] its failure would go unseen.
 this_move_imported() {
   local shops n of
   if [[ ! -e $(list_file) ]]; then
@@ -237,7 +239,7 @@ this_move_imported() {
   case $n in
     0) echo no ;;
     $((of + 1))) echo yes ;;
-    *) die "only some of this move's shops are on production: look at them before anything else" ;;
+    *) echo some ;;
   esac
 }
 # What Caddy itself runs with (the Caddyfile reads its own environment), and only while its env file says the same: a
@@ -396,7 +398,7 @@ tidy() {
   case $(role_state) in
     absent) ;;
     there)
-      log "dropping the role a killed run left"
+      log "dropping the role a killed run left. A backup taken since that run was cut off can't be restored: when this command is done, 'moz-backup run production'"
       end_role
       ;;
     *) die "couldn't look for a killed run's role" ;;
@@ -608,18 +610,17 @@ cmd_import() {
   no_core_pipe
   need_key
   need_archive
+  [[ $COMMIT == no ]] || need_maintenance
+  need_list
+  ask_before_real
+  tidy
+  # Before a dry run too: what it rolls back still reaches production's WAL and backups.
+  none_withdrew
   if [[ $COMMIT == no ]]; then
-    ask_before_real
-    tidy
     with_role "" "${ARGS[@]}"
     log "dry run: everything was rolled back"
     return
   fi
-  need_maintenance
-  need_list
-  ask_before_real
-  tidy
-  none_withdrew
   backed_up
   # Again: a release in the meantime could have changed both.
   same_release
@@ -645,6 +646,8 @@ cmd_close_sign_in() {
     who=$(operator) || exit 1
     is_terminal || die "closing sign-ins needs a person at a terminal"
     imported=$(this_move_imported) || exit 1
+    [[ $imported != some ]] ||
+      die "only some of this move's shops are on production, from an earlier move: this archive was never imported"
     [[ $imported == yes ]] || die "nothing is imported yet: people would be locked out of both"
     # The first two arguments are --admin and the id (check_move_args).
     confirm "Admin ${ARGS[1]} runs this move and agreed that every block is made in their name." || die "not confirmed"
@@ -708,7 +711,10 @@ cmd_finish() {
     all_applied
     confirm "$SIGN_INS moved people can still sign in on staging. The moved shops were checked in production's admin, and the move is signed off." || die "not signed off"
   else
-    log "finish: nothing of this move was imported"
+    log "finish: this archive was not imported"
+    # Before the list, and before the worker, which may not start: with an archive and no list, nobody could say
+    # whose the shops on production are, and nothing would remove the archive any more.
+    destroy_archive
     rm -f "$(list_file)"
   fi
   start_worker
