@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — Overrides: semver 7.8.6 and minimatch 11.0.10 (fu-A-p6low2, KI-118)
+
+Decision: `pnpm-workspace.yaml` overrides lift semver to ≥ 7.8.6 (GHSA-rfgr-cjwv-66j6, moderate; via bullmq) and minimatch 11 to ≥ 11.0.10 (GHSA-3924-r96c-gp9w, low; via @sentry/bundler-plugins, build time only).
+Why: bullmq pins semver 7.8.5 but only calls `valid`, `coerce` and `lt` on the Redis version, never the range parser the advisory is about, so the patch release is safe for it.
+Consequence / revisit when: bullmq ships with 7.8.6 or later: drop the override.
+
 ## 2026-12-23 — CI: WebKit in 8 shards on every push, and one run per Renovate rebuild (fu-A-cispeed)
 
 Decision: `ci.yml` splits WebKit into 8 shards on pushes too (was 6); `renovate/**` no longer runs on push, only through its pull request. Same specs, same 45-minute limit, same retry and confirm rules.
