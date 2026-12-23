@@ -33,7 +33,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-23 15:41 IST, Badshah (normal mode, working)
+- **Last updated:** 2026-12-23 15:53 IST, Badshah (normal mode, working)
 - **Landed tonight, all on staging and checked:** (1) `fix-osv-domutils` → main `ddbcf72a` (main CI 51160094323, Deploy 51167274952). (2) **P5-13 steps A + B** → main `667c2548` (main CI 51169218012 green, Deploy 51183912655 success, 13 pages 200 at 03:53).
 - **P5-13 is not ticked, claim released:** step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, then step E. Criterion 2 is met (H-24 item 4 confirmed by Badshah, 23 Dec).
 - **`fu-B-p601tool` LANDED and on staging** (`355b9c2a`; main CI 51273845208 green, Deploy 51278826991 success on attempt 2 (KI-252), 21 pages and health checks fine 13:33). Sentry clean after it (Badshah's screenshot, 23 Dec 15:08 IST: project mozrewards, staging, last 24 h, no unresolved issues). No real export, dry runs included, before H-23 item 6.
@@ -41,6 +41,8 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **`fu-B-c114`** (branch `wip/fu-B-c114`, `f66662fd`; CI 51275564056 green): solved, both jsQR-worker tests 20/20 on webkit and iphone14; lands with `fu-B-c323`. Scratch branches `wip/dbg-c114-1` and `-2` can go; deleting remote ones is Badshah's.
 - **`fu-B-ki112`** (applications.spec flake = KI-112's idle-socket race; a test's own GET/HEAD retries once, in the shared fixtures; worktree `~/moz-c114`, branch `wip/fu-B-ki112`, commit `d0185c3f`): unit test green; it is the top commit of `wip/fu-B-c323` and lands with the two above. No host step on staging done today.
 - **`fu-B-c324`** (C-324): **no archive any more** (Badshah: bare minimum of data; DECISIONS 23 Dec "Data questions"). Only the move tool's wording changed: `forget` asks for `audit-verify` PASS before staging's copies are deleted. Worktree `~/moz-c324`, branch `wip/fu-B-c324` on top of `851b04f8`, one commit, unit tests run, **not pushed, no gate or CI yet**; lands with the next batch.
+- **`fu-B-appdomain`** (production = `app.mozrewards.com`): built, commit `b0ee5376` on branch `wip/fu-B-appdomain` (worktree `~/moz-c324`, on top of `fu-B-c324` `7b3493bd`), 159 related unit tests pass, **not pushed, no gate or CI yet**. H-139 (Google's production client) is new.
+- **Blocks the landing of `851b04f8`:** spec-repeat iphone14 (51301985419) failed 4 of 100, always `scan.spec.ts:470` "camera denied → enter the shop code" (the click on `scanner-open` or the navigation hangs; looks like KI-10, not proven). webkit was 100/100. Comparison ×20 running: lane A's branch without ours 51307680035, ours 51307689310.
 - **H-105, first half done (15:33):** the seven generated production secrets are in GitHub's secrets and the password manager; the file is deleted. Open: the break-glass admin (needs production running and a mailbox).
 - **Sentry after tonight's Deploys: clean** (Badshah's screenshot, 23 Dec ~10:04 IST: project mozrewards, all environments, last 24 h, 0 unresolved issues).
 
