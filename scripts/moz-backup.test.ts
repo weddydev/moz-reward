@@ -707,6 +707,36 @@ describe.skipIf(process.platform === "win32")(
       expect(m("storage", "").status).toBe(1);
     });
 
+    /** drill_due with the database's answer stubbed; `day` is the UK day of the month the fallback rule sees. */
+    const drillDue = (answer: string, day: string, rc = 0): Run =>
+      run(
+        `ANSWER=$1 DAY=$2 RC=$3
+       pg_exec() { printf '%s\\n' "$ANSWER"; return "$RC"; }
+       date() { echo "$DAY"; }
+       if drill_due staging; then echo due; else echo no; fi`,
+        [answer, day, String(rc)],
+      );
+
+    it("[P5-12] the drill is due by age (fu-A-p512host F): 28 days or never, whatever the day of the month", () => {
+      expect(drillDue("due", "15").stdout).toBe("due\n");
+      expect(drillDue("never", "15").stdout).toBe("due\n");
+      expect(drillDue("recent", "01").stdout).toBe("no\n");
+    });
+
+    it("[P5-12] an unexpected answer (the future, nothing, an error) falls back to the 1st and says so", () => {
+      for (const [answer, rc] of [
+        ["future", 0],
+        ["", 0],
+        ["due\ndue", 0],
+        ["due", 2],
+      ] as const) {
+        const first = drillDue(answer, "01", rc);
+        expect(first.stdout, answer).toBe("due\n");
+        expect(first.stderr).toMatch(/drill's age is unknown/);
+        expect(drillDue(answer, "02", rc).stdout, answer).toBe("no\n");
+      }
+    });
+
     it("[P0-15] a failed storage reading after a good dump only warns: no backup:dump-failed", () => {
       const etc = mkdtempSync(path.join(tmp, "etc-"));
       const r = run(

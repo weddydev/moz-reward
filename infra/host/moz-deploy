@@ -14,6 +14,8 @@
 #                                  CA certificate followed by its unencrypted PKCS#8 key (PEM)
 #   - A developer's sudo user (or root) with arguments: the CI commands plus
 #       init-env <env>  bootstrap-db <env>  status <env>  seed-reset staging
+#       pin-backup <env>   stdin: the R2 S3 endpoint backups may go to (after a real move, or on a rebuilt host
+#                          before its first deploy; RUNBOOK §6, §14). CI can never run it.
 #       load-test-ip staging <a-b-c-d>|off|prune   (P2-16 step N: the staging load-test IP exemption; `prune` is
 #                                                   also moz-load-test-prune.timer)
 #     (`seed-reset staging` is also the weekly moz-seed-reset.timer, as root: demo data back to its seeded state;
@@ -27,7 +29,8 @@ export LC_ALL=C
 readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 readonly MOZ_ETC_ROOT=/etc/moz
 readonly MOZ_DATA_ROOT=/var/lib/moz
-readonly RELEASES=/var/lib/moz/releases
+# Not readonly: the tests point it at a temporary directory.
+RELEASES=/var/lib/moz/releases
 # Staging and production images of one commit differ (APP_ENV and public keys are build arguments), so each
 # environment has its own image repository and release directory: one tag never names both.
 image_repo() { echo "moz-rewards-$1"; }
@@ -151,7 +154,7 @@ check_request() {
       [[ ${w[2]} != cloudflared || ${w[1]} == production ]] || usage_error "cloudflared runs in production only"
       [[ ${w[2]} != origin-tls || ${w[1]} == staging ]] || usage_error "origin-tls is for staging only"
       ;;
-    init-env | bootstrap-db | status)
+    init-env | bootstrap-db | status | pin-backup)
       [[ $mode == admin ]] || usage_error "$cmd is for developers, not CI"
       if ! { ((n == 2)) && is_env "${w[1]}"; }; then usage_error "usage: $cmd <env>"; fi
       ;;
@@ -197,14 +200,26 @@ required_keys() {
   esac
 }
 
+# role_keys <role>: the only names a small role takes (C-231), the ones scripts/deploy-env.mjs can send (a test keeps
+# them equal). Nothing for web and worker: they gain settings with almost every release, and this script reaches the
+# host only by hand, so a list here would block deploys; RESERVED_KEYS guards them. backup: backup_key_ok.
+role_keys() {
+  case $1 in
+    caddy) echo "APP_HOST BASIC_AUTH_USER BASIC_AUTH_HASH UMAMI_HOST MAINTENANCE" ;;
+    cloudflared) echo "TUNNEL_TOKEN" ;;
+    umami) echo "APP_SECRET" ;;
+  esac
+}
+
 render_env() {
-  local env=$1 role=$2 line key value input
+  local env=$1 role=$2 line key value input takes
   local -A seen=()
   input=$(head -c $((MAX_ENV_BYTES + 1)); printf x)
   input=${input%x}
   ((${#input} <= MAX_ENV_BYTES)) || input_error "more than $MAX_ENV_BYTES bytes"
   # (Bash drops NUL bytes when reading, so they can't reach the file.)
   [[ $input != *$'\r'* ]] || input_error "carriage return in input"
+  takes=$(role_keys "$role")
   printf '# Written by moz-deploy write-env (%s/%s). Do not edit by hand.\n' "$env" "$role"
   while IFS= read -r line || [[ -n $line ]]; do
     [[ -z $line || $line == \#* ]] && continue
@@ -217,6 +232,7 @@ render_env() {
     [[ $role != backup ]] || backup_key_ok "$key" "$value"
     [[ $key != PG* ]] || input_error "$key is not allowed"
     [[ $key != BETTER_AUTH_* ]] || input_error "$key is not allowed"
+    [[ -z $takes || " $takes " == *" $key "* ]] || input_error "$role does not take $key (it takes only: $takes)"
     [[ $value != *"'"* ]] || input_error "$key: single quotes are not allowed in values"
     # Caddy's basic_auth takes a bcrypt hash (`caddy hash-password`), never the password itself.
     if [[ $key == BASIC_AUTH_HASH && ! $value =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then
@@ -591,6 +607,88 @@ cmd_write_origin_tls() {
   fi
 }
 
+# The R2 endpoint this environment's backups may go to (fu-A-p512host C): root-only, set by the first R2 write-env (or
+# by pin-backup), never changed by CI. Values are never printed.
+backup_pin_file() { echo "$(etc_dir "$1")/backup-endpoint"; }
+
+# pinned_backup_endpoint <env>: the pin; nothing when there is none. An unreadable pin refuses.
+pinned_backup_endpoint() {
+  local file pin
+  file=$(backup_pin_file "$1")
+  [[ -e $file ]] || return 0
+  pin=$(cat "$file") || pin=""
+  [[ $pin =~ $R2_ENDPOINT_RE ]] || input_error "$file does not hold one R2 endpoint: set it with 'moz-deploy pin-backup $1'"
+  printf '%s\n' "$pin"
+}
+
+# check_backup_pin <env> <endpoint, empty for B2>: before backup.env or walg.env is written. A host already on R2 pins
+# what its backup.env holds, so the first write after an upgrade can't choose; a new one pins what it is sent.
+check_backup_pin() {
+  local env=$1 endpoint=$2 file pin
+  file=$(backup_pin_file "$env")
+  pin=$(pinned_backup_endpoint "$env")
+  if [[ -z $pin ]]; then
+    pin=$(sed -n "s/^R2_ENDPOINT='\(.*\)'$/\1/p" "$(etc_dir "$env")/env/backup.env" 2>/dev/null || true)
+    [[ $pin =~ $R2_ENDPOINT_RE ]] || pin=$endpoint
+    # Still on B2 (T-1) and staying there: nothing to pin yet.
+    [[ -n $pin ]] || return 0
+    printf '%s\n' "$pin" | write_file "$file" 0600 root:root
+    log "pinned $env's backup endpoint: compare it once with the Cloudflare dashboard (RUNBOOK §6)"
+  fi
+  [[ $endpoint == "$pin" ]] || input_error "$env's backups are pinned to another R2 endpoint; nothing was written for this role. \
+After a real move: 'sudo moz-deploy pin-backup $env' (RUNBOOK §6)"
+}
+
+# pin-backup <env> (developers only): the endpoint on stdin replaces the pin. Backups go on to the old place until the
+# next deploy writes the new settings; the new one has no base backup until `moz-backup wal-on`.
+cmd_pin_backup() {
+  local env=$1 etc file endpoint="" old
+  etc=$(etc_dir "$env")
+  [[ -d $etc/secrets ]] || die "run init-env $env first"
+  IFS= read -r -t 60 endpoint || [[ -n $endpoint ]] || input_error "the R2 endpoint was not given on stdin"
+  [[ $endpoint =~ $R2_ENDPOINT_RE ]] || input_error "not an R2 S3 endpoint"
+  file=$(backup_pin_file "$env")
+  old=$(cat "$file" 2>/dev/null || true)
+  if [[ $old == "$endpoint" ]]; then
+    log "pin-backup $env: unchanged, this is the pinned endpoint"
+    return 0
+  fi
+  printf '%s\n' "$endpoint" | write_file "$file" 0600 root:root
+  if [[ -z $old ]]; then
+    log "pin-backup $env: pinned (nothing was pinned before)"
+  else
+    log "pin-backup $env: changed. Next: deploy, then 'sudo moz-backup wal-on $env' (a new base backup; RUNBOOK §6)"
+  fi
+}
+
+# Names the synthetic checks don't need (fu-A-p512host D). Removed by name, not kept by name: a setting a later release
+# requires must reach them, or every run would fail until this script is reinstalled.
+readonly SYNTHETIC_DROPS='^(VAPID_|S3_|AUDIT_S3_|GOOGLE_|CLOUDFLARE_|UPTIMEROBOT_|DEMO_EMAIL_BASE=)'
+
+# write_worker_files <env>: beside the full worker.env (which older releases use), worker-daemon.env without the auth
+# login (the worker has no auth pool) and synthetic.env without the names above. Written after worker.env, so they are
+# never older than the file they come from.
+write_worker_files() {
+  local dir
+  dir=$(etc_dir "$1")/env
+  grep -v '^DATABASE_URL_AUTH=' "$dir/worker.env" | write_file "$dir/worker-daemon.env" 0600 root:root
+  grep -vE "$SYNTHETIC_DROPS" "$dir/worker.env" | write_file "$dir/synthetic.env" 0600 root:root
+  log "wrote $1/worker-daemon.env and $1/synthetic.env"
+}
+
+# worker_env_file <env> <daemon|synthetic>: that file, or nothing (Compose then uses worker.env) when it is missing or
+# older than worker.env: an older copy of this script has written worker.env since.
+worker_env_file() {
+  local dir file
+  dir=$(etc_dir "$1")/env
+  case $2 in
+    daemon) file=$dir/worker-daemon.env ;;
+    synthetic) file=$dir/synthetic.env ;;
+    *) return 0 ;;
+  esac
+  [[ ! -s $file || $file -ot $dir/worker.env ]] || echo "$file"
+}
+
 cmd_write_env() {
   local env=$1 role=$2 etc body
   if [[ $role == origin-tls ]]; then
@@ -600,8 +698,10 @@ cmd_write_env() {
   etc=$(etc_dir "$env")
   [[ -d $etc/secrets ]] || die "run init-env $env first"
   body=$(render_env "$env" "$role")
+  [[ $role != backup ]] || check_backup_pin "$env" "$(sed -n "s/^R2_ENDPOINT='\(.*\)'$/\1/p" <<<"$body")"
   { printf '%s\n' "$body"; generated_env "$env" "$role"; } | write_file "$etc/env/$role.env" 0600 root:root
   log "wrote $env/$role.env"
+  [[ $role != worker ]] || write_worker_files "$env"
   if [[ $role == backup ]]; then
     # The same key pair for wal-g, readable by the Postgres container's user only (group 999).
     local id key endpoint
@@ -661,9 +761,11 @@ release_infra() {
   echo "$dest/infra"
 }
 
+pg_hash() { (cd "$1/postgres" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16); }
+
 pg_image() {
   local infra=$1 hash
-  hash=$(cd "$infra/postgres" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)
+  hash=$(pg_hash "$infra")
   echo "$PG_REPO:$hash"
 }
 
@@ -676,15 +778,22 @@ ensure_pg_image() {
   fi
 }
 
+# Which worker env file Compose gets as MOZ_WORKER_ENV: main() sets daemon, cmd_synthetic synthetic. Empty when this file
+# is only loaded by another script (moz-shop-move): its Compose calls then use the full worker.env, as they always did.
+# A release whose compose.yml doesn't know the variable uses worker.env too.
+WORKER_ENV_KIND=""
+
 # compose <env> <sha> <args...>: Compose for that release's files and image, under a clean environment.
 compose() {
-  local env=$1 sha=$2 infra
+  local env=$1 sha=$2 infra worker_env
   shift 2
+  worker_env=$(worker_env_file "$env" "$WORKER_ENV_KIND")
   infra=$(release_dir "$env" "$sha")/infra
   [[ -d $infra ]] || die "release $sha has no infra directory"
   env -i PATH="$SAFE_PATH" HOME=/root \
     MOZ_TAG="$sha" MOZ_IMAGE="$(image_ref "$env" "$sha")" MOZ_PG_IMAGE="$(pg_image "$infra")" MOZ_ETC="$(etc_dir "$env")" MOZ_DATA="$(data_dir "$env")" \
     MOZ_INFRA="$infra" ${SYNTHETIC_BASIC_AUTH:+"SYNTHETIC_BASIC_AUTH=$SYNTHETIC_BASIC_AUTH"} \
+    ${worker_env:+"MOZ_WORKER_ENV=$worker_env"} \
     docker compose --progress quiet -p "moz-$env" -f "$infra/compose/compose.yml" -f "$infra/compose/$env.yml" "$@"
 }
 
@@ -930,6 +1039,42 @@ prune() {
     [[ -z $tag || $keep == *" $tag "* ]] && continue
     docker image rm "$repo:$tag" >/dev/null 2>&1 && rm -rf "${RELEASES:?}/$env/$tag" && log "pruned $env $tag"
   done < <(docker image ls "$repo" --format '{{.Tag}}')
+  prune_pg_images
+}
+
+# prune_pg_images (P0-E LOW): Postgres images (~400 MB each) that no release directory of either environment needs and
+# no container names. Both environments share the repository. Any doubt (a directory that can't be hashed, Docker not
+# answering) skips it: a leftover image costs disk, a missing one costs a rebuild in the middle of a release or drill.
+prune_pg_images() {
+  local dir hash tag tags ids named="" keep=" "
+  for dir in "$RELEASES"/staging/* "$RELEASES"/production/*; do
+    # `*` leaves out release_infra's half-made .tmp.* directories.
+    [[ -d $dir ]] || continue
+    if ! { [[ -r $dir/infra/postgres/Dockerfile ]] && hash=$(pg_hash "$dir/infra") && [[ $hash =~ ^[0-9a-f]{16}$ ]]; }; then
+      log "Postgres images not pruned: a release directory could not be read"
+      return 0
+    fi
+    keep+="$hash "
+  done
+  [[ $keep != " " ]] || return 0
+  # Names, not image ids: `docker image rm` takes a tag away even from an image a container uses under another tag, and
+  # moz-backup's drill looks its image up by the container's tag.
+  # shellcheck disable=SC2086 # one word per container id
+  if ! { ids=$(docker ps -aq) && { [[ -z $ids ]] || named=$(docker inspect -f '{{.Config.Image}}' $ids); } &&
+    tags=$(docker image ls "$PG_REPO" --format '{{.Tag}}'); }; then
+    log "Postgres images not pruned: Docker did not answer"
+    return 0
+  fi
+  while read -r tag; do
+    [[ $tag =~ ^[0-9a-f]{16}$ && $keep != *" $tag "* ]] || continue
+    ! grep -qxF "$PG_REPO:$tag" <<<"$named" || continue
+    if docker image rm "$PG_REPO:$tag" >/dev/null 2>&1; then
+      log "pruned $PG_REPO:$tag"
+    else
+      log "could not remove $PG_REPO:$tag (left in place)"
+    fi
+  done <<<"$tags"
+  return 0
 }
 
 cert_warnings() {
@@ -1139,7 +1284,7 @@ cmd_bootstrap_db() {
 # them and refuses the maintenance page (deploy.yml checks that page instead). On staging the run alone gets the
 # checks' own basic-auth login, in its environment (design check M3): never argv, never the worker env file.
 cmd_synthetic() {
-  local env=$1 mode=$2 etc cur SYNTHETIC_BASIC_AUTH=""
+  local env=$1 mode=$2 etc cur SYNTHETIC_BASIC_AUTH="" WORKER_ENV_KIND=synthetic
   etc=$(etc_dir "$env")
   cur=$(current_release "$env")
   if [[ -z $cur ]]; then
@@ -1211,12 +1356,14 @@ main() {
     flock -w 900 9 || die "another moz-deploy is still running"
   fi
   log "$mode ${SUDO_USER:-root}: $1 ${2:-} ${3:-}"
+  WORKER_ENV_KIND=daemon
   case $1 in
     load) cmd_load "$2" "$3" ;;
     release) cmd_release "$2" "$3" ;;
     rollback) cmd_rollback "$2" ;;
     write-env) cmd_write_env "$2" "$3" ;;
     init-env) cmd_init_env "$2" ;;
+    pin-backup) cmd_pin_backup "$2" ;;
     bootstrap-db) cmd_bootstrap_db "$2" ;;
     status) cmd_status "$2" ;;
     seed-reset) cmd_seed_reset "$2" ;;

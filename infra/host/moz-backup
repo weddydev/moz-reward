@@ -7,8 +7,8 @@
 #   moz-backup run <env>     every database: pg_dump over the socket | gpg (public key only) → upload → check the
 #                            stored size and ETag (B2: and version); on R2, check that the bucket lock rules on
 #                            <env>/dumps/ and <env>/wal/ still refuse a delete (check_bucket_lock; C-232);
-#                            heartbeat backup:dump. On the
-#                            1st the restore drill follows. Run nightly by moz-backup@<env>.timer.
+#                            heartbeat backup:dump. When the last good restore drill is 28 days old, one follows.
+#                            Run nightly by moz-backup@<env>.timer.
 #   moz-backup drill <env>   the restore drill alone: a fresh dump restored into a scratch container with no
 #                            network, then infra/backup/checks.sql; heartbeat backup:restore-drill.
 #   moz-backup base <env>    wal-g base backup through infra/postgres/moz-walg in the Postgres container;
@@ -552,8 +552,28 @@ drill() {
   DRILL_CONTAINER=""
 }
 
-# The drill runs on the 1st of each month (Europe/London), right after that night's dump.
-drill_due() { [[ $(TZ=Europe/London date +%d) == 01 ]]; }
+# drill_age <env> → recent, due (≥ 28 days), never, or future (a clock that jumped), from the drill's own heartbeat.
+drill_age() {
+  pg_exec "$1" psql -X -q -A -t -v ON_ERROR_STOP=1 -d "$(src_db "$1" moz)" -c "
+    SELECT coalesce((SELECT CASE WHEN last_run_at > now() THEN 'future'
+                                 WHEN last_run_at <= now() - interval '28 days' THEN 'due'
+                                 ELSE 'recent' END
+                       FROM public.job_heartbeats WHERE name = 'backup:restore-drill'), 'never')" </dev/null
+}
+
+# drill_due <env>: right after a night's dump, once the last successful drill is 28 days old (health.backup alerts at 35),
+# so a missed or failed one is tried again the next night. Any other answer → the old rule, the 1st of the month
+# (Europe/London): the drill's age can never fail the dump.
+drill_due() {
+  local age
+  age=$(drill_age "$1") || age=unknown
+  case $age in
+    due | never) return 0 ;;
+    recent) return 1 ;;
+  esac
+  log "WARNING: the restore drill's age is unknown: it runs on the 1st of the month instead"
+  [[ $(TZ=Europe/London date +%d) == 01 ]]
+}
 
 # ---------------------------------------------------------------------------------------------------------------
 # Commands
@@ -601,7 +621,7 @@ cmd_run() {
   log "run $env: dumps uploaded and checked"
   STAGE=""
   (record_metrics "$env") || log "WARNING: could not record the storage total and key expiry for $env"
-  if drill_due; then
+  if drill_due "$env"; then
     cmd_drill "$env"
   fi
 }
