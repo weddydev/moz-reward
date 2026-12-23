@@ -314,6 +314,7 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       "0084_p3_03_feedback_replies.sql: public.customer_erase",
       "0093_p2_c_close_erasure_admin_invites.sql: public.customer_erase",
       "0120_p2_c_erasure_whole_address.sql: public.customer_erase",
+      "0153_p5_14_staff_reenrol.sql: public.customer_erase",
     ]);
   });
 });
