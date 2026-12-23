@@ -6,6 +6,13 @@ Template:
 
 ```
 
+## 2026-12-24 — A forgotten staff or admin password is replaced with a link by email (P5-14, fu-A-pwreset)
+
+Decision: our own hashed, single-use, 30-minute token, not the auth library's reset (that stays blocked). Shop teams ask for it themselves; an admin only gets one from another admin owner (one is enough, no waiting time), so **keep two admin owners**. Two-step is never skipped or changed. Password link and two-step reset are kept 72 h apart both ways, with no faster way, so someone who lost both waits 3 days. The other shop owners (or admin owners) and the developers are told when a link is **used**, not when it is sent. No third party's script on `/staff/reset-password`.
+Why: one mailbox alone must not open an account. The library's token would sit in plain text in its table and its flow knows none of these rules; a notice for every request would be noise a stranger can cause.
+Accepted: (1) someone with the person's mailbox **and** a fooled or rogue admin owner can take the account over after 72 h; the notices and RUNBOOK §64 are the guard. (2) A stranger can use up the daily caps (10 a person, 100 in all); the developers are told at 40, 60, 80 and 100, and admin owners can still send links. (3) Anyone can open `/staff/sign-in?changed=1`; it shows fixed text only.
+Revisit when: the human changes a default (`docs/plans/fu-A-pwreset.md`), or H-116 finds click tracking on at Resend or Brevo (it must be off; not confirmed yet).
+
 ## 2026-12-23 — P6-01: the UK demo shops start fresh on production (human Badshah, 19:21 IST)
 
 Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.
@@ -15,7 +22,7 @@ Consequence: the members, gold and history on the demo shops are not carried ove
 
 Decision: "Reset two-step" on the admin shop page (admin owner, step-up, identity check of RUNBOOK §63); the person enrols again under a 24 h `staff_invites` row of kind `reenrol`. One admin decides, with no waiting time, also for a shop owner; Support can't. After a reset the password alone opens nothing for an active member.
 Why: without it, someone who lost phone and codes was locked out for good, and SQL by hand has no step-up or audit row. The caller still needs the mailbox and the password.
-Consequence / revisit when: an emailed staff password reset is built (SECURITY §2 "Binding for later"); the human's answers to the plan's five questions (`docs/plans/fu-A-mfareset.md`); or the client wants a second admin's approval.
+Consequence / revisit when: the emailed password reset (built 24 Dec, entry above: the two are kept 72 h apart); the human's answers to the plan's five questions (`docs/plans/fu-A-mfareset.md`); or the client wants a second admin's approval.
 
 ## 2026-12-23 — Sign-out deletes the session itself, before the auth library (fu-A-p6low2)
 

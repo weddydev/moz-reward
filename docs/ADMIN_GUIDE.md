@@ -19,6 +19,9 @@ it where a task crosses over. Product rules: `docs/PRODUCT.md` §16; security ru
   `ADMIN_IP_ALLOWLIST`, and each refusal is emailed to the developers (`auth.admin_ip_denied`). It is set on
   neither staging nor production yet (whether launch needs it is a FOLLOWUPS line for P5-14). Once it is on,
   ask a developer before working from a new place.
+- **Forgotten your password?** The sign-in page can't send an admin a link. Ask another admin **owner** to send you one
+  (**Team → Manage → Send password link**). It works once, for 30 minutes, signs you out everywhere, and you still need
+  your code. Because of this, **keep at least two admin owners**.
 - **Never** share an account, forward a sign-in link or put a code, password or a customer's details in chat or
   email. Everything you do in `/admin` is written to the audit log.
 - **Break-glass:** one sealed owner account exists for when no admin owner can sign in. Its credentials are in the
@@ -67,7 +70,11 @@ is never the only protection. Each admin has exactly one role.
   - **Reset two-step** (admin owner only, in the **Team** list): for a shop owner or staff member who lost their phone
     and their backup codes. **Check who they are first** and never act on the call or email that asks: the steps are in
     RUNBOOK §63. It signs them out everywhere and emails them a link that works for 24 hours; the Team list says whether
-    it went out. Support passes these requests to an admin owner.
+    it went out. **Ask first if they know their password.** If not, the password comes first, and the two-step reset 3 days
+    after they have changed it. Support passes these requests to an admin owner.
+  - **Send password link** (admin owner only, in the **Team** list): for someone who forgot their password and can't use
+    **Forgotten your password?** on the sign-in page themselves. The same check of who they are comes first (RUNBOOK
+    §64). The link goes to their own email only, works once, for 30 minutes, and never skips two-step.
 - **Plans & payments** (`/admin/plans`, owner and finance): record payments, issue and re-issue invoices, credit
   notes (step-up). Invoices are kept for 6 years (RUNBOOK §26, §51).
 - **QR & NFC** (`/admin/qr-nfc`): generate batches of shop codes and tag IDs with printable sheets; mark batches
@@ -115,7 +122,9 @@ is never the only protection. Each admin has exactly one role.
 - **Audit log** (`/admin/audit`): every admin, staff and security action, filterable by actor, action, entity and
   date; CSV export (step-up, up to 92 days). Who looked at a shop: RUNBOOK §30.
 - **Team** (`/admin/team`): invite admins, set roles, see each person's two-step status, remove access the same day
-  someone leaves.
+  someone leaves. **Manage → Send password link** (admin owner only) is for another admin who forgot their password;
+  after they have used it, their two-step can't be reset for 3 days. You get a notice when another admin's password was
+  changed this way: if you didn't expect it, tell the developers at once.
 - **System** (`/admin/system`): the health of the platform (queues, failed jobs, backups, disk, email and quota
   use, synthetic checks). Red items are explained in RUNBOOK §2.
 
