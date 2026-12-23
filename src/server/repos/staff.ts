@@ -629,14 +629,18 @@ export async function readSweepCandidates(
  * Takes the password, authenticator and passkeys back from `userId` when nothing still needs them (P2-15 design check
  * MEDIUM 5: one check over both invite tables and both team tables): no team row at any shop, no admin row, no other
  * open invite of either kind for the address. The user's rows in both invite tables are locked first, so a concurrent
- * accept or enrolment can't slip in between the check and the delete. Marks the invite swept either way. Returns
- * whether it removed.
+ * accept or enrolment can't slip in between the check and the delete. The account's invite lock comes before them, as
+ * in the accepts and the password resets (0157), or the two could deadlock over its password and users rows (P5-14,
+ * security review LOW). Marks the invite swept either way. Returns whether it removed.
  */
 export async function sweepInviteCredential(
   scope: SystemScope,
   c: SweepCandidate,
 ): Promise<boolean> {
   return poolFor(scope).transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`invite_accept:${c.userId}`}, 0))`,
+    );
     await tx.execute(sql`
       SELECT i.id FROM staff_invites i JOIN users u ON lower(u.email) = i.email OR i.credential_user_id = u.id
        WHERE u.id = ${c.userId} FOR UPDATE OF i`);

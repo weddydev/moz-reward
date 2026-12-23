@@ -24,6 +24,7 @@ import {
   verifications,
 } from "@/server/db/schema";
 import { poolFor, withScope } from "@/server/repos/_base";
+import { sweepInviteCredential } from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { makePlaceholderPasskey } from "@/server/testing/factories";
 import { cookieHeaderFrom, TEST_PASSWORD } from "../fixtures/auth";
@@ -224,6 +225,17 @@ const pastTheGuard = (change: SQL) =>
 const age = (id: string, interval: string) =>
   pastTheGuard(sql`UPDATE password_resets SET created_at = created_at - ${interval}::interval,
     expires_at = expires_at - ${interval}::interval WHERE id = ${id}::uuid`);
+
+/** Until a query like this one waits for a lock (`on`: of that kind). */
+const waits = (like: string, on = "%") =>
+  expect
+    .poll(async () =>
+      one<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event LIKE ${on}
+           AND query LIKE ${like}`).then((w) => w.n),
+    )
+    .toBeGreaterThan(0);
 
 const staffReset = async (scope: AdminScope, shopId: string, userId: string) => {
   const rows = await withScope(scope, (q) =>
@@ -754,16 +766,6 @@ describe("[P5-14] password reset: rule 4, never both from one mailbox within 72 
 
   it("whichever starts first, the second waits for it and is refused", async () => {
     const boss = await admin();
-    const waits = (like: string) =>
-      expect
-        .poll(async () =>
-          one<{ n: number }>(sql`
-            SELECT count(*)::int AS n FROM pg_stat_activity
-             WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE ${like}`).then(
-            (w) => w.n,
-          ),
-        )
-        .toBeGreaterThan(0);
     for (const isAdmin of [false, true]) {
       const person = async () => {
         const m = await member();
@@ -880,6 +882,39 @@ describe("[P5-14] password reset: rule 4, never both from one mailbox within 72 
       });
     }
 
+    for (const team of ["staff", "admin"] as const) {
+      it(`${team}: an enrolment or an accept that a reset overtakes waits for it, and is refused`, async () => {
+        const a = await invited(team);
+        const l = await link(a.user.id);
+        let marked: Promise<boolean | undefined> | undefined;
+        await db().transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT * FROM password_reset_complete(${l.hash}, ${NEW_HASH}, true)`,
+          );
+          marked = mark(team, a.h, a.user.id, a.session);
+          await waits(`%${team}_invite_mark_enrolled(%`, "advisory");
+        });
+        expect(await marked).toBe(false);
+
+        const b = await invited(team);
+        const m = await link(b.user.id);
+        let accepted: Promise<string | undefined> | undefined;
+        await db().transaction(async (tx) => {
+          await tx.execute(
+            sql`SELECT * FROM password_reset_complete(${m.hash}, ${NEW_HASH}, true)`,
+          );
+          // As if they had no second factor when they used it (past the guard: a used row never changes).
+          await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+          await tx.execute(
+            sql`UPDATE password_resets SET factor_confirmed = false WHERE id = ${m.id}::uuid`,
+          );
+          accepted = accept(team, b.h, b.user.id, b.session, true);
+          await waits(`%${team}_invite_accept(%`, "advisory");
+        });
+        expect(await accepted).toBe("password_reset");
+      });
+    }
+
     it("the enrolment gate and the accept say no too, in words the person can act on", async () => {
       const token = randomBytes(32).toString("base64url");
       const user = await makeUser();
@@ -966,6 +1001,83 @@ describe("[P5-14] password reset: rule 4, never both from one mailbox within 72 
       await usedReset(user.id, "1 hour", false);
       expect(await hold(user.id)).toBe("no_factor");
     });
+  });
+});
+
+describe("[P5-14] password reset: beside an erasure and the invites' sweep", () => {
+  const eraseRequest = async (userId: string) => {
+    const [r] = await db()
+      .insert(dataRequests)
+      .values({
+        userId,
+        kind: "deletion",
+        source: "admin",
+        requestedBy: (await admin()).user.id,
+        status: "pending",
+        dueAt: new Date(),
+      })
+      .returning({ id: dataRequests.id });
+    return r?.id ?? "";
+  };
+
+  // The other way round can't start: a pending deletion refuses the reset, and asking for one waits for the users row.
+  it("an erasure under way: the new password waits, then finds its link ended", async () => {
+    const a = await member();
+    const l = await link(a.user.id);
+    let password: ReturnType<typeof complete> | undefined;
+    const request = await eraseRequest(a.user.id);
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT * FROM customer_erase(${request}::uuid)`);
+      password = complete(l.hash);
+      await waits("%password_reset_complete(%", "advisory");
+    });
+    expect(await password).toMatchObject({ status: "closed", reason: "revoked" });
+    expect(await passwordOf(a.user.id)).toBeUndefined();
+  });
+
+  it("the sweep of an ended invite's password takes the account's lock first, so it can't deadlock with a reset", async () => {
+    const user = await makeUser();
+    await withTotp(user.id);
+    const inviteId = newId();
+    await db()
+      .insert(staffInvites)
+      .values({
+        id: inviteId,
+        shopId: (await makeShop()).id,
+        email: user.email.toLowerCase(),
+        role: "staff",
+        tokenHash: hash(),
+        expiresAt: new Date(Date.now() - 60_000),
+        credentialUserId: user.id,
+      });
+    const l = await link(user.id);
+    let swept: Promise<boolean> | undefined;
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT * FROM password_reset_complete(${l.hash}, ${NEW_HASH}, false)`);
+      swept = sweepInviteCredential(WORKER, { inviteId, userId: user.id, source: "staff" });
+      await waits("SELECT pg_advisory_xact_lock(hashtextextended($1%", "advisory");
+    });
+    expect(await swept).toBe(true);
+    expect(await passwordOf(user.id)).toBeUndefined();
+  });
+
+  it("a password that goes at that very moment: refused, and nothing is written", async () => {
+    const { user } = await member();
+    const l = await link(user.id);
+    const session = await addSession(user.id);
+    let password: ReturnType<typeof complete> | undefined;
+    await db().transaction(async (tx) => {
+      await tx.delete(accounts).where(eq(accounts.userId, user.id));
+      password = complete(l.hash);
+      await waits("%password_reset_complete(%", "transactionid");
+    });
+    expect(await password).toMatchObject({
+      status: "refused",
+      reason: "no_password",
+      user_id: user.id,
+    });
+    expect(await row(l.id)).toMatchObject({ usedAt: null, revokedAt: null });
+    expect(await db().select().from(sessions).where(eq(sessions.id, session))).toHaveLength(1);
   });
 });
 

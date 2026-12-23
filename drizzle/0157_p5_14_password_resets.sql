@@ -383,8 +383,10 @@ BEGIN
   UPDATE public.accounts c SET password = p_password_hash, updated_at = now()
    WHERE c.user_id = v_user AND c.provider_id = 'credential';
   GET DIAGNOSTICS v_count = ROW_COUNT;
+  -- The first write: a password that went while this waited for it leaves everything as it was.
   IF v_count = 0 THEN
-    RAISE EXCEPTION 'password_reset_complete: no password to replace';
+    RETURN QUERY SELECT 'refused'::text, 'no_password'::text, v_row.id, v_user, v_row.channel;
+    RETURN;
   END IF;
   UPDATE public.password_resets x SET used_at = now(), factor_confirmed = public.password_reset_factor(v_user)
    WHERE x.id = v_row.id;
