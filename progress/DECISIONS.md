@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — CI: WebKit in 8 shards on every push, and one run per Renovate rebuild (fu-A-cispeed)
+
+Decision: `ci.yml` splits WebKit into 8 shards on pushes too (was 6); `renovate/**` no longer runs on push, only through its pull request. Same specs, same 45-minute limit, same retry and confirm rules.
+Why: the longest of the 6 took 41-44 min on five every-page pushes on 23 Dec, and 51316091187 was cut at 45, which cost lane B a re-run of 37 min. Renovate's two branches ran CI four times per rebuild (push and pull request each); beside the lanes' runs, jobs waited up to 46 min for a runner.
+Consequence / revisit when: two more jobs per run, so two runs at once still queue (20 runners assumed, GitHub Free). Before the repo goes private (C-43) the shard count is decided again.
+
 ## 2026-12-23 — Demo feedback: reviews show at once, and the sheet says why help or Google is missing (P3-01–P3-03, lane A)
 
 Decision: every private review, 1 to 5 stars alike, sends the same live hint (no rating, no name) to the shop's open pages and the customer's own devices; before, 1–2 stars reached an open dashboard and nothing refreshed the customer's page. "Confirm your age" stands where review help would be for a member who hasn't answered yet (the 18+ rule itself stays, it is in the published terms and privacy policy). A shop without a Google Place ID reads on its Feedback page that customers can't post on Google yet. A points request leaves the owner's list as soon as it is decided, before the page refreshes.

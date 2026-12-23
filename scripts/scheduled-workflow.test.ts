@@ -143,3 +143,22 @@ describe("[P5-07] CodeQL and workflow hygiene (criterion 12, LOW-12)", () => {
     expect(sbom).toContain("--format cyclonedx");
   });
 });
+
+describe("[P5-14] CI's push runs stay inside their time limit and the runner pool (KI-54)", () => {
+  type Ci = {
+    on: { push: { branches: string[] }; pull_request: { branches: string[] } };
+    jobs: { webkit: { strategy: { matrix: { shard: string[] } } } };
+  };
+  const ci = parse(readFileSync(".github/workflows/ci.yml", "utf8")) as Ci;
+
+  it("[P5-14] WebKit is split into 8 shards that together are every test: 1/8 to 8/8, none missing or doubled", () => {
+    expect(ci.jobs.webkit.strategy.matrix.shard).toEqual(
+      Array.from({ length: 8 }, (_, i) => `${String(i + 1)}/8`),
+    );
+  });
+
+  it("[P5-14] a Renovate branch runs CI once, through its pull request to main; every lane branch still runs on push", () => {
+    expect(ci.on.push.branches).toEqual(["**", "!wip/dbg-**", "!renovate/**"]);
+    expect(ci.on.pull_request.branches).toEqual(["main"]);
+  });
+});
