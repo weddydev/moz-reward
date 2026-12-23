@@ -4,6 +4,7 @@ import { createHub, type Hub, type HubDeps, SHUTDOWN_RETRY, type Subscriber } fr
 
 const U1 = "0190a8f0-0000-7000-8000-0000000000a1";
 const U2 = "0190a8f0-0000-7000-8000-0000000000a2";
+const U3 = "0190a8f0-0000-7000-8000-0000000000a3";
 const SHOP = "0190a8f0-0000-7000-8000-0000000000b1";
 
 /** In-memory stand-in for the shared ioredis subscriber connection. */
@@ -252,7 +253,7 @@ describe("[P1-10] realtime hub", () => {
     read(openS(hub, fromIp("s2", U2, "sse:ip:203.0.113.7")));
     await flush();
     // Refused, never evicting someone else's stream on the same shared Wi-Fi.
-    expect(hub.open(fromIp("s3", U1, "sse:ip:203.0.113.7"))).toEqual({ ok: false, reason: "busy" });
+    expect(hub.open(fromIp("s3", U3, "sse:ip:203.0.113.7"))).toEqual({ ok: false, reason: "busy" });
     expect(hub.stats().streams).toBe(2);
     read(openS(hub, fromIp("s3", U1, "sse:ip:198.51.100.2")));
     // "local" (no proxy, local/test) has no IP key: only the other caps apply.
@@ -260,10 +261,56 @@ describe("[P1-10] realtime hub", () => {
     // An unknown address shares one stricter allowance.
     read(openS(hub, fromIp("s5", U2, "sse:ip:unknown")));
     await flush();
-    expect(hub.open(fromIp("s6", U2, "sse:ip:unknown"))).toEqual({ ok: false, reason: "busy" });
+    expect(hub.open(fromIp("s6", U1, "sse:ip:unknown"))).toEqual({ ok: false, reason: "busy" });
     // A closed stream frees its IP's place.
     await first.cancel();
     expect(hub.open(fromIp("s7", U1, "sse:ip:203.0.113.7")).ok).toBe(true);
+  });
+
+  it("[P5-14] per-IP cap: a reconnect replaces the user's own oldest stream there, and the IP stays at its cap", async () => {
+    const { hub } = makeHub({ caps: { perUser: 5, perShop: 50, total: 2_000 } });
+    const KEY = "sse:ip:203.0.113.7";
+    const at = (s: string, u: string, key = KEY) => ({ ...userConn(s, u), ip: { key, cap: 3 } });
+    const elsewhere = read(openS(hub, at("s1", U1, "sse:ip:198.51.100.2")));
+    const other = read(openS(hub, at("s2", U2)));
+    const oldest = read(openS(hub, at("s3", U1)));
+    const newer = read(openS(hub, at("s4", U1)));
+    await flush();
+    // Again and again: always one of their own goes, the oldest first; nobody else's, nor their own on another IP.
+    const third = read(openS(hub, at("s5", U1)));
+    await flush();
+    expect(oldest.closed()).toBe(true);
+    expect(oldest.text()).toContain('event: closed\ndata: {"reason":"replaced"}');
+    expect(newer.closed()).toBe(false);
+    expect(hub.stats().streams).toBe(4);
+    read(openS(hub, at("s6", U1)));
+    await flush();
+    expect([newer.closed(), third.closed(), other.closed(), elsewhere.closed()]).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(hub.stats().streams).toBe(4);
+    // Someone without a stream here is still refused.
+    expect(hub.open(at("s7", U3))).toEqual({ ok: false, reason: "busy" });
+    expect(hub.stats().streams).toBe(4);
+  });
+
+  it("[P5-14] per-IP cap: the stream that takes the place of the channel's only one still gets its events", async () => {
+    const { hub, sub } = makeHub();
+    const at = (s: string) => ({ ...userConn(s), ip: { key: "sse:ip:203.0.113.7", cap: 1 } });
+    const old = read(openS(hub, at("s1")));
+    await flush();
+    const next = read(openS(hub, at("s2")));
+    await flush();
+    expect(old.closed()).toBe(true);
+    expect([...sub.channels]).toEqual([`t:rt:user:${U1}`]);
+    sub.deliver(`t:rt:user:${U1}`, { type: "points_credited", data: { shopId: SHOP } });
+    await flush();
+    expect(next.text()).toContain("event: ready\n");
+    expect(next.text()).toContain("event: points_credited\n");
+    expect(hub.stats().streams).toBe(1);
   });
 
   it("session check failing past the 5-minute budget closes streams with recheck_failed", async () => {
