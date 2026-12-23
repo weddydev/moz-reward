@@ -1556,7 +1556,9 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 **Alert:** none (a planned rotation, or step 1 of §9 after a leak).
 **Owner:** developers.
 
-*(P5-14)* Customers are found by phone through a keyed hash of the number (`customer_profiles.phone_hash`), made with a key derived from `BLIND_INDEX_KEY`. There is one key at a time: after a new one, `keys:rehash` opens every sealed phone (`DATA_ENCRYPTION_KEY`) and makes its hash again. **Production only for now:** staging's demo accounts are made from this key and keep their old sign-in details, so a staging rotation fails the deploy's demo sign-in check (FOLLOWUPS P5-14).
+*(P5-14)* Customers are found by phone through a keyed hash of the number (`customer_profiles.phone_hash`), made with a key derived from `BLIND_INDEX_KEY`. There is one key at a time: after a new one, `keys:rehash` opens every sealed phone (`DATA_ENCRYPTION_KEY`) and makes its hash again. **Production only for now:** staging's demo accounts are made from this key and keep their old sign-in details, so a staging rotation fails the deploy's demo sign-in check (FOLLOWUPS P5-14). The commands below name production on purpose.
+
+**If staging's key has leaked** and that step isn't built yet: ask the human first (shop owners use staging), suspend the demo staff and admin accounts and end their sessions, then follow the steps with `staging` / `_STAGING`. Expect the deploy to be red at its demo sign-in check only; any other red step is a real failure. The demo accounts stay suspended until they have new sign-in details.
 
 What else is made with the key (`--dry-run` prints this list):
 
@@ -1574,19 +1576,20 @@ What else is made with the key (`--dry-run` prints this list):
 1. **Before:** the password manager holds the **current** key (it is the only way back; GitHub never shows a secret again). Pick a quiet hour, start no other release until step 6 is done, and don't rotate `DATA_ENCRYPTION_KEY` at the same time.
 2. **Dry run** (worker container). It opens every phone and changes nothing:
    ```
-   sudo docker exec moz-<env>-worker-1 node cli/keys-rehash.mjs --dry-run
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run
    ```
-   It must exit 0 with `0 of <n> phone(s) are hashed with another key`. Note the **lookup key id** it prints. `STOPPED … does not open` names a damaged row: restore that value first (§6), never delete it. `STOPPED … not in the keyring`: §18 step 4.
-3. **New key and deploy:** the general steps of §58 (`gh secret delete BLIND_INDEX_KEY_<ENV>`, `node scripts/deploy-secrets.mjs <env>`, the new key into the password manager next to the old one, then deploy, §4).
-4. **All three containers are new:** `sudo docker ps --filter name=moz-<env>- --format '{{.Names}} {{.Status}}'` shows web-1, web-2 and worker-1 started by this deploy. A container left on the old key goes on writing old values.
-5. **Re-hash:**
+   It must exit 0 with `0 of <n> phone(s) are hashed with another key`. Note the **lookup key id** it prints. `STOPPED … does not open` names a damaged row: restore that value first (§6), never delete it. After a leak, the human decides whether to rotate before that repair: the run in step 5 then stops at that row, and customers after it can't be found by phone until it is repaired. `STOPPED … not in the keyring`: §18 step 4.
+3. **New key and deploy:** the general steps of §58 (`gh secret delete BLIND_INDEX_KEY_PRODUCTION`, `node scripts/deploy-secrets.mjs production`, the new key into the password manager next to the old one, then deploy, §4). **Deploy red?** Don't touch the secret again: the containers may be on different keys. Fix the cause and deploy again until it is green, then go on.
+4. **All three containers are new:** `sudo docker ps --filter name=moz-production- --format '{{.Names}} {{.Status}}'` shows web-1, web-2 and worker-1 started by this deploy. A container left on the old key goes on writing old values.
+5. **Re-hash.** First the dry run, to compare the key id before anything is written:
    ```
-   sudo docker exec moz-<env>-worker-1 node cli/keys-rehash.mjs             # batches of 500, one audit row each
-   sudo docker exec moz-<env>-worker-1 node cli/keys-rehash.mjs --dry-run   # expect: 0 of <n> phone(s)
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run   # the lookup key id must DIFFER from step 2's
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs             # batches of 500, one audit row each
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run   # expect: 0 of <n> phone(s)
    ```
-   The lookup key id must **differ** from step 2's; the same id means the worker still has the old key: go back to step 3. Interrupted? Run it again: at most one batch was rolled back. `FAIL … still hashed with another key` = a process still writes with the old key: redeploy, run again.
+   **Same id as in step 2?** The worker still has the old key: don't run the second command and don't touch the secret again; deploy again until it is green, then steps 4 and 5. For the dry runs read the count, not the exit code: they exit 0 with phones still to do. Interrupted? Run it again: at most one batch was rolled back. `FAIL … still hashed with another key` = a process still writes with the old key: deploy again, run again.
 6. **Worked when:** the last line of the run is `keys:rehash: PASS, every phone is on lookup key id "<new id>"`, the dry run after it counts 0, and searching a known customer's phone in the admin finds them. Copy the lines into SESSION_LOG and write the id next to the key in the password manager.
-- **Way back:** put the **old key** back into the GitHub secret, deploy, run step 5 again: every value returns to what it was. `action=rollback` (§5) changes the image, not the key, so it is not the way back.
-- **Keep the old key** in the password manager until step 6 has held for a few days, then delete it. Backups don't need it: after restoring one from before the rotation, run step 5 (§6 step 3).
+- **Way back (planned rotation only):** put the **old key** back into the GitHub secret, deploy, run step 5 again: every value returns to what it was. `action=rollback` (§5) changes the image, not the key, so it is not the way back. **After a leak never go back to the old key:** fix forward, with another new key if needed.
+- **Keep the old key** in the password manager until step 6 has held for a few days, then delete it (after a leak: mark the entry "leaked, never use again" at once). Backups don't need it: after restoring one from before the rotation, run step 5 (§6 step 3).
 - **After a leak:** values already made with the old key stay in logs, audit rows and backups, and rotating doesn't change them. Do the personal-data assessment of §57 step 6 as well.
 - A new `*_hash` or `*_key` column must be listed in `HASH_COLUMNS` (src/server/jobs/rehash.ts), and a new purpose of the key in `ROTATION` (src/server/security/key-rotation.ts); the command refuses to run otherwise, and the tests fail.

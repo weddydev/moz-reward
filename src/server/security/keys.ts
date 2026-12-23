@@ -39,6 +39,7 @@ let testMaster: string | undefined;
 
 /** Tests only: derive every purpose key from `master` (rotation tests); `undefined` goes back to the env's. */
 export function setLookupMasterKeyForTests(master: string | undefined): void {
+  if (["staging", "production"].includes(env().APP_ENV)) throw new Error("tests only");
   testMaster = master;
   cache.clear();
 }

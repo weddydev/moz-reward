@@ -33,7 +33,8 @@ function parse(argv: readonly string[]): { dryRun: boolean; batchSize?: number }
 /**
  * The `keys:rehash` CLI (scripts/keys-rehash.ts) without its process wiring, so tests can run it and read every line.
  * `prepare` picks the worker's database pool and runs the boot checks.
- * Exit codes: 0 = done (or a clean dry run); 1 = stopped (unlisted column, unknown data-key id, a phone that doesn't
+ * Exit codes: 0 = done, or a dry run that opened every phone (also when some are still on another
+ * key: read its count, not the exit code); 1 = stopped (unlisted column, unknown data-key id, a phone that doesn't
  * open) or phones left on another key; 2 = bad arguments. A throw = failed, safe to run again.
  */
 export async function keysRehashMain(

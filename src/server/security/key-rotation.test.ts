@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sealMovedList, openMovedList } from "@/server/shop-move/moved-list";
 import { isKeyId, keyIdOf } from "./field-crypto";
 import { phoneBlindIndex } from "./field-keys";
@@ -55,5 +55,23 @@ describe("[P5-14] what a BLIND_INDEX_KEY rotation does", () => {
     const sealed = sealMovedList(list(OLD), { shops: [shopId], people: [] });
     expect(openMovedList(list(OLD), sealed).shops).toEqual([shopId]);
     expect(() => openMovedList(list(NEW), sealed)).toThrow(/another environment/);
+  });
+});
+
+describe("[P5-14] the test-only lookup key", () => {
+  afterEach(() => {
+    vi.doUnmock("@/server/env");
+    vi.resetModules();
+  });
+
+  it.each(["staging", "production"])("can't be set on %s", async (APP_ENV) => {
+    vi.resetModules();
+    vi.doMock("@/server/env", () => ({ env: () => ({ APP_ENV, BLIND_INDEX_KEY: OLD }) }));
+    const keys = await import("./keys");
+    const own = keys.purposeKey("blind-index");
+    expect(() => {
+      keys.setLookupMasterKeyForTests(NEW);
+    }).toThrow("tests only");
+    expect(keys.purposeKey("blind-index")).toEqual(own);
   });
 });
