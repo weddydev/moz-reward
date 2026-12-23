@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import {
@@ -30,7 +30,7 @@ import { fakeEmail, makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures
 /**
  * P5-14 fu-A-mfareset step A (docs/plans/fu-A-mfareset.md; security design check 23 Dec 2026): migration 0153's walls.
  * The reset definer and every refusal, who may write a `reenrol` row and how (guard, policies), the other write paths
- * on `staff_invites`, and the invitee's definers re-checking the target each time. Until step B grants it, nobody may
+ * on `staff_invites`, and the invitee's definers re-checking the target each time. Until step C grants it, nobody may
  * run the reset: the first test proves that, the rest grant it to moz_app for this file only.
  */
 const RESET = "public.admin_reset_staff_second_factor(uuid, uuid, uuid, text)";
@@ -116,6 +116,13 @@ async function invite(id: string) {
   return row;
 }
 
+/** Changes rows past the guard (replica mode: no triggers), for states only time can bring. */
+const pastTheGuard = (change: SQL) =>
+  db().transaction(async (tx) => {
+    await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+    await tx.execute(change);
+  });
+
 const openReenrols = (userId: string) =>
   db()
     .select({ id: staffInvites.id })
@@ -173,7 +180,7 @@ const accept = async (h: string, userId: string, sessionId: string, mfa = false)
   )?.status;
 
 describe("[P5-14] two-step reset, step A: nothing can start one yet", () => {
-  it("nobody may EXECUTE the reset definer until step B, and no other role can write a `reenrol` row", async () => {
+  it("nobody may EXECUTE the reset definer until step C, and no other role can write a `reenrol` row", async () => {
     const [fn] = await db().execute(sql`
       SELECT pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef, p.proconfig AS config,
              has_function_privilege('moz_app', p.oid, 'EXECUTE') AS app,
@@ -236,6 +243,11 @@ describe("[P5-14] two-step reset, step A: the definers and guards", () => {
   beforeAll(async () => {
     await db().execute(sql.raw(`GRANT EXECUTE ON FUNCTION ${RESET} TO moz_app`));
   });
+  // Rule 7's caps count 24 h of resets in the whole database: each test starts with none.
+  beforeEach(() =>
+    pastTheGuard(sql`UPDATE staff_invites SET created_at = created_at - interval '2 days',
+      expires_at = expires_at - interval '2 days' WHERE kind = 'reenrol'`),
+  );
   afterAll(async () => {
     await db().execute(sql.raw(`REVOKE EXECUTE ON FUNCTION ${RESET} FROM moz_app`));
   });
@@ -459,11 +471,23 @@ describe("[P5-14] two-step reset, step A: the definers and guards", () => {
     expect(await as(shopScope, rotate())).toBe(DENIED);
     expect(await as(shopScope, rotate("7 days"))).toBe(DENIED);
     // An expired link is not brought back: a new reset makes a new one.
-    await db()
-      .update(staffInvites)
-      .set({ expiresAt: new Date(Date.now() - 1_000) })
-      .where(eq(staffInvites.id, inviteId));
+    await pastTheGuard(
+      sql`UPDATE staff_invites SET expires_at = now() - interval '1 second' WHERE id = ${inviteId}::uuid`,
+    );
     expect(await as(admin, rotate())).not.toBe(1);
+    // Nor is one kept alive: 24 h after the reset it is rotated no more, though the last mail's 24 h still run.
+    const kept = await reset(admin, shop.id, member.id);
+    const rotateKept =
+      () => sql`UPDATE staff_invites SET token_hash = ${hash()}, expires_at = now() + interval '24 hours',
+      send_count = send_count + 1 WHERE id = ${kept.inviteId}::uuid RETURNING id`;
+    await pastTheGuard(
+      sql`UPDATE staff_invites SET created_at = now() - interval '23 hours 59 minutes' WHERE id = ${kept.inviteId}::uuid`,
+    );
+    expect(await as(admin, rotateKept())).toBe(1);
+    await pastTheGuard(
+      sql`UPDATE staff_invites SET created_at = now() - interval '24 hours 1 minute' WHERE id = ${kept.inviteId}::uuid`,
+    );
+    expect(await as(admin, rotateKept())).toBe(DENIED);
 
     const second = await reset(admin, shop.id, member.id);
     await db()
@@ -499,6 +523,162 @@ describe("[P5-14] two-step reset, step A: the definers and guards", () => {
     expect(
       await codeOf(() => joinInvite(shop.id, fakeEmail("odd"), { targetUserId: member.id })),
     ).toBe("23514");
+  });
+
+  it("no role rewrites a `reenrol`: the worker and the table's owner can't change its token, dates, address or sender, or re-open it", async () => {
+    const admin = await adminOwner();
+    const { shop, owner, member } = await team();
+    const { inviteId } = await reset(admin, shop.id, member.id);
+    const other = await makeShop();
+    const refused = async (set: SQL) => {
+      const change = sql`UPDATE staff_invites SET ${set} WHERE id = ${inviteId}::uuid`;
+      expect(await codeOf(() => withScope(WORKER, (q) => q.execute(change)))).toBe(DENIED);
+      expect(await codeOf(() => db().execute(change))).toBe(DENIED);
+    };
+    const before = await invite(inviteId);
+    await refused(sql`token_hash = ${hash()}, expires_at = now() + interval '24 hours'`);
+    await refused(sql`token_hash = ${hash()}`);
+    await refused(sql`expires_at = now() + interval '30 days'`);
+    await refused(sql`email = ${fakeEmail("thief").toLowerCase()}`);
+    await refused(sql`invited_by = ${owner.id}::uuid`);
+    await refused(sql`shop_id = ${other.id}::uuid`);
+    await refused(sql`created_at = now() + interval '1 day'`);
+    expect(await invite(inviteId)).toEqual(before);
+    // The foreign key's own write: the sender's account is deleted, the row stays.
+    await db().delete(users).where(eq(users.id, admin.userId));
+    expect((await invite(inviteId)).invitedBy).toBeNull();
+    await db().execute(
+      sql`UPDATE staff_invites SET revoked_at = now() WHERE id = ${inviteId}::uuid`,
+    );
+    await refused(sql`revoked_at = NULL`);
+    const done = await reset(await adminOwner(), shop.id, member.id);
+    await pastTheGuard(
+      sql`UPDATE staff_invites SET accepted_at = now() WHERE id = ${done.inviteId}::uuid`,
+    );
+    const reopen = sql`UPDATE staff_invites SET accepted_at = NULL WHERE id = ${done.inviteId}::uuid`;
+    expect(await codeOf(() => withScope(WORKER, (q) => q.execute(reopen)))).toBe(DENIED);
+  });
+
+  it("the definer counts too: the 4th reset of a person, an admin's 11th and the platform's 21st in 24 h change nothing", async () => {
+    const t = await team();
+    const limited = async (admin: AdminScope, who: Awaited<ReturnType<typeof team>>) => {
+      await db().delete(twoFactors).where(eq(twoFactors.userId, who.member.id));
+      await withTotp(who.member.id);
+      const session = await addSession(who.member.id);
+      const open = await openReenrols(who.member.id);
+      expect(await reset(admin, who.shop.id, who.member.id)).toMatchObject({ status: "limited" });
+      expect(await db().select().from(sessions).where(eq(sessions.id, session))).toHaveLength(1);
+      expect(
+        await db().select().from(twoFactors).where(eq(twoFactors.userId, who.member.id)),
+      ).toHaveLength(1);
+      expect(await openReenrols(who.member.id)).toEqual(open);
+    };
+    // One person: 3, whoever asks.
+    for (let n = 0; n < 3; n += 1) {
+      expect((await reset(await adminOwner(), t.shop.id, t.member.id)).status).toBe("reset");
+    }
+    await limited(await adminOwner(), t);
+    // One admin owner: 10.
+    const busy = await adminOwner();
+    for (let n = 0; n < 10; n += 1) {
+      const x = await team();
+      expect((await reset(busy, x.shop.id, x.member.id)).status).toBe("reset");
+    }
+    await limited(busy, await team());
+    // Everybody together: 20, counted under one lock (two at once can't both be the 20th).
+    for (let n = 0; n < 6; n += 1) {
+      const x = await team();
+      expect((await reset(await adminOwner(), x.shop.id, x.member.id)).status).toBe("reset");
+    }
+    const [x, y] = [await team(), await team()];
+    const last = await Promise.all([
+      reset(await adminOwner(), x.shop.id, x.member.id),
+      reset(await adminOwner(), y.shop.id, y.member.id),
+    ]);
+    expect(last.map((r) => r.status).sort()).toEqual(["limited", "reset"]);
+    await limited(await adminOwner(), await team());
+    // A day later they no longer count.
+    await pastTheGuard(sql`UPDATE staff_invites SET created_at = created_at - interval '24 hours 1 minute'
+      WHERE kind = 'reenrol'`);
+    expect((await reset(busy, t.shop.id, t.member.id)).status).toBe("reset");
+  });
+
+  it("an erasure closes and anonymises the person's `reenrol` rows, also one sent to an address they no longer have", async () => {
+    const admin = await adminOwner();
+    const { shop, member } = await team();
+    const { inviteId } = await reset(admin, shop.id, member.id);
+    const old = member.email.toLowerCase();
+    await db()
+      .update(users)
+      .set({ email: fakeEmail("renamed") })
+      .where(eq(users.id, member.id));
+    const [request] = await db()
+      .insert(dataRequests)
+      .values({
+        userId: member.id,
+        kind: "deletion",
+        source: "admin",
+        requestedBy: admin.userId,
+        status: "pending",
+        dueAt: new Date(),
+      })
+      .returning({ id: dataRequests.id });
+    const [erased] = [
+      ...(await withScope(WORKER, (q) =>
+        q.execute<{ outcome: string }>(
+          sql`SELECT outcome FROM customer_erase(${request?.id ?? ""}::uuid)`,
+        ),
+      )),
+    ];
+    expect(erased?.outcome).toBe("erased");
+    const row = await invite(inviteId);
+    expect(row.revokedAt).not.toBeNull();
+    expect(row.email).not.toBe(old);
+    expect(row.email).toBe(`erased+${inviteId}@erased.invalid`);
+  });
+
+  it("both resets lock the users row before they delete: a session being inserted is waited for, then deleted", async () => {
+    const admin = await adminOwner();
+    const { shop, member } = await team();
+    const target = await makeUser();
+    await makeAdmin(target.id, "support");
+    await withTotp(target.id);
+    const resets: [string, () => Promise<unknown>][] = [
+      [member.id, () => reset(admin, shop.id, member.id)],
+      [
+        target.id,
+        () =>
+          withScope(admin, (q) =>
+            q.execute(
+              sql`SELECT * FROM admin_reset_second_factor(${target.id}::uuid, ${newId()}::uuid, ${hash()})`,
+            ),
+          ),
+      ],
+    ];
+    for (const [userId, run] of resets) {
+      let running: Promise<unknown> | undefined;
+      await db().transaction(async (tx) => {
+        // An MFA session on its way in: inserted (its foreign key holds the users row), not committed yet.
+        await tx.insert(sessions).values({
+          id: newId(),
+          userId,
+          token: newId(),
+          mfaVerified: true,
+          expiresAt: new Date(Date.now() + 3_600_000),
+        });
+        running = run();
+        await expect
+          .poll(async () => {
+            const [w] = await db().execute<{ n: number }>(sql`
+              SELECT count(*)::int AS n FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%_second_factor(%'`);
+            return w?.n;
+          })
+          .toBeGreaterThan(0);
+      });
+      await running;
+      expect(await db().select().from(sessions).where(eq(sessions.userId, userId))).toHaveLength(0);
+    }
   });
 
   it("the owner-invite paths (activation insert, admin re-issue, plan, reads) never touch a `reenrol`", async () => {
@@ -638,6 +818,9 @@ describe("[P5-14] two-step reset, step A: the definers and guards", () => {
     expect((await preview(h))?.status).toBe("open");
     expect((await preview(join.tokenHash))?.status).toBe("shop_closed");
     await withTotp(t.member.id);
+    // An MFA session is not enough: the factor must have been enrolled under this link.
+    expect(await accept(h, t.member.id, newId(), true)).toBe("needs_sign_in");
+    expect(await markEnrolled(h, t.member.id, newId())).toBe(true);
     expect(await accept(h, t.member.id, newId(), true)).toBe("accepted");
   });
 
