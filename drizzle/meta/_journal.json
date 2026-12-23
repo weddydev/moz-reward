@@ -1058,6 +1058,13 @@
       "when": 1797990901883,
       "tag": "0150_p5_14_device_signal_last_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 151,
+      "version": "7",
+      "when": 1797990933314,
+      "tag": "0151_p5_14_auth_users_update_columns",
+      "breakpoints": true
     }
   ]
 }

@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — The identity role updates six `users` columns only (P5-14, lane A)
+Decision: `moz_auth` may update `name`, `email_verified`, `two_factor_enabled`, `last_sign_in_at`, `inactive_flagged_at` and `updated_at` (0151; 0009 had given it the whole table). That is every column Better Auth 1.7.18 writes on the endpoints we allow, our invite code, and the `sessions` trigger that runs as this role.
+Why: addresses, blocks and erasures belong to their own definers; the sign-in role never needed them.
+Consequence / revisit when: Better Auth is upgraded, or a feature that writes another column is turned on (`/change-email`, `overrideUserInfoOnSignIn`, `updateUserInfoOnLink`): grant the column in a migration first (`tests/integration/rls.test.ts` lists them), or sign-in answers 500.
+
 ## 2026-12-23 — A customer's confirm on an admin's deletion request is recorded beside it (P5-14, lane A)
 Decision: `data_requests.self_confirmed_at` (0149) marks when the customer confirmed a deletion somebody else opened. The request stays the admin's (source, requester, due date). Sign-in block, export-ready mail and the hourly backstop treat "opened by the customer" and "confirmed by the customer" alike; the backstop's hour runs from the confirm.
 Why: rewriting `source` to `self` would break the rule that a request's origin never changes and lose who asked first. Confirms from before 0149 stay as they are: their erase job was queued then, and the due-date alert covers them.
