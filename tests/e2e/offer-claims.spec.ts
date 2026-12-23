@@ -284,6 +284,7 @@ test("[P3-06] a member says yes to the shop's offers; the owner's private offer 
   signInAs,
   shoot,
   isMobile,
+  browserName,
 }) => {
   test.setTimeout(120_000);
   test.slow(isMobile, "1440 px shots on a phone (KI-233)");
@@ -309,11 +310,15 @@ test("[P3-06] a member says yes to the shop's offers; the owner's private offer 
     await expect(form.getByTestId("private-offer-reach")).toContainText(
       "Members who said yes to your offers get it in their inbox now, at most 2 a week each.",
     );
+    // Chromium only: past 1024 px the sheet becomes a modal and the form starts over, and Linux WebKit does that
+    // seconds late (KI-104), after the group below was chosen.
     const size = page.viewportSize();
-    await atSizes(page, SIZES, (w) =>
-      shoot(`private-offer-group-${String(w)}`, { fullPage: false }),
-    );
-    if (size) await page.setViewportSize(size); // KI-233
+    if (browserName === "chromium") {
+      await atSizes(page, SIZES, (w) =>
+        shoot(`private-offer-group-${String(w)}`, { fullPage: false }),
+      );
+      if (size) await page.setViewportSize(size); // KI-233
+    }
     await form.getByTestId("private-offer-segment").selectOption({ label: "New this month" });
     await expect(form.getByTestId("private-offer-send")).toBeEnabled();
     const title = `A slice on us ${unique()}`;

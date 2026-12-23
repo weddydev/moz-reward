@@ -46,7 +46,7 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
   const card = page.getByTestId("shop-offers-prompt");
   await expect(card).toBeVisible({ timeout: SERVER_MS });
   await page.setViewportSize({ width: 390, height: 844 });
-  // Demo fix, 23 Dec: right after the points request, above the offers and the Vault card.
+  // Demo fix, 23 Dec: above the Vault card (after the shop's offers, when it has any).
   const top = async (testId: string) => (await page.getByTestId(testId).boundingBox())?.y ?? 0;
   expect(await top("shop-offers-prompt")).toBeLessThan(await top("shop-vault"));
   for (const width of [320, 390, 1440]) {

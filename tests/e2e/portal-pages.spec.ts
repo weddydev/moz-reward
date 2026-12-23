@@ -246,7 +246,12 @@ test.describe("[P0-12] portal pages", () => {
     await signInAs("owner");
     await page.goto("/dashboard/feedback");
     await expect(page.getByText("No ratings yet")).toBeVisible();
-    await expect(page.locator("main a, main button")).toHaveCount(0);
+    // One link only, for a shop that isn't on Google yet: to its own settings.
+    await expect(page.locator("main a, main button")).toHaveCount(1);
+    await expect(page.locator("main").getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+      "href",
+      "/dashboard/settings",
+    );
     await expect(page.locator("main")).not.toContainText(/offer|reward|gold/i);
     // P3-04 made Offers a real page (its actions are offers.spec's); no offer is tied to a review or a rating.
     // Word-bounded, as the page says "start".
