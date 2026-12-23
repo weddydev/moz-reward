@@ -673,8 +673,9 @@ read_changes() {
     if [[ $line =~ ^reconcile:\ ([0-9]+)\ of\ [0-9]+\ people\ changed$ ]]; then n=${BASH_REMATCH[1]}; fi
     if [[ $line =~ ^sign-ins:\ ([0-9]+\ of\ [0-9]+)\ still\ open ]]; then SIGN_INS=${BASH_REMATCH[1]}; fi
   done <<<"$out"
-  [[ -n $n && $n == "${#CHANGED[@]}" ]] && (((n == 0 && rc == 0) || (n > 0 && rc == 1))) ||
+  if [[ -z $n || $n != "${#CHANGED[@]}" ]] || ((rc != (n > 0 ? 1 : 0))); then
     die "the reconcile gave no answer: nothing goes on without one"
+  fi
 }
 # An erasure or a request made on staging since the export must not be undone by importing the person all the same.
 none_withdrew() {
