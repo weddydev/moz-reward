@@ -143,12 +143,12 @@ if ((cleanup_only)); then
 fi
 
 # Exit: seed first (its token file lives in web-1's /tmp), then the exemption (it restarts web-1/web-2). A failed
-# cleanup makes the run fail. Step K4 (review MEDIUM 4): a second Ctrl+C would cut the cleanup half-way, so INT and
-# TERM are ignored from here on (children inherit it); every failed step names its exact command, and
+# cleanup makes the run fail. Step K4 (review MEDIUM 4): a second Ctrl+C would cut the cleanup half-way, and so
+# would closing the terminal (HUP), so INT, TERM and HUP are ignored from here on (children inherit it); every failed step names its exact command, and
 # `--cleanup-only` redoes all of it.
 cleanup_all() {
   local rc=0
-  trap '' INT TERM
+  trap '' INT TERM HUP
   echo "[cleanup] cleaning up (about 2 min), Ctrl+C ignored until it ends" >&2
   rm -f "$ADMIN_COOKIE_FILE"
   if ((load_seed)); then load_cleanup || rc=1; fi
