@@ -27,12 +27,12 @@ export function JoinPhoneMock(): React.JSX.Element {
           Moz Rewards
         </span>
         <span className="font-display text-h2">My Wallet</span>
-        <span className="bg-ivory flex items-center gap-2 rounded-2xl p-3">
-          <span className="w-15 shrink-0">
-            <Ingot gold={720} size={1000} decorative />
-          </span>
-          <span className="flex flex-col">
-            <span className="text-caption font-semibold">Brew &amp; Bloom Café</span>
+        <span className="bg-ivory flex flex-col gap-1 rounded-2xl p-3">
+          <span className="text-small font-semibold">Brew &amp; Bloom Café</span>
+          <span className="flex items-center gap-2">
+            <span className="w-15 shrink-0">
+              <Ingot gold={720} size={1000} decorative />
+            </span>
             <span className="text-caption text-ink-2">720 / 1,000 gold</span>
           </span>
         </span>
@@ -40,11 +40,12 @@ export function JoinPhoneMock(): React.JSX.Element {
           <span className="text-small text-ink-2">Your next reward</span>
           <span className="text-small font-semibold">Free coffee &amp; cake</span>
         </span>
-        <span className="flex flex-col">
+        {/* The rows share what is left of the screen, so none of it stays empty. */}
+        <span className="flex flex-1 flex-col">
           {ROWS.map((r) => (
             <span
               key={r.label}
-              className="border-line text-small flex items-center gap-2 border-b py-2.5 last:border-b-0"
+              className="border-line text-small flex flex-1 items-center gap-2 border-b py-2.5 last:border-b-0"
             >
               <Icon icon={r.icon} size={16} className="text-gold-deep" />
               <span className="flex-1">{r.label}</span>

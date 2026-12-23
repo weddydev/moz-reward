@@ -59,11 +59,12 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
 
       <main
         id="main"
-        className="mx-auto grid w-full max-w-[1280px] flex-1 gap-8 px-4 pt-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 lg:pt-10"
+        className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-1 gap-8 px-4 pt-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 lg:pt-10"
       >
+        {/* grid-cols-1 and wrap-anywhere: at 200% text a long word breaks instead of widening the page (320 px). */}
         <section
           aria-labelledby="join-hero"
-          className="flex flex-col gap-6 lg:sticky lg:top-10 lg:self-start lg:pt-6"
+          className="flex flex-col gap-6 wrap-anywhere lg:sticky lg:top-10 lg:self-start lg:pt-6"
         >
           <p className="bg-ivory text-small text-gold-deep flex w-fit items-center gap-2 rounded-full px-3 py-1.5 font-bold">
             <Icon icon={Store} size={16} />

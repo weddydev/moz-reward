@@ -152,6 +152,19 @@ for (const route of ["/sign-in", "/staff/sign-in", "/join"]) {
 
     await doubleText(page);
     expect(await misplacedLabels(page), "200%, empty").toEqual([]);
+    // Nothing is wider than the screen: the page doesn't scroll sideways.
+    const wide = await page.evaluate(() => {
+      const limit = document.documentElement.clientWidth;
+      return document.documentElement.scrollWidth <= limit
+        ? []
+        : [...document.querySelectorAll("main *, header *")]
+            .filter((e) => e.getBoundingClientRect().right > limit + 1)
+            .map(
+              (e) =>
+                `${e.tagName} ${String(Math.round(e.getBoundingClientRect().right))} ${e.textContent.slice(0, 40)}`,
+            );
+    });
+    expect(wide, "200%: past the screen's edge").toEqual([]);
     await shoot(`${name}-fields-text-200-320`, { fullPage: true });
 
     for (const field of await fields.all()) {

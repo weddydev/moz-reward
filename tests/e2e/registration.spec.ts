@@ -188,6 +188,19 @@ test.describe("[P2-08] [J10] public shop registration", () => {
       });
       expect(lines, words).toBe(1);
     }
+    // Readable (design review, 23 Dec): the name above the captions' 12 px, and the rows fill the screen to its padding.
+    await expect(mock.getByText("Brew & Bloom Café", { exact: true })).toHaveCSS(
+      "font-size",
+      "14px",
+    );
+    const empty = await mock.evaluate((el) => {
+      const screen = el.firstElementChild!.getBoundingClientRect();
+      const last = [...el.querySelectorAll("span")].findLast(
+        (s) => s.textContent === "My rewards",
+      )!;
+      return screen.bottom - last.getBoundingClientRect().bottom;
+    });
+    expect(empty, "empty space under the last row, px").toBeLessThanOrEqual(45);
     await shoot("join-phone-mock-1440", { fullPage: true });
   });
 });
