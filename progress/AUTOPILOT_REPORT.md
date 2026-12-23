@@ -63,24 +63,15 @@ Stopped 19:36 on talha.syed's word after the demo fixes went live. Everything be
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-23 night · started 00:00 IST · ended 08:53 IST (soft stop 09:00) · parallel mode from 00:26, phase P6 (P5-D)
+Run: 2026-12-23 evening · started 21:02 IST · soft stop 09:00 (24 Dec) · parallel mode, phase P6 (P5-D follow-ups) · restart timer 02:11 (reset time estimated)
 ### Summary
-Two items landed and checked on staging (P5-13 steps A + B, the `domutils` security fix). The shop-move tool is built, reviewed and green on CI; it needs one more rebase, a full gate run and its landing. The scanner camera test that was switched off on Safari's engine works again and waits for its CI run. (The 21–22 Dec run's section is in git history; its open question is carried below.)
+Running.
 ### Done
-- P5-13 steps A + B (runbook, admin guide, shop guide): main `667c2548`, CI 51157783026, reviewed; the task stays open for its production steps
-- New high-severity advisory (`domutils`) fixed for both lanes: main `ddbcf72a`, CI 51154243978; all 24 emails unchanged
-- Shop-move tool: finished on its branch (`a00a6d86`, CI 51232034186 green), security review and re-reviews passed, rehearsed end to end on generated data. **Not landed**: rebase, `gate:task` in one run and the production build are still open
-- C-114, the scanner camera test: solved (`e77d84bf`), 40/40 on both WebKit projects; not landed
-- Lint's memory cap on CI raised from 4 to 6 GB (KI-386), on the shop-move branch
-- Staging checked after both Deploys (51167274952, 51183912655): 13 pages 200, no error pages
+- none yet
 ### Parked (needs you)
-- Sentry glance for tonight's Deploys: **done, clean** (Badshah's screenshot, 23 Dec ~10:04 IST: project mozrewards, all environments, last 24 h, 0 unresolved issues)
-- H-138: **answered 23 Dec, "all default"** (DECISIONS 23 Dec; new work C-323, C-324 for P6-01)
-- H-24 item 4: **confirmed 23 Dec** (DECISIONS 23 Dec)
-- H-137 (2): **done 23 Dec**, the key is loaded and the server accepts it (again after a restart)
+- none
 ### Decisions to review
-- domutils is pinned one major version above what its parent asks for, because no parent release uses the fixed version — undo: remove the override once `html-to-text` moves (DECISIONS 23 Dec)
-- Shop-move tool: opt-outs move, opt-ins and birthdays don't; private offers stay behind; staff arrive inactive (DECISIONS 23 Dec, H-138)
+- `fu-B-flakes2` joins `fu-B-ki233`: one branch, one CI, one Deploy (lane A's advice, 20:55), built on lane A's `fu-A-p6low` so its CI run still counts after that lands — undo: none needed, tests only
 ### Questions
 - Carried from 22 Dec: announcement pushes keep UK quiet hours, so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India. Change it? — went with: leave it, as the DI plan says
 ### Awaiting sign-off
