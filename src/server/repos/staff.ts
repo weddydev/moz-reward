@@ -524,7 +524,8 @@ export async function accountForEmail(
 
 /**
  * P5-14 (rule 4): whether the account has a second factor it can sign in with (an authenticator that is on and
- * verified, or a passkey), and whether it is active on any shop's team. One statement, one snapshot.
+ * verified, or a passkey), and whether it is active on any shop's team. One statement, one snapshot. `verified` may be
+ * NULL (the column allows it and the library reads that as verified): here only true counts.
  */
 export async function factorState(
   scope: AuthScope,
@@ -533,7 +534,7 @@ export async function factorState(
   const rows = await poolFor(scope).execute<{ confirmed: boolean; on_team: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ${userId}::uuid)
            OR EXISTS (SELECT 1 FROM two_factors t JOIN users u ON u.id = t.user_id
-                       WHERE t.user_id = ${userId}::uuid AND t.verified AND u.two_factor_enabled) AS confirmed,
+                       WHERE t.user_id = ${userId}::uuid AND t.verified IS TRUE AND u.two_factor_enabled) AS confirmed,
            EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${userId}::uuid AND active) AS on_team`);
   const row = [...rows][0];
   if (!row) throw new Error("factorState: no row");
@@ -571,7 +572,7 @@ export async function undoEnrolment(
     await tx.execute(sql`
       UPDATE users SET two_factor_enabled = false
        WHERE id = ${input.userId}::uuid AND two_factor_enabled
-         AND NOT EXISTS (SELECT 1 FROM two_factors t WHERE t.user_id = users.id AND t.verified)`);
+         AND NOT EXISTS (SELECT 1 FROM two_factors t WHERE t.user_id = users.id AND t.verified IS TRUE)`);
   });
 }
 

@@ -155,4 +155,30 @@ describe("[P5-14] adding a passkey", () => {
     expect(await holders(fresh)).toEqual([other.userId]);
     expect(await holders(taken)).toEqual([owner.userId]);
   });
+
+  it("a two-step reset that lands while it is being stored wins: refused, no passkey, nothing recorded", async () => {
+    const m = await staffSession();
+    const auth = softAuthenticator();
+    let answer: Promise<Response> | undefined;
+    // The reset's work (the shop team's and the admin team's), held open just before it commits.
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM users WHERE id = ${m.userId}::uuid FOR UPDATE`);
+      answer = register(m, auth);
+      await expect
+        .poll(async () => {
+          const [w] = await db().execute<{ n: number }>(sql`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'
+               AND query ILIKE '%insert into "passkeys"%'`);
+          return w?.n;
+        })
+        .toBeGreaterThan(0);
+      await tx.delete(passkeys).where(eq(passkeys.userId, m.userId));
+      await tx.delete(sessions).where(eq(sessions.userId, m.userId));
+    });
+    const res = await answer;
+    expect(res?.status).toBe(403);
+    expect(await holders(auth)).toEqual([]);
+    expect(await recorded(m.userId)).toEqual({ audits: 0, mails: 0 });
+  });
 });

@@ -1,9 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { inviteAllowsEnrolment } from "@/server/auth/invite-enrolment";
+import { hasConfirmedFactor } from "@/server/auth/second-factor-wall";
 import type { AuthSession } from "@/server/auth/session";
 import { acceptInvite, readInvitePage, startInviteAccount } from "@/server/auth/staff-invite";
 import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
@@ -18,7 +19,9 @@ import {
   twoFactors,
   users,
 } from "@/server/db/schema";
+import { log } from "@/server/log";
 import { withScope } from "@/server/repos/_base";
+import * as staffRepo from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { cookieHeaderFrom, TEST_PASSWORD, totpFromUri } from "../fixtures/auth";
 import {
@@ -353,6 +356,27 @@ describe("[P5-14] rule 4: after a two-step reset the password alone opens nothin
   });
 });
 
+describe("[P5-14] what counts as a second factor", () => {
+  it("only `verified = true`: a row with no answer (NULL, which the library accepts) or false is not one", async () => {
+    const m = await member();
+    for (const [verified, confirmed] of [
+      [true, true],
+      [null, false],
+      [false, false],
+    ] as const) {
+      await db().update(twoFactors).set({ verified }).where(eq(twoFactors.userId, m.user.id));
+      expect(await hasConfirmedFactor(m.user.id), String(verified)).toBe(confirmed);
+    }
+    // The library would take the code of a NULL row; the wall still ends that session.
+    const begun = cookieOf(await signIn(m.user.email));
+    await db().update(twoFactors).set({ verified: null }).where(eq(twoFactors.userId, m.user.id));
+    const res = await post("/two-factor/verify-totp", { code: totpFromUri(m.totpURI) }, begun);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(hasSession(res)).toBe(false);
+    expect(await sessionsOf(m.user.id)).toHaveLength(0);
+  });
+});
+
 describe("[P5-14] rule 5: what a `reenrol` link allows", () => {
   it("an active member enrols only under their own `reenrol`, never under a `join`; a factor already there closes it", async () => {
     const m = await member();
@@ -467,6 +491,56 @@ describe("[P5-14] races: a reset or a revoked link never leaves a factor, a flag
       await nothingLeft(m.user.id);
       expect(await sessionsOf(m.user.id)).toHaveLength(0);
     }
+  });
+
+  it("the enrolment mark queues behind a reset before it locks the link, so the two never deadlock", async () => {
+    const { m, link, verify } = await enrolling();
+    let answer: Promise<Response> | undefined;
+    await db().transaction(async (tx) => {
+      // The reset's first lock (0153 §5).
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`invite_accept:${m.user.id}`}, 0))`,
+      );
+      answer = verify();
+      await waitingFor("%staff_invite_mark_enrolled%");
+      // The link's row is still free for the reset to revoke.
+      const free = await tx.execute(
+        sql`SELECT 1 FROM staff_invites WHERE id = ${link.inviteId}::uuid FOR UPDATE NOWAIT`,
+      );
+      expect([...free]).toHaveLength(1);
+    });
+    expect((await answer)?.status).toBe(200);
+    expect((await inviteRow(link.inviteId)).enrolledUserId).toBe(m.user.id);
+  });
+
+  it("neither the mark nor the undo works: refused, no cookie, and an error that names the account and the link, no address", async () => {
+    const { m, link, verify } = await enrolling();
+    const errors = vi.spyOn(log(), "error");
+    vi.spyOn(staffRepo, "markInviteEnrolled").mockRejectedValueOnce(new Error("no database"));
+    vi.spyOn(staffRepo, "undoEnrolment").mockRejectedValueOnce(new Error("no database"));
+    try {
+      const res = await verify();
+      expect(res.status).toBe(403);
+      expect(hasSession(res)).toBe(false);
+      const said = errors.mock.calls.filter(([, msg]) => String(msg).includes("nor taken back"));
+      expect(said).toHaveLength(1);
+      expect(said[0]?.[0]).toMatchObject({ userId: m.user.id, inviteId: link.inviteId });
+      expect(JSON.stringify(said)).not.toContain(m.user.email);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("an enrolment whose authenticator row can't be named beforehand is refused (it could not be taken back)", async () => {
+    const { m, verify } = await enrolling();
+    vi.spyOn(staffRepo, "twoFactorId").mockResolvedValueOnce(null);
+    try {
+      expect((await verify()).status).toBe(403);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect((await factorsOf(m.user.id)).map((f) => f.verified)).toEqual([false]);
+    expect(await flagOf(m.user.id)).toBe(false);
   });
 
   it("a sign-in in flight during a reset (staff: trusted device; admin: right code) ends without a session", async () => {

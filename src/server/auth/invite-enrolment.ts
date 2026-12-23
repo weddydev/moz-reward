@@ -72,17 +72,20 @@ export type PendingEnrolment = {
   /** The session the code is entered in; the library replaces it, except when the account's flag was already on. */
   sessionId: string;
   /** Under a `reenrol` an enrolment that can't be recorded is taken back; `factorId` is the row being verified. */
-  reenrol: { factorId: string | null } | null;
+  reenrol: { factorId: string; inviteId: string | null } | null;
 };
 
+/** Null: under a `reenrol` with no authenticator row to name, so a failed enrolment could not be taken back. */
 export async function pendingEnrolment(
   token: string,
   held: HeldInvite,
   session: { id: string; userId: string },
-): Promise<PendingEnrolment> {
+): Promise<PendingEnrolment | null> {
   const { id: sessionId, userId } = session;
-  const reenrol = isStaffReenrol(held) ? { factorId: await twoFactorId(SCOPE, userId) } : null;
-  return { token, userId, sessionId, reenrol };
+  if (!isStaffReenrol(held)) return { token, userId, sessionId, reenrol: null };
+  const factorId = await twoFactorId(SCOPE, userId);
+  if (!factorId) return null;
+  return { token, userId, sessionId, reenrol: { factorId, inviteId: held.preview.inviteId } };
 }
 
 /**

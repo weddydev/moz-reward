@@ -397,29 +397,34 @@ export async function resetAdminSecondFactor(
   await limit(scope, "changes");
   const { hash } = newInviteToken();
   const inviteId = newId();
-  await transaction(scope, async (tx) => {
-    const r = await resetAdminSecondFactorRow(
-      scope,
-      { userId: input.userId, inviteId, tokenHash: hash },
-      tx,
-    );
-    if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
-    if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
-    if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
-    await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
-    await writeOutbox(scope, tx, "email", "admin-owner-alert", {
-      event: "second_factor_reset",
-      exceptUserId: scope.userId,
+  try {
+    await transaction(scope, async (tx) => {
+      const r = await resetAdminSecondFactorRow(
+        scope,
+        { userId: input.userId, inviteId, tokenHash: hash },
+        tx,
+      );
+      if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
+      if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
+      if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
+      await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
+      await writeOutbox(scope, tx, "email", "admin-owner-alert", {
+        event: "second_factor_reset",
+        exceptUserId: scope.userId,
+      });
+      await audit(tx, {
+        actor: scope,
+        action: "admin.second_factor_reset",
+        entity: "admin_member",
+        entityId: input.userId,
+        meta: { inviteId, revokedInvites: r.revokedInvites },
+        ip: input.ip,
+      });
+      await requireStepUp(scope, input.sessionId, { action: "reset", userId: input.userId });
     });
-    await audit(tx, {
-      actor: scope,
-      action: "admin.second_factor_reset",
-      entity: "admin_member",
-      entityId: input.userId,
-      meta: { inviteId, revokedInvites: r.revokedInvites },
-      ip: input.ip,
-    });
-    await requireStepUp(scope, input.sessionId, { action: "reset", userId: input.userId });
-  });
+  } catch (err) {
+    // A deadlock with an enrolment being recorded: "try again" (P5-14, security review LOW).
+    adminTeamWriteError(err);
+  }
   return { reset: true, inviteId };
 }

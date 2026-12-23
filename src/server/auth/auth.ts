@@ -150,6 +150,11 @@ const pendingAttempts = new WeakMap<Request, PendingAttempt>();
 
 /** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
 const pendingEnrolments = new WeakMap<Request, PendingEnrolment>();
+/** The session a passkey registration runs in, kept from the before hook to the after hook (P5-14). */
+const passkeySessions = new WeakMap<Request, string>();
+
+const PASSKEY_NOT_KEPT_MESSAGE =
+  "You've been signed out, so the passkey wasn't added. Sign in again.";
 
 const ENROL_REFUSED = "Open the invite link from your email to set up two-step verification.";
 
@@ -559,10 +564,10 @@ function createAuth() {
             const held = await enrolmentInvite(token, current.user);
             if (!held || !token) throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
             if (ctx.path !== "/two-factor/enable") {
-              pendingEnrolments.set(
-                ctx.request,
-                await pendingEnrolment(token, held, current.session),
-              );
+              const pending = await pendingEnrolment(token, held, current.session);
+              // P5-14: under a `reenrol` an enrolment must be one that can be taken back.
+              if (!pending) throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+              pendingEnrolments.set(ctx.request, pending);
             }
           }
         }
@@ -655,6 +660,8 @@ function createAuth() {
           if (!granted) {
             throw new APIError("FORBIDDEN", { message: PASSKEY_STEP_UP_MESSAGE });
           }
+        } else if (ctx.request) {
+          passkeySessions.set(ctx.request, current.session.id);
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -697,11 +704,19 @@ function createAuth() {
         ) {
           const added = ctx.context.returned as { id?: unknown; userId?: unknown } | undefined;
           if (added && typeof added.userId === "string") {
+            const { keepNewPasskey, recordPasskeyAdded } = await import("./passkeys");
+            const passkeyId = typeof added.id === "string" ? added.id : null;
+            // P5-14: a two-step reset may have ended this session while the passkey was being stored.
+            const kept = await keepNewPasskey({
+              userId: added.userId,
+              passkeyId,
+              sessionId: passkeySessions.get(ctx.request) ?? null,
+            });
+            if (!kept) throw new APIError("FORBIDDEN", { message: PASSKEY_NOT_KEPT_MESSAGE });
             try {
-              const { recordPasskeyAdded } = await import("./passkeys");
               await recordPasskeyAdded({
                 userId: added.userId,
-                passkeyId: typeof added.id === "string" ? added.id : null,
+                passkeyId,
                 ip: clientIp(ctx.request.headers),
               });
             } catch (err) {
@@ -730,7 +745,15 @@ function createAuth() {
           // so no factor, flag or session of this enrolment stays. A wrong code (401) changed nothing.
           const wrongCode = returned instanceof APIError && returned.statusCode === 401;
           if (enrolment.reenrol && !recorded && !wrongCode) {
-            await takeBackEnrolment(enrolment, sessionId);
+            try {
+              await takeBackEnrolment(enrolment, sessionId);
+            } catch (err) {
+              // The one state a person has to put right: RUNBOOK §63 (reset the account again).
+              log().error(
+                { err, userId: enrolment.userId, inviteId: enrolment.reenrol.inviteId },
+                "two-step enrolment neither recorded nor taken back",
+              );
+            }
             if (sessionId) {
               deleteSessionCookie(ctx);
               throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
