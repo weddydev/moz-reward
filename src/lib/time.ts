@@ -15,6 +15,12 @@ export const COUNTRY_TIME_ZONES = {
   PK: "Asia/Karachi",
 } as const;
 
+/**
+ * Longest ISO instant an input takes: ours are 24 characters (`toISOString`), nanoseconds with an offset are 35.
+ * `z.iso.datetime()` alone allows a fraction of any length.
+ */
+export const ISO_INSTANT_MAX = 40;
+
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 

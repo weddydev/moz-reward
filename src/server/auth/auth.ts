@@ -61,7 +61,7 @@ import {
   privilegedRequestAllowed,
   privilegedSessionAllowed,
 } from "./mfa";
-import { passkeyRp } from "./passkey-rp";
+import { passkeyPluginOptions } from "./passkey-rp";
 import { hashPassword, verifyPassword } from "./password";
 import {
   isBreakGlassUser,
@@ -208,7 +208,6 @@ async function passkeyAddGranted(
 
 function createAuth() {
   const e = env();
-  const rp = passkeyRp();
   /** Better Auth test utilities exist only in the test environment (never local/staging/production). */
   const isTest = e.APP_ENV === "test";
   return betterAuth({
@@ -237,6 +236,8 @@ function createAuth() {
     session: {
       expiresIn: SESSION_MAX_AGE.customer,
       updateAge: 60 * 60 * 24,
+      // Adding a passkey needs a session no older than this, on top of our step-up (the library's default, explicit).
+      freshAge: 60 * 60 * 24,
       additionalFields: {
         // true only when the session was created by a 2FA (TOTP/backup code) or passkey verification.
         mfaVerified: { type: "boolean", required: false, defaultValue: false, input: false },
@@ -678,13 +679,7 @@ function createAuth() {
         accountLockout: { ...TWO_FACTOR_OPTIONS.accountLockout },
         backupCodeOptions: { ...TWO_FACTOR_OPTIONS.backupCodeOptions },
       }),
-      passkey({
-        rpID: rp.rpID,
-        rpName: rp.rpName,
-        origin: rp.origin,
-        // Counts as a second factor only with user verification (PIN/biometric), enforced on register and sign-in (audit #6).
-        authenticatorSelection: { userVerification: rp.userVerification },
-      }),
+      passkey(passkeyPluginOptions()),
       ...(isTest ? [testUtils()] : []),
       nextCookies(), // must stay last
     ],

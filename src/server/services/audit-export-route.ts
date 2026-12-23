@@ -4,6 +4,7 @@ import { currentPrincipal } from "@/server/authz/principal";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
 import { log } from "@/server/log";
+import { readUrlencodedForm } from "@/server/security/body";
 import { FILE_CSP } from "@/server/security/headers";
 import { clientIp } from "@/server/security/request";
 import { exportAuditCsv } from "./audit-log";
@@ -46,16 +47,6 @@ export function refusalFor(err: AppError): AuditExportRefusal {
   return "denied";
 }
 
-async function readForm(request: Request): Promise<URLSearchParams> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES) {
-    throw new AppError("PAYLOAD_TOO_LARGE");
-  }
-  const text = await request.text();
-  if (text.length > MAX_FORM_BYTES) throw new AppError("PAYLOAD_TOO_LARGE");
-  return new URLSearchParams(text);
-}
-
 /**
  * `POST /api/admin/audit/export` (P2-15 plan §3): the owner's audit CSV for the filters in an urlencoded form body.
  * Order: same-origin (before any query) → admin owner (MFA session, IP allowlist) → the service (92 days, 5 an hour,
@@ -76,7 +67,7 @@ export async function auditExportRoute(request: Request): Promise<Response> {
     const principal = await currentPrincipal();
     if (!principal) throw new AppError("UNAUTHENTICATED");
     const scope = await requireAdminRole(["owner"], principal);
-    form = await readForm(request);
+    form = await readUrlencodedForm(request, MAX_FORM_BYTES);
     const params = Object.fromEntries(FILTER_KEYS.map((k) => [k, form.get(k) ?? undefined]));
     const file = await exportAuditCsv(scope, {
       params,

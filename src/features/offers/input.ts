@@ -7,6 +7,7 @@ import {
   OFFER_LIMITS,
   OFFER_SEGMENTS,
 } from "@/lib/offers/rules";
+import { ISO_INSTANT_MAX } from "@/lib/time";
 
 /**
  * Inputs of the offer actions (P3-04). Strict objects, ids lower-cased; the shop is checked against the session.
@@ -15,28 +16,37 @@ import {
  */
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
-const text = (max: number, label: string) =>
+/** A code point is at most two UTF-16 units, so this raw cap never refuses a text the code-point rule accepts. */
+const rawCap = (max: number) =>
+  [max * 2, { error: `Use ${String(max)} characters or fewer.`, abort: true }] as const;
+
+export const offerText = (max: number, label: string): z.ZodString =>
   z
     .string()
     .trim()
     .min(1, `Add ${label}.`)
+    .max(...rawCap(max))
     .refine((s) => codePoints(s) <= max, `Use ${String(max)} characters or fewer.`);
 
 export const TERMS_INPUT = z
   .string()
   .trim()
+  .max(...rawCap(OFFER_LIMITS.terms))
   .refine(
     (s) => codePoints(s) <= OFFER_LIMITS.terms,
     `Use ${String(OFFER_LIMITS.terms)} characters or fewer.`,
   )
   .transform((s) => (s === "" ? null : s));
 
-const instant = z.iso.datetime({ offset: true }).transform((s) => new Date(s));
+const instant = z.iso
+  .datetime({ offset: true })
+  .max(ISO_INSTANT_MAX)
+  .transform((s) => new Date(s));
 
 const fields = {
   shopId: uuid,
-  title: text(OFFER_LIMITS.title, "a title"),
-  description: text(OFFER_LIMITS.description, "a description"),
+  title: offerText(OFFER_LIMITS.title, "a title"),
+  description: offerText(OFFER_LIMITS.description, "a description"),
   terms: TERMS_INPUT,
   bannerUploadId: uuid.nullable(),
   /** "now" or an ISO instant (a Drop ignores it: it starts when published). */

@@ -12,7 +12,7 @@ import {
   LISTING_PRICE_MAX,
 } from "@/lib/money";
 import { phoneE164 } from "@/lib/shop-settings";
-import { AREA_MESSAGES, parseArea } from "./area";
+import { AREA_MAX, AREA_MESSAGES, parseArea } from "./area";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
@@ -51,13 +51,15 @@ const phoneMessage = (home: CountryCode): string =>
     ? LISTING_MESSAGES.phone
     : `Enter a phone number buyers can call, like ${COUNTRIES[home].phoneExample}.`;
 
+/** Longest contact number as typed (spaces and all). */
+const PHONE_INPUT_MAX = 40;
+
 /**
  * A contact number as E.164 (DI-03): one without a country code is read in the currency's own country; one typed with
  * a code (+ or 00) may be from any of the four. The service takes the non-UK ones only while demo mode is on
  * (`contactPhoneAllowed`).
  */
 function contactPhone(input: string, home: CountryCode): string | null {
-  if (input.length > 40) return null;
   const own = phoneE164(input, home);
   if (own || !/^\s*(\+|00)/.test(input)) return own;
   for (const c of COUNTRY_CODES) {
@@ -116,12 +118,16 @@ const uuid = (message: string) => z.uuid({ error: message }).transform((s) => s.
 
 const phoneIn = (currency: Currency) => {
   const home = countryOfCurrency(currency);
-  return z.string({ error: phoneMessage(home) }).transform((value, ctx) => {
-    const e164 = contactPhone(value, home);
-    if (e164) return e164;
-    ctx.addIssue({ code: "custom", message: phoneMessage(home) });
-    return z.NEVER;
-  });
+  const error = phoneMessage(home);
+  return z
+    .string({ error })
+    .max(PHONE_INPUT_MAX, { error })
+    .transform((value, ctx) => {
+      const e164 = contactPhone(value, home);
+      if (e164) return e164;
+      ctx.addIssue({ code: "custom", message: error });
+      return z.NEVER;
+    });
 };
 
 /** Whole minor units from 0 (free) to the currency's cap. */
@@ -140,12 +146,16 @@ const fields = {
   category: z
     .string({ error: LISTING_MESSAGES.category })
     .regex(/^[a-z][a-z0-9_]{0,39}$/, { error: LISTING_MESSAGES.category }),
-  area: z.string({ error: AREA_MESSAGES.empty }).transform((value, ctx) => {
-    const r = parseArea(value);
-    if (r.ok) return { label: r.label, district: r.district };
-    ctx.addIssue({ code: "custom", message: AREA_MESSAGES[r.reason] });
-    return z.NEVER;
-  }),
+  area: z
+    .string({ error: AREA_MESSAGES.empty })
+    // As `text`: a cap on the raw string, with room for the spaces `parseArea` folds.
+    .max(AREA_MAX * 4, { error: AREA_MESSAGES.too_long })
+    .transform((value, ctx) => {
+      const r = parseArea(value);
+      if (r.ok) return { label: r.label, district: r.district };
+      ctx.addIssue({ code: "custom", message: AREA_MESSAGES[r.reason] });
+      return z.NEVER;
+    }),
   sellerType: z.enum(SELLER_TYPES, { error: LISTING_MESSAGES.sellerType }),
   businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
   businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),

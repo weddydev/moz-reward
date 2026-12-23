@@ -93,7 +93,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 | Moderation review photos (P4-04, `/api/admin/moderation/photo`) | 300 / min / admin (Owner, Moderator), fails open (read-only; the item page view is the audited read); answers `private, no-store` |
 | Offer claim | 20 / day / user |
 | Registration form | 5 / hour / IP + 3 / 24 h / email + Turnstile |
-| All `/api/auth/*` (blanket) | Per-IP Redis limit on every auth route, in addition to the per-route limits above |
+| All `/api/auth/*` and `/api/sign-in/confirm` (blanket, one shared bucket) | 100 / min / IP on every auth request, a malformed one too, in addition to the per-route limits above; fails closed (sign-out open) |
 | Second factor (TOTP / recovery code) | Counted per user; backoff after 5 failures |
 | SSE connections | Per-user and per-shop open-stream caps (ARCHITECTURE §7) |
 | Upload URL requests | Per-user limit on presigned URLs (shop files 30 / 10 min, listing photos 20 / 10 min), fail closed · a shop's open uploads ≤ 20 per hour (`OPEN_UPLOADS_MAX`), and a customer's own ≤ 20 · **customer daily quota (P4-02): 30 files and 180 MB per account per London day** (listing photos; bytes = the size the URL signs; counted at issue, so an unused URL counts; one atomic Redis count, key kept ≥ 48 h); over it → 429 with `Retry-After` to London midnight, Redis down → 503 + `Retry-After`, nothing issued. Staff uploads for a shop keep the shop's limits and never touch a personal quota |

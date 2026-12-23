@@ -11,6 +11,7 @@ import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { takeDsarDownload } from "@/server/repos/data-requests";
+import { readUrlencodedForm } from "@/server/security/body";
 import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
@@ -54,15 +55,6 @@ function reasonFor(err: AppError): Reason {
   if (err.code === "NOT_FOUND" || err.code === "VALIDATION" || err.code === "PAYLOAD_TOO_LARGE")
     return "expired";
   return "denied";
-}
-
-async function readForm(request: Request): Promise<URLSearchParams> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > MAX_FORM_BYTES)
-    throw new AppError("PAYLOAD_TOO_LARGE");
-  const text = await request.text();
-  if (text.length > MAX_FORM_BYTES) throw new AppError("PAYLOAD_TOO_LARGE");
-  return new URLSearchParams(text);
 }
 
 const sha256Hex = (token: string): string =>
@@ -125,7 +117,9 @@ export async function downloadOwnDsarRoute(request: Request): Promise<Response> 
     const ip = clientIp(request.headers);
     const perIp = ipLimit("dsar-dl", ip, DSAR_DOWNLOAD_LIMITS.ip);
     if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
-    const requestId = ((await readForm(request)).get("requestId") ?? "").toLowerCase();
+    const requestId = (
+      (await readUrlencodedForm(request, MAX_FORM_BYTES)).get("requestId") ?? ""
+    ).toLowerCase();
     const principal = await currentPrincipal();
     if (!principal) throw new AppError("UNAUTHENTICATED");
     const scope = await requireCustomer(principal);
@@ -158,7 +152,7 @@ export async function downloadDsarByLinkRoute(request: Request): Promise<Respons
     const ip = clientIp(request.headers);
     const perIp = ipLimit("dsar-link-dl", ip, DSAR_DOWNLOAD_LIMITS.ip);
     if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
-    const form = await readForm(request);
+    const form = await readUrlencodedForm(request, MAX_FORM_BYTES);
     const requestId = (form.get("requestId") ?? "").toLowerCase();
     const token = form.get("token") ?? "";
     if (!UUID.test(requestId) || !TOKEN.test(token)) return backTo(DSAR_DOWNLOAD_PATH, "expired");

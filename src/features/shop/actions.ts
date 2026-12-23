@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requestPosition } from "@/lib/fraud/distance";
+import { ISO_INSTANT_MAX } from "@/lib/time";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import { leaveShop, setShopMuted } from "@/server/services/membership";
@@ -89,7 +90,7 @@ export const requestPointsAction = defineAction({
     .object({
       shopId,
       idempotencyKey: z.uuid().transform((k) => k.toLowerCase()),
-      clientRequestedAt: z.iso.datetime({ offset: true }).optional(),
+      clientRequestedAt: z.iso.datetime({ offset: true }).max(ISO_INSTANT_MAX).optional(),
       // P4-08 (human H2): only when the customer tapped "Add my location" for this request; never stored.
       position: requestPosition.optional(),
     })

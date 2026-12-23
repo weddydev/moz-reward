@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/server/env";
+import type { PasskeyOptions } from "@better-auth/passkey";
 
 /**
  * The WebAuthn relying party, one source for the Better Auth passkey plugin (sign-in, registration) and our own
@@ -20,5 +21,19 @@ export function passkeyRp(): PasskeyRp {
     rpName: "Moz Rewards",
     origin: appUrl,
     userVerification: "required",
+  };
+}
+
+/** The Better Auth passkey plugin's options, all explicit (SECURITY §14; inventory in DECISIONS C-231). */
+export function passkeyPluginOptions(): PasskeyOptions {
+  const rp = passkeyRp();
+  return {
+    rpID: rp.rpID,
+    rpName: rp.rpName,
+    origin: rp.origin,
+    // Counts as a second factor only with user verification (PIN/biometric), enforced on register and sign-in (audit #6).
+    authenticatorSelection: { userVerification: rp.userVerification, residentKey: "preferred" },
+    // A passkey is only ever added inside a session (auth.ts then also asks for the `passkey-add` step-up).
+    registration: { requireSession: true },
   };
 }

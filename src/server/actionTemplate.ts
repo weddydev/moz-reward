@@ -40,6 +40,7 @@ import type { JobName, JobPayload, QueueName } from "@/server/jobs/registry";
 import { requestLogger } from "@/server/log";
 import { reportUnexpected } from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
+import { readBody } from "@/server/security/body";
 import { ipKey, ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
 import { audit as writeAudit } from "@/server/services/audit";
@@ -262,29 +263,11 @@ export function defineAction<Schema extends z.ZodType, Ctx extends ScopeContext,
 /** Default JSON body limit for route handlers (P0-19, SEC-13). */
 export const DEFAULT_MAX_BODY_BYTES = 64 * 1024;
 
-/**
- * The JSON body, refused with 413 past `maxBytes`: by Content-Length up front, and by counting while reading
- * (a chunked body declares no length), so an oversized body is never buffered whole.
- */
+/** The JSON body, refused with 413 past `maxBytes` without being buffered whole (`readBody`). */
 export async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE");
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body?.getReader();
-  for (;;) {
-    if (!reader) break;
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > maxBytes) {
-      await reader.cancel();
-      throw new AppError("PAYLOAD_TOO_LARGE");
-    }
-    chunks.push(value);
-  }
+  const body = await readBody(request, maxBytes);
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+    return JSON.parse(body.toString("utf8")) as unknown;
   } catch {
     throw new AppError("VALIDATION", "The request body must be JSON.");
   }

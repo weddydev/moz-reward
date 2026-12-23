@@ -1,23 +1,32 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
+import { POST as confirmRoute } from "@/app/api/sign-in/confirm/route";
+import { newId } from "@/lib/id";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import { testOwnerDb as db } from "@/server/db/client";
 import { verifications } from "@/server/db/schema";
 import type * as AuthLimit from "@/server/security/auth-limit";
+import { ipKey, limiterKey, limiterRedis } from "@/server/security/rate-limit";
 import { confirmSignInLink, testEmail } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { chunkedBody } from "../support/chunked-body";
 import { firstLink, latestEmailTo } from "../support/mailpit";
 
 // The blanket auth limit is real everywhere except where a test sets an outcome (busy / Redis down).
-const limitState = vi.hoisted(() => ({ outcome: null as null | 429 | 503 }));
+// `deps` runs the real limiter on a test's own bucket (the test env has no trusted proxy, so no per-IP limit).
+const limitState = vi.hoisted(() => ({
+  outcome: null as null | 429 | 503,
+  deps: undefined as AuthLimit.AuthLimitDeps | undefined,
+}));
 vi.mock("@/server/security/auth-limit", async (actual) => {
   const real = await actual<typeof AuthLimit>();
   return {
     ...real,
     authRequestLimit: (...args: Parameters<typeof real.authRequestLimit>) =>
       limitState.outcome === null
-        ? real.authRequestLimit(...args)
+        ? real.authRequestLimit(args[0], args[1], limitState.deps ?? args[2])
         : Promise.resolve(
             Response.json({}, { status: limitState.outcome, headers: { "Retry-After": "42" } }),
           ),
@@ -168,5 +177,112 @@ describe("[P0-19] sign-in link: GET never consumes, POST confirms once (AC3)", (
     const to = new URL(res.headers.get("location") ?? "");
     expect(`${to.origin}${to.pathname}`).toBe(`${ORIGIN}/sign-in`);
     expect(to.searchParams.get("error")).toBeTruthy();
+  });
+});
+
+describe("[P5-14] sign-in confirm: limited first, body capped by the route itself (C-231)", () => {
+  const EXPIRED = `${ORIGIN}/sign-in/link-expired`;
+  /** As the confirm page's plain HTML form sends it. */
+  const post = (
+    init: { body: string } | ReturnType<typeof chunkedBody>["init"],
+    headers: Record<string, string> = {},
+  ): Request =>
+    new Request(`${ORIGIN}/api/sign-in/confirm`, {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        "content-type": "application/x-www-form-urlencoded",
+        ...headers,
+      },
+      ...init,
+    });
+
+  /** Runs `fn` with the real limiter on its own bucket of `max`; `hits()` is how much of it was used. */
+  async function withBucket(
+    max: number,
+    fn: (ip: Record<string, string>, hits: () => Promise<number>) => Promise<void>,
+  ): Promise<void> {
+    const scope = `t-confirm-${newId()}`;
+    const part = randomUUID();
+    const ip = `2001:db8:${part.slice(0, 4)}:${part.slice(9, 13)}::1`;
+    limitState.deps = { trusted: "caddy", scope, spec: { max, windowSec: 60 } };
+    try {
+      await fn({ "x-forwarded-for": ip }, () => limiterRedis().zcard(limiterKey(ipKey(scope, ip))));
+    } finally {
+      limitState.deps = undefined;
+    }
+  }
+
+  it("the page's urlencoded form signs in, and uses exactly one of the allowance", async () => {
+    const link = new URL(await emailedLink(testEmail("confirm-one-hit"), "/me/security"));
+    const body = new URLSearchParams({
+      token: link.searchParams.get("token") ?? "",
+      returnTo: "/me/security",
+    }).toString();
+    await withBucket(5, async (ip, hits) => {
+      const res = await confirmRoute(post({ body }, ip));
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(`${ORIGIN}/me/security`);
+      expect(hasSessionCookie(res)).toBe(true);
+      expect(await hits()).toBe(1);
+    });
+  });
+
+  it("a malformed, missing or over-cap form counts too; once the allowance is used, a real link is asked to retry", async () => {
+    const link = await emailedLink(testEmail("confirm-counted"));
+    await withBucket(4, async (ip, hits) => {
+      const bodies = ["token=short", "", `token=${"a".repeat(300)}`, `token=${"a".repeat(5_000)}`];
+      for (const [i, body] of bodies.entries()) {
+        const res = await confirmRoute(post({ body }, ip));
+        expect([res.status, res.headers.get("location")], body.slice(0, 20)).toEqual([
+          303,
+          EXPIRED,
+        ]);
+        expect(await hits()).toBe(i + 1);
+      }
+      const busy = await confirmSignInLink(link, { headers: ip });
+      const back = new URL(busy.headers.get("location") ?? "");
+      expect([back.pathname, back.searchParams.get("retry")]).toEqual(["/sign-in/confirm", "busy"]);
+      expect(Number(busy.headers.get("retry-after"))).toBeGreaterThan(0);
+      expect(hasSessionCookie(busy)).toBe(false);
+    });
+    // The token was kept.
+    expect((await confirmSignInLink(link)).headers.get("location")).toBe(`${ORIGIN}/wallet`);
+  });
+
+  it("a cross-site POST is refused before the limit: another site can't use up a visitor's allowance", async () => {
+    await withBucket(4, async (ip, hits) => {
+      const res = await confirmRoute(
+        post({ body: "token=short" }, { ...ip, origin: "https://evil.example" }),
+      );
+      expect(res.status).toBe(403);
+      expect(await hits()).toBe(0);
+    });
+  });
+
+  it.each([
+    ["a plain request", {}],
+    ["a prefetch request", { "next-router-prefetch": "1", purpose: "prefetch" }],
+  ])("%s over the cap is refused without being read whole", async (_name, extra) => {
+    const token = new URL(await emailedLink(testEmail("confirm-cap"))).searchParams.get("token");
+    const before = await pendingTokens();
+    const prefix = `token=${token ?? ""}&returnTo=/`;
+
+    const declared = chunkedBody(1024 * 1024, { prefix });
+    const one = await confirmRoute(
+      post(declared.init, { ...extra, "content-length": String(1024 * 1024) }),
+    );
+    expect([one.status, one.headers.get("location")]).toEqual([303, EXPIRED]);
+    expect(declared.sent()).toBe(0);
+
+    for (const headers of [{}, { "content-length": "10" }]) {
+      const chunked = chunkedBody(1024 * 1024, { prefix });
+      const res = await confirmRoute(post(chunked.init, { ...extra, ...headers }));
+      expect([res.status, res.headers.get("location")]).toEqual([303, EXPIRED]);
+      expect(hasSessionCookie(res)).toBe(false);
+      expect(chunked.sent()).toBeLessThanOrEqual(5 * 1024);
+      expect(chunked.cancelled()).toBe(true);
+    }
+    expect(await pendingTokens()).toBe(before);
   });
 });

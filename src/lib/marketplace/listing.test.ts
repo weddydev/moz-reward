@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DESCRIPTION_MAX,
+  LISTING_MESSAGES,
   LISTING_PHOTOS_MAX,
   listingEditInput,
   listingInput,
@@ -102,6 +103,16 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
   it("[P4-01] the area must be a town or district (full postcode refused)", () => {
     expect(fieldOf({ area: "NW1 7AB" })).toBe("area");
     expect(fieldOf({ area: "12 High Street" })).toBe("area");
+  });
+
+  it("[P5-14] an outsized area or phone is refused with the usual message; padding still folds (C-231)", () => {
+    const messages = (over: Record<string, unknown>) =>
+      parse(over).error?.issues.map((i) => i.message);
+    expect(messages({ area: "a".repeat(5000) })).toEqual([
+      "Keep it to 40 characters: a town or postcode district, like Camden or NW1.",
+    ]);
+    expect(messages({ phone: "0".repeat(5000) })).toEqual([LISTING_MESSAGES.phone]);
+    expect(fieldOf({ area: `${" ".repeat(60)}Camden${" ".repeat(60)}` })).toBeUndefined();
   });
 
   it("[P4-01] the contact number must be a UK number", () => {

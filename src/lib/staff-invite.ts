@@ -5,10 +5,10 @@
 export const INVITE_PATH = "/staff/invite";
 /** Header the invite page sends with the two-factor enrolment calls (C-07: enrolment needs the invite). */
 export const INVITE_HEADER = "x-moz-invite";
-const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+export const INVITE_TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
 export const isInviteTokenShaped = (token: unknown): token is string =>
-  typeof token === "string" && TOKEN_SHAPE.test(token);
+  typeof token === "string" && INVITE_TOKEN_SHAPE.test(token);
 
 export const inviteUrl = (appUrl: string, token: string): string => {
   const url = new URL(INVITE_PATH, appUrl);

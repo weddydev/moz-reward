@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 describe("[P0-20] one pool per database role, per process", () => {
   // The first import loads the driver, schema and env (cold, over 5 s on a busy laptop during the full
@@ -19,6 +19,19 @@ describe("[P0-20] one pool per database role, per process", () => {
     expect(Object.keys(DB_POOL_MAX.worker).sort()).toEqual(["app", "system"]);
     expect(processPoolMax("web")).toBe(14);
     expect(processPoolMax("worker")).toBe(12);
+  });
+
+  it("[P5-14] a pool's errors never expose their query, whatever PGDEBUG says (C-231, SECURITY §14)", async () => {
+    // The driver reads an option we don't set from `PG<OPTION>`; `debug` makes `query` and `parameters` enumerable on
+    // its errors, so they could reach a log.
+    const { closeDbPools, dbAs } = await import("./client");
+    vi.stubEnv("PGDEBUG", "true");
+    try {
+      expect(dbAs("auth").$client.options.debug).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      await closeDbPools();
+    }
   });
 
   it("[P5-12] the synthetic checks' CLI opens one auth and one system connection, nothing else (KI-272)", async () => {
