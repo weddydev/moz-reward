@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-p514ui by talha.syed since 2026-12-23 11:12
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -25,7 +25,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 |---|---|---|---|---|
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
-| fu-A-p514ui | A | wip/fu-A-p514ui | 2026-12-23 07:52 | src/features/market/ src/features/registration/ src/features/auth/prove-with-passkey.ts src/features/landing/ src/components/ui/ShopImage.tsx src/server/services/sitemap.ts src/lib/a11y-watch.ts src/lib/announce.ts public/ tests/e2e/ src/features/admin/ src/features/auth/ src/features/celebrations/ src/features/marketplace/ src/features/pwa/ src/features/shop/ src/instrumentation-client.ts src/lib/page-changes.ts src/server/testing/ src/app/api/test/ |
 | fu-A-p514tools | A | wip/fu-A-p514tools | 2026-12-23 08:08 | tests/scale/ tests/support/explain.ts scripts/load-seed.ts src/server/ops/sweeps.ts src/server/jobs/ docs/SECURITY.md docs/COMPLIANCE.md docs/RUNBOOK.md |
 | fu-A-p514visual | A | wip/fu-A-p514visual | 2026-12-23 10:47 | src/features/celebrations/ src/features/game/ src/features/registration/JoinPhoneMock.tsx src/styles/tokens.css public/icons/ tests/e2e/ |
 
