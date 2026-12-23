@@ -3284,3 +3284,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Two confirmed flakes in that run (5/5 alone), both in FOLLOWUPS: gilded-gate.spec:551 desktop1440 74.5 ms, demo-notice.spec:109 iphone14.
 - `fu-A-p514db` on staging: main CI 51250906365 green, Deploy 51255465831 success on try 1 (migrations 0148–0151, its demo sign-in check ok), 12 pages fine (11:03).
 - NOT VERIFIED: a real Google sign-in on staging after 0151; the listing gallery and `/join` for Saudi Arabia looked at on staging itself.
+
+## 2026-12-23 (12:43 IST) — lane A — fu-A-p514ui on staging (autopilot)
+- Main CI 51258714541 green, Deploy 51271955225 success on try 1, 12 pages fine, sign-in limits as expected (12:42).
+- Looked at on staging itself (Chromium): a listing's gallery shows 1 / 3 with three labelled slides (390 px); `/join` for Saudi Arabia shows the CR number hint, nothing cut off (320 px). No page errors.
+- NOT VERIFIED: a real Google sign-in on staging after migration 0151; Sentry since the 10:04 look.
