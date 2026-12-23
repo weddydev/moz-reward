@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contentSecurityPolicy, FILE_CSP, securityHeaders } from "./headers";
 
@@ -168,6 +169,13 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       for (const off of ["microphone", "payment", "usb", "display-capture"])
         expect(policy, pathname).toContain(`${off}=()`);
     }
+  });
+
+  it("only the scanners' camera file asks for the camera (the header allows it on every page)", () => {
+    const asks = globSync("src/**/*.{ts,tsx}")
+      .filter((f) => !/\.test\.tsx?$/.test(f))
+      .filter((f) => /\.getUserMedia\(/.test(readFileSync(f, "utf8")));
+    expect(asks).toEqual(["src/features/scan/camera.ts"]);
   });
 
   it("a nonce is required and must be base64", () => {

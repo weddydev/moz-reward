@@ -53,17 +53,21 @@ for (const { who, from, to } of [
   });
 }
 
-test("[P5-14] the page says to tap Allow while the browser asks; an Allow after Stop leaves the camera off", async ({
-  page,
-  signInAs,
-  shoot,
-}) => {
+type Prompt = Window & {
+  __allow: () => void;
+  __asked: number;
+  __track?: MediaStreamTrack | undefined;
+};
+
+/** The browser's prompt stays open until `allow()`: the person hasn't answered yet. */
+async function unansweredPrompt(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    const w = window as unknown as Prompt;
     const real = Object.getOwnPropertyDescriptor(MediaDevices.prototype, "getUserMedia")
       ?.value as MediaDevices["getUserMedia"];
-    const w = window as unknown as { __allow: () => void; __track?: MediaStreamTrack };
-    // The person hasn't answered the prompt yet; `__allow()` is their tap.
+    w.__asked = 0;
     MediaDevices.prototype.getUserMedia = async function (constraints) {
+      w.__asked += 1;
       await new Promise<void>((resolve) => {
         w.__allow = resolve;
       });
@@ -72,21 +76,75 @@ test("[P5-14] the page says to tap Allow while the browser asks; an Allow after 
       return stream;
     };
   });
+}
+const allow = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    (window as unknown as Prompt).__allow();
+  });
+const track = (page: Page): Promise<string | undefined> =>
+  page.evaluate(() => (window as unknown as Prompt).__track?.readyState);
+const asked = (page: Page): Promise<number> =>
+  page.evaluate(() => (window as unknown as Prompt).__asked);
+/** Another app or tab in front, and back. */
+const show = (page: Page, state: "hidden" | "visible"): Promise<void> =>
+  page.evaluate((v) => {
+    Object.defineProperty(document, "visibilityState", { value: v, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+
+test("[P5-14] the page says to tap Allow while the browser asks; an Allow after Stop leaves the camera off", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  await unansweredPrompt(page);
   await signInAs("customer");
   await page.goto("/scan");
   await expect(page.getByTestId("scanner-explainer")).toContainText("Tap “Allow”");
   await shoot("KI-388-asking-390", { fullPage: false });
   await page.getByTestId("scanner-stop").click();
   await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "idle");
-  await page.evaluate(() => {
-    (window as unknown as { __allow: () => void }).__allow();
-  });
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as unknown as { __track?: MediaStreamTrack }).__track?.readyState,
-      ),
-    )
-    .toBe("ended");
+  await allow(page);
+  await expect.poll(() => track(page)).toBe("ended");
   await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "idle");
 });
+
+test("[P5-14] an Allow after leaving the scanner leaves the camera off", async ({
+  page,
+  signInAs,
+}) => {
+  await unansweredPrompt(page);
+  await signInAs("customer");
+  await page.goto("/scan");
+  await expect.poll(() => asked(page)).toBe(1);
+  await page.locator('nav a[href="/wallet"]').filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/wallet$/);
+  await expect(page.getByTestId("scanner-view")).toHaveCount(0);
+  await allow(page);
+  await expect.poll(() => track(page)).toBe("ended");
+});
+
+for (const { who, path } of [
+  { who: "customer", path: "/scan" },
+  { who: "staff", path: "/dashboard/scan" },
+] as const) {
+  test(`[P5-14] ${who}: an Allow while another app is in front starts the camera only once the page is back`, async ({
+    page,
+    signInAs,
+  }) => {
+    await unansweredPrompt(page);
+    await signInAs(who);
+    await page.goto(path);
+    const view = page.getByTestId("scanner-view");
+    await expect.poll(() => asked(page)).toBe(1);
+    await show(page, "hidden");
+    await allow(page);
+    await expect.poll(() => track(page)).toBe("ended");
+    await expect(view).toHaveAttribute("data-state", "idle");
+    await show(page, "visible");
+    await expect.poll(() => asked(page)).toBe(2);
+    await allow(page);
+    await expect(view).toHaveAttribute("data-state", "live");
+    expect(await track(page)).toBe("live");
+  });
+}

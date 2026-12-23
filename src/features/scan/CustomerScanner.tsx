@@ -65,6 +65,12 @@ export function CustomerScanner(): React.JSX.Element {
   }, []);
 
   const start = useCallback(async (how: "opened" | "tapped" = "tapped"): Promise<void> => {
+    if (document.visibilityState === "hidden") {
+      // Opened or allowed while another app or tab is in front: it starts when the page is back.
+      resume.current = true;
+      setCam("idle");
+      return;
+    }
     wanted.current = true;
     setMessage(null);
     setCam("starting");
@@ -79,6 +85,7 @@ export function CustomerScanner(): React.JSX.Element {
       return;
     }
     if (!started.ok) {
+      wanted.current = false;
       // A blocked camera opens its steps only after a tap, never on arrival.
       setCam(how === "opened" && started.reason === "blocked" ? "dismissed" : started.reason);
       return;
@@ -121,11 +128,11 @@ export function CustomerScanner(): React.JSX.Element {
     };
   }, [start]);
 
-  // A hidden page never keeps the camera: it stops, and starts again when the page is back.
+  // A hidden page never keeps the camera, nor one still being allowed: it stops, and starts again when the page is back.
   useEffect(() => {
     const onVisibility = (): void => {
       if (document.visibilityState === "hidden") {
-        if (stream.current) {
+        if (wanted.current) {
           resume.current = true;
           stop();
           setCam("idle");

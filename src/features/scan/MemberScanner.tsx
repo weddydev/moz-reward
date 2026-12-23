@@ -53,7 +53,7 @@ const requestHref = (open: NonNullable<VerifyFound["openRequest"]>): string =>
  * approve form, which awards through `scanAwardAction` (a `source = 'scan'` request decided at once, every award
  * guard applied; the server re-verifies the token, design check M5). A member with a request already waiting
  * is sent to that request instead. The browser asks for the camera when the page opens; it stops when the page
- * is hidden, and never runs offline, where awards can't be made.
+ * is hidden, and isn't asked for or read offline, where awards can't be made.
  */
 export function MemberScanner({
   shopId,
@@ -113,6 +113,12 @@ export function MemberScanner({
   }, []);
 
   const start = useCallback(async (how: "opened" | "tapped" = "tapped"): Promise<void> => {
+    if (document.visibilityState === "hidden") {
+      // Opened or allowed while another app or tab is in front: it starts when the page is back.
+      resume.current = true;
+      setCam("idle");
+      return;
+    }
     wanted.current = true;
     setMessage(null);
     setCam("starting");
@@ -127,6 +133,7 @@ export function MemberScanner({
       return;
     }
     if (!started.ok) {
+      wanted.current = false;
       // A blocked camera opens its steps only after a tap, never on arrival.
       setCam(how === "opened" && started.reason === "blocked" ? "dismissed" : started.reason);
       return;
@@ -173,11 +180,11 @@ export function MemberScanner({
     };
   }, [start]);
 
-  // A hidden page never keeps the camera: it stops, and starts again when the page is back.
+  // A hidden page never keeps the camera, nor one still being allowed: it stops, and starts again when the page is back.
   useEffect(() => {
     const onVisibility = (): void => {
       if (document.visibilityState === "hidden") {
-        if (stream.current) {
+        if (wanted.current) {
           resume.current = true;
           stop();
           setCam("idle");
