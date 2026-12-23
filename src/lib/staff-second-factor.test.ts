@@ -3,6 +3,7 @@ import {
   resetLinkState,
   STAFF_RESET_CHECKS,
   staffResetCheckAllowed,
+  staffResetCheckFits,
   staffResetTarget,
 } from "./staff-second-factor";
 
@@ -12,6 +13,16 @@ describe("[P5-14] two-step reset: the identity check (rule 2)", () => {
       STAFF_RESET_CHECKS.filter((c) => staffResetCheckAllowed(c, lost));
     expect(left(true)).toEqual(["met_in_person", "known_contact"]);
     expect(left(false)).toEqual([...STAFF_RESET_CHECKS]);
+  });
+
+  it("an owner is rung back themselves; a staff member is confirmed by their owner; never the other way round", () => {
+    const left = (role: "owner" | "staff", lost: boolean) =>
+      STAFF_RESET_CHECKS.filter((c) => staffResetCheckFits(role, c, lost));
+    expect(left("owner", false)).toEqual(["rang_owner", "met_in_person", "known_contact"]);
+    expect(left("staff", false)).toEqual(["owner_confirmed", "met_in_person", "known_contact"]);
+    for (const role of ["owner", "staff"] as const) {
+      expect(left(role, true)).toEqual(["met_in_person", "known_contact"]);
+    }
   });
 
   it("the step-up target names both the shop and the person", () => {
@@ -27,17 +38,17 @@ describe("[P5-14] two-step reset: the identity check (rule 2)", () => {
 describe("[P5-14] two-step reset: how the emailed link stands", () => {
   const createdAt = new Date("2026-12-23T10:00:00Z");
   const expiresAt = new Date("2026-12-24T10:00:00Z");
-  const at = (iso: string, sendCount: number) =>
-    resetLinkState({ sendCount, createdAt, expiresAt }, new Date(iso));
+  const at = (iso: string, mailed: boolean) =>
+    resetLinkState({ mailed, createdAt, expiresAt }, new Date(iso));
   it.each([
-    ["2026-12-23T10:00:30Z", 1, "sending"],
-    ["2026-12-23T10:05:00Z", 1, "sending"],
-    ["2026-12-23T10:05:01Z", 1, "not_sent"],
-    ["2026-12-25T10:00:00Z", 1, "not_sent"],
-    ["2026-12-23T10:00:30Z", 2, "sent"],
-    ["2026-12-24T09:59:59Z", 2, "sent"],
-    ["2026-12-24T10:00:00Z", 2, "expired"],
-  ] as const)("at %s with send_count %i: %s", (iso, sends, state) => {
-    expect(at(iso, sends)).toBe(state);
+    ["2026-12-23T10:00:30Z", false, "sending"],
+    ["2026-12-23T10:05:00Z", false, "sending"],
+    ["2026-12-23T10:05:01Z", false, "not_sent"],
+    ["2026-12-25T10:00:00Z", false, "not_sent"],
+    ["2026-12-23T10:00:30Z", true, "sent"],
+    ["2026-12-24T09:59:59Z", true, "sent"],
+    ["2026-12-24T10:00:00Z", true, "expired"],
+  ] as const)("at %s, mailed %s: %s", (iso, mailed, state) => {
+    expect(at(iso, mailed)).toBe(state);
   });
 });

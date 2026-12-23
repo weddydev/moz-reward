@@ -241,6 +241,9 @@ export const HANDLERS: Handlers = {
     "staff-second-factor-notice": async (payload) => {
       await sendStaffSecondFactorNotice(payload);
     },
+    "staff-second-factor-owner-alert": async ({ exceptUserId }) => {
+      await sendAdminOwnerAlert({ event: "staff_second_factor_reset", exceptUserId });
+    },
     "staff-second-factor-alert": (payload, _job, { scope }) =>
       sendStaffSecondFactorAlert(scope, payload),
     // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.

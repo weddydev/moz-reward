@@ -1,7 +1,7 @@
 import "server-only";
 import { inviteUrl } from "@/lib/staff-invite";
 import type { StaffResetCheck } from "@/lib/staff-second-factor";
-import { systemScope, type TenantScope } from "@/server/authz/scope";
+import { type AdminScope, systemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
@@ -45,25 +45,36 @@ export async function sendStaffSecondFactorLink(
     log().warn({ inviteId }, "two-step link mail skipped: nothing to mail, or not this admin's");
     return "skipped";
   }
+  let rotated: Awaited<ReturnType<typeof rotateReenrolToken>> = null;
   await sendTemplateFromJob("staff-second-factor-reset", link.email, async () => {
     const { token, hash } = newInviteToken();
-    const sent = await transaction(scope, async (tx) => {
-      const row = await rotateReenrolToken(scope, inviteId, hash, tx);
-      if (row) {
-        await audit(tx, {
-          actor: scope,
-          action: "staff.second_factor_link_sent",
-          entity: "staff_invite",
-          entityId: row.id,
-          meta: { shopId: row.shopId, sendCount: row.sendCount },
-        });
-      }
-      return row;
-    });
-    if (!sent) throw new AppError("NOT_FOUND"); // closed in between: the retry finds nothing to mail and stops
+    rotated = await transaction(scope, (tx) => rotateReenrolToken(scope, inviteId, hash, tx));
+    if (!rotated) throw new AppError("NOT_FOUND"); // closed in between: the retry finds nothing to mail and stops
     return { url: inviteUrl(env().APP_URL, token), shopName: link.shopName };
   });
+  await recordSent(scope, rotated);
   return "sent";
+}
+
+/**
+ * Written only once a provider took the mail: the shop page reads it as "the link works until…". If it can't be written
+ * the job runs again and mails a new link, so the page never says less than was sent for long, and never more.
+ */
+// admin-scope: the audit row of one re-enrolment link's mail, as the admin owner who made it
+async function recordSent(
+  scope: AdminScope,
+  row: { id: string; shopId: string; sendCount: number } | null,
+): Promise<void> {
+  if (!row) throw new Error("two-step link mail: sent without a token");
+  await transaction(scope, (tx) =>
+    audit(tx, {
+      actor: scope,
+      action: "staff.second_factor_link_sent",
+      entity: "staff_invite",
+      entityId: row.id,
+      meta: { shopId: row.shopId, sendCount: row.sendCount },
+    }),
+  );
 }
 
 /** Job `email:staff-second-factor-notice`: one other owner of a shop the person works at. No link. */

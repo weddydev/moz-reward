@@ -18,6 +18,18 @@ const RINGS_THE_NUMBER: ReadonlySet<StaffResetCheck> = new Set(["rang_owner", "o
 export const staffResetCheckAllowed = (check: StaffResetCheck, numberLost: boolean): boolean =>
   !(numberLost && RINGS_THE_NUMBER.has(check));
 
+/**
+ * The check also has to be the one for their role: a shop's owner is rung back themselves, a staff member is confirmed
+ * by the owner. The last two serve both. The dialog offers only these, and the service refuses the rest.
+ */
+export const staffResetCheckFits = (
+  role: "owner" | "staff",
+  check: StaffResetCheck,
+  numberLost: boolean,
+): boolean =>
+  check !== (role === "owner" ? "owner_confirmed" : "rang_owner") &&
+  staffResetCheckAllowed(check, numberLost);
+
 /** The one target a reset's step-up is bound to: this person at this shop. */
 export const staffResetTarget = (shopId: string, userId: string): string => `${shopId}:${userId}`;
 
@@ -25,17 +37,18 @@ export const staffResetTarget = (shopId: string, userId: string): string => `${s
 export const RESET_LINK_LATE_MS = 5 * 60_000;
 
 export type ResetLink = {
-  sendCount: number;
+  /** The provider took the mail that carries the token now on the link (its `link_sent` audit row). */
+  mailed: boolean;
   createdAt: Date;
   expiresAt: Date;
 };
 export type ResetLinkState = "sending" | "sent" | "not_sent" | "expired";
 
 /**
- * How the open link stands. The mail job puts a new token on the row just before it mails it (`send_count` 2), so a row
- * still at 1 was never mailed: on its way for five minutes, then reported.
+ * How the open link stands. Not mailed (the job hasn't run, was skipped, or every provider refused it): on its way for
+ * five minutes, then reported, until a retry gets through.
  */
 export function resetLinkState(link: ResetLink, now: Date): ResetLinkState {
-  if (link.sendCount > 1) return now >= link.expiresAt ? "expired" : "sent";
+  if (link.mailed) return now >= link.expiresAt ? "expired" : "sent";
   return now.getTime() - link.createdAt.getTime() > RESET_LINK_LATE_MS ? "not_sent" : "sending";
 }

@@ -144,8 +144,25 @@ describe("[P5-14] Reset two-step dialog", () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     await confirm();
     await waitFor(() => {
-      expect(screen.getByTestId("two-step-reset-error")).toHaveTextContent("You're offline.");
+      expect(screen.getByTestId("two-step-reset-error")).toHaveTextContent(
+        "You're offline. The reset may have gone through.",
+      );
     });
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("the answer is lost on the way back: it says the reset may have gone through, and reloads how the link stands", async () => {
+    vi.mocked(actions.resetStaffTwoStepAction).mockRejectedValueOnce(
+      new TypeError("Failed to fetch"),
+    );
+    show("owner");
+    pick("No");
+    pick("Rang the owner back");
+    await confirm();
+    const said = await screen.findByTestId("two-step-reset-error");
+    expect(said).toHaveTextContent("The reset may have gone through.");
+    expect(said).not.toHaveTextContent(/couldn't reach|try again/i);
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(toastMock).not.toHaveBeenCalled();
   });
 });

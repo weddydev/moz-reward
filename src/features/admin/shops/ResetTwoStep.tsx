@@ -11,6 +11,7 @@ import {
   STAFF_RESET_CHECKS,
   type StaffResetCheck,
   staffResetCheckAllowed,
+  staffResetCheckFits,
 } from "@/lib/staff-second-factor";
 import {
   resetStaffTwoStepAction,
@@ -31,13 +32,17 @@ const LABEL: Readonly<Record<StaffResetCheck, string>> = {
   known_contact: "Another contact we already knew",
 };
 
+const ANSWER_LOST =
+  "We lost the connection. The reset may have gone through. Close this and look at the Team list before you reset again.";
+const OFFLINE =
+  "You're offline. The reset may have gone through. Reload this page when you're back online and look at the Team list.";
+
 /** The checks offered for this person: ringing the owner back is for owners, the owner's word is for staff. */
 export function checksFor(
   role: "owner" | "staff",
   numberLost: boolean,
 ): { value: StaffResetCheck; label: string }[] {
-  const other: StaffResetCheck = role === "owner" ? "owner_confirmed" : "rang_owner";
-  return STAFF_RESET_CHECKS.filter((c) => c !== other && staffResetCheckAllowed(c, numberLost)).map(
+  return STAFF_RESET_CHECKS.filter((c) => staffResetCheckFits(role, c, numberLost)).map(
     (value) => ({ value, label: LABEL[value] }),
   );
 }
@@ -76,9 +81,16 @@ export function ResetTwoStep({
     const sent = await withNetworkGuard(() =>
       resetStaffTwoStepAction({ shopId, userId, numberLost: lost === "yes", checkedBy }),
     );
-    const problem = !sent.ok ? sent.message : !sent.value.ok ? sent.value.error.message : null;
-    if (problem !== null) {
-      setError(problem);
+    if (!sent.ok) {
+      // No answer: the reset may have been done. The list behind the dialog says so once it is read again.
+      const online = navigator.onLine;
+      setError(online ? ANSWER_LOST : OFFLINE);
+      setOpen("answers");
+      if (online) router.refresh();
+      return;
+    }
+    if (!sent.value.ok) {
+      setError(sent.value.error.message);
       setOpen("answers");
       return;
     }

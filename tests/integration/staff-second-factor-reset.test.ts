@@ -23,7 +23,9 @@ import {
 } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
+import type * as Email from "@/server/integrations/email";
 import { sendAdminOwnerAlert } from "@/server/jobs/admin-team-mail";
+import { JOBS } from "@/server/jobs/registry";
 import {
   sendStaffSecondFactorAlert,
   sendStaffSecondFactorLink,
@@ -59,7 +61,17 @@ const hooks = vi.hoisted(() => ({
   dbCode: undefined as string | undefined,
   /** The limiter key prefix for which Redis is "down". */
   downFor: undefined as string | undefined,
+  /** The email providers are down. */
+  mailDown: false,
 }));
+vi.mock("@/server/integrations/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof Email>();
+  return {
+    ...actual,
+    sendEmail: (...a: Parameters<typeof Email.sendEmail>) =>
+      hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a),
+  };
+});
 vi.mock("@/server/repos/staff-second-factor", async (importOriginal) => {
   const actual = await importOriginal<typeof Repo>();
   return {
@@ -100,6 +112,7 @@ beforeEach(async () => {
 afterEach(() => {
   hooks.dbCode = undefined;
   hooks.downFor = undefined;
+  hooks.mailDown = false;
   vi.restoreAllMocks();
 });
 
@@ -166,9 +179,14 @@ const input = (
 });
 
 /** The reset with its step-up. */
-async function reset(admin: AdminScope, shopId: string, userId: string) {
+async function reset(
+  admin: AdminScope,
+  shopId: string,
+  userId: string,
+  over: Partial<StaffResetInput> = {},
+) {
   await grant(admin, shopId, userId);
-  return resetStaffSecondFactor(admin, input(admin, shopId, userId));
+  return resetStaffSecondFactor(admin, input(admin, shopId, userId, over));
 }
 
 async function errorOf(run: () => Promise<unknown>): Promise<{ code: string; message: string }> {
@@ -258,9 +276,15 @@ describe("[P5-14] resetStaffSecondFactor: what a reset does", () => {
         { ownerId: secondOwner.id, shopId: second.id, userId: member.id },
       ]),
     );
-    expect(jobs("admin-owner-alert")).toEqual([
-      { event: "staff_second_factor_reset", exceptUserId: admin.userId },
-    ]);
+    // Under a name of its own: a worker of the release before defers it, and would dead-letter a new event it can't read.
+    expect(jobs("admin-owner-alert")).toEqual([]);
+    expect(jobs("staff-second-factor-owner-alert")).toEqual([{ exceptUserId: admin.userId }]);
+    expect(
+      JOBS.email["admin-owner-alert"].schema.safeParse({
+        event: "staff_second_factor_reset",
+        exceptUserId: admin.userId,
+      }).success,
+    ).toBe(false);
     expect(jobs("staff-second-factor-alert")).toEqual([
       {
         shopId: shop.id,
@@ -281,6 +305,7 @@ describe("[P5-14] resetStaffSecondFactor: what a reset does", () => {
       inviteId: row.id,
       numberLost: false,
       checkedBy: "owner_confirmed",
+      targetRole: "staff",
       revokedInvites: 0,
       otherShops: 1,
     });
@@ -306,8 +331,12 @@ describe("[P5-14] resetStaffSecondFactor: what a reset does", () => {
       message: STAFF_RESET_MESSAGES.stepUp,
     });
     expect((await link(owner.id)).id).toBe(first.id); // the refused one kept nothing
-    await reset(admin, shop.id, owner.id);
+    await reset(admin, shop.id, owner.id, { checkedBy: "rang_owner" });
     expect((await link(owner.id)).id).not.toBe(first.id);
+    const roles = (await auditOf("staff.second_factor_reset", owner.id)).map(
+      (a) => (a.meta as { targetRole: string }).targetRole,
+    );
+    expect(roles).toEqual(["owner", "owner"]);
     const [old] = await db().select().from(staffInvites).where(eq(staffInvites.id, first.id));
     expect(old?.revokedAt).not.toBeNull();
   });
@@ -408,6 +437,23 @@ describe("[P5-14] resetStaffSecondFactor: every refusal changes nothing and is a
     const [audit] = await auditOf("staff.second_factor_reset_refused", member.id);
     expect(audit).toMatchObject({ actorId: admin.userId, entity: "user" });
     expect(audit?.meta).toEqual({ shopId: shop.id, reason: "check" });
+  });
+
+  it("a check that isn't for their role: an owner's own word for an owner, ringing a staff member as if they were one", async () => {
+    const admin = await newAdmin();
+    const { shop, owner, member } = await team();
+    for (const [id, checkedBy] of [
+      [owner.id, "owner_confirmed"],
+      [member.id, "rang_owner"],
+    ] as const) {
+      await signIn(id);
+      const before = await factorsOf(id);
+      const e = await errorOf(() => reset(admin, shop.id, id, { checkedBy }));
+      expect(e).toEqual({ code: "VALIDATION", message: STAFF_RESET_MESSAGES.checkRole });
+      expect(await factorsOf(id)).toEqual(before);
+      expect(await reasonsFor(id)).toEqual(["check"]);
+    }
+    expect(await outboxOf(admin)).toHaveLength(0);
   });
 
   it.each(["23505", "40001", "40P01"])(
@@ -515,7 +561,7 @@ describe("[P5-14] the reset's mails", () => {
     const { shop, member } = await team();
     await reset(admin, shop.id, member.id);
     const queued = await link(member.id);
-    expect(resetLinkState(queued, new Date())).toBe("sending");
+    expect(await stateFor(admin, shop.id, member.id)).toBe("sending");
     const scope = await jobScope(admin, "staff-second-factor-link");
     expect(await sendStaffSecondFactorLink(scope, queued.id)).toBe("sent");
     const mail = await latestEmailTo(member.email);
@@ -527,7 +573,7 @@ describe("[P5-14] the reset's mails", () => {
     expect(sent.tokenHash).not.toBe(queued.tokenHash);
     expect(sent.sendCount).toBe(2);
     expect(Math.abs(sent.expiresAt.getTime() - Date.now() - 86_400_000)).toBeLessThan(60_000);
-    expect(resetLinkState(sent, new Date())).toBe("sent");
+    expect(await stateFor(admin, shop.id, member.id)).toBe("sent");
     const [audit] = await auditOf("staff.second_factor_link_sent", queued.id);
     expect(audit).toMatchObject({ actorId: admin.userId, entity: "staff_invite" });
     expect(JSON.stringify(audit)).not.toContain(token);
@@ -565,10 +611,34 @@ describe("[P5-14] the reset's mails", () => {
     await pastTheGuard(
       sql`UPDATE staff_invites SET created_at = now() - interval '6 minutes' WHERE id = ${row.id}::uuid`,
     );
-    const facts = (await readAdminShopDetail(viewer, shop.id)).resets?.find(
-      (r) => r.userId === member.id,
+    expect(await stateFor(viewer, shop.id, member.id)).toBe("not_sent");
+  });
+
+  it("the provider fails: no link_sent row, and the page never says the link works; the retry that gets through does", async () => {
+    const admin = await newAdmin();
+    const { shop, member } = await team();
+    await reset(admin, shop.id, member.id);
+    const row = await link(member.id);
+    const scope = await jobScope(admin, "staff-second-factor-link");
+    hooks.mailDown = true;
+    await expect(sendStaffSecondFactorLink(scope, row.id)).rejects.toThrow("provider down");
+    expect(await countEmailsTo(member.email)).toBe(0);
+    expect(await auditOf("staff.second_factor_link_sent", row.id)).toHaveLength(0);
+    expect(await stateFor(admin, shop.id, member.id)).toBe("sending");
+    await pastTheGuard(
+      sql`UPDATE staff_invites SET created_at = now() - interval '6 minutes' WHERE id = ${row.id}::uuid`,
     );
-    expect(facts?.link && resetLinkState(facts.link, new Date())).toBe("not_sent");
+    expect(await stateFor(admin, shop.id, member.id)).toBe("not_sent");
+
+    hooks.mailDown = false;
+    expect(await sendStaffSecondFactorLink(scope, row.id)).toBe("sent");
+    expect(await auditOf("staff.second_factor_link_sent", row.id)).toHaveLength(1);
+    expect(await stateFor(admin, shop.id, member.id)).toBe("sent");
+
+    // A repeat of the job puts a new token on the row: the mailed one is dead, so until the new one goes it isn't sent.
+    hooks.mailDown = true;
+    await expect(sendStaffSecondFactorLink(scope, row.id)).rejects.toThrow("provider down");
+    expect(await stateFor(admin, shop.id, member.id)).toBe("not_sent");
   });
 
   it("the notices reach the shops' other owners and the other admin owners, without a link; the alert reaches the developers", async () => {
@@ -614,6 +684,14 @@ describe("[P5-14] the reset's mails", () => {
   });
 });
 
+/** How the shop page says this person's link stands. */
+async function stateFor(viewer: AdminScope, shopId: string, userId: string) {
+  const facts = (await readAdminShopDetail(viewer, shopId)).resets?.find(
+    (r) => r.userId === userId,
+  );
+  return facts?.link ? resetLinkState(facts.link, new Date()) : null;
+}
+
 async function jobScope(admin: AdminScope, jobName: string) {
   const row = (await outboxOf(admin)).find((o) => o.jobName === jobName);
   const scope = row && tenantScopeFromOutbox(row);
@@ -639,7 +717,7 @@ describe("[P5-14] what the admin shop page is told", () => {
     expect(by.size).toBe(4);
     const plain = { isAdmin: false, ownerElsewhere: false, otherShops: 0, link: null };
     expect(by.get(owner.id)).toEqual({ userId: owner.id, ...plain });
-    expect(by.get(member.id)).toMatchObject({ link: { sendCount: 1 } });
+    expect(by.get(member.id)).toMatchObject({ link: { mailed: false } });
     expect(by.get(colleague.id)).toMatchObject({ isAdmin: true });
     expect(by.get(elsewhere.id)).toMatchObject({ ownerElsewhere: true, otherShops: 1 });
     expect((await readAdminShopDetail(await newAdmin("support"), shop.id)).resets).toBeNull();

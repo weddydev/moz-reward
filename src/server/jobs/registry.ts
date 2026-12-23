@@ -297,7 +297,12 @@ export const JOBS = {
     ),
     /** P2-15 (MEDIUM 9): every other active admin owner is told an owner was invited or a second factor was reset. */
     "admin-owner-alert": defineJob(
-      z.object({ event: z.enum(ADMIN_OWNER_ALERTS), exceptUserId: z.uuid() }).strict(),
+      z
+        .object({
+          event: z.enum(ADMIN_OWNER_ALERTS).exclude(["staff_second_factor_reset"]),
+          exceptUserId: z.uuid(),
+        })
+        .strict(),
       { runAs: "tenant" },
     ),
     /**
@@ -312,6 +317,13 @@ export const JOBS = {
       z.object({ ownerId: z.uuid(), shopId: z.uuid(), userId: z.uuid() }).strict(),
       { runAs: "tenant" },
     ),
+    /**
+     * The other admin owners. Not a new event of `admin-owner-alert`: a worker of the release before would dead-letter a
+     * payload it can't read, while a name it doesn't know waits for the new worker.
+     */
+    "staff-second-factor-owner-alert": defineJob(z.object({ exceptUserId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
     "staff-second-factor-alert": defineJob(
       z
         .object({

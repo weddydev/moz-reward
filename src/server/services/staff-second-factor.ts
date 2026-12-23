@@ -3,6 +3,7 @@ import { newId } from "@/lib/id";
 import {
   type StaffResetCheck,
   staffResetCheckAllowed,
+  staffResetCheckFits,
   staffResetTarget,
 } from "@/lib/staff-second-factor";
 import { consumeStepUp } from "@/server/auth/step-up";
@@ -16,6 +17,7 @@ import { transaction } from "@/server/repos/_base";
 import {
   otherOwnersToTell,
   resetStaffSecondFactorRow,
+  staffRoleAt,
   type StaffResetStatus,
 } from "@/server/repos/staff-second-factor";
 import { newInviteToken } from "@/server/security/invite-token";
@@ -58,6 +60,8 @@ export const STAFF_RESET_MESSAGES = {
   limited: "Too many two-step resets in the last 24 hours. Please try again tomorrow.",
   busy: "Something else changed at the same moment, so nothing was reset. Please try again.",
   check: "Don't ring that number. Check in person, or through a contact you already knew.",
+  checkRole:
+    "That check isn't for their role in this shop. Reload the page and choose how you checked them.",
   stepUp: "Please confirm it's you with your authenticator app first.",
 } as const;
 
@@ -148,6 +152,12 @@ async function reset(
       tx,
     );
     if (r.status !== "reset") throw refusedStatus(r.status);
+    const targetRole = await staffRoleAt(scope, { shopId, userId }, tx);
+    if (!targetRole || !staffResetCheckFits(targetRole, checkedBy, numberLost)) {
+      throw new ResetRefused("check", "VALIDATION", STAFF_RESET_MESSAGES.checkRole, {
+        checkedBy: [STAFF_RESET_MESSAGES.checkRole],
+      });
+    }
     await queueMails(scope, tx, input, inviteId);
     await audit(tx, {
       actor: scope,
@@ -159,6 +169,7 @@ async function reset(
         inviteId,
         numberLost,
         checkedBy,
+        targetRole,
         revokedInvites: r.revokedInvites,
         otherShops: r.otherShops,
       },
@@ -187,8 +198,7 @@ async function queueMails(
       userId,
     });
   }
-  await writeOutbox(scope, tx, "email", "admin-owner-alert", {
-    event: "staff_second_factor_reset",
+  await writeOutbox(scope, tx, "email", "staff-second-factor-owner-alert", {
     exceptUserId: scope.userId,
   });
   await writeOutbox(scope, tx, "email", "staff-second-factor-alert", {
