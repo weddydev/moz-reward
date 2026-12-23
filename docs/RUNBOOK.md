@@ -222,8 +222,9 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
     R2 token) in GitHub is wrong; correct it and run the Deploy again. If nobody can explain it, §9.
     What has happened by then: `backup` is the last role written, so web, worker and caddy settings of that Deploy are
     already on disk; `backup.env` and `walg.env` are unchanged, nothing was released, and running containers keep the
-    settings they started with. Only something that recreates a container (a rollback, `load-test-ip`) or the next
-    synthetic run would use the new files. The re-run Deploy settles it.
+    settings they started with, with one exception: `origin-tls` is written before `backup` and recreates Caddy when the
+    origin certificate changed, so Caddy may already use its new file. Otherwise only something that recreates a
+    container (a rollback, `load-test-ip`) or the next synthetic run would use the new files. The re-run Deploy settles it.
   - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
     once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there) and
     `sudo moz-backup run <env>`. Don't delete the pin file instead: the next `write-env` would pin the old value again.

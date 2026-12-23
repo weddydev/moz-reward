@@ -75,7 +75,8 @@ docker() {
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
     "run --rm") if [[ $* == *hash-password* ]] && ! has_fail hash; then printf '$2a$14$%s' "$(printf 'a%.0s' {1..53})"; fi ;;
-    "image ls") if [[ $* == *CreatedAt* ]]; then cat "$T/images-by-date"; else cut -d'|' -f2 "$T/images-by-date"; fi ;;
+    "image ls") if [[ $3 == moz-postgres ]]; then cat "$T/pg-tags" 2>/dev/null || true
+      elif [[ $* == *CreatedAt* ]]; then cat "$T/images-by-date"; else cut -d'|' -f2 "$T/images-by-date"; fi ;;
   esac
 }
 rm() { echo "rm $*" >>"$LOG"; }
@@ -130,6 +131,19 @@ const release = (env: string, name: "current" | "previous"): string => {
   } catch {
     return "";
   }
+};
+/** A release directory whose Postgres files have this content; returns the tag moz-deploy gives their image. */
+const releaseDir = (env: string, sha: string, content: string): string => {
+  const infra = path.join(t, "releases", env, sha, "infra");
+  mkdirSync(path.join(infra, "postgres"), { recursive: true });
+  writeFileSync(path.join(infra, "postgres", "Dockerfile"), content);
+  const tag = spawnSync(
+    bash,
+    ["-c", 'source "$1"; pg_image "$2"', "_", helper, infra.replaceAll("\\", "/")],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  expect(tag).toMatch(/^moz-postgres:[0-9a-f]{16}$/);
+  return tag.split(":")[1] ?? "";
 };
 const ups = (calls: string[], sha: string): string[] =>
   calls.filter((c) => c.startsWith(`compose ${sha} up `)).map((c) => c.split(" ").at(-1) ?? "");
@@ -272,7 +286,7 @@ describe("[P0-15] moz-deploy rollback", { timeout: 60_000 }, () => {
 });
 
 describe("[P0-15] moz-deploy prune", { timeout: 60_000 }, () => {
-  it("[P0-15] keeps current, previous and the newest three images; removes the rest with their release dirs", () => {
+  it("[P0-15] keeps current, previous and the newest three images; removes the rest with their release dirs, then unused Postgres images", () => {
     const tags = ["1", "2", "3", "4", "5", "6"].map((n) => n.repeat(40));
     const [t1, t2, t3, t4, t5, t6] = tags as [string, string, string, string, string, string];
     // Newest first by date: t6 … t1. Current = t1 (oldest), previous = t2.
@@ -281,13 +295,23 @@ describe("[P0-15] moz-deploy prune", { timeout: 60_000 }, () => {
       tags.map((tag, i) => `2026-11-1${i} 10:00:00|${tag}`).join("\n") + "\n",
     );
     setRelease("staging", t1, t2);
-    const r = run("prune staging");
+    const usedPg = releaseDir("staging", t1, "FROM a");
+    const unusedPg = "0123456789abcdef";
+    writeFileSync(path.join(t, "pg-tags"), `${usedPg}\n${unusedPg}\n`);
+    const r = run(
+      'echo "releases $RELEASES" >>"$LOG"; RELEASES=$T/releases; prune staging; echo "rc $?" >>"$LOG"',
+    );
     expect(r.status).toBe(0);
+    expect(r.calls).toContain("rc 0");
+    expect(r.calls).toContain("releases /var/lib/moz/releases");
+    const isPg = (c: string): boolean => c.startsWith("docker image rm moz-postgres:");
+    // The release's own prune also clears the Postgres images nothing uses (fu-A-p512host F).
+    expect(r.calls.filter(isPg)).toEqual([`docker image rm moz-postgres:${unusedPg}`]);
     const removed = r.calls
-      .filter((c) => c.startsWith("docker image rm "))
+      .filter((c) => c.startsWith("docker image rm ") && !isPg(c))
       .map((c) => c.split(":").at(-1));
     expect(removed).toEqual([t3]);
-    expect(r.calls).toContain(`rm -rf /var/lib/moz/releases/staging/${t3}`);
+    expect(r.calls).toContain(`rm -rf ${t}/releases/staging/${t3}`);
     for (const kept of [t1, t2, t4, t5, t6]) expect(removed).not.toContain(kept);
   });
 });
@@ -298,19 +322,6 @@ describe(
   () => {
     const OLD = "0123456789abcdef";
     const OLD2 = "fedcba9876543210";
-    /** A release directory whose Postgres files have this content; returns the tag moz-deploy gives their image. */
-    const releaseDir = (env: string, sha: string, content: string): string => {
-      const infra = path.join(t, "releases", env, sha, "infra");
-      mkdirSync(path.join(infra, "postgres"), { recursive: true });
-      writeFileSync(path.join(infra, "postgres", "Dockerfile"), content);
-      const tag = spawnSync(
-        bash,
-        ["-c", 'source "$1"; pg_image "$2"', "_", helper, infra.replaceAll("\\", "/")],
-        { encoding: "utf8" },
-      ).stdout.trim();
-      expect(tag).toMatch(/^moz-postgres:[0-9a-f]{16}$/);
-      return tag.split(":")[1] ?? "";
-    };
     /** `tags` on the host, `named` = the image each container was started from; FAIL: `ps`, `inspect`, `ls`, `rm`. */
     const prune = (tags: string[], named: string[] = [], fail = ""): Result => {
       writeFileSync(path.join(t, "calls"), "");
