@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (04:42 IST) — lane A — fu-A-signin landed (four sign-ins at one moment); fu-A-pwreset built
+- `277a14db` (KI-283): the sign-in's device signal took a second connection of the 4-connection auth pool inside its transaction; four at once stalled every session lookup until Postgres' 15 s limit. In the app since P4-08. Test red before (15 s timeout), green after. `gate:task P5-14 P4-08` PASS (unit 6913, int 8804, E2E 71; 0 failed); CI 51454689143 green; security re-review PASS.
+- `fu-A-pwreset` steps A to E built (`a5666afa`), each reviewed PASS after fixes; waits for H-116. Its first gate: 3 E2E failures, one test in three sizes (Enter pressed on the server's inert card, KI-321); corrected on the branch, 10/10 on Linux Chromium.
+- `fu-A-mfareset` on staging since Deploy 51415134611: public pages and health fine. NOT VERIFIED: the signed-in reset there, and `fu-A-signin` on staging.
+
 ## 2026-12-23 (23:58 IST) — lane A — fu-A-mfareset landed (a shop team's lost two-step)
 - `549b6b30`: CI 51399721024 green (first every-page push with 8 WebKit shards: 18-32 min each, was 41-44 for the longest of 6); one confirmed flake, `offer-claims:280` (lane B's fix is on its branch). `gate:task P5-14` PASS (unit 6884, int 8803, E2E 49; 0 failed).
 - Migrations 0153 to 0156, expand-only. Design check and three diff reviews: every finding fixed or in FOLLOWUPS; the last re-review PASS. Screens looked at: dialog and team list at 320 and 1440, link and enrol pages at 390 and 1440.
