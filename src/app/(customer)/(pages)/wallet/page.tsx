@@ -5,7 +5,7 @@ import { WalletPage } from "@/features/wallet/WalletPage";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
-import { readOwnOffersPromptShop } from "@/server/repos/memberships";
+import { listOwnOffersPromptShops } from "@/server/repos/memberships";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReadyRewards } from "@/server/repos/redemptions";
 import { isEnabledForRequest } from "@/server/services/flags-request";
@@ -23,13 +23,13 @@ export default async function Wallet(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/wallet");
   const scope = await requireCustomer(principal);
   const now = new Date();
-  const [view, profile, ready, unread, paused, askShop] = await Promise.all([
+  const [view, profile, ready, unread, paused, [askShop = null]] = await Promise.all([
     loadWallet(scope, now),
     ownMemberCard(scope),
     readOwnReadyRewards(scope, { now }),
     countInboxUnread(scope),
     isEnabledForRequest("game_paused"),
-    readOwnOffersPromptShop(scope),
+    listOwnOffersPromptShops(scope, { limit: 1 }),
   ]);
   return (
     <WalletPage

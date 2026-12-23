@@ -546,14 +546,17 @@ export async function loadOfferEditor(
   ]);
   const offer = row ? ((await viewsOf(scope, [row], now))[0] ?? null) : null;
   const notice = row && row.status !== "draft" ? await readOfferNotice(scope, row.id) : null;
-  // An 18+ offer's notice reaches confirmed adults only, so its count stays with us (P5-06 M1).
+  // An 18+ offer's notice reaches confirmed adults only, so its count stays with us (P5-06 M1); so does a group's,
+  // which can be one member.
   const noticeLine =
     row && row.status !== "draft"
       ? offerNoticeLine(
           row.notify,
-          notice && row.ageRestricted ? { ...notice, recipientCount: null } : notice,
+          notice && (row.ageRestricted || row.audience === "segment")
+            ? { ...notice, recipientCount: null }
+            : notice,
+          now,
           country,
-          row.audience === "segment",
         )
       : null;
   return {

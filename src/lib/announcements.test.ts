@@ -219,30 +219,40 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
 
   it("shows nothing when the owner didn't ask, and each state of the notice when they did", () => {
     const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 0 };
-    expect(offerNoticeLine(false, notice)).toBeNull();
-    expect(offerNoticeLine(true, null)).toMatch(/weren't told: both of this week's notices/);
-    expect(offerNoticeLine(true, notice)).toBe(
-      "Members who get offers from you will be told when it starts (9 Dec, 14:05).",
+    const before = new Date(sendAt.getTime() - 1);
+    expect(offerNoticeLine(false, notice, before)).toBeNull();
+    expect(offerNoticeLine(true, null, before)).toMatch(
+      /weren't told: both of this week's notices/,
     );
-    expect(offerNoticeLine(true, { ...notice, status: "sending" })).toBe("Telling members now.");
-    expect(
-      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1 }),
-    ).toBe("Told 1 member on 9 Dec, 14:05.");
-    expect(
-      offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt, recipientCount: 1200 }),
-    ).toBe("Told 1,200 members on 9 Dec, 14:05.");
-    expect(offerNoticeLine(true, { ...notice, status: "not_sent" })).toMatch(/wasn't running/);
+    expect(offerNoticeLine(true, notice, before)).toBe(
+      "Members who said yes to your offers will be told when it starts (9 Dec, 14:05).",
+    );
+    // Started, and the job hasn't picked it up yet: as the toast says.
+    expect(offerNoticeLine(true, notice, sendAt)).toBe(
+      "Members who said yes to your offers are being told now.",
+    );
+    expect(offerNoticeLine(true, { ...notice, status: "sending" }, sendAt)).toBe(
+      "Telling members now.",
+    );
+    const sent = { ...notice, status: "sent" as const, sentAt: sendAt };
+    expect(offerNoticeLine(true, { ...sent, recipientCount: 5 }, sendAt)).toBe(
+      "Told 5 members on 9 Dec, 14:05.",
+    );
+    expect(offerNoticeLine(true, { ...sent, recipientCount: 1200 }, sendAt)).toBe(
+      "Told 1,200 members on 9 Dec, 14:05.",
+    );
+    expect(offerNoticeLine(true, { ...notice, status: "not_sent" }, sendAt)).toMatch(
+      /wasn't running/,
+    );
   });
 
-  it("a notice nobody got says why and what to do, never 'Told 0 members'; an 18+ one gives nothing away", () => {
-    const none = { status: "sent" as const, sendAt, sentAt: sendAt, recipientCount: 0 };
-    expect(offerNoticeLine(true, none)).toBe(
-      'No members get offers from you yet. They turn them on with "Get offers" on your shop\'s page in the app.',
-    );
-    expect(offerNoticeLine(true, none, "GB", true)).toMatch(
-      /^No members in that group get offers from you yet\./,
-    );
-    expect(offerNoticeLine(true, { ...none, recipientCount: null })).toBe(
+  it("0 to 4 members read alike, so a small shop can't tell who said yes; no count (18+, a group) gives nothing away", () => {
+    const sent = { status: "sent" as const, sendAt, sentAt: sendAt };
+    for (const recipientCount of [0, 1, 2, 3, 4])
+      expect(offerNoticeLine(true, { ...sent, recipientCount }, sendAt)).toBe(
+        'Sent on 9 Dec, 14:05 to the members who said yes to your offers, fewer than 5 so far. More hear from you once they tap "Get offers" on your shop\'s page.',
+      );
+    expect(offerNoticeLine(true, { ...sent, recipientCount: null }, sendAt)).toBe(
       "Members were told on 9 Dec, 14:05.",
     );
   });
@@ -294,7 +304,7 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
 
   it("[P5-06] M1: an 18+ offer's sent notice names no member count", () => {
     const notice = { status: "sent" as const, sendAt, sentAt: sendAt, recipientCount: null };
-    expect(offerNoticeLine(true, notice)).toBe("Members were told on 9 Dec, 14:05.");
+    expect(offerNoticeLine(true, notice, sendAt)).toBe("Members were told on 9 Dec, 14:05.");
   });
 
   it("shows the UK wall time across the October change (BST → GMT)", () => {
@@ -304,8 +314,9 @@ describe("[P3-08] an offer's notification: the owner's messages", () => {
       sentAt: null,
       recipientCount: 0,
     };
-    expect(offerNoticeLine(true, notice)).toContain("25 Oct, 01:30");
-    expect(offerNoticeLine(true, { ...notice, sendAt: at("2026-10-25T01:30:00Z") })).toContain(
+    const now = at("2026-10-24T12:00:00Z");
+    expect(offerNoticeLine(true, notice, now)).toContain("25 Oct, 01:30");
+    expect(offerNoticeLine(true, { ...notice, sendAt: at("2026-10-25T01:30:00Z") }, now)).toContain(
       "25 Oct, 01:30",
     );
   });
@@ -402,16 +413,18 @@ describe("[DI-03] send times on the shop's own clock", () => {
 
 describe("[DI-03] an offer's notification on the shop's own clock", () => {
   const sendAt = at("2026-12-29T20:30:00Z");
-  const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 2 };
+  const notice = { status: "scheduled" as const, sendAt, sentAt: null, recipientCount: 5 };
+  const before = at("2026-12-29T12:00:00Z");
   it("the editor's line and the full-cap messages name the shop's time", () => {
-    expect(offerNoticeLine(true, notice, "SA")).toContain("(29 Dec, 23:30)");
-    expect(offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt }, "IN")).toBe(
-      "Told 2 members on 30 Dec, 02:00.",
+    expect(offerNoticeLine(true, notice, before, "SA")).toContain("(29 Dec, 23:30)");
+    expect(offerNoticeLine(true, { ...notice, status: "sent", sentAt: sendAt }, sendAt, "IN")).toBe(
+      "Told 5 members on 30 Dec, 02:00.",
     );
     expect(
       offerNoticeLine(
         true,
         { ...notice, status: "sent", sentAt: sendAt, recipientCount: null },
+        sendAt,
         "PK",
       ),
     ).toBe("Members were told on 30 Dec, 01:30.");

@@ -319,13 +319,13 @@ describe("[P3-08] an offer's notification at publish (P3-04 notify)", () => {
     expect(pushes).toHaveLength(1);
   });
 
-  it("a notice nobody accepts tells the owner so, never 'Told 0 members'; an 18+ one doesn't", async () => {
+  it("a notice nobody accepts reads as one few accept; an 18+ one and a group's name no count", async () => {
     const t = await team();
     await member(t.shopId, { marketingOptIn: false });
     const r = await publish(t.owner);
     await sendOfferNotice(SYSTEM, r.offerId, T);
     expect((await loadOfferEditor(t.owner, r.offerId, T)).noticeLine).toMatch(
-      /^No members get offers from you yet\./,
+      /^Sent on .* fewer than 5 so far\./,
     );
     const adults = await publish(t.owner, { ageRestricted: true });
     await sendOfferNotice(SYSTEM, adults.offerId, T);
@@ -408,7 +408,7 @@ describe("[P3-08] the offer editor says what happened to the notification", () =
     const sent = await publish(t.owner);
     await sendOfferNotice(SYSTEM, sent.offerId, T);
     expect((await loadOfferEditor(t.owner, sent.offerId, T)).noticeLine).toMatch(
-      /^Told 1 member on /,
+      /^Sent on .* fewer than 5 so far\./,
     );
     const quiet = await publish(t.owner, { notify: false });
     expect((await loadOfferEditor(t.owner, quiet.offerId, T)).noticeLine).toBeNull();
@@ -431,7 +431,7 @@ describe("[P3-08] the offer editor says what happened to the notification", () =
     const everyone = await publish(t.owner);
     await sendOfferNotice(SYSTEM, everyone.offerId, T);
     expect((await loadOfferEditor(t.owner, everyone.offerId, T)).noticeLine).toMatch(
-      /^Told 2 members on /,
+      /^Sent on .* fewer than 5 so far\./,
     );
   });
 });

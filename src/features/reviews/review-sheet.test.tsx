@@ -67,6 +67,7 @@ const press = async (name: string) => {
 
 // jsdom has no media queries, modal dialogs or animations.
 beforeAll(() => {
+  Element.prototype.scrollIntoView = () => {};
   window.matchMedia = (query: string) =>
     ({
       matches: query.includes("reduced-motion"),
@@ -162,9 +163,10 @@ describe("[P3-01] what Google needs from the customer (human, 23 Dec 2026)", () 
     sheet();
     expect(screen.queryByTestId("review-google-hint")).toBeNull();
     rate(stars);
-    expect(screen.getByTestId("review-google-hint")).toHaveTextContent(
-      "Google opens in a new tab. Paste your words there and press Post to publish them.",
-    );
+    const hint = screen.getByTestId("review-google-hint");
+    expect(hint).toHaveTextContent("Google opens in a new tab. Press Post there.");
+    write("Warm and quick.");
+    expect(hint).toHaveTextContent("Google opens in a new tab. Paste your words, then press Post.");
   });
 
   it("[P3-01] no line for a shop that isn't on Google", () => {

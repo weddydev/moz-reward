@@ -130,31 +130,37 @@ export function privateOfferReach(now: Date, country?: string): string {
   return `Members who said yes to your offers get it in their inbox now, at most 2 a week each.${rings ? ` Phones ring at ${rings}.` : ""}`;
 }
 
+/** Under this, a count of members reached is shown as "fewer than 5": it would tell who said yes. */
+export const SMALL_COUNT = 5;
+
 /**
  * The editor's line about a live offer's notification (null: the owner didn't ask for one), on the shop's clock.
- * `group`: the offer was for one group of members.
+ * No count (null) for an 18+ offer or one for a group, and none under `SMALL_COUNT`: in a small shop the number would
+ * say which member said yes (security review, 23 Dec).
  */
 export function offerNoticeLine(
   notify: boolean,
   notice: OfferNoticeView,
+  now: Date,
   country?: string,
-  group = false,
 ): string | null {
   if (!notify) return null;
   if (!notice)
     return "Members weren't told: both of this week's notices were used when it was published.";
   switch (notice.status) {
     case "scheduled":
-      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt, undefined, country)}).`;
+      return notice.sendAt <= now
+        ? "Members who said yes to your offers are being told now."
+        : `Members who said yes to your offers will be told when it starts (${formatDayTime(notice.sendAt, undefined, country)}).`;
     case "sending":
       return "Telling members now.";
     case "sent": {
       const n = notice.recipientCount;
       if (n === null)
         return `Members were told on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
-      if (n === 0)
-        return `${group ? "No members in that group get" : "No members get"} offers from you yet. They turn them on with "Get offers" on your shop's page in the app.`;
-      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
+      if (n < SMALL_COUNT)
+        return `Sent on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)} to the members who said yes to your offers, fewer than ${String(SMALL_COUNT)} so far. More hear from you once they tap "Get offers" on your shop's page.`;
+      return `Told ${n.toLocaleString("en-GB")} members on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
     }
     case "not_sent":
       return "Members weren't told: the offer wasn't running when the notice was due.";

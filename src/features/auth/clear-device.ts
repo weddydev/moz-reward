@@ -5,9 +5,10 @@ import { browserQueueStorage, clearQueue, QUEUE_KEY } from "@/features/shop/requ
 import { bestKey } from "@/lib/game/best";
 import { pendingKey } from "@/lib/game/pending";
 import { pourSeenKey } from "@/lib/motion/ingot";
+import { offersAskKey } from "@/lib/push-support";
 
 /** Keys that name an account, a shop or a visit after one of these prefixes: every one on this device goes. */
-const LOCAL_PREFIXES = [bestKey(""), pendingKey("")];
+const LOCAL_PREFIXES = [bestKey(""), pendingKey(""), offersAskKey("")];
 const SESSION_PREFIXES = [pourSeenKey("")];
 
 function removeByPrefix(storage: () => Storage, prefixes: readonly string[]): void {
@@ -43,7 +44,7 @@ export function unsentOnDevice(): boolean {
  * close; account deletion, P5-01): the offline-queued point requests, private feedback and half-written review, the
  * cached member card, Wallet and photos (awaited, so they are gone before the page unloads), the Stack the Gold best
  * and unsent scores (FOLLOWUPS L303: every account's on this device, since the key names an account the next person
- * shouldn't learn) and this tab's "ingot already poured" marks (they name the person's shops and visits). Device
+ * shouldn't learn), each shop page's "Not now" to its offers (the key names a shop they belong to) and this tab's "ingot already poured" marks (they name the person's shops and visits). Device
  * preferences (sounds, animations) stay: they belong to the device, not the account.
  *
  * `clear-device.test.ts` holds every storage key and cache the app writes, kept or cleared: a new one is added there.

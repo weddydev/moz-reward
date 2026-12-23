@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
@@ -41,6 +41,7 @@ export function PrivateOfferForm({
   );
   const [reach] = useState(() => privateOfferReach(new Date(), country));
   const needsGroup = "segment" in target && segment === "";
+  const needsGroupId = useId();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [terms, setTerms] = useState("");
@@ -178,11 +179,17 @@ export function PrivateOfferForm({
           {formError}
         </p>
       ) : null}
+      {needsGroup ? (
+        <p id={needsGroupId} className="text-small text-ink-2 text-center">
+          Choose who gets it first, at the top.
+        </p>
+      ) : null}
       <Button
         type="submit"
         block
         loading={busy}
         disabled={needsGroup}
+        aria-describedby={needsGroup ? needsGroupId : undefined}
         data-testid="private-offer-send"
       >
         Send offer

@@ -6,7 +6,7 @@ import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketin
 import { isFeedCategory, normaliseSearch } from "@/lib/offers/feed";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
-import { listOwnNotificationShops } from "@/server/repos/memberships";
+import { listOwnOffersPromptShops } from "@/server/repos/memberships";
 import { loadDrops, loadFeatured, loadFeed, loadSavedIds } from "@/server/services/offers-feed";
 import type { Metadata } from "next";
 
@@ -30,13 +30,9 @@ export default async function Offers({
     whole ? loadFeatured(viewer, now) : [],
   ]);
   const savedIds = await loadSavedIds(viewer, [...page.cards, ...drops, ...featured]);
-  // fix-qa-1212 Customer 6: the viewer's live shops that don't send them offers yet, as one-tap consent cards (three
-  // at most: the rest are in the notification settings). A suspended or closed shop gets no card, as on its page.
-  const notOptedIn = viewer
-    ? (await listOwnNotificationShops(viewer))
-        .filter((s) => s.live && !s.marketingOptIn)
-        .slice(0, 3)
-    : [];
+  // fix-qa-1212 Customer 6: the viewer's live shops whose offers they haven't answered yet, as one-tap consent cards
+  // (three at most: the rest are in the notification settings).
+  const notOptedIn = viewer ? await listOwnOffersPromptShops(viewer, { limit: 3 }) : [];
   return (
     <OffersPage
       query={query}

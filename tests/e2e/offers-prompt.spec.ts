@@ -55,6 +55,15 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
     await shoot(`shop-offers-prompt-${String(width)}`, { fullPage: false });
   }
   await page.setViewportSize(size); // KI-233
+  // "Not now" folds it to one line, kept over a reload; the line only opens the question again.
+  await card.getByTestId("shop-offers-prompt-not-now").click();
+  const line = page.getByTestId("shop-offers-prompt-open");
+  await expect(card).toHaveCount(0);
+  await expect(line).toBeFocused();
+  await page.reload();
+  await expect(line).toBeVisible({ timeout: SERVER_MS });
+  await line.click();
+  await expect(card).toBeVisible();
   // KI-52: the toast shows from the action's result while its POST still streams the revalidated page; a reload
   // before that body ends cancels it, and WebKit raises "Load failed" (host WebKit, P4-10 full run, 2 of 2).
   const accepted = page.waitForResponse(

@@ -336,14 +336,17 @@ export type NotificationShop = {
 };
 
 /**
- * The one shop the Wallet's "Get offers" card asks about: the caller's first live, unmuted shop (by name) whose offers
- * they haven't said yes to. A shop whose offers they turned off in the settings has its answer and is never asked here.
+ * The shops a "Get offers" card may ask about (the Wallet, Offers and the shop's own page): the caller's live shops,
+ * by name, whose offers they haven't answered yet. Never one they muted or turned off in the settings, and none at all
+ * while their global "Offers" switch is off: each is an answer already, and a yes there would bring nothing
+ * (`memberAcceptsMarketing`). An unticked box at joining isn't an answer (human, 12 Dec).
  */
-export async function readOwnOffersPromptShop(
+export async function listOwnOffersPromptShops(
   scope: CustomerScope,
-): Promise<{ shopId: string; name: string } | null> {
+  { limit, shopId }: { limit: number; shopId?: string },
+): Promise<{ shopId: string; name: string }[]> {
   const name = sql<string>`coalesce(${shops.tradingName}, ${shops.name})`;
-  const [row] = await withScope(scope, (q) =>
+  return withScope(scope, (q) =>
     q
       .select({ shopId: memberships.shopId, name })
       .from(memberships)
@@ -351,18 +354,20 @@ export async function readOwnOffersPromptShop(
       .where(
         and(
           ownedBy(memberships.userId, scope),
+          shopId === undefined ? undefined : eq(memberships.shopId, shopId),
           isNull(memberships.leftAt),
           eq(memberships.muted, false),
           sql`${memberships.marketingOptIn} IS NOT TRUE`,
           inArray(shops.status, [...LANDING_LIVE_STATUSES]),
           sql`NOT EXISTS (SELECT 1 FROM marketing_consents c WHERE c.membership_id = ${memberships.id}
                             AND c.source = 'settings' AND NOT c.opted_in)`,
+          sql`NOT EXISTS (SELECT 1 FROM notification_preferences np WHERE np.user_id = ${memberships.userId}
+                            AND NOT np.offers)`,
         ),
       )
       .orderBy(name, memberships.shopId)
-      .limit(1),
+      .limit(limit),
   );
-  return row ?? null;
 }
 
 /** The caller's current shops with their opt-in and mute (the notification settings, P3-07), by name. */

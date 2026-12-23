@@ -15,7 +15,7 @@ import { gateStorageKey } from "@/lib/motion/gilded-gate";
 import { pourSeenKey } from "@/lib/motion/ingot";
 import { TIER_OVERRIDE_KEY } from "@/lib/motion/tier";
 import { STORAGE_KEYS } from "@/lib/preferences";
-import { OFFERS_ASK_KEY, PUSH_ASK_KEY } from "@/lib/push-support";
+import { OFFERS_ASK_KEY, offersAskKey, PUSH_ASK_KEY } from "@/lib/push-support";
 import { clearAccountDataOnDevice } from "./clear-device";
 
 /**
@@ -81,6 +81,12 @@ const LEDGER: readonly Entry[] = [
     file: "features/notifications/WalletOffersPrompt.tsx",
     on: "kept",
     why: "the Wallet's offers card was dismissed on this device",
+  },
+  {
+    key: offersAskKey("shop-1"),
+    in: "local",
+    file: "features/notifications/ShopOffersPrompt.tsx",
+    on: "cleared",
   },
   {
     key: "umami.disabled",

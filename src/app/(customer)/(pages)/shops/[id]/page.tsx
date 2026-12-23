@@ -1,6 +1,6 @@
 import { JoinCta } from "@/features/join/JoinCta";
 import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
-import { OffersPrompt } from "@/features/notifications/OffersPrompt";
+import { ShopOffersPrompt } from "@/features/notifications/ShopOffersPrompt";
 import { ShopOffers } from "@/features/offers-feed/ShopOffers";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { InviteCard } from "@/features/referrals/InviteCard";
@@ -21,7 +21,7 @@ import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { readOwnFeedback } from "@/server/repos/feedback";
-import { readOwnMemberShop } from "@/server/repos/memberships";
+import { listOwnOffersPromptShops, readOwnMemberShop } from "@/server/repos/memberships";
 import { readOwnOpenRequest } from "@/server/repos/point-requests";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReceipts } from "@/server/repos/receipts";
@@ -78,10 +78,11 @@ export default async function ShopPage({
 
   if (shop) {
     if (!member) return <PortalNotFound portal="customer" />;
-    const [landing, referralBonus, inviteCode] = await Promise.all([
+    const [landing, referralBonus, inviteCode, askOffers] = await Promise.all([
       loadShopLanding(shop.shopCode),
       readReferralBonus(scope, shopId),
       readOwnReferralCode(scope, shopId),
+      listOwnOffersPromptShops(scope, { limit: 1, shopId }),
     ]);
     const vaultData = vault ? vaultView(vault, now) : null;
     // P1-11: the button shows where the server would take a request (live shop, programme in force); an open
@@ -133,16 +134,16 @@ export default async function ShopPage({
         feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
         offersPrompt={
           <>
-            {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card. */}
-            {landing.kind === "live" && !shop.marketingOptIn ? (
-              <OffersPrompt
+            {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card,
+                but not straight after joining: the join sheet has just asked. */}
+            {landing.kind === "live" && askOffers.length > 0 && query.welcome !== "1" ? (
+              <ShopOffersPrompt
                 shopId={shopId}
                 shopName={shop.name}
                 consent={{
                   version: MARKETING_CONSENT_VERSION,
                   ...marketingConsentParts(shop.name),
                 }}
-                testId="shop-offers-prompt"
               />
             ) : null}
             {/* After a yes: "Turn on notifications", where the card was. */}

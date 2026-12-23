@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -40,6 +40,12 @@ export function PushExplainer({
   const hydrated = useHydrated();
   const [dismissedNow, setDismissed] = useState(false);
   const [done, setDone] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  // It takes the place of the "Get offers" button just pressed, which is gone: the focus moves on to it.
+  useEffect(() => {
+    if (saidYes && document.activeElement === document.body)
+      title.current?.focus({ preventScroll: true });
+  }, [saidYes, hydrated]);
   // localStorage exists only in the browser: until hydrated the card counts as dismissed (it renders nothing).
   const dismissed = !hydrated || dismissedNow || (!saidYes && readDismissed());
 
@@ -78,7 +84,12 @@ export function PushExplainer({
           <Icon icon={BellRing} size={20} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id="push-explainer-title" className="text-h3">
+          <h2
+            ref={title}
+            tabIndex={-1}
+            id="push-explainer-title"
+            className="text-h3 shadow-none! outline-none!"
+          >
             {install
               ? "Get notifications on your iPhone"
               : saidYes
@@ -89,8 +100,8 @@ export function PushExplainer({
             {install
               ? "iPhone shows notifications only for apps on your Home Screen. Add Moz Rewards there in three taps:"
               : saidYes
-                ? "Turn on notifications and your phone tells you when a shop you've said yes to has an offer, never at night. Without them, offers wait in your inbox."
-                : "We'll tell you when a shop adds your points or a reward is ready. Offers only come from shops you've said yes to, and never at night."}
+                ? "Turn on notifications and your phone tells you when a shop you've said yes to has an offer, never between 21:00 and 08:00 at the shop. Without them, offers wait in your inbox."
+                : "We'll tell you when a shop adds your points or a reward is ready. Offers only come from shops you've said yes to, and never between 21:00 and 08:00 at the shop."}
           </p>
         </div>
       </div>
@@ -103,6 +114,8 @@ export function PushExplainer({
       <div className="flex flex-wrap gap-3">
         {install ? null : (
           <Button
+            // Under the shop page's gold "Request points" it stays the quieter one.
+            variant={saidYes ? "orbit" : "molten"}
             loading={busy}
             onClick={() => {
               void turnOn().then((ok) => {

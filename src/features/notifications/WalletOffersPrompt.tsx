@@ -33,7 +33,7 @@ export function WalletOffersPrompt({
   const [dismissed, setDismissed] = useState(false);
   if (!asked || !hydrated || dismissed || readDismissed()) return null;
   return (
-    <div className="lg:max-w-md">
+    <div className="empty:hidden lg:max-w-md">
       <OffersPrompt
         shopId={asked.shopId}
         shopName={asked.name}
@@ -46,6 +46,7 @@ export function WalletOffersPrompt({
             // Private mode: hidden for this visit only.
           }
           setDismissed(true);
+          document.getElementById("main")?.focus({ preventScroll: true });
         }}
       />
     </div>

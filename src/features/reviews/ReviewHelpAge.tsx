@@ -9,6 +9,11 @@ const AgeCheckForm = lazy(async () => ({
   default: (await import("@/features/age/AgeCheck")).AgeCheckForm,
 }));
 
+/** Once its code is there: on a small phone the form would open behind the sheet's footer. */
+const intoView = (el: HTMLElement | null): void => {
+  el?.scrollIntoView({ block: "nearest" });
+};
+
 /**
  * Where "Help me write it" goes for a member who hasn't confirmed they are 18 or over (human, 23 Dec 2026: the button
  * was simply missing, with nothing to say why). The question opens here in the sheet, not in a second one on top: the
@@ -31,9 +36,10 @@ export function ReviewHelpAge({
   const [asking, setAsking] = useState(false);
   if (asking)
     return (
-      <div data-testid="review-help-age-form">
-        <Suspense fallback={null}>
+      <Suspense fallback={null}>
+        <div ref={intoView} data-testid="review-help-age-form">
           <AgeCheckForm
+            quiet
             today={today}
             onRefused={() => {
               keepFocus();
@@ -45,8 +51,8 @@ export function ReviewHelpAge({
               router.refresh();
             }}
           />
-        </Suspense>
-      </div>
+        </div>
+      </Suspense>
     );
   return (
     <div className="flex flex-col gap-2" data-testid="review-help-age">

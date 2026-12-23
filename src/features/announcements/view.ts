@@ -1,5 +1,5 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import { type AnnouncementStatus, formatDayTime } from "@/lib/announcements";
+import { type AnnouncementStatus, formatDayTime, SMALL_COUNT } from "@/lib/announcements";
 import { countryName } from "@/lib/countries";
 import { phonesRingAt } from "@/lib/push-schedule";
 import { shopInstant, shopWall } from "@/lib/time";
@@ -27,11 +27,13 @@ export function statusView(
 }
 
 const members = (n: number): string =>
-  `${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"}`;
+  n < SMALL_COUNT
+    ? `fewer than ${String(SMALL_COUNT)} members`
+    : `${n.toLocaleString("en-GB")} members`;
 
 /**
  * What happened to one announcement, in a line (on the shop's clock). A due one the job hasn't picked up yet is going
- * out. No count (null) for an 18+ only send: it would give away how many members confirmed 18+ (P5-06 M1).
+ * out. No count (null) for an 18+ only send: it would give away how many members confirmed 18+ (P5-06 M1); under `SMALL_COUNT` only that it was few.
  */
 export function historyLine(
   row: {

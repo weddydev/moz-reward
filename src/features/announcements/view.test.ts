@@ -31,11 +31,11 @@ describe("[P3-08] the Announcements page's words", () => {
           ...base,
           status: "sent",
           sentAt: at("2026-12-09T14:06:00Z"),
-          recipientCount: 1,
+          recipientCount: 5,
         },
         NOW,
       ),
-    ).toBe("Sent 9 Dec, 14:06 · 1 member");
+    ).toBe("Sent 9 Dec, 14:06 · 5 members");
     expect(historyLine({ ...base, status: "sent", recipientCount: 1234 }, NOW)).toBe(
       "Sent 9 Dec, 14:05 · 1,234 members",
     );
@@ -50,7 +50,7 @@ describe("[P3-08] the Announcements page's words", () => {
   it("names the year for a row from another UK year (P3-C close D7)", () => {
     const lastYear = { ...base, sendAt: at("2025-12-09T14:05:00Z") };
     expect(historyLine({ ...lastYear, status: "sent", recipientCount: 2 }, NOW)).toBe(
-      "Sent 9 Dec 2025, 14:05 · 2 members",
+      "Sent 9 Dec 2025, 14:05 · fewer than 5 members",
     );
     expect(historyLine({ ...lastYear, status: "cancelled" }, NOW)).toBe(
       "Cancelled 9 Dec 2025, 14:05",
@@ -65,7 +65,7 @@ describe("[P3-08] the Announcements page's words", () => {
         { ...base, status: "sent", sentAt: at("2026-12-31T23:30:00Z"), recipientCount: 1 },
         newYear,
       ),
-    ).toBe("Sent 31 Dec 2026, 23:30 · 1 member");
+    ).toBe("Sent 31 Dec 2026, 23:30 · fewer than 5 members");
   });
 
   it("[P5-06] M1: an 18+ only send shows no member count (it would give away the shop's 18+ count)", () => {

@@ -286,9 +286,11 @@ export default function ReviewSheet({
               Submit rating
             </Button>
           )}
-          {submitted && shop.placeId && !byHand && !status ? (
+          {submitted && online && shop.placeId && !byHand && !status ? (
             <p className="text-small text-ink-2 text-center" data-testid="review-google-hint">
-              Google opens in a new tab. Paste your words there and press Post to publish them.
+              {reviewText(chipList, note, chips) === ""
+                ? "Google opens in a new tab. Press Post there."
+                : "Google opens in a new tab. Paste your words, then press Post."}
             </p>
           ) : null}
           {byHand && shop.placeId ? (

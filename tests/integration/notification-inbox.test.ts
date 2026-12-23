@@ -19,7 +19,7 @@ import { AppError } from "@/server/errors";
 import { INBOX_GROUP, inboxTypesFor } from "@/server/notifications/inbox";
 import { NOTIFICATION_TYPES, type NotificationType } from "@/server/notifications/types";
 import { transaction } from "@/server/repos/_base";
-import { listOwnNotificationShops, readOwnOffersPromptShop } from "@/server/repos/memberships";
+import { listOwnNotificationShops, listOwnOffersPromptShops } from "@/server/repos/memberships";
 import { listOwnInbox } from "@/server/repos/notifications";
 import { CONSENT_OUTDATED } from "@/server/services/join";
 import { setShopMarketing } from "@/server/services/membership";
@@ -31,6 +31,7 @@ import {
   markNotificationRead,
   parseInboxSearch,
 } from "@/server/services/notification-inbox";
+import { setNotificationCategory } from "@/server/services/notification-preferences";
 import { makeMembership, makeShop, makeUser } from "@/server/testing/factories";
 import { sampleNotificationPayloads } from "@/server/testing/notification-samples";
 
@@ -448,10 +449,12 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
     });
   });
 
-  it("[P3-07] the Wallet asks about one live, unmuted shop not answered yet; never one turned off in the settings", async () => {
+  it("[P3-07] a Get offers card asks about live shops not answered yet; never one muted, turned off, or with offers off altogether", async () => {
     const me = await makeUser();
     const scope = mintCustomerScope({ userId: me.id });
-    expect(await readOwnOffersPromptShop(scope)).toBeNull();
+    const ask = (shopId?: string) =>
+      listOwnOffersPromptShops(scope, { limit: 3, ...(shopId ? { shopId } : {}) });
+    expect(await ask()).toEqual([]);
     const join = async (
       name: string,
       over: Parameters<typeof makeMembership>[2],
@@ -462,22 +465,38 @@ describe("[P3-07] the settings' offers-and-news switch (MUST 15)", () => {
       return s;
     };
     await join("A said yes", { marketingOptIn: true });
-    await join("B muted", { marketingOptIn: false, muted: true });
+    const muted = await join("B muted", { marketingOptIn: false, muted: true });
     await join("C closed", { marketingOptIn: false }, { status: "closed" });
     await join("D left", { marketingOptIn: false, leftAt: new Date() });
     const off = await join("E turned off", { marketingOptIn: false });
     for (const optedIn of [true, false])
       await transaction(scope, (tx) => setShopMarketing(scope, off.id, optedIn, tx));
-    expect(await readOwnOffersPromptShop(scope)).toBeNull();
+    expect(await ask()).toEqual([]);
+    // Each shop's own page asks by the same rule.
+    expect(await ask(muted.id)).toEqual([]);
+    expect(await ask(off.id)).toEqual([]);
     const second = await join("Second", { marketingOptIn: null });
     const first = await join("First", { marketingOptIn: false });
-    expect(await readOwnOffersPromptShop(scope)).toEqual({ shopId: first.id, name: "First" });
+    const both = [
+      { shopId: first.id, name: "First" },
+      { shopId: second.id, name: "Second" },
+    ];
+    expect(await ask()).toEqual(both);
+    expect(await listOwnOffersPromptShops(scope, { limit: 1 })).toEqual(both.slice(0, 1));
+    expect(await ask(second.id)).toEqual(both.slice(1));
     await transaction(scope, (tx) => setShopMarketing(scope, first.id, true, tx));
-    expect(await readOwnOffersPromptShop(scope)).toEqual({ shopId: second.id, name: "Second" });
+    expect(await ask()).toEqual(both.slice(1));
     // Someone else's shops are never asked about.
     expect(
-      await readOwnOffersPromptShop(mintCustomerScope({ userId: (await makeUser()).id })),
-    ).toBeNull();
+      await listOwnOffersPromptShops(mintCustomerScope({ userId: (await makeUser()).id }), {
+        limit: 3,
+        shopId: second.id,
+      }),
+    ).toEqual([]);
+    // The global "Offers" switch off: a yes would bring nothing, so nothing is asked.
+    await setNotificationCategory(scope, { category: "offers", enabled: false });
+    expect(await ask()).toEqual([]);
+    expect(await ask(second.id)).toEqual([]);
   });
 
   it("[P3-07] the one-tap Get offers (fix-qa-1212) refuses wording the person didn't see: a stale version is CONFLICT and nothing is recorded", async () => {

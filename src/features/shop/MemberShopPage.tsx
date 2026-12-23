@@ -177,23 +177,26 @@ export function MemberShopPage({
         </div>
       ) : null}
 
-      {member && request ? (
-        <div data-rise={4} className="lg:max-w-md">
-          <RequestPoints
-            shopId={shop.shopId}
-            shopName={shop.name}
-            open={request.open}
-            userId={request.userId}
-            country={request.country}
-          />
-        </div>
-      ) : null}
+      {/* From lg the consent card stands beside the points request, so it doesn't push the vault down. */}
+      <div className="flex flex-col gap-6 empty:hidden lg:flex-row lg:items-start">
+        {member && request ? (
+          <div data-rise={4} className="lg:w-full lg:max-w-md">
+            <RequestPoints
+              shopId={shop.shopId}
+              shopName={shop.name}
+              open={request.open}
+              userId={request.userId}
+              country={request.country}
+            />
+          </div>
+        ) : null}
 
-      {member && offersPrompt ? (
-        <div data-rise={5} className="flex flex-col gap-3 empty:hidden lg:max-w-md">
-          {offersPrompt}
-        </div>
-      ) : null}
+        {member && offersPrompt ? (
+          <div data-rise={5} className="flex flex-col gap-3 empty:hidden lg:w-full lg:max-w-md">
+            {offersPrompt}
+          </div>
+        ) : null}
+      </div>
 
       {welcome && member ? (
         <Card
