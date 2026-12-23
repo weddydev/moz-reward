@@ -257,8 +257,55 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
     }
   });
 
+  it("[P5-14] holds a number from any other country written with + or 00", () => {
+    for (const text of [
+      "+33 6 12 34 56 78",
+      "+1 (202) 555-0143",
+      "0049 1512 3456789",
+      "+971501234567",
+      "+1.202.555.0143 or by mail",
+    ])
+      expect(m.match(text), text).toEqual(["contact:phone"]);
+  });
+
+  it("[P5-14] holds a shop country's mobile without + or 00, and an Indian or Saudi one without its 0", () => {
+    for (const text of [
+      "44 7700 900123",
+      "447700900123",
+      "966 50 123 4567",
+      "966501234567",
+      "91 98765 43210",
+      "91-9876543210",
+      "92 (0) 301 2345678",
+      "923012345678",
+      "98765 43210",
+      "Call 9876543210 after 5",
+      "987-654-3210",
+      "50 123 4567",
+      "501234567",
+      "5O1234567",
+      "size 10, 50.123.4567",
+    ])
+      expect(m.match(text), text).toEqual(["contact:phone"]);
+  });
+
   it("[P5-14] leaves prices, sizes and quantities that share a country code's digits alone", () => {
     for (const text of [
+      "£250.00 120 60 75 100",
+      "Sizes 8 10 12 14 + 16 18 20 22 24",
+      "Sizes 6 8 10 12 14 16",
+      "Sizes 5 6 7 8 9 10 11",
+      "Sizes 91 92 93 94 95 96",
+      "92 38 40 42 44 46",
+      "Rs 75000-80000",
+      "Rs 74999-79999",
+      "SAR 5000-10000",
+      "SAR 5,000,000.00",
+      "Rs 91 500 750 1000 2000",
+      "Years 2017 2018 2019 2020",
+      "2019 2020 5000 miles",
+      "80 120 200 cm, 50 x 120 x 2000 mm",
+      "50 120 2000 mm",
       "SAR 966.00 or near offer",
       "Rs 92,000, was Rs 91,500",
       "Size 91-66-91, height 92 cm",

@@ -6,7 +6,7 @@
  * refusal, so the patterns lean towards catching: a rare false positive (a run of clothing sizes starting with 0)
  * costs one approval.
  */
-import { COUNTRIES, COUNTRY_CODES } from "@/lib/countries";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
 import { cleanText } from "./normalise";
 
 export const CONTACT_TERMS = {
@@ -25,6 +25,37 @@ const DIAL_CODES = COUNTRY_CODES.map((c) =>
 const PHONE_INTL = new RegExp(
   `(?:\\+|\\b00)${SEP}(?:${DIAL_CODES})${SEP}(?:0${SEP})?(?:\\d${SEP}){8,9}\\d`,
 );
+/** Any other country's: + or 00 right before 10 or more digits. 00 after a dot or comma is a price's pence. */
+const PHONE_ANY_COUNTRY = new RegExp(`(?:\\+|(?<![\\d.,])00)\\(?[1-9](?:${SEP}\\d){9}`);
+/** The digits after the dialling code of a full mobile: its first digit, and how many there are. */
+const MOBILES: Record<CountryCode, { first: string; length: number }> = {
+  GB: { first: "7", length: 10 },
+  SA: { first: "5", length: 9 },
+  IN: { first: "[6-9]", length: 10 },
+  PK: { first: "3", length: 10 },
+};
+/** A gap as people group a number: two digits or more before the first one, three or more after each. */
+const GAP = "(?:[\\s.()\\-]{1,3}(?=\\d{3}))?";
+const mobileOf = (c: CountryCode): string =>
+  `(${MOBILES[c].first}\\d(?:${GAP}\\d){${String(MOBILES[c].length - 2)}})(?!\\d)`;
+/**
+ * A full mobile without + or 00 (its country's code first), and an Indian or Saudi one without its 0: nothing marks
+ * these as numbers but their shape, so lists of sizes (short groups) and price ranges (`PRICES`) are told apart.
+ */
+const PHONE_BARE = [
+  ...COUNTRY_CODES.map(
+    (c) => `${COUNTRIES[c].dialCode.slice(1)}[\\s.()\\-]{0,3}(?:0[\\s.()\\-]{0,3})?${mobileOf(c)}`,
+  ),
+  mobileOf("IN"),
+  mobileOf("SA"),
+].map((shape) => new RegExp(`(?<!\\d[.,]?)${shape}`, "g"));
+/** "75000-80000", "500 750 1000": two or more groups, each a round number or ending in 99. */
+const isPrices = (digits: string): boolean => {
+  const groups = digits.match(/\d+/g) ?? [];
+  return groups.length > 1 && groups.every((g) => /(?:0|99)$/.test(g));
+};
+const hasBareMobile = (text: string): boolean =>
+  PHONE_BARE.some((re) => [...text.matchAll(re)].some((hit) => !isPrices(hit[1] ?? "")));
 /** A national number: 0, a non-zero digit, 8–9 more digits (10 or 11 in all), none glued to other digits. */
 const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)`);
 /** "o" or "O" written for zero next to digits ("O77OO 9OO123"). */
@@ -57,8 +88,14 @@ export function findContactDetails(text: string, toks: readonly string[]): Conta
   const found = new Set<ContactTerm>();
 
   const digitsSide = clean.replace(LETTER_O_AS_ZERO, "0");
-  if (PHONE_INTL.test(digitsSide) || PHONE_NATIONAL.test(digitsSide))
+  if (
+    PHONE_INTL.test(digitsSide) ||
+    PHONE_ANY_COUNTRY.test(digitsSide) ||
+    PHONE_NATIONAL.test(digitsSide) ||
+    hasBareMobile(digitsSide)
+  ) {
     found.add(CONTACT_TERMS.phone);
+  }
 
   if (EMAIL.test(clean) || EMAIL_SPELLED.test(clean) || EMAIL_BRACKET_AT.test(clean)) {
     found.add(CONTACT_TERMS.email);

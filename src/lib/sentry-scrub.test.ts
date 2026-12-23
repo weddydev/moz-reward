@@ -315,4 +315,28 @@ describe("[DI-02] numbers from the demo countries", () => {
     ])
       expect(scrubText(text), text).toBe(text);
   });
+
+  it("[P5-14] other dashes and slashes between the digits don't hide a number", () => {
+    for (const sep of ["\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " \u2013 ", "/"])
+      for (const parts of [
+        ["07700", "900123"],
+        ["+44", "7700", "900", "123"],
+        ["50", "123", "4567"],
+      ]) {
+        const n = parts.join(sep);
+        expect(scrubText(`Call ${n} now`), n).toBe("Call [redacted] now");
+      }
+  });
+
+  it("[P5-14] dates with slashes stay readable, with a time or a range too, and a number beside one doesn't", () => {
+    for (const text of [
+      "due 23/12/2026",
+      "due 23/12/2026 10:30",
+      "due 2026/12/23 10:30",
+      "5/12/2026 10:30, 1/2 done",
+      "10:30\u201311:45, 2025\u20132026",
+    ])
+      expect(scrubText(text), text).toBe(text);
+    expect(scrubText("23/12/2026 07700 900123")).not.toMatch(/7700|900123/);
+  });
 });
