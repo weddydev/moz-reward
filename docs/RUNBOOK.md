@@ -213,6 +213,20 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   backup yet: (3) at once `sudo moz-backup base <env>`, then `sudo moz-backup run <env>`. (4) On a laptop,
   `backup:verify` with the R2 restore token, dump and `--wal`. **Worked when:** both PASS from R2. B2 keeps the old
   backups until they age out (35 d); point-in-time recovery to before step (3) reads B2 (`B2_RESTORE_*`).
+- **The pinned R2 endpoint (`/etc/moz/<env>/backup-endpoint`).** The host accepts backup settings for one R2 endpoint only
+  and never goes back to B2 once it was on R2. The pin appears at the first `write-env <env> backup` after `harden.sh`,
+  so at the **next Deploy**, not at the install; it takes the endpoint already in `backup.env`. Compare it once with the
+  Cloudflare dashboard (R2 → the account's S3 API endpoint): `sudo moz-deploy pin-backup <env>`, type the dashboard's
+  value; "unchanged" means it matches (anything else would replace the pin, so type it from the dashboard, not from CI).
+  - **"pinned to another R2 endpoint" in a Deploy log** when nobody moved the account: the endpoint secret (or the missing
+    R2 token) in GitHub is wrong; correct it and run the Deploy again. If nobody can explain it, §9.
+    What has happened by then: `backup` is the last role written, so web, worker and caddy settings of that Deploy are
+    already on disk; `backup.env` and `walg.env` are unchanged, nothing was released, and running containers keep the
+    settings they started with. Only something that recreates a container (a rollback, `load-test-ip`) or the next
+    synthetic run would use the new files. The re-run Deploy settles it.
+  - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
+    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there) and
+    `sudo moz-backup run <env>`. Don't delete the pin file instead: the next `write-env` would pin the old value again.
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
@@ -333,7 +347,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 
 *(P0-15, P5-12 step K; rehearsed on 23 Dec 2026 on a local VM with generated data, the run with a real dump is still to come: `docs/plans/p5-12.md` "Step K")* When the VPS is lost or untrustworthy. RTO target 2 h, RPO 5 min. The database goes back **before** the first deploy, so the release starts on it. Do steps 2 and 4–8 for each environment that was on the host, production first.
 1. New Hostinger VPS (UK, Ubuntu 24.04), add both developers' SSH keys (HUMAN_TASKS H-06). If the old host was attacked rather than lost, do §57 first: every secret that was on it counts as leaked (§58).
-2. Harden it from a checkout of this repo: `scp -r infra root@<new ip>:/root/moz-infra`, then `ssh root@<new ip> bash /root/moz-infra/host/harden.sh` (a few minutes; safe to repeat). Root can't log in afterwards. As your own user: `scp -r infra <you>@<new ip>:moz-infra`, then `ssh <you>@<new ip> sudo moz-deploy init-env <env>`.
+2. Harden it from a checkout of this repo: `scp -r infra root@<new ip>:/root/moz-infra`, then `ssh root@<new ip> bash /root/moz-infra/host/harden.sh` (a few minutes; safe to repeat). Root can't log in afterwards. As your own user: `scp -r infra <you>@<new ip>:moz-infra`, then `ssh <you>@<new ip> sudo moz-deploy init-env <env>`. A new host trusts the first backup endpoint it is sent, so give it the right one now, before any Deploy: `ssh -t <you>@<new ip> sudo moz-deploy pin-backup <env>` and type the R2 S3 endpoint from the Cloudflare dashboard (§6 "The pinned R2 endpoint").
 3. **At once, beside step 4: point CI at the new host.** First pause staging, because a push to main deploys it and a release must not start before the restore: `gh variable set STAGING_DEPLOY_PAUSED --body true`. Then one commit on main that changes `VPS_HOST` in `.github/workflows/deploy.yml` and the address in `infra/rehearsal/isolate.sh`, and replaces the line in `infra/host/known_hosts` with the new host's key (`ssh-keyscan -t ed25519 <new ip>`, compared with the fingerprint in Hostinger's console). It needs its green CI run (about 30 min), and only this commit or a later one can be deployed: an older one expects the old host's key.
 4. **Restore the database** from a laptop with an encrypted disk, `R2_RESTORE_*` exported and the key copied as for `backup:verify` (§6):
    ```
@@ -1380,6 +1394,7 @@ COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 y
 Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: a one-off worker container on the current release loads `/`, `/sign-in`, `/staff/sign-in` anonymously and `/wallet`, `/offers` with a 15-minute session of the sealed test account (`synthetic-check@mozrewards.invalid`, migration 0144), through the **public** URL (Cloudflare, then the Tunnel or the origin). It writes `synthetic:check` (or `-failed`) and one `synthetic.check` audit row; **health.synthetic** mails both developers on a failure, or when nothing has passed for 30 minutes. The production deploy runs the same check once as its smoke (until launch it checks the maintenance page instead).
 
 - **Results:** `journalctl -u moz-synthetic@production -n 50` (one line per page: path, verdict, status, ms); System page → "Synthetic checks".
+- **Its settings:** `/etc/moz/<env>/env/synthetic.env`, which `write-env <env> worker` makes from the worker's settings without the push, storage, Google and usage keys. If it is missing or older than `worker.env`, the run uses `worker.env`.
 - **On / off:** a run does nothing until the worker env has `SYNTHETIC_ENABLED=true` (`infra/deploy/<env>.env`, then a deploy). Production: turn it on at launch, in the same change that sets `MAINTENANCE=off`; the timer also skips while the maintenance page is on, and while another `moz-deploy` runs (a release, a backup).
 - **A failure:** read the journal line. `status 307 to /sign-in` on Wallet = the session wasn't accepted (auth or cookie change); `served from Cloudflare's cache` = a cache rule now caches HTML (fix the rule, never the check); `request failed (TimeoutError)` = the site or Cloudflare is slow or down (check UptimeRobot); `session refused: …` = the test account was changed (blocked, or something attached past the seal): find out how before anything else (audit log). Cloudflare challenging the checks (403 on every page): decide with the human; never add a bypass header or rule for them.
 - **By hand:** `sudo moz-deploy synthetic staging` (prints the same lines; like the timer, it skips while `SYNTHETIC_ENABLED` isn't `true` in the worker env; only the CI deploy smoke runs regardless).
