@@ -18,7 +18,7 @@ export function JoinPhoneMock(): React.JSX.Element {
     <div
       aria-hidden="true"
       inert
-      className="border-ink bg-ink mx-auto w-[260px] rounded-[40px] border-[10px] shadow-[0_40px_80px_-40px_rgba(21,16,10,0.6)]"
+      className="border-ink bg-ink mx-auto w-[260px] rounded-[40px] border-[10px] shadow-[0_40px_80px_-40px_color-mix(in_srgb,var(--obsidian)_60%,transparent)]"
       data-testid="join-phone-mock"
     >
       <div className="bg-surface flex h-[460px] flex-col gap-3 overflow-hidden rounded-[30px] px-4 pt-6 pb-4">

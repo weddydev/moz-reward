@@ -97,7 +97,6 @@ export function ShopImage({
   return (
     <picture className="contents">
       {sets.avif ? <source type="image/avif" srcSet={sets.avif} sizes={shown} /> : null}
-      {}
       <img
         src={src}
         srcSet={sets.webp ?? undefined}
