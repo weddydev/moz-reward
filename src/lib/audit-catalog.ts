@@ -364,6 +364,7 @@ export const AUDIT_CATALOG = {
   "job.retry_unavailable": entry("Retry not possible (job data expired)", "failed_job", "system"),
   "job.retry_stuck": entry("Retry didn't report back", "failed_job", "system"),
   "keys.reencrypt": entry("Data re-encrypted under a new key", null, "security"),
+  "keys.rehash": entry("Phone lookup values made again with a new key", null, "security"),
   "feature_flag.set": entry("Feature flag set", "feature_flag", "security"),
   "content.review_help_daily_update": entry(
     "Review help drafts per customer per day changed",
@@ -417,7 +418,7 @@ export function auditEntry(action: string): AuditCatalogEntry {
   return isAuditAction(action) ? AUDIT_CATALOG[action] : entry(action, null, "system");
 }
 
-/** Entities named by calls whose entity varies (`admin.read`, `view_as.page`, `keys.reencrypt`). */
+/** Entities named by calls whose entity varies (`admin.read`, `view_as.page`, `keys.reencrypt`, `keys.rehash`). */
 const VARYING_ENTITIES = [
   "admin_member",
   "application",
