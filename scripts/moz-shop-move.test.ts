@@ -12,8 +12,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findBash } from "./lib/find-bash";
+
+// Each test starts the script several times: seconds under load, over the default 5 s (KI-229).
+vi.setConfig({ testTimeout: 60_000 });
 
 /**
  * fu-B-p601tool step E: `infra/host/moz-shop-move` runs for real against stubs, as moz-deploy-release.test.ts does it.

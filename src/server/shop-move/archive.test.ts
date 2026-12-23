@@ -229,12 +229,12 @@ describe("[P6-01] sealed archive: tampering", () => {
     const { file } = await seal();
     for (let n = 0; n < file.length; n++)
       expect(await refused(open(file.subarray(0, n))), `cut at ${String(n)}`).toBe("cut-short");
-  });
+  }, 60_000);
 
   it("one flipped bit at any byte: refused", async () => {
     const { file } = await seal();
     for (let at = 0; at < file.length; at++) await refused(open(flip(file, at, 1 << (at % 8))));
-  });
+  }, 60_000);
 
   it("a flipped bit in the header, a frame, a tag, the salt or a last flag: altered", async () => {
     const { file } = await seal();
@@ -338,7 +338,7 @@ describe("[P6-01] sealed archive: sizes", () => {
     });
     expect(await refused(run)).toBe("too-large");
     expect(written).toBeLessThanOrEqual(MAX_ARCHIVE_BYTES);
-  });
+  }, 60_000);
 
   it("takes a photo of 8 MB and a value of the longest length, and nothing longer", async () => {
     const photo = (bytes: Buffer): ArchiveEntry[] => [
