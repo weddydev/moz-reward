@@ -3319,4 +3319,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - C-323: `close-sign-in` closes the moved shops' team accounts too (migration 0152). C-324: nothing is archived from staging, `forget` asks for `audit-verify` PASS. Production's address is `app.mozrewards.com`.
 - The first gate (`851b04f8`) failed on `scan.spec.ts:470`: its 1440 shot alone takes about 9 s of a 30 s limit on a phone project (KI-233). Fixed; 40/40 on iphone14 and pixel7, demo-notice 40/40 on iphone14 (CI 51316176057, 51316189884, 51316183090).
 - C-114: the camera tests run on WebKit again (T-13 resolved). KI-112: a test's own GET/HEAD retries once after a reset idle socket.
-- NOT VERIFIED: staging and Sentry after this Deploy.
+- On staging 18:50: main CI 51332425892 green, Deploy 51341115162 success, 21 pages and health checks fine. NOT VERIFIED: Sentry (awaiting Badshah).
