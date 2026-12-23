@@ -132,3 +132,37 @@ describe("[P0-19] session cookie lifetime per role (SECURITY §2, §5)", () => {
     expect(sessionCookie(res).maxAge).toBe(0);
   });
 });
+
+describe("[P5-14] the auth library's origin and CSRF checks are on, as in production (C-231, SECURITY §5)", () => {
+  it("a signed-in POST from another site, or with no Origin, is refused; our own goes through", async () => {
+    const user = await staffUser("origin-check", "staff");
+    const signedIn = await post("/sign-in/email", { email: user.email, password: TEST_PASSWORD });
+    const cookie = cookieHeaderFrom(signedIn).get("cookie") ?? "";
+    const live = async () =>
+      (await db().select().from(sessions).where(eq(sessions.userId, user.id))).length;
+    const before = await live();
+    expect(before).toBeGreaterThan(0);
+    for (const origin of ["https://evil.example", "null", ""]) {
+      const res = await post("/sign-out", {}, { cookie, origin });
+      expect([origin, res.status]).toEqual([origin, 403]);
+    }
+    expect(await live()).toBe(before);
+    expect((await post("/sign-out", {}, { cookie })).status).toBe(200);
+    expect(await live()).toBe(before - 1);
+  });
+
+  it("a cross-site form navigation can't sign anyone in, and a sign-in link never returns to another site", async () => {
+    const user = await staffUser("csrf-check", "staff");
+    const body = { email: user.email, password: TEST_PASSWORD };
+    const navigation = { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" };
+    const forged = await post("/sign-in/email", body, navigation);
+    expect(forged.status).toBe(403);
+    expect(forged.headers.getSetCookie()).toEqual([]);
+    const away = await post(
+      "/sign-in/magic-link",
+      { email: testEmail("away"), callbackURL: "https://evil.example/" },
+      { "x-turnstile-token": TURNSTILE_BYPASS_TOKEN },
+    );
+    expect(away.status).toBe(403);
+  });
+});

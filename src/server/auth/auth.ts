@@ -227,6 +227,10 @@ function createAuth() {
       database: { generateId: () => newId() },
       ...authCookieOptions(e.APP_URL),
       ipAddress: betterAuthIpOptions(e.TRUSTED_PROXY),
+      // Explicit (SECURITY §14): left out, the library switches both checks off under NODE_ENV=test or TEST, so the
+      // tests would run without the checks production has.
+      disableOriginCheck: false,
+      disableCSRFCheck: false,
     },
     // Better Auth's built-in limiter is off: it is in-memory per process, production-only, and keyed by its own
     // IP reading. SECURITY §6 limits are ours, in Redis: sign-in links (magic-link.ts), staff password and second

@@ -426,7 +426,11 @@ describe("[P5-07] adding and removing passkeys (HIGH-3)", () => {
       getAuth().handler(
         new Request("http://localhost:3000/api/auth/passkey/verify-registration", {
           method: "POST",
-          headers: new Headers({ cookie, "content-type": "application/json" }),
+          headers: new Headers({
+            cookie,
+            origin: "http://localhost:3000",
+            "content-type": "application/json",
+          }),
           body: JSON.stringify({ response: {}, ...body }),
         }),
       );

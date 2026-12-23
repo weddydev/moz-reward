@@ -492,4 +492,3 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-14, C-313 review LOW] `tests/authz/registration.authz.test.ts` "the policy's versions are exactly the registry's": also assert it is the only INSERT/ALL policy on `applications`.
 - [test tooling, lane A] Integration runs in two checkouts on one Mac share the `moz_test_*` databases (`tests/support/db.ts`): give each checkout its own prefix, or take a lock (KI-275).
 - [P5-14] From C-231 (LOW, optional): `infra/host/moz-deploy` `write-env` refuses a list of names (`RESERVED_KEYS`, `LD_*`, `PG*`); an allowlist of names per role would be stricter.
-- [P5-14] From C-231 (LOW): set `advanced.disableOriginCheck` and `advanced.disableCSRFCheck` to false in `src/server/auth/auth.ts` (SECURITY §14; the production defaults in force today). Better Auth 1.7.18 picks another default under `NODE_ENV=test`, so the integration fixtures must first send the app's `Origin`, as a browser does.
