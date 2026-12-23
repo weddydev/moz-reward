@@ -115,8 +115,21 @@ test.describe("[P5-14] a forgotten password", () => {
       const token = new URL(link).hash.slice(1);
 
       await openLink(p, link);
-      // A refused password: the link still works, and the router doesn't write the token back (its own copy of the
-      // address had it).
+      // The router has its own copy of the address from the load, token included, and writes it back with its next
+      // update: a refresh must not bring the token back.
+      const refreshed = p.waitForResponse((r) => r.request().headers()["rsc"] === "1");
+      await p.evaluate(() => {
+        (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh();
+      });
+      await (await refreshed).finished();
+      await p.evaluate(
+        () =>
+          new Promise<void>((done) => {
+            setTimeout(done, 500);
+          }),
+      );
+      expect(p.url()).not.toContain("#");
+      // A refused password: the link still works.
       await choose(p, BREACHED);
       await expect(p.getByLabel("New password")).toHaveAccessibleDescription(
         "This password has appeared in a data breach. Please choose a different one.",

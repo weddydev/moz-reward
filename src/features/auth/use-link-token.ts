@@ -17,8 +17,8 @@ function readFragment(): LinkToken {
 /**
  * Takes the fragment out of the address bar, twice. At once, as this entry's own state, which Next's router lets
  * through without noticing. Then as a change of address the router does notice: it holds its own copy of the address,
- * token included, from the page's load, and writes it back to the address bar with its next update (a server action's
- * answer is one). It listens only once its own effects have run, hence the moment between the two.
+ * token included, from the page's load, and writes it back to the address bar with its next update, such as a refresh
+ * (KI-282). It listens only once its own effects have run, hence the moment between the two.
  */
 function dropFragment(): void {
   const clean = `${window.location.pathname}${window.location.search}`;
