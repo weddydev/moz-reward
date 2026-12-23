@@ -362,6 +362,8 @@ describe("[P0-15] Caddy", () => {
       SHOP_MANIFEST_PATH,
       ...(manifest().icons ?? []).map((icon) => icon.src),
       ...(manifest().screenshots ?? []).map((shot) => shot.src),
+      // P5-14: the push notification's status bar picture, named by the worker.
+      /^const PUSH_BADGE = "(.*)";$/m.exec(read("public/sw.js"))?.[1],
       "/offline",
       "/sw.js",
       "/.well-known/assetlinks.json",

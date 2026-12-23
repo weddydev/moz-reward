@@ -49,6 +49,8 @@ const SHELL_REFRESH_MS = 10 * 60_000;
 const KEEP = new Set([SHELL_CACHE, ...PERSONAL_CACHES]);
 const MANIFEST_FILES = ["/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
 const PUSH_ICON = "/icons/icon-192.png";
+/** Android's status bar keeps only a picture's transparency: a white shape on nothing (scripts/twa-graphics.ts). */
+const PUSH_BADGE = "/icons/badge-96.png";
 const PUSH_FALLBACK_PATH = "/notifications";
 const PUSH_GENERIC = { title: "Moz Rewards", body: "You have a new notification." };
 
@@ -112,7 +114,7 @@ sw.addEventListener("push", (/** @type {PushEvent} */ event) => {
     sw.registration.showNotification(msg ? msg.title : PUSH_GENERIC.title, {
       body: msg ? msg.body : PUSH_GENERIC.body,
       icon: PUSH_ICON,
-      badge: PUSH_ICON,
+      badge: PUSH_BADGE,
       tag: msg ? msg.id : "moz-generic",
       data: { path: msg ? msg.path : PUSH_FALLBACK_PATH },
     }),
