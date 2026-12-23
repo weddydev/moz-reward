@@ -1,7 +1,7 @@
 import "server-only";
 import type { AdminInviteKind, AdminTeamRole } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
-import { isInviteTokenShaped } from "@/lib/staff-invite";
+import { INVITE_RECENT_RESET, isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { sendTemplate } from "@/server/emails/send";
@@ -66,6 +66,7 @@ export const INVITE_MESSAGES = {
   breached: "This password has appeared in a data breach. Please choose a different one.",
   needsSignIn: "Sign in with your password and authenticator app to accept.",
   noTotp: "Turn on two-step verification first.",
+  recentReset: INVITE_RECENT_RESET,
   ipNotAllowed: "Admin invites can only be accepted from an approved network. Ask the admin owner.",
 } as const;
 
@@ -267,6 +268,7 @@ export const ACCEPT_MESSAGES: Partial<Record<AcceptStatus | AdminAcceptStatus, s
   wrong_account: INVITE_MESSAGES.wrongAccount,
   needs_sign_in: INVITE_MESSAGES.needsSignIn,
   no_totp: INVITE_MESSAGES.noTotp,
+  password_reset: INVITE_MESSAGES.recentReset,
 };
 
 export type AcceptResult =
@@ -285,7 +287,7 @@ function refusal(status: string): never {
       : (ACCEPT_MESSAGES[status as AcceptStatus] ?? INVITE_MESSAGES.closed);
   if (status === "needs_sign_in") throw new AppError("REAUTH_REQUIRED", message);
   if (status === "no_totp") throw new AppError("MFA_REQUIRED", message);
-  if (status === "wrong_account" || status === "ip_not_allowed") {
+  if (status === "wrong_account" || status === "ip_not_allowed" || status === "password_reset") {
     throw new AppError("FORBIDDEN", message);
   }
   throw new AppError("NOT_FOUND", message);

@@ -20,6 +20,7 @@ import {
   BREAK_GLASS_PASSKEY_MESSAGE,
 } from "@/lib/passkeys";
 import { confirmPageUrl } from "@/lib/sign-in-link";
+import { INVITE_RECENT_RESET } from "@/lib/staff-invite";
 import { TURNSTILE_HEADER } from "@/lib/turnstile";
 import {
   ADMIN_SESSION_MAX_MS,
@@ -51,6 +52,7 @@ import { authCookieOptions } from "./cookies";
 import { scheduleSignInSignal } from "./device-signal";
 import { inviteTokenFromCookieHeader } from "./invite-cookie";
 import {
+  enrolmentHeld,
   enrolmentInvite,
   type PendingEnrolment,
   pendingEnrolment,
@@ -565,7 +567,12 @@ function createAuth() {
           if (current && enrolling) {
             const token = inviteTokenFromCookieHeader(ctx.request.headers.get("cookie"));
             const held = await enrolmentInvite(token, current.user);
-            if (!held || !token) throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+            if (!held || !token) {
+              const waits = await enrolmentHeld(current.user.id);
+              throw new APIError("FORBIDDEN", {
+                message: waits ? INVITE_RECENT_RESET : ENROL_REFUSED,
+              });
+            }
             if (ctx.path !== "/two-factor/enable") {
               const pending = await pendingEnrolment(token, held, current.session);
               // P5-14: under a `reenrol` an enrolment must be one that can be taken back.
