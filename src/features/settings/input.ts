@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { QUICK_PICKS } from "@/lib/requests";
+import { pointInput } from "@/lib/geo-input";
+import { AMOUNT_PENCE_MAX, QUICK_PICKS } from "@/lib/requests";
 import {
   CLOSURE_NOTE_MAX,
   MAX_CLOSURES,
@@ -33,8 +34,6 @@ export const profileInput = z
   .object({ shopId: uuid, ...profileFields, expected: z.object(profileFields).strict() })
   .strict();
 
-const point = z.object({ lat: z.number(), lng: z.number() }).strict();
-
 export const postcodeInput = z.object({ shopId: uuid, postcode: z.string().max(16) }).strict();
 
 export const locationInput = z
@@ -44,7 +43,7 @@ export const locationInput = z
     addressLine2: text(100),
     town: text(100),
     postcode: z.string().max(16),
-    pin: point.nullable(),
+    pin: pointInput.nullable(),
   })
   .strict();
 
@@ -82,7 +81,12 @@ export const quickPicksInput = z
         z
           .object({
             label: text(QUICK_PICKS.labelMax),
-            pricePence: z.number().nullable(),
+            // Slack over the largest price in any currency: the service answers with the friendly message.
+            pricePence: z
+              .number()
+              .min(0)
+              .max(AMOUNT_PENCE_MAX * 100)
+              .nullable(),
           })
           .strict(),
       )
@@ -96,7 +100,9 @@ export const hoursInput = z
   .object({
     shopId: uuid,
     rows: z
-      .array(z.object({ weekday: z.number().int(), opens: time, closes: time }).strict())
+      .array(
+        z.object({ weekday: z.number().int().min(1).max(7), opens: time, closes: time }).strict(),
+      )
       .max(7 * MAX_WINDOWS_PER_DAY + 7),
   })
   .strict();

@@ -75,8 +75,8 @@ const profileEditInput = z
   .object({
     fullName: z.string().max(200),
     phone: z.string().max(40),
-    birthdayDay: z.number().int().nullable(),
-    birthdayMonth: z.number().int().nullable(),
+    birthdayDay: z.number().int().min(1, BIRTHDAY_INVALID).max(31, BIRTHDAY_INVALID).nullable(),
+    birthdayMonth: z.number().int().min(1, BIRTHDAY_INVALID).max(12, BIRTHDAY_INVALID).nullable(),
   })
   .strict()
   .transform((p, ctx): ProfileEdit => {

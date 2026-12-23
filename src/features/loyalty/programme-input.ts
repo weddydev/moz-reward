@@ -67,7 +67,12 @@ const milestone = z
 export const programmeRulesInput = z
   .object({
     earnMode: z.enum(EARN_MODES),
-    earnRate: z.number().int(),
+    // Slack over both earn modes' limits: the rule below answers with the mode's own range.
+    earnRate: z
+      .number()
+      .int()
+      .min(0, "Gold must be at least 1.")
+      .max(1_000_000, "That is too much gold."),
     ingotSize: whole(LIMITS.ingotSize.min, LIMITS.ingotSize.max, "the ingot size"),
     mainReward: z.object({ text: rewardText("main reward") }).strict(),
     milestones: z.array(milestone).max(MILESTONE_PERCENTS.length, "Up to 3 milestones."),

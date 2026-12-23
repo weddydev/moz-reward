@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { CONTENT_SETTING_KEYS, settingVersion } from "@/lib/content-settings";
+import { gamePlatformSettingsSchema } from "@/lib/game/rewards";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole } from "@/server/authz";
 import { saveContentSetting } from "@/server/services/content-settings-admin";
@@ -33,14 +34,8 @@ export const saveContentSettingAction = defineAction({
 
 const gameSettingsInput = z
   .object({
-    settings: z
-      .object({
-        eligiblePlaysPerDay: z.number(),
-        bonusMaxGold: z.number(),
-        thresholdMin: z.number(),
-        thresholdMax: z.number(),
-      })
-      .strict(),
+    // Each number's own range; the service checks them against each other.
+    settings: z.object(gamePlatformSettingsSchema.shape).strict(),
     baseUpdatedAt: settingVersion,
   })
   .strict();

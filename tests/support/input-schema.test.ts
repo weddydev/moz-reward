@@ -5,12 +5,14 @@ import { inputSchemaProblems, regexIsBounded } from "./input-schema";
 const problems = (s: z.ZodType): string[] =>
   inputSchemaProblems(s).map((p) => `${p.path}: ${p.problem}`);
 const NO_MAX = "string without an upper bound";
+const NO_MIN_N = "number without a minimum";
+const NO_MAX_N = "number without a maximum";
 const LOOSE = "object accepts unknown keys";
 const S = z.string();
 
 describe("[P5-14] input schema walker (C-231, SECURITY §4)", () => {
   it.each<[string, z.ZodType, string[]]>([
-    ["a stripping object", z.object({ a: z.number() }), [`(root): ${LOOSE}`]],
+    ["a stripping object", z.object({ a: z.boolean() }), [`(root): ${LOOSE}`]],
     ["a loose object", z.looseObject({}), [`(root): ${LOOSE}`]],
     ["a catchall", z.strictObject({}).catchall(z.number()), [`(root): ${LOOSE}`]],
     ["a plain string", z.strictObject({ a: S }), [`a: ${NO_MAX}`]],
@@ -78,6 +80,17 @@ describe("[P5-14] input schema walker (C-231, SECURITY §4)", () => {
       z.object({ a: S }).refine(() => true),
       [`(root): ${LOOSE}`, `a: ${NO_MAX}`],
     ],
+    ["a plain number", z.strictObject({ a: z.number() }), [`a: ${NO_MIN_N}`, `a: ${NO_MAX_N}`]],
+    ["an int", z.strictObject({ a: z.int() }), [`a: ${NO_MIN_N}`, `a: ${NO_MAX_N}`]],
+    ["a number with no max", z.strictObject({ a: z.number().min(0) }), [`a: ${NO_MAX_N}`]],
+    ["a positive number", z.strictObject({ a: z.coerce.number().positive() }), [`a: ${NO_MAX_N}`]],
+    ["a number with no min", z.strictObject({ a: z.number().max(5) }), [`a: ${NO_MIN_N}`]],
+    [
+      "an infinite max",
+      z.strictObject({ a: z.number().min(0).max(Number.POSITIVE_INFINITY) }),
+      [`a: ${NO_MAX_N}`],
+    ],
+    ["a bigint", z.bigint().min(0n), ["(root): bigint without a maximum"]],
     [
       "unknown",
       z.strictObject({ a: z.unknown() }),
@@ -102,9 +115,11 @@ describe("[P5-14] input schema walker (C-231, SECURITY §4)", () => {
         code: S.regex(/^[A-Z0-9]{6}$/),
         pin: S.length(6),
         kind: z.enum(["a", "b"]),
-        n: z.coerce.number().int(),
+        n: z.coerce.number().int().min(0).max(9),
+        ratio: z.number().gt(0).lt(1).nullable(),
+        big: z.bigint().min(0n).max(9n),
         tags: z.array(S.max(5)).max(10).optional(),
-        pair: z.tuple([S.max(2), z.number()]),
+        pair: z.tuple([S.max(2), z.int().min(-1).max(1)]),
         by: z.partialRecord(z.enum(["mon", "tue"]), S.max(5)),
         email: z.preprocess((v) => v, z.email().max(254)),
         cleaned: S.max(9)

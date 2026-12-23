@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { isReferralBonus, REFERRAL_BONUS_INVALID } from "@/lib/referrals";
+import { REFERRAL_BONUS_INVALID, REFERRAL_BONUS_MAX, REFERRAL_BONUS_MIN } from "@/lib/referrals";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer, requireShopRole } from "@/server/authz";
 import { AppError } from "@/server/errors";
@@ -14,7 +14,12 @@ import {
 const shopId = z.uuid().transform((id) => id.toLowerCase());
 
 /** 1–1000 whole gold (PRODUCT §10), stated in the schema as well as the service (P3-D close security L3). */
-const bonusGold = z.number().refine(isReferralBonus, REFERRAL_BONUS_INVALID).nullable();
+const bonusGold = z
+  .number()
+  .int(REFERRAL_BONUS_INVALID)
+  .min(REFERRAL_BONUS_MIN, REFERRAL_BONUS_INVALID)
+  .max(REFERRAL_BONUS_MAX, REFERRAL_BONUS_INVALID)
+  .nullable();
 
 /**
  * The invite card's "Get my invite link" (P3-11, PRODUCT §4): the caller's own code for a shop they're a current member

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pointInput } from "@/lib/geo-input";
 import { APPLICATION_LIMITS, PLAN_CHOICES } from "@/lib/registration-fields";
 
 /**
@@ -23,7 +24,7 @@ export const applicationInput = z
     addressLine2: text(APPLICATION_LIMITS.addressLine),
     town: text(APPLICATION_LIMITS.town),
     postcode: text(APPLICATION_LIMITS.postcode),
-    pin: z.object({ lat: z.number(), lng: z.number() }).strict().nullable(),
+    pin: pointInput.nullable(),
     googleBusinessLink: text(APPLICATION_LIMITS.googleBusinessLink),
     // Outside the UK a company number may be up to 30 characters (DI-01), the UK's own rule is 8.
     companiesHouseNumber: text(APPLICATION_LIMITS.companyNumberOutsideUk),

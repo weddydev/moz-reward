@@ -10,7 +10,7 @@ import { inputSchemaProblems } from "../../tests/support/input-schema";
 
 /**
  * C-231 / SECURITY_REPORT 4.1: every `defineAction` / `defineRoute` input schema refuses unknown keys and bounds
- * every string and list (SECURITY §4). The definitions are found in the source with the TypeScript AST, their modules
+ * every string, list and number (SECURITY §4). The definitions are found in the source with the TypeScript AST, their modules
  * are loaded with a recording template, and both lists must match, so an action or route can't be missed.
  */
 
@@ -119,7 +119,7 @@ describe("[P5-14] every action and route input is strict and bounded (C-231, SEC
     expect(captured.map(key).sort()).toEqual([...inSource].sort());
   });
 
-  it("refuses unknown keys and bounds every string", () => {
+  it("refuses unknown keys and bounds every string, list and number", () => {
     const bad: string[] = [];
     const used = new Set<string>();
     for (const { name, input } of captured) {
@@ -144,10 +144,12 @@ describe("[P5-14] every action and route input is strict and bounded (C-231, SEC
   });
 
   it("guard: a deliberately loose definition is caught", () => {
-    const loose = z.object({ shopId: z.uuid(), note: z.string().min(1) });
+    const loose = z.object({ shopId: z.uuid(), note: z.string().min(1), n: z.number().int() });
     expect(inputSchemaProblems(loose).map((p) => `${p.path}: ${p.problem}`)).toEqual([
       "(root): object accepts unknown keys",
       "note: string without an upper bound",
+      "n: number without a minimum",
+      "n: number without a maximum",
     ]);
   });
 
