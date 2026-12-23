@@ -30,6 +30,7 @@ vi.mock("./passkey-actions", () => ({
   removePasskeyAction: mocks.removePasskeyAction,
 }));
 
+const { networkErrorMessage } = await import("./network");
 const { PasskeyManager } = await import("./PasskeyManager");
 
 const ONE = [{ id: "pk-1", name: "MacBook", added: "1 Dec 2026", synced: true }];
@@ -123,6 +124,22 @@ describe("[P5-07] PasskeyManager (staff security page)", () => {
       await screen.findByText("No passkey was added. Try again when you're ready."),
     ).toBeInTheDocument();
     expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] Add, and the passkey code can't be fetched: the network's words, no bug reported (KI-384)", async () => {
+    const reported = vi.fn();
+    vi.stubGlobal("reportError", reported);
+    mocks.stepUpForPasskeyAddAction.mockResolvedValue({ ok: true, data: { confirmed: true } });
+    mocks.addPasskey.mockRejectedValue(new Error("Failed to load chunk /_next/static/chunks/a.js"));
+    render(<PasskeyManager passkeys={[]} adminOwner={false} required={false} />);
+    fireEvent.click(screen.getByTestId("passkey-add"));
+    fireEvent.change(screen.getByTestId("passkey-add-step-up-code"), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByTestId("passkey-add-step-up-confirm"));
+    expect(await screen.findByText(networkErrorMessage())).toBeInTheDocument();
+    expect(reported).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("[P5-07] Remove sends that passkey's id with the proof, then refreshes", async () => {
