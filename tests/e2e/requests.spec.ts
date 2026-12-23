@@ -331,7 +331,9 @@ test.describe("offline counter", () => {
 
       await approve.click();
       await expect(page.getByTestId("approve-form")).toBeVisible();
-      // The Sentry SDK chunk loads on idle: cutting the network before it has arrived fails that fetch (KI-49).
+      // The page's lazy chunks and the Sentry SDK's: cutting the network before they have arrived fails that fetch
+      // (KI-49).
+      await page.waitForLoadState("networkidle");
       await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
       await page.context().setOffline(true);
       await page.getByTestId("approve-submit").click();
