@@ -1,29 +1,40 @@
 import { clearCardCache } from "@/features/member-card/card-cache";
 import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
 import { bestKey } from "@/lib/game/best";
+import { pendingKey } from "@/lib/game/pending";
+import { pourSeenKey } from "@/lib/motion/ingot";
 
-/** Every Stack the Gold best-score key starts with this (`bestKey(<account id>)`). */
-const BEST_PREFIX = bestKey("");
+/** Keys that name an account, a shop or a visit after one of these prefixes: every one on this device goes. */
+const LOCAL_PREFIXES = [bestKey(""), pendingKey("")];
+const SESSION_PREFIXES = [pourSeenKey("")];
 
-/**
- * What a signed-in account leaves on this device, removed once its session has really ended (sign-out, P1-14 / P3-A
- * close; account deletion, P5-01): the offline-queued point requests and private feedback, the cached member card
- * (awaited, so it is gone before the page unloads) and the Stack the Gold best scores (FOLLOWUPS L303: every account's
- * on this device, since the key names an account the next person shouldn't learn). Device preferences (sounds,
- * animations) stay: they belong to the device, not the account.
- */
-export async function clearAccountDataOnDevice(): Promise<void> {
-  clearQueue(browserQueueStorage());
+function removeByPrefix(storage: () => Storage, prefixes: readonly string[]): void {
   try {
-    const store = window.localStorage;
+    const store = storage();
     const keys: string[] = [];
     for (let i = 0; i < store.length; i++) {
       const key = store.key(i);
-      if (key?.startsWith(BEST_PREFIX)) keys.push(key);
+      if (key !== null && prefixes.some((p) => key.startsWith(p))) keys.push(key);
     }
     for (const key of keys) store.removeItem(key);
   } catch {
     // Storage blocked (private mode, a sandboxed frame): nothing was stored there either.
   }
+}
+
+/**
+ * What a signed-in account leaves on this device, removed once its session has really ended (sign-out, P1-14 / P3-A
+ * close; account deletion, P5-01): the offline-queued point requests, private feedback and half-written review, the
+ * cached member card, Wallet and photos (awaited, so they are gone before the page unloads), the Stack the Gold best
+ * and unsent scores (FOLLOWUPS L303: every account's on this device, since the key names an account the next person
+ * shouldn't learn) and this tab's "ingot already poured" marks (they name the person's shops and visits). Device
+ * preferences (sounds, animations) stay: they belong to the device, not the account.
+ *
+ * `clear-device.test.ts` holds every storage key and cache the app writes, kept or cleared: a new one is added there.
+ */
+export async function clearAccountDataOnDevice(): Promise<void> {
+  clearQueue(browserQueueStorage());
+  removeByPrefix(() => window.localStorage, LOCAL_PREFIXES);
+  removeByPrefix(() => window.sessionStorage, SESSION_PREFIXES);
   await clearCardCache();
 }
