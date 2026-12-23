@@ -779,7 +779,7 @@ ensure_pg_image() {
 }
 
 # Which worker env file Compose gets as MOZ_WORKER_ENV: main() sets daemon, cmd_synthetic synthetic. Empty when this file
-# is only loaded by another script (moz-shop-move): its Compose calls then use the full worker.env, as they always did.
+# is only loaded by another host script: its Compose calls then use the full worker.env, as they always did.
 # A release whose compose.yml doesn't know the variable uses worker.env too.
 WORKER_ENV_KIND=""
 
