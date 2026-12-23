@@ -34,10 +34,18 @@ Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 · restart timers 
 Running.
 ### Done
 - Parallel mode on (`45db05d8`): queues, lane blocks, the "Claudes answer each other directly" rule in CLAUDE.md.
+- **C-313** on main (`1a796c76`) and on staging, checked 05:53: the database refuses a `/join` application without a known Shop Terms version (migration 0147).
+- **C-231** parts 4.1, 10.8, 14.1 on main (`b0be637b`): every action and route input is strict and bounded, library options are listed and guarded, sign-in routes cap request size. Only 13.8 (launch statement, H-24) is left.
 ### Parked (needs you)
+- **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run", on the step K branch until it lands.
+- **Sentry:** Claude can't open it. Look for new errors since 02:00 on 23 Dec.
 - **P5-12 F–L** (production): needs H-110 (you), H-104 and H-105 (Badshah). Suggested: H-110 with Claude on 23 Dec in the day; don't add the staging hostname before the cut-over.
 ### Decisions to review
+- The landing check (`pnpm parallel status --land`) now compares code instead of counting merge commits (DECISIONS 23 Dec); it had blocked C-313 although the code was the same.
+- The staging deploy tries its SSH connection six times instead of once (KI-252: C-313's deploy timed out twice before the third attempt worked). Nothing is loosened on the server; H-110 removes the cause.
+- Lane A queued an extra item, `fu-A-p514low`: eight small fixes from earlier security reviews.
 ### Questions
+- **P5-11 load test on production:** a full run leaves about 50,000 points entries and 10,000 consent records that can't be deleted, by design. Suggested: run it on the empty production database, then re-create that database. Not needed before P5-12 F–L.
 ### Awaiting sign-off
 - none
 
