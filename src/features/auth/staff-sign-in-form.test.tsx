@@ -69,3 +69,22 @@ describe("[P5-14] staff sign-in after a two-step reset", () => {
     });
   });
 });
+
+describe("[P5-14] a forgotten password, on the staff sign-in page", () => {
+  it("offers the link; a plain sign-in has no notice", () => {
+    render(<StaffSignInForm />);
+    expect(screen.getByRole("link", { name: "Forgotten your password?" })).toHaveAttribute(
+      "href",
+      "/staff/forgot-password",
+    );
+    expect(screen.queryByTestId("password-changed-notice")).toBeNull();
+  });
+
+  it("after a new password: says it is changed, and that the code is still needed", () => {
+    query.value = "changed=1";
+    render(<StaffSignInForm />);
+    expect(screen.getByTestId("password-changed-notice")).toHaveTextContent(
+      "Your password is changed and you're signed out everywhere. Sign in with your new password and the code from your app.",
+    );
+  });
+});

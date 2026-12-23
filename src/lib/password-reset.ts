@@ -4,6 +4,16 @@
  */
 export const FORGOT_PASSWORD_PATH = "/staff/forgot-password";
 export const RESET_PASSWORD_PATH = "/staff/reset-password";
+/** Where someone goes once the password is changed: they sign in again, with the code too. */
+export const PASSWORD_CHANGED_PATH = "/staff/sign-in?changed=1";
+
+/** The staff sign-in page's notice after `PASSWORD_CHANGED_PATH`, or null on a plain sign-in. */
+export const passwordChangedNotice = (params: {
+  get(name: string): string | null;
+}): string | null =>
+  params.get("changed")
+    ? "Your password is changed and you're signed out everywhere. Sign in with your new password and the code from your app."
+    : null;
 
 /** Minutes a link works once it is mailed (`password_reset_token`, 0157). */
 export const PASSWORD_RESET_MINUTES = 30;

@@ -92,6 +92,8 @@ test.describe("[P5-08] caching headers", () => {
       "/join",
       "/sign-in",
       "/staff/sign-in",
+      "/staff/forgot-password",
+      "/staff/reset-password",
       "/help",
       "/offline",
       "/privacy",

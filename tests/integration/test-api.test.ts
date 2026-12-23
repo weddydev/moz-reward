@@ -90,6 +90,9 @@ describe("[P0-17] test-only seeding API", () => {
     const deliver = { shopId: newId(), title: "Hello", body: "Hi", showDays: 7 };
     expect((await call(route, deliver, "broadcast-deliver")).status).toBe(404);
     expect((await call(route, { tag: "chromium" }, "broadcasts-drop")).status).toBe(404);
+    // P5-14: the E2E password link mail never runs the worker's job outside test.
+    const person = { email: "someone@test.moz.invalid" };
+    expect((await call(route, person, "password-reset-mail")).status).toBe(404);
   });
 
   it("[P0-14] answers 404 without the AUTH_SECRET-derived token, even with APP_ENV=test (SEC-L4)", async () => {
@@ -103,6 +106,8 @@ describe("[P0-17] test-only seeding API", () => {
         404,
       );
       expect((await call(route, { tag: "chromium" }, "broadcasts-drop", headers)).status).toBe(404);
+      const person = { email: "someone@test.moz.invalid" };
+      expect((await call(route, person, "password-reset-mail", headers)).status).toBe(404);
     }
     expect((await call(route, { role: "customer" })).status).toBe(200);
   });
