@@ -33,11 +33,11 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-23 05:01 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
+- **Last updated:** 23 Dec 2026 07:01 IST, Badshah (autopilot; soft stop 09:00; restart timer 05:07)
 - **Landed tonight, all on staging and checked:** (1) `fix-osv-domutils` → main `ddbcf72a` (main CI 51160094323, Deploy 51167274952). (2) **P5-13 steps A + B** → main `667c2548` (main CI 51169218012 green, Deploy 51183912655 success, 13 pages 200 at 03:53).
 - **P5-13 is not ticked, claim released:** step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, criterion 2 for H-24 item 4, then step E.
-- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`, pushed HEAD `a31408e5`: steps A–E built (CI green through D, 51190419202; E's run 51198097325 queued). **Running now: the full-diff `security-reviewer` pass on `a31408e5`, and step F's local rehearsal (new commits in the worktree).** Then: fix the findings (test first), rebase onto main, `gate:task`, `lane-watcher` "land", landing. **The landing changes `infra/postgres`, so that Deploy rebuilds the image and restarts staging's Postgres briefly: land at a quiet hour, signal lane A first.** Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6.
-- **After that:** `fu-B-c114` (WebKit scanner camera test), then lane B follow-ups. No host step on staging tonight.
+- **`fu-B-p601tool`** in worktree `~/moz-p601`, branch `wip/fu-B-p601tool`, pushed HEAD `d65222e7`: steps A–F built, local rehearsal passed, full security review PASS WITH FIXES and its findings fixed. **Running now:** rebase onto main, and the fixes from the re-review of `a31408e5..d65222e7` (0 BLOCK, 0 HIGH, 1 MEDIUM, 4 LOW; MEDIUM: a list with an already moved shop leaves the key and archive stuck). Then: a second rebase after lane A's `fu-A-p511prep` (keep one `findIntegrityIssues`, lane B's; adapt `scripts/lib/load-reconcile-db.ts`), push, green CI, `gate:task`, short re-check of the fix diff, `lane-watcher` "land", landing. **The landing changes `infra/postgres`, so that Deploy rebuilds the image and restarts staging's Postgres briefly: land at a quiet hour, signal lane A first.** Local generated data only; no real export, dry runs included, before H-138 (1) and H-23 item 6.
+- **`fu-B-c114`** (WebKit scanner camera test, C-114/T-13) claimed 06:58, worktree `~/moz-c114`, branch `wip/fu-B-c114` (nothing pushed yet): a new mock camera source is being tried with spec-repeat on CI, one hour at most. After that: lane B follow-ups. No host step on staging tonight.
 - **NOT VERIFIED:** Sentry after tonight's Deploys (Claude can't open it).
 
 ## Status
