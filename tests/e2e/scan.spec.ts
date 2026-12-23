@@ -475,6 +475,7 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
   const { shopCode } = await seedShopForCode(page.request);
   await fakeCamera(page, { decoder: "worker", deny: true });
   await signInAs("customer");
+  const home = page.viewportSize();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/scan");
@@ -484,6 +485,8 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
     await noHorizontalScroll(page);
     await shoot(`customer-scan-denied-${String(width)}`, { fullPage: false });
   }
+  // Back to the project's own size: at 1440 a phone project draws 4320 px wide frames and WebKit stalls (KI-233).
+  if (home) await page.setViewportSize(home);
   const field = page.getByLabel("Shop code");
   await field.fill("BRE0O1");
   await page.getByTestId("scanner-open").click();
