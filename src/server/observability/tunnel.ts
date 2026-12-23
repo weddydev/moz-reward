@@ -5,6 +5,7 @@ import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { log } from "@/server/log";
 import { countSentryEvent } from "@/server/ops/usage";
+import { readBody } from "@/server/security/body";
 import { ipLimit, limit, limiterRedis } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
 
@@ -44,24 +45,14 @@ const defaultForward: Forward = async (url, body) => {
 const noContent = (): Response => new Response(null, { status: 204 });
 const refuse = (status: number): Response => new Response(null, { status });
 
+/** The envelope as text, or null when it is over the limit. */
 async function readLimited(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > TUNNEL_MAX_BYTES) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > TUNNEL_MAX_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
+  try {
+    return (await readBody(request, TUNNEL_MAX_BYTES)).toString("utf8");
+  } catch (err) {
+    if (isAppError(err) && err.code === "PAYLOAD_TOO_LARGE") return null;
+    throw err;
   }
-  return Buffer.concat(chunks).toString("utf8");
 }
 
 /**

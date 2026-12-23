@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 /**
  * SECURITY §4 for one Zod input schema (C-231, SECURITY_REPORT 4.1): every object refuses unknown keys and every
- * string, array, record, map and set has an upper bound. It walks what the caller may send (a pipe's input side), and
+ * string, array, record, map and set has an upper bound, and every number a minimum and a maximum. It walks what the caller may send (a pipe's input side), and
  * fails closed: a Zod type it doesn't know is a problem, so a new Zod feature has to be judged here first.
  */
 export type SchemaProblem = { path: string; problem: string };
@@ -12,12 +12,9 @@ type AnySchema = z.core.$ZodType;
 
 const defOf = (s: AnySchema): Def => s._zod.def as Def;
 
-/** Types that carry no caller-sized text: a fixed set of values, a number, a date, a boolean. */
+/** Types that carry no caller-sized value: a fixed set of values, a date, a boolean. */
 const SCALARS = new Set([
-  "number",
-  "int",
   "boolean",
-  "bigint",
   "date",
   "null",
   "undefined",
@@ -58,7 +55,13 @@ export function regexIsBounded(re: RegExp): boolean {
   return true;
 }
 
-type CheckDef = { check?: string; maximum?: unknown; length?: unknown; pattern?: unknown };
+type CheckDef = {
+  check?: string;
+  maximum?: unknown;
+  length?: unknown;
+  pattern?: unknown;
+  value?: unknown;
+};
 
 /** The schema's own checks. A string format (`z.uuid()`) is a check too, held on the schema itself. */
 const checksOf = (s: AnySchema): CheckDef[] => [
@@ -80,6 +83,14 @@ const hasMaximum = (s: AnySchema): boolean =>
 const stringIsBounded = (s: AnySchema): boolean =>
   hasMaximum(s) ||
   checksOf(s).some((c) => c.pattern instanceof RegExp && regexIsBounded(c.pattern));
+
+/** A finite `.min()` / `.gt()` (`greater_than`) or `.max()` / `.lt()` (`less_than`). `.int()`'s own ±2^53 isn't one. */
+const hasLimit = (s: AnySchema, check: "greater_than" | "less_than"): boolean =>
+  checksOf(s).some(
+    (c) =>
+      c.check === check &&
+      (typeof c.value === "bigint" || (typeof c.value === "number" && Number.isFinite(c.value))),
+  );
 
 /** Every problem in `schema`, each with the path to it (`shop.hours[].open`). Empty = strict and bounded. */
 export function inputSchemaProblems(schema: AnySchema): SchemaProblem[] {
@@ -103,6 +114,11 @@ export function inputSchemaProblems(schema: AnySchema): SchemaProblem[] {
     switch (type) {
       case "string":
         if (!stringIsBounded(s)) add("string without an upper bound");
+        return;
+      case "number":
+      case "bigint":
+        if (!hasLimit(s, "greater_than")) add(`${type} without a minimum`);
+        if (!hasLimit(s, "less_than")) add(`${type} without a maximum`);
         return;
       case "template_literal":
         if (!regexIsBounded(s._zod.pattern as RegExp)) add("string without an upper bound");

@@ -179,8 +179,10 @@ check_request() {
 # ---------------------------------------------------------------------------------------------------------------
 # Generated on the host (init-env) or set by the compose file; never accepted from the caller. APP_ENV is a build
 # argument baked into the image: an env_file value would beat the image ENV, so it is refused here too (P5-07 J).
+# NODE_TLS_REJECT_UNAUTHORIZED and TEST change how the runtime and libraries behave; so do LD_*, PG* and BETTER_AUTH_*
+# (the loader, the database client and the auth library read them), refused by prefix in render_env (C-231).
 readonly RESERVED_KEYS=" APP_ENV DATABASE_URL DATABASE_URL_AUTH DATABASE_URL_WORKER DATABASE_URL_MIGRATIONS DATABASE_URL_TEST \
-REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_ENV APP_RELEASE PATH HOME BASH_ENV ENV \
+REDIS_URL REDIS_CACHE_URL REDIS_URL_TEST NODE_EXTRA_CA_CERTS NODE_OPTIONS NODE_TLS_REJECT_UNAUTHORIZED NODE_ENV TEST APP_RELEASE PATH HOME BASH_ENV ENV \
 LOAD_TEST_IP LOAD_TEST_UNTIL SYNTHETIC_AUTH_HASH SYNTHETIC_BASIC_AUTH "
 
 required_keys() {
@@ -213,6 +215,8 @@ render_env() {
     [[ $key != LD_* ]] || input_error "$key is not allowed"
     [[ -z ${seen[$key]:-} ]] || input_error "$key appears twice"
     [[ $role != backup ]] || backup_key_ok "$key" "$value"
+    [[ $key != PG* ]] || input_error "$key is not allowed"
+    [[ $key != BETTER_AUTH_* ]] || input_error "$key is not allowed"
     [[ $value != *"'"* ]] || input_error "$key: single quotes are not allowed in values"
     # Caddy's basic_auth takes a bcrypt hash (`caddy hash-password`), never the password itself.
     if [[ $key == BASIC_AUTH_HASH && ! $value =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]]; then

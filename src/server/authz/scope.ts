@@ -105,7 +105,7 @@ export function systemScope(reason: string): SystemScope {
  * The worker, or the integration tests' process (which runs worker code): an allow-list, so a new process kind (the
  * synthetic checks' CLI, P5-12 KI-272) is refused until someone decides otherwise.
  */
-const inJobProcess = (): boolean => {
+export const inJobProcess = (): boolean => {
   const kind = dbProcess();
   return kind === "worker" || kind === "test";
 };

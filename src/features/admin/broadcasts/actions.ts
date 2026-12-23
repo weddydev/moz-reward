@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { BROADCAST_TEXT, broadcastWhen } from "@/lib/broadcast-text";
+import { BROADCAST_TEXT, broadcastDraft, broadcastWhen } from "@/lib/broadcast-text";
 import {
   type PasskeyStepUpOptions,
   refineStepUpProof,
@@ -39,7 +39,7 @@ const draftShape = z
     title: z.string().max(BROADCAST_TEXT.title * 4),
     body: z.string().max(BROADCAST_TEXT.body * 4),
     when: broadcastWhen,
-    showDays: z.number(),
+    showDays: broadcastDraft.shape.showDays,
   })
   .strict();
 

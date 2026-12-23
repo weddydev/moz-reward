@@ -6,6 +6,7 @@ import { emailKey } from "@/server/security/email-key";
 import { ipLimit, limit, userKey } from "@/server/security/rate-limit";
 import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
 import { isPrivilegedEmail } from "./privileged";
+import { SYNTHETIC_EMAIL } from "./synthetic-account";
 
 /**
  * Customer sign-in link (P0-06, SECURITY §6).
@@ -15,9 +16,9 @@ import { isPrivilegedEmail } from "./privileged";
  * address is written to Redis. The IP limit follows `ipLimit`: skipped for "local" (local/test,
  * TRUSTED_PROXY=none: every request would share one bucket); an "unknown" IP shares one strict bucket.
  *
- * Delivery runs after the response is sent (`after()`), including the staff/admin check, so a known,
- * unknown or staff address gets the same response in the same time. It is not queued: the raw token would
- * then sit in Redis, which defeats hashed token storage.
+ * Delivery runs after the response is sent (`after()`), including the staff/admin check and the synthetic checks'
+ * account (undeliverable), so a known, unknown, staff or synthetic address gets the same response in the same time.
+ * It is not queued: the raw token would then sit in Redis, which defeats hashed token storage.
  */
 export const MAGIC_LINK_LIMITS = {
   perEmail: { max: 5, windowSec: 60 * 60 },
@@ -85,6 +86,8 @@ async function deliver(email: string, url: string): Promise<void> {
   try {
     // Staff/admins never get email links (audit security #1); they sign in with password + 2FA.
     if (await isPrivilegedEmail(email)) return;
+    // The synthetic checks' account gets its sessions from its own CLI; its address can't receive mail.
+    if (email.trim().toLowerCase() === SYNTHETIC_EMAIL) return;
     await sendTemplate("magic-link", email, { url });
   } catch (err) {
     log().error({ err }, "magic-link delivery failed");

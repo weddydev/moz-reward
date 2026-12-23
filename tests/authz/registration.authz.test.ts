@@ -186,6 +186,14 @@ describe("[P2-08] the database walls around applications", () => {
     ).toEqual([...CONSENT_VERSION_HISTORY["shop-terms"]].sort());
   });
 
+  it("[P5-14] it is the only policy that lets a row in: a second INSERT or ALL policy would bypass its check", async () => {
+    // Permissive policies are OR-ed, so any other one that covers INSERT widens what the web role may write.
+    const inserting = await db().execute<{ policyname: string }>(sql`
+      SELECT policyname FROM pg_policies
+       WHERE schemaname = 'public' AND tablename = 'applications' AND cmd IN ('INSERT', 'ALL')`);
+    expect(inserting.map((p) => p.policyname)).toEqual(["applications_public_insert"]);
+  });
+
   it("[P5-14] a row from before versions (NULL) is untouched: an admin still rejects it, the worker still stamps it", async () => {
     const w = await world();
     const admin = w.principals.admin_owner;

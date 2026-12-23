@@ -1,8 +1,8 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { privateOfferInput } from "@/features/offers/input";
-import { mintShopScope, type ShopScope } from "@/server/authz/scope";
-import { dbAs, dbProcess, type Transaction } from "@/server/db/client";
+import { inJobProcess, mintShopScope, type ShopScope } from "@/server/authz/scope";
+import { dbAs, type Transaction } from "@/server/db/client";
 import {
   LOAD_CUSTOMER_ID_LIKE,
   LOAD_SCAN_SHOP_INDEX,
@@ -50,7 +50,7 @@ export const OFFERS_STOP_MS = 120_000;
 
 /**
  * The scan shop's load owner. No argument: it always names that one load shop and its first load owner, so no caller
- * can point it elsewhere. Throws outside staging/test and in the web process. The scope carries no session or second
+ * can point it elsewhere. Throws outside staging/test and in any process but the worker. The scope carries no session or second
  * factor: RLS (`app_in_shop()`) and `canManageOffers` re-check the owner's live team row, so with no seed it writes
  * nothing. Module-private: its one caller is `sendLoadOffers` (security design check 9 Dec; a unit test pins it).
  */
@@ -60,7 +60,7 @@ function loadOffersOwnerScope(): ShopScope {
     throw new Error(
       `the load offers owner scope is for staging and tests only (APP_ENV=${appEnv})`,
     );
-  if (dbProcess() === "web") throw new Error("load offers run in the worker only");
+  if (!inJobProcess()) throw new Error("load offers run in the worker only");
   return mintShopScope({
     userId: loadId("staff", 0),
     shopId: loadShopId(LOAD_SCAN_SHOP_INDEX),
