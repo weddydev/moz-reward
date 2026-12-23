@@ -38,7 +38,7 @@ source "${BASH_SOURCE[0]%/*}/moz-deploy"
 # Not readonly only because scripts/moz-shop-move.test.ts points them at a temporary directory; main() runs under a
 # scrubbed environment and reads no overrides.
 STATE_DIR=/var/lib/moz/shop-move
-# Who confirmed what before real data moved. Kept with the records left behind (plan §8); no command removes it.
+# Who confirmed what before real data moved. Goes into the password manager at the end (plan §8); no command removes it.
 RECORD_DIR=/var/lib/moz/shop-move-record
 KEY_DIR=/run/moz-shop-move
 MOVE_LOCK=/run/lock/moz-shop-move.lock
@@ -321,7 +321,7 @@ print_left() {
   [[ ! -e $(archive_file).part && ! -e $STATE_DIR/out ]] || left "a cut-off export's files are in $STATE_DIR: 'start' removes them"
   [[ ! -e $(list_file) ]] || left "the list for reconcile is in $STATE_DIR: 'forget' removes it once staging's copies are deleted"
   [[ $something == yes ]] || log "nothing is left to do"
-  [[ ! -e $RECORD_DIR/answers ]] || log "the answers given before real data are kept in $RECORD_DIR: store them with the records left behind"
+  [[ ! -e $RECORD_DIR/answers ]] || log "the answers given before real data are kept in $RECORD_DIR: keep a copy in the password manager"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -449,7 +449,7 @@ readonly BEFORE_REAL=(
   "UK members who also joined a shop outside the UK are decided (Q4)."
   "The client agreed the plan each moved shop has at launch (Q5)."
   "Accepting the final Shop Terms before trading is arranged (Q6)."
-  "The home and the periods of the records left behind on staging are agreed (plan §8)."
+  "Nothing is archived from staging: its audit log, locked for 25 months, is the record (DECISIONS 23 Dec)."
   "The ROPA and DPIA entries for the move are written."
   "Members were told, the notice period is over, and everyone who objected is excluded."
 )
@@ -735,7 +735,7 @@ cmd_finish() {
 cmd_forget() {
   is_terminal || die "this needs a person at a terminal"
   [[ ! -e $(archive_file) && ! -e $(key_file) ]] || die "'finish' first"
-  confirm "The last reconcile was clean, the records left behind are stored, and staging's copies are deleted." ||
+  confirm "The last reconcile was clean, audit-verify said PASS on staging before the deletion, and staging's copies are deleted." ||
     die "the list stays"
   rm -f "$(list_file)"
 }

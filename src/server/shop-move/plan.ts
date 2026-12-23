@@ -113,7 +113,9 @@ const NOT_APPROVED_ONLY = "never set on an approved request";
 const CREDENTIAL = skip("a credential or token: nobody's sign-in moves (plan §5)");
 const PLATFORM = skip("the platform team's own data: staging's admins get nothing on production");
 const BILLING = skip("£0.01 demo records; production's invoice numbers are gapless and legal");
-const RECORD = skip("staging's own record: it stays there, then in the sealed store (plan §8)");
+const RECORD = skip(
+  "staging's own record: it stays there; the audit log is what outlives it (plan §8)",
+);
 const REMADE = skip("bound to staging's keys, origin or sessions, or made again by a job");
 const MESSAGE = skip("message or claim history: the guards accept it only live");
 const FREE_TEXT = skip("free text about people, not in the client's list (Q3)");
