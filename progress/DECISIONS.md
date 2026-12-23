@@ -42,6 +42,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — A lookup key rotation re-hashes phones only (P5-14, fu-A-rehash, lane A)
+Decision: `pnpm keys:rehash` makes `customer_profiles.phone_hash` again after a new `BLIND_INDEX_KEY`; there is no old-keys list. Account recoveries in progress are counted, never changed or a reason to refuse; old device signals stay until their 90 days end; the unsubscribe page's message is enough for links in older emails. A batch that changed nothing writes no audit row.
+Why: the hash is only a lookup, so a few minutes of missed phone searches cost less than reading with two keys everywhere; approval and completion of a recovery check the address again.
+Consequence / revisit when: a new purpose of the key or a new `*_hash` / `*_key` column must be listed (typecheck and preflight). Staging waits for new demo sign-in details (FOLLOWUPS P5-14).
+
 ## 2026-12-23 — The identity role updates six `users` columns only (P5-14, lane A)
 Decision: `moz_auth` may update `name`, `email_verified`, `two_factor_enabled`, `last_sign_in_at`, `inactive_flagged_at` and `updated_at` (0151; 0009 had given it the whole table). That is every column Better Auth 1.7.18 writes on the endpoints we allow, our invite code, and the `sessions` trigger that runs as this role.
 Why: addresses, blocks and erasures belong to their own definers; the sign-in role never needed them.
