@@ -21,6 +21,7 @@ import { ApproveForm, type PreviewInputs } from "./ApproveForm";
 import { QueueOfflineNotice, RejectForm, who } from "./RequestsQueue";
 import { REQUEST_TABS, type RequestTab, TAB_LABELS } from "./tabs";
 import { useArrivals } from "./use-arrivals";
+import { useDecided } from "./use-decided";
 import type { BoardRow } from "./view";
 import "./requests.css";
 
@@ -154,6 +155,7 @@ export function RequestsBoard({
     setLastTab(tab);
     setShown(tab);
   }
+  const { open, decided } = useDecided(rows);
   const [panel, setPanel] = useState<Panel>(() => {
     const row = openId ? rows.find((r) => r.id === openId && r.canDecide) : undefined;
     return row ? { kind: "approve", row } : null;
@@ -178,7 +180,10 @@ export function RequestsBoard({
   const items = REQUEST_TABS.map((value) => ({
     value,
     label: TAB_LABELS[value],
-    ...(value === "expired" ? {} : { count: counts[value] }),
+    // The open tab's count follows its list: a request just decided here is no longer waiting.
+    ...(value === "expired"
+      ? {}
+      : { count: Math.max(0, counts[value] - (value === tab ? rows.length - open.length : 0)) }),
   }));
 
   const approve = (row: BoardRow) => () => {
@@ -275,14 +280,14 @@ export function RequestsBoard({
           data-testid="requests-board"
           data-tab={tab}
         >
-          {rows.length === 0 ? (
+          {open.length === 0 ? (
             <Card data-testid="requests-empty">{empty}</Card>
           ) : desktop ? (
             <div data-testid="requests-list">
               <Table
                 caption={`${TAB_LABELS[tab]} requests`}
                 columns={columns}
-                rows={rows}
+                rows={open}
                 rowKey={(r) => r.id}
                 rowAttrs={(r) => ({
                   "data-testid": "request-row",
@@ -303,7 +308,7 @@ export function RequestsBoard({
               inert={!hydrated}
               data-hydrating={hydrated ? undefined : ""}
             >
-              {rows.map((r) => (
+              {open.map((r) => (
                 <li
                   key={r.id}
                   data-testid="request-row"
@@ -389,6 +394,9 @@ export function RequestsBoard({
             preview={preview}
             pad={!desktop}
             onDone={close}
+            onRecorded={() => {
+              decided(panel.row);
+            }}
           />
         ) : null}
       </Overlay>
@@ -400,7 +408,15 @@ export function RequestsBoard({
         description={panel ? who(panel.row) : undefined}
       >
         {panel?.kind === "reject" ? (
-          <RejectForm key={panel.row.id} shopId={shopId} row={panel.row} onDone={close} />
+          <RejectForm
+            key={panel.row.id}
+            shopId={shopId}
+            row={panel.row}
+            onDone={close}
+            onRecorded={() => {
+              decided(panel.row);
+            }}
+          />
         ) : null}
       </Overlay>
     </>

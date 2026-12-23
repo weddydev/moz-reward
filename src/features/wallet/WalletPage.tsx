@@ -38,6 +38,7 @@ export function WalletPage({
   rewards = [],
   unread = 0,
   game = false,
+  offersPrompt = null,
 }: {
   view: WalletView;
   greeting: { part: string; name: string | null };
@@ -47,6 +48,8 @@ export function WalletPage({
   unread?: number;
   /** P4-06 (C-63): Stack the Gold is available (not paused): show its card. */
   game?: boolean;
+  /** One shop's "Get offers" card at most (`WalletOffersPrompt`). */
+  offersPrompt?: React.ReactNode;
 }): React.JSX.Element {
   const { cards, summary } = view;
   return (
@@ -115,6 +118,7 @@ export function WalletPage({
                 />
               </section>
             )}
+            {offersPrompt}
             {/* P3-07: after the first points; last in the column, so appearing after hydration moves nothing. */}
             <LazyPushExplainer hasPoints={summary.gold > 0 || view.activity.length > 0} />
           </div>

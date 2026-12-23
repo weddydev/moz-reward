@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { InstallChip } from "@/features/install/InstallChip";
 import { useInstall } from "@/features/install/store";
 import { cx } from "@/lib/cx";
+import { bellLabel, unreadBadge } from "@/lib/notification-inbox";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { Wordmark } from "./Wordmark";
 import type { ShellProps } from "./types";
@@ -19,7 +20,7 @@ const iconLink =
  * The bar above the page content (DESIGN §5). Pages render their own title (h1); the header carries the
  * brand and actions. Customer, below 768px: notifications (or Sign in for visitors), the install chip
  * (P5-03; while it shows, narrow phones get the crown alone) and the role switcher (on the Wallet the page's own header carries the bell, as the reference's
- * `.w-head`); from 768px the rail has all of it, so there is no header. Shop and admin,
+ * `.w-head`; both count what's new, so a notice that arrives on any page shows); from 768px the rail has all of it, so there is no header. Shop and admin,
  * below 1024px: the brand and the active shop; from 1024px the shop gets the primary action (Scan member QR:
  * desktop has no Scan nav item). Search arrives with the search features (DECISIONS 13 Nov 2026).
  */
@@ -27,6 +28,8 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
   const pathname = usePathname();
   const { chip } = useInstall();
   if (chrome.portal === "customer") {
+    const unread = chrome.counts["/notifications"] ?? 0;
+    const badge = unreadBadge(unread);
     // Sign in, or the role switcher, beside the chip needs the wordmark's room on every phone up to 429px.
     const full = !chrome.signedIn || chrome.portals.length > 1;
     return (
@@ -44,11 +47,20 @@ export function PortalHeader({ chrome }: { chrome: ShellProps }): React.JSX.Elem
                 {pathname === "/wallet" ? null : (
                   <TransitionLink
                     href="/notifications"
-                    aria-label="Notifications"
+                    aria-label={bellLabel(unread)}
                     aria-current={pathname.startsWith("/notifications") ? "page" : undefined}
-                    className={iconLink}
+                    className={cx(iconLink, "relative")}
                   >
                     <Icon icon={Bell} />
+                    {badge ? (
+                      <i
+                        className="m-nav-count absolute top-0.5 left-6"
+                        aria-hidden="true"
+                        data-testid="header-bell-badge"
+                      >
+                        {badge}
+                      </i>
+                    ) : null}
                   </TransitionLink>
                 )}
                 <PortalSwitcher portals={chrome.portals} current="customer" compact />

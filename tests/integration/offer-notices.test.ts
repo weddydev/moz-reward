@@ -289,6 +289,51 @@ describe("[P3-08] an offer's notification at publish (P3-04 notify)", () => {
     expect(audit?.meta).toMatchObject({ notice: "scheduled" });
   });
 
+  it("the whole pipe: a public offer reaches an opted-in member's inbox with one push job; nobody else's", async () => {
+    const t = await team();
+    const yes = await member(t.shopId);
+    const no = await member(t.shopId, { marketingOptIn: false });
+    const muted = await member(t.shopId, { muted: true });
+    const r = await publish(t.owner);
+    expect(r.notice).toEqual({ notice: "scheduled", sendAt: T });
+    expect(await jobsFor(r.offerId)).toHaveLength(1);
+    // What the worker does with that job (handlers.ts).
+    expect(
+      await sendShopOfferNotice(SYSTEM, { offerId: r.offerId, shopId: t.shopId }, T),
+    ).toMatchObject({ status: "sent", recipients: 1 });
+    const inbox = await db()
+      .select({ id: notifications.id, userId: notifications.userId, type: notifications.type })
+      .from(notifications)
+      .where(eq(notifications.shopId, t.shopId));
+    expect(inbox).toMatchObject([{ userId: yes, type: "offer_new" }]);
+    for (const u of [no, muted]) expect(inbox.map((n) => n.userId)).not.toContain(u);
+    const pushes = await db()
+      .select({ payload: outbox.payload })
+      .from(outbox)
+      .where(
+        and(
+          eq(outbox.jobName, "push-system"),
+          sql`${outbox.payload}->'data'->'notificationIds' ? ${inbox[0]?.id ?? ""}`,
+        ),
+      );
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("a notice nobody accepts reads as one few accept; an 18+ one names no count", async () => {
+    const t = await team();
+    await member(t.shopId, { marketingOptIn: false });
+    const r = await publish(t.owner);
+    await sendOfferNotice(SYSTEM, r.offerId, T);
+    expect((await loadOfferEditor(t.owner, r.offerId, T)).noticeLine).toMatch(
+      /^Sent on .* fewer than 5 so far\./,
+    );
+    const adults = await publish(t.owner, { ageRestricted: true });
+    await sendOfferNotice(SYSTEM, adults.offerId, T);
+    expect((await loadOfferEditor(t.owner, adults.offerId, T)).noticeLine).toMatch(
+      /^Members were told on /,
+    );
+  });
+
   it("another shop's job can't send this shop's offer notice", async () => {
     const t = await team();
     await member(t.shopId);
@@ -363,7 +408,7 @@ describe("[P3-08] the offer editor says what happened to the notification", () =
     const sent = await publish(t.owner);
     await sendOfferNotice(SYSTEM, sent.offerId, T);
     expect((await loadOfferEditor(t.owner, sent.offerId, T)).noticeLine).toMatch(
-      /^Told 1 member on /,
+      /^Sent on .* fewer than 5 so far\./,
     );
     const quiet = await publish(t.owner, { notify: false });
     expect((await loadOfferEditor(t.owner, quiet.offerId, T)).noticeLine).toBeNull();
@@ -386,7 +431,7 @@ describe("[P3-08] the offer editor says what happened to the notification", () =
     const everyone = await publish(t.owner);
     await sendOfferNotice(SYSTEM, everyone.offerId, T);
     expect((await loadOfferEditor(t.owner, everyone.offerId, T)).noticeLine).toMatch(
-      /^Told 2 members on /,
+      /^Sent on .* fewer than 5 so far\./,
     );
   });
 });
@@ -634,6 +679,10 @@ describe("[P3-08] who an offer notification reaches", () => {
     const r = await publish(t.owner, { audience: "segment", audienceSegment: "lapsed" });
     await sendOfferNotice(SYSTEM, r.offerId, T);
     expect(await recipientsOf(r.offerId)).toEqual([lapsed]);
+    // A group can be one member: the owner reads no number.
+    expect((await loadOfferEditor(t.owner, r.offerId, T)).noticeLine).toMatch(
+      /^Members were told on /,
+    );
   });
 
   it("an 18+ offer: only members who confirmed they're adults", async () => {

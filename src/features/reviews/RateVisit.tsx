@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import type { YearMonth } from "@/lib/age";
 import type { FeedbackChip } from "@/lib/feedback";
 import type { ReviewShop } from "./ReviewSheet";
 
@@ -46,6 +47,7 @@ export function RateVisit({
   chipList,
   userId,
   aiHelp,
+  askAge = null,
   autoOpen,
   autoReceiptId = null,
   trigger = "card",
@@ -57,6 +59,8 @@ export function RateVisit({
   /** null: a signed-out visitor on the shop's landing page (fix-qa-1212 Visitor 1). */
   userId: string | null;
   aiHelp: boolean;
+  /** Review help is on and only the 18+ answer is missing: this month in London, for the question. */
+  askAge?: YearMonth | null;
   autoOpen: boolean;
   autoReceiptId?: string | null;
   /** "button": just the Rate your visit button (the landing page's action stack); "card": the shop page's card. */
@@ -70,6 +74,8 @@ export function RateVisit({
     receiptId: autoOpen ? autoReceiptId : null,
     open: autoOpen,
   });
+  /** The opening whose age question was refused: its message stays, and later openings don't ask again. */
+  const [refusedRun, setRefusedRun] = useState<number | null>(null);
   /**
    * The open sheet has its own history entry, so Back closes it instead of leaving the page (P3-14, FOLLOWUPS #185).
    * Its address carries `?rate=1`, or `?rate=<receipt>` when opened from a receipt, so a refresh reopens it (with its
@@ -150,6 +156,10 @@ export function RateVisit({
           chipList={chipList}
           userId={userId}
           aiHelp={aiHelp}
+          askAge={refusedRun === null || refusedRun === visit.run ? askAge : null}
+          onAgeRefused={() => {
+            setRefusedRun(visit.run);
+          }}
           visitorSignIn={visitorSignIn}
           receiptId={visit.receiptId}
           open={visit.open}

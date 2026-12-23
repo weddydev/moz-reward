@@ -209,11 +209,14 @@ test("[P3-08] compose, schedule, cancel and send now; staff read-only; a restric
   await expect(form.getByRole("radio", { name: "Send now" })).toBeEnabled();
   await expect(form.getByTestId("announcement-none-left")).toHaveCount(0);
 
-  // A new offer can tell members on publish (P3-04 notify, through the same cap).
+  // A new offer tells members on publish unless the owner switches it off (P3-04 notify, through the same cap).
   await page.goto("/dashboard/offers/new");
   await hydrated(page);
   await expect(page.getByTestId("offer-notify")).toContainText("Tell your members");
-  await expect(page.getByTestId("offer-notify").getByRole("switch")).not.toBeChecked();
+  await expect(page.getByTestId("offer-notify")).toContainText(
+    "to members who said yes to your offers",
+  );
+  await expect(page.getByTestId("offer-notify").getByRole("switch")).toBeChecked();
   await page.goto("/dashboard/announcements");
   await hydrated(page);
 

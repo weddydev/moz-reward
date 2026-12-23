@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { newId } from "@/lib/id";
 import type { OfferSegment } from "@/lib/offers/rules";
 import {
   birthdayExpiresAt,
@@ -20,7 +21,12 @@ import {
   privateOfferTargets,
   suggestionSettings,
 } from "@/server/db/schema";
-import { type PrivateOfferDelivery, privateRecipientsSql } from "@/server/repos/marketing";
+import {
+  marketingNoticesSql,
+  type PrivateOfferDelivery,
+  privateOfferCategory,
+  privateRecipientsSql,
+} from "@/server/repos/marketing";
 import { birthdayInsertSql, winbackInsertSql } from "@/server/repos/suggestions";
 import { makeCustomerProfile, makeMembership, makeUser } from "./factories";
 
@@ -137,7 +143,7 @@ export async function runSuggestionJobs(
 
 /**
  * The worker's `notifications:private-offer` for the shop's queued sends: the members of each target who accept the
- * shop's marketing get the offer (the job's own statement). The notice and push are the integration suite's.
+ * shop's marketing get the offer and its inbox notice (the job's own statements). The push is the integration suite's.
  */
 export async function runPrivateOfferJobs(shopId: string): Promise<number> {
   const now = new Date();
@@ -178,12 +184,32 @@ export async function runPrivateOfferJobs(shopId: string): Promise<number> {
       origin: job.origin,
       target,
     };
-    const rows = await asWorker((tx) =>
-      tx.execute<{ id: string; user_id: string; sent: boolean }>(
+    sent += await asWorker(async (tx) => {
+      const rows = await tx.execute<{ id: string; user_id: string; sent: boolean }>(
         privateRecipientsSql(delivery, { after: null, limit: PAGE, now }),
-      ),
-    );
-    sent += [...rows].filter((r) => r.sent).length;
+      );
+      const got = [...rows].filter((r) => r.sent);
+      if (got.length > 0)
+        await tx.execute(
+          marketingNoticesSql(
+            got.map((r) => ({ id: newId(), userId: r.user_id })),
+            {
+              createdAt: now,
+              shopId,
+              type:
+                job.origin === "birthday"
+                  ? "birthday_offer"
+                  : job.origin === "winback"
+                    ? "winback_offer"
+                    : "private_offer",
+              category: privateOfferCategory(job.origin),
+              payload: { shopId, offerId: job.offerId },
+              adultsOnly: job.ageRestricted,
+            },
+          ),
+        );
+      return got.length;
+    });
   }
   if (jobs.length > 0)
     await db()

@@ -28,7 +28,7 @@ import { SEGMENT_LABELS } from "@/features/customers/view";
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
 import type { OfferBodyData } from "@/features/offers-feed/OfferBody";
 import { waitForUpload } from "@/features/uploads/upload-client";
-import { formatDayTime } from "@/lib/announcements";
+import { offerNoticeToast } from "@/lib/announcements";
 import type { BannerTemplateTexts } from "@/lib/content-settings";
 import { countryName } from "@/lib/countries";
 import { reducedMotionNow } from "@/lib/motion/anim";
@@ -92,14 +92,6 @@ const AUDIENCE_HINTS: Readonly<Record<OfferAudience, string>> = {
   segment: "Only the group of members you choose below.",
 };
 
-/** The publish toast's second sentence when members will be told (now, or at a later start; the shop's clock). */
-function noticeToast(sendAt: Date | string, now: Date, country: string | undefined): string {
-  const at = new Date(sendAt);
-  return at.getTime() - now.getTime() > 60_000
-    ? `Members will be told when it starts (${formatDayTime(at, undefined, country)}).`
-    : "Telling your members now.";
-}
-
 /**
  * Create or edit an offer (P3-04, DESIGN §15 screen 17, reference d17; plan §5): the type (shop offer or Daily
  * Drop), details with counters, validity on the shop's clock, audience, 18+, claims and stock, the banner builder, and the
@@ -144,7 +136,7 @@ export function OfferEditor({
   const hydrated = useHydrated();
   const now = useMemo(() => new Date(nowIso), [nowIso]);
   const [draft, setDraft] = useState<Draft>(() => {
-    const d = initialDraft(source, now, { country });
+    const d = initialDraft(source, now, { country, isNew: offer === null });
     // A copy can't be a Drop while today's is up: it opens as a shop offer.
     return !offer && d.kind === "daily_drop" && dropTakenToday ? { ...d, kind: "shop" } : d;
   });
@@ -287,13 +279,20 @@ export function OfferEditor({
         toast(
           intent === "draft"
             ? "Draft saved."
-            : intent === "publish"
-              ? notice
-                ? `Published. ${noticeToast(notice.sendAt, new Date(), country)}`
-                : "Published."
-              : notice
-                ? `Saved. ${noticeToast(notice.sendAt, new Date(), country)}`
-                : "Saved.",
+            : offerNoticeToast(
+                intent === "publish" ? "Published." : "Saved.",
+                notice
+                  ? {
+                      sendAt: new Date(notice.sendAt),
+                      group: draft.audience === "segment",
+                      endsAt: drop
+                        ? dropEndsAt(new Date())
+                        : fromShopFields(draft.endDate, draft.endTime, country),
+                    }
+                  : null,
+                new Date(),
+                country,
+              ),
           "success",
         );
       const tab: OfferTab =
@@ -553,7 +552,7 @@ export function OfferEditor({
                           set("notify", v);
                         }}
                         label="Tell your members"
-                        description="A push and an inbox notice when it starts, to members who get offers from you. It uses one of your 2 notices a week; if both are used, it still publishes."
+                        description="A push and an inbox notice when it starts, to members who said yes to your offers. It uses one of your 2 notices a week; if both are used, it still publishes."
                       />
                     ) : noticeLine ? (
                       <p className="text-small text-ink-2" data-testid="offer-notice-line">

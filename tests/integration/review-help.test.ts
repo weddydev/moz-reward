@@ -23,7 +23,7 @@ import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { approveRequest } from "@/server/services/approvals";
-import { offersReviewHelp } from "@/server/services/review-help";
+import { reviewHelpFor } from "@/server/services/review-help";
 import { takeDailyDraft } from "@/server/services/review-help-limit";
 import {
   makeCustomerProfile,
@@ -92,18 +92,19 @@ beforeEach(async () => {
   await db().delete(contentSettings).where(eq(contentSettings.key, DAILY));
 });
 
-it("[P3-02] the button is offered to 18+ members while the flag is on", async () => {
+it("[P3-02] 18+ members get the button, others the age question, while the flag is on", async () => {
   const adult = await member();
   const minor = await member({ profile: { isAdultConfirmed: false, adultConfirmedAt: null } });
   const offered = (m: typeof adult, shopId = m.shopId) =>
     runAsPrincipal(m.principal, async () =>
-      offersReviewHelp(await requireCustomer(m.principal), shopId),
+      reviewHelpFor(await requireCustomer(m.principal), shopId),
     );
-  expect(await offered(adult)).toBe(true);
-  expect(await offered(minor)).toBe(false);
-  expect(await offered(adult, minor.shopId)).toBe(false);
+  expect(await offered(adult)).toBe("on");
+  expect(await offered(minor)).toBe("ask-age");
+  expect(await offered(adult, minor.shopId)).toBe("off");
   await db().update(featureFlags).set({ enabled: false }).where(eq(featureFlags.key, FLAG));
-  expect(await offered(adult)).toBe(false);
+  expect(await offered(adult)).toBe("off");
+  expect(await offered(minor)).toBe("off");
 });
 
 describe("[P3-02b] a draft", () => {

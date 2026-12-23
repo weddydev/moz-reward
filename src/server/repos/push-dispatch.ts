@@ -55,18 +55,19 @@ export async function readNotificationsForPush(
   }));
 }
 
-export async function shopNamesById(
+/** The shops a push job's rows name: the name the push shows, and the country whose clock its quiet hours run on. */
+export async function pushShopsById(
   scope: SystemScope,
   shopIds: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, { name: string; country: string }>> {
   if (shopIds.length === 0) return new Map();
   const rows = await withScope(scope, (q) =>
     q
-      .select({ id: shops.id, name: shops.name })
+      .select({ id: shops.id, name: shops.name, country: shops.country })
       .from(shops)
       .where(inArray(shops.id, [...new Set(shopIds)] as ShopId[])),
   );
-  return new Map(rows.map((r) => [r.id, r.name]));
+  return new Map(rows.map((r) => [r.id, { name: r.name, country: r.country }]));
 }
 
 export type OfferContent = {

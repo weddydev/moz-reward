@@ -266,7 +266,7 @@ export function HappyHourEditor({
             />
             <Switch
               label="Tell members when it starts"
-              description={`A notice to members who accept offers from you. It uses one of your 2 notices a week. No push between 9pm and 8am${country === "GB" ? "" : `, ${ruleClock(country)}`}.`}
+              description={`A notice to members who accept offers from you. It uses one of your 2 notices a week. No push between 9pm and 8am${country === "GB" ? "" : ", your time"}.`}
               checked={draft.notify}
               onCheckedChange={(notify) => {
                 setDraft((d) => ({ ...d, notify }));

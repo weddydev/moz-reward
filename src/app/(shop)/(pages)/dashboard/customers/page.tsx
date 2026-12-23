@@ -81,7 +81,7 @@ export default async function ShopCustomersPage({
             {canSend && !planView?.locks.offer ? (
               <SendPrivateOffer
                 shopId={shopId}
-                target={{ segment: isOfferSegment(segment) ? segment : "lapsed" }}
+                target={{ segment: isOfferSegment(segment) ? segment : null }}
                 country={country}
               />
             ) : null}

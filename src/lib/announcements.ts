@@ -13,6 +13,7 @@
  *   (late October) means the first (BST). A time already past is refused; at most 30 days ahead.
  */
 import { formatDate, formatTime } from "./format-date";
+import { phonesRingAt, quietHoursEnd } from "./push-schedule";
 import { shopInstant, shopWall } from "./time";
 
 export const ANNOUNCEMENT_LIMITS = { title: 60, body: 300 } as const;
@@ -89,10 +90,58 @@ export type OfferNoticeView = {
   recipientCount: number | null;
 } | null;
 
-/** The editor's line about a live offer's notification (null: the owner didn't ask for one), on the shop's clock. */
+/** Who an offer's notice goes to: consent is the rule everywhere (COMPLIANCE §3), so it is always said. */
+const toldMembers = (group: boolean): string =>
+  group
+    ? "Members in that group who said yes to your offers"
+    : "Members who said yes to your offers";
+
+/**
+ * The toast after a publish or a moved start (`done`: "Published." / "Saved."): who is told and when, with the time
+ * phones ring when it falls in the shop's quiet hours (or that they won't: a Daily Drop is over by then, and its held
+ * push is dropped). `notice` null: the owner left "Tell your members" off.
+ */
+export function offerNoticeToast(
+  done: "Published." | "Saved.",
+  notice: { sendAt: Date; group: boolean; endsAt: Date | null } | null,
+  now: Date,
+  country?: string,
+): string {
+  if (!notice) return done === "Published." ? `${done} Your members weren't told.` : done;
+  const { sendAt } = notice;
+  const who = toldMembers(notice.group);
+  const later = sendAt.getTime() - now.getTime() > MINUTE;
+  const rings = phonesRingAt(later ? sendAt : now, country);
+  if (later)
+    return `${done} ${who} will be told when it starts (${formatDayTime(sendAt, undefined, country)}).${rings ? ` Phones ring at ${rings}.` : ""}`;
+  if (rings && notice.endsAt && notice.endsAt <= quietHoursEnd(now, country))
+    return `${done} ${who} get it in their inbox now. Phones stay quiet at night, and this ends before ${rings}.`;
+  return rings
+    ? `${done} ${who} get it in their inbox now, and phones ring at ${rings}.`
+    : `${done} ${who} are being told now.`;
+}
+
+/**
+ * What a private offer does, before and after sending: the same words whoever it was for and whatever happened, since
+ * anything more would tell the shop who said yes, muted it or is under 18 (DECISIONS 4 Dec "P3-06 design" (3)).
+ */
+export function privateOfferReach(now: Date, country?: string): string {
+  const rings = phonesRingAt(now, country);
+  return `Members who said yes to your offers get it in their inbox now, at most 2 a week each.${rings ? ` Phones ring at ${rings}.` : ""}`;
+}
+
+/** Under this, a count of members reached is shown as "fewer than 5": it would tell who said yes. */
+export const SMALL_COUNT = 5;
+
+/**
+ * The editor's line about a live offer's notification (null: the owner didn't ask for one), on the shop's clock.
+ * No count (null) for an 18+ offer or one for a group, and none under `SMALL_COUNT`: in a small shop the number would
+ * say which member said yes (security review, 23 Dec).
+ */
 export function offerNoticeLine(
   notify: boolean,
   notice: OfferNoticeView,
+  now: Date,
   country?: string,
 ): string | null {
   if (!notify) return null;
@@ -100,14 +149,18 @@ export function offerNoticeLine(
     return "Members weren't told: both of this week's notices were used when it was published.";
   switch (notice.status) {
     case "scheduled":
-      return `Members who get offers from you will be told when it starts (${formatDayTime(notice.sendAt, undefined, country)}).`;
+      return notice.sendAt <= now
+        ? "Members who said yes to your offers are being told now."
+        : `Members who said yes to your offers will be told when it starts (${formatDayTime(notice.sendAt, undefined, country)}).`;
     case "sending":
       return "Telling members now.";
     case "sent": {
       const n = notice.recipientCount;
       if (n === null)
         return `Members were told on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
-      return `Told ${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"} on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
+      if (n < SMALL_COUNT)
+        return `Sent on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)} to the members who said yes to your offers, fewer than ${String(SMALL_COUNT)} so far. More hear from you once they tap "Get offers" on your shop's page.`;
+      return `Told ${n.toLocaleString("en-GB")} members on ${formatDayTime(notice.sentAt ?? notice.sendAt, undefined, country)}.`;
     }
     case "not_sent":
       return "Members weren't told: the offer wasn't running when the notice was due.";

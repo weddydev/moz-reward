@@ -1,7 +1,7 @@
 "use client";
 
 import { BellRing } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -26,14 +26,28 @@ const readDismissed = (): boolean => {
  * is remembered on this device and the card doesn't come back (push stays in Notifications → Settings). On iPhone in
  * a Safari tab it shows the Add to Home Screen steps instead (iOS shows notifications only for installed apps).
  * Rendered after the page's own content, so appearing after hydration moves nothing above it.
+ * `saidYes`: the member has just said yes to a shop's offers, the other meaningful moment: it shows without points and
+ * despite an earlier "Not now" (they have just asked to be told), and "Not now" sends it away again.
  */
-export function PushExplainer({ hasPoints }: { hasPoints: boolean }): React.JSX.Element | null {
+export function PushExplainer({
+  hasPoints,
+  saidYes = false,
+}: {
+  hasPoints: boolean;
+  saidYes?: boolean;
+}): React.JSX.Element | null {
   const { state, busy, message, turnOn } = usePush();
   const hydrated = useHydrated();
   const [dismissedNow, setDismissed] = useState(false);
   const [done, setDone] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  // It takes the place of the "Get offers" button just pressed, which is gone: the focus moves on to it.
+  useEffect(() => {
+    if (saidYes && document.activeElement === document.body)
+      title.current?.focus({ preventScroll: true });
+  }, [saidYes, hydrated]);
   // localStorage exists only in the browser: until hydrated the card counts as dismissed (it renders nothing).
-  const dismissed = !hydrated || dismissedNow || readDismissed();
+  const dismissed = !hydrated || dismissedNow || (!saidYes && readDismissed());
 
   if (done)
     return (
@@ -48,7 +62,7 @@ export function PushExplainer({ hasPoints }: { hasPoints: boolean }): React.JSX.
         .
       </p>
     );
-  if (!explainerVisible({ state, dismissed, hasPoints })) return null;
+  if (!explainerVisible({ state, dismissed, hasPoints: hasPoints || saidYes })) return null;
 
   const notNow = (): void => {
     try {
@@ -70,13 +84,24 @@ export function PushExplainer({ hasPoints }: { hasPoints: boolean }): React.JSX.
           <Icon icon={BellRing} size={20} />
         </span>
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id="push-explainer-title" className="text-h3">
-            {install ? "Get notifications on your iPhone" : "Know when your gold arrives"}
+          <h2
+            ref={title}
+            tabIndex={-1}
+            id="push-explainer-title"
+            className="text-h3 shadow-none! outline-none!"
+          >
+            {install
+              ? "Get notifications on your iPhone"
+              : saidYes
+                ? "See offers as they arrive"
+                : "Know when your gold arrives"}
           </h2>
           <p className="text-body text-ink-2">
             {install
               ? "iPhone shows notifications only for apps on your Home Screen. Add Moz Rewards there in three taps:"
-              : "We'll tell you when a shop adds your points or a reward is ready. Offers only come from shops you've said yes to, and never at night."}
+              : saidYes
+                ? "Turn on notifications and your phone tells you when a shop you've said yes to has an offer, never between 21:00 and 08:00 at the shop. Without them, offers wait in your inbox."
+                : "We'll tell you when a shop adds your points or a reward is ready. Offers only come from shops you've said yes to, and never between 21:00 and 08:00 at the shop."}
           </p>
         </div>
       </div>
@@ -89,6 +114,8 @@ export function PushExplainer({ hasPoints }: { hasPoints: boolean }): React.JSX.
       <div className="flex flex-wrap gap-3">
         {install ? null : (
           <Button
+            // Under the shop page's gold "Request points" it stays the quieter one.
+            variant={saidYes ? "orbit" : "molten"}
             loading={busy}
             onClick={() => {
               void turnOn().then((ok) => {

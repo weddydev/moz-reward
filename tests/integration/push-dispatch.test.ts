@@ -3,6 +3,7 @@ import { and, eq, type SQL, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
+import { pushTtlSeconds } from "@/lib/push-schedule";
 import { londonDate, londonInstant } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -460,6 +461,70 @@ describe("[P3-07] quiet hours 21:00–08:00 UK time, injected clock (MUST 11)", 
       expect(await run(job, new Date(release))).toMatchObject({ sent: 1, deferredUntil: null });
       expect(fakePushSink.list()[0]?.options.ttl).toBeLessThanOrEqual(13 * 3_600);
     }
+  });
+
+  it.each([
+    // 21:00 UK time is 02:30 in India: before, a push at 01:00 there (19:30 UTC) rang phones.
+    ["India 14:00 sends", "IN", "2026-12-08T08:30:00Z", null],
+    ["India 01:00 waits for its 08:00", "IN", "2026-12-07T19:30:00Z", "2026-12-08T02:30:00.000Z"],
+    ["India 08:00 sends (02:30 in the UK)", "IN", "2026-12-08T02:30:00Z", null],
+    ["Riyadh 21:00 waits", "SA", "2026-12-07T18:00:00Z", "2026-12-08T05:00:00.000Z"],
+    ["Karachi 20:59 sends", "PK", "2026-12-07T15:59:00Z", null],
+  ] as const)(
+    "[DI-03] the shop's own clock decides: %s; a transactional push never waits",
+    async (_label, country, iso, release) => {
+      const shop = await makeShop({ country });
+      const userId = await member(shop.id);
+      await device(userId);
+      const at = day(iso);
+      const offerId = await makeOffer(shop.id, {
+        startsAt: new Date(at.getTime() - 48 * HOUR),
+        endsAt: new Date(at.getTime() + 72 * HOUR),
+      });
+      const { job } = await marketingNotice(shop.id, [userId], { offerId });
+      const res = await run(job, at);
+      expect(res.deferredUntil?.toISOString() ?? null).toBe(release);
+      expect(fakePushSink.list()).toHaveLength(release === null ? 1 : 0);
+      if (release !== null)
+        expect(await run(job, new Date(release))).toMatchObject({ sent: 1, deferredUntil: null });
+      // Never held on a push service past the shop's next 21:00.
+      expect(fakePushSink.list()[0]?.options.ttl).toBe(
+        pushTtlSeconds({
+          kind: "marketing",
+          now: release === null ? at : new Date(release),
+          contentEndsAt: null,
+          country,
+        }),
+      );
+      const t = await transactionalNotice(shop.id, [userId]);
+      expect(await run(t.job, at)).toMatchObject({ sent: 1, deferredUntil: null });
+    },
+  );
+
+  it("[DI-03] the shop's night falling mid fan-out parks the rest until its 08:00", async () => {
+    const shop = await makeShop({ country: "IN" });
+    const users = [await member(shop.id), await member(shop.id)];
+    for (const u of users) await device(u);
+    const before = day("2026-12-07T15:29:00Z"); // 20:59 in India
+    const offerId = await makeOffer(shop.id, {
+      startsAt: day("2026-12-05T10:00:00Z"),
+      endsAt: day("2026-12-12T10:00:00Z"),
+    });
+    const { job } = await marketingNotice(shop.id, users, { offerId });
+    let clock = before;
+    fakePushSink.respondWith(() => {
+      clock = day("2026-12-07T15:30:00Z");
+      return { kind: "ok", status: 201 };
+    });
+    await expect(
+      deliverPush(job, null, {
+        now: () => clock,
+        transport: fakePushTransport,
+        origin: ORIGIN,
+        pageSize: 1,
+      }),
+    ).rejects.toMatchObject({ until: day("2026-12-08T02:30:00Z") });
+    expect(fakePushSink.list()).toHaveLength(1);
   });
 
   it("dropped at 08:00 when its offer ended overnight; transactional push never waits", async () => {

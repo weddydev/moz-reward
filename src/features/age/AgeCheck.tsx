@@ -33,11 +33,14 @@ export function AgeCheckForm({
   today,
   onConfirmed,
   onRefused,
+  quiet = false,
 }: {
   /** This month in London (from the server), for the year choices. */
   today: YearMonth;
   onConfirmed: () => void;
   onRefused?: (refusal: AgeRefusal) => void;
+  /** Inside another sheet: outlined, so it doesn't outrank that sheet's own choices. */
+  quiet?: boolean;
 }): React.JSX.Element {
   const [month, setMonth] = useState("");
   const [year, setYear] = useState("");
@@ -153,7 +156,14 @@ export function AgeCheckForm({
             Change
           </Button>
         ) : null}
-        <Button type="submit" loading={busy} celebrate={false} data-testid="age-submit">
+        <Button
+          type="submit"
+          variant={quiet ? "orbit" : "molten"}
+          size={quiet ? 46 : 54}
+          loading={busy}
+          celebrate={false}
+          data-testid="age-submit"
+        >
           {step === "check" ? "Yes, that's right" : "Continue"}
         </Button>
       </div>

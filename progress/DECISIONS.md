@@ -6,6 +6,18 @@ Template:
 
 ```
 
+## 2026-12-23 — Demo feedback: reviews show at once, and the sheet says why help or Google is missing (P3-01–P3-03, lane A)
+
+Decision: every private review, 1 to 5 stars alike, sends the same live hint (no rating, no name) to the shop's open pages and the customer's own devices; before, 1–2 stars reached an open dashboard and nothing refreshed the customer's page. "Confirm your age" stands where review help would be for a member who hasn't answered yet (the 18+ rule itself stays, it is in the published terms and privacy policy). A shop without a Google Place ID reads on its Feedback page that customers can't post on Google yet. A points request leaves the owner's list as soon as it is decided, before the page refreshes.
+Why: demo users read each of these as "it doesn't work" (talha.syed, 23 Dec).
+Consequence / revisit when: posting on Google for the customer is not possible (Google has no such service), so the paste step stays.
+## 2026-12-23 — Demo fix "offers reach customers": quiet hours run on the shop's clock; owners and members are told plainly
+
+Decision: (1) Marketing push quiet hours are 21:00–08:00 on the shop's own clock (country → zone); UK shops are unchanged. Supersedes "DI-03: quiet hours stay on UK time" (22 Dec). A push job is written per `notifyMarketing` call, for one shop, so it has one clock. (2) "Tell your members" starts on for a new public offer, copies and Re-post included; drafts and edits keep their own choice. (3) The owner's words say the rule (members who said yes, at most 2 a week, when phones ring), never what happened to a private offer. (4) The Wallet asks about one live, unmuted shop at most; never one whose offers the member turned off in the settings; "Not now" is remembered on the device. (5) The customer dock has no Notifications item; on phones the header's bell, on every page, now carries the unread count (before, only the Wallet's did). (6) The Customers page picks no group for a private offer unless the owner is on that group's tab.
+Why: shop owners on the demo saw "customers receive nothing" (human, 23 Dec): the pipe worked, but opt-in, the switch and UK quiet hours held messages back silently; in India pushes waited 02:30–13:30 and could ring at 01:00. Consent rules are unchanged.
+After the reviews (23 Dec): the shop page, Offers and the Wallet ask by one rule (`listOwnOffersPromptShops`: never a shop muted or turned off, none while the global "Offers" switch is off); the shop page's card has "Not now", which folds it to one line; it isn't shown straight after joining. An owner sees "fewer than 5" for 0 to 4 members reached and no number for a group or an 18+ offer, since the number could say who said yes.
+Consequence / revisit when: a member in the UK of a shop in India, Pakistan or Saudi Arabia can get its push during the UK night (from 02:30, 03:00 and 05:00 in winter): demo shops only, production refuses `DEMO_MODE`; the app says "between 21:00 and 08:00 at the shop". For talha.syed to confirm. The other background rules stay on UK time (T-31); a Daily Drop published at night still reaches inboxes only.
+
 ## 2026-12-23 — H-24 item 4: the support model is confirmed in writing (P5-13 criterion 2, Badshah)
 
 Decision: support is best effort in business hours by the two developers, with uptime alerts on both phones and no 24/7 rota; support after launch is outside the build and needs a separate agreement. Confirmed by Badshah ("h-24 item 4 confirmed", 23 Dec, 10:09 IST) as written in `docs/RUNBOOK.md` §57 and `docs/ADMIN_GUIDE.md` §8.
@@ -121,6 +133,7 @@ Why: a snapshot must read the same whoever opens it, and an owner's 23:59 shown 
 Consequence / revisit when: with T-31's real fix.
 
 ## 2026-12-22 — DI-03: quiet hours stay on UK time; the screen says them on the shop's clock
+Superseded on 23 Dec 2026 by "Demo fix: offers reach customers" (quiet hours on the shop's clock).
 Decision: marketing pushes keep the one 21:00–08:00 UK quiet window for every shop (T-31), so at a Riyadh shop they wait until 11:00 its time in winter and at a Karachi shop until 13:00; inboxes get the announcement at the time picked. The Announcements page says that hour on the shop's clock ("phones at 13:00"), and UK pages keep today's words. DI-03 is built in four parts (plan `docs/plans/DI-03.md`), adding two gaps in the brief a demo shop would see: request, receipt and offer times, and the shop's own money on its dashboard.
 Why: quiet hours are applied per push job for members of any shop, so a per-shop window is the background-rule work T-31 leaves out.
 Consequence / revisit when: with T-31's real fix, or sooner if the client wants morning announcements in the demo to ring phones at once.

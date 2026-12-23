@@ -36,6 +36,7 @@ import { CLAIM_MESSAGES, claimOffer } from "@/server/services/offer-claims";
 import { remindSavedOffers } from "@/server/services/offer-reminders-job";
 import {
   deliverPrivateOffer,
+  privateOfferSent,
   sendPrivateOffer,
   skipPrivateOffer,
 } from "@/server/services/private-offers";
@@ -186,6 +187,42 @@ describe("[P3-06] delivering a private offer (marketing consent)", () => {
       { category: "marketing", shopId: shop.id, payload: { offerId: s.offerId } },
     ]);
     for (const m of refused) expect(await notices(m.userId)).toEqual([]);
+  });
+
+  it("[P3-06] the whole pipe: the member's inbox and one push job; the owner's answer is the same for a member who said no", async () => {
+    const shop = await makeShop({ status: "active" });
+    const owner = await team(shop.id);
+    const yes = await member(shop.id);
+    const no = await member(shop.id, { marketingOptIn: false });
+    const now = new Date();
+    const said = [];
+    for (const m of [yes, no]) {
+      await send(owner, offerInput({ membershipId: m.membershipId }), now);
+      said.push(await transaction(owner, (tx) => privateOfferSent(owner, tx, now)));
+    }
+    expect(said[0]).toMatch(
+      /^Sent\. Members who said yes to your offers get it in their inbox now/,
+    );
+    expect(said[1]).toBe(said[0]);
+    const [notice, ...more] = await notices(yes.userId);
+    expect(more).toEqual([]);
+    expect(await notices(no.userId)).toEqual([]);
+    const pushes = await db()
+      .select({ id: outbox.id })
+      .from(outbox)
+      .where(
+        sql`${outbox.jobName} = 'push-system' AND ${outbox.payload}->'data'->'notificationIds' ? ${notice?.id ?? ""}`,
+      );
+    expect(pushes).toHaveLength(1);
+  });
+
+  it("[P3-06] a shop outside the UK is told when phones ring on its own clock", async () => {
+    const shop = await makeShop({ status: "active", country: "IN" });
+    const owner = await team(shop.id);
+    const at = (iso: string) =>
+      transaction(owner, (tx) => privateOfferSent(owner, tx, new Date(iso)));
+    expect(await at("2026-12-23T19:30:00Z")).toContain("Phones ring at 08:00."); // 01:00 there
+    expect(await at("2026-12-23T03:00:00Z")).not.toContain("Phones"); // 08:30 there, 03:00 in the UK
   });
 
   it("[P3-06] lapsed, close and top segments follow the Customers page's rules", async () => {

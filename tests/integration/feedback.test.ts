@@ -148,6 +148,22 @@ describe("[P3-01] private feedback", () => {
         payload: '{"v":1,"data":{"feedbackId":"<feedback>"}}',
         by: m.scope.userId,
       },
+      {
+        // The live hint names nobody and no rating, so it is the same for 1 and 5 stars.
+        job: "notifications:publish",
+        // As jsonb writes it back: shorter keys first.
+        payload: JSON.stringify({
+          v: 1,
+          data: {
+            event: { data: {}, type: "notification" },
+            targets: [
+              { id: shop.id, kind: "shop" },
+              { id: m.scope.userId, kind: "user" },
+            ],
+          },
+        }),
+        by: m.scope.userId,
+      },
     ]);
     expect(jobs[1]).toEqual(jobs[0]);
     expect(await count()).toEqual(before);

@@ -15,7 +15,7 @@ export const consentSource = pgEnum("consent_source", [
   "rejoin",
   "settings",
   "leave",
-  /** fix-qa-1212 Customer 6: the one-tap "Get offers" card on the shop page or the Offers page. */
+  /** fix-qa-1212 Customer 6: the one-tap "Get offers" card on the shop page, the Offers page or the Wallet. */
   "prompt",
 ]);
 

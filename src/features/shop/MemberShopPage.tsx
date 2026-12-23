@@ -32,7 +32,6 @@ import { owedText, type VaultView } from "@/features/vault/view";
 import { AVAILABILITY_TEXT } from "@/features/wallet/view";
 import type { MemberId } from "@/lib/brand";
 import { formatMemberId } from "@/lib/code-format";
-import { cx } from "@/lib/cx";
 import { formatMonthYear } from "@/lib/format-date";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { shopDate } from "@/lib/time";
@@ -67,6 +66,7 @@ export function MemberShopPage({
   now,
   availability = "live",
   request = null,
+  offersPrompt = null,
   receipts = [],
   offers = null,
   rate = null,
@@ -91,6 +91,8 @@ export function MemberShopPage({
    * the button (the availability note or the Vault card says why).
    */
   request?: { open: OpenRequestView | null; userId: string; country?: string } | null;
+  /** The "Get offers" card, after the shop's offers and above the vault (demo fix, 23 Dec: it was low on the page). */
+  offersPrompt?: React.ReactNode;
   /** P1-12: the member's latest receipts at this shop, newest first. */
   receipts?: readonly ReceiptRow[];
   /** P3-05 (C-74): the shop's running offers; null when it has none. */
@@ -207,13 +209,20 @@ export function MemberShopPage({
           the left column spans both rows; the second row takes the left column's extra height, so the offers row
           stays as tall as the offers. */}
       <div
-        className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start"
+        className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-y-0"
         data-rise={6}
       >
-        {offers ? (
-          // In a column the strip's phone bleed (16 px past each edge) would spill out of it and cut the cards.
-          <div className="m-feed-column min-w-0 lg:col-start-2 lg:row-start-1">{offers}</div>
-        ) : null}
+        {/* The consent card comes after the offers, which stay on a phone's first screen, and above the vault.
+            Nothing to show in either: no gap (from lg the gap is this block's own margin). */}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-1 lg:mb-6 [&:not(:has(>:not(:empty)))]:hidden">
+          {offers ? (
+            // In a column the strip's phone bleed (16 px past each edge) would spill out of it and cut the cards.
+            <div className="m-feed-column min-w-0">{offers}</div>
+          ) : null}
+          {member && offersPrompt ? (
+            <div className="flex flex-col gap-3 empty:hidden">{offersPrompt}</div>
+          ) : null}
+        </div>
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {member ? (
             <>
@@ -286,12 +295,7 @@ export function MemberShopPage({
           )}
         </div>
 
-        <div
-          className={cx(
-            "flex min-w-0 flex-col gap-6 lg:col-start-2",
-            offers ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1",
-          )}
-        >
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-2">
           {rate}
           {invite}
           {feedback}

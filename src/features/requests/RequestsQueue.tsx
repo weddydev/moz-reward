@@ -20,6 +20,7 @@ import { useOnline } from "@/lib/use-online";
 import { rejectRequestAction } from "./actions";
 import { ApproveForm, STALE_CODES, useOnce } from "./ApproveForm";
 import { useArrivals } from "./use-arrivals";
+import { useDecided } from "./use-decided";
 import { type QueueRow, REJECT_REASON_LABELS } from "./view";
 import type { ArrivalRow } from "./arrivals";
 import "./requests.css";
@@ -80,6 +81,7 @@ export function RequestsQueue({
   all?: readonly ArrivalRow[];
 }): React.JSX.Element {
   const [panel, setPanel] = useState<Panel>(null);
+  const { open, decided } = useDecided(rows);
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnline();
   // DESIGN §8.7: a request that arrives while the Overview is open slides in with the soft glow, as on Requests.
@@ -92,13 +94,13 @@ export function RequestsQueue({
   return (
     <>
       <QueueOfflineNotice offline={!online} />
-      {rows.length === 0 ? (
+      {open.length === 0 ? (
         <Card data-testid="requests-empty">
           <EmptyState title={QUEUE_EMPTY_TITLE} message={QUEUE_EMPTY_TEXT} />
         </Card>
       ) : (
         <ul aria-label="Open requests" className="flex flex-col gap-3" data-testid="requests-list">
-          {rows.map((row) => (
+          {open.map((row) => (
             <RequestRow
               key={row.id}
               row={row}
@@ -130,6 +132,9 @@ export function RequestsQueue({
             row={panel.row}
             pad={!desktop}
             onDone={close}
+            onRecorded={() => {
+              decided(panel.row);
+            }}
           />
         ) : null}
       </Overlay>
@@ -141,7 +146,15 @@ export function RequestsQueue({
         description={panel ? who(panel.row) : undefined}
       >
         {panel?.kind === "reject" ? (
-          <RejectForm key={panel.row.id} shopId={shopId} row={panel.row} onDone={close} />
+          <RejectForm
+            key={panel.row.id}
+            shopId={shopId}
+            row={panel.row}
+            onDone={close}
+            onRecorded={() => {
+              decided(panel.row);
+            }}
+          />
         ) : null}
       </Overlay>
     </>
@@ -236,10 +249,13 @@ export function RejectForm({
   shopId,
   row,
   onDone,
+  onRecorded,
 }: {
   shopId: string;
   row: QueueRow;
   onDone: () => void;
+  /** The rejection is on the server: the list takes the request off before the page refreshes. */
+  onRecorded?: () => void;
 }): React.JSX.Element {
   const router = useRouter();
   const once = useOnce();
@@ -280,6 +296,7 @@ export function RejectForm({
           return false;
         }
         toast(`Request from ${row.name} rejected.`, "success");
+        onRecorded?.();
         onDone();
         router.refresh();
         return true;

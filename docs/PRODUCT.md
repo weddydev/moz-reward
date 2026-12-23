@@ -105,8 +105,8 @@ Nudges: Wallet label "1 more visit" when next approval would complete the ingot 
 
 Flow:
 1. Stars 1–5 + experience chips (configurable list in admin: Friendly staff, Great coffee, Quick service, Cosy space, Clean, Value for money, Long wait, Order wrong, Too noisy) + optional note.
-2. Optional **review help** ("Help me write it ✦"): a short suggested draft (≤ 60 words) written on our own server using only the user's stars, chips and note (no outside AI service; DECISIONS 5 Dec "H-63/H-64"); user can edit. Plain, specific, no superlatives not supported by input, no invented details. Rate limit 5/day/user (the admin owner may set 1–20).
-3. Two equal buttons for every rating: **Post on Google** (copies text to clipboard, opens `https://search.google.com/local/writereview?placeid={placeId}`) and **Send to the shop privately** (stores feedback; shop notified). User may do both. Hide Google button if shop has no Place ID.
+2. Optional **review help** ("Help me write it ✦"): a short suggested draft (≤ 60 words) written on our own server using only the user's stars, chips and note (no outside AI service; DECISIONS 5 Dec "H-63/H-64"); user can edit. Plain, specific, no superlatives not supported by input, no invented details. Rate limit 5/day/user (the admin owner may set 1–20). A member who hasn't confirmed they are 18+ sees "Confirm your age" in the same place, for every rating; the question (§3) opens in the sheet and the help follows at once. After an under-18 answer nothing is shown there.
+3. Two equal buttons for every rating: **Post on Google** (copies text to clipboard, opens `https://search.google.com/local/writereview?placeid={placeId}`) and **Send to the shop privately** (stores feedback; shop notified). User may do both. Hide Google button if shop has no Place ID; the shop's Feedback page then says customers can't post on Google yet and where to add it. Google lets nobody post for someone else, so the sheet says before the tap what is left: "Google opens in a new tab. Paste your words, then press Post." A review sent to the shop shows on the shop's open Feedback page and under the customer's own feedback without a reload, whatever its stars.
 4. Rating ≤ 2 → shop gets an immediate alert. Shops can reply; they cannot hide or delete feedback.
 
 Review-incentive guard: the feedback inbox has no "send offer" (or any reward) action; star rating is never a customer segment or an offer audience; a private offer sent to a customer within 14 days of their feedback is flagged to the moderation queue (COMPLIANCE.md §1).
@@ -141,7 +141,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 - **One marketing-consent rule for every channel** (push, in-app inbox):
   - Marketing = announcements, offer notifications, private offers, birthday treats, win-back offers, happy-hour push, saved-offer and Daily Drop reminders. These go only to members with `marketing_opt_in = true` who have not muted the shop (and whose global category is on).
   - Transactional = approval, rejection, request expiry, redeem, receipt, sign-in, security, points-expiry warnings, reversal notices, programme-change notices. These ignore opt-in, but push respects mute (muted → in-app inbox only).
-  - **Quiet hours**: no marketing push 21:00–08:00 Europe/London. A marketing push due in quiet hours is held to 08:00, or dropped if its content has ended by then (e.g. happy hour, today's Daily Drop). Transactional push is not held.
+  - **Quiet hours**: no marketing push 21:00–08:00 on the shop's clock (UK shops: Europe/London). A marketing push due in quiet hours is held to 08:00, or dropped if its content has ended by then (e.g. happy hour, today's Daily Drop). Transactional push is not held.
   - **Cross-shop cap**: at most 5 marketing pushes per customer per rolling 7 days across all shops. Pushes over the cap are not sent; the item still appears in the in-app inbox.
   - The checks run at send time (not at scheduling), so a later opt-out or mute always wins.
 - **Announcements**: shop → opted-in, unmuted members; hard cap 2 per shop per rolling 7 days (offer notifications count); scheduling allowed.
@@ -294,4 +294,4 @@ Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers
 | Same customer at two branches | Separate shops, separate progress |
 | Under-18 (or no 18+ confirmation) | Loyalty allowed; marketplace browsing allowed but listing and reveal blocked; age-restricted offers hidden; leaderboard name hidden |
 | Under-13 | Cannot complete sign-up (13+ declaration, §3) |
-| Too many announcements | Hard cap 2 per shop / 7 days; 5 marketing pushes per customer / 7 days across shops; quiet hours 21:00–08:00 (§9) |
+| Too many announcements | Hard cap 2 per shop / 7 days; 5 marketing pushes per customer / 7 days across shops; quiet hours 21:00–08:00 on the shop's clock (§9) |

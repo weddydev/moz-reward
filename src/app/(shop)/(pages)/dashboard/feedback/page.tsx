@@ -15,6 +15,7 @@ import { decodeCursor, encodeCursor } from "@/features/requests/tabs";
 import { gateShopRoute } from "@/server/portal/gate";
 import { feedbackAlerts } from "@/server/portal/shell";
 import { readRatingSummary } from "@/server/repos/feedback-inbox";
+import { hasGooglePlace } from "@/server/repos/shop-settings";
 import { listFeedback } from "@/server/services/feedback-inbox";
 import type { Metadata } from "next";
 
@@ -28,14 +29,15 @@ export default async function ShopFeedbackPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const { principal, shopId, scope, viewAs } = await gateShopRoute("/dashboard/feedback");
+  const { principal, shopId, scope, viewAs, role } = await gateShopRoute("/dashboard/feedback");
   const query = await searchParams;
   const filters = parseFilters(query);
   const before = decodeCursor(query["before"]);
-  const [unread, summary, { rows, next }] = await Promise.all([
+  const [unread, summary, { rows, next }, onGoogle] = await Promise.all([
     viewAs ? 0 : feedbackAlerts(principal, shopId),
     readRatingSummary(scope),
     listFeedback(scope, { ...filterQuery(filters, new Date()), before, limit: INBOX_PAGE_SIZE }),
+    hasGooglePlace(scope),
   ]);
   return (
     <div className="group/inbox mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
@@ -57,6 +59,21 @@ export default async function ShopFeedbackPage({
           </>
         )}
       </Card>
+      {onGoogle ? null : (
+        <Card className="flex flex-col gap-1 p-4" data-testid="feedback-no-google">
+          <p className="text-body font-semibold">Customers can&apos;t post on Google yet</p>
+          <p className="text-small text-ink-2">
+            {role === "owner"
+              ? "Add your Google Place ID under Business details, and every customer who rates a visit can post on Google too. "
+              : "The owner can add the shop's Google Place ID in Settings, and every customer who rates a visit can post on Google too."}
+            {role === "owner" ? (
+              <TransitionLink href="/dashboard/settings" className={LINK}>
+                Open Settings
+              </TransitionLink>
+            ) : null}
+          </p>
+        </Card>
+      )}
       {summary.count > 0 ? <InboxFilters filters={filters} /> : null}
       {/* Dims while a filter change loads, as the customers list does (P3-A close design LOW). */}
       <div className="duration-quiet flex flex-col gap-4 transition-opacity ease-out group-has-[[aria-busy=true]]/inbox:opacity-60">

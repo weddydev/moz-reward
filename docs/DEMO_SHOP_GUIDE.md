@@ -52,6 +52,9 @@ Thank you for trying Moz Rewards. **This is a demo version**, so please read the
 - **Plans and payments aren't charged.** Your shop stays switched on for the whole demo. When your shop is
   approved you'll also get a **"Moz Rewards invoice"** email for £0.01 marked "Demo – no charge": it's part of the
   set-up and there is nothing to pay.
+- **"Post on Google" needs your real shop on Google.** Add your **Google Place ID** in **Settings → Business
+  details** (there's a link to find it). The ready-made demo shops aren't real places, so Google can't find them.
+  Google always asks the customer to press **Post** themselves.
 - Some features are switched off for the demo, such as rewards from the game.
 
 **Found a problem or have an idea?** Tell the person who sent you this guide: what you were doing, roughly when,

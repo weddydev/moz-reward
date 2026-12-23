@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   inQuietHours,
   nextQuietStart,
+  phonesRingAt,
   pushTtlSeconds,
   quietHoursEnd,
   TRANSACTIONAL_TTL_S,
@@ -57,6 +58,53 @@ describe("[P3-07] quiet hours 21:00–08:00 UK time (MUST 11)", () => {
     expect(nextQuietStart(at("2026-12-07T21:30:00Z")).toISOString()).toBe(
       "2026-12-08T21:00:00.000Z",
     );
+  });
+});
+
+describe("[DI-03] quiet hours on a shop's own clock (demo fix, 23 Dec)", () => {
+  it.each([
+    // India, UTC+5:30: 21:00 is 15:30 UTC, 08:00 is 02:30 UTC. Before, 01:00 there (19:30 UTC) could ring.
+    ["IN", "2026-12-07T15:29:59Z", false],
+    ["IN", "2026-12-07T15:30:00Z", true],
+    ["IN", "2026-12-07T19:30:00Z", true],
+    ["IN", "2026-12-08T02:29:59Z", true],
+    ["IN", "2026-12-08T02:30:00Z", false],
+    ["IN", "2026-12-08T05:00:00Z", false],
+    // Pakistan, UTC+5; Saudi Arabia, UTC+3, in the UK's summer too.
+    ["PK", "2026-12-07T15:59:59Z", false],
+    ["PK", "2026-12-07T16:00:00Z", true],
+    ["PK", "2026-12-08T03:00:00Z", false],
+    ["SA", "2026-07-07T17:59:59Z", false],
+    ["SA", "2026-07-07T18:00:00Z", true],
+    ["SA", "2026-07-08T05:00:00Z", false],
+  ] as const)("%s at %s → quiet %s", (country, iso, quiet) => {
+    expect(inQuietHours(at(iso), country)).toBe(quiet);
+    expect(phonesRingAt(at(iso), country)).toBe(quiet ? "08:00" : null);
+  });
+
+  it("the release and the next 21:00 are the shop's; GB is the default", () => {
+    expect(quietHoursEnd(at("2026-12-07T19:30:00Z"), "IN").toISOString()).toBe(
+      "2026-12-08T02:30:00.000Z",
+    );
+    expect(quietHoursEnd(at("2026-12-07T18:30:00Z"), "SA").toISOString()).toBe(
+      "2026-12-08T05:00:00.000Z",
+    );
+    expect(nextQuietStart(at("2026-12-08T05:00:00Z"), "PK").toISOString()).toBe(
+      "2026-12-08T16:00:00.000Z",
+    );
+    for (const iso of ["2026-12-07T22:30:00Z", "2026-07-07T09:00:00Z", "2026-03-28T22:30:00Z"]) {
+      expect(quietHoursEnd(at(iso), "GB")).toEqual(quietHoursEnd(at(iso)));
+      expect(nextQuietStart(at(iso), "GB")).toEqual(nextQuietStart(at(iso)));
+      expect(inQuietHours(at(iso), "GB")).toBe(inQuietHours(at(iso)));
+    }
+  });
+
+  it("marketing's TTL ends at the shop's 21:00, and is 0 in its night", () => {
+    const ttl = (iso: string, country: string) =>
+      pushTtlSeconds({ kind: "marketing", now: at(iso), contentEndsAt: null, country });
+    expect(ttl("2026-12-08T02:30:00Z", "IN")).toBe(13 * 3_600);
+    expect(ttl("2026-12-08T15:00:00Z", "IN")).toBe(1_800);
+    expect(ttl("2026-12-07T19:30:00Z", "IN")).toBe(0);
   });
 });
 

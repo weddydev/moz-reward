@@ -276,6 +276,54 @@ for (const stars of [1, 5]) {
   });
 }
 
+test("[P3-02] [J5] help for a member who hasn't confirmed 18+: asked in the sheet, then the help is there", async ({
+  page,
+  signInAs,
+  shoot,
+  browserName,
+}) => {
+  test.setTimeout(90_000);
+  // Turns the flag on (and confirms another member, not this one).
+  const other = await signInAs("customer", { profile: true });
+  const allowed = await page.request.post("/api/test/review-help", {
+    data: { userId: other.userId },
+    headers: testApiHeaders(),
+  });
+  expect(allowed.status()).toBe(200);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  await page.goto(`/shops/${shop.shopId}?rate=1`);
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await sheet.getByRole("radio", { name: "3 stars" }).click();
+  await sheet.getByTestId("review-submit").click();
+  await sheet.getByLabel("Add a note (optional)").fill("The tea was cold.");
+  await expect(sheet.getByTestId("review-help")).toHaveCount(0);
+  const loaded = page.viewportSize();
+  const sizes =
+    browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+  const ask = sheet.getByRole("button", { name: "Confirm your age" });
+  for (const [width, height] of sizes) {
+    if (browserName === "chromium") await page.setViewportSize({ width, height });
+    await expect(async () => {
+      await ask.scrollIntoViewIfNeeded();
+      await expect(ask).toBeInViewport({ ratio: 1 });
+    }).toPass(SETTLE);
+    await shoot(`review-help-age-${String(width)}`, { fullPage: false });
+  }
+  if (loaded) await page.setViewportSize(loaded);
+  await ask.click();
+  await sheet.getByTestId("age-month").selectOption("3");
+  await sheet.getByTestId("age-year").selectOption("1990");
+  await shoot("review-help-age-form", { fullPage: false });
+  await sheet.getByTestId("age-submit").click();
+  await sheet.getByRole("button", { name: "Yes, that's right" }).click();
+  await expect(sheet.getByRole("button", { name: "Help me write it" })).toBeEnabled({
+    timeout: SERVER_MS,
+  });
+  await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue("The tea was cold.");
+});
+
 test.describe("Review help unavailable", () => {
   test.use({ guardAllow: [/503/] });
 

@@ -9,9 +9,13 @@ vi.mock("./ReviewSheet", () => ({
   default: ({
     open,
     receiptId,
+    askAge,
+    onAgeRefused,
     onClose,
   }: {
     open: boolean;
+    askAge: object | null;
+    onAgeRefused: () => void;
     receiptId: string | null;
     onClose: () => void;
   }) =>
@@ -20,6 +24,11 @@ vi.mock("./ReviewSheet", () => ({
         <button type="button" onClick={onClose}>
           Close
         </button>
+        {askAge ? (
+          <button type="button" onClick={onAgeRefused}>
+            Answer under 18
+          </button>
+        ) : null}
       </div>
     ) : null,
 }));
@@ -163,4 +172,25 @@ it("[P3-14] a ?rate= the page didn't honour (not the caller's receipt here) leav
   fireEvent.click(screen.getByRole("button", { name: "Rate your visit" }));
   await sheet();
   expect(where()).toBe("/shops/abc?from=x&rate=1");
+});
+
+it("[P3-02] after an under-18 answer the open sheet keeps its message, and the next opening doesn't ask", async () => {
+  render(
+    <RateVisit
+      shop={SHOP}
+      chipList={FEEDBACK_CHIPS}
+      userId="u1"
+      aiHelp={false}
+      askAge={{ month: 12, year: 2026 }}
+      autoOpen={false}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Rate your visit" }));
+  const answer = await screen.findByRole("button", { name: "Answer under 18" });
+  fireEvent.click(answer);
+  expect(screen.getByRole("button", { name: "Answer under 18" })).toBe(answer);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  fireEvent.click(screen.getByRole("button", { name: "Rate your visit" }));
+  await sheet();
+  expect(screen.queryByRole("button", { name: "Answer under 18" })).toBeNull();
 });

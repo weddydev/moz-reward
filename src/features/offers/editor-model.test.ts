@@ -167,6 +167,15 @@ describe("[P3-04] offer editor model", () => {
     });
   });
 
+  it("[P3-08] a new offer tells members by default, a copy too; a draft or an edit keeps its own choice", () => {
+    expect(source.notify).toBe(false);
+    expect(initialDraft(null, NOW).notify).toBe(true);
+    expect(initialDraft(null, NOW, { kind: "daily_drop" }).notify).toBe(true);
+    expect(initialDraft(source, NOW, { isNew: true }).notify).toBe(true);
+    expect(initialDraft(source, NOW).notify).toBe(false);
+    expect(initialDraft({ ...source, notify: true }, NOW).notify).toBe(true);
+  });
+
   it("[P3-04] a Daily Drop sends no dates (it runs from publish to UK midnight)", () => {
     const out = toOfferFields({ ...initialDraft(source, NOW), kind: "daily_drop" }, "b1");
     expect(out.ok && out.fields).toMatchObject({ startsAt: "now", endsAt: null });
