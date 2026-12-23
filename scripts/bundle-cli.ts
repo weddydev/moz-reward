@@ -22,6 +22,8 @@ export const CLI_ENTRIES = {
   "banner-render": "src/server/images/banner-child.ts",
   relay: "scripts/relay.ts",
   "keys-reencrypt": "scripts/keys-reencrypt.ts",
+  /** P5-14: phone lookup values after a BLIND_INDEX_KEY rotation (RUNBOOK §62). */
+  "keys-rehash": "scripts/keys-rehash.ts",
   "integrity-check": "scripts/integrity-check.ts",
   /** P5-07 step C: the audit chain against the write-once bucket, now (RUNBOOK §43). */
   "audit-verify": "scripts/audit-verify.ts",

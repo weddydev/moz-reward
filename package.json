@@ -9,6 +9,7 @@
     "worker": "tsx --import ./scripts/server-only-hook.mjs src/worker/index.ts",
     "relay": "tsx --import ./scripts/server-only-hook.mjs scripts/relay.ts",
     "keys:reencrypt": "tsx --import ./scripts/server-only-hook.mjs scripts/keys-reencrypt.ts",
+    "keys:rehash": "tsx --import ./scripts/server-only-hook.mjs scripts/keys-rehash.ts",
     "integrity:check": "tsx --import ./scripts/server-only-hook.mjs scripts/integrity-check.ts",
     "audit:verify": "tsx --import ./scripts/server-only-hook.mjs scripts/audit-verify.ts",
     "fraud:latency": "tsx --import ./scripts/server-only-hook.mjs scripts/fraud-latency.ts",
