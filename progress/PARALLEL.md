@@ -36,3 +36,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | package.json | B | fu-B-p601tool | 2026-12-23 07:43 |
 | tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-p514visual | 2026-12-23 10:51 |
+| tests/e2e/tokens.spec.ts-snapshots/ | A | fu-A-p514visual | 2026-12-23 10:51 |
