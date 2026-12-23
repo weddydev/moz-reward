@@ -15,6 +15,7 @@ import { readCustomerDirectory } from "@/server/repos/customers";
 import { refreshShopTopSpenders } from "@/server/repos/top-spenders";
 import { requestCustomerExport } from "@/server/services/customer-export";
 import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import { executionMs, explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * P2-03 acceptance: the Customers table's page query on a 50k-member shop runs in < 100 ms (EXPLAIN ANALYZE of the
@@ -200,15 +201,27 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         .replace(/\bp_member_id\b/g, "NULL")
         .replace(/\bp_cap\b/g, "2001");
       expect(probe).toContain("public.memberships");
-      const shortPlan = await db().transaction(async (tx) => {
-        await tx.execute(sql`SET LOCAL enable_hashjoin = off`);
-        await tx.execute(sql`SET LOCAL enable_mergejoin = off`);
-        await tx.execute(sql`SET LOCAL enable_seqscan = off`);
-        return rowsOf(await tx.execute(sql.raw(`EXPLAIN (ANALYZE, BUFFERS) ${probe}`)))
-          .map((r) => String(r["QUERY PLAN"]))
-          .join("\n");
-      });
-      const shortMs = Number(/Execution Time: ([\d.]+) ms/.exec(shortPlan)?.[1] ?? Number.NaN);
+      // As its caller's owner `moz_rls`, under the settings of a real directory read (KI-358).
+      const [read] = await recordStatements(() =>
+        readCustomerDirectory(scope, {
+          now,
+          segment: "all",
+          sort: "recent",
+          search: null,
+          after: null,
+          limit: 25,
+        }),
+      );
+      if (!read) throw new Error("the directory read was not recorded");
+      const shortPlan = await explainAs(
+        { ...read, query: probe, params: [] },
+        {
+          as: "moz_rls",
+          off: ["enable_hashjoin", "enable_mergejoin", "enable_seqscan"],
+          analyze: 0,
+        },
+      );
+      const shortMs = executionMs(shortPlan);
       lines.push(
         `short probe '李娜' on its own (whole shop walked): ${shortMs.toFixed(1)} ms; trigram index used: ${String(/full_name.*trgm/.test(shortPlan))}`,
       );
@@ -217,6 +230,7 @@ describe("[P2-03] Customers directory on a 50k-member shop", () => {
         /full_name.*trgm/,
       );
       expect(shortPlan).toMatch(/memberships/);
+      expect(unkeyedScans(shortPlan, ["memberships", "customer_profiles"])).toEqual([]);
       // Degraded mode (no snapshot in 26 h, e.g. the worker down): the live ranking, reported, not held to the limit.
       const live = await transaction(scope, async (tx) => {
         for (let i = 0; i < 7; i += 1)

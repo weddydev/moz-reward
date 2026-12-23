@@ -5,10 +5,11 @@ import { replayLedger } from "@/lib/loyalty/replay";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { SWEEPS } from "@/server/ops/sweeps";
-import { versionsOf } from "@/server/repos/integrity";
+import { FIRST_KEY, rowIssues, versionsOf } from "@/server/repos/integrity";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { INTEGRITY_BATCH, runIntegrityCheck } from "@/server/services/integrity-job";
 import { makeProgramme, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import { explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * C-110 (P1-D close review → P1-18): the nightly integrity run at 100k memberships finishes inside its sweep's
@@ -25,6 +26,8 @@ const PER_SHOP = Number(process.env.SCALE_PER_SHOP ?? 1_000);
 const VISIT_GOLD = 150;
 const PATTERNS = 8; // member i gets i % 8 visits
 const JOBS = systemScope("integrity-scale test");
+/** The tables seeded here: no page may read one without a key. */
+const GROWN = ["ledger_entries", "receipts", "point_requests", "rewards"] as const;
 const rowsOf = (res: unknown): Record<string, unknown>[] =>
   Array.isArray(res)
     ? (res as Record<string, unknown>[])
@@ -151,20 +154,22 @@ describe("[P1-18] integrity reconciliation at scale (C-110)", () => {
       )[0];
       expect(Number(counts?.["memberships"])).toBeGreaterThanOrEqual(SHOPS * PER_SHOP);
 
-      // The page query of reward_redeemed_twice, as `rowIssues` runs it (first page).
-      const plan = rowsOf(
-        await db().execute(sql`
-          EXPLAIN (ANALYZE, BUFFERS, FORMAT TEXT)
-          WITH page AS (SELECT id, shop_id FROM rewards WHERE id > '00000000-0000-0000-0000-000000000000'::uuid
-                         ORDER BY id LIMIT ${INTEGRITY_BATCH.rows})
-          SELECT p.id, p.shop_id, (SELECT count(*) FROM redemption_codes c WHERE c.reward_id = p.id
-                                     AND c.status = 'confirmed') AS confirmed,
-                 (SELECT count(*) FROM ledger_entries l WHERE l.type = 'redeem'
-                    AND l.ref->>'rewardId' = p.id::text) AS redeems
-            FROM page p ORDER BY p.id`),
-      )
-        .map((r) => String(r["QUERY PLAN"]))
-        .join("\n");
+      // Each set check's first page, as `rowIssues` sent it and under its own role (KI-358): every count is a keyed
+      // probe per row of the page.
+      const plans: string[] = [];
+      for (const [pass, index] of [
+        ["reward_redeemed_twice", "ledger_entries_redeem_reward_idx"],
+        ["requests", "ledger_entries_request_idx"],
+      ] as const) {
+        const [stmt] = await recordStatements(() =>
+          rowIssues(JOBS, pass, FIRST_KEY, INTEGRITY_BATCH.rows),
+        );
+        if (!stmt) throw new Error(`${pass}: no statement recorded`);
+        const plan = await explainAs(stmt, { analyze: 0 });
+        plans.push(`[C-110] ${pass} page plan:`, plan);
+        expect(plan, pass).toContain(index);
+        expect(unkeyedScans(await explainAs(stmt, { forceIndex: true }), GROWN), pass).toEqual([]);
+      }
 
       const redis = limiterRedis();
       const start = Date.now();
@@ -176,13 +181,12 @@ describe("[P1-18] integrity reconciliation at scale (C-110)", () => {
         `[C-110] seeded ${JSON.stringify(counts)} in ${(seedMs / 1000).toFixed(1)} s; ` +
         `integrity run ${(runMs / 1000).toFixed(1)} s (maxRunSec ${maxRunSec}); ` +
         `checked ${run.checkedMemberships}, issues ${run.issues}\n` +
-        `[C-110] reward_redeemed_twice page plan:\n${plan}\n`;
+        `${plans.join("\n")}\n`;
       // Vitest hides a passing test's console: the evidence goes to .artifacts/ as well.
       mkdirSync(".artifacts", { recursive: true });
       writeFileSync(".artifacts/c-110-integrity-scale.txt", report);
       process.stderr.write(report);
 
-      expect(plan).toContain("ledger_entries_redeem_reward_idx");
       expect(run.skipped).toBe(false);
       expect(run.checkedMemberships).toBeGreaterThanOrEqual(SHOPS * PER_SHOP);
       expect(run.issues).toBe(0);

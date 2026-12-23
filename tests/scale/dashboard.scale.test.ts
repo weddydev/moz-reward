@@ -3,18 +3,18 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { londonDays } from "@/lib/dashboard/kpis";
 import { mintShopScope } from "@/server/authz/scope";
-import { observeQueries, testOwnerDb as db } from "@/server/db/client";
-import { transaction } from "@/server/repos/_base";
+import { testOwnerDb as db } from "@/server/db/client";
 import { readDailyTotals } from "@/server/repos/dashboard";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import { executionMs, explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * P2-01 acceptance: with a 50k-row ledger for the shop each Overview KPI query runs in < 50 ms, on an index scan,
  * never a sequential scan of the ledger. Opt-in, never in `test:int` (seconds of seeding): `pnpm test:scale`.
  *
- * The statements are the repo's own: `readDailyTotals` runs once with the test query observer on, and each SELECT
- * it sent is EXPLAINed (ANALYZE, BUFFERS) as the app role under the owner's RLS settings, so the plan is the one
- * production gets. The target shop has 50k ledger rows over 180 days (earn plus some bonus and reversal rows) and
+ * The statements are the repo's own: `readDailyTotals` runs once with every statement recorded, and each is EXPLAINed
+ * (ANALYZE, BUFFERS) under the role and RLS settings it ran with, so the plan is the one production gets (KI-358).
+ * With sequential scans off, no plan may walk a whole index of the grown tables either. The target shop has 50k ledger rows over 180 days (earn plus some bonus and reversal rows) and
  * 4,000 members; nine other shops add another 50k rows, so the shop filter has real work to do.
  */
 const TARGET_ROWS = Number(process.env.SCALE_LEDGER_ROWS ?? 50_000);
@@ -28,16 +28,17 @@ const rowsOf = (res: unknown): Record<string, unknown>[] =>
     ? (res as Record<string, unknown>[])
     : ((res as { rows?: Record<string, unknown>[] }).rows ?? []);
 
-/** A bound parameter as an SQL literal (test only: the values are the repo's own uuids, instants and enums). */
-function literal(v: unknown): string {
-  if (v instanceof Date) return `'${v.toISOString()}'`;
-  if (typeof v === "number") return String(v);
-  return `'${String(v).replaceAll("'", "''")}'`;
-}
-
-function inline(text: string, params: readonly unknown[]): string {
-  return text.replace(/\$(\d+)/g, (_, n: string) => literal(params[Number(n) - 1]));
-}
+/** The grown tables, and the index each KPI read must use: a cost inside one shop, so the shop alone isn't enough. */
+const GROWN = ["ledger_entries", "memberships"] as const;
+const READS = [
+  {
+    table: "ledger_entries",
+    name: "ledger (visits + gold)",
+    index: "ledger_entries_shop_created_idx",
+  },
+  { table: "memberships", name: "memberships (joins)", index: "memberships_shop_joined_idx" },
+  { table: "offer_claims", name: "offer claims", index: null },
+] as const;
 
 describe("[P2-01] dashboard KPI queries on a 50k-row ledger", () => {
   it(
@@ -95,39 +96,29 @@ describe("[P2-01] dashboard KPI queries on a 50k-row ledger", () => {
       const scope = mintShopScope({ userId: owner.id, shopId: target.id, role: "owner" });
       const days = londonDays(new Date());
       const range = { from: days[0]?.start ?? new Date(), to: days.at(-1)?.end ?? new Date() };
-      const sent: { text: string; params: readonly unknown[] }[] = [];
-      const stop = observeQueries((text, params) => {
-        if (/^\s*select/i.test(text) && !text.includes("set_config")) sent.push({ text, params });
-      });
-      let totals: Awaited<ReturnType<typeof readDailyTotals>>;
-      try {
+      let totals: Awaited<ReturnType<typeof readDailyTotals>> = new Map();
+      const sent = await recordStatements(async () => {
         totals = await readDailyTotals(scope, range);
-      } finally {
-        stop();
-      }
-      expect(sent).toHaveLength(2); // the ledger read and the joins read
+      });
+      expect(sent).toHaveLength(READS.length);
       expect([...totals.values()].some((t) => t.visits > 0)).toBe(true);
 
       const lines = [
         `[P2-01] ${String(TARGET_ROWS)} ledger rows for the shop (+${String(TARGET_ROWS)} in ${String(OTHER_SHOPS)} other shops), ${String(MEMBERS)} members each; window ${range.from.toISOString()} – ${range.to.toISOString()}`,
       ];
-      for (const [i, q] of sent.entries()) {
-        const name = q.text.includes("ledger_entries")
-          ? "ledger (visits + gold)"
-          : "memberships (joins)";
-        const explain = `EXPLAIN (ANALYZE, BUFFERS) ${inline(q.text, q.params)}`;
-        // Warm once (a fresh connection's first plan pays catalogue lookups), then the measured run.
-        await transaction(scope, (tx) => tx.execute(sql.raw(explain)));
-        const plan = rowsOf(await transaction(scope, (tx) => tx.execute(sql.raw(explain))))
-          .map((r) => String(r["QUERY PLAN"]))
-          .join("\n");
-        const ms = Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1] ?? Number.NaN);
-        lines.push(`--- query ${String(i + 1)}: ${name}: ${ms.toFixed(3)} ms ---`, plan);
+      for (const { table, name, index } of READS) {
+        const stmt = sent.find((q) => q.query.includes(`from "${table}"`));
+        if (!stmt) throw new Error(`no statement on ${table}`);
+        // Warmed once (a fresh connection's first plan pays catalogue lookups), then the measured run.
+        const plan = await explainAs(stmt, { analyze: 1 });
+        const ms = executionMs(plan);
+        lines.push(`--- ${name}: ${ms.toFixed(3)} ms ---`, plan);
         expect(ms, `${name} execution time`).toBeLessThan(LIMIT_MS);
-        expect(plan, `${name} uses an index`).toMatch(/Index (Only )?Scan|Bitmap Index Scan/);
-        expect(plan, `${name}: no seq scan on the ledger`).not.toMatch(
-          /Seq Scan on ledger_entries/,
-        );
+        expect(unkeyedScans(await explainAs(stmt, { forceIndex: true }), GROWN), name).toEqual([]);
+        if (index) {
+          expect(plan, `${name} uses its index`).toContain(index);
+          expect(plan, `${name}: no seq scan`).not.toMatch(new RegExp(`Seq Scan on ${table}`));
+        }
       }
       const report = lines.join("\n");
       // Vitest hides a passing test's console: the evidence goes to .artifacts/ as well.
