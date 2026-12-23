@@ -470,3 +470,5 @@ _CLAUDE.md §4 findings policy: LOW findings and nits get one line here, are not
 - [P5-14; 23 Dec, P5-13 B accuracy review MEDIUM 7] No admin tool or RUNBOOK procedure resets a shop owner's or staff member's two-step when both the phone and the backup codes are lost (re-enrolment exists only for the admin team). SHOP_GUIDE §1 says "contact us"; add the procedure (identity check, audit) or a tool.
 - [P5-13 C; 23 Dec, P5-13 B review LOW] The release tag push (`git push origin vX.Y.Z`) gets the pre-push hook's "task" gate level (`scripts/pre-push.ts:89-91`); confirm that is wanted during the step C dry run.
 - [P5-14] From C-231 (LOW, optional): `infra/host/moz-deploy` `write-env` refuses a list of names (`RESERVED_KEYS`, `LD_*`, `PG*`); an allowlist of names per role would be stricter.
+- [P5-14; confirmed flake, CI 51251896515, 23 Dec] `gilded-gate.spec.ts:551` [PD-09] "no long task" (desktop1440): 74.5 ms against 65, 5/5 alone (KI-70 family).
+- [P5-14; confirmed flake, CI 51251896515, 23 Dec] `demo-notice.spec.ts:109` [DI-04] "the notice shows once…" (iphone14): `toBeHidden` failed once, 5/5 alone, on a shard that ran 38 min (KI-10 likely).

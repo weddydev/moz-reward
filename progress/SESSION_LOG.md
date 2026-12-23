@@ -3277,3 +3277,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `fu-A-p514low2` on staging: main CI 51235407514 green, Deploy 51241207233 success on try 1, 12 pages fine (`/join` included) and sign-in limits as expected (09:26).
 - Sentry clean at ~10:04 (Badshah looked, all environments, 24 h). NOT VERIFIED: a real Google sign-in on staging after 0151 (needs a person); Edit profile's early typing on staging (needs a signed-in person).
 - `wip/fu-A-p514ui` (`5cf0ea60`): CI 51238562201 red on its own new test (celebrations.spec:819, webkit + iphone14), being looked into. The J5 keyboard repeat (51238668523) never ran: `spec-repeat.yml` refuses specs in a subfolder, so its red mark says nothing about the test. Usage limit 09:05–10:10.
+
+## 2026-12-23 (11:12 IST) — lane A — fu-A-p514ui landed, fu-A-p514db on staging (autopilot)
+- `fu-A-p514ui`: `gate:task P5-14` PASS on `f8c9f780` (unit 6368, int 8562, E2E 10 passed, 2 skipped) plus axe sweep, join-countries, marketplace, guard, keyboard (85 passed, 62 skipped); after it a FOLLOWUPS line and a test fix. CI 51251896515 green on `a3857a25`. Security PASS.
+- Its first CI was red on its own new test: WebKit redraws the receipt when the dialog becomes a sheet (KI-279); the receipt stays open.
+- Two confirmed flakes in that run (5/5 alone), both in FOLLOWUPS: gilded-gate.spec:551 desktop1440 74.5 ms, demo-notice.spec:109 iphone14.
+- `fu-A-p514db` on staging: main CI 51250906365 green, Deploy 51255465831 success on try 1 (migrations 0148–0151, its demo sign-in check ok), 12 pages fine (11:03).
+- NOT VERIFIED: a real Google sign-in on staging after 0151; the listing gallery and `/join` for Saudi Arabia looked at on staging itself.
