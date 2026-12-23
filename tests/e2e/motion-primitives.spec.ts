@@ -37,6 +37,11 @@ async function clickAndRead(page: Page, buttonText: string, selector: string): P
       const old = new Set(document.querySelectorAll(selector));
       const fresh = (): HTMLElement[] =>
         [...document.querySelectorAll<HTMLElement>(selector)].filter((el) => !old.has(el));
+      // CSS animations start paused while we read: on a starved runner a 150 ms fade could be over before it was
+      // read ("stagger" read 0 animations, CI 51316091187 iphone14). Names, properties and times don't change.
+      const hold = new CSSStyleSheet();
+      hold.replaceSync("*, *::before, *::after { animation-play-state: paused !important; }");
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, hold];
       button.click();
       // React commits in a microtask; wait on microtasks only (no frame), then getAnimations() flushes style
       // and returns the transitions that just started. A frame wait let a 150ms reduced-motion fade finish
@@ -63,7 +68,7 @@ async function clickAndRead(page: Page, buttonText: string, selector: string): P
       // Nothing matched: the click did nothing (e.g. it landed before hydration). Say so, instead of
       // returning "0 animations", which reads like a motion bug.
       if (targets.length === 0) throw new Error(`"${buttonText}" produced no ${selector}`);
-      return targets.flatMap((el) =>
+      const read = targets.flatMap((el) =>
         el.getAnimations().map((a) => {
           const effect = a.effect as KeyframeEffect | null;
           const frames = effect?.getKeyframes() ?? [];
@@ -86,6 +91,8 @@ async function clickAndRead(page: Page, buttonText: string, selector: string): P
           };
         }),
       );
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== hold);
+      return read;
     },
     { buttonText, selector },
   );
