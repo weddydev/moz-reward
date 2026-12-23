@@ -5,6 +5,7 @@
 #   MOZ_TAG       the release's commit SHA
 #   MOZ_IMAGE     moz-rewards-<env>:<sha> (one image repository per environment: build args differ)
 #   MOZ_PG_IMAGE  moz-postgres:<hash of infra/postgres>, built on the host
+#   MOZ_WORKER_ENV  optional: the worker's env file (default ${MOZ_ETC}/env/worker.env)
 #   MOZ_ETC       /etc/moz/<env>      root-only env files, TLS material, ACL files, Postgres superuser password
 #   MOZ_DATA      /var/lib/moz/<env>  Caddy access logs (System page aggregation, C-35)
 #   MOZ_INFRA     the release's infra/ directory (configs are read-only bind mounts)
@@ -93,7 +94,9 @@ services:
   worker:
     <<: *app
     command: ["node", "cli/worker.mjs"]
-    env_file: [{ path: "${MOZ_ETC:?}/env/worker.env", required: true }]
+    # moz-deploy names a smaller file (fu-A-p512host D): worker-daemon.env, without the auth login, or synthetic.env for
+    # the synthetic checks' one-off run. Unset (an older moz-deploy, another caller) → the full worker.env.
+    env_file: [{ path: "${MOZ_WORKER_ENV:-${MOZ_ETC:?}/env/worker.env}", required: true }]
     networks: [data, egress]
     volumes:
       - ${MOZ_ETC:?}/tls/ca.crt:/run/moz/redis-ca.crt:ro

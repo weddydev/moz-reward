@@ -51,16 +51,42 @@ describe("[P5-12] synthetic check CLI (step D)", () => {
   });
 
   it("[P5-12] only this CLI (and tests) selects the synthetic process kind", () => {
-    const hits = execFileSync(
+    const calls = execFileSync(
       "git",
-      ["grep", "-l", 'setDbProcess("synthetic")', "--", "src", "scripts"],
-      {
-        encoding: "utf8",
-      },
-    )
-      .split("\n")
-      .filter((f) => f && !/\.test\.ts$/.test(f));
-    expect(hits).toEqual(["scripts/synthetic-check.ts"]);
+      [
+        "grep",
+        "--untracked",
+        "-hoE",
+        "--heading",
+        "--full-name",
+        "setDbProcess\\([^)]*\\)",
+        "--",
+        "src",
+        "scripts",
+      ],
+      { encoding: "utf8" },
+    );
+    // `--heading` prints a file name, then its matches.
+    const byFile = new Map<string, string[]>();
+    let file = "";
+    for (const line of calls.split("\n").filter(Boolean)) {
+      if (!line.startsWith("setDbProcess(")) byFile.set((file = line), []);
+      else byFile.get(file)?.push(line.slice("setDbProcess(".length, -1).trim());
+    }
+    const picks = (want: (arg: string) => boolean): string[] =>
+      [...byFile].filter(([f, args]) => !f.endsWith(".test.ts") && args.some(want)).map(([f]) => f);
+    // Any quote style; an argument that isn't a literal can't hide it (the declaration and prose aside).
+    const literal = /^(["'`])([a-z]*)\1$/;
+    expect(picks((a) => literal.exec(a)?.[2] === "synthetic")).toEqual([
+      "scripts/synthetic-check.ts",
+    ]);
+    expect(picks((a) => a !== "" && !literal.test(a))).toEqual([
+      "scripts/load-seed.ts", // setDbProcess(kind): "web" | "worker" (below)
+      "src/server/db/client.ts", // the declaration
+    ]);
+    expect(readFileSync("scripts/lib/load-seed-main.ts", "utf8")).toContain(
+      'prepare: (kind: "web" | "worker") => Promise<void>',
+    );
   });
 });
 

@@ -76,8 +76,12 @@ export const serverEnvSchema = z
 
     /** Web/tenant role `moz_app` (no BYPASSRLS, P0-20): every request query runs under RLS. */
     DATABASE_URL: connectionUrl(POSTGRES),
-    /** Identity role `moz_auth` (P0-20): Better Auth and role lookups, before any scope exists. */
-    DATABASE_URL_AUTH: connectionUrl(POSTGRES),
+    /**
+     * Identity role `moz_auth` (P0-20): Better Auth and role lookups, before any scope exists. Optional here because the
+     * worker container doesn't get it (fu-A-p512host D); the web and synthetic processes refuse to boot without it
+     * (`bootPools`, src/server/boot.ts).
+     */
+    DATABASE_URL_AUTH: optionalConnectionUrl(POSTGRES),
     /** System role `moz_worker` (BYPASSRLS): worker and CLI only; the web never holds it (boot check). */
     DATABASE_URL_WORKER: optionalConnectionUrl(POSTGRES),
     DATABASE_URL_MIGRATIONS: optionalConnectionUrl(POSTGRES),
