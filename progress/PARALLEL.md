@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-p6low by talha.syed since 2026-12-23 21:12
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -25,7 +25,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 |---|---|---|---|---|
 | fu-A-p512host | A | wip/fu-A-p512host | 2026-12-23 11:19 | infra/host/moz-deploy infra/host/moz-backup infra/postgres/moz-walg scripts/moz-deploy.test.ts scripts/synthetic-check.test.ts scripts/deploy-env.mjs src/server/jobs/schedules* docs/RUNBOOK.md docs/plans/ |
 | fu-A-rehash | A | wip/fu-A-rehash | 2026-12-23 12:46 | src/server/jobs/rehash.ts scripts/keys-rehash.ts src/server/security/key-rotation.ts scripts/bundle-cli.ts src/lib/audit-catalog.ts docs/RUNBOOK.md docs/SECURITY.md docs/plans/ |
-| fu-A-p6low | A | wip/fu-A-p6low | 2026-12-23 12:54 | src/lib/sentry-scrub.ts src/server/jobs/redact.ts src/lib/moderation/contact.ts src/server/jobs/erasure-backstop.ts src/server/jobs/handlers.ts src/features/join src/features/auth src/features/offline docs/plans/ |
 | fu-B-ki233 | B | wip/fu-B-ki233 | 2026-12-23 18:24 | see the task's brief |
 | fu-A-cispeed | A | wip/fu-A-cispeed | 2026-12-23 20:56 | see the task's brief |
 | fu-A-p6low2 | A | wip/fu-A-p6low2 | 2026-12-23 20:59 | see the task's brief |
@@ -36,7 +35,5 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | package.json | A | fu-A-rehash | 2026-12-23 14:04 |
-| tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-p6low | 2026-12-23 15:22 |
-| src/styles/molten.css | A | fu-A-p6low | 2026-12-23 15:22 |
 | .github/workflows/ | A | fu-A-cispeed | 2026-12-23 20:56 |
 | pnpm-lock.yaml | A | fu-A-p6low2 | 2026-12-23 21:02 |
