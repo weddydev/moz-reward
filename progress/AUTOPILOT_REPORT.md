@@ -53,7 +53,7 @@ Running.
 ### Done
 - none yet
 ### Parked (needs you)
-- none
+- One look at Sentry (project mozrewards, staging) for tonight's Deploys: lane A's `fu-A-p6low`, Deploy 51380509717 (22:02), and any later one named under Done. NOT VERIFIED until then; pages and health checks are fine
 ### Decisions to review
 - `fu-B-flakes2` joins `fu-B-ki233`: one branch, one CI, one Deploy (lane A's advice, 20:55), built on lane A's `fu-A-p6low` so its CI run still counts after that lands — undo: none needed, tests only
 ### Questions
