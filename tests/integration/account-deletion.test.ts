@@ -511,6 +511,20 @@ describe("[P5-01] self-service account deletion (plan §2)", () => {
 
 describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
   const sys = systemScope("test: deletions backstop");
+  const lastSweepAudit = async () =>
+    (
+      await db()
+        .select({ meta: auditLogs.meta })
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.action, "system.sweep"),
+            sql`${auditLogs.meta}->>'job' = 'deletions-backstop'`,
+          ),
+        )
+        .orderBy(desc(auditLogs.at))
+        .limit(1)
+    )[0]?.meta;
 
   it("erases a self-service request whose job was lost, an hour on, well before the due date", async () => {
     const c = await customer();
@@ -638,10 +652,14 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
       expect((await row(last.id))?.fileKey).toBe(last.key);
       // Tidying: so are its files, though 26 older accounts still fail.
       allDown = false;
-      await expect(sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR))).rejects.toThrow(
-        "26 request(s) failed",
-      );
+      await expect(
+        timedSweep("deletions-backstop", () =>
+          sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR)),
+        ),
+      ).rejects.toThrow("26 request(s) failed");
       expect((await row(last.id))?.fileKey).toBeNull();
+      // The failed run still has its audit row, for the file it did remove.
+      expect(await lastSweepAudit()).toMatchObject({ files: 1, incomplete: true });
     } finally {
       remove.mockRestore();
     }
@@ -705,18 +723,7 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
       expect(await timedSweep("deletions-backstop", run)).toMatchObject({ erased: 0, files: 1 });
       expect(await status()).toBe("discarded");
       expect(await privateStorage.exists(key)).toBe(false);
-      const [entry] = await db()
-        .select()
-        .from(auditLogs)
-        .where(
-          and(
-            eq(auditLogs.action, "system.sweep"),
-            sql`${auditLogs.meta}->>'job' = 'deletions-backstop'`,
-          ),
-        )
-        .orderBy(desc(auditLogs.at))
-        .limit(1);
-      expect(entry?.meta).toMatchObject({ erased: 0, files: 1 });
+      expect(await lastSweepAudit()).toMatchObject({ erased: 0, files: 1 });
       expect((await run()).files).toBe(0);
     },
   );
