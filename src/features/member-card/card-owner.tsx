@@ -1,12 +1,17 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { PushRebind } from "@/features/notifications/PushRebind";
 import { currentPrincipal } from "@/server/authz/principal";
 import { cardOwnerTag } from "@/server/services/member-qr";
 import { CardCacheGuard } from "./CardCacheGuard";
 
 /**
- * Root layout part (streams after the shell): tells the browser whose member card may stay cached. A request
- * without a session cookie costs no query. A failed session read keeps the cache (owner unknown: no guard).
+ * Root layout part (streams after the shell), so on every page: tells the browser whose member card may stay cached,
+ * and on a signed-in one ties this browser's push subscription to the session (P3-07 MUST 7; every page since P5-14:
+ * whoever had the phone before must not go on getting pushes because the new person only opens admin or public pages).
+ * It is the signed-in user's own subscription also while an admin views a shop. An account whose second step is still
+ * open gets no push tied to it: the password alone must not renew a team member's pushes.
+ * A request without a session cookie costs no query. A failed session read keeps the cache (owner unknown: no guard).
  */
 export async function CardOwnerGuard(): Promise<React.JSX.Element | null> {
   const jar = await cookies();
@@ -14,11 +19,19 @@ export async function CardOwnerGuard(): Promise<React.JSX.Element | null> {
     return <CardCacheGuard owner={null} />;
   }
   let owner: string | null;
+  let push = false;
   try {
     const p = await currentPrincipal();
     owner = p ? cardOwnerTag(p.userId) : null;
+    push = p !== null && (p.mfaVerified || (p.adminRole === null && p.shopRoles.length === 0));
   } catch {
     return null;
   }
-  return <CardCacheGuard owner={owner} />;
+  return (
+    <>
+      <CardCacheGuard owner={owner} />
+      {/* Keyed: a sign-in without a page load asks again for the new account. */}
+      {push ? <PushRebind key={owner} /> : null}
+    </>
+  );
 }

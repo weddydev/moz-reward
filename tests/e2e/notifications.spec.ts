@@ -8,7 +8,8 @@ import type { APIRequestContext, Page } from "@playwright/test";
  * P3-07 on the production build: the notification inbox (filters, unread dots, Mark all read, the desktop detail
  * panel, 404 for another user's id), the Wallet bell's count (C-87), a shop's reply opening in view (C-206), and the
  * push flow: no permission prompt on load, the explainer only after points, "Not now" remembered, turning push on from
- * a press, and the subscribe server action refusing a cross-origin POST (security design MUST 8).
+ * a press, and the subscribe server action refusing a cross-origin POST (security design MUST 8). P5-14: push follows the
+ * session on admin, view-as and public pages too, and what still shows on the phone closes at sign-out.
  */
 const SERVER_MS = 15_000;
 
@@ -563,6 +564,106 @@ test.describe("[P3-07] the push flow", () => {
     await page.waitForLoadState("networkidle");
     expect(await subscribed()).toBe(false);
     expect(await count()).toBe(0);
+  });
+
+  test("[P5-14] on admin, view-as and public pages too: the admin's own push stays theirs, the last person's ends", async ({
+    page,
+    context,
+    browserName,
+    signInAs,
+  }) => {
+    test.skip(browserName !== "chromium", "push service stand-in needs Chromium's PushManager");
+    test.setTimeout(120_000);
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    await watchPermission(page, {
+      p256dh: ecdh.getPublicKey().toString("base64url"),
+      auth: randomBytes(16).toString("base64url"),
+    });
+    const owner = await signInAs("owner");
+    const admin = await signInAs("admin_support");
+    const count = async (userId: string) =>
+      (await seed<{ count: number }>(page.request, "push-subscription-count", { userId })).count;
+    const subscribed = (): Promise<boolean> =>
+      page.evaluate(() => (window as unknown as { __sub: unknown }).__sub !== null);
+    await page.goto("/notifications/settings");
+    await page.getByTestId("push-turn-on").click();
+    await expect(page.getByTestId("push-device")).toHaveAttribute("data-state", "on", {
+      timeout: SERVER_MS,
+    });
+    const key = await page.evaluate(() => {
+      const sub = (window as unknown as { __sub: PushSubscription }).__sub;
+      return [...new Uint8Array(sub.options.applicationServerKey as ArrayBuffer)];
+    });
+
+    // The stand-in's subscription is gone with every load; only a page that asks the server gets it back.
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, "permission", {
+        get: () => "granted",
+        configurable: true,
+      });
+    });
+    for (const path of ["/legal/privacy", "/admin", `/admin/shops?q=${owner.shopCode ?? ""}`]) {
+      await page.goto(path);
+      await expect.poll(subscribed, { timeout: SERVER_MS, message: path }).toBe(true);
+      await page.waitForLoadState("networkidle");
+      expect(await count(admin.userId), path).toBe(1);
+    }
+    await page.getByTestId("shop-row").getByRole("link").first().click();
+    await page.getByTestId("view-as-start").click();
+    await expect(page.getByTestId("view-as-banner")).toBeVisible();
+    await expect.poll(subscribed, { timeout: SERVER_MS }).toBe(true);
+    await page.waitForLoadState("networkidle");
+    expect(await count(admin.userId)).toBe(1);
+    expect(await count(owner.userId)).toBe(0);
+
+    // The phone changes hands with nothing kept on it: the browser still holds a subscription that isn't the new
+    // person's, and they open only a public page.
+    await context.clearCookies();
+    const next = await signInAs("customer");
+    await page.addInitScript((bytes) => {
+      void PushManager.prototype.subscribe({ applicationServerKey: new Uint8Array(bytes) });
+    }, key);
+    await page.goto("/legal/privacy");
+    await expect.poll(subscribed, { timeout: SERVER_MS }).toBe(false);
+    expect(await count(next.userId)).toBe(0);
+    expect(await asks(page)).toBe(0);
+  });
+
+  test("[P5-14] what the app still shows on the phone stays on the person's own pages and closes at sign-out", async ({
+    page,
+    context,
+    browserName,
+    signInAs,
+  }) => {
+    test.skip(browserName !== "chromium", "only Chromium lets a test look inside the worker");
+    test.setTimeout(90_000);
+    await signInAs("customer", { profile: true });
+    const started = context.waitForEvent("serviceworker");
+    await page.goto("/wallet");
+    const worker = await started;
+    // Headless Chromium never grants the notification permission, so the worker is given two showing ones.
+    await worker.evaluate(() => {
+      const w = globalThis as unknown as { __showing: number };
+      w.__showing = 2;
+      ServiceWorkerRegistration.prototype.getNotifications = () =>
+        Promise.resolve(
+          Array.from(
+            { length: w.__showing },
+            () => ({ close: () => (w.__showing -= 1) }) as unknown as Notification,
+          ),
+        );
+    });
+    const showing = () =>
+      worker.evaluate(() => (globalThis as unknown as { __showing: number }).__showing);
+    for (const path of ["/me", "/legal/privacy", "/me/security"]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      expect(await showing(), path).toBe(2);
+    }
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect.poll(showing, { timeout: SERVER_MS }).toBe(0);
   });
 
   test("[P3-07] explainer after points, Not now remembered, turned on from a press; a cross-origin POST to subscribe is refused (MUST 8)", async ({
