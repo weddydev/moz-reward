@@ -118,6 +118,10 @@ test("[P3-07] the Wallet asks about one shop; a yes offers notifications there, 
     await shoot(`wallet-offers-prompt-${String(width)}`, { fullPage: false });
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  // KI-52: the next visit waits for this POST's body to end, or WebKit raises "Load failed".
+  const accepted = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined,
+  );
   await card.getByTestId("wallet-offers-prompt-accept").click();
   await expect(toasts(page).getByText("You'll get offers from Bean & Leaf")).toBeVisible({
     timeout: SERVER_MS,
@@ -135,6 +139,7 @@ test("[P3-07] the Wallet asks about one shop; a yes offers notifications there, 
     await expect.poll(asks).toBe(1);
   }
 
+  await (await accepted).finished();
   // Another visit asks about the other shop; "Not now" is remembered on this device.
   await page.goto("/wallet");
   await expect(card).toHaveCount(1, { timeout: SERVER_MS });
