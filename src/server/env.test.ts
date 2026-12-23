@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { generateVapidKeys } from "@/lib/vapid-keys";
 import { parseServerEnv, serverEnvSchema } from "./env";
@@ -147,6 +148,29 @@ describe("[P0-02] server env", () => {
       /ALERT_EMAILS: every entry must be an email address/,
     );
     expect(parseServerEnv(base).ALERT_EMAILS).toEqual([]);
+  });
+
+  it("[P5-12] DATABASE_URL_AUTH may be missing or blank (the worker container has none; boot checks who needs it)", () => {
+    const { DATABASE_URL_AUTH: _auth, ...without } = base;
+    expect(parseServerEnv(without).DATABASE_URL_AUTH).toBeUndefined();
+    expect(parseServerEnv({ ...base, DATABASE_URL_AUTH: "" }).DATABASE_URL_AUTH).toBeUndefined();
+  });
+
+  it("[P5-12] staging parses without any setting moz-deploy leaves out of synthetic.env", () => {
+    const drops = /^readonly SYNTHETIC_DROPS='(.+)'$/m.exec(
+      readFileSync("infra/host/moz-deploy", "utf8"),
+    )?.[1];
+    const dropped = new RegExp(String(drops));
+    const { SECURITY_CONTACT: _c, SECURITY_TXT_EXPIRES: _e, ...rest } = prod;
+    const staging = Object.fromEntries(
+      Object.entries({
+        ...rest,
+        APP_ENV: "staging",
+        APP_URL: "https://staging.mozrewards.co.uk",
+      }).filter(([name]) => !dropped.test(`${name}=`)),
+    );
+    expect(Object.keys(staging).some((name) => /^(S3_|VAPID_|GOOGLE_)/.test(name))).toBe(false);
+    expect(parseServerEnv(staging).APP_ENV).toBe("staging");
   });
 
   it("[P0-12] C-24 ADMIN_IP_ALLOWLIST: unset = no list; a bad entry fails the boot without echoing it", () => {

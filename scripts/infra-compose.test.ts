@@ -187,13 +187,17 @@ describe("[P0-15] compose stacks", () => {
       }
       const envFiles = (name: string): string[] =>
         (services[name]?.env_file ?? []).map((f) =>
-          f.path.replace(/^.*env\/([\w-]+)\.env$/, f.required ? "$1" : "$1?"),
+          f.path.replace(/^.*env\/([\w-]+)\.env\}?$/, f.required ? "$1" : "$1?"),
         );
       // P2-16 step N: staging web also reads the optional load-test.env; production and the worker never do.
       const web = env === "staging" ? ["web", "load-test?"] : ["web"];
       expect(envFiles("web-1")).toEqual(web);
       expect(envFiles("web-2")).toEqual(web);
       expect(envFiles("worker")).toEqual(["worker"]);
+      // fu-A-p512host D: moz-deploy names a smaller file when it wrote one; an older moz-deploy sets nothing.
+      expect(services.worker?.env_file).toEqual([
+        { path: "${MOZ_WORKER_ENV:-${MOZ_ETC:?}/env/worker.env}", required: true },
+      ]);
       for (const [name, s] of Object.entries(services))
         if (!name.startsWith("web-") || env !== "staging")
           expect(JSON.stringify(s.env_file ?? []), name).not.toContain("load-test");
