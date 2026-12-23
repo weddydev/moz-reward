@@ -8,6 +8,18 @@ import { newId } from "@/lib/id";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import type { ShopStatus } from "@/lib/plan-state";
+import {
+  incomingKeyOf,
+  listingPublicPrefixOf,
+  type UploadKeyRef,
+  variantPrefixOf,
+} from "@/lib/uploads";
+import {
+  incomingStorage,
+  privateStorage,
+  storage,
+  storageConfigured,
+} from "@/server/integrations/storage";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { recordAudit } from "@/server/services/audit";
@@ -623,9 +635,20 @@ export async function optInLoadMembers(database: Database): Promise<number> {
 
 export type LoadRemovalPreview = LoadCounts &
   LoadMarketCounts & {
+    /** Listing photos load accounts uploaded (a tester's; the seed makes none): rows, with their stored files. */
+    uploads: number;
     /** Memberships of accounts that aren't load accounts in load shops: they go with the shop. 0 is expected. */
     attached: number;
   };
+
+/** Every upload a load account owns: always a `listing` photo (`uploads_owner_shape`; a shop's image has no owner). */
+async function loadUploads(database: Database | Transaction): Promise<UploadKeyRef[]> {
+  return [
+    ...(await database.execute<{ id: string }>(sql`
+      SELECT up.id FROM uploads up JOIN users u ON u.id = up.owner_user_id
+       WHERE u.id::text LIKE ${like} AND u.email LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}`)),
+  ].map(({ id }) => ({ id, shopId: null, purpose: "listing" as const }));
+}
 
 /** Read-only: what {@link removeLoadSeed} would find now (P5-11). */
 export async function loadRemovalPreview(database: Database): Promise<LoadRemovalPreview> {
@@ -640,6 +663,7 @@ export async function loadRemovalPreview(database: Database): Promise<LoadRemova
       return {
         ...(await loadCounts(tx)),
         ...(await loadMarketCounts(tx)),
+        uploads: (await loadUploads(tx)).length,
         attached: Number(row?.n ?? 0),
       };
     },
@@ -674,11 +698,27 @@ export type LoadRemoval = {
  * `remove`: deletes every load account (their profiles, memberships, team rows, sessions and game sessions go by
  * cascade, and since P4-10 F the load sellers' seller rows and listings with their reveals: a foreign key's cascade
  * runs as the table's owner, so no `current_user`-keyed retention guard stops it, KI-255), then the load shops.
+ * Their uploads go first, as `uploads.owner_user_id` is RESTRICT: every stored file (the raw original, the private
+ * variants, the public copy), then the rows. Storage failing stops the run before any row is deleted; an upload made
+ * in between fails the foreign key and rolls everything back. Both are safe to run again.
  * An open moderation item on a load listing is not touched (a person's report): it is counted in `moderationOpen`. A load-id account with a
  * non-load email is not deleted and shows in `left.users`: loud, never silently widened.
  */
 export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
+  const uploads = await loadUploads(database);
+  for (const u of uploads) {
+    await incomingStorage.delete(incomingKeyOf(u));
+    await privateStorage.deletePrefix(variantPrefixOf(u));
+    // No public bucket configured (KI-235): nothing was ever published.
+    if (storageConfigured("public")) await storage.deletePrefix(listingPublicPrefixOf(u));
+  }
+  const uploadIds = uploads.map((u) => u.id).join(",");
   const removal = await database.transaction(async (tx) => {
+    if (uploads.length > 0) {
+      const gone = sql`ANY (string_to_array(${uploadIds}, ',')::uuid[])`;
+      await tx.execute(sql`DELETE FROM listing_photos WHERE upload_id = ${gone}`);
+      await tx.execute(sql`DELETE FROM uploads WHERE id = ${gone}`);
+    }
     // In batches, like the seed: each user's cascades (profiles, memberships, sessions, SET NULL references) run
     // per row, and 50,000 at once outlast the role's statement timeout.
     for (;;) {
@@ -717,7 +757,15 @@ export async function removeLoadSeed(database: Database): Promise<LoadRemoval> {
       actorRole: "system",
       action: "load_seed.run",
       entity: "load_seed",
-      meta: { mode: "remove", ...left, ...marketLeft, moderationOpen, ledgerKept, consentsKept },
+      meta: {
+        mode: "remove",
+        ...left,
+        ...marketLeft,
+        uploadsRemoved: uploads.length,
+        moderationOpen,
+        ledgerKept,
+        consentsKept,
+      },
     });
     return { left, marketLeft, moderationOpen, ledgerKept, consentsKept };
   });

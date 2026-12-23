@@ -504,6 +504,7 @@ describe("[P2-16] load seed: CLI", () => {
         ledgerEntries: 60,
         sellers: 0,
         listings: 0,
+        uploads: 0,
       })}; other accounts' memberships in load shops 1`,
     ]);
     const [still] = await rows<{ n: number }>(sql`
