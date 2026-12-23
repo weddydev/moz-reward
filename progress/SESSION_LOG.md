@@ -3270,3 +3270,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI 51218340332 was red only from ESLint out of heap at 4 GB: cap 6 GB (`a00a6d86`, KI-386; `package.json` lock held until landing).
 - `fu-B-c114` pushed at `e77d84bf`: the mock camera restarts a stalled WebKit track; spec-repeat ×20 of both tests 40/40 on webkit and 40/40 on iphone14 (KI-96). Its full CI run not read yet.
 - Left off: rebase `fu-B-p601tool` onto main, CI, `gate:task`, land; then `fu-B-c114`.
+
+## 2026-12-23 (10:22 IST) — lane A — fu-A-p514db landed, fu-A-p514low2 on staging (autopilot)
+- `fu-A-p514db`: `gate:task P5-14 P5-01 P4-08 P1-10` PASS on `dc27b362` (unit 6351, int 8562, E2E 76 passed, 2 skipped; release check PASS); the rebase added only `1218d002`. CI 51229775906 green on `a2494bef` at attempt 2 (attempt 1: KI-278, a test fluke). Security PASS, last two commits re-reviewed.
+- Migrations 0148–0151: passkey counter only rises; a customer's confirm on an admin's deletion request; device signals keep the later last-seen; `moz_auth` updates six `users` columns only. No row rewritten or deleted.
+- `fu-A-p514low2` on staging: main CI 51235407514 green, Deploy 51241207233 success on try 1, 12 pages fine (`/join` included) and sign-in limits as expected (09:26).
+- Sentry clean at ~10:04 (Badshah looked, all environments, 24 h). NOT VERIFIED: a real Google sign-in on staging after 0151 (needs a person); Edit profile's early typing on staging (needs a signed-in person).
+- `wip/fu-A-p514ui` (`5cf0ea60`): CI 51238562201 red on its own new test (celebrations.spec:819, webkit + iphone14), and the J5 keyboard repeat (51238668523) red; both being looked into. Usage limit 09:05–10:10.

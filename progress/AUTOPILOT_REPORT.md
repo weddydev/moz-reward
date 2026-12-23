@@ -40,14 +40,17 @@ Running.
 - **P5-11 preparation** on main: load-test profiles, a restart test and a lost-or-doubled-job check, tried on a laptop only. On staging, checked 08:06.
 - **Follow-up batch 1** (`fu-A-p514low`) on main: eight small security and robustness fixes from earlier reviews, and test runs in two folders no longer disturb each other.
 - **Follow-up batch 2** (`fu-A-p514low2`) on main: eight older review fixes, and Edit profile no longer loses a name or phone number typed before the page is ready. Batch 1 is on staging, checked 08:41.
+- **Database batch** (`fu-A-p514db`) on main: passkeys, account deletion, device signals and the sign-in role's rights are stricter in the database itself (migrations 0148–0151). Batch 2 is on staging.
 ### Parked (needs you)
 - **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
-- **Sentry:** Claude can't open it. Look for new errors since 02:00 on 23 Dec.
+- **One Google sign-in on staging** once `fu-A-p514db` is live (~1 min): sign in with a Google account you've used there before. The sign-in role's rights got narrower, and only a real sign-in proves that path. Sentry was clean at 10:04 (Badshah looked).
 - **P5-12 F–L** (production): needs H-110 (you), H-104 and H-105 (Badshah). Suggested: H-110 with Claude on 23 Dec in the day; don't add the staging hostname before the cut-over.
 ### Decisions to review
 - The landing check (`pnpm parallel status --land`) now compares code instead of counting merge commits (DECISIONS 23 Dec); it had blocked C-313 although the code was the same.
 - The staging deploy now tries its SSH connection six times (KI-252), but step K's deploy showed it doesn't help: about one GitHub machine in four can't reach the server at all, and a re-run on another machine is what works. **H-110 (Tunnel) is the real fix and the most useful thing to do today.**
 - Lane A queued an extra item, `fu-A-p514low`: eight small fixes from earlier security reviews.
+- `/join` now says "Company number" for every country (the longer label was cut off on small phones); the hint under it names each country's own number.
+- **Badshah's answers that also bind you:** H-138 "all default" (how the demo shops move to production; DECISIONS 23 Dec) and the support model (business hours, no 24/7 rota; RUNBOOK §57, ADMIN_GUIDE §8). Object any time before the real move.
 ### Questions
 - **P5-11 load test on production:** a full run leaves about 50,000 points entries and 10,000 consent records that can't be deleted, by design. Suggested: run it on the empty production database, then re-create that database. Not needed before P5-12 F–L.
 - **A shop owner or team member who loses both their phone and their backup codes** can't get back in: nothing resets their two-step sign-in. It changes a security control, so nothing was built. Suggested: the same rule as customer account recovery (one admin opens it after an identity check, a different admin approves it, a wait with a cancel link to the owner's email, then they set up two-step again).
