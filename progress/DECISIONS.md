@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — Demo seed: only a rejected photo stops it (P5-14, lane A)
+Decision: when a worker took a demo photo's image job first, `ready` is used, `rejected` stops the seed, and anything else (`submitted`, `failed`, `expired`, gone) skips that listing's photos with a warning that names the status.
+Why: the seed runs in every staging release, so a worker hiccup must not break a deploy; a rejected committed photo is our own mistake and every later run would meet it again.
+Consequence / revisit when: the same listing's warning shows up release after release: its photo needs a look.
+
 ## 2026-12-23 — A person's name may hold `<` and `>` (P5-14, lane A)
 Decision: the name field stays as it is (hidden characters refused, at least one letter, a length limit); `<` and `>` are not refused.
 Why: nothing draws a name as markup: React escapes it on screen and in every email's HTML part (all templates with a name are tested), and a PDF draws text only. Refusing characters at one field would hide a missing escape elsewhere, not fix it.

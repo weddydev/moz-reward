@@ -36,9 +36,9 @@ import type { Database } from "./client";
 
 /**
  * D2 security review MEDIUM 2: the photo's image job was run by someone else first (a worker up during the staging
- * seed takes the job from `submitUpload`'s outbox row) and the upload isn't `ready` yet (still
- * `submitted`: a job has no status of its own while it runs). The listing's photos are skipped like a quota refusal; the next run adds them. An upload that ended
- * any other way stops the seed.
+ * seed takes the job from `submitUpload`'s outbox row) and the upload isn't `ready`: still `submitted`, or the worker
+ * gave up on it (`failed`, `expired`). The listing's photos are skipped like a quota refusal; the next run adds them.
+ * Only a `rejected` photo stops the seed, which runs in every staging release.
  */
 export class DemoPhotoRaced extends Error {
   readonly code = "RACED";
@@ -46,7 +46,7 @@ export class DemoPhotoRaced extends Error {
     readonly file: string,
     readonly status: string,
   ) {
-    super(`demo photo ${file}: the image job runs elsewhere (upload ${status})`);
+    super(`demo photo ${file}: the image job ran elsewhere (upload ${status})`);
     this.name = "DemoPhotoRaced";
   }
 }
@@ -98,9 +98,9 @@ async function uploadOne(
   if ("skipped" in done && (done.skipped === "not-submitted" || done.skipped === "lost-race")) {
     const row = await readUpload(scope, issued.uploadId);
     if (row?.status === "ready") return issued.uploadId;
-    if (row?.status === "submitted") throw new DemoPhotoRaced(file, row.status);
-    // Failed, rejected or gone: the photo itself is the problem, and the next run would meet it again.
-    throw new Error(`demo photo ${file}: the upload ended ${row?.status ?? "gone"}`);
+    // Refused: the committed photo itself is the problem, and every later run would meet it again.
+    if (row?.status === "rejected") throw new Error(`demo photo ${file}: the upload was rejected`);
+    throw new DemoPhotoRaced(file, row?.status ?? "gone");
   }
   throw new Error(`demo photo ${file}: the image job answered ${JSON.stringify(done)}`);
 }
