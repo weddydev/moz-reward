@@ -225,6 +225,85 @@ test("[P3-03] a lapsed plan keeps feedback readable and pauses the reply", async
   }
 });
 
+for (const stars of [1, 5]) {
+  test(`[P3-03] a new ${String(stars)} star review shows for the shop and the customer without a reload`, async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    const NOTE = "The new blend is lovely.";
+    const context = await newClientContext(browser, baseURL ?? "");
+    try {
+      const { userId } = await seed<{ userId: string }>(context.request, "session", {
+        role: "customer",
+        profile: true,
+      });
+      const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+        status: "active",
+        name: "Brew & Bloom Café",
+        details: true,
+        programme: "sample",
+        memberUserId: userId,
+        visits: 1,
+      });
+      await signInAs("owner", { shopId });
+      await page.goto("/dashboard/feedback");
+      await expect(page.getByTestId("shop-realtime")).toHaveAttribute("data-realtime", "open");
+      await expect(page.getByText("No feedback yet")).toBeVisible();
+      await expect(page.getByTestId("feedback-no-google")).toHaveCount(0);
+
+      const member = await context.newPage();
+      await member.goto(`/shops/${shopId}?rate=1`);
+      const sheet = member.getByRole("dialog", { name: "How was Brew & Bloom Café?" });
+      await sheet
+        .getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" })
+        .click({ timeout: SERVER_MS });
+      await sheet.getByTestId("review-submit").click();
+      await sheet.getByLabel("Add a note (optional)").fill(NOTE);
+      await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+      await expect(sheet.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible({
+        timeout: SERVER_MS,
+      });
+      // The sheet still says so once the page behind it has the new review.
+      const own = member.getByTestId("own-feedback");
+      await expect(own).toContainText(NOTE, { timeout: SERVER_MS });
+      await expect(sheet.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible();
+
+      await relay(context.request, shopId);
+      await expect(page.getByText(NOTE)).toBeVisible({ timeout: SERVER_MS });
+      await expect(page.getByTestId("feedback-average")).toContainText(stars.toFixed(1));
+      await shoot(`feedback-live-${String(stars)}`);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test("[P3-03] a shop without a Google Place ID is told customers can't post on Google yet", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const { shopId } = await seed<{ shopId: string }>(page.request, "shop", {
+    status: "active",
+    name: "Brew & Bloom Café",
+    programme: "sample",
+  });
+  await signInAs("owner", { shopId });
+  await page.goto("/dashboard/feedback");
+  const notice = page.getByTestId("feedback-no-google");
+  await expect(notice).toBeVisible({ timeout: SERVER_MS });
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await shoot(`feedback-no-google-${String(width)}`);
+  }
+  await notice.getByRole("link", { name: "Open Settings" }).click();
+  await expect(page.getByLabel("Google Place ID")).toBeVisible({ timeout: SERVER_MS });
+});
+
 test("[P3-03] the customer sees their own feedback, and the shop's reply as it arrives", async ({
   page,
   browser,

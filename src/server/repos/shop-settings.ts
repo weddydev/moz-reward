@@ -149,6 +149,17 @@ export async function lockSettingsShop(
  * The profile fields as the Settings form shows them (empty text for none), read inside the save's transaction after
  * `lockSettingsShop`: the stale-tab check compares them with what the form was loaded with (P4-10, FOLLOWUPS L130).
  */
+/** Whether the shop has a Google Place ID: without one no customer is offered "Post on Google" (PRODUCT §7). */
+export async function hasGooglePlace(scope: ShopReadScope): Promise<boolean> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({ placeId: shops.googlePlaceId })
+      .from(shops)
+      .where(eq(shops.id, shopId(scope))),
+  );
+  return Boolean(row?.placeId);
+}
+
 /**
  * DI-01 (security design check M3): the shop's country, read from its row for the settings rules (location, profile
  * phone). Never taken from the client. A shop the scope can't see reads as the UK; the save then finds no row.

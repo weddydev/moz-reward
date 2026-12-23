@@ -10,6 +10,7 @@ import { StarRating } from "@/components/ui/StarRating";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { browserQueueStorage } from "@/features/shop/request-queue";
+import type { YearMonth } from "@/lib/age";
 import {
   type FeedbackChip,
   googleReviewUrl,
@@ -31,6 +32,7 @@ import {
 } from "./feedback-queue";
 import { clearReviewDraft, readReviewDraft, writeReviewDraft } from "./review-draft";
 import { ReviewHelp } from "./ReviewHelp";
+import { ReviewHelpAge } from "./ReviewHelpAge";
 
 const [GOOGLE, PRIVATE] = RATING_CHOICES;
 
@@ -68,6 +70,7 @@ export default function ReviewSheet({
   chipList,
   userId,
   aiHelp,
+  askAge = null,
   receiptId,
   open,
   onClose,
@@ -80,6 +83,8 @@ export default function ReviewSheet({
   userId: string | null;
   /** Review help is on and the customer is 18+ (P3-02). */
   aiHelp: boolean;
+  /** Review help is on and only the member's 18+ answer is missing: this month in London, for the question. */
+  askAge?: YearMonth | null;
   /** The receipt it was opened from. */
   receiptId: string | null;
   open: boolean;
@@ -120,6 +125,13 @@ export default function ReviewSheet({
   const [byHand, setByHand] = useState<{ text: string | null } | null>(null);
   /** A visitor pressed "Send to the shop privately": the status line asks them to sign in. */
   const [visitorAsked, setVisitorAsked] = useState(false);
+  /** They confirmed 18+ in this sheet: the help shows at once, before the page behind refreshes. */
+  const [adultNow, setAdultNow] = useState(false);
+  const helpRef = useRef<HTMLDivElement>(null);
+  /** The button just pressed is gone (age question, then the help): focus stays in the sheet, on the group around it. */
+  const focusHelp = (): void => {
+    helpRef.current?.focus({ preventScroll: true });
+  };
   const statusRef = useRef<HTMLParagraphElement>(null);
   // Kept while the sheet is open and unsent; closing it (Back too) or sending it lets the draft go.
   useEffect(() => {
@@ -271,6 +283,11 @@ export default function ReviewSheet({
               Submit rating
             </Button>
           )}
+          {submitted && shop.placeId && !byHand && !status ? (
+            <p className="text-small text-ink-2 text-center" data-testid="review-google-hint">
+              Google opens in a new tab. Paste your words there and press Post to publish them.
+            </p>
+          ) : null}
           {byHand && shop.placeId ? (
             <div className="flex flex-col gap-2" data-testid="review-by-hand">
               {byHand.text ? (
@@ -372,19 +389,39 @@ export default function ReviewSheet({
             </p>
           ) : null}
           {/* Review help is for signed-in members confirmed 18+ (P3-02): a visitor's age can't be known. */}
-          {aiHelp && userId !== null ? (
-            <ReviewHelp
-              review={{ shopId: shop.id, stars, chips, note }}
-              drafted={ownWords !== null}
-              onDraft={(draft) => {
-                setOwnWords(note);
-                setNote(draft);
-              }}
-              onUndo={() => {
-                setNote(ownWords ?? "");
-                setOwnWords(null);
-              }}
-            />
+          {userId !== null && (aiHelp || askAge) ? (
+            <div
+              ref={helpRef}
+              tabIndex={-1}
+              role="group"
+              aria-label="Help with your review"
+              className="shadow-none! outline-none!"
+            >
+              {askAge && !aiHelp && !adultNow ? (
+                <ReviewHelpAge
+                  today={askAge}
+                  keepFocus={focusHelp}
+                  onConfirmed={() => {
+                    setAdultNow(true);
+                    focusHelp();
+                  }}
+                />
+              ) : null}
+              {aiHelp || adultNow ? (
+                <ReviewHelp
+                  review={{ shopId: shop.id, stars, chips, note }}
+                  drafted={ownWords !== null}
+                  onDraft={(draft) => {
+                    setOwnWords(note);
+                    setNote(draft);
+                  }}
+                  onUndo={() => {
+                    setNote(ownWords ?? "");
+                    setOwnWords(null);
+                  }}
+                />
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>

@@ -11,7 +11,13 @@ import ReviewSheet from "./ReviewSheet";
 const action = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ sendFeedbackAction: action }));
 vi.mock("@/components/ui/Toast", () => ({ toast: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/shops/abc" }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/shops/abc",
+  useRouter: () => ({ refresh }),
+}));
+const confirmAdult = vi.hoisted(() => vi.fn());
+vi.mock("@/features/age/actions", () => ({ confirmAdultAction: confirmAdult }));
 
 const SHOP = { id: "shop-1", name: "Brew & Bloom", placeId: "ChIJ123" };
 const writeText = vi.fn();
@@ -32,6 +38,7 @@ const sheet = (
   placeId: string | null = SHOP.placeId,
   aiHelp = false,
   chipList: readonly FeedbackChip[] = FEEDBACK_CHIPS,
+  askAge: { month: number; year: number } | null = null,
 ) =>
   render(
     <ReviewSheet
@@ -39,6 +46,7 @@ const sheet = (
       chipList={chipList}
       userId="u1"
       aiHelp={aiHelp}
+      askAge={askAge}
       receiptId={null}
       open
       onClose={() => undefined}
@@ -102,6 +110,69 @@ const says = (line: string) =>
   });
 const fetchDraft = vi.fn<typeof fetch>();
 const answer = (body: object, status = 200) => Response.json(body, { status });
+
+describe("[P3-02] review help before the 18+ answer (human, 23 Dec 2026)", () => {
+  const TODAY = { month: 12, year: 2026 };
+  const answerAge = async (year: string) => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirm your age" }));
+    fireEvent.change(await screen.findByLabelText("Month"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: year } });
+    await press("Continue");
+    await press("Yes, that's right");
+  };
+
+  it.each([1, 2, 3, 4, 5])(
+    "[P3-02] %i star: the question is there, and confirming brings the help with the review kept",
+    async (stars) => {
+      refresh.mockReset();
+      confirmAdult.mockReset().mockResolvedValue({ ok: true, data: { outcome: "confirmed" } });
+      sheet(SHOP.placeId, false, FEEDBACK_CHIPS, TODAY);
+      expect(screen.queryByTestId("review-help")).toBeNull();
+      rate(stars);
+      write("Warm and quick.");
+      await answerAge("1990");
+      expect(confirmAdult).toHaveBeenCalledWith({ month: 3, year: 1990 });
+      expect(help()).toBeInTheDocument();
+      expect(screen.queryByTestId("review-help-age")).toBeNull();
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Warm and quick.");
+      expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+      expect(refresh).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("[P3-02] an under-18 answer says so, brings no help, and both choices still work", async () => {
+    confirmAdult.mockReset().mockResolvedValue({ ok: true, data: { outcome: "under_18" } });
+    sheet(SHOP.placeId, false, FEEDBACK_CHIPS, TODAY);
+    rate(4);
+    await answerAge("2012");
+    expect(screen.queryByTestId("review-help")).toBeNull();
+    expect(screen.queryByTestId("age-form")).toBeNull();
+    expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+
+  it("[P3-02] nothing is asked when the help is off", () => {
+    sheet(SHOP.placeId);
+    expect(screen.queryByRole("button", { name: "Confirm your age" })).toBeNull();
+  });
+});
+
+describe("[P3-01] what Google needs from the customer (human, 23 Dec 2026)", () => {
+  it.each([1, 2, 3, 4, 5])("[P3-01] %i star: the same line before anything is pressed", (stars) => {
+    sheet();
+    expect(screen.queryByTestId("review-google-hint")).toBeNull();
+    rate(stars);
+    expect(screen.getByTestId("review-google-hint")).toHaveTextContent(
+      "Google opens in a new tab. Paste your words there and press Post to publish them.",
+    );
+  });
+
+  it("[P3-01] no line for a shop that isn't on Google", () => {
+    sheet(null);
+    rate(5);
+    expect(screen.queryByTestId("review-google-hint")).toBeNull();
+  });
+});
 
 describe("[P3-01] a Submit step before the choices (fix-qa-1212 Customer 8)", () => {
   it("[fix-qa-1212] Submit is off until a star is picked; the choices appear only once it's pressed", () => {

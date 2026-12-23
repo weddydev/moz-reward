@@ -9,6 +9,7 @@ import { RateVisit } from "@/features/reviews/RateVisit";
 import { MemberShopPage } from "@/features/shop/MemberShopPage";
 import { receiptRow } from "@/features/shop/view";
 import { vaultView } from "@/features/vault/view";
+import { londonYearMonth } from "@/lib/age";
 import { parseShopId } from "@/lib/brand";
 import { countryInText, phoneHomeOf } from "@/lib/countries";
 import { activeChips } from "@/lib/feedback";
@@ -27,7 +28,7 @@ import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
 import { readSetting } from "@/server/services/content-settings";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
-import { offersReviewHelp } from "@/server/services/review-help";
+import { reviewHelpFor } from "@/server/services/review-help";
 import { loadShopLanding } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
@@ -93,6 +94,7 @@ export default async function ShopPage({
       query.rate,
       receipts.map((r) => r.id),
     );
+    const reviewHelp = await reviewHelpFor(scope, shopId);
     return (
       <MemberShopPage
         shop={{ shopId, name: shop.name, logoUrl: shop.logoUrl, muted: shop.muted }}
@@ -114,7 +116,8 @@ export default async function ShopPage({
               shop={{ id: shopId, name: shop.name, placeId: landing.shop.googlePlaceId }}
               chipList={activeChips(await readSetting("review_chips"))}
               userId={scope.userId}
-              aiHelp={await offersReviewHelp(scope, shopId)}
+              aiHelp={reviewHelp === "on"}
+              askAge={reviewHelp === "ask-age" ? londonYearMonth(now) : null}
               autoOpen={rate !== null}
               autoReceiptId={rate?.receiptId ?? null}
             />

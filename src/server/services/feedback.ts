@@ -5,6 +5,7 @@ import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
+import { publishRealtime } from "@/server/realtime/publish";
 import { insertOwnFeedback, lockFeedbackAccount } from "@/server/repos/feedback";
 import { lockOwnMembershipForRequest } from "@/server/repos/point-requests";
 import { isOwnReceipt } from "@/server/repos/receipts";
@@ -76,8 +77,19 @@ export async function sendFeedback(
     },
     tx,
   );
-  // The same job for every rating (COMPLIANCE §1).
-  if (feedbackId)
+  // The same job and the same hint for every rating (COMPLIANCE §1). The hint names nobody and no rating: the shop's
+  // open dashboard and the customer's other devices only read their page again (human, 23 Dec 2026).
+  if (feedbackId) {
     await writeOutbox(scope, tx, "notifications", "feedback-received", { feedbackId });
+    await publishRealtime(
+      scope,
+      tx,
+      [
+        { kind: "shop", id: shopId },
+        { kind: "user", id: scope.userId },
+      ],
+      { type: "notification", data: {} },
+    );
+  }
   return { sent: true };
 }

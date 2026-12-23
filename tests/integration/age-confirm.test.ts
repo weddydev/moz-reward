@@ -16,7 +16,7 @@ import {
   readOwnAge,
 } from "@/server/services/age";
 import { loadOfferDetail } from "@/server/services/offers-feed";
-import { offersReviewHelp } from "@/server/services/review-help";
+import { reviewHelpFor } from "@/server/services/review-help";
 import {
   makeAdmin,
   makeCustomerProfile,
@@ -302,7 +302,7 @@ describe("[P4-03] the flag set by the confirmation unlocks the existing consumer
       )[0]?.d;
 
     expect(await loadOfferDetail(scope, offerId)).toBeNull();
-    expect(await offersReviewHelp(scope, shop.id)).toBe(false);
+    expect(await reviewHelpFor(scope, shop.id)).toBe("ask-age");
     expect(await adultMarketing()).toEqual([]);
     const handleName = await boardName();
     expect(handleName).not.toContain("Aisha");
@@ -313,7 +313,7 @@ describe("[P4-03] the flag set by the confirmation unlocks the existing consumer
     });
 
     expect((await loadOfferDetail(scope, offerId))?.id).toBe(offerId);
-    expect(await offersReviewHelp(scope, shop.id)).toBe(true);
+    expect(await reviewHelpFor(scope, shop.id)).toBe("on");
     expect(await adultMarketing()).toEqual([c.id]);
     expect(await boardName()).toBe("Aisha K.");
   });

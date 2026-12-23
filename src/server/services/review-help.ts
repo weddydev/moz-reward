@@ -3,6 +3,7 @@ import { chipsById, NO_DRAFT } from "@/lib/feedback";
 import type { CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { draftReview } from "@/server/integrations/ai";
+import { readOwnAgeState } from "@/server/repos/age";
 import { type Reviewer, readOwnReviewer } from "@/server/repos/review-help";
 import { filterDraft } from "@/server/review-help/filter";
 import { readSetting } from "./content-settings";
@@ -19,11 +20,20 @@ export const REVIEW_HELP_MESSAGES = {
 
 const isAdult = (r: Reviewer): boolean => r.isAdultConfirmed && r.adultConfirmedAt !== null;
 
-/** Whether the review sheet shows "Help me write it": the flag is on and the member is 18+, whatever they rate. */
-export async function offersReviewHelp(scope: CustomerScope, shopId: string): Promise<boolean> {
-  if (!(await isEnabled("ai_review_help"))) return false;
+/**
+ * What the review sheet shows under the note, whatever they rate: "Help me write it" (`on`: the flag is on and the
+ * member is 18+), the age question (`ask-age`: on, but they haven't answered it yet), or nothing (`off`, also after an
+ * under-18 answer: asking again would invite another answer).
+ */
+export async function reviewHelpFor(
+  scope: CustomerScope,
+  shopId: string,
+): Promise<"on" | "ask-age" | "off"> {
+  if (!(await isEnabled("ai_review_help"))) return "off";
   const reviewer = await readOwnReviewer(scope, shopId);
-  return reviewer !== null && isAdult(reviewer);
+  if (!reviewer) return "off";
+  if (isAdult(reviewer)) return "on";
+  return (await readOwnAgeState(scope)).lockedUntil === null ? "ask-age" : "off";
 }
 
 /**
