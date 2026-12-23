@@ -235,6 +235,7 @@
   --rank-silver: radial-gradient(circle at 35% 30%, #ffffff, #d5d8dd 45%, #a3a8b0 75%, #6d727a);
   --rank-bronze: radial-gradient(circle at 35% 30%, #ffe6d0, #dca273 45%, #b5733f 75%, #7d4a22);
   --rank-ink: #2b2118;
+  --rank-rim: #3c280c;
   /* Gold Vault (PD-10; reference `#ingot` gradients and strokes, `.vault`, `.v-rays`, `.reward-card`, `.digits`). */
   --ingot-liquid-0: #ffe9a6;
   --ingot-liquid-1: #f2c14e;
