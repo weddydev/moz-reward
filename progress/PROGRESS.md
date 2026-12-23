@@ -29,7 +29,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 ### Lane A · talha.syed
 - **Last updated:** 2026-12-23 08:07 IST, talha.syed (autopilot; **no soft stop for this session: runs until talha.syed says stop**, human 23 Dec ~06:40; restart timer 10:21)
 - **Now:** C-313, C-231, step K and `fu-A-p511prep` on staging and checked (08:06). `fu-A-p514low` merged to main (CI 51220118966 green on `81d70b61`); main's CI, Deploy and the staging check follow. A Deploy that times out on ssh: re-run it (KI-252).
-- **Next (exact):** `fu-A-p514low2` (`../moz-p514low2` `1218d002`, CI 51228858395 running; its first CI was red on iphone14, Edit profile's fields, fixed) → `fu-A-p514db` (`../moz-p514db` `a2494bef`, `gate:task` PASS, security PASS, push and CI to come; migrations 0148–0151). Each is stacked on the one before. Then `fu-A-p514ui` (`../moz-p514ui`, a subagent is running its gate).
+- **Next (exact):** `fu-A-p514low2` (`../moz-p514low2` `1218d002`, CI 51228858395 running; its first CI was red on iphone14, Edit profile's fields, fixed) → `fu-A-p514db` (`../moz-p514db` `a2494bef`, `gate:task` PASS, security PASS with its two newest commits in re-review, CI 51229775906 running; migrations 0148–0151). Each is stacked on the one before. Then `fu-A-p514ui` (`../moz-p514ui`, a subagent is running its gate).
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
