@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TextArea, TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { SEGMENT_LABELS } from "@/features/customers/view";
+import { privateOfferReach } from "@/lib/announcements";
 import { OFFER_LIMITS, OFFER_SEGMENTS, type OfferSegment } from "@/lib/offers/rules";
 import { addLondonDays } from "@/lib/time";
 import { sendPrivateOfferAction } from "./actions";
@@ -34,9 +35,12 @@ export function PrivateOfferForm({
   country: string | undefined;
   onSent: () => void;
 }): React.JSX.Element {
-  const [segment, setSegment] = useState<OfferSegment>(
-    "segment" in target ? target.segment : "lapsed",
+  // The Customers page: the tab the owner is on, or no group yet. Nothing is chosen for them.
+  const [segment, setSegment] = useState<OfferSegment | "">(
+    "segment" in target ? (target.segment ?? "") : "",
   );
+  const [reach] = useState(() => privateOfferReach(new Date(), country));
+  const needsGroup = "segment" in target && segment === "";
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [terms, setTerms] = useState("");
@@ -52,7 +56,7 @@ export function PrivateOfferForm({
 
   const submit = async (e: React.SubmitEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || needsGroup) return;
     const endsAt = fromShopFields(endDate, endTime, country);
     setFormError(null);
     if (!endsAt) {
@@ -69,7 +73,10 @@ export function PrivateOfferForm({
         terms,
         endsAt: endsAt.toISOString(),
         ageRestricted: adults,
-        target: "name" in target ? { membershipId: target.membershipId } : { segment },
+        target:
+          "name" in target
+            ? { membershipId: target.membershipId }
+            : { segment: segment as OfferSegment },
       }),
     );
     setBusy(false);
@@ -94,6 +101,8 @@ export function PrivateOfferForm({
       {"segment" in target ? (
         <Select
           label="Who gets it"
+          placeholder="Choose a group"
+          hint={needsGroup ? "Nothing is sent until you choose." : undefined}
           value={segment}
           options={OFFER_SEGMENTS.map((value) => ({ value, label: SEGMENT_LABELS[value] }))}
           onChange={(e) => {
@@ -161,15 +170,21 @@ export function PrivateOfferForm({
         label="Adults only (18+)"
         description="For alcohol or anything else for over-18s."
       />
-      <p className="text-small text-ink-2">
-        Goes only to members who accept offers from you. They can accept or skip it.
+      <p className="text-small text-ink-2" data-testid="private-offer-reach">
+        {reach} They can accept or skip it.
       </p>
       {formError ? (
         <p role="alert" className="text-small text-danger" data-testid="private-offer-error">
           {formError}
         </p>
       ) : null}
-      <Button type="submit" block loading={busy} data-testid="private-offer-send">
+      <Button
+        type="submit"
+        block
+        loading={busy}
+        disabled={needsGroup}
+        data-testid="private-offer-send"
+      >
         Send offer
       </Button>
     </form>

@@ -10,7 +10,7 @@ import {
   updateOffer,
 } from "@/server/services/offers";
 import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
-import { PRIVATE_OFFER_MESSAGES, sendPrivateOffer } from "@/server/services/private-offers";
+import { privateOfferSent, sendPrivateOffer } from "@/server/services/private-offers";
 import { renderBannerUpload } from "@/server/services/uploads";
 import {
   createOfferInput,
@@ -119,6 +119,6 @@ export const sendPrivateOfferAction = defineAction({
   transaction: true,
   handler: async ({ shopId: _shop, ...input }, scope, { tx, ip }) => {
     await sendPrivateOffer(scope, { ...input, ip }, need(tx));
-    return { message: PRIVATE_OFFER_MESSAGES.sent };
+    return { message: await privateOfferSent(scope, need(tx)) };
   },
 });

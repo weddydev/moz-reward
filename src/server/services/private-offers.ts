@@ -1,4 +1,5 @@
 import "server-only";
+import { privateOfferReach } from "@/lib/announcements";
 import { newId } from "@/lib/id";
 import { checkShopOfferWindow, OFFER_MESSAGES } from "@/lib/offers/rules";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
@@ -18,16 +19,16 @@ import {
   type PrivateOfferTarget,
   readDelivery,
 } from "@/server/repos/private-offers";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { audit } from "./audit";
 import { assertPlanAllows } from "./plan-guard";
 
 /**
  * Private offers (P3-06, PRODUCT §8, §14; plan `docs/phases/P3-06-plan.md` §5). Sending stores the offer and its
- * target and always gives one answer: who received it would reveal consent, mute and 18+ state. The job picks the
+ * target and always gives one answer (`privateOfferSent`): who received it would reveal consent, mute and 18+ state. The job picks the
  * recipients. Accept is a claim (`claimOffer`).
  */
 export const PRIVATE_OFFER_MESSAGES = {
-  sent: "Sent to members who accept offers.",
   accepted: "You've already accepted this offer.",
   gone: "This offer is no longer available.",
   memberMissing: "We couldn't find that member.",
@@ -77,6 +78,13 @@ export async function sendPrivateOffer(
   });
   return { offerId: id };
 }
+
+/** The sender's one answer, on the shop's clock. */
+export const privateOfferSent = async (
+  scope: ShopScope,
+  tx: Transaction,
+  now: Date = new Date(),
+): Promise<string> => `Sent. ${privateOfferReach(now, await readShopCountry(scope, tx))}`;
 
 /** Members per transaction (one notice call, one realtime hint). */
 const PAGE = 100;

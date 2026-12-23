@@ -187,7 +187,7 @@ export const headlineFromTitle = (title: string): string =>
 export function initialDraft(
   source: EditorSource | null,
   now: Date,
-  opts: { kind?: OfferKind; country?: string | undefined } = {},
+  opts: { kind?: OfferKind; country?: string | undefined; isNew?: boolean } = {},
 ): Draft {
   const { country } = opts;
   const today = shopDate(now, country);
@@ -213,7 +213,8 @@ export function initialDraft(
     claimsPerCustomer: String(source?.claimsPerCustomer ?? 1),
     stockOn: source?.stockLimit != null,
     stock: source?.stockLimit != null ? String(source.stockLimit) : "",
-    notify: source?.notify ?? false,
+    // On for a new offer (a Re-post or a copy is one too); an existing one keeps its own choice (DECISIONS 23 Dec).
+    notify: source === null || opts.isNew === true || source.notify,
     bannerMode: banner && !banner.spec ? "upload" : "template",
     spec,
     headlineTouched: banner?.spec != null,

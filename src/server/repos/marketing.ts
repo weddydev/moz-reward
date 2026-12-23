@@ -95,8 +95,18 @@ export async function insertMarketingNotifications(
 ): Promise<{ id: string; userId: string }[]> {
   const rows = await withScope(
     scope,
-    (q) =>
-      q.execute<{ id: string; user_id: string }>(sql`
+    (q) => q.execute<{ id: string; user_id: string }>(marketingNoticesSql(recipients, row)),
+    tx,
+  );
+  return [...rows].map((r) => ({ id: r.id, userId: r.user_id }));
+}
+
+/** The notices' statement (exported, like `privateRecipientsSql`, so the E2E test API runs the job's own SQL). */
+export function marketingNoticesSql(
+  recipients: readonly { id: string; userId: string }[],
+  row: MarketingRow,
+): SQL {
+  return sql`
         INSERT INTO notifications (id, user_id, shop_id, type, category, payload, created_at)
         SELECT r.id, m.user_id, m.shop_id, ${row.type}, 'marketing', ${JSON.stringify(row.payload)}::jsonb,
                ${row.createdAt.toISOString()}::timestamptz
@@ -104,10 +114,7 @@ export async function insertMarketingNotifications(
                       ${sql.param(recipients.map((r) => r.userId))}::uuid[]) AS r(id, user_id)
           JOIN memberships m ON m.user_id = r.user_id AND m.shop_id = ${row.shopId}::uuid
          WHERE ${memberAcceptsMarketing(row.adultsOnly, row.category)}
-        RETURNING id, user_id`),
-    tx,
-  );
-  return [...rows].map((r) => ({ id: r.id, userId: r.user_id }));
+        RETURNING id, user_id`;
 }
 
 /** The Customers page's segment rules (0040/0041, 0067) for the shop's member `m`. */

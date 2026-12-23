@@ -553,6 +553,7 @@ export async function loadOfferEditor(
           row.notify,
           notice && row.ageRestricted ? { ...notice, recipientCount: null } : notice,
           country,
+          row.audience === "segment",
         )
       : null;
   return {

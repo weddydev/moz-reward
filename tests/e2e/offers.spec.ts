@@ -161,7 +161,14 @@ test("[P3-04] the owner posts a Daily Drop with a template banner; a second Drop
     await page.getByTestId("banner-subtext").fill("with any hot drink");
     await expectPreviewBanner(page);
     await shoot("drop-create");
+    // Demo fix, 23 Dec: "Tell your members" is on by default, and the toast says who gets it.
+    await expect(page.getByTestId("offer-notify").getByRole("switch")).toBeChecked();
     await publishWithTemplate(page, shopId);
+    await expect(
+      page
+        .getByRole("region", { name: "Notifications" })
+        .getByText(/^Published\. Members who said yes to your offers /),
+    ).toBeVisible();
 
     const drop = rows(page).filter({ hasText: "Free cookie today" });
     await expect(drop).toHaveCount(1);
@@ -338,7 +345,16 @@ test("[P3-04] C-137: a restricted plan locks the offer form with the reason; End
   const shopId = me.shopId ?? "";
   await openNew(page);
   await fillDetails(page, "Before the lapse", "Posted while the plan was active.");
+  // Demo fix, 23 Dec: switched off, the toast says nobody was told.
+  const notify = page.getByTestId("offer-notify").getByRole("switch");
+  await notify.click();
+  await expect(notify).not.toBeChecked();
   await publishWithTemplate(page, shopId);
+  await expect(
+    page
+      .getByRole("region", { name: "Notifications" })
+      .getByText("Published. Your members weren't told."),
+  ).toBeVisible();
 
   const res = await page.request.post("/api/test/shop-plan", {
     data: { shopId, expiresInDays: -10 },

@@ -16,8 +16,9 @@ const PrivateOfferForm = dynamic(
   { ssr: false },
 );
 
-/** Who gets it: one member (their profile), or a group chosen in the form (the Customers page). */
-export type PrivateTarget = { membershipId: string; name: string } | { segment: OfferSegment };
+/** Who gets it: one member (their profile), or a group chosen in the form (the Customers page; null: none yet). */
+export type PrivateTarget =
+  { membershipId: string; name: string } | { segment: OfferSegment | null };
 
 /**
  * "Send private offer" (P3-06, PRODUCT §8, §14). The answer is always the same: who received it would reveal who accepts
