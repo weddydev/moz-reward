@@ -1,7 +1,6 @@
 import "server-only";
 import { newId } from "@/lib/id";
-import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
-import { dbProcess } from "@/server/db/process";
+import { inJobProcess, mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { env } from "@/server/env";
 import { AppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
@@ -20,7 +19,7 @@ const PROBE_ENVS: ReadonlySet<string> = new Set(["staging", "test"]);
 
 /**
  * The probe mints staff, owner and customer scopes, so it guards itself as well as its CLI does (P4-08 delta security
- * review L1, as `fanoutOwnerScope` in load-fanout.ts): staging and test only, never from the web process.
+ * review L1, as `fanoutOwnerScope` in load-fanout.ts): staging and test only, and only in the worker process.
  */
 function assertProbeAllowed(): void {
   const appEnv = env().APP_ENV;
@@ -28,8 +27,8 @@ function assertProbeAllowed(): void {
     throw new Error(
       `fraud:latency probe awards are for staging and tests only (APP_ENV=${appEnv})`,
     );
-  if (dbProcess() === "web")
-    throw new Error("fraud:latency probe awards run from the CLI, not the web process");
+  if (!inJobProcess())
+    throw new Error("fraud:latency probe awards run from the CLI (the worker process) only");
 }
 
 /** The note on a probe request the probe couldn't approve (the shop's queue then shows why it was declined). */
@@ -58,7 +57,7 @@ async function declineProbeRequest(
  * `fraud:award-check` row, RLS). Every receipt carries `LATENCY_PROBE_ITEM`.
  *
  * The caller guards first (`assertMakeAwardsAllowed`: staging/test, the demo shop) and so does this function
- * (staging/test, not the web process). A customer who already has a request waiting is left alone (the demo's own
+ * (staging/test, worker process only). A customer who already has a request waiting is left alone (the demo's own
  * open request is never approved by the probe), and a customer the service refuses (left, cap reached, erased) is
  * skipped with the reason; the caller decides whether fewer is enough. An approval that doesn't approve (sent to the
  * owner, or refused) declines the probe's own request as the shop's owner (`ownerId`) before it throws.

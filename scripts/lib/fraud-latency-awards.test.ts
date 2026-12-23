@@ -43,11 +43,11 @@ describe("[P4-08] makeProbeAwards guards itself (delta security review L1)", () 
     expect(state.requests).toBe(0);
   });
 
-  it("[P4-08] refuses in the web process (an unset process is the web), even on staging", async () => {
-    for (const kind of ["web", undefined]) {
+  it("[P4-08] refuses in any process but the worker (an unset process is the web), even on staging", async () => {
+    for (const kind of ["web", undefined, "synthetic"]) {
       state.appEnv = "staging";
       g.__mozDbProcess = kind;
-      await expect(probe()).rejects.toThrow(/not the web process/);
+      await expect(probe()).rejects.toThrow(/worker process/);
     }
     expect(state.requests).toBe(0);
   });
