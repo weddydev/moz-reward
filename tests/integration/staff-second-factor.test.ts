@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import {
@@ -30,8 +30,8 @@ import { fakeEmail, makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures
 /**
  * P5-14 fu-A-mfareset step A (docs/plans/fu-A-mfareset.md; security design check 23 Dec 2026): migration 0153's walls.
  * The reset definer and every refusal, who may write a `reenrol` row and how (guard, policies), the other write paths
- * on `staff_invites`, and the invitee's definers re-checking the target each time. Until step C grants it, nobody may
- * run the reset: the first test proves that, the rest grant it to moz_app for this file only.
+ * on `staff_invites`, and the invitee's definers re-checking the target each time. Only moz_app may run the reset (0155,
+ * step C), and only as an admin owner.
  */
 const RESET = "public.admin_reset_staff_second_factor(uuid, uuid, uuid, text)";
 const AUTH = authScope("P5-14 tests: the invitee's definers");
@@ -179,28 +179,28 @@ const accept = async (h: string, userId: string, sessionId: string, mfa = false)
     )
   )?.status;
 
-describe("[P5-14] two-step reset, step A: nothing can start one yet", () => {
-  it("nobody may EXECUTE the reset definer until step C, and no other role can write a `reenrol` row", async () => {
+describe("[P5-14] two-step reset: who can start one", () => {
+  it("only moz_app may EXECUTE the reset definer (0155), and no role can write a `reenrol` row itself", async () => {
     const [fn] = await db().execute(sql`
       SELECT pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef, p.proconfig AS config,
              has_function_privilege('moz_app', p.oid, 'EXECUTE') AS app,
              has_function_privilege('moz_auth', p.oid, 'EXECUTE') AS auth,
              has_function_privilege('moz_worker', p.oid, 'EXECUTE') AS worker,
-             EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-                      WHERE a.grantee <> p.proowner) AS anyone
+             (SELECT array_agg(a.grantee::regrole::text || ':' || a.privilege_type)
+                FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+               WHERE a.grantee <> p.proowner) AS grants
         FROM pg_proc p WHERE p.oid = ${RESET}::regprocedure`);
     expect(fn).toEqual({
       owner: "moz_admin_2fa_reset",
       secdef: true,
       config: ["search_path=pg_catalog, public, pg_temp"],
-      app: false,
+      app: true,
       auth: false,
       worker: false,
-      anyone: false,
+      grants: ["moz_app:EXECUTE"],
     });
     const { shop, owner, member } = await team();
     const admin = await adminOwner();
-    expect(await codeOf(() => reset(admin, shop.id, member.id))).toBe(DENIED);
     const insert = sql`INSERT INTO staff_invites
         (id, shop_id, email, role, per_award_limit, kind, target_user_id, token_hash, expires_at, invited_by)
       VALUES (${newId()}::uuid, ${shop.id}::uuid, ${member.email.toLowerCase()}, 'staff', 100, 'reenrol',
@@ -240,17 +240,11 @@ describe("[P5-14] two-step reset, step A: nothing can start one yet", () => {
 });
 
 describe("[P5-14] two-step reset, step A: the definers and guards", () => {
-  beforeAll(async () => {
-    await db().execute(sql.raw(`GRANT EXECUTE ON FUNCTION ${RESET} TO moz_app`));
-  });
   // Rule 7's caps count 24 h of resets in the whole database: each test starts with none.
   beforeEach(() =>
     pastTheGuard(sql`UPDATE staff_invites SET created_at = created_at - interval '2 days',
       expires_at = expires_at - interval '2 days' WHERE kind = 'reenrol'`),
   );
-  afterAll(async () => {
-    await db().execute(sql.raw(`REVOKE EXECUTE ON FUNCTION ${RESET} FROM moz_app`));
-  });
 
   it("a reset clears every factor, trusted device and session, adds one 24 h link and changes nothing else", async () => {
     const admin = await adminOwner();

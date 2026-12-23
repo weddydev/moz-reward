@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, sql, type SQL } from "drizzle-orm";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { inviteAllowsEnrolment } from "@/server/auth/invite-enrolment";
@@ -32,19 +32,10 @@ import {
 
 /**
  * P5-14 fu-A-mfareset step B (docs/plans/fu-A-mfareset.md, rules 4 and 5): after a two-step reset the password alone
- * opens nothing. Driven over HTTP through getAuth().handler, as a browser is. Until the reset has its admin action
- * (step C) nobody may EXECUTE the definer, so it is granted to moz_app for this file only.
+ * opens nothing. Driven over HTTP through getAuth().handler, as a browser is.
  */
-const RESET = "public.admin_reset_staff_second_factor(uuid, uuid, uuid, text)";
 const NEW_PASSWORD = "a-brand-new-password-2026";
 const IP = "local";
-
-beforeAll(async () => {
-  await db().execute(sql.raw(`GRANT EXECUTE ON FUNCTION ${RESET} TO moz_app`));
-});
-afterAll(async () => {
-  await db().execute(sql.raw(`REVOKE EXECUTE ON FUNCTION ${RESET} FROM moz_app`));
-});
 
 const pastTheGuard = (change: SQL) =>
   db().transaction(async (tx) => {
