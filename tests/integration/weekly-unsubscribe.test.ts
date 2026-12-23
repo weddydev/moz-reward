@@ -26,6 +26,7 @@ import {
   setShopPlan,
   setShopStatus,
 } from "@/server/testing/factories";
+import { chunkedBody } from "../support/chunked-body";
 
 /**
  * The weekly owner email's one-click unsubscribe against the real database, RLS and limiter (plan
@@ -201,6 +202,24 @@ describe("[P3-12] weekly email one-click unsubscribe (RFC 8058 POST)", () => {
     ]) {
       expect((await POST(req)).status).toBe(400);
     }
+    expect(await weeklyEmail(shop.id)).toBe(true);
+  });
+
+  it("[P5-14] a body that declares no length is refused at 1 KB, not read whole: a 400 like any bad body", async () => {
+    const { shop, token } = await shopWithOwner();
+    const big = chunkedBody(100_000, { prefix: `${ONE_CLICK}&pad=` });
+    const res = await POST(
+      new Request(url(token), {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        ...big.init,
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: { code: "INVALID", message: "This link no longer works." },
+    });
+    expect(big.sent()).toBe(2 * 1024);
     expect(await weeklyEmail(shop.id)).toBe(true);
   });
 

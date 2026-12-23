@@ -7,6 +7,7 @@ import {
   tunnelResponse,
 } from "@/server/observability/tunnel";
 import { readUsage } from "@/server/ops/usage";
+import { chunkedBody } from "../support/chunked-body";
 
 /** P0-13: the browser's Sentry tunnel is not an open relay and never forwards PII or non-error items. */
 const DSN = "https://publickey@o123.ingest.sentry.io/456";
@@ -100,6 +101,18 @@ describe("[P0-13] Sentry tunnel (/api/monitoring)", () => {
       (await tunnelResponse(post("not json\n{}"), { dsn: DSN, forward: box.forward })).status,
     ).toBe(400);
     expect(box.calls).toHaveLength(0);
+  });
+
+  it("[P5-14] a body that declares no length, or a wrong one, is refused at 64 KB, not read whole", async () => {
+    for (const headers of [{ origin: ORIGIN }, { origin: ORIGIN, "content-length": "10" }]) {
+      const box = capture();
+      const big = chunkedBody(TUNNEL_MAX_BYTES * 4);
+      const req = new Request(`${ORIGIN}/api/monitoring`, { method: "POST", headers, ...big.init });
+      expect((await tunnelResponse(req, { dsn: DSN, forward: box.forward })).status).toBe(413);
+      expect(big.sent()).toBe(TUNNEL_MAX_BYTES + 1024);
+      expect(big.cancelled()).toBe(true);
+      expect(box.calls).toHaveLength(0);
+    }
   });
 
   it("without SENTRY_DSN (local/test) envelopes are accepted and dropped", async () => {

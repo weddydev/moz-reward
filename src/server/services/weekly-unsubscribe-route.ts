@@ -3,6 +3,7 @@ import { WEEKLY_UNSUBSCRIBE_PAGE_PATH } from "@/lib/weekly-unsubscribe";
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { log } from "@/server/log";
+import { readBody } from "@/server/security/body";
 import { UNAVAILABLE_RETRY_SEC } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { UNSUBSCRIBE_TOKEN_SHAPE } from "@/server/security/unsubscribe-token";
@@ -33,25 +34,14 @@ const invalid = (): Response =>
     { status: 400, headers: NO_STORE },
   );
 
-/** The body, or null when it is over the limit (by Content-Length up front, and by counting while reading). */
+/** The body as text, or null when it is over the limit. */
 async function readBounded(request: Request): Promise<string | null> {
-  const declared = Number(request.headers.get("content-length") ?? Number.NaN);
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
+  try {
+    return (await readBody(request, MAX_BODY_BYTES)).toString("utf8");
+  } catch (err) {
+    if (isAppError(err) && err.code === "PAYLOAD_TOO_LARGE") return null;
+    throw err;
   }
-  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** True when the body is exactly `List-Unsubscribe=One-Click` (one field, one value), urlencoded or multipart. */
