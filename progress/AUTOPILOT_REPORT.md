@@ -43,7 +43,7 @@ Running.
 - **P5-12 F–L** (production): needs H-110 (you), H-104 and H-105 (Badshah). Suggested: H-110 with Claude on 23 Dec in the day; don't add the staging hostname before the cut-over.
 ### Decisions to review
 - The landing check (`pnpm parallel status --land`) now compares code instead of counting merge commits (DECISIONS 23 Dec); it had blocked C-313 although the code was the same.
-- The staging deploy tries its SSH connection six times instead of once (KI-252: C-313's deploy timed out twice before the third attempt worked). Nothing is loosened on the server; H-110 removes the cause.
+- The staging deploy now tries its SSH connection six times (KI-252), but step K's deploy showed it doesn't help: about one GitHub machine in four can't reach the server at all, and a re-run on another machine is what works. **H-110 (Tunnel) is the real fix and the most useful thing to do today.**
 - Lane A queued an extra item, `fu-A-p514low`: eight small fixes from earlier security reviews.
 ### Questions
 - **P5-11 load test on production:** a full run leaves about 50,000 points entries and 10,000 consent records that can't be deleted, by design. Suggested: run it on the empty production database, then re-create that database. Not needed before P5-12 F–L.
