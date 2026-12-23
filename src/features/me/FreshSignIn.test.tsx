@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FEEDBACK_QUEUE_KEY } from "@/features/reviews/feedback-queue";
+import { REVIEW_DRAFT_KEY } from "@/features/reviews/review-draft";
+import { QUEUE_KEY } from "@/features/shop/request-queue";
+import { pendingKey } from "@/lib/game/pending";
 import { FreshSignIn } from "./FreshSignIn";
 
 const endSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth-sign-out", () => ({ endSession }));
-vi.mock("@/features/auth/clear-device", () => ({
-  clearAccountDataOnDevice: () => Promise.resolve(),
-}));
+vi.mock("@/features/member-card/card-cache", () => ({ clearCardCache: () => Promise.resolve() }));
 vi.mock("@/features/auth/CustomerSignInForm", () => ({
   CustomerSignInForm: ({ lockedEmail }: { lockedEmail: string }) => (
     <p>email link: {lockedEmail}</p>
@@ -21,6 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  window.localStorage.clear();
   vi.clearAllMocks();
 });
 
@@ -49,6 +52,24 @@ describe("[P5-14] FreshSignIn: the sign-in the account can use", () => {
       expect(assign).toHaveBeenCalledWith("/staff/sign-in?returnTo=%2Fme%2Fprofile");
     });
     expect(endSession).toHaveBeenCalledOnce();
+  });
+
+  it.each([QUEUE_KEY, FEEDBACK_QUEUE_KEY, REVIEW_DRAFT_KEY, pendingKey("user-1")])(
+    "with %s waiting on this device, it says the sign-out deletes it",
+    (key) => {
+      window.localStorage.setItem(key, "[1]");
+      render(panel(true));
+      expect(screen.getByText(/hasn't been sent yet.*will be deleted/)).toBeInTheDocument();
+    },
+  );
+
+  it("with nothing waiting it says nothing about it, nor to a customer, who isn't signed out", () => {
+    const { unmount } = render(panel(true));
+    expect(screen.queryByText(/will be deleted/)).toBeNull();
+    unmount();
+    window.localStorage.setItem(QUEUE_KEY, "[1]");
+    render(panel());
+    expect(screen.queryByText(/will be deleted/)).toBeNull();
   });
 
   it("a sign-out that failed stays on the page", async () => {

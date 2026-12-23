@@ -375,7 +375,13 @@ test("[P5-14] Edit profile: a team member's phone change asks for the staff sign
   // A customer who is also on a shop's team.
   const both = await signInAs("customer", { extraShops: 1 });
   await seed(page.request, "age-sessions", { userId: both.userId, createdAgoMs: 20 * 60_000 });
+  // A game score that never reached us: the sign-out deletes it, so the panel says so first.
+  const waiting = `moz.game.pending.${both.userId}`;
+  await page.evaluate((key) => {
+    localStorage.setItem(key, "{}");
+  }, waiting);
   await changePhone();
+  await expect(panel).toContainText("hasn't been sent yet");
   await expect(panel.getByLabel("Email")).toHaveCount(0);
   const go = panel.getByRole("button", { name: "Go to staff sign-in" });
   await expect(go).toBeEnabled();
@@ -385,6 +391,7 @@ test("[P5-14] Edit profile: a team member's phone change asks for the staff sign
   await expect(page).toHaveURL(/\/staff\/sign-in\?returnTo=%2Fme%2Fprofile$/);
   await expect(page.getByRole("heading", { level: 1, name: "Staff sign in" })).toBeVisible();
   expect(await session(page.request)).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), waiting)).toBeNull();
 });
 
 test("[P5-01] Privacy and data: asking for a copy shows it being prepared, once", async ({

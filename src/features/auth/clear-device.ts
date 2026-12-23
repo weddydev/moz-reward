@@ -1,5 +1,7 @@
 import { clearCardCache } from "@/features/member-card/card-cache";
-import { browserQueueStorage, clearQueue } from "@/features/shop/request-queue";
+import { FEEDBACK_QUEUE_KEY } from "@/features/reviews/feedback-queue";
+import { REVIEW_DRAFT_KEY } from "@/features/reviews/review-draft";
+import { browserQueueStorage, clearQueue, QUEUE_KEY } from "@/features/shop/request-queue";
 import { bestKey } from "@/lib/game/best";
 import { pendingKey } from "@/lib/game/pending";
 import { pourSeenKey } from "@/lib/motion/ingot";
@@ -20,6 +22,20 @@ function removeByPrefix(storage: () => Storage, prefixes: readonly string[]): vo
   } catch {
     // Storage blocked (private mode, a sandboxed frame): nothing was stored there either.
   }
+}
+
+/** Whether a sign-out would delete something not sent yet: a point request, feedback, a review or a game score. */
+export function unsentOnDevice(): boolean {
+  try {
+    const store = window.localStorage;
+    if ([QUEUE_KEY, FEEDBACK_QUEUE_KEY, REVIEW_DRAFT_KEY].some((k) => store.getItem(k) !== null))
+      return true;
+    for (let i = 0; i < store.length; i++)
+      if (store.key(i)?.startsWith(pendingKey(""))) return true;
+  } catch {
+    // Storage blocked: nothing waits there.
+  }
+  return false;
 }
 
 /**
