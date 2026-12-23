@@ -147,6 +147,24 @@ function conflicts(a: string, b: string, cwd?: string): string[] | null {
   return null;
 }
 
+/**
+ * How many code commits `base` has that `head` lacks. Docs/progress commits (claims, checkpoints) don't count: they
+ * land by a merge the hook accepts (ciVerdict). 0 also when merging `base` into `head` would leave `head`'s code
+ * exactly as it is: CI has then checked the very code that lands (a `--no-ff` merge commit of work the branch is
+ * stacked on; it cost C-313 a CI round, 23 Dec 2026). A conflict or an unreadable ref never counts as up to date.
+ */
+export function codeBehind(head: string, base: string, cwd?: string): number {
+  const code = ["--", ".", ...DOCS_ONLY_GLOBS.map((g) => `:(glob,exclude)${g}`)];
+  const listed = git(["rev-list", "--count", `${head}..${base}`, ...code], { cwd });
+  if (listed.code !== 0) return 1;
+  const count = Number(listed.out || "0");
+  if (count === 0) return 0;
+  const merged = git(["merge-tree", "--write-tree", "--no-messages", head, base], { cwd });
+  const tree = merged.code === 0 ? merged.out.split("\n")[0] : undefined;
+  if (!tree) return count;
+  return git(["diff", "--quiet", head, tree, ...code], { cwd }).code === 0 ? 0 : count;
+}
+
 /** Identity for the throwaway commits laneOverlap writes (never pushed, never on a branch; gc drops them). */
 const STEWARD_ID = {
   GIT_AUTHOR_NAME: "parallel steward",
@@ -268,19 +286,7 @@ function status(flags: Set<string>): number {
     state,
     myBranch,
     myFiles: myBranch ? changedFiles("origin/main", null) : [],
-    // Code commits only: docs/progress commits (claims, checkpoints) land by a merge the hook accepts (ciVerdict).
-    behindMain: myBranch
-      ? Number(
-          git([
-            "rev-list",
-            "--count",
-            "HEAD..origin/main",
-            "--",
-            ".",
-            ...DOCS_ONLY_GLOBS.map((g) => `:(glob,exclude)${g}`),
-          ]).out || "0",
-        )
-      : 0,
+    behindMain: myBranch ? codeBehind("HEAD", "origin/main") : 0,
     conflictsWithMain: myBranch ? conflicts("origin/main", "HEAD") : [],
     others,
     mainMigrations: git(["ls-tree", "--name-only", "origin/main", "drizzle/"])

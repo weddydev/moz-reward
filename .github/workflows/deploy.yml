@@ -180,6 +180,9 @@ jobs:
             UserKnownHostsFile $GITHUB_WORKSPACE/infra/host/known_hosts
             ServerAliveInterval 30
             ConnectTimeout 20
+            # A runner's packets to the host are sometimes lost on the way (KI-252): try again on a new
+            # connection, for about 2 minutes, before failing the deploy. Nothing has reached the host yet.
+            ConnectionAttempts 6
             # One TCP connection for the whole job: the host's ufw "limit 22/tcp" drops a 6th connection
             # within 30 s (first staging deploy, 15 Nov: blocked at load after five write-env calls). Every
             # session still runs the forced command.

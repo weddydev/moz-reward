@@ -7,19 +7,23 @@ import { describe, expect, it } from "vitest";
 import {
   baseFile,
   chooseBase,
+  lastReplayed,
   listWalObjects,
   LiteralBody,
   oldestVersions,
   parseSentinel,
   pgTime,
   recoveryFailure,
+  restoreVolume,
   selectObjects,
   sentinelBase,
   stoppedAt,
   tarHeader,
+  targetSettings,
   type Version,
   WAL_SLACK_MS,
   walFile,
+  walGap,
 } from "./backup-pitr";
 import { parseArgs } from "./backup-verify";
 
@@ -41,6 +45,48 @@ const baseObjects = (env = "staging", base = BASE): Version[] => [
   v(`${env}/wal/wal_005/${base.slice(5)}.zst`),
 ];
 const asMap = (list: Version[]) => new Map(list.map((x) => [x.key, x]));
+
+describe("[P5-12] restoring a lost host's database (step K): pure parts", () => {
+  it("[P5-12] replays to a time, or to the end of the archive when the target is latest", () => {
+    expect(targetSettings(target)).toEqual([
+      "recovery_target_time=2026-11-16 08:30:24.000+00",
+      "recovery_target_inclusive=on",
+      "recovery_target_action=promote",
+    ]);
+    expect(targetSettings("latest")).toEqual([]);
+  });
+
+  it("[P5-12] reads the newest replayed commit from the server log, only in UTC", () => {
+    const line = "LOG:  last completed transaction was at log time 2026-12-23 01:14:59.812345+00";
+    expect(lastReplayed(`x\n${line}\ny`)?.toISOString()).toBe("2026-12-23T01:14:59.812Z");
+    expect(lastReplayed(line.replace("+00", "+05:30"))).toBeNull();
+    expect(lastReplayed("LOG:  redo is not required")).toBeNull();
+  });
+
+  it("[P5-12] an unreached target is only an error when there was a target", () => {
+    const text = "FATAL:  recovery ended before configured recovery target was reached";
+    expect(recoveryFailure(text, target)).toMatch(/^the archived WAL ends before /);
+    expect(recoveryFailure(text, "latest")).toMatch(/^the point-in-time recovery stopped/);
+  });
+
+  it("[P5-12] names the first missing WAL segment, across a log number too", () => {
+    const seg = (log: string, s: string) =>
+      `staging/wal/wal_005/00000001000000${log}000000${s}.zst`;
+    expect(walGap([seg("00", "05"), seg("00", "07"), seg("00", "06")])).toBeNull();
+    expect(walGap([seg("00", "05"), seg("00", "08"), seg("00", "06")])).toBe(
+      "000000010000000000000007",
+    );
+    expect(walGap([seg("00", "FE"), seg("01", "00")])).toBe("0000000100000000000000FF");
+    expect(walGap([seg("00", "FF"), seg("01", "00")])).toBeNull();
+    expect(walGap([])).toBeNull();
+    expect(walGap(["staging/wal/wal_005/000000010000000000000005.00000028.backup.zst"])).toBeNull();
+  });
+
+  it("[P5-12] fills only the environment's own Compose volume", () => {
+    expect(restoreVolume("staging")).toBe("moz-staging_pgdata");
+    expect(restoreVolume("production")).toBe("moz-production_pgdata");
+  });
+});
 
 describe("[P0-15] backup:verify --wal pure parts", () => {
   it("[P0-15] takes the oldest version of each key and names the keys that were overwritten", () => {

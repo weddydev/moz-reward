@@ -138,14 +138,14 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RTO ≤ 2 h.
 1. *(P0-15)* Stop the web and worker containers (keep Postgres): no writes during the restore.
 2. *(P0-15)* Restore: base backup + WAL to the chosen point (`wal-g backup-fetch` + `recovery_target_time`), or the latest nightly dump (`gpg --decrypt` with the private key from the password manager, then `pg_restore`). Note the **restore point** time with its time zone.
-3. Start Postgres, run `pnpm db:migrate` (no-op if already current) and the integrity checks.
-4. **Replay the outbox.** redis-queue died with the old data, so jobs written shortly before the restore point may never have run. First count, then send:
+3. Start Postgres. Migrations run only as part of a release (the host has no pnpm): if the restored data is older than the running release's last migration, deploy the current SHA again (§4) before step 4; it applies what is missing and changes nothing if the database is current. Once the worker is up (step 4), check the data: `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue.
+4. **Start the worker, then replay the outbox.** redis-queue died with the old data, so jobs written shortly before the restore point may never have run. On the host, with the restore point minus ~10 min; first count, then send:
    ```
-   pnpm relay --replay-since "2026-11-10T14:05:00+00:00" --dry-run   # restore point minus ~10 min
-   pnpm relay --replay-since "2026-11-10T14:05:00+00:00"
+   sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00" --dry-run
+   sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00"
    ```
-   More than 24 h back needs `--force` (a typo there re-sends days of side effects).
-5. Start the worker, then the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives.
+   (`pnpm relay` is the same command in a local checkout; the host has no pnpm.) The worker's own sweep picks up jobs lost more than 10 min ago as soon as it runs, so a smaller number than expected is normal, and nothing runs twice: both use the outbox id as the job id. More than 24 h back needs `--force` (a typo there re-sends days of side effects).
+5. Start the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives.
 
 **Prove a backup restores: `pnpm backup:verify` (P0-15 D3; every phase end, H-29; monthly after launch).** The
 host never holds the private key, so only this proves the uploaded dumps decrypt. On an encrypted laptop disk,
@@ -331,13 +331,22 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 **Alert:** none of its own (every UptimeRobot monitor down and `health.synthetic` with the host unreachable, or a decision that the host can't be trusted).
 **Owner:** developers (the Hostinger account needs its holder).
 
-*(P0-15; rehearsed once in P5)* When the VPS is lost or untrustworthy. RTO target 2 h.
-1. New Hostinger VPS (UK), add both developers' SSH keys (HUMAN_TASKS H-06).
-2. Run the `infra/` hardening script (idempotent), then the Postgres bootstrap (roles, C-32).
-3. Deploy the last good tag (§4) with the services stopped after the migration step.
-4. Restore (§6), including the outbox replay.
-5. Start `cloudflared` with the existing tunnel token on the new host: the tunnel moves, no DNS change.
-6. **Worked when:** §4's checks pass from outside; tell the client what was lost (between the last WAL segment and the failure).
+*(P0-15, P5-12 step K; rehearsed on 23 Dec 2026 on a local VM with generated data, the run with a real dump is still to come: `docs/plans/p5-12.md` "Step K")* When the VPS is lost or untrustworthy. RTO target 2 h, RPO 5 min. The database goes back **before** the first deploy, so the release starts on it. Do steps 2 and 4–8 for each environment that was on the host, production first.
+1. New Hostinger VPS (UK, Ubuntu 24.04), add both developers' SSH keys (HUMAN_TASKS H-06). If the old host was attacked rather than lost, do §57 first: every secret that was on it counts as leaked (§58).
+2. Harden it from a checkout of this repo: `scp -r infra root@<new ip>:/root/moz-infra`, then `ssh root@<new ip> bash /root/moz-infra/host/harden.sh` (a few minutes; safe to repeat). Root can't log in afterwards. As your own user: `scp -r infra <you>@<new ip>:moz-infra`, then `ssh <you>@<new ip> sudo moz-deploy init-env <env>`.
+3. **At once, beside step 4: point CI at the new host.** First pause staging, because a push to main deploys it and a release must not start before the restore: `gh variable set STAGING_DEPLOY_PAUSED --body true`. Then one commit on main that changes `VPS_HOST` in `.github/workflows/deploy.yml` and the address in `infra/rehearsal/isolate.sh`, and replaces the line in `infra/host/known_hosts` with the new host's key (`ssh-keyscan -t ed25519 <new ip>`, compared with the fingerprint in Hostinger's console). It needs its green CI run (about 30 min), and only this commit or a later one can be deployed: an older one expects the old host's key.
+4. **Restore the database** from a laptop with an encrypted disk, `R2_RESTORE_*` exported and the key copied as for `backup:verify` (§6):
+   ```
+   pbpaste | pnpm exec tsx scripts/restore-host.ts --ssh <you>@<new ip> --env <env> --key-file - --target-time latest
+   ```
+   `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment. It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
+5. Deploy the commit from step 3 (§4: production by its tag; staging after `gh variable set STAGING_DEPLOY_PAUSED --body false`, by hand with its SHA). The release sets the new host's database passwords, runs any migration still missing and starts web, worker and edge.
+6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes.
+7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare.
+8. Backups are off on a new host until you switch them on: `sudo moz-backup wal-on <env>` (it takes a base backup), then `sudo moz-backup run <env>`.
+9. **Worked when:** §4's checks pass from outside, `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue, and the System page shows a fresh dump, base backup and WAL archive. Tell the client what was lost (from the restore point to the failure).
+
+Times from the rehearsal (generated data, 9 MB to restore): 7 min 46 s from a bare machine to a green smoke check, of which hardening 1 min 28 s, building and loading the images 4 min 15 s, the restore 10 s and the release 58 s. Add ordering the VPS, step 3's CI run and the download of a real-size database.
 
 ## 15. Logs
 

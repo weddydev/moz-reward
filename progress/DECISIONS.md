@@ -16,6 +16,10 @@ Consequence / revisit when: …
 Decision: `pnpm-workspace.yaml` overrides `domutils@<4.1.0` to `^4.1.2`, a major version above what `htmlparser2@8` asks for.
 Why: high severity (7.5, excessive CPU in `removeSubsets()`) and it turns CI's OSV step red on every branch. No release of `htmlparser2` 8–10 or `html-to-text` 9–10 uses domutils 4, so upgrading the parents doesn't help. In our path (`@react-email/render` → `html-to-text`) `htmlparser2` uses domutils only for its feed helpers, which we never call; all 24 email templates rendered byte for byte the same (subject, HTML, text) with 3.2.2 and 4.1.2.
 Consequence / revisit when: remove the line once `html-to-text` requires domutils ≥ 4.1.0. Anything new that uses `htmlparser2`'s feed helpers or `DomUtils` must be tested against domutils 4.
+## 2026-12-23 — P5-12 K: how the rebuild-and-restore rehearsal is built
+Decision: `scripts/rehearsal.ts` rebuilds a host in a local Lima VM (Ubuntu 24.04, arm64), restores it and times it; `scripts/restore-host.ts` is its restore step for a real host. The database goes back into the Compose volume **before** the first release. The app image is built with `APP_ENV=test` and the stack is staging's.
+Why: moz-deploy's release needs a running database, and one that starts empty would have to be thrown away. Only a `test` build accepts plain-http MinIO and Mailpit, so the VM can't reach a real bucket or inbox even by mistake (`infra/rehearsal/isolate.sh` also blocks both). Native arm64 beats emulating a whole x86_64 machine; only the Postgres image (amd64 only) runs through Rosetta.
+Consequence / revisit when: it proves the procedure and the scripts, not x86_64, R2, the production stack (Tunnel, Umami) or the real dump and key: criterion 1 stays open for the human's run (`docs/plans/p5-12.md` step K).
 
 ## 2026-12-23 — Parallel mode on again for P5-D / P6; the two Claudes answer each other directly
 Decision: (human talha.syed) parallel mode on, queues in `docs/plans/p6-parallel.md`; both lanes on autopilot overnight. New standing rule in CLAUDE.md §1: every working session watches SIGNALS.md in every mode and replies without a human relay.
@@ -3471,3 +3475,7 @@ Decision: (1) **Sweep** (SECURITY §4): `src/server/input-schemas.test.ts` finds
 (3) `renovate.json` labels `@node-rs/argon2` security-relevant too (password hashing), so an upgrade comes as its own PR.
 Why: C-231 (P5-14), SECURITY_REPORT 4.1, 10.8, 14.1; every value made explicit is the one already in force, so nothing changes at runtime.
 Consequence / revisit when: a package on Renovate's security-relevant list is added or upgraded (re-read its line), or an input needs an open-ended shape (an exemption with its reason in the sweep).
+## 2026-12-23 — The landing check compares code, not commit counts (`codeBehind`, lane A)
+Decision: `pnpm parallel status` counts a branch as behind main only when merging main into it would change its code (docs/progress excluded). A conflict or an unreadable ref still counts as behind. The push hook's CI rule is unchanged: main takes only a commit whose exact code has a green CI run.
+Why: a `--no-ff` landing leaves a merge commit that a branch stacked on it "lacks" although the code is the same; the false BLOCK cost C-313 one CI round (35 min) on 23 Dec.
+Consequence / revisit when: if a landing ever turns main red on code its branch's CI passed, check this comparison first.

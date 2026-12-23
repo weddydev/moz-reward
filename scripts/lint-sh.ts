@@ -16,6 +16,7 @@ export const SCRIPTS = [
   "infra/host/moz-backup",
   "infra/host/moz-origin-firewall",
   "infra/postgres/moz-walg",
+  "infra/rehearsal/isolate.sh",
   "scripts/image-check.sh",
   "scripts/sbom.sh",
   "scripts/ci/playwright-install.sh",

@@ -61,7 +61,8 @@ const MAX_DATA_PLAIN = 4 * 1024 ** 3;
 const MIB = 1024 * 1024;
 
 const DATA_ROOT = "/var/lib/postgresql/data";
-const PGDATA = `${DATA_ROOT}/pgdata`;
+/** The proof's data directory; a kept restore uses the volume's root, where the Compose Postgres looks. */
+const SCRATCH_PGDATA = `${DATA_ROOT}/pgdata`;
 const RESTORE = "/restore";
 // The image keeps the server binaries in /usr/lib/postgresql/17/bin (infra/postgres/Dockerfile: PG 17).
 const SAFE_PATH = "PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/bin:/bin";
@@ -255,9 +256,62 @@ export function stoppedAt(serverLog: string): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/**
+ * "last completed transaction was at log time 2026-12-23 01:14:59.8+00": the newest commit in the archived WAL,
+ * logged when replay runs to its end (target "latest": what a lost host's restore gives back).
+ */
+export function lastReplayed(serverLog: string): Date | null {
+  const m = /last completed transaction was at log time (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)\+00\b/.exec(serverLog); // prettier-ignore
+  if (!m) return null;
+  const at = new Date(`${m[1] ?? ""}T${m[2] ?? ""}Z`);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/** How far to replay: a point in time, or everything the archive holds (the host is gone: least data lost). */
+export type PitrTarget = Date | "latest";
+
+/** Postgres' recovery target settings. Without a time, archive recovery ends (and promotes) at the end of the WAL. */
+export function targetSettings(target: PitrTarget): string[] {
+  if (target === "latest") return [];
+  return [
+    `recovery_target_time=${pgTime(target)}`,
+    "recovery_target_inclusive=on",
+    "recovery_target_action=promote",
+  ];
+}
+
+/**
+ * The first WAL segment missing between the oldest and the newest selected one, or null. Replay "to the latest"
+ * silently ends at a gap, so it is named (16 MiB segments: 256 per log number).
+ */
+export function walGap(names: string[]): string | null {
+  const segments = names
+    .map((n) => /([0-9A-F]{8})([0-9A-F]{8})([0-9A-F]{8})\.zst$/.exec(n))
+    .filter((m) => m !== null)
+    .map((m) => ({
+      tli: m[1] ?? "",
+      n: Number.parseInt(m[2] ?? "0", 16) * 256 + Number.parseInt(m[3] ?? "0", 16),
+    }))
+    .sort((a, b) => a.n - b.n);
+  for (const [i, s] of segments.entries()) {
+    const next = segments[i + 1];
+    if (next && next.n > s.n + 1) {
+      const hex = (v: number) => v.toString(16).toUpperCase().padStart(8, "0");
+      return `${s.tli}${hex(Math.floor((s.n + 1) / 256))}${hex((s.n + 1) % 256)}`;
+    }
+  }
+  return null;
+}
+
+/** The volume a restore may fill: one environment's Compose Postgres volume (moz-deploy's project names). */
+export const restoreVolume = (env: BackupEnv): string => `moz-${env}_pgdata`;
+
 /** The two failures we name; any other server output stays in the container (it can quote row values). */
-export function recoveryFailure(serverLog: string, target: Date): string {
-  if (/recovery ended before configured recovery target was reached/.test(serverLog)) {
+export function recoveryFailure(serverLog: string, target: PitrTarget): string {
+  if (
+    target !== "latest" &&
+    /recovery ended before configured recovery target was reached/.test(serverLog)
+  ) {
     return `the archived WAL ends before ${target.toISOString()}: it is not archived yet, or was uploaded more than ${String(WAL_SLACK_MS / 60_000)} min after that time`;
   }
   return "the point-in-time recovery stopped with an error (server log withheld: it can quote data)";
@@ -318,7 +372,14 @@ export interface PitrOptions {
   /** The staging/production Postgres image (infra/postgres: wal-g, the image's pg_hba). */
   image: string;
   repoRoot: string;
-  target: Date;
+  target: PitrTarget;
+  /**
+   * Restore for real instead of proving it (P5-12 step K, RUNBOOK §14): the data directory is the environment's
+   * Compose volume (`restoreVolume`), created here on the Docker host the `docker` on PATH talks to and kept, cleanly
+   * shut down, once every check passed. An existing volume is refused, so a live database is never overwritten; a
+   * failed or interrupted restore removes the volume it was filling. Default: a tmpfs, thrown away.
+   */
+  intoVolume?: boolean;
   /** Seconds for WAL replay to reach the target and promote. */
   readySeconds?: number;
   log?: (line: string) => void;
@@ -677,7 +738,20 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
   const log = o.log ?? (() => {});
   const container = `moz-verify-${o.env}-pitr`;
-  return withRun("moz-backup-pitr-", [container], async (work, home) => {
+  const volume = o.intoVolume ? restoreVolume(o.env) : undefined;
+  const PGDATA = volume ? DATA_ROOT : SCRATCH_PGDATA;
+  const until = o.target === "latest" ? new Date() : o.target;
+  /** Set once this run has started filling the volume: only then may a failure remove it. */
+  let filling = false;
+  const dropVolume = () => {
+    if (!volume || !filling) return;
+    filling = false;
+    spawnSync("docker", ["rm", "-f", container], { stdio: "ignore" });
+    spawnSync("docker", ["volume", "rm", volume], { stdio: "ignore" });
+  };
+  // Ctrl-C exits through withRun's handler: a half-filled volume must not be there for the next release to start on.
+  process.once("exit", dropVolume);
+  const result = await withRun("moz-backup-pitr-", [container], async (work, home) => {
     try {
       const { bucket } = o.constants;
       const s3 = new S3Client({
@@ -705,12 +779,15 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           });
       }
       const chosen =
-        chooseBase(candidates, o.target) ??
-        fail(`no base backup under ${o.env}/wal/ finished before ${o.target.toISOString()}`);
-      const selected = selectObjects(objects, o.env, chosen.base, o.target);
+        chooseBase(candidates, until) ??
+        fail(`no base backup under ${o.env}/wal/ finished before ${until.toISOString()}`);
+      const selected = selectObjects(objects, o.env, chosen.base, until);
       const bytes = selected.reduce((sum, s) => sum + s.size, 0);
       const walCount = selected.filter((s) => s.kind === "wal").length;
       log(`base backup ${chosen.base} (finished ${chosen.finish.toISOString()}), ${String(walCount)} WAL files, ${String(bytes)} bytes to fetch`); // prettier-ignore
+      const gap = walGap(selected.filter((s) => s.kind === "wal").map((s) => s.name));
+      if (gap)
+        log(`WARNING: WAL segment ${gap} is missing from the archive: replay cannot pass it`);
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));
       if (touched.length > 0) {
         log(
@@ -749,13 +826,31 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         "--tmpfs",
         `${dir}:rw,noexec,nosuid,nodev,${opts}`,
       ];
+      if (volume) {
+        const known = spawnSync("docker", ["volume", "inspect", volume], { stdio: "ignore" });
+        if (known.status === 0) {
+          fail(
+            `the volume ${volume} already exists: a restore only fills a new host's (RUNBOOK §14)`,
+          );
+        }
+        // Compose's own labels, so `docker compose up` adopts it as the project's volume.
+        const made = spawnSync(
+          "docker",
+          ["volume", "create", "--label", `com.docker.compose.project=moz-${o.env}`, "--label", "com.docker.compose.volume=pgdata", volume],
+          { encoding: "utf8" },
+        ); // prettier-ignore
+        if (made.status !== 0) fail(`could not create the volume ${volume}`);
+        filling = true;
+      }
       const run = spawnSync(
         "docker",
         [
           "run", "-d", "--name", container, "--network", "none", "--read-only", "--cap-drop", "ALL",
           "--security-opt", "no-new-privileges:true", "--user", "999:999",
           "--memory", String(memory), "--memory-swap", String(memory), "--cpus", "1", "--pids-limit", "256",
-          ...tmpfs(DATA_ROOT, `uid=999,gid=999,mode=0700,size=${String(dataBytes)}`),
+          ...(volume
+            ? ["-v", `${volume}:${DATA_ROOT}`]
+            : tmpfs(DATA_ROOT, `uid=999,gid=999,mode=0700,size=${String(dataBytes)}`)),
           ...tmpfs(RESTORE, `uid=999,gid=999,mode=0700,size=${String(restoreBytes)}`),
           ...tmpfs("/var/run/postgresql", "uid=999,gid=999,mode=0775,size=8m"),
           ...tmpfs("/tmp", "mode=1777,size=64m"),
@@ -817,7 +912,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       );
       if (fetched.status !== 0) fail(`wal-g could not unpack base backup ${chosen.base}`);
       // Settings come from the image and the command line only: the restored auto.conf is emptied.
-      const prep = dx([container, "sh", "-c", ': > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
+      const prep = dx([container, "sh", "-c", 'chmod 0700 "$1" && : > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
       if (prep.status !== 0) fail("could not prepare the restored data directory");
 
       const tli = Number.parseInt(BASE.exec(chosen.base)?.[1] ?? "1", 16);
@@ -838,10 +933,8 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         "timezone=UTC",
         "log_timezone=UTC",
         'restore_command=wal-g wal-fetch "%f" "%p"',
-        `recovery_target_time=${pgTime(o.target)}`,
-        "recovery_target_inclusive=on",
         `recovery_target_timeline=${String(tli)}`,
-        "recovery_target_action=promote",
+        ...targetSettings(o.target),
       ];
       const start = dx(
         ["-d", container, ...walEnv, "sh", "-c", 'exec postgres "$@" >/tmp/pitr.log 2>&1', "sh", "-D", PGDATA, ...settings.flatMap((s) => ["-c", s])],
@@ -876,10 +969,14 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           fail(`recovery did not reach the target within ${String(ready)} s`);
         await sleep(1000);
       }
+      const text = serverLog();
       const stop =
-        stoppedAt(serverLog()) ?? fail("recovery promoted without reporting where it stopped");
+        (o.target === "latest" ? lastReplayed(text) : stoppedAt(text)) ??
+        fail("recovery promoted without reporting where it stopped");
       const checks = [
-        `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
+        o.target === "latest"
+          ? `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to the end of the archive; last commit at ${stop.toISOString()}`
+          : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
       ];
       log(checks[0] ?? "");
 
@@ -905,9 +1002,19 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       if (!checks.at(-1)?.startsWith("all|pass|")) {
         return { ok: false, checks, error: "checks.sql did not report a pass", stoppedAt: stop.toISOString(), testOutput }; // prettier-ignore
       }
+      if (volume) {
+        // A clean shutdown checkpoint: the Compose Postgres starts on it without crash recovery.
+        const stopped = dx([container, "pg_ctl", "-D", PGDATA, "-m", "fast", "-w", "-t", "120", "stop"], 150_000); // prettier-ignore
+        if (stopped.status !== 0) fail("the restored Postgres did not shut down cleanly");
+        log(`the restored cluster is in the volume ${volume}`);
+      }
       return { ok: true, checks, stoppedAt: stop.toISOString(), testOutput };
     } catch (e) {
       return asResult(e);
     }
   });
+  if (result.ok) filling = false;
+  else dropVolume();
+  process.removeListener("exit", dropVolume);
+  return result;
 }

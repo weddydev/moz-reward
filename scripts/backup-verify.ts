@@ -408,7 +408,7 @@ export function parseArgs(argv: string[], now: Date = new Date()): Args {
 }
 
 /** FileVault on (macOS) or a LUKS device (Linux). Other systems can't be checked without admin rights. */
-function diskIsEncrypted(): boolean {
+export function diskIsEncrypted(): boolean {
   if (process.platform === "darwin") {
     const r = spawnSync("fdesetup", ["isactive"], { encoding: "utf8" });
     return r.status === 0 && r.stdout.trim() === "true";

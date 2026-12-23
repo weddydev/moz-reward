@@ -361,6 +361,22 @@ describe("[P0-15] deploy env files", () => {
     expect(page).toContain("<title>Moz Rewards — coming soon</title>");
   });
 
+  it("[P5-12] a deploy tries its one SSH connection more than once, and never more loosely (KI-252)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const at = workflow.indexOf("- name: SSH (deploy key, pinned host key, batch mode)");
+    const step = workflow.slice(at, workflow.indexOf("\n      - name:", at + 1));
+    const lines = step.split("\n").map((l) => l.trim());
+    const setting = (name: string) =>
+      lines.find((l) => l.startsWith(`${name} `))?.slice(name.length + 1);
+    // GitHub's runners sometimes lose the first packets to the host: each attempt is a new connection.
+    expect(Number(setting("ConnectionAttempts"))).toBe(6);
+    expect(Number(setting("ConnectTimeout"))).toBe(20);
+    // Still one shared connection (the host's `ufw limit 22/tcp`), a pinned host key and no prompts.
+    expect(setting("ControlMaster")).toBe("auto");
+    expect(setting("StrictHostKeyChecking")).toBe("yes");
+    expect(setting("BatchMode")).toBe("yes");
+  });
+
   it("caddy, cloudflared and umami get only their own keys", () => {
     expect(keysOf(buildEnv("staging", "caddy", CONFIG, fullSecrets())).sort()).toEqual(
       ["APP_HOST", "BASIC_AUTH_HASH", "BASIC_AUTH_USER"].sort(),
