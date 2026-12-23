@@ -3289,3 +3289,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Main CI 51258714541 green, Deploy 51271955225 success on try 1, 12 pages fine, sign-in limits as expected (12:42).
 - Looked at on staging itself (Chromium): a listing's gallery shows 1 / 3 with three labelled slides (390 px); `/join` for Saudi Arabia shows the CR number hint, nothing cut off (320 px). No page errors.
 - NOT VERIFIED: a real Google sign-in on staging after migration 0151; Sentry since the 10:04 look.
+
+## 2026-12-23 (12:44 IST) — lane B — fu-B-p601tool landed (the shop-move tool for P6-01)
+- `355b9c2a`: CI 51261876673 green; `gate:task P6-01 P2-07` PASS in one run (unit 6681, int 8636, E2E 9, release check, SAST); rehearsal end to end on that commit: 74 of 74 proofs, 415 s, nothing left behind.
+- Rebased over `fu-A-p514db` and `fu-A-p514ui`: 0148–0151 don't touch what the tool copies; its unit, import, integrity and audit tests re-run on the new schema. Lint heap 6 GB (KI-386) lands with it.
+- Lane watcher "land": no ACT. C-114 (`wip/fu-B-c114`) now sits on top of this commit.
+- NOT VERIFIED: the image build and Trivy job (main only), the Deploy with its Postgres restart, staging after it. No real shop data was exported.
