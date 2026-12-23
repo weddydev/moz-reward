@@ -78,6 +78,7 @@ describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
       "server/repos/offers-feed.ts", // age-restricted offers hidden from the viewer unless 18+ (row 7-03)
       "server/repos/review-help.ts", // review help for 18+ only (P3-02b, the reviewer's own flag)
       "server/services/review-help.ts", // the same gate
+      "server/shop-move/plan.ts", // P6-01 move tool (T-34): the customer's own flag to their own row; shown to nobody
     ]);
   });
 

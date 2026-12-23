@@ -144,6 +144,11 @@ SELECT pg_temp.backup_check('definer-functions',
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;
 
+-- TEMPORARY (T-34, P6-01): the shop move's one-off role is never part of a backup. A restore of one taken while it
+-- existed already fails on its grants; this says why when the cluster has the role.
+SELECT pg_temp.backup_check('shop-import-role', count(*) = 0, count(*) || ' left over')
+  FROM pg_roles WHERE rolname = 'moz_shop_import';
+
 -- 5. PostGIS is there (distance queries need it).
 SELECT pg_temp.backup_check('postgis', count(*) = 1, coalesce(max(extversion), 'missing'))
   FROM pg_extension WHERE extname = 'postgis';

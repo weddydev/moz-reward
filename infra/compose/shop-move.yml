@@ -1,0 +1,12 @@
+# TEMPORARY (T-34, removed after P6-01). What `moz-shop-move` (infra/host/moz-shop-move) adds to the worker service for
+# its one-off containers (`docker compose … -f shop-move.yml run worker node cli/shop-move.mjs …`); never used with `up`.
+#   - No log driver: the host's default is journald, which would keep the archive on the container's stdout for 30 days.
+#   - No core file: the process holds the archive key and people's data in memory.
+# The rest is the worker's own: memswap = mem (no swap), a read-only root, no capabilities (scripts/infra-compose.test.ts).
+services:
+  worker:
+    restart: "no"
+    logging:
+      driver: none
+    ulimits:
+      core: 0

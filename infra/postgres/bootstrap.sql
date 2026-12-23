@@ -230,6 +230,21 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 -- 0010 §13 re-applied here because the superuser owns PostGIS's table (a (re)created extension resets it).
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.spatial_ref_sys FROM PUBLIC, moz_owner, moz_app, moz_auth, moz_worker;
 
+-- TEMPORARY (T-34, P6-01): a leftover of the shop move's one-off role goes here too (shop-import-role-drop.sql, the
+-- same block). moz-deploy and the move hold the same lock, so this never meets a running import.
+DO $drop_import_role$
+BEGIN
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'moz_shop_import') THEN
+    REVOKE moz_shop_import FROM moz_worker;
+    DROP OWNED BY moz_shop_import;
+    DROP ROLE moz_shop_import;
+  END IF;
+  IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'moz_shop_import') THEN
+    RAISE EXCEPTION 'moz_shop_import is still there';
+  END IF;
+END
+$drop_import_role$;
+
 -- 5. Fresh-database shim for migration 0009 (merged migrations are never edited). 0009 hands the definer
 --    functions to moz_auth before 0010 moves them to moz_rls; ALTER ... OWNER TO needs the migration role to
 --    be able to SET ROLE moz_auth and moz_auth to have CREATE on the schema (a superuser skips both checks,

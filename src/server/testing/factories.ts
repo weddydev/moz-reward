@@ -5,7 +5,7 @@ import "server-only";
  * unique, obviously fake data (never real personal data).
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type { ShopId } from "@/lib/brand";
+import type { ShopCode, ShopId } from "@/lib/brand";
 import { generateMemberId, generateShopCode, withUniqueCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import type { HappyHours } from "@/lib/loyalty/happy-hour";
@@ -107,6 +107,13 @@ export async function setCustomerPhone(userId: string, phoneE164: string): Promi
     .where(eq(customerProfiles.userId, userId));
 }
 
+/** Never `ZZ…`: those codes are the load seed's, and the shop move refuses them (about 1 random code in 1,000). */
+export function realShopCode(draw: typeof generateShopCode = generateShopCode): ShopCode {
+  let code = draw();
+  while (code.startsWith("ZZ")) code = draw();
+  return code;
+}
+
 export async function makeShop(over: Partial<typeof shops.$inferInsert> = {}): Promise<ShopRow> {
   return withUniqueCode(async (shopCode) => {
     const [row] = await db()
@@ -122,7 +129,7 @@ export async function makeShop(over: Partial<typeof shops.$inferInsert> = {}): P
       .returning();
     if (!row) throw new Error("makeShop: no row");
     return row;
-  }, generateShopCode);
+  }, realShopCode);
 }
 
 /**

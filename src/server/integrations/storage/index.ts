@@ -22,7 +22,8 @@ export interface StorageProvider {
    * into one buffer.
    */
   put(key: string, body: Buffer | readonly Uint8Array[], contentType: string): Promise<void>;
-  get(key: string): Promise<StoredObject | null>;
+  /** With `maxBytes`, refuses a bigger object (`ObjectTooLarge`) before its body is read. */
+  get(key: string, maxBytes?: number): Promise<StoredObject | null>;
   delete(key: string): Promise<void>;
   /** Deletes every object under `prefix` (which must end in `/`); returns how many were deleted. */
   deletePrefix(prefix: string): Promise<number>;
@@ -111,13 +112,17 @@ function provider(which: "public" | "private"): StorageProvider {
         { abortSignal: signal() },
       );
     },
-    async get(key) {
+    async get(key, maxBytes) {
       assertKey(key);
       const { client, bucket } = s3(which);
       try {
         const res = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }), {
           abortSignal: signal(),
         });
+        if (maxBytes !== undefined && !((res.ContentLength ?? Infinity) <= maxBytes)) {
+          (res.Body as Readable | undefined)?.destroy();
+          throw new ObjectTooLarge();
+        }
         const bytes = await res.Body?.transformToByteArray();
         return { body: Buffer.from(bytes ?? []), contentType: res.ContentType };
       } catch (err) {
@@ -191,6 +196,56 @@ export const storage: StorageProvider = provider("public");
  * gets a public domain; env refuses it being the same bucket as `storage`.
  */
 export const privateStorage: StorageProvider = provider("private");
+
+// ---------------------------------------------------------------- moved photos (T-34)
+
+const MOVED_KEY = /^public\/shops\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[\w-]+\.(?:avif|webp)$/;
+const MOVED_MARK = { "moz-shop-move": "import" } as const;
+
+/**
+ * TEMPORARY (T-34, removed after P6-01): the shop photos `shop-move import` brings. Written once (`If-None-Match: *`)
+ * and marked, so a clean-up can tell its own files from every other.
+ */
+export const movedPhotoStorage = {
+  /** False when there is a file under the key already; it is left as it is. */
+  async putNew(key: string, body: Buffer, contentType: string): Promise<boolean> {
+    assertKey(key);
+    if (!MOVED_KEY.test(key)) throw new Error("moved photos go to a shop's folder only");
+    const { client, bucket } = s3("public");
+    try {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentType,
+          Metadata: MOVED_MARK,
+          IfNoneMatch: "*",
+        }),
+        { abortSignal: signal() },
+      );
+      return true;
+    } catch (err) {
+      if (statusOf(err) === 412) return false;
+      throw err;
+    }
+  },
+  /** Whether the file is there and the import wrote it. */
+  async isMoved(key: string): Promise<boolean> {
+    assertKey(key);
+    if (!MOVED_KEY.test(key)) return false;
+    const { client, bucket } = s3("public");
+    try {
+      const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), {
+        abortSignal: signal(),
+      });
+      return head.Metadata?.["moz-shop-move"] === MOVED_MARK["moz-shop-move"];
+    } catch (err) {
+      if (statusOf(err) === 404) return false;
+      throw err;
+    }
+  },
+};
 
 // ---------------------------------------------------------------- kit downloads (P2-06)
 

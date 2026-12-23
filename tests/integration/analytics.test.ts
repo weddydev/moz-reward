@@ -29,6 +29,7 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { todayAgo } from "../support/uk-clock";
 
 // A request that names a client address is read as behind Caddy, so the CSV route's per-IP limit is live; one
 // without (every other test) stays "local", as before.
@@ -451,7 +452,7 @@ describe("[P2-07] analytics CSV route", () => {
     await makeStaff(a.shop.id, staff.id, "staff");
     const m = await member(a.shop.id, new Date(Date.now() - 3 * DAY), { name: "Dana Private" });
     await ledgerAt(a.shop.id, [
-      { type: "earn", points: 30, membershipId: m.id, at: new Date(Date.now() - 60_000) },
+      { type: "earn", points: 30, membershipId: m.id, at: new Date(Date.now() - todayAgo(60_000)) },
     ]);
     const asStaff = await loadPrincipal({
       userId: staff.id,

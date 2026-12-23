@@ -12,6 +12,7 @@ import { env } from "@/server/env";
  * `device-fp` and `device-ip` key the fraud rules' device signals (P4-08, C-102; auth/device-signal.ts): the header
  * fingerprint (only while FRAUD_DEVICE_FINGERPRINT is on) and the client IP. They are never `ip-hash` (the audit log's),
  * so a device signal can't be joined to an audit row by its hash (design check M2). No new secret.
+ * `shop-move-list` keys the moved people's fingerprints on staging's host (TEMPORARY, T-34; shop-move/moved-list.ts).
  */
 export const PURPOSES = [
   "email-key",
@@ -22,6 +23,7 @@ export const PURPOSES = [
   "weekly-unsubscribe",
   "device-fp",
   "device-ip",
+  "shop-move-list",
 ] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
