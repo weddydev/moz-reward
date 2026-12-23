@@ -171,4 +171,23 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     await page.getByTestId("join-submit").click();
     await expect(page.getByTestId("join-received")).toBeVisible();
   });
+
+  test("[P5-14] the phone mock at 1440: the shop's name and its gold take one line each", async ({
+    page,
+    shoot,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/join");
+    await page.evaluate(() => document.fonts.ready);
+    const mock = page.getByTestId("join-phone-mock");
+    for (const words of ["Brew & Bloom Café", "720 / 1,000 gold"]) {
+      const lines = await mock.getByText(words, { exact: true }).evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      });
+      expect(lines, words).toBe(1);
+    }
+    await shoot("join-phone-mock-1440", { fullPage: true });
+  });
 });

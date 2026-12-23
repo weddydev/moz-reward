@@ -483,6 +483,8 @@ const STUBS: Record<string, string> = {
     '[[ "$*" == *"$RIGHT"* || "$*" == *Cookie* || "$*" == *session_token* ]] && echo "SECRET ON ARGV" >>"$LOG"',
     "p=$(sed -E 's#^https?://[^/]+##; s#[?].*##' <<<\"$url\")",
     'echo "curl $p mode=$mode" >>"$LOG"',
+    // `$DOWN_ON`: Caddy answers, the app behind it doesn't.
+    "[[ -n ${DOWN_ON-} ]] && { printf 'HTTP/2 502\\r\\n\\r\\n'; exit 0; }",
     "[[ $p == /cdn-cgi/trace ]] && { printf 'ip=81.2.69.160\\n'; exit 0; }",
     'want="Authorization: Basic $(printf \'moz:%s\' "$RIGHT" | base64)"',
     'grep -qxF "$want" <<<"$hdr" || { printf \'HTTP/2 401\\r\\n\\r\\n\'; exit 0; }',
@@ -781,6 +783,40 @@ describe(
       const bad = wrapper(`\nwrong\nwrong\nwrong\n`, ["--cleanup-only"]);
       expect(bad.status).toBe(2);
       expect(bad.calls.some((c) => c.startsWith("ssh "))).toBe(false);
+    });
+
+    it("[P5-14] --cleanup-only with staging down: every SSH step still runs, only the limit check is NOT VERIFIED", () => {
+      const out = wrapper(`\n${RIGHT}\n`, ["--cleanup-only"], { env: { DOWN_ON: "1" } });
+      const remote = out.calls
+        .filter((c) => c.startsWith("ssh "))
+        .map((c) => c.replace(/^.* -- /, ""));
+      expect(remote).toEqual([
+        "sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json",
+        REMOVE,
+        "sudo systemctl stop moz-load-seed-backstop.timer moz-load-seed-backstop.service",
+        "sudo systemctl reset-failed moz-load-seed-backstop.timer moz-load-seed-backstop.service",
+        "sudo moz-deploy load-test-ip staging off",
+      ]);
+      expect(out.calls.filter((c) => c.startsWith("curl "))).toEqual([
+        "curl /manifest.webmanifest mode=600",
+      ]);
+      expect(out.stderr).toMatch(/answered HTTP 502[^]*cleaning up over SSH anyway/);
+      expect(out.stderr).toMatch(/limit check NOT VERIFIED/);
+      // Said before any SSH step (cleanup_all's first line comes later), and never a prompt: the input had none left.
+      const notice = out.stderr.search(
+        /check that no Deploy is running and take the staging freeze \(pnpm parallel staging freeze/,
+      );
+      expect(notice).toBeGreaterThan(-1);
+      expect(notice).toBeLessThan(out.stderr.indexOf("[cleanup] cleaning up"));
+      expect(out.stderr).toMatch(/--cleanup-only once staging answers/);
+      expect(out.stdout).not.toMatch(/H-83: delete the Cloudflare skip rule now/);
+      expect(out.status).toBe(1);
+      expect(out.leftovers).toEqual([]);
+
+      // Any other run still stops there, before anything touches staging.
+      const run = wrapper(`\n${RIGHT}\n`, ["--load-seed"], { env: { DOWN_ON: "1" } });
+      expect(run.status).toBe(2);
+      expect(run.calls.some((c) => c.startsWith("ssh "))).toBe(false);
     });
 
     it("[P2-16] flags are checked before any prompt: unknown wrapper flags and extra args are refused", () => {

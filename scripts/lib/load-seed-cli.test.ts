@@ -1,7 +1,14 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { databasesAreLocal, loadSeedArgs, loadSeedRefusal } from "./load-seed-cli";
+import { databasesAreLocal, lateUploadNote, loadSeedArgs, loadSeedRefusal } from "./load-seed-cli";
+
+describe("[P5-14] load-seed remove's closing note", () => {
+  it("[P5-14] warns that an upload link still open can leave a file behind, only when there were uploads", () => {
+    expect(lateUploadNote(0)).toBe("");
+    expect(lateUploadNote(2)).toMatch(/^; .*5 minutes.*incoming\/.*C-127/);
+  });
+});
 
 describe("[P2-16] load-seed CLI gate", () => {
   it("[P2-16] runs only on staging with LOAD_SEED_ALLOWED=1", () => {

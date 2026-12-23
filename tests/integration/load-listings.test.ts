@@ -1,5 +1,7 @@
-import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { newId } from "@/lib/id";
+import { incomingKeyOf, listingPublicPrefixOf, variantPrefixOf } from "@/lib/uploads";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
@@ -13,12 +15,14 @@ import {
   removeLoadSeed,
   runLoadSeed,
 } from "@/server/db/load-seed";
-import { gameSessions, moderationItems } from "@/server/db/schema";
+import { gameSessions, listingPhotos, moderationItems, uploads } from "@/server/db/schema";
+import { incomingStorage, privateStorage, storage } from "@/server/integrations/storage";
 import type { Limiter } from "@/server/security/rate-limit";
 import { loadListingDetail, loadMarketFeed } from "@/server/services/listing-reads";
 import { revealListingNumber } from "@/server/services/listing-reveal";
 import { loadSeedMain } from "../../scripts/lib/load-seed-main";
 import { makeUser } from "../fixtures/factories";
+import { ensureBucket } from "../support/storage";
 
 /**
  * P4-10 step F (criterion 3; FOLLOWUPS L300): the load seed's live Market listings, for the k6 smoke's Market home,
@@ -56,6 +60,9 @@ afterEach(async () => {
     sql`DELETE FROM moderation_items WHERE target_id::text LIKE ${loadListingIdLike}`,
   );
   await db().execute(sql`DELETE FROM listings WHERE id::text LIKE ${loadListingIdLike}`);
+  await db().execute(
+    sql`DELETE FROM uploads WHERE owner_user_id::text LIKE ${`${LOAD_ID_PREFIX}%`}`,
+  );
   await db().execute(sql`DELETE FROM users WHERE id::text LIKE ${`${LOAD_ID_PREFIX}%`}`);
   await remove();
 });
@@ -154,6 +161,94 @@ describe("[P4-10] load seed: live Market listings (step F, criterion 3)", () => 
     expect(lines.at(-1)).toMatch(/^load-seed: removed; left \{"users":0,/);
     expect(await loadListings()).toEqual({ n: 0, active: 0, sealed: 0 });
     expect(lines.join("\n")).not.toMatch(/@|\+44/);
+  });
+});
+
+describe("[P5-14] load seed: remove takes load accounts' uploads and their files", () => {
+  beforeAll(async () => {
+    await ensureBucket();
+  });
+
+  /** A listing photo of `ownerUserId`, with all three of its stored files. */
+  async function photo(ownerUserId: string, status: "issued" | "ready") {
+    const ref = { id: newId(), shopId: null, purpose: "listing" as const };
+    const file = "0123456789abcdef-640.webp";
+    const keys = {
+      incoming: incomingKeyOf(ref),
+      variant: `${variantPrefixOf(ref)}${file}`,
+      published: `${listingPublicPrefixOf(ref)}${file}`,
+    };
+    const done = status === "ready" ? new Date() : null;
+    await db()
+      .insert(uploads)
+      .values({
+        id: ref.id,
+        ownerUserId,
+        requestedBy: ownerUserId,
+        purpose: "listing",
+        contentType: "image/jpeg",
+        size: 5,
+        status,
+        expiresAt: new Date(Date.now() + 600_000),
+        etag: done ? "etag" : null,
+        submittedAt: done,
+        processedAt: done,
+        variants: done ? [{ format: "webp", width: 640, height: 480, key: keys.variant }] : null,
+      });
+    const body = Buffer.from("photo");
+    await privateStorage.put(keys.incoming, body, "image/jpeg");
+    await privateStorage.put(keys.variant, body, "image/webp");
+    await storage.put(keys.published, body, "image/webp");
+    const files = async () => ({
+      incoming: (await incomingStorage.head(keys.incoming)) !== null,
+      variant: (await privateStorage.get(keys.variant)) !== null,
+      published: (await storage.get(keys.published)) !== null,
+    });
+    return { id: ref.id, files };
+  }
+  const uploadIds = async (ids: string[]) =>
+    (await db().select({ id: uploads.id }).from(uploads).where(inArray(uploads.id, ids))).map(
+      (r) => r.id,
+    );
+
+  it("[P5-14] a photo on a load listing and a load customer's unfinished upload go, files first; a real seller's stay", async () => {
+    await seed();
+    const real = await makeUser();
+    const listed = await photo(loadId("seller", 0), "ready");
+    await db()
+      .insert(listingPhotos)
+      .values({ listingId: loadId("listing", 0), uploadId: listed.id, position: 0 });
+    const open = await photo(loadId("customer", 1), "issued");
+    const kept = await photo(real.id, "ready");
+
+    const lines: string[] = [];
+    const io = { log: (l: string) => lines.push(l), error: (l: string) => lines.push(l) };
+    expect(await loadSeedMain(["remove"], STAGING, io, async () => {}, SIZES)).toBe(0);
+    expect(lines[0]).toMatch(/"uploads":2\}/);
+    expect(lines.at(-1)).toMatch(/^load-seed: removed; left \{"users":0,.*incoming\/.*C-127/);
+
+    const all = { incoming: true, variant: true, published: true };
+    const none = { incoming: false, variant: false, published: false };
+    expect(await uploadIds([listed.id, open.id, kept.id])).toEqual([kept.id]);
+    expect(await listed.files()).toEqual(none);
+    expect(await open.files()).toEqual(none);
+    expect(await kept.files()).toEqual(all);
+    await db().delete(uploads).where(eq(uploads.id, kept.id));
+  });
+
+  it("[P5-14] storage failing stops remove before any row goes; the next run finishes it", async () => {
+    await seed();
+    const listed = await photo(loadId("seller", 0), "ready");
+    const down = vi.spyOn(privateStorage, "deletePrefix").mockRejectedValueOnce(new Error("down"));
+    try {
+      await expect(remove()).rejects.toThrow("down");
+    } finally {
+      down.mockRestore();
+    }
+    expect(await uploadIds([listed.id])).toEqual([listed.id]);
+    expect((await loadListings()).n).toBe(7);
+    expect((await remove()).left.users).toBe(0);
+    expect(await uploadIds([listed.id])).toEqual([]);
   });
 });
 

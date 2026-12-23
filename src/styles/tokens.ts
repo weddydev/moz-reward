@@ -212,6 +212,7 @@ export const TOKEN_GROUPS: readonly TokenGroup[] = [
       { name: "rank-silver", use: "Leaderboard coin, second place (P5-09)" },
       { name: "rank-bronze", use: "Leaderboard coin, third place (P5-09)" },
       { name: "rank-ink", use: "Leaderboard coin numbers (P5-09)" },
+      { name: "rank-rim", use: "Leaderboard coin's struck edge and lower shade (P5-09)" },
       { name: "metal-svg-0", use: "Metal gradient stop 0 for SVG fills (heart toggle)" },
       { name: "metal-svg-1", use: "Metal gradient stop .35 for SVG fills" },
       { name: "metal-svg-2", use: "Metal gradient stop .5 for SVG fills; orbit light" },

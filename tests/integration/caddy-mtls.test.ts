@@ -290,6 +290,8 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "/screenshots/wallet-narrow.png",
     "/screenshots/vault-narrow.png",
     "/screenshots/wallet-wide.png",
+    // P5-14: the push notification's status bar picture.
+    "/icons/badge-96.png",
     "/offline",
     "/sw.js",
     // P5-04: our Android app's asset links, read by Chrome and Google without credentials.

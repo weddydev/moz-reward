@@ -64,3 +64,38 @@ test("[P0-06] staff sign-in and TOTP enrolment screens", async ({ page, createUs
   await expect(page.getByTestId("enrol-needs-invite")).toBeVisible();
   await shoot("staff-totp-needs-invite");
 });
+
+test("[P5-14] text at twice its size: the sign-in button's words stay inside the button", async ({
+  page,
+  shoot,
+}) => {
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/sign-in");
+    const send = page.getByRole("button", { name: "Email me a sign-in link" });
+    await expect(send).toBeEnabled();
+    // What a browser's text size setting does (Safari's "aA", Android's font size): every text doubles, boxes don't.
+    await page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>("body *")];
+      const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+      all.forEach((e, i) => {
+        e.style.setProperty("font-size", `${String((sizes[i] ?? 16) * 2)}px`, "important");
+      });
+    });
+    await expect(send).toHaveCSS("font-size", "32px");
+    const over = await send.evaluate((button) => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      const text = range.getBoundingClientRect(); // the letters' own height, tails included, not the line's
+      const box = button.getBoundingClientRect();
+      return Math.max(
+        box.top - text.top,
+        text.bottom - box.bottom,
+        box.left - text.left,
+        text.right - box.right,
+      );
+    });
+    expect(over, `${String(width)} px: words past the button's edge, px`).toBeLessThanOrEqual(0);
+    await shoot(`customer-sign-in-text-200-${String(width)}`, { fullPage: true });
+  }
+});

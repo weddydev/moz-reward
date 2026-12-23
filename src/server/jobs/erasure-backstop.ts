@@ -1,6 +1,8 @@
 import "server-only";
+import { hourlyTurn } from "@/lib/hourly-turn";
 import type { SystemScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
+import { SweepIncomplete } from "@/server/ops/sweeps";
 import {
   deletionsDueBy,
   erasedWithFilesLeft,
@@ -19,12 +21,19 @@ import { eraseRequest, removeErasedFiles } from "./erasure-job";
  * never stops the rest or the alert, and the run fails at the end. Then any deletion request (any source) still
  * pending 5 days before its legal due date (one calendar month) raises `erasure.overdue` (one alert per run: count
  * and ids). A worker that is down is covered by the outbox-age alert (RUNBOOK). Idempotent: an erased or finished
- * request answers `already` / `not_pending`.
+ * request answers `already` / `not_pending`. Each step takes the oldest `PER_RUN` accounts and starts no new one after
+ * `STEP_MS`. Accounts that fail fast don't hold back newer ones; ones whose storage calls hang (15 s each) can use up
+ * a step, so each hour starts one account further along (`hourlyTurn`) and every one is reached in turn.
  */
 
 export const DELETION_BACKSTOP_AFTER_MS = 3_600_000;
 export const DELETION_ALERT_BEFORE_DUE_MS = 5 * 24 * 3_600_000;
+/** Ids the due-date alert names. */
 const BATCH = 25;
+/** Normally there are none: far above any number of accounts that could keep failing. */
+const PER_RUN = 500;
+/** Two steps, inside the sweep's `maxRunSec` (300 s, sweeps.ts) unless the last account of one is slow. */
+const STEP_MS = 2 * 60_000;
 
 export async function sweepPendingDeletions(
   scope: SystemScope,
@@ -47,7 +56,9 @@ export async function sweepPendingDeletions(
     }
   };
   // Before this run's erasures, so one whose files fail now waits for the next run.
-  for (const r of await erasedWithFilesLeft(scope, BATCH)) {
+  let stopAt = Date.now() + STEP_MS;
+  for (const r of hourlyTurn(await erasedWithFilesLeft(scope, PER_RUN), now)) {
+    if (Date.now() > stopAt) break;
     await each(r.id, async () => {
       files += await removeErasedFiles(scope, r.userId);
     });
@@ -55,9 +66,11 @@ export async function sweepPendingDeletions(
   const stale = await staleSelfDeletions(
     scope,
     new Date(now.getTime() - DELETION_BACKSTOP_AFTER_MS),
-    BATCH,
+    PER_RUN,
   );
-  for (const r of stale) {
+  stopAt = Date.now() + STEP_MS;
+  for (const r of hourlyTurn(stale, now)) {
+    if (Date.now() > stopAt) break;
     // The query already asks for these; an own request's requester must also be the account itself.
     if (r.selfConfirmedAt === null && (r.source !== "self" || r.requestedBy !== r.userId)) continue;
     await each(r.id, async () => {
@@ -79,6 +92,8 @@ export async function sweepPendingDeletions(
       earliestDueAt: due[0]?.dueAt.toISOString(),
     });
   }
-  if (failed > 0) throw new Error(`deletions-backstop: ${String(failed)} request(s) failed`);
-  return { erased, refused, overdue: due.length, files };
+  const counts = { erased, refused, overdue: due.length, files };
+  if (failed > 0)
+    throw new SweepIncomplete(`deletions-backstop: ${String(failed)} request(s) failed`, counts);
+  return counts;
 }

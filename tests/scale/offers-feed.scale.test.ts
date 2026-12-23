@@ -1,10 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { TransactionRollbackError } from "drizzle-orm/errors";
 import { describe, expect, it } from "vitest";
 import { mintCustomerScope, publicScope } from "@/server/authz/scope";
-import { observeQueries, testOwnerDb as db } from "@/server/db/client";
-import { transaction } from "@/server/repos/_base";
+import { testOwnerDb as db } from "@/server/db/client";
 import { type FeedFilter, type FeedScope, readFeed } from "@/server/repos/offers-feed";
 import {
   makeCustomerProfile,
@@ -12,25 +10,18 @@ import {
   makeShop,
   makeUser,
 } from "@/server/testing/factories";
+import { explainAs, recordStatements, type SeenStatement, unkeyedScans } from "../support/explain";
 
 /**
  * P3-05 acceptance: feed server time p95 < 200 ms on 5k live offers (500 shops around London) for the default feed,
  * search, a category and near me, as a visitor and as a signed-in member, with index scans. No cache: `readFeed` is
- * the read behind it. Opt-in: `pnpm test:scale tests/scale/offers-feed.scale.test.ts`.
+ * the read behind it; its statement is EXPLAINed under the role and RLS settings it ran with, and the two definers'
+ * bodies as their owner `moz_rls` (KI-358). Opt-in: `pnpm test:scale tests/scale/offers-feed.scale.test.ts`.
  */
 const SHOPS = 500;
 const PER_SHOP = 10;
 const RUNS = 60;
 const LIMIT_MS = 200;
-
-const literal = (v: unknown): string => {
-  if (v instanceof Date) return `'${v.toISOString()}'`;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (Array.isArray(v)) return `'{${v.map(String).join(",")}}'`;
-  return `'${String(v).replaceAll("'", "''")}'`;
-};
-const inline = (text: string, params: readonly unknown[]): string =>
-  text.replace(/\$(\d+)/g, (_, n: string) => literal(params[Number(n) - 1]));
 
 describe("[P3-05] the offers feed on 5k live offers", () => {
   it(
@@ -80,6 +71,7 @@ describe("[P3-05] the offers feed on 5k live offers", () => {
       };
       const lines: string[] = [];
       const failures: string[] = [];
+      let feedRead: SeenStatement | null = null;
       for (const [who, scope] of Object.entries(scopes)) {
         for (const [name, over] of Object.entries(queries)) {
           const filter: FeedFilter = { now: new Date(), limit: 21, ...over };
@@ -95,24 +87,21 @@ describe("[P3-05] the offers feed on 5k live offers", () => {
           lines.push(`--- ${who}, ${name}: p95 ${p95.toFixed(1)} ms ---`);
           if (!(p95 < LIMIT_MS)) failures.push(`${who}, ${name}: p95 ${p95.toFixed(1)} ms`);
 
-          const sent: { text: string; params: readonly unknown[] }[] = [];
-          const stop = observeQueries((text, params) => {
-            if (text.includes('inner join "shops"')) sent.push({ text, params });
-          });
-          await readFeed(scope, filter).finally(stop);
-          const main = sent[0];
-          if (!main) throw new Error("feed statement not captured");
-          const plan = await transaction(scope, (tx) =>
-            tx.execute<Record<string, string>>(
-              sql.raw(`EXPLAIN (ANALYZE) ${inline(main.text, main.params)}`),
-            ),
+          const main = (await recordStatements(() => readFeed(scope, filter))).find((q) =>
+            q.query.includes('inner join "shops"'),
           );
-          const text = [...plan].map((r) => r["QUERY PLAN"]).join("\n");
+          if (!main) throw new Error("feed statement not captured");
+          feedRead ??= main;
+          const text = await explainAs(main, { analyze: 0 });
           lines.push(text);
           if (!/Index (Only )?Scan|Bitmap Index Scan/.test(text))
             failures.push(`${who}, ${name}: no index scan`);
+          const forced = await explainAs(main, { forceIndex: true });
+          for (const scan of unkeyedScans(forced, ["offers", "shops"]))
+            failures.push(`${who}, ${name}: unkeyed: ${scan}`);
         }
       }
+      if (!feedRead) throw new Error("no feed read recorded");
       // The two definers' bodies can use their own indexes, named (P3-14, P3-B close L152: a bare "Index Scan" match
       // also passed on any other index). Sequential scans are off for this check only: 5k short titles fit in ~120
       // pages, where a scan is rightly cheaper; the index matters as the table grows. At 5k the planner also prefers
@@ -130,18 +119,10 @@ describe("[P3-05] the offers feed on 5k live offers", () => {
           without: ["offers_shop_status_ends_idx", "offers_live_starts_idx"],
         },
       })) {
-        let plan = "";
-        await db()
-          .transaction(async (tx) => {
-            await tx.execute(sql`SET LOCAL enable_seqscan = off`);
-            for (const other of without) await tx.execute(sql.raw(`DROP INDEX ${other}`));
-            const rows = await tx.execute<Record<string, string>>(sql.raw(`EXPLAIN ${body}`));
-            plan = [...rows].map((r) => r["QUERY PLAN"]).join("\n");
-            tx.rollback();
-          })
-          .catch((err: unknown) => {
-            if (!(err instanceof TransactionRollbackError)) throw err;
-          });
+        const plan = await explainAs(
+          { ...feedRead, query: body, params: [] },
+          { as: "moz_rls", forceIndex: true, without },
+        );
         lines.push(`--- ${name} ---`, plan);
         if (!new RegExp(`Index (Only )?Scan (using|on) ${index}\\b`).test(plan))
           failures.push(`${name}: not on ${index}`);

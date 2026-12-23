@@ -3,16 +3,16 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { ANALYTICS_RANGES, analyticsWindow } from "@/lib/dashboard/analytics";
 import { mintShopScope } from "@/server/authz/scope";
-import { observeQueries, testOwnerDb as db } from "@/server/db/client";
-import { transaction } from "@/server/repos/_base";
+import { testOwnerDb as db } from "@/server/db/client";
 import { readAnalytics, readTopCustomers } from "@/server/repos/analytics";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import { executionMs, explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * P2-07 acceptance: with a 50k-row ledger for the shop, each Analytics query runs in < 100 ms for 7, 30 and 90
  * days, on an index scan, never a sequential scan of the ledger. Opt-in, never in `test:int`: `pnpm test:scale`.
- * Same seed and method as tests/scale/dashboard.scale.test.ts (P2-01): the repo's own statements, captured with
- * the query observer and EXPLAINed (ANALYZE, BUFFERS) as the app role under the owner's RLS settings. The two
+ * Same seed and method as tests/scale/dashboard.scale.test.ts (P2-01): the repo's own statements, recorded and
+ * EXPLAINed (ANALYZE, BUFFERS) under the role and RLS settings they ran with (KI-358). The two
  * definers (repeat visitors, 0049; the directory naming the top customers, 0040) are timed whole: their plan here is
  * a function scan (the repeat body's index scans: DECISIONS 1 Dec "P2-07 analytics").
  */
@@ -27,17 +27,8 @@ const rowsOf = (res: unknown): Record<string, unknown>[] =>
     ? (res as Record<string, unknown>[])
     : ((res as { rows?: Record<string, unknown>[] }).rows ?? []);
 
-/** A bound parameter as an SQL literal (test only: the values are the repo's own uuids, instants and enums). */
-function literal(v: unknown): string {
-  if (v instanceof Date) return `'${v.toISOString()}'`;
-  if (typeof v === "number") return String(v);
-  if (Array.isArray(v)) return `'{${v.map(String).join(",")}}'`;
-  return `'${String(v).replaceAll("'", "''")}'`;
-}
-
-function inline(text: string, params: readonly unknown[]): string {
-  return text.replace(/\$(\d+)/g, (_, n: string) => literal(params[Number(n) - 1]));
-}
+/** The grown tables: every read of them outside the two definers must be keyed. */
+const GROWN = ["ledger_entries", "memberships"] as const;
 
 describe("[P2-07] analytics queries on a 50k-row ledger", () => {
   it(
@@ -100,34 +91,30 @@ describe("[P2-07] analytics queries on a 50k-row ledger", () => {
       const failures: string[] = [];
       for (const range of ANALYTICS_RANGES) {
         const { from, to } = analyticsWindow(new Date(), range);
-        const sent: { text: string; params: readonly unknown[] }[] = [];
-        const stop = observeQueries((text, params) => {
-          if (/^\s*(select|with)/i.test(text) && !text.includes("set_config"))
-            sent.push({ text, params });
-        });
-        try {
+        const sent = await recordStatements(async () => {
           const read = await readAnalytics(scope, { from, to });
           expect([...read.daily.values()].some((d) => d.visits > 0)).toBe(true);
           expect((await readTopCustomers(scope, { from, to })).length).toBeGreaterThan(0);
-        } finally {
-          stop();
-        }
-        expect(sent).toHaveLength(5); // ledger, repeat (definer), members, top ranking, directory names
-        for (const [i, q] of sent.entries()) {
-          const definer = /FROM public\.shop_\w+\(/.test(q.text);
-          const explain = `EXPLAIN (ANALYZE, BUFFERS) ${inline(q.text, q.params)}`;
-          await transaction(scope, (tx) => tx.execute(sql.raw(explain)));
-          const plan = rowsOf(await transaction(scope, (tx) => tx.execute(sql.raw(explain))))
-            .map((r) => String(r["QUERY PLAN"]))
-            .join("\n");
-          const ms = Number(/Execution Time: ([\d.]+) ms/.exec(plan)?.[1] ?? Number.NaN);
+        });
+        // ledger, repeat (definer), members, offer claims, top ranking, directory names (definer)
+        expect(sent).toHaveLength(6);
+        for (const [i, stmt] of sent.entries()) {
+          const definer = /FROM public\.shop_\w+\(/.test(stmt.query);
+          const plan = await explainAs(stmt, { analyze: 1 });
+          const ms = executionMs(plan);
           const name = `${String(range)} days, query ${String(i + 1)}${definer ? " (definer)" : ""}`;
           lines.push(`--- ${name}: ${ms.toFixed(3)} ms ---`, plan);
           if (!(ms < LIMIT_MS)) failures.push(`${name}: ${ms.toFixed(1)} ms`);
-          if (!definer && !/Index (Only )?Scan|Bitmap Index Scan/.test(plan))
-            failures.push(`${name}: no index scan`);
-          if (!definer && /Seq Scan on ledger_entries/.test(plan))
+          if (/Seq Scan on ledger_entries/.test(plan))
             failures.push(`${name}: seq scan on the ledger`);
+          // The period read of one shop's ledger: the shop alone as the key would grow with its history.
+          if (
+            /FROM ledger_entries/.test(stmt.query) &&
+            !plan.includes("ledger_entries_shop_created_idx")
+          )
+            failures.push(`${name}: not on ledger_entries_shop_created_idx`);
+          for (const scan of unkeyedScans(await explainAs(stmt, { forceIndex: true }), GROWN))
+            failures.push(`${name}: unkeyed: ${scan}`);
         }
       }
       const report = lines.join("\n");

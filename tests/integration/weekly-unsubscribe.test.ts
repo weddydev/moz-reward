@@ -158,8 +158,11 @@ describe("[P3-12] weekly email one-click unsubscribe (RFC 8058 POST)", () => {
     // A forged and an expired token answer exactly the same.
     const { shop, owner } = await shopWithOwner();
     const old = new Date(Date.now() - 61 * 24 * 3600 * 1000);
+    const real = mintUnsubscribeToken({ shopId: shop.id, userId: owner.id });
+    // About 1 real token in 1,024 ends in "AA" already (KI-278).
+    const forged = real.slice(0, -2) + (real.endsWith("AA") ? "BB" : "AA");
     for (const bad of [
-      `${mintUnsubscribeToken({ shopId: shop.id, userId: owner.id }).slice(0, -2)}AA`,
+      forged,
       mintUnsubscribeToken({ shopId: shop.id, userId: owner.id }, old),
       "",
     ]) {

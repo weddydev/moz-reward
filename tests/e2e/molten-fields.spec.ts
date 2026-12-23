@@ -595,7 +595,8 @@ test("[PD-06] slider keyboard: arrows step 10, Home/End and Page keys jump; each
  * The tile lifts 4 px under the pointer by design (`.m-placed[data-lift]:hover`), so the input's own top may move
  * once the pointer arrives: the page's scroll is what is checked, and the box is read from the page (the same
  * client coordinates the mouse uses) after the pointer is there (KI-11, 8 Dec: comparing tops failed 6/6 on
- * CI 47922397573 with the input under the pointer).
+ * CI 47922397573 with the input under the pointer). That box may be read mid-lift, so its top can be up to 4 px off
+ * the final one: harmless, as only x sets the value and y + 32 stays well inside the input.
  */
 async function pointerOverSlider(
   page: Page,

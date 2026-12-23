@@ -1,6 +1,6 @@
 /**
  * Draws the Android app's graphics (P5-04) from the app's own icon (`app-icons.ts`), colours and fonts: the Play icon
- * and feature graphic, and the white-on-clear coin Android needs for the status bar. Run
+ * and feature graphic, and the white-on-clear coin Android needs for the status bar (the app's, and a web push notification's badge). Run
  * `pnpm tsx scripts/twa-graphics.ts` after a change and commit the PNGs; nothing runs this at build time.
  */
 import { readFileSync } from "node:fs";
@@ -51,6 +51,14 @@ async function main(): Promise<void> {
         file: "twa/icons/monochrome-512.png",
         width: 512,
         height: 512,
+        html: MONOCHROME,
+        clear: true,
+      },
+      // `PUSH_BADGE` in public/sw.js: 24 dp on the densest screens.
+      {
+        file: "public/icons/badge-96.png",
+        width: 96,
+        height: 96,
         html: MONOCHROME,
         clear: true,
       },

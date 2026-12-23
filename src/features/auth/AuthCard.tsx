@@ -40,9 +40,19 @@ export function AuthCard({
   );
 }
 
+/** Room above and below words that wrap when the reader's text is larger (one line at the normal size: no change). */
+const WRAPS = "py-2!"; // `!`: `.m-btn` sets its padding outside the utilities' layer
 /** The screens' main action (a submit button or a link styled as one): the molten button, full width. */
-export const primaryButtonClass = buttonClasses({ variant: "molten", block: true });
+export const primaryButtonClass = buttonClasses({
+  variant: "molten",
+  block: true,
+  className: WRAPS,
+});
 /** A second action (Google, Back to home, Sign out): the orbit button, full width. */
-export const secondaryButtonClass = buttonClasses({ variant: "orbit", block: true });
+export const secondaryButtonClass = buttonClasses({
+  variant: "orbit",
+  block: true,
+  className: WRAPS,
+});
 /** An info panel inside the card (the shop being joined, "check your email"). */
 export const noticeClass = "rounded-2xl bg-[var(--ivory)] p-4";

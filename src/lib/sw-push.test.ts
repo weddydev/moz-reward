@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
+import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -81,7 +82,7 @@ describe("[P3-07] service worker push handler (MUST 13)", () => {
         options: {
           body: "Brew & Bloom added 120 gold.",
           icon: "/icons/icon-192.png",
-          badge: "/icons/icon-192.png",
+          badge: "/icons/badge-96.png",
           tag: "n-1",
           data: { path: "/shops/s1" },
         },
@@ -108,6 +109,33 @@ describe("[P3-07] service worker push handler (MUST 13)", () => {
     const w = loadWorker();
     await w.dispatch("message", { data: { type: "signed-out" }, ports: [] });
     expect(w.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("[P5-14] the badge Android draws in the status bar", () => {
+  // Android keeps only a badge's transparency and paints the rest white: an opaque picture is a white square.
+  it("is a white shape on nothing, and the big icon is not used for it", async () => {
+    const file = /^const PUSH_BADGE = "(\/icons\/[a-z0-9-]+\.png)";$/m.exec(SOURCE)?.[1] ?? "";
+    const picture = sharp(join(process.cwd(), "public", file));
+    expect(await picture.metadata()).toMatchObject({
+      format: "png",
+      width: 96,
+      height: 96,
+      hasAlpha: true,
+    });
+    const { data } = await picture.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    let clear = 0;
+    let solid = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const alpha = data[i + 3] ?? 0;
+      if (alpha === 0) clear += 1;
+      else if (alpha === 255) solid += 1;
+      if (alpha > 0) expect([...data.subarray(i, i + 3)]).toEqual([255, 255, 255]);
+    }
+    const all = 96 * 96;
+    expect(data[3], "the corner").toBe(0);
+    expect(clear / all).toBeGreaterThan(0.3);
+    expect(solid / all).toBeGreaterThan(0.15);
   });
 });
 

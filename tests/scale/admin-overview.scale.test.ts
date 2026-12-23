@@ -8,12 +8,15 @@ import { readOverviewAggregates } from "@/server/repos/admin-overview";
 import { readAuditLogPage } from "@/server/services/audit-log";
 import { makeUser } from "@/server/testing/factories";
 import { makeAdmin } from "../fixtures/factories";
+import { explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
  * P2-15 plan §6, §11 (scale): on the P2-16 seed's size (200 shops, 50,000 members, a 50k-row ledger over 180 days,
  * pending applications, plans, open data requests) `admin_overview()` answers in ≤ 150 ms as the web role under an
  * admin's RLS settings, and the Audit log's unfiltered first page over 50,000 audit rows does too (same budget,
  * DECISIONS "P2-15 step E"). Opt-in, never in `test:int` (seconds of seeding): `pnpm test:scale`.
+ * The definer's own ledger reads (their text from pg_proc) are EXPLAINed as its owner `moz_admin_overview` and the audit
+ * page as the web role, each behind its real policies (KI-358).
  * Each read is warmed once (a fresh connection's first plan pays catalogue lookups), then the median of 5 counts.
  */
 const SHOPS = 200;
@@ -146,28 +149,61 @@ describe("[P2-15] admin Overview and Audit log first page at the P2-16 seed size
       expect(page.rows.length).toBeGreaterThan(0);
       const auditMs = await medianMs(() => readAuditLogPage(owner, {}));
 
-      // The 30-day activity read: a range on the ledger's created_at index, never a scan of the whole ledger.
-      const plan = rowsOf(
-        await db().execute(sql`EXPLAIN (ANALYZE, BUFFERS)
-          SELECT (l.created_at AT TIME ZONE 'Europe/London')::date, count(*) FROM ledger_entries l
-           WHERE l.created_at >= now() - interval '30 days' AND l.type = 'earn' GROUP BY 1`),
-      )
-        .map((r) => String(r["QUERY PLAN"]))
-        .join("\n");
+      // The definer's two ledger reads (7-day totals, 30-day activity): a range on the ledger's created_at index,
+      // never the whole ledger.
+      const [call] = await recordStatements(() =>
+        transaction(owner, (tx) => readOverviewAggregates(owner, tx)),
+      );
+      if (!call) throw new Error("admin_overview() was not recorded");
+      const [fn] = rowsOf(
+        await db().execute(
+          sql`SELECT prosrc FROM pg_proc WHERE oid = 'public.admin_overview()'::regprocedure`,
+        ),
+      );
+      const src = String(fn?.["prosrc"]);
+      const since = (days: number) =>
+        `'${new Date(Date.now() - days * 86_400_000).toISOString()}'::timestamptz`;
+      const week = /FROM public\.ledger_entries l WHERE l\.created_at >= week_from/.exec(src)?.[0];
+      const month =
+        /SELECT \(l\.created_at AT TIME ZONE 'Europe\/London'\)::date AS day, count\(\*\) AS n\s+FROM public\.ledger_entries l\s[\s\S]*?GROUP BY 1/.exec(
+          src,
+        )?.[0];
+      if (!week || !month) throw new Error("admin_overview(): its ledger reads were not found");
+      const activity = {
+        "7-day totals": `SELECT count(*) FILTER (WHERE l.type = 'earn'), sum(l.points) ${week.replace("week_from", since(7))}`,
+        "30-day activity": month.replace("month_from", since(30)),
+      };
+      const plans: string[] = [];
+      for (const [name, query] of Object.entries(activity)) {
+        const stmt = { ...call, query, params: [] };
+        const plan = await explainAs(stmt, { as: "moz_admin_overview", analyze: 1 });
+        const forced = await explainAs(stmt, { as: "moz_admin_overview", forceIndex: true });
+        plans.push(`--- ${name} plan ---`, plan);
+        expect(plan, `${name}: index range on created_at`).toMatch(/ledger_entries_created_idx/);
+        expect(unkeyedScans(forced, ["ledger_entries"]), name).toEqual([]);
+      }
+
+      // The audit page reads the newest rows off the (at, id) index and stops at its limit: no scan, no sort.
+      const auditRead = (await recordStatements(() => readAuditLogPage(owner, {}))).find((q) =>
+        /FROM public\.audit_logs l/.test(q.query),
+      );
+      if (!auditRead) throw new Error("the audit page's read was not recorded");
+      const auditPlan = await explainAs(auditRead, { analyze: 1 });
+      plans.push("--- audit first page plan ---", auditPlan);
+      expect(auditPlan, "audit page: index order").toMatch(/Index (Only )?Scan/);
+      expect(auditPlan, "audit page: no sort").not.toMatch(/\bSort {2}\(cost/);
 
       const report = [
         `[P2-15] ${String(SHOPS)} shops, ${String(MEMBERS)} members, ${String(LEDGER_ROWS)} ledger rows over ${String(DAYS)} days, ${String(AUDIT_ROWS)} audit rows`,
         `admin_overview(): median of ${String(RUNS)} = ${overviewMs.toFixed(1)} ms (limit ${String(LIMIT_MS)})`,
         `audit log first page: median of ${String(RUNS)} = ${auditMs.toFixed(1)} ms (limit ${String(LIMIT_MS)})`,
-        "--- activity query plan ---",
-        plan,
+        ...plans,
       ].join("\n");
       mkdirSync(".artifacts", { recursive: true });
       writeFileSync(".artifacts/p2-15-overview-scale.txt", report);
       process.stderr.write(`${report}\n`);
       expect(overviewMs, "admin_overview()").toBeLessThanOrEqual(LIMIT_MS);
       expect(auditMs, "audit first page").toBeLessThanOrEqual(LIMIT_MS);
-      expect(plan, "activity: index range on created_at").toMatch(/ledger_entries_created_idx/);
     },
   );
 });

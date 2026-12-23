@@ -27,13 +27,13 @@ export function JoinPhoneMock(): React.JSX.Element {
           Moz Rewards
         </span>
         <span className="font-display text-h2">My Wallet</span>
-        <span className="bg-ivory flex items-center gap-3 rounded-2xl p-3">
-          <span className="w-20 shrink-0">
+        <span className="bg-ivory flex items-center gap-2 rounded-2xl p-3">
+          <span className="w-15 shrink-0">
             <Ingot gold={720} size={1000} decorative />
           </span>
           <span className="flex flex-col">
-            <span className="text-small font-semibold">Brew &amp; Bloom Café</span>
-            <span className="text-small text-ink-2">720 / 1,000 gold</span>
+            <span className="text-caption font-semibold">Brew &amp; Bloom Café</span>
+            <span className="text-caption text-ink-2">720 / 1,000 gold</span>
           </span>
         </span>
         <span className="border-line flex flex-col rounded-2xl border p-3">

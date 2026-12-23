@@ -845,3 +845,50 @@ test("[P5-14] View receipt on the gold moment: the receipt takes the focus, with
     await shoot(`celebration-receipt-${String(width)}`, { fullPage: false });
   }
 });
+
+/**
+ * How far the text's ink reaches below the bottom of its own box, in px (above 0 = cut off): text painted with
+ * `background-clip: text` shows only inside the box, and a tight line height makes the box shorter than the letters.
+ * The ink comes from the font itself (canvas metrics), so nothing has to be drawn.
+ */
+const inkBelowBox = (el: HTMLElement): number => {
+  const mark = document.createElement("span");
+  mark.style.cssText = "display:inline-block;width:0;height:0";
+  el.append(mark);
+  const baseline = mark.getBoundingClientRect().bottom;
+  mark.remove();
+  const style = getComputedStyle(el);
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return Number.NaN;
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const ink = ctx.measureText(el.textContent).actualBoundingBoxDescent;
+  return baseline + ink - el.getBoundingClientRect().bottom;
+};
+
+test('[P5-14] the gold line is painted whole: the tail of the "g" in "+100 gold" is inside its box', async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer");
+  const { shopId } = await seedShop(page.request, me.userId);
+  await approveVisit(page.request, { shopId, userId: me.userId, amountPence: 840 });
+  await page.goto("/wallet");
+  const line = page.getByTestId("celebration-gold");
+  await expect(line).toBeVisible({ timeout: SERVER_MS });
+  await expect(moment(page)).toHaveAttribute("data-state", "poured");
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(line).toBeVisible();
+    // The shine is the only thing that paints the text through its background; without it nothing could be cut.
+    await expect(line).toHaveCSS("background-clip", "text");
+    expect(await line.evaluate(inkBelowBox), `${String(width)} px`).toBeLessThanOrEqual(0);
+    await shoot(`celebration-gold-line-${String(width)}`, { fullPage: false });
+  }
+});

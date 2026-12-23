@@ -6,7 +6,7 @@ import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice"
 import { reportUnexpected } from "@/server/observability/sentry";
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { checkProviderUsage } from "@/server/ops/provider-usage";
-import { type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
+import { SweepIncomplete, type SweepName, SWEEPS, sweepHeartbeat } from "@/server/ops/sweeps";
 import { deliverRealtime } from "@/server/realtime/publish";
 import { returnStuckRetries } from "@/server/repos/failed-jobs";
 import { recordHeartbeat, touchHeartbeat } from "@/server/repos/jobs";
@@ -105,16 +105,26 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
   run: () => Promise<T>,
 ): Promise<T> {
   const start = performance.now();
-  const result = await run();
-  const ms = Math.round(performance.now() - start);
   const { entity, changes } = SWEEPS[name].audit;
-  if (changes.some((k) => Number(result[k] ?? 0) > 0)) {
-    await auditAs(JOBS_SCOPE, {
-      action: "system.sweep",
-      entity,
-      meta: { job: name, ...result },
-    });
+  const auditChanges = async (result: Readonly<Record<string, number | boolean>>) => {
+    if (changes.some((k) => Number(result[k] ?? 0) > 0)) {
+      await auditAs(JOBS_SCOPE, {
+        action: "system.sweep",
+        entity,
+        meta: { job: name, ...result },
+      });
+    }
+  };
+  let result: T;
+  try {
+    result = await run();
+  } catch (err) {
+    // What a failed run did change is on record before it fails.
+    if (err instanceof SweepIncomplete) await auditChanges({ ...err.counts, incomplete: true });
+    throw err;
   }
+  const ms = Math.round(performance.now() - start);
+  await auditChanges(result);
   await recordHeartbeat(JOBS_SCOPE, sweepHeartbeat(name), ms);
   log().info({ sweep: name, ms, result }, `sweep ${name} done`);
   return result;

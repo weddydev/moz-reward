@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { variantPrefixOf } from "@/lib/uploads";
 import { accountSignInBlock } from "@/server/auth/account-state";
 import { decideAccountDeletion } from "@/server/authz";
 import { loadPrincipal } from "@/server/authz/principal";
@@ -21,11 +22,13 @@ import {
   outbox,
   pointRequests,
   pushSubscriptions,
+  receipts,
   redemptionCodes,
   rewards,
   sessions,
   staffInvites,
   twoFactors,
+  uploads,
   users,
 } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
@@ -33,6 +36,7 @@ import { privateStorage } from "@/server/integrations/storage";
 import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { sweepPendingDeletions } from "@/server/jobs/erasure-backstop";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
+import { timedSweep } from "@/server/jobs/handlers";
 import { transaction, withScope } from "@/server/repos/_base";
 import { hasPendingSelfDeletion } from "@/server/repos/account-deletion";
 import { acceptInviteRow } from "@/server/repos/staff";
@@ -55,6 +59,7 @@ import {
   setShopStatus,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
+import { ensureBucket } from "../support/storage";
 
 const alerts = vi.hoisted(() => ({ opsAlert: vi.fn(), securityAlert: vi.fn() }));
 vi.mock("@/server/security/alert", () => alerts);
@@ -69,6 +74,10 @@ vi.mock("@/server/security/alert", () => alerts);
  */
 const IP = "203.0.113.51";
 const HOUR = 3_600_000;
+
+beforeAll(async () => {
+  await ensureBucket();
+});
 
 beforeEach(() => {
   alerts.opsAlert.mockClear();
@@ -502,6 +511,20 @@ describe("[P5-01] self-service account deletion (plan §2)", () => {
 
 describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
   const sys = systemScope("test: deletions backstop");
+  const lastSweepAudit = async () =>
+    (
+      await db()
+        .select({ meta: auditLogs.meta })
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.action, "system.sweep"),
+            sql`${auditLogs.meta}->>'job' = 'deletions-backstop'`,
+          ),
+        )
+        .orderBy(desc(auditLogs.at))
+        .limit(1)
+    )[0]?.meta;
 
   it("erases a self-service request whose job was lost, an hour on, well before the due date", async () => {
     const c = await customer();
@@ -599,6 +622,111 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
     // Storage is back: the files go, and later tests start clean.
     await sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR));
   });
+
+  it("[P5-14] 26 accounts whose files always fail don't hold back a newer one, in either step of the sweep", async () => {
+    const failing = new Set<string>();
+    for (let i = 0; i < 26; i += 1) {
+      const c = await customer();
+      failing.add((await storedExport(c.user.id)).key);
+      await start(c);
+    }
+    const newer = await customer();
+    const last = await storedExport(newer.user.id);
+    const { requestId } = await start(newer);
+    const row = async (id: string) =>
+      (await db().select().from(dataRequests).where(eq(dataRequests.id, id)))[0];
+
+    let allDown = true;
+    const real = privateStorage.delete.bind(privateStorage);
+    const remove = vi
+      .spyOn(privateStorage, "delete")
+      .mockImplementation((k) =>
+        allDown || failing.has(k) ? Promise.reject(new Error("storage down")) : real(k),
+      );
+    try {
+      // Erasing: the 27th request is reached in the same run.
+      await expect(sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR))).rejects.toThrow(
+        "27 request(s) failed",
+      );
+      expect((await row(requestId))?.status).toBe("completed");
+      expect((await row(last.id))?.fileKey).toBe(last.key);
+      // Tidying: so are its files, though 26 older accounts still fail.
+      allDown = false;
+      await expect(
+        timedSweep("deletions-backstop", () =>
+          sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR)),
+        ),
+      ).rejects.toThrow("26 request(s) failed");
+      expect((await row(last.id))?.fileKey).toBeNull();
+      // The failed run still has its audit row, for the file it did remove.
+      expect(await lastSweepAudit()).toMatchObject({ files: 1, incomplete: true });
+    } finally {
+      remove.mockRestore();
+    }
+    expect((await sweepPendingDeletions(sys, new Date(Date.now() + 4 * HOUR))).files).toBe(26);
+  });
+
+  it.each(["receipt", "listing"] as const)(
+    "[P5-14] a %s photo left behind when storage failed goes with the next run, which writes its audit row",
+    async (purpose) => {
+      const c = await customer();
+      const ref = {
+        id: newId(),
+        purpose,
+        shopId: purpose === "receipt" ? c.shop.id : null,
+      };
+      const key = `${variantPrefixOf(ref)}0123456789abcdef-640.webp`;
+      await db()
+        .insert(uploads)
+        .values({
+          ...ref,
+          ownerUserId: purpose === "listing" ? c.user.id : null,
+          requestedBy: c.user.id,
+          contentType: "image/jpeg",
+          size: 5,
+          status: "ready",
+          expiresAt: new Date(Date.now() + HOUR),
+          etag: "etag",
+          submittedAt: new Date(),
+          processedAt: new Date(),
+          attachedAt: new Date(),
+          variants: [{ format: "webp", width: 640, height: 480, key }],
+        });
+      if (purpose === "receipt") {
+        const { receiptId } = await approvedVisit(c.member, { amountPence: 380 });
+        await db()
+          .update(receipts)
+          .set({ photoUploadId: ref.id })
+          .where(eq(receipts.id, receiptId));
+      }
+      await privateStorage.put(key, Buffer.from("photo"), "image/webp");
+      await start(c);
+      const status = async () =>
+        (await db().select().from(uploads).where(eq(uploads.id, ref.id)))[0]?.status;
+
+      const remove = vi
+        .spyOn(privateStorage, "deletePrefix")
+        .mockRejectedValueOnce(new Error("storage down"));
+      try {
+        await expect(sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR))).rejects.toThrow(
+          "1 request(s) failed",
+        );
+      } finally {
+        remove.mockRestore();
+      }
+      const [account] = await db().select().from(users).where(eq(users.id, c.user.id));
+      expect(account?.erasedAt).not.toBeNull();
+      expect(await status()).toBe("ready");
+      expect(await privateStorage.exists(key)).toBe(true);
+
+      const run = () => sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR));
+      expect(await timedSweep("deletions-backstop", run)).toMatchObject({ erased: 0, files: 1 });
+      expect(await status()).toBe("discarded");
+      expect(await privateStorage.exists(key)).toBe(false);
+      expect(await lastSweepAudit()).toMatchObject({ erased: 0, files: 1 });
+      expect((await run()).files).toBe(0);
+    },
+  );
 
   it("never erases an admin's request (it waits for Erase now) but alerts from five days before its due date", async () => {
     const c = await customer();
