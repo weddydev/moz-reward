@@ -225,7 +225,7 @@ describe("[P5-14] load seed: remove takes load accounts' uploads and their files
     const io = { log: (l: string) => lines.push(l), error: (l: string) => lines.push(l) };
     expect(await loadSeedMain(["remove"], STAGING, io, async () => {}, SIZES)).toBe(0);
     expect(lines[0]).toMatch(/"uploads":2\}/);
-    expect(lines.at(-1)).toMatch(/^load-seed: removed; left \{"users":0,/);
+    expect(lines.at(-1)).toMatch(/^load-seed: removed; left \{"users":0,.*incoming\/.*C-127/);
 
     const all = { incoming: true, variant: true, published: true };
     const none = { incoming: false, variant: false, published: false };

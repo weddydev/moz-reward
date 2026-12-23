@@ -800,8 +800,14 @@ describe(
       expect(out.calls.filter((c) => c.startsWith("curl "))).toEqual([
         "curl /manifest.webmanifest mode=600",
       ]);
-      expect(out.stderr).toMatch(/answered HTTP 502.*\n.*cleaning up over SSH anyway/);
+      expect(out.stderr).toMatch(/answered HTTP 502[^]*cleaning up over SSH anyway/);
       expect(out.stderr).toMatch(/limit check NOT VERIFIED/);
+      // Said before any SSH step (cleanup_all's first line comes later), and never a prompt: the input had none left.
+      const notice = out.stderr.search(
+        /check that no Deploy is running and take the staging freeze \(pnpm parallel staging freeze/,
+      );
+      expect(notice).toBeGreaterThan(-1);
+      expect(notice).toBeLessThan(out.stderr.indexOf("[cleanup] cleaning up"));
       expect(out.stderr).toMatch(/--cleanup-only once staging answers/);
       expect(out.stdout).not.toMatch(/H-83: delete the Cloudflare skip rule now/);
       expect(out.status).toBe(1);

@@ -8,7 +8,7 @@ import {
 } from "@/server/db/load-seed";
 import { type FanoutDeps, runFanout } from "./load-fanout";
 import { type OffersDeps, runLoadOffers } from "./load-offers";
-import { loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
+import { lateUploadNote, loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
 import { mintLoadSessions } from "./load-sessions";
 
 /** Where the CLI's lines go: counts and outcomes only, never a token, cookie, cookie name or email. */
@@ -91,7 +91,7 @@ export async function loadSeedMain(
       ? ""
       : `; ${String(moderationOpen)} open moderation item(s) still name a load listing: close them`;
   io.log(
-    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; market ${JSON.stringify(marketLeft)}${moderation}; ${String(ledgerKept)} ledger row(s) and ${String(consentsKept)} consent record(s) kept (append-only)`,
+    `load-seed: ${clean ? "removed" : "NOT all removed"}; left ${JSON.stringify(left)}; market ${JSON.stringify(marketLeft)}${moderation}; ${String(ledgerKept)} ledger row(s) and ${String(consentsKept)} consent record(s) kept (append-only)${lateUploadNote(found.uploads)}`,
   );
   return clean ? 0 : 1;
 }
