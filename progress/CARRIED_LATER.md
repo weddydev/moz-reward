@@ -4,7 +4,6 @@ _Moved word for word from PROGRESS.md's CARRIED table on 23 Nov 2026 (human-appr
 
 | ID | From | To | Criterion | Proof |
 |---|---|---|---|---|
-| C-323 | H-138 (8), fu-B-p601tool plan Q8 (23 Dec) | P6-01 | Staging sign-ins of the moved shops' owners and staff can be closed: a new audited definer (migration; `admin_block_user` keeps refusing team accounts, 0131), used by `close-sign-in`, which then exits 0 with no team account left open; platform admins stay refused | Security design check + review; integration test; rehearsal run |
 | C-324 | H-138 (7), replaced by DECISIONS 23 Dec "Data questions" | P6-01 | Nothing is archived from staging. Before its copies are deleted, `audit-verify` says PASS there, at least 65 minutes after the last change (`docs/plans/fu-B-c324.md`) | The command's output |
 | C-325 | C-324 plan §2 (23 Dec) | P6-01 | Moderation records (Online Safety Act, 2 years) survive the deletion of staging's copies: people anonymised, shops closed, no shop or user row `DELETE`d while such a record hangs on it (they cascade); a home for them before staging's database is ever wiped | Counts of the moderation tables before and after; RUNBOOK step |
 | C-100 | P1-12 (receipt PDFs, private bucket) | P5-12 (moved from P4-10: P4-10 cut short, human 14 Dec; staging storage checks) | After H-08b: a receipt PDF downloads on staging from both routes; an anonymous GET of the private bucket and of the `cdn.` host's `receipts/` path is not 200 | curl on staging + SESSION_LOG |

@@ -3313,3 +3313,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `gate:task P5-14 P2-02 P1-02` PASS on `faf90186` (unit 6684, int 8642, E2E 93); scanner specs also on WebKit and iPhone 14; security review PASS, its MEDIUM (hidden page) fixed test first.
 - New `tests/e2e/scan-camera.spec.ts` uses the browser's own camera and permission rules (the old tests replace `getUserMedia`, so they couldn't see this).
 - NOT VERIFIED: a real phone (the human's, after the Deploy).
+
+## 2026-12-23 (17:58 IST) — lane B — fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain landed together
+- `gate:task P6-01 P2-02 P1-02 P2-09 DI-04 P5-07` PASS on `836ca208` (unit 6709, int 8665, E2E 108, 0 failed or flaky; 17:09); CI 51316091187 green on the same commit; C-323's security design check and review PASS, rehearsal 74/74 (`98b73280`).
+- C-323: `close-sign-in` closes the moved shops' team accounts too (migration 0152). C-324: nothing is archived from staging, `forget` asks for `audit-verify` PASS. Production's address is `app.mozrewards.com`.
+- The first gate (`851b04f8`) failed on `scan.spec.ts:470`: its 1440 shot alone takes about 9 s of a 30 s limit on a phone project (KI-233). Fixed; 40/40 on iphone14 and pixel7, demo-notice 40/40 on iphone14 (CI 51316176057, 51316189884, 51316183090).
+- C-114: the camera tests run on WebKit again (T-13 resolved). KI-112: a test's own GET/HEAD retries once after a reset idle socket.
+- NOT VERIFIED: staging and Sentry after this Deploy.
