@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-23 (21:13 IST) — lane A — fu-A-p6low, fu-A-p512host and fu-A-rehash landed
+- `b9251d92`: CI 51347081129 green; `gate:task P5-14 P5-12` PASS 21:11 (unit 6825, int 8699, E2E 46 passed; 0 failed). Security APPROVE on the whole diff, its last commit reviewed tonight; merge-steward READY, lane-watcher OK.
+- C-316 closed: COMPLIANCE_REPORT 2.6-24 Met (yearly RUNBOOK §51 step from 2034, `retention.test.ts:67`).
+- Lane B's delay looked into on talha.syed's word: not CI. Its gate was red at 20:03 and its watcher was broken until 20:55; it now pushes before its gate and lands both flake batches as one.
+- NOT VERIFIED: this merge on staging (main CI, then Deploy); the host scripts on the VPS (planned freeze, `docs/plans/fu-A-p512host.md`); C-305's System page picture.
+
 ## 2026-12-17 (17:19 IST) — lane B — P5-A closed; C-319 and the P5-A flakes landed
 - `b2c0178f`: CI 50039598535 green (one confirmed flake, axe sweep, in FOLLOWUPS). Four texts ≥ 4.5:1 at 320/390/1440 (`a11y/contrast.spec.ts`, worst 4.60); C-319 closed (human: adjust).
 - P5-02 update flake was a real bug (own warm-up traffic kept the old worker busy, KI-370): stuck 3 of 40 before, 0 of 39 after. Ready-export flake was the test (KI-322). Join spec no longer trips on random digits.
