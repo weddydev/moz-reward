@@ -275,6 +275,23 @@ describe("[PX-04] lane watch: right item", () => {
     expect(laneLines(f, "A").join("\n")).toMatch(/WATCH: P5-08: claimed ahead of ready P5-07/);
   });
 
+  it("[P5-14] an ad-hoc item of the lane is fine outside the queues; any other unqueued claim is still a WATCH (KI-249)", () => {
+    const claimed = (item: string) =>
+      laneLines(
+        facts({
+          parallel: {
+            claims: [`| ${item} | A | wip/${item} | 2026-12-16 18:00 | src/server/ops/ |`],
+          },
+          branches: new Map(),
+        }),
+        "A",
+      ).join("\n");
+    expect(claimed("fu-A-low3")).not.toMatch(/in no lane queue/);
+    expect(claimed("fix-rate")).not.toMatch(/in no lane queue/);
+    expect(claimed("fu-B-low3")).toMatch(/WATCH: fu-B-low3: in no lane queue/);
+    expect(claimed("PX-09")).toMatch(/WATCH: PX-09: in no lane queue/);
+  });
+
   it("acts when a claimed item's requirements are not on main", () => {
     const f = facts({
       parallel: {

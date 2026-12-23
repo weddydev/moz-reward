@@ -11,6 +11,7 @@
  * the machine running this. Literal regexes only (Semgrep forbids building one from a variable).
  */
 import {
+  adhocFor,
   describeNext,
   heldBy,
   idsIn,
@@ -324,6 +325,8 @@ export function watch(f: WatchFacts): WatchReport {
           "ACT",
           `${tag}claimed before ${missing.join(", ")} ${missing.length > 1 ? "are" : "is"} on main`,
         );
+      } else if (!owner && adhocFor(c.item, lane.id)) {
+        add("OK", `${tag}ad-hoc item, in no queue`, false);
       } else if (!owner) {
         add("WATCH", `${tag}in no lane queue`);
       } else if (owner !== lane.id) {

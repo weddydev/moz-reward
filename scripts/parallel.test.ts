@@ -8,6 +8,7 @@ import { checkJournal, type JournalEntry, type Snapshot } from "./check-migratio
 import { resolveTaskIds } from "./gate-task";
 import {
   addRow,
+  adhocFor,
   dependsLine,
   heldBy,
   inRanges,
@@ -29,7 +30,7 @@ import {
   unmet,
   verdict,
 } from "./lib/parallel";
-import { branchFor, codeBehind, describeNext, laneOverlap } from "./parallel";
+import { branchFor, claimEdit, codeBehind, describeNext, laneOverlap } from "./parallel";
 import {
   alreadyAfter,
   concurrentRenames,
@@ -203,10 +204,9 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
     expect(() => setKey(PARALLEL, "Nope", "x")).toThrow(/no "Nope:" line/);
   });
 
-  /** `PX-nn`, or an ad-hoc item (`fix-…`, `fu-<this lane>-…`): `claim` takes only queued items (KI-249). */
+  /** `PX-nn`, or an ad-hoc item of this lane (`fix-…`, `fu-<this lane>-…`; KI-249). */
   const isProcessItem = (raw: string, lane: string) =>
-    /^(?:PX-\d{2}|fix(?:-[a-z0-9]+)+)$/.test(raw) ||
-    /^fu-([AB])(?:-[a-z0-9]+)+$/.exec(raw)?.[1] === lane;
+    /^PX-\d{2}$/.test(raw) || adhocFor(raw, lane);
 
   it("a queue's process item is PX-nn or a well-formed ad-hoc item of that lane, nothing else", () => {
     for (const ok of ["PX-04", "fu-A-c313", "fix-qa-1212-1"])
@@ -384,6 +384,53 @@ describe("[PX-01] what a lane does next", () => {
   it("names a task branch after the item", () => {
     expect(branchFor("P2-12")).toBe("wip/P2-12");
     expect(branchFor("P2-B close")).toBe("wip/P2-B-close");
+  });
+});
+
+describe("[P5-14] claiming an ad-hoc item that is in no queue (KI-249)", () => {
+  const as = (id: "A" | "B", text = PARALLEL) => {
+    const state = parseParallel(text);
+    const me = state.lanes.find((l) => l.id === id);
+    if (!me) throw new Error(`no lane ${id}`);
+    return { user: me.developer, text, state, me, phasesMd: PHASES, phaseFiles };
+  };
+  const claimsAfter = (text: string) => parseParallel(text).claims;
+
+  it("--adhoc claims the caller's own fu-<lane>-… or a fix-… item, on its branch, with its areas; the queues stay as they are", () => {
+    const { text, message } = claimEdit("fu-A-p6low3", "scripts src/server/db", true)(as("A"));
+    expect(claimsAfter(text)).toMatchObject([
+      { item: "fu-A-p6low3", lane: "A", branch: "wip/fu-A-p6low3", areas: "scripts src/server/db" },
+    ]);
+    expect(parseParallel(text).queues).toEqual(parseParallel(PARALLEL).queues);
+    expect(message).toBe("chore(parallel): lane A claims fu-A-p6low3");
+    expect(claimsAfter(claimEdit("fix-rate-google", "", true)(as("B")).text)).toMatchObject([
+      { item: "fix-rate-google", lane: "B", branch: "wip/fix-rate-google" },
+    ]);
+  });
+
+  it("without --adhoc an unqueued item is still refused (a mistyped name), and the refusal names the option", () => {
+    expect(() => claimEdit("fu-A-p6low3", "")(as("A"))).toThrow(/in no lane queue.*--adhoc/);
+    // Never offered for a name --adhoc would refuse.
+    expect(() => claimEdit("P2-99", "")(as("A"))).toThrow(
+      /in no lane queue \(PARALLEL\.md "## Queues"\)$/,
+    );
+  });
+
+  it("--adhoc refuses the other lane's item, a task, a close, a process item and a malformed name", () => {
+    for (const bad of ["fu-B-x", "P2-99", "P9 close", "PX-09", "fu-A-", "fu-x", "fix", "fu-A-x|y"])
+      expect(() => claimEdit(bad, "", true)(as("A")), bad).toThrow(/in no lane queue/);
+  });
+
+  it("--adhoc skips no other check: mode off, already done, claimed by the other lane, a queued item's owner and requirements", () => {
+    const off = PARALLEL.replace("Mode: parallel", "Mode: off");
+    expect(() => claimEdit("fix-x", "", true)(as("A", off))).toThrow(/mode is off/);
+    const done = setKey(PARALLEL, "Done", "PX-01, fix-x");
+    expect(() => claimEdit("fix-x", "", true)(as("A", done))).toThrow(/already done/);
+    const taken = addRow(PARALLEL, "Claims", ["fix-x", "B", "wip/fix-x", "2026-12-24 05:00", "—"]);
+    expect(() => claimEdit("fix-x", "", true)(as("A", taken))).toThrow(/claimed by lane B/);
+    // My own claim again changes nothing.
+    expect(claimEdit("fix-x", "", true)(as("B", taken)).text).toBe(taken);
+    expect(() => claimEdit("P2-12", "", true)(as("A"))).toThrow(/belongs to lane B/);
   });
 });
 

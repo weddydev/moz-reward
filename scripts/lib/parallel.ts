@@ -215,6 +215,13 @@ export function parseItem(raw: string): Item {
   return { raw: s, kind: "process", id: s, phase: "" };
 }
 
+/**
+ * Whether `raw` is a well-formed ad-hoc item of lane `laneId`: `fix-…` (either lane) or `fu-<lane>-…`. Such an item may
+ * live in Claims without a Queue line (KI-249).
+ */
+export const adhocFor = (raw: string, laneId: string): boolean =>
+  /^fix(?:-[a-z0-9]+)+$/.test(raw) || /^fu-([AB])(?:-[a-z0-9]+)+$/.exec(raw)?.[1] === laneId;
+
 /** Tasks per sub-phase from PHASES.md (`**P2-B · …**` headings), in order. */
 export function subphaseTasks(phasesMd: string): Map<string, { id: string; title: string }[]> {
   const out = new Map<string, { id: string; title: string }[]>();
