@@ -228,6 +228,10 @@ test.describe("[P5-14] Send password link", () => {
     const size = page.viewportSize();
     for (const width of [320, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      // Cards on a phone, a table on a desktop: the row is another element once the width's own layout is in.
+      const cards = page.getByRole("list", { name: "Admin team" });
+      if (width === 1440) await expect(cards).toHaveCount(0);
+      else await expect(cards).toBeVisible();
       await note.scrollIntoViewIfNeeded();
       await shoot(`password-link-team-sent-${String(width)}`, { fullPage: false });
     }
