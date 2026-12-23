@@ -26,7 +26,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
 | fu-A-p514tools | A | wip/fu-A-p514tools | 2026-12-23 08:08 | tests/scale/ tests/support/explain.ts scripts/load-seed.ts src/server/ops/sweeps.ts src/server/jobs/ docs/SECURITY.md docs/COMPLIANCE.md docs/RUNBOOK.md |
-| fu-A-p514visual | A | wip/fu-A-p514visual | 2026-12-23 10:47 | src/features/celebrations/ src/features/game/ src/features/registration/JoinPhoneMock.tsx src/styles/tokens.css public/icons/ tests/e2e/ |
+| fu-A-p514visual | A | wip/fu-A-p514visual | 2026-12-23 10:47 | src/features/celebrations/ src/features/game/ src/features/registration/JoinPhoneMock.tsx src/styles/tokens.css public/icons/ tests/e2e/ public/sw.js src/features/auth/AuthCard.tsx scripts/twa-graphics.ts infra/caddy/Caddyfile.staging |
 | fu-A-p512host | A | wip/fu-A-p512host | 2026-12-23 11:19 | infra/host/moz-deploy infra/host/moz-backup infra/postgres/moz-walg scripts/moz-deploy.test.ts scripts/synthetic-check.test.ts scripts/deploy-env.mjs src/server/jobs/schedules* docs/RUNBOOK.md docs/plans/ |
 
 ## Shared-file locks
