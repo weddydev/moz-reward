@@ -3250,3 +3250,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - P5-11 tools (`docs/plans/p5-11.md`): seven k6 profiles with a target guard, restart and reconcile tools, launch-size seed. On a laptop: no error in our code, four services back in 2.4–3.5 s, a lost and a doubled job both caught. The skipped-flows bug in `launchVerdict` fixed.
 - `gate:task P5-11` PASS on `a1f7efea` (unit 6196, int 8511; no E2E carries the tag); CI 51211466486 green on `f97955ce`.
 - NOT VERIFIED (P5-11 stays open): full lengths and rates, two web replicas, a real release in `deploy-window`, SSH and the host lock.
+
+## 2026-12-23 (08:07 IST) — lane A — fu-A-p514low landed, P5-11 prep on staging (autopilot)
+- `fu-A-p514low`: `gate:task P5-14` PASS on `7e707b07` (unit 6249, int 8529); later commits by the pre-push check and CI 51220118966, green on `81d70b61`. Security APPROVE. Eight review follow-ups, script guards, one test database set per checkout (KI-275).
+- P5-11 prep on staging: main CI 51224117989 green, Deploy 51228336328 success on try 1, 12 pages fine and sign-in limits as expected (08:06).
+- Batch 2's first CI (51222471320) was red on iphone14: a phone number typed on Edit profile before the page was ready was cleared. Fixed in the product (`1218d002`, KI-20), test first.
+- NOT VERIFIED: Sentry after tonight's deploys; the `moz-deploy` changes on the host (they reach it at the next `harden.sh` run).
