@@ -33,7 +33,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah
-- **Last updated:** 2026-12-23 15:28 IST, Badshah (normal mode, working)
+- **Last updated:** 2026-12-23 15:33 IST, Badshah (normal mode, working)
 - **Landed tonight, all on staging and checked:** (1) `fix-osv-domutils` → main `ddbcf72a` (main CI 51160094323, Deploy 51167274952). (2) **P5-13 steps A + B** → main `667c2548` (main CI 51169218012 green, Deploy 51183912655 success, 13 pages 200 at 03:53).
 - **P5-13 is not ticked, claim released:** step C waits for P5-12 F–L and P5-11, step D for the private-repo decision, then step E. Criterion 2 is met (H-24 item 4 confirmed by Badshah, 23 Dec).
 - **`fu-B-p601tool` LANDED and on staging** (`355b9c2a`; main CI 51273845208 green, Deploy 51278826991 success on attempt 2 (KI-252), 21 pages and health checks fine 13:33). Sentry clean after it (Badshah's screenshot, 23 Dec 15:08 IST: project mozrewards, staging, last 24 h, no unresolved issues). No real export, dry runs included, before H-23 item 6.
@@ -41,7 +41,7 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **`fu-B-c114`** (branch `wip/fu-B-c114`, `f66662fd`; CI 51275564056 green): solved, both jsQR-worker tests 20/20 on webkit and iphone14; lands with `fu-B-c323`. Scratch branches `wip/dbg-c114-1` and `-2` can go; deleting remote ones is Badshah's.
 - **`fu-B-ki112`** (applications.spec flake = KI-112's idle-socket race; a test's own GET/HEAD retries once, in the shared fixtures; worktree `~/moz-c114`, branch `wip/fu-B-ki112`, commit `d0185c3f`): unit test green; it is the top commit of `wip/fu-B-c323` and lands with the two above. No host step on staging done today.
 - **`fu-B-c324`** (C-324, keep the records that don't move): plan `docs/plans/fu-B-c324.md` written; security design check done in two rounds, every MUST and SHOULD taken (the last fixes not re-read by the reviewer). No code yet, not claimed. Next: `pnpm parallel claim fu-B-c324`, a branch on top of C-323, step A.
-- **H-105, first half done (15:28):** the seven generated production secrets are in GitHub's secrets (names compared with the copy, values never shown); Badshah imports the copy. Never read that file.
+- **H-105, first half done (15:33):** the seven generated production secrets are in GitHub's secrets and the password manager; the file is deleted. Open: the break-glass admin (needs production running and a mailbox).
 - **Sentry after tonight's Deploys: clean** (Badshah's screenshot, 23 Dec ~10:04 IST: project mozrewards, all environments, last 24 h, 0 unresolved issues).
 
 ## Status

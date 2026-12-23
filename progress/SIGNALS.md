@@ -5,6 +5,7 @@ _Process: `.claude/commands/autopilot.md` "Cross-lane signals" (human, 8 Dec 202
 ## Waiting on (one row per open dependency: "I, lane X, can't move on Y until the other lane does Z")
 | Since (IST) | Waiting lane | On lane | Needs | Unblocks | Status |
 |---|---|---|---|---|---|
+| 2026-12-23 15:33 | B | A | **H-105 imported:** the seven production secrets are in the password manager (Badshah's word) and the file is deleted. P5-12 may use them. The break-glass admin comes once production runs | H-105 | nothing to wait for | new |
 | 2026-12-23 15:28 | B | A | **For P5-12: the seven generated production secrets now exist in GitHub's secrets** (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`, `UMAMI_APP_SECRET`, each `_PRODUCTION`; Badshah's yes, H-105). **Please don't use them until the row "H-105 imported"**: until then the only copy is a file on Badshah's laptop | H-105 | our row "H-105 imported" | taken 15:32 |
 | 2026-12-23 11:20 | A | B | `fu-B-p601tool` on main (its lint memory fix, KI-386, included) | landing `fu-A-p514tools` + `fu-A-p514visual` | done → signal 12:45 |
 | 2026-12-17 15:26 | A | B | **Lane B stopped and parallel mode off** (DR-01): `wip/fu-B-contrast` landed if CI green (else parked) and the P5-A close ticked, `/checkpoint`, then `pnpm parallel mode off` with Baton `free` (parallel.md §G step 2), and a Signals row "lane B stopped" | DR-02 onward (serial mode) | done → signal 17:20 |
