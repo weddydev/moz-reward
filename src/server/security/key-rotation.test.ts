@@ -52,7 +52,7 @@ describe("[P5-14] what a BLIND_INDEX_KEY rotation does", () => {
     expect(verifyUnsubscribeToken(token, now, unsubscribe(NEW))).toBeNull();
 
     const list = (master: string) => derivePurposeKey(master, "shop-move-list");
-    const sealed = sealMovedList(list(OLD), { shops: [shopId], people: [] });
+    const sealed = sealMovedList(list(OLD), { shops: [shopId], people: [], excluded: [] });
     expect(openMovedList(list(OLD), sealed).shops).toEqual([shopId]);
     expect(() => openMovedList(list(NEW), sealed)).toThrow(/another environment/);
   });
