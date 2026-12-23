@@ -68,7 +68,7 @@ Two items landed and checked on staging (P5-13 steps A + B, the `domutils` secur
 - Staging checked after both Deploys (51167274952, 51183912655): 13 pages 200, no error pages
 ### Parked (needs you)
 - Sentry glance for tonight's Deploys: **done, clean** (Badshah's screenshot, 23 Dec ~10:04 IST: project mozrewards, all environments, last 24 h, 0 unresolved issues)
-- H-138 — 9 decisions on moving the UK demo shops — reply "all default" or your choices; needed only before the real move
+- H-138: **answered 23 Dec, "all default"** (DECISIONS 23 Dec; new work C-323, C-324 for P6-01)
 - H-24 item 4 — confirm the support wording (you and talha.syed, not the client) — reply "confirmed"
 - H-137 (2) — reload the SSH key — needed before any host step from this laptop
 ### Decisions to review

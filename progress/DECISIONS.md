@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — H-138: how the UK demo shops move to production (P6-01, Badshah: "all default")
+
+Decision: (1) at least 7 days' notice with a way to say no; whoever says no is left out. (2) Opt-outs kept, opt-ins and birthdays not carried over. (3) Customer feedback and owners' notes stay behind. (4) A UK member who also belongs to a non-UK shop stops the tool; a human decides each case. (5) Same plan type and end date, no payment, no invoice. (6) Each owner accepts the final Shop Terms before their shop opens on production. (7) Records that don't move go into one file encrypted to the backup key, in a private bucket outside the 35-day rule, each kind for its COMPLIANCE §2.6 period (plan `docs/plans/fu-B-p601tool.md` §8). (8) Owners' and staff's staging sign-ins are closed too, by a small security-reviewed database function (C-323). (9) Former staff who were never members don't move; members who left do, and the notice also goes to staff and to people who left.
+Why: the defaults keep every refusal, move the least personal data, and leave nobody working in the old copy.
+Consequence / revisit when: C-323 and C-324 are built before P6-01's real move. No real export, dry runs included, before H-23 item 6 is answered; talha.syed may still object until then.
+
 ## YYYY-MM-DD — <short title>
 Decision: …
 Why: …
