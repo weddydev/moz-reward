@@ -61,12 +61,10 @@ describe("[P5-12] the synthetic checks' account (0144)", () => {
     const id = SYNTHETIC_USER_ID;
     const sealed = { code: "42501", message: "users_synthetic_sealed" };
     expect(await as("moz_auth", sql`DELETE FROM users WHERE id = ${id}`)).toEqual(sealed);
-    expect(
-      await as(
-        "moz_auth",
-        sql`UPDATE users SET email = 'taken-over@example.test' WHERE id = ${id}`,
-      ),
-    ).toEqual(sealed);
+    // An address: no grant for the auth role (0151); the seal stops a role that has one.
+    const takeOver = sql`UPDATE users SET email = 'taken-over@example.test' WHERE id = ${id}`;
+    expect(await as("moz_auth", takeOver)).toEqual({ code: "42501" });
+    expect(await as("moz_erasure", takeOver)).toEqual(sealed);
     expect(
       await as("moz_auth", sql`UPDATE users SET email_verified = false WHERE id = ${id}`),
     ).toEqual(sealed);

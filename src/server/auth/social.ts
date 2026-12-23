@@ -25,7 +25,15 @@ export function googleProviderOptions(input: { clientId: string; clientSecret: s
   clientId: string;
   clientSecret: string;
   disableIdTokenSignIn: true;
+  overrideUserInfoOnSignIn: false;
 } {
   // No client-submitted ID tokens: that path skips state + PKCE (review P0-B HIGH). Redirect flow only.
-  return { clientId: input.clientId, clientSecret: input.clientSecret, disableIdTokenSignIn: true };
+  // A sign-in never copies Google's name, picture or address over the account's (explicit, SECURITY §14): the identity
+  // role may not write an address or a picture either (0151).
+  return {
+    clientId: input.clientId,
+    clientSecret: input.clientSecret,
+    disableIdTokenSignIn: true,
+    overrideUserInfoOnSignIn: false,
+  };
 }

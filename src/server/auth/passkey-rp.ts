@@ -1,5 +1,6 @@
 import "server-only";
 import { env } from "@/server/env";
+import { afterPasskeyRegistration } from "./passkey-registration";
 import { afterPasskeyVerification } from "./passkey-sign-in";
 import type { PasskeyOptions } from "@better-auth/passkey";
 
@@ -35,7 +36,8 @@ export function passkeyPluginOptions(): PasskeyOptions {
     // Counts as a second factor only with user verification (PIN/biometric), enforced on register and sign-in (audit #6).
     authenticatorSelection: { userVerification: rp.userVerification, residentKey: "preferred" },
     // A passkey is only ever added inside a session (auth.ts then also asks for the `passkey-add` step-up).
-    registration: { requireSession: true },
+    // One credential belongs to one account: checked on the verified credential before it is stored.
+    registration: { requireSession: true, afterVerification: afterPasskeyRegistration },
     // Sign-in: the counter must move (0 → 0 aside), checked and written in one statement before the session exists.
     authentication: { afterVerification: afterPasskeyVerification },
   };

@@ -3,7 +3,9 @@ import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { beforeAll, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
+import { getAuth } from "@/server/auth/auth";
 import {
+  authScope,
   mintAdminScope,
   mintCustomerScope,
   mintShopScope,
@@ -250,6 +252,48 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       { name: "moz_auth", bypass: false, superuser: false },
       { name: "moz_worker", bypass: true, superuser: false },
     ]);
+  });
+
+  it("[P5-14] moz_auth updates only the users columns that sign-in and enrolment write", async () => {
+    const allowed = [
+      "email_verified", // the library: a Google or email-link sign-in verifies the address
+      "inactive_flagged_at", // sessions_mark_sign_in (0076), as the role that adds the session
+      "last_sign_in_at", // the same trigger
+      "name", // /update-user, and the invite's name
+      "two_factor_enabled", // the library's TOTP enrolment; an invite undone
+      "updated_at", // sent with every update
+    ];
+    const columns = await db().execute<{ name: string; may: boolean }>(sql`
+      SELECT attname AS name, has_column_privilege('moz_auth', attrelid, attnum, 'UPDATE') AS may
+        FROM pg_attribute WHERE attrelid = 'public.users'::regclass AND attnum > 0 AND NOT attisdropped
+       ORDER BY 1`);
+    expect(columns.filter((c) => c.may).map((c) => c.name)).toEqual(allowed);
+    const user = await makeUser();
+    const auth = authScope("test: which users columns the identity role may write");
+    for (const { name, may } of columns) {
+      const code = await pgCode(() =>
+        withScope(auth, (q) =>
+          q.execute(
+            sql`UPDATE users SET ${sql.identifier(name)} = ${sql.identifier(name)} WHERE id = ${user.id}`,
+          ),
+        ),
+      );
+      expect({ name, code }).toEqual({ name, code: may ? undefined : "42501" });
+    }
+  });
+
+  it("[P5-14] each user update Better Auth makes on our endpoints passes as moz_auth", async () => {
+    const { internalAdapter } = await getAuth().$context;
+    const user = await makeUser();
+    const updates = [
+      { emailVerified: true }, // Google and email-link sign-in
+      { twoFactorEnabled: true }, // TOTP enrolment
+      { name: "New name" }, // /update-user
+    ];
+    for (const update of updates) {
+      const after: unknown = await internalAdapter.updateUser(user.id, update);
+      expect(after).toMatchObject(update);
+    }
   });
 
   it("[P2-05] C-125 moz_worker reaches the identity tables only as the invite sweep and the seed need", async () => {

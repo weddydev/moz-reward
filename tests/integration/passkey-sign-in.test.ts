@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
+import { getAuth } from "@/server/auth/auth";
 import { passkeyRp } from "@/server/auth/passkey-rp";
 import { advancePasskeyCounter } from "@/server/auth/passkey-sign-in";
 import { beginSecondFactor, STAFF_LOGIN } from "@/server/auth/staff-login";
@@ -152,6 +153,59 @@ describe("[P5-14] passkey sign-in: the counter", () => {
     const statuses = (await answers.both).map((r) => r.status);
     expect(statuses.sort()).toEqual([200, 401]);
     expect(await sessionsOf(userId)).toBe(1);
+  });
+
+  it("two sign-ins landing in reverse order: the later counter stays", async () => {
+    const { userId, auth } = await staffWithPasskey(5);
+    // The library writes the counter once more after our check: hold that write of the first sign-in (6) back
+    // until the second (7) is done.
+    const { adapter } = await getAuth().$context;
+    const write = adapter.update.bind(adapter);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const spy = vi.spyOn(adapter, "update").mockImplementation(async (input) => {
+      if (input.model === "passkey" && input.update["counter"] === 6) await held;
+      return write(input);
+    });
+    try {
+      const first = signIn({ auth, ip: address(), counter: 6 });
+      await vi.waitFor(async () => {
+        expect(await counterOf(userId)).toBe(6);
+      });
+      expect((await signIn({ auth, ip: address(), counter: 7 })).status).toBe(200);
+      release();
+      expect((await first).status).toBe(200);
+      expect(spy.mock.calls.filter(([c]) => c.model === "passkey")).toHaveLength(2);
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+    expect(await counterOf(userId)).toBe(7);
+    expect((await signIn({ auth, ip: address(), counter: 7 })).status).toBe(401);
+    expect((await signIn({ auth, ip: address(), counter: 8 })).status).toBe(200);
+  });
+
+  it("the column only rises, whoever writes it, and a lower value is no error", async () => {
+    const { userId, auth } = await staffWithPasskey(0);
+    const write = (counter: number) =>
+      db().update(passkeys).set({ counter }).where(eq(passkeys.credentialID, auth.credentialID));
+    for (const [value, stored] of [
+      [0, 0],
+      [9, 9],
+      [4, 9],
+      [0, 9],
+      [10, 10],
+    ] as const) {
+      await write(value);
+      expect(await counterOf(userId)).toBe(stored);
+    }
+    // Other columns still change on their own.
+    await db().update(passkeys).set({ name: "Renamed" }).where(eq(passkeys.userId, userId));
+    expect(await counterOf(userId)).toBe(10);
+    const [fn] = await db().execute<{ secdef: boolean; config: string[] | null }>(sql`
+      SELECT prosecdef AS secdef, proconfig AS config FROM pg_proc
+       WHERE proname = 'passkeys_counter_only_rises'`);
+    expect(fn).toEqual({ secdef: false, config: ["search_path=pg_catalog, public, pg_temp"] });
   });
 
   it("the write itself refuses anything but an increase, 0 → 0 aside", async () => {

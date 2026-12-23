@@ -262,7 +262,10 @@ function createAuth() {
     },
     // One user per verified email: Google and magic link resolve to the same user. Implicit linking needs the
     // provider's email_verified *and* a verified local user; no provider is trusted to skip that (DECISIONS).
-    account: { accountLinking: { enabled: true, trustedProviders: [] } },
+    // Linking Google never copies its profile over the account's (explicit, SECURITY §14; grants: 0151).
+    account: {
+      accountLinking: { enabled: true, trustedProviders: [], updateUserInfoOnLink: false },
+    },
     databaseHooks: {
       user: {
         create: {

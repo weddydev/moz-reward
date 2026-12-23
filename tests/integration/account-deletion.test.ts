@@ -34,6 +34,7 @@ import { dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { sweepPendingDeletions } from "@/server/jobs/erasure-backstop";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { hasPendingSelfDeletion } from "@/server/repos/account-deletion";
 import { acceptInviteRow } from "@/server/repos/staff";
 import {
   ACCOUNT_DELETION_MESSAGES,
@@ -624,6 +625,133 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
     expect(detail?.count).toBe(detail?.requestIds.length);
     const [still] = await db().select().from(users).where(eq(users.id, c.user.id));
     expect(still?.erasedAt).toBeNull();
+  });
+
+  it("[P5-14] confirmed alongside an admin's request: no sign-in, and a lost job is swept an hour after the confirm", async () => {
+    const c = await customer();
+    const support = await admin("support");
+    // Opened by support ten days ago, so an hour from the request is long past.
+    const requestedAt = new Date(Date.now() - 10 * 24 * HOUR);
+    const requestId = newId();
+    await db().insert(dataRequests).values({
+      id: requestId,
+      userId: c.user.id,
+      kind: "deletion",
+      source: "admin",
+      requestedBy: support.userId,
+      requestedAt,
+      dueAt: requestedAt,
+    });
+    const read = async () =>
+      (await db().select().from(dataRequests).where(eq(dataRequests.id, requestId)))[0]!;
+    const before = await read();
+    // Not confirmed by the customer: they can sign in, and it waits for "Erase now".
+    expect(before.selfConfirmedAt).toBeNull();
+    expect(await accountSignInBlock(c.user.id)).toBeNull();
+    await sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR));
+    expect((await read()).status).toBe("pending");
+
+    expect(await start(c)).toEqual({ status: "pending", requestId });
+    const confirmed = await read();
+    expect(confirmed.selfConfirmedAt?.getTime()).toBeGreaterThan(Date.now() - 60_000);
+    // Still the admin's request, with its own dates.
+    expect(confirmed).toMatchObject({
+      source: "admin",
+      requestedBy: support.userId,
+      requestedAt: before.requestedAt,
+      dueAt: before.dueAt,
+      status: "pending",
+    });
+    expect(await accountSignInBlock(c.user.id)).toBe("deleting");
+    expect(await hasPendingSelfDeletion(sys, c.user.id)).toBe(true);
+    // A second tab changes nothing.
+    await start(c);
+    expect((await read()).selfConfirmedAt).toEqual(confirmed.selfConfirmedAt);
+
+    await db().execute(sql`DELETE FROM outbox WHERE payload->'data'->>'requestId' = ${requestId}`);
+    await sweepPendingDeletions(sys, new Date(Date.now() + 30 * 60_000));
+    expect((await read()).status).toBe("pending");
+    await sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR));
+    expect((await read()).status).toBe("completed");
+    const [account] = await db().select().from(users).where(eq(users.id, c.user.id));
+    expect(account?.erasedAt).not.toBeNull();
+  });
+
+  it("[P5-14] an admin's Erase now still finishes a request the customer confirmed", async () => {
+    const c = await customer();
+    const owner = await admin("owner");
+    const opened = await openCustomerDataRequest(owner, {
+      userId: c.user.id,
+      kind: "deletion",
+      ip: IP,
+    });
+    await start(c);
+    expect(await runCustomerEraseJob({ requestId: opened.request.id }, owner)).toMatchObject({
+      erased: true,
+    });
+    expect(await runCustomerEraseJob({ requestId: opened.request.id }, c.scope)).toMatchObject({
+      already: true,
+    });
+  });
+
+  it("[P5-14] Erase now and the customer's confirm at the same moment: neither blocks the other for good", async () => {
+    const c = await customer();
+    const owner = await admin("owner");
+    const { request } = await openCustomerDataRequest(owner, {
+      userId: c.user.id,
+      kind: "deletion",
+      ip: IP,
+    });
+    // The erasure takes the request first, then the account. The confirm waits for the request before it takes
+    // the account, so it can't hold one while waiting for the other.
+    const confirm = await db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM data_requests WHERE id = ${request.id} FOR UPDATE`);
+      const waiting = start(c);
+      await vi.waitFor(async () => {
+        const [row] = await db().execute<{ n: number }>(sql`
+          SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database()
+             AND wait_event_type = 'Lock' AND query ILIKE '%customer_deletion_start%'`);
+        expect(row?.n).toBe(1);
+      });
+      await tx.execute(sql`SELECT id FROM users WHERE id = ${c.user.id} FOR UPDATE NOWAIT`);
+      return { waiting };
+    });
+    expect(await confirm.waiting).toEqual({ status: "pending", requestId: request.id });
+  });
+
+  it("[P5-14] only the customer's own confirm writes self_confirmed_at, once", async () => {
+    const c = await customer();
+    const support = await admin("support");
+    const values = {
+      id: newId(),
+      userId: c.user.id,
+      kind: "deletion" as const,
+      source: "admin" as const,
+      requestedBy: support.userId,
+      dueAt: new Date(),
+    };
+    await expect(
+      withScope(support, (q) =>
+        q.insert(dataRequests).values({ ...values, selfConfirmedAt: new Date() }),
+      ),
+    ).rejects.toHaveProperty("cause.code", "42501");
+    // Nor the worker, or the tables' owner: nobody confirms on the customer's behalf.
+    const preset = { ...values, selfConfirmedAt: new Date() };
+    await expect(
+      withScope(sys, (q) => q.insert(dataRequests).values(preset)),
+    ).rejects.toHaveProperty("cause.code", "42501");
+    await expect(db().insert(dataRequests).values(preset)).rejects.toHaveProperty(
+      "cause.code",
+      "42501",
+    );
+    await withScope(support, (q) => q.insert(dataRequests).values(values));
+    const set = (at: Date | null) =>
+      withScope(sys, (q) =>
+        q.update(dataRequests).set({ selfConfirmedAt: at }).where(eq(dataRequests.id, values.id)),
+      );
+    await expect(set(new Date())).rejects.toHaveProperty("cause.code", "42501");
+    await start(c);
+    await expect(set(null)).rejects.toHaveProperty("cause.code", "42501");
   });
 
   it("the sweep erases only requests the customer opened themself (source self, requested by the account)", async () => {

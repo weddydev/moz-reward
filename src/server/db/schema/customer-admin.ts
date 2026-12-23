@@ -91,6 +91,11 @@ export const dataRequests = pgTable(
     /** The admin or the customer who asked (`app.user_id`); null for the retention job's requests. */
     requestedBy: uuid(),
     requestedAt: tz().notNull().defaultNow(),
+    /**
+     * P5-14: when the customer confirmed the deletion of their account on a request somebody else opened
+     * (`customer_deletion_start` only, once). Null on every other request, their own included.
+     */
+    selfConfirmedAt: tz(),
     /** One calendar month after `requested_at` (UTC), set by the guard (`dataRequestDueAt` mirrors it). */
     dueAt: tz().notNull(),
     status: dataRequestStatus().notNull().default("pending"),

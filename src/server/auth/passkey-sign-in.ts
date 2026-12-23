@@ -52,7 +52,8 @@ export const passkeyRefused = (): APIError =>
 /**
  * Moves the credential's counter to `newCounter` only when that is an increase (0 → 0 stays allowed: synced passkeys
  * keep 0). One UPDATE under the row's lock, so of two assertions with the same counter exactly one passes. The
- * library compares with the counter it read earlier, and its own write afterwards has no condition.
+ * library compares with the counter it read earlier, and its own write afterwards has no condition: a trigger keeps the
+ * column's higher value then (`passkeys_counter_only_rises`, 0148).
  */
 export async function advancePasskeyCounter(
   credentialId: string,

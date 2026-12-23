@@ -628,18 +628,18 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
   });
 
   it("[P5-07] E2 MED-1: the auth role can't delete it or change its email, password, second factor or passkeys", async () => {
-    // moz_auth holds INSERT/UPDATE/DELETE on all four tables (0009): only the seal trigger stops these.
-    const asAuth = (q: ReturnType<typeof sql>) =>
+    // moz_auth holds INSERT/UPDATE/DELETE on these tables (0009): only the seal trigger stops these.
+    const as = (role: "moz_auth" | "moz_erasure", q: ReturnType<typeof sql>) =>
       errorOf(() =>
         db().transaction(async (tx) => {
-          await tx.execute(sql.raw("SET LOCAL ROLE moz_auth"));
+          await tx.execute(sql.raw(`SET LOCAL ROLE ${role}`));
           await tx.execute(q);
         }),
       );
+    const asAuth = (q: ReturnType<typeof sql>) => as("moz_auth", q);
     const sealed = { code: "42501", message: "break_glass_credentials_sealed" };
     const attacks = [
       sql`DELETE FROM users WHERE id = ${userId}`,
-      sql`UPDATE users SET email = 'taken-over@example.test' WHERE id = ${userId}`,
       sql`UPDATE users SET two_factor_enabled = false WHERE id = ${userId}`,
       sql`UPDATE accounts SET password = 'not-a-hash' WHERE user_id = ${userId}`,
       sql`DELETE FROM accounts WHERE user_id = ${userId}`,
@@ -655,6 +655,11 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
           VALUES (gen_random_uuid(), 'pk', ${userId}, gen_random_uuid()::text, 0, 'singleDevice', false)`,
     ];
     for (const q of attacks) expect(await asAuth(q)).toEqual(sealed);
+    // An address: no grant for the auth role (0151), on any account; the seal stops a role that has one.
+    const takeOver = (id: string) =>
+      sql`UPDATE users SET email = ${fakeEmail("taken-over")} WHERE id = ${id}`;
+    expect(await asAuth(takeOver(userId))).toEqual({ code: "42501" });
+    expect(await as("moz_erasure", takeOver(userId))).toEqual(sealed);
     // Moving another user's row onto the break-glass account is refused too.
     const other = await makeUser({ name: "Other user" });
     expect(
@@ -677,9 +682,7 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
       {},
     );
     // Every other account is untouched by the seal.
-    expect(
-      await asAuth(sql`UPDATE users SET email = ${fakeEmail("other")} WHERE id = ${other.id}`),
-    ).toEqual({});
+    expect(await as("moz_erasure", takeOver(other.id))).toEqual({});
     expect(await asAuth(sql`DELETE FROM users WHERE id = ${other.id}`)).toEqual({});
     const [row] = await db().select().from(users).where(eq(users.id, userId));
     expect(row).toMatchObject({ email: input.email.toLowerCase(), twoFactorEnabled: true });
