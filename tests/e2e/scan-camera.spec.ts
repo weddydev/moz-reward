@@ -5,6 +5,12 @@
 import { expect, test } from "./support/test";
 import type { Page } from "@playwright/test";
 
+/**
+ * The gate's Linux container (`pnpm e2e:linux`) drives a remote browser, which gets no launch arguments and so has no
+ * camera device. There the scanner must say "no camera" (it was let ask), never "not allowed". CI's Linux browsers are local.
+ */
+const NO_DEVICE = Boolean(process.env.PW_WS_ENDPOINT);
+
 test.skip(({ browserName }) => browserName !== "chromium", "the fake camera device is Chromium's");
 test.use({
   channel: "chromium",
@@ -35,7 +41,14 @@ for (const { who, from, to } of [
     await mark(page);
     await page.locator(`nav a[href="${to}"]`).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`${to}$`));
-    await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "live");
+    await expect(page.getByTestId("scanner-view")).toHaveAttribute(
+      "data-state",
+      NO_DEVICE ? "unavailable" : "live",
+    );
+    if (NO_DEVICE) {
+      expect(await sameDocument(page), "changed page without a reload").toBe(true);
+      return;
+    }
     await expect
       .poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
       .toBeGreaterThan(0);
@@ -61,6 +74,7 @@ type Prompt = Window & {
 
 /** The browser's prompt stays open until `allow()`: the person hasn't answered yet. */
 async function unansweredPrompt(page: Page): Promise<void> {
+  test.skip(NO_DEVICE, "needs a camera device: runs on this machine's and CI's own browsers");
   await page.addInitScript(() => {
     const w = window as unknown as Prompt;
     const real = Object.getOwnPropertyDescriptor(MediaDevices.prototype, "getUserMedia")
