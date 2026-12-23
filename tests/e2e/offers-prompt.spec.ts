@@ -22,8 +22,11 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
   page,
   signInAs,
   shoot,
+  isMobile,
 }) => {
   test.setTimeout(60_000);
+  test.slow(isMobile, "1440 px shots on a phone (KI-233)");
+  const size = page.viewportSize() ?? { width: 390, height: 844 };
   const { userId } = await signInAs("customer", { profile: true });
   const first = await seedShop(page, userId);
   const second = await seedShop(page, userId);
@@ -37,6 +40,7 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
     await page.setViewportSize({ width, height: 900 });
     await shoot(`offers-prompt-${String(width)}`, { fullPage: false });
   }
+  await page.setViewportSize(size); // KI-233
 
   await page.goto(`/shops/${first.shopId}`);
   const card = page.getByTestId("shop-offers-prompt");
@@ -50,7 +54,7 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
     await card.scrollIntoViewIfNeeded();
     await shoot(`shop-offers-prompt-${String(width)}`, { fullPage: false });
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(size); // KI-233
   // KI-52: the toast shows from the action's result while its POST still streams the revalidated page; a reload
   // before that body ends cancels it, and WebKit raises "Load failed" (host WebKit, P4-10 full run, 2 of 2).
   const accepted = page.waitForResponse(
@@ -76,8 +80,10 @@ test("[P3-07] the Wallet asks about one shop; a yes offers notifications there, 
   signInAs,
   shoot,
   browserName,
+  isMobile,
 }) => {
   test.setTimeout(60_000);
+  test.slow(isMobile, "1440 px shots on a phone (KI-233)");
   // The browser hasn't been asked yet (a headless one answers "denied" by itself).
   await page.addInitScript(() => {
     const w = window as unknown as { __asks: number };
