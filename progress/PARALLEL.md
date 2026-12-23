@@ -27,6 +27,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
 | fu-A-p514tools | A | wip/fu-A-p514tools | 2026-12-23 08:08 | tests/scale/ tests/support/explain.ts scripts/load-seed.ts src/server/ops/sweeps.ts src/server/jobs/ docs/SECURITY.md docs/COMPLIANCE.md docs/RUNBOOK.md |
 | fu-A-p514visual | A | wip/fu-A-p514visual | 2026-12-23 10:47 | src/features/celebrations/ src/features/game/ src/features/registration/JoinPhoneMock.tsx src/styles/tokens.css public/icons/ tests/e2e/ |
+| fu-A-p512host | A | wip/fu-A-p512host | 2026-12-23 11:19 | infra/host/moz-deploy infra/host/moz-backup infra/postgres/moz-walg scripts/moz-deploy.test.ts scripts/synthetic-check.test.ts scripts/deploy-env.mjs src/server/jobs/schedules* docs/RUNBOOK.md docs/plans/ |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
