@@ -6,6 +6,7 @@
  * refusal, so the patterns lean towards catching: a rare false positive (a run of clothing sizes starting with 0)
  * costs one approval.
  */
+import { COUNTRIES, COUNTRY_CODES } from "@/lib/countries";
 import { cleanText } from "./normalise";
 
 export const CONTACT_TERMS = {
@@ -16,8 +17,14 @@ export const CONTACT_TERMS = {
 export type ContactTerm = (typeof CONTACT_TERMS)[keyof typeof CONTACT_TERMS];
 
 const SEP = "[\\s.()\\-]*";
-/** +44 / 0044, an optional (0), then 9–10 digits, separators allowed between every digit. */
-const PHONE_INTL = new RegExp(`(?:\\+|\\b00)${SEP}44${SEP}(?:0${SEP})?(?:\\d${SEP}){8,9}\\d`);
+/** Every shop country's dialling code (44, 966, 91, 92), separators allowed between its digits too. */
+const DIAL_CODES = COUNTRY_CODES.map((c) =>
+  Array.from(COUNTRIES[c].dialCode.slice(1)).join(SEP),
+).join("|");
+/** + or 00 and a dialling code, an optional (0), then 9–10 digits, separators allowed between every digit. */
+const PHONE_INTL = new RegExp(
+  `(?:\\+|\\b00)${SEP}(?:${DIAL_CODES})${SEP}(?:0${SEP})?(?:\\d${SEP}){8,9}\\d`,
+);
 /** A national number: 0, a non-zero digit, 8–9 more digits (10 or 11 in all), none glued to other digits. */
 const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)`);
 /** "o" or "O" written for zero next to digits ("O77OO 9OO123"). */

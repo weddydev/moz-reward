@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
 import {
   ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT,
   PROHIBITED_KEYWORDS_DEFAULT,
@@ -218,6 +219,54 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "０７７００ ９００１２３",
     ]) {
       expect(m.match(text), text).toEqual(["contact:phone"]);
+    }
+  });
+
+  it("[P5-14] holds a number with any shop country's code, with the same separators and look-alikes (DI-02 item 10)", () => {
+    // One national number per country, without its leading 0: a new country fails here until it has one.
+    const NATIONAL: Record<CountryCode, string> = {
+      GB: "7700 900123",
+      SA: "50 123 4567",
+      IN: "98765 43210",
+      PK: "301 2345678",
+    };
+    const fullWidth = (s: string) =>
+      s.replace(/[+0-9]/g, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0xfee0));
+    const arabicIndic = (s: string) =>
+      s.replace(/[0-9]/g, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) - 0x30 + 0x660));
+    for (const code of COUNTRY_CODES) {
+      const dial = COUNTRIES[code].dialCode;
+      const digits = dial.slice(1);
+      const national = NATIONAL[code];
+      const joined = national.replaceAll(" ", "");
+      for (const text of [
+        `Call ${dial} ${national}`,
+        `${dial}${joined}`,
+        `00${digits} ${national}`,
+        `${dial} (0) ${national}`,
+        `(${dial}) ${national.replaceAll(" ", "-")}`,
+        `${dial}.${national.replaceAll(" ", ".")}`,
+        `+ ${Array.from(`${digits}${joined}`).join(" ")}`,
+        `${dial} ${national.replaceAll("0", "O")}`,
+        fullWidth(`${dial} ${national}`),
+        arabicIndic(`${dial} ${national}`),
+        `${dial}\u200B${joined}`,
+      ]) {
+        expect(m.match(text), text).toEqual(["contact:phone"]);
+      }
+    }
+  });
+
+  it("[P5-14] leaves prices, sizes and quantities that share a country code's digits alone", () => {
+    for (const text of [
+      "SAR 966.00 or near offer",
+      "Rs 92,000, was Rs 91,500",
+      "Size 91-66-91, height 92 cm",
+      "+91 more in the shop, 92 left",
+      "Lot 0092, 966 pieces",
+      "Bought 9 Jan 2026, £91.92",
+    ]) {
+      expect(m.match(text), text).toEqual([]);
     }
   });
 

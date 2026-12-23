@@ -5,11 +5,13 @@
  *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig and any
  *    name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
  *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes or brackets between them: a
- *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2),
+ *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2; or 9
+ *    starting with 5, a Saudi mobile without its 0),
  *    bearer tokens and sensitive URL parameters.
  *  - Events: no `user`, no cookies, no body, no query string; headers reduced to the request id + user agent.
  */
 import { redactBoundValues } from "./bound-values";
+import { isPhoneLength } from "./phone-digits";
 import type { BrowserOptions } from "@sentry/browser";
 
 type DataCollection = NonNullable<BrowserOptions["dataCollection"]>;
@@ -65,7 +67,7 @@ const UUID =
 
 const scrubDigits = (text: string): string =>
   text
-    .replace(DIGIT_RUN, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run))
+    .replace(DIGIT_RUN, (run) => (isPhoneLength(run) ? REDACTED : run))
     .replace(LONG_DIGITS, REDACTED);
 
 export function scrubText(text: string): string {

@@ -190,7 +190,33 @@ describe("[DI-02] numbers from the demo countries", () => {
     "\uFF0B\uFF19\uFF16\uFF16\uFF15\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17",
   ];
 
+  // DI-02 security review LOW-1: a Saudi mobile typed without its 0 has nine digits, joined or separated.
+  const SAUDI_WITHOUT_ZERO = [
+    "501234567",
+    "50 123 4567",
+    "50-123-4567",
+    "(50) 123 4567",
+    "\u0665\u0660 \u0661\u0662\u0663 \u0664\u0665\u0666\u0667",
+    "\u06F5\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7",
+    "\uFF15\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17",
+  ];
+
   it("are scrubbed from free text, in any script's digits", () => {
     for (const n of NUMBERS) expect(redactText(`Call ${n} now`), n).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] a Saudi mobile without its 0 is scrubbed too, joined or separated", () => {
+    for (const n of SAUDI_WITHOUT_ZERO)
+      expect(redactText(`Call ${n} now`), n).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] shorter numbers starting with 5, dates, times and amounts stay readable", () => {
+    for (const text of [
+      "£5,012,345.67 at 05:12",
+      "5 Dec 2026, 50 of 1234 rows in 567 ms",
+      "at 2026-12-23T10:30:59.512Z",
+      "shop 50-1234, step 5",
+    ])
+      expect(redactText(text), text).toBe(text);
   });
 });

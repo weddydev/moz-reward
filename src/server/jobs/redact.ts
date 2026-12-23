@@ -1,6 +1,7 @@
 import "server-only";
 import { redactBoundValues } from "@/lib/bound-values";
 import { outsideUuids } from "@/lib/outside-uuids";
+import { isPhoneLength } from "@/lib/phone-digits";
 
 /**
  * Redaction for the dead-letter table and worker logs (P0-04, SECURITY §7: no personal data or secrets in
@@ -21,7 +22,7 @@ const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)]+/gi;
 const QUERY_VALUE = /([?&][^=\s&#]+=)[^&\s#)]+/g;
 /**
- * Digit runs with separators (`+44 7700 900123`, `(020) 7946 0958`); 10+ digits = a phone number, not a date. Digits of
+ * Digit runs with separators (`+44 7700 900123`, `(020) 7946 0958`): a phone number by its length, not a date (`isPhoneLength`). Digits of
  * any script (DI-02): the phone fields take Arabic-Indic and full-width ones.
  */
 const SEPARATED_DIGITS = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
@@ -40,9 +41,7 @@ export function redactText(text: string): string {
     .replace(QUERY_VALUE, `$1${REDACTED}`);
   const digitsGone = outsideUuids(scrubbed, (part) =>
     part
-      .replace(SEPARATED_DIGITS, (run) =>
-        (run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run,
-      )
+      .replace(SEPARATED_DIGITS, (run) => (isPhoneLength(run) ? REDACTED : run))
       .replace(LONG_DIGITS, REDACTED),
   );
   return digitsGone.length > MAX_STRING ? `${digitsGone.slice(0, MAX_STRING)}…` : digitsGone;
