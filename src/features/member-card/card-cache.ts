@@ -1,3 +1,4 @@
+import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 import { updateStarting } from "@/lib/update-hold";
 import type { WalletSnapshot } from "@/lib/wallet-snapshot";
 import { type CardToken, cardKept } from "./qr-state";
@@ -102,38 +103,85 @@ async function activeWorker(): Promise<ServiceWorker | null> {
   }
 }
 
-/** Tells the worker, and waits (≤ 1 s) for its answer. */
+/** Tells the worker, and waits (≤ 1 s) for its answer; false when none came. No worker: nothing to tell, true. */
 async function tellWorker(
   message: { type: "signed-out" } | { type: "owner"; owner: string | null },
   waitMs = 1000,
-): Promise<void> {
+): Promise<boolean> {
   const worker = await activeWorker();
-  if (!worker) return;
+  if (!worker) return true;
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const done = (): void => {
+    const done = (answered: boolean): void => {
       clearTimeout(timer);
-      resolve();
+      resolve(answered);
     };
-    const timer = setTimeout(done, waitMs);
-    channel.port1.onmessage = done;
+    const timer = setTimeout(() => {
+      done(false);
+    }, waitMs);
+    channel.port1.onmessage = () => {
+      done(true);
+    };
     try {
       worker.postMessage(message, [channel.port2]);
     } catch {
-      done();
+      done(false);
     }
   });
 }
 
-/**
- * Forgets the person: aborts card fetches in flight, deletes their caches and has the worker drop any write
- * from a fetch that began earlier. Awaited before a sign-out navigates away (design check H1).
- */
-export async function clearCardCache(): Promise<void> {
+/** The page's own half of forgetting a person: card fetches in flight are aborted, their caches deleted. */
+async function dropPerson(): Promise<void> {
   for (const ctrl of inflight) ctrl.abort();
   inflight.clear();
   await dropPersonalCaches();
+}
+
+/**
+ * The person is gone from this phone (a sign-out, an account deletion, a page loaded signed out): forgets them, has the worker drop any write from a fetch that began
+ * earlier, and ends this browser's push subscription. Awaited before a sign-out navigates away (design check H1).
+ */
+export async function clearCardCache(): Promise<void> {
+  await dropPerson();
   await tellWorker({ type: "signed-out" });
+}
+
+/**
+ * The same forgetting when another account has signed in; its push is settled by `settlePush` (P5-13). "No owner" voids
+ * every fetch still on its way in each worker since P5-02; an older one doesn't know the message and never answers, so
+ * it gets the one it does know.
+ */
+async function forgetOther(): Promise<void> {
+  await dropPerson();
+  if (!(await tellWorker({ type: "owner", owner: null }))) await tellWorker({ type: "signed-out" });
+}
+
+/** How long the server may take to say whose this browser's push subscription is. */
+export const PUSH_ANSWER_MS = 10_000;
+
+/**
+ * Whether this browser's push is the signed-in account's now, or gone (`rebindPush`); false without an answer. A sign-in
+ * doesn't end the session before it, so the server alone would go on sending the last person's pushes here, and
+ * `PushRebind` isn't on every page (admin, public and view-as pages have none). It only ever touches the signed-in
+ * user's own subscription, so an admin's view of a shop is fine too. Offline, nothing is fetched (KI-369).
+ */
+async function settlePush(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, PUSH_ANSWER_MS);
+  });
+  const asked = import("@/features/notifications/push-client")
+    .then(({ rebindPush }) => rebindPush())
+    .catch((err: unknown) => {
+      reportUnlessChunkLoad(err);
+      return false;
+    });
+  return Promise.race([asked, late]).finally(() => {
+    clearTimeout(timer);
+  });
 }
 
 type Kept = { owner: string; receivedAt: number } | null;
@@ -159,16 +207,36 @@ export const keptWallet = (): Promise<Kept> => keptOf(WALLET_CACHE, WALLET_URL);
 /**
  * A page loaded for `owner` (null: signed out). Anything kept for someone else goes, and the worker is always told,
  * also when nothing is kept: another account's answer may still be on its way (P5-02 design check H2).
+ * Someone else's push goes too (P5-13). Signed out, it ends here: the server's "live" session leaves out the shorter
+ * limits of team accounts (12 h, 2 h for an admin). For another account the server says whose it is; with no answer, or
+ * a page left before one, it ends here; the next load brings the account's own back if push was turned on or re-bound in
+ * this session, otherwise the account turns it on again.
  */
 export async function syncOwner(owner: string | null): Promise<void> {
   const kept = await Promise.all([keptCard(), keptWallet()]);
-  if (kept.some((k) => k !== null && k.owner !== owner)) await clearCardCache();
-  await tellWorker({ type: "owner", owner });
+  if (!kept.some((k) => k !== null && k.owner !== owner)) {
+    await tellWorker({ type: "owner", owner });
+    return;
+  }
+  if (owner === null) return clearCardCache();
+  const endPush = (): Promise<boolean> => tellWorker({ type: "signed-out" });
+  // Once the caches are gone no later page sees the change of hands, so this one must finish the job.
+  const left = (): void => void endPush();
+  window.addEventListener("pagehide", left, { once: true });
+  try {
+    await forgetOther();
+    await tellWorker({ type: "owner", owner });
+    if (await settlePush()) return;
+    await endPush();
+    await tellWorker({ type: "owner", owner });
+  } finally {
+    window.removeEventListener("pagehide", left);
+  }
 }
 
 /**
  * The kept Wallet for the offline page, only when it is the same person's as the kept card; two people's leftovers
- * (it should never happen) are both dropped.
+ * (it should never happen) are both dropped, and push ends: offline, nobody can say whose it is.
  */
 export async function offlineWallet(): Promise<{
   wallet: WalletSnapshot;

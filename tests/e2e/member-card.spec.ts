@@ -131,9 +131,14 @@ test("[P1-14] Me shows the member card; the QR is the signed token, never the me
   await expect(card(page)).toContainText("Show this at the till");
   // The drawn modules are exactly the token's QR code.
   await page.waitForLoadState("networkidle");
-  const latest = tokens.at(-1) as Card;
-  expect(latest.memberId).toBe(memberId);
-  expect(await qr.locator("path").getAttribute("d")).toBe(qrPath(latest.token).d);
+  // Polled: the second token (the worker taking over) can land after the page went quiet, its code drawn a moment later.
+  await expect
+    .poll(async () => {
+      const latest = tokens.at(-1) as Card;
+      return (await qr.locator("path").getAttribute("d")) === qrPath(latest.token).d;
+    })
+    .toBe(true);
+  expect((tokens.at(-1) as Card).memberId).toBe(memberId);
 
   for (const width of [390, 320, 1440]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });

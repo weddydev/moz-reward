@@ -15,7 +15,9 @@ import { memberAcceptsMarketing } from "./marketing";
 /**
  * The push dispatcher's reads and writes (P3-07 step B; security design MUSTs 7, 9–11). Worker only (moz_worker):
  * `push_deliveries` and `marketing_push_ledger` have no other reader or writer. A device counts only while the session
- * that bound it is live (`expires_at > now`; a signed-out or revoked session is already gone with its rows).
+ * that bound it is live (`expires_at > now`; a signed-out or revoked session is already gone with its rows). That is
+ * the 30-day expiry only: a team session past its own limit (12 h, 2 h for an admin; checked when a page reads it)
+ * still counts here (FOLLOWUPS, P5-13 review M2).
  */
 export type PushNotificationRow = {
   id: string;

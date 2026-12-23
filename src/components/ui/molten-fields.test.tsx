@@ -103,6 +103,15 @@ describe("[PD-06] Tabs", () => {
     expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Offers/);
   });
 
+  it("[P5-09] the server render's locked tabs say so (data-hydrating) until React owns them", () => {
+    // Every tab is disabled until then, so a row wider than the phone has nothing to focus: an axe scan waits it out.
+    const html = renderToString(<TabsHarness />);
+    expect(html).toMatch(/<div[^>]*role="tablist"[^>]*data-hydrating=""/);
+    render(<TabsHarness />);
+    expect(screen.getByRole("tablist")).not.toHaveAttribute("data-hydrating");
+    for (const tab of screen.getAllByRole("tab")) expect(tab).toBeEnabled();
+  });
+
   it("[PD-06] 2 and 4 tabs: --n follows, the pill moves to the chosen one", () => {
     const two = [
       { value: "a", label: "One" },

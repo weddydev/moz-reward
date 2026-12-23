@@ -127,6 +127,7 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   signInAs,
   shoot,
 }) => {
+  test.setTimeout(90_000); // about 26 s on CI's WebKit (spec-repeat 51374199691)
   await stubGoogle(page, "denied");
   const { userId } = await signInAs("customer", { profile: true });
   const shop = await seedShop(page, userId);

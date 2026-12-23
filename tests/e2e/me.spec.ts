@@ -214,8 +214,11 @@ test("[J12][P5-01] /delete-account signed out → email sign-in → confirm → 
   // Signed out on both devices at once.
   expect(await session(page.request)).toBeNull();
   expect(await session(phone.request)).toBeNull();
-  await phone.goto("/me");
-  await expect(phone).toHaveURL(/\/sign-in/);
+  // A fresh tab: the open one holds the live stream, which sees the session end and takes the tab to sign-in by itself
+  // (by design), and that navigation can cut a `goto` on it (KI-233).
+  const nextTab = await phoneContext.newPage();
+  await nextTab.goto("/me");
+  await expect(nextTab).toHaveURL(/\/sign-in/);
   await phoneContext.close();
 });
 

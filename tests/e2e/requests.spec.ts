@@ -7,6 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { recordAnimations, started } from "./support/animations";
+import { watchNetwork } from "./support/quiet";
 import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 
@@ -132,11 +133,13 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
     await expect(row).toContainText(/Last visit \d{1,2} [A-Z][a-z]{2} \d{4}/);
     await expect(row).toHaveAttribute("data-status", "pending");
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`requests-queue-${String(width)}`);
     }
+    if (home) await page.setViewportSize(home);
 
     await row.getByRole("button", { name: `Approve ${NAME}` }).click();
     const form = page.getByTestId("approve-form");
@@ -322,6 +325,7 @@ test.describe("offline counter", () => {
       const { shopId } = await seedShop(page.request, member.userId);
       await askForGold(member.page, shopId);
       await signInAs("staff", { shopId });
+      const quiet = watchNetwork(page);
       await openQueue(page);
       const approve = page.getByRole("button", { name: `Approve ${NAME}` });
       const reject = page.getByRole("button", { name: `Reject ${NAME}` });
@@ -329,8 +333,9 @@ test.describe("offline counter", () => {
 
       await approve.click();
       await expect(page.getByTestId("approve-form")).toBeVisible();
-      // The Sentry SDK chunk loads on idle: cutting the network before it has arrived fails that fetch (KI-49).
-      await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
+      // The page's lazy chunks and the Sentry SDK's: cutting the network before they have arrived fails that fetch
+      // (KI-49).
+      await quiet();
       await page.context().setOffline(true);
       await page.getByTestId("approve-submit").click();
       await expect(toasts(page)).toContainText(offline);
@@ -506,13 +511,15 @@ test("[P1-12] the owner's Requests nav counts the requests awaiting them, live; 
     await side.getByRole("link", { name: "Requests (1 awaiting you)" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
     await expect(page.getByTestId("requests-board")).toHaveAttribute("data-tab", "awaiting");
+    // Back to a phone: at 1440 a phone project draws 4320 px wide frames and WebKit falls behind (KI-233).
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: `Approve ${NAME}` }).click();
     await page.getByTestId("approve-submit").click();
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
     await relay(page.request, shopId);
-    await expect(page.getByTestId("nav-count")).toHaveCount(0);
+    await expect(page.getByTestId("nav-count")).toHaveCount(0, { timeout: DECIDE_MS });
   } finally {
     await member.context.close();
   }

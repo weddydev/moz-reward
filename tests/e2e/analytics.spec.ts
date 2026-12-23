@@ -67,10 +67,8 @@ test.describe("[P2-07] Analytics", () => {
     baseURL,
     signInAs,
     shoot,
-    browserName,
-    isMobile,
   }) => {
-    test.slow(browserName === "webkit" || isMobile, "CPU-rendered WebKit; phone screenshots");
+    test.slow(); // four full-page shots: ~35 s on a busy laptop (gate of 23 Dec), CPU-rendered in WebKit
     const member = await memberUserId(browser, baseURL ?? "");
     const shopId = await seedShop(page.request, { memberUserId: member, visits: 2 });
     await signInAs("owner", { shopId });
@@ -101,6 +99,7 @@ test.describe("[P2-07] Analytics", () => {
     await expect(top.locator("td").nth(1)).toHaveText("2");
     await expect(page.locator("body")).not.toContainText("NaN");
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
@@ -113,6 +112,7 @@ test.describe("[P2-07] Analytics", () => {
       }
       await shoot(`analytics-30-${String(width)}`);
     }
+    if (home) await page.setViewportSize(home);
 
     // The range tabs: 7 and 90 days, in the URL.
     await page.getByRole("tab", { name: "7 days" }).click();

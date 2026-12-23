@@ -584,6 +584,7 @@ test.describe("[P3-07] the push flow", () => {
     await memberShop(page, me.userId, 1);
 
     // 320 too (P3-C close D14: the explainer's evidence lacked the narrowest phone).
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/wallet");
@@ -592,6 +593,7 @@ test.describe("[P3-07] the push flow", () => {
       await explainer.scrollIntoViewIfNeeded();
       await shoot(`push-explainer-${String(width)}`, { fullPage: false });
     }
+    if (home) await page.setViewportSize(home);
     expect(await asks(page)).toBe(0);
     await page.getByTestId("push-not-now").click();
     await expect(page.getByTestId("push-explainer")).toHaveCount(0);

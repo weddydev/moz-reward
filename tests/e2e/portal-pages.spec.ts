@@ -45,7 +45,7 @@ async function expectPages(
 
 test.describe("[P0-12] portal pages", () => {
   // Each test opens many pages (KI-10 above; FOLLOWUPS, CI 45728932726).
-  test.describe.configure({ timeout: 60_000 });
+  test.describe.configure({ timeout: 90_000 }); // 55-61 s on a busy laptop (gate of 23 Dec)
 
   test("a shop owner can open every shop route and sees its title", async ({
     page,
@@ -288,10 +288,12 @@ test.describe("[P0-12] portal pages", () => {
       "href",
       "/wallet",
     );
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       await shoot(`forbidden-${width}`);
     }
+    if (home) await page.setViewportSize(home);
     await main.getByRole("link", { name: "Go to my home page" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeVisible();
   });

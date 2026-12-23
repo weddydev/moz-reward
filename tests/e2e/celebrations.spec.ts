@@ -838,8 +838,12 @@ test("[P5-14] View receipt on the gold moment: the receipt takes the focus, with
   ] as const) {
     await page.setViewportSize({ width, height });
     // Crossing the desktop width swaps the dialog for the sheet, which draws the receipt again (KI-279).
+    // The page's own scroll, not `scrollIntoViewIfNeeded`: that waits for two still frames, which Linux WebKit may
+    // not draw for 20 s after a resize (KI-10).
     await expect(async () => {
-      await receipt.scrollIntoViewIfNeeded({ timeout: 5_000 });
+      await receipt.evaluate((el) => {
+        el.scrollIntoView({ block: "nearest" });
+      });
     }).toPass({ timeout: 20_000 });
     await expect(receipt.getByTestId("receipt-card")).toBeVisible();
     await shoot(`celebration-receipt-${String(width)}`, { fullPage: false });

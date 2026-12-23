@@ -204,6 +204,9 @@ export function Tabs<T extends string>({
           aria-label={label}
           onKeyDown={onKeyDown}
           data-parity={parity}
+          // The page can hydrate before this row does. Until then every tab is disabled, so a row that scrolls has
+          // nothing to focus (axe `scrollable-region-focusable`, KI-20): tests wait for no [data-hydrating].
+          data-hydrating={hydrated ? undefined : ""}
           className="m-seg"
           style={{ "--n": items.length, "--i": index } as React.CSSProperties}
         >
