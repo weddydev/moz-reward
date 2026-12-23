@@ -291,7 +291,10 @@ export function LinkFields({
   country = "GB",
 }: {
   field: FieldBinding;
-  /** DI-01: outside the UK the company number is the country's registration number, free text. */
+  /**
+   * DI-01: outside the UK the company number is the country's registration number, free text. The hint names it; the
+   * label stays short, since "Company registration number" is cut at 320 px (P5-14).
+   */
   country?: CountryCode;
 }): React.JSX.Element {
   const uk = country === "GB";
@@ -312,7 +315,7 @@ export function LinkFields({
       </div>
       <div data-field="companiesHouseNumber">
         <TextField
-          label={uk ? "Company number" : COUNTRIES[country].companyNumber.label}
+          label="Company number"
           hint={COUNTRIES[country].companyNumber.hint}
           autoCapitalize="characters"
           spellCheck={false}

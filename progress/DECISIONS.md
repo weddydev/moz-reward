@@ -3509,3 +3509,8 @@ Consequence / revisit when: a package on Renovate's security-relevant list is ad
 Decision: `pnpm parallel status` counts a branch as behind main only when merging main into it would change its code (docs/progress excluded). A conflict or an unreadable ref still counts as behind. The push hook's CI rule is unchanged: main takes only a commit whose exact code has a green CI run.
 Why: a `--no-ff` landing leaves a merge commit that a branch stacked on it "lacks" although the code is the same; the false BLOCK cost C-313 one CI round (35 min) on 23 Dec.
 Consequence / revisit when: if a landing ever turns main red on code its branch's CI passed, check this comparison first.
+
+## 2026-12-23 — /join says "Company number" for every country (P5-14, lane A, autopilot)
+Decision: outside the UK the field's label is "Company number" too, no longer the registry's "Company registration number"; the hint under it still names the country's own number (Saudi Arabia: Commercial Registration, CR). Admin pages keep the full label.
+Why: the longer label was cut to "Company registration n…" at 320 px, and letting a field label wrap would change the shared Molten field.
+Consequence / revisit when: a country is added whose number needs its own name in the label.
