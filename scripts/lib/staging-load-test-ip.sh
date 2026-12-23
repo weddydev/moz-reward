@@ -99,6 +99,10 @@ load_ip_cleanup() {
     echo "[load-ip] run it again: bash scripts/gate-staging-run.sh --cleanup-only (the prune timer drops it within 15 min of its end)" >&2
     return 1
   fi
+  if ((${STAGING_DOWN:-0})); then
+    echo "[load-ip] limit check NOT VERIFIED: staging did not answer the preflight; run it again: bash scripts/gate-staging-run.sh --cleanup-only once staging answers" >&2
+    return 1
+  fi
   if ! load_ip_limit_back; then
     echo "[load-ip] cleanup FAILED: the limit check above; run it again: bash scripts/gate-staging-run.sh --cleanup-only" >&2
     return 1

@@ -120,7 +120,9 @@ staging_got() { # <probe output> → "HTTP 502" or "nothing" (no answer)
 
 # Sets and exports STAGING_BASIC_AUTH_PASSWORD once staging's basic auth takes it (a cheap app route behind Caddy's
 # basic_auth; the health URLs skip it, infra/caddy/Caddyfile.staging). 401 → asked again (3 tries); anything else
-# but 200 stops: nothing has touched staging yet.
+# but 200 stops: nothing has touched staging yet, and STAGING_DOWN=1 says it wasn't the password (--cleanup-only
+# then goes on over SSH).
+STAGING_DOWN=0
 staging_ask_password() {
   local try got
   for ((try = 1; try <= STAGING_PROMPT_TRIES; try++)); do
@@ -139,6 +141,7 @@ staging_ask_password() {
         ;;
       401) echo "[preflight] staging refused the basic auth: wrong password (nothing was changed on staging)" >&2 ;;
       *)
+        STAGING_DOWN=1
         echo "[preflight] staging answered $(staging_got "$got") to the basic-auth check: not starting (nothing was changed on staging)" >&2
         return 1
         ;;
