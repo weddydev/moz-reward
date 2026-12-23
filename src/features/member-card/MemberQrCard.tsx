@@ -4,7 +4,13 @@ import { WifiOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { MemberCard } from "@/components/ui/MemberCard";
-import { type CardPayload, fetchCard, holdLiveCard, registerCardWorker } from "./card-cache";
+import {
+  type CardPayload,
+  fetchCard,
+  holdLiveCard,
+  keptCard,
+  registerCardWorker,
+} from "./card-cache";
 import { qrPath } from "./qr-path";
 import {
   coalesce,
@@ -44,7 +50,8 @@ function useOnline(): boolean {
   return online;
 }
 
-export function useMemberQr(): {
+/** `onlyKept` (the offline shell): asks only when this phone keeps a card, so a signed-out visit asks nothing. */
+export function useMemberQr({ onlyKept = false }: { onlyKept?: boolean } = {}): {
   held: Held;
   view: QrView;
   missing: boolean;
@@ -59,6 +66,10 @@ export function useMemberQr(): {
     () =>
       coalesce(async (): Promise<void> => {
         try {
+          if (onlyKept && !heldRef.current && !(await keptCard())) {
+            setMissing(true);
+            return;
+          }
           const r = await fetchCard();
           if (r.kind === "card") {
             heldRef.current = { payload: r.payload, receivedAt: r.receivedAt };
@@ -74,7 +85,7 @@ export function useMemberQr(): {
           setNow(Date.now());
         }
       }),
-    [],
+    [onlyKept],
   );
 
   // First load, and the worker for the offline card. On a first visit the worker takes over after the card's
@@ -215,7 +226,7 @@ export function MemberQrCard({
 
 /** The card in the offline shell: only what the worker kept (member ID and first name), or a note. */
 export function OfflineMemberCard(): React.JSX.Element {
-  const { held, view, missing } = useMemberQr();
+  const { held, view, missing } = useMemberQr({ onlyKept: true });
   if (!held) {
     const waiting = view.kind === "loading" && !missing;
     return (

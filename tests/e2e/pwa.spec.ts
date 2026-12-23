@@ -105,6 +105,25 @@ test("[P5-02] one visit to the Wallet is enough: the card and the Wallet show of
   await context.setOffline(false);
 });
 
+test("[P5-14] /offline signed out asks for no member card; its page still says what to do", async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const { pathname } = new URL(r.url());
+    if (pathname.startsWith("/api/me/")) asked.push(pathname);
+  });
+  await page.goto("/offline");
+  await expect(page.getByTestId("offline-no-card")).toContainText(
+    "Your member card shows here when you're offline",
+  );
+  expect(asked).toEqual([]);
+  // Back online it looks again, and still asks nothing.
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.waitForTimeout(500);
+  expect(asked).toEqual([]);
+});
+
 test("[P5-02] signing out leaves nothing of the person on the phone", async ({
   page,
   context,

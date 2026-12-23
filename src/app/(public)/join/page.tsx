@@ -17,16 +17,23 @@ export const metadata: Metadata = {
 const BENEFITS = [
   {
     icon: Crown,
+    id: "loyalty",
     title: "Gold Vault loyalty",
     body: "Turn everyday visits into lasting rewards and repeat business.",
   },
   {
     icon: Megaphone,
-    title: "Offers and announcements",
+    id: "offers",
+    title: (
+      <>
+        Offers and <span className="inline-block max-w-full hyphens-auto">announcements</span>
+      </>
+    ),
     body: "Share special offers, new arrivals and updates with your customers.",
   },
   {
     icon: ChartColumn,
+    id: "insights",
     title: "Customer insights",
     body: "See visits, rewards and engagement in one simple dashboard.",
   },
@@ -59,11 +66,13 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
 
       <main
         id="main"
-        className="mx-auto grid w-full max-w-[1280px] flex-1 gap-8 px-4 pt-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 lg:pt-10"
+        className="mx-auto grid w-full max-w-[1280px] flex-1 grid-cols-1 gap-8 px-4 pt-4 pb-16 sm:px-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12 lg:pt-10"
       >
+        {/* At 200% text on 320 px a long word breaks instead of widening the page: with a hyphen where the browser has
+            the dictionary (`hyphens-auto`), anywhere otherwise. */}
         <section
           aria-labelledby="join-hero"
-          className="flex flex-col gap-6 lg:sticky lg:top-10 lg:self-start lg:pt-6"
+          className="flex flex-col gap-6 wrap-anywhere lg:sticky lg:top-10 lg:self-start lg:pt-6"
         >
           <p className="bg-ivory text-small text-gold-deep flex w-fit items-center gap-2 rounded-full px-3 py-1.5 font-bold">
             <Icon icon={Store} size={16} />
@@ -71,7 +80,7 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
           </p>
           <h1 id="join-hero" className="text-display text-balance">
             Bring your regulars back,{" "}
-            <span className="decoration-gold underline decoration-[3px] underline-offset-[0.18em]">
+            <span className="decoration-gold inline-block max-w-full hyphens-auto underline decoration-[3px] underline-offset-[0.18em]">
               beautifully.
             </span>
           </h1>
@@ -81,7 +90,7 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
           </p>
           <ul className="flex flex-col gap-4" data-testid="join-benefits">
             {BENEFITS.map((b) => (
-              <li key={b.title} className="flex items-start gap-4">
+              <li key={b.id} className="flex items-start gap-4">
                 <span
                   aria-hidden="true"
                   className="bg-ivory text-gold-deep grid size-12 shrink-0 place-items-center rounded-2xl"

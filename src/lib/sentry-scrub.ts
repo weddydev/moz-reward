@@ -2,14 +2,16 @@
  * Sentry PII scrubbing (P0-13, C-26; SECURITY §7: no personal data or tokens leave in error reports). Shared by
  * the browser SDK (lazy-loaded) and the server/worker SDK, so it is plain TypeScript with no imports. Applied in
  * `beforeSend` and `beforeBreadcrumb`; the browser's events pass the tunnel route as they were scrubbed here.
- *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig and any
- *    name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
- *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes or brackets between them: a
- *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2),
+ *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig, a search's q
+ *    and any name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
+ *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes, slashes or brackets between: a
+ *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2; or 9
+ *    starting with 5, a Saudi mobile without its 0),
  *    bearer tokens and sensitive URL parameters.
  *  - Events: no `user`, no cookies, no body, no query string; headers reduced to the request id + user agent.
  */
 import { redactBoundValues } from "./bound-values";
+import { maskPhoneNumbers } from "./phone-digits";
 import type { BrowserOptions } from "@sentry/browser";
 
 type DataCollection = NonNullable<BrowserOptions["dataCollection"]>;
@@ -42,18 +44,17 @@ export const sentryDataCollection = (): DataCollection => ({
   frameContextLines: 0,
 });
 const SENSITIVE_PARAM =
-  /^(token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
+  /^(q|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
 const SENSITIVE_KEY =
   /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash|^details?$)/i;
 /** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */
 const POSITION_KEY = /^(position|coords|lat|lng|latitude|longitude|accuracy)$/i;
 const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);
 
-const EMAIL = /[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
+// Each match starts where a word starts, and a name has a length limit: long text without spaces stays quick.
+const EMAIL = /(?<![^\s@"'<>()])[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)"']+/gi;
-const PARAM_IN_TEXT = /([?&]([^=\s&#]+)=)([^&\s#)"']+)/g;
-/** Digits of any script (DI-02): the phone fields take Arabic-Indic and full-width ones. */
-const DIGIT_RUN = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
+const PARAM_IN_TEXT = /([?&]([^=\s&#]{1,256})=)([^&\s#)"']+)/g;
 const LONG_DIGITS = /\p{Nd}{10,}/gu;
 /**
  * Request ids and other UUIDs are not PII, but a random one can hold 10+ digits in a row and look like a
@@ -64,9 +65,7 @@ const UUID =
   /(?<![0-9a-f-])([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?![0-9a-f-])/i;
 
 const scrubDigits = (text: string): string =>
-  text
-    .replace(DIGIT_RUN, (run) => ((run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run))
-    .replace(LONG_DIGITS, REDACTED);
+  maskPhoneNumbers(text, REDACTED).replace(LONG_DIGITS, REDACTED);
 
 export function scrubText(text: string): string {
   // Drizzle's bound values ("Failed query: …\nparams: a,b"), over lines, up to the stack frames (bound-values.ts).

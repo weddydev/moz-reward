@@ -459,12 +459,16 @@ const STUBS: Record<string, string> = {
   ssh: [
     'echo "ssh $*" >>"$LOG"',
     'if [[ -n ${INT_ON-} && "$*" == *"$INT_ON"* ]]; then kill -INT "$PPID"; kill -INT $$; echo "ssh survived Ctrl+C" >>"$LOG"; fi',
+    // `$HUP_ON`: the terminal is closed during the matching remote call (the whole foreground group gets HUP).
+    'if [[ -n ${HUP_ON-} && "$*" == *"$HUP_ON"* ]]; then kill -HUP "$PPID"; kill -HUP $$; echo "ssh survived HUP" >>"$LOG"; fi',
     '[[ -n ${FAIL_ON-} && "$*" == *"$FAIL_ON"* ]] && exit 1',
     'if [[ "$*" == *" off" ]]; then echo "moz-deploy: load-test IP exemption removed from web-1, web-2"; else echo "moz-deploy: load-test IP exemption active on web-1, web-2 until x"; fi',
   ].join("\n"),
   // `$TSTP_ON`: the gate presses Ctrl+Z on the wrapper, and says whether it ignores Ctrl+Z itself (inherited).
   pnpm: [
     'echo "pnpm $*" >>"$LOG"',
+    // `$HUP_RUN`: the terminal is closed while the gate runs.
+    'if [[ -n ${HUP_RUN-} ]]; then kill -HUP "$PPID"; exit 0; fi',
     "if [[ -n ${TSTP_ON-} ]]; then",
     '  kill -TSTP "$PPID"',
     '  if [[ -r /proc/$$/status ]]; then m=$(sed -n "s/^SigIgn:[[:space:]]*//p" /proc/$$/status); (( (16#$m >> 19) & 1 )) && echo "pnpm ignores TSTP" >>"$LOG"; fi',
@@ -730,6 +734,25 @@ describe(
       expect(after.some((c) => c.endsWith("load-test-ip staging off"))).toBe(true);
       expect(after).toContain("curl /s/ZZ0000 mode=600");
       expect(out.status).toBe(0);
+    });
+
+    it("[P5-14] a terminal closed during the cleanup, or during the run, doesn't cut the cleanup", () => {
+      const during = wrapper(`\n${RIGHT}\n\n\n`, ["--load-test-ip", "--load-seed"], {
+        env: { HUP_ON: REMOVE },
+      });
+      expect(during.calls).toContain("ssh survived HUP");
+      expect(during.status).toBe(0);
+      const run = wrapper(`\n${RIGHT}\n\n\n`, ["--load-test-ip", "--load-seed"], {
+        env: { HUP_RUN: "1" },
+      });
+      expect(run.calls.some((c) => c.endsWith(REMOVE))).toBe(true);
+      expect(run.status).not.toBe(0); // the gate never finished
+      for (const out of [during, run]) {
+        const after = out.calls.slice(out.calls.findIndex((c) => c.endsWith(REMOVE)));
+        expect(after.some((c) => c.includes("systemctl stop moz-load-seed-backstop"))).toBe(true);
+        expect(after.some((c) => c.endsWith("load-test-ip staging off"))).toBe(true);
+        expect(out.leftovers).toEqual([]);
+      }
     });
 
     it("[P2-16] a failed cleanup step names its exact command and points at --cleanup-only", () => {

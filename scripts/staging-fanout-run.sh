@@ -65,7 +65,7 @@ printf '%s\n' "$$" >"$run_lock"
 # shellcheck source=lib/staging-load-seed.sh
 source scripts/lib/staging-load-seed.sh
 fanout_cleanup() {
-  trap '' INT TERM
+  trap '' INT TERM HUP
   echo "[cleanup] removing the load seed (about 1 min), Ctrl+C ignored until it ends" >&2
   load_cleanup
 }

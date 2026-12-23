@@ -1,5 +1,5 @@
-# Nightly encrypted backup of one environment (P0-15 D): `moz-backup run <env>`, plus the restore drill on the
-# 1st of the month. Installed by harden.sh; enabled per environment by `moz-deploy init-env <env>` (timer).
+# Nightly encrypted backup of one environment (P0-15 D): `moz-backup run <env>`, plus the restore drill when
+# the last one is 28 days old. Installed by harden.sh; enabled per environment by `moz-deploy init-env <env>` (timer).
 # Results: `journalctl -u moz-backup@<env>`; heartbeats backup:dump / backup:restore-drill (and *-failed).
 [Unit]
 Description=Moz Rewards backup (%i)

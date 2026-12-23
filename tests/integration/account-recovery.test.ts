@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { POST as cancelLink } from "@/app/api/account/recovery/cancel/route";
@@ -37,9 +37,11 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "@/server/jobs/account-recovery-job";
+import { liveRecoveries } from "@/server/jobs/rehash";
 import { transaction, withScope } from "@/server/repos/_base";
 import { completeRecovery, listUserRecoveries } from "@/server/repos/account-recoveries";
 import { emailKey } from "@/server/security/email-key";
+import { setLookupMasterKeyForTests } from "@/server/security/keys";
 import {
   approveAccountRecovery,
   cancelAccountRecovery,
@@ -592,6 +594,40 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     expect((await auditsFor(atComplete.recoveryId)).map((x) => x.action)).toContain(
       "customer.recovery_failed",
     );
+  });
+
+  it("[P5-14] a lookup key rotation leaves live requests as they are; two for one address (old and new key) end with one email_taken", async () => {
+    const opener = await admin("support");
+    const approver = await admin("owner");
+    const shared = fakeEmail("shared");
+    const [a, b] = [await member(), await member()];
+    const before = await liveRecoveries();
+    const first = await openConfirmed(a, opener, shared);
+    await approve(approver, first.recoveryId);
+    const waiting = await row(first.recoveryId);
+    try {
+      setLookupMasterKeyForTests(randomBytes(32).toString("base64"));
+      // The phone proof of the second member, as `keys:rehash` leaves it.
+      await setCustomerPhone(b.userId, PHONE);
+      const second = await openConfirmed(b, opener, shared);
+      expect(await liveRecoveries()).toEqual({
+        open: before.open + 1,
+        approved: before.approved + 1,
+      });
+      expect(await row(first.recoveryId)).toEqual(waiting);
+      expect((await row(second.recoveryId))?.newEmailKey).not.toBe(waiting?.newEmailKey);
+      await approve(approver, second.recoveryId);
+      for (const r of [first, second]) await endHold(r.recoveryId);
+      await runAccountRecoveries(JOB);
+
+      const ended = [await row(first.recoveryId), await row(second.recoveryId)];
+      expect(ended.map((r) => r?.status).sort()).toEqual(["completed", "failed"]);
+      expect(ended.find((r) => r?.status === "failed")?.failure).toBe("email_taken");
+      const moved = await db().select().from(users).where(eq(users.email, shared.toLowerCase()));
+      expect(moved).toHaveLength(1);
+    } finally {
+      setLookupMasterKeyForTests(undefined);
+    }
   });
 
   it("stops on each cancel path: an admin, the customer in Me, the old address's link; the row keeps no address", async () => {

@@ -75,7 +75,8 @@ docker() {
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
     "run --rm") if [[ $* == *hash-password* ]] && ! has_fail hash; then printf '$2a$14$%s' "$(printf 'a%.0s' {1..53})"; fi ;;
-    "image ls") if [[ $* == *CreatedAt* ]]; then cat "$T/images-by-date"; else cut -d'|' -f2 "$T/images-by-date"; fi ;;
+    "image ls") if [[ $3 == moz-postgres ]]; then cat "$T/pg-tags" 2>/dev/null || true
+      elif [[ $* == *CreatedAt* ]]; then cat "$T/images-by-date"; else cut -d'|' -f2 "$T/images-by-date"; fi ;;
   esac
 }
 rm() { echo "rm $*" >>"$LOG"; }
@@ -130,6 +131,19 @@ const release = (env: string, name: "current" | "previous"): string => {
   } catch {
     return "";
   }
+};
+/** A release directory whose Postgres files have this content; returns the tag moz-deploy gives their image. */
+const releaseDir = (env: string, sha: string, content: string): string => {
+  const infra = path.join(t, "releases", env, sha, "infra");
+  mkdirSync(path.join(infra, "postgres"), { recursive: true });
+  writeFileSync(path.join(infra, "postgres", "Dockerfile"), content);
+  const tag = spawnSync(
+    bash,
+    ["-c", 'source "$1"; pg_image "$2"', "_", helper, infra.replaceAll("\\", "/")],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  expect(tag).toMatch(/^moz-postgres:[0-9a-f]{16}$/);
+  return tag.split(":")[1] ?? "";
 };
 const ups = (calls: string[], sha: string): string[] =>
   calls.filter((c) => c.startsWith(`compose ${sha} up `)).map((c) => c.split(" ").at(-1) ?? "");
@@ -272,7 +286,7 @@ describe("[P0-15] moz-deploy rollback", { timeout: 60_000 }, () => {
 });
 
 describe("[P0-15] moz-deploy prune", { timeout: 60_000 }, () => {
-  it("[P0-15] keeps current, previous and the newest three images; removes the rest with their release dirs", () => {
+  it("[P0-15] keeps current, previous and the newest three images; removes the rest with their release dirs, then unused Postgres images", () => {
     const tags = ["1", "2", "3", "4", "5", "6"].map((n) => n.repeat(40));
     const [t1, t2, t3, t4, t5, t6] = tags as [string, string, string, string, string, string];
     // Newest first by date: t6 … t1. Current = t1 (oldest), previous = t2.
@@ -281,16 +295,99 @@ describe("[P0-15] moz-deploy prune", { timeout: 60_000 }, () => {
       tags.map((tag, i) => `2026-11-1${i} 10:00:00|${tag}`).join("\n") + "\n",
     );
     setRelease("staging", t1, t2);
-    const r = run("prune staging");
+    const usedPg = releaseDir("staging", t1, "FROM a");
+    const unusedPg = "0123456789abcdef";
+    writeFileSync(path.join(t, "pg-tags"), `${usedPg}\n${unusedPg}\n`);
+    const r = run(
+      'echo "releases $RELEASES" >>"$LOG"; RELEASES=$T/releases; prune staging; echo "rc $?" >>"$LOG"',
+    );
     expect(r.status).toBe(0);
+    expect(r.calls).toContain("rc 0");
+    expect(r.calls).toContain("releases /var/lib/moz/releases");
+    const isPg = (c: string): boolean => c.startsWith("docker image rm moz-postgres:");
+    // The release's own prune also clears the Postgres images nothing uses (fu-A-p512host F).
+    expect(r.calls.filter(isPg)).toEqual([`docker image rm moz-postgres:${unusedPg}`]);
     const removed = r.calls
-      .filter((c) => c.startsWith("docker image rm "))
+      .filter((c) => c.startsWith("docker image rm ") && !isPg(c))
       .map((c) => c.split(":").at(-1));
     expect(removed).toEqual([t3]);
-    expect(r.calls).toContain(`rm -rf /var/lib/moz/releases/staging/${t3}`);
+    expect(r.calls).toContain(`rm -rf ${t}/releases/staging/${t3}`);
     for (const kept of [t1, t2, t4, t5, t6]) expect(removed).not.toContain(kept);
   });
 });
+
+describe(
+  "[P5-12] moz-deploy prunes unused Postgres images (P0-E LOW, fu-A-p512host F)",
+  { timeout: 60_000 },
+  () => {
+    const OLD = "0123456789abcdef";
+    const OLD2 = "fedcba9876543210";
+    /** `tags` on the host, `named` = the image each container was started from; FAIL: `ps`, `inspect`, `ls`, `rm`. */
+    const prune = (tags: string[], named: string[] = [], fail = ""): Result => {
+      writeFileSync(path.join(t, "calls"), "");
+      writeFileSync(path.join(t, "pg-tags"), tags.map((x) => `${x}\n`).join(""));
+      writeFileSync(path.join(t, "named"), named.map((x) => `${x}\n`).join(""));
+      return run(
+        String.raw`RELEASES=$T/releases
+        docker() {
+          echo "docker $*" >>"$LOG"
+          case "$1 $2" in
+            "ps -aq") ! has_fail ps && command sed 's/.*/c&/' "$T/named" ;;
+            "inspect -f") ! has_fail inspect && cat "$T/named" ;;
+            "image ls") ! has_fail ls && cat "$T/pg-tags" ;;
+            "image rm") ! has_fail rm ;;
+          esac
+        }
+        prune_pg_images; echo "rc $?" >>"$LOG"`,
+        fail,
+      );
+    };
+    const removed = (r: Result): string[] =>
+      r.calls.filter((c) => c.startsWith("docker image rm ")).map((c) => c.split(":").at(-1) ?? "");
+
+    it("[P5-12] removes only tags no release directory of either environment needs", () => {
+      const staging = releaseDir("staging", SHA, "FROM a");
+      const production = releaseDir("production", PREV, "FROM b");
+      const r = prune([staging, OLD, production, "walg-test", "<none>"]);
+      expect(removed(r)).toEqual([OLD]);
+      expect(r.calls).toContain("rc 0");
+      expect(r.stderr).toContain(`pruned moz-postgres:${OLD}`);
+    });
+
+    it("[P5-12] keeps every tag a container names, also when two tags share one image", () => {
+      const current = releaseDir("staging", SHA, "FROM a");
+      // OLD and OLD2 are one image; the container (Postgres not recreated since) was started from OLD.
+      const r = prune([current, OLD, OLD2], [`moz-postgres:${OLD}`, "caddy:2"]);
+      expect(removed(r)).toEqual([OLD2]);
+      expect(r.calls.join("\n")).not.toMatch(/image rm .*(-f|--force)/);
+    });
+
+    it("[P5-12] ignores a half-made .tmp directory, and skips everything when a release can't be hashed", () => {
+      releaseDir("staging", SHA, "FROM a");
+      mkdirSync(path.join(t, "releases", "staging", ".tmp.abc123"), { recursive: true });
+      expect(removed(prune([OLD]))).toEqual([OLD]);
+      mkdirSync(path.join(t, "releases", "production", PREV, "infra"), { recursive: true });
+      const r = prune([OLD]);
+      expect(removed(r)).toEqual([]);
+      expect(r.calls).toContain("rc 0");
+      expect(r.stderr).toMatch(/not pruned: a release directory could not be read/);
+    });
+
+    it("[P5-12] no release directory at all, or no answer from Docker: nothing is removed, the release goes on", () => {
+      expect(removed(prune([OLD]))).toEqual([]);
+      releaseDir("staging", SHA, "FROM a");
+      for (const fail of ["ps", "inspect", "ls"]) {
+        const r = prune([OLD], ["caddy:2"], fail);
+        expect(removed(r), fail).toEqual([]);
+        expect(r.calls, fail).toContain("rc 0");
+        expect(r.stderr, fail).toMatch(/not pruned: Docker did not answer/);
+      }
+      const refused = prune([OLD], [], "rm");
+      expect(refused.calls).toContain("rc 0");
+      expect(refused.stderr).toMatch(/could not remove/);
+    });
+  },
+);
 
 describe(
   "[P0-15] moz-deploy seed-reset and init-env (P0-E review M2: behaviour, not source text)",
@@ -775,6 +872,58 @@ describe(
       expect(existsSync(path.join(t, "etc", "staging", "secrets", "synthetic-auth.hash"))).toBe(
         false,
       );
+    });
+  },
+);
+
+describe(
+  "[P5-12] moz-deploy: the worker env file Compose gets (fu-A-p512host D)",
+  { timeout: 60_000 },
+  () => {
+    const write = (name: string): void => {
+      mkdirSync(path.join(t, "etc", "staging", "env"), { recursive: true });
+      writeFileSync(path.join(t, "etc", "staging", "env", name), "A='1'\n");
+    };
+    /** The real compose() with `env` (which would start Docker) replaced by one that prints its assignments. */
+    const seen = (before: string, call = "compose"): string => {
+      const script = String.raw`source "$1"
+        etc_dir() { echo "$MOZ_T/etc/$1"; }
+        release_dir() { echo "$MOZ_T/rel"; }; pg_image() { echo pg; }
+        current_release() { echo ${SHA}; }; ensure_synthetic_auth() { :; }; secret() { echo pw; }
+        env() { printf '%s\n' "$@" | grep '^MOZ_WORKER_ENV=' || echo none; }
+        ${before}
+        ${call === "compose" ? `compose staging ${SHA} ps` : call}`;
+      mkdirSync(path.join(t, "rel", "infra"), { recursive: true });
+      const r = spawnSync(bash, ["-c", script, "_", helper], {
+        encoding: "utf8",
+        env: { ...process.env, MOZ_T: t },
+      });
+      expect(r.status, r.stderr).toBe(0);
+      return (r.stdout + r.stderr)
+        .split("\n")
+        .filter((l) => l === "none" || l.startsWith("MOZ_WORKER_ENV="))
+        .join("|")
+        .replace(`MOZ_WORKER_ENV=${t}/etc/staging/env/`, "");
+    };
+
+    it("[P5-12] moz-deploy's own calls pick the daemon file, the synthetic run its own", () => {
+      for (const f of ["worker.env", "worker-daemon.env", "synthetic.env"]) write(f);
+      expect(seen("WORKER_ENV_KIND=daemon")).toBe("worker-daemon.env");
+      expect(seen("WORKER_ENV_KIND=daemon", "cmd_synthetic staging ci")).toBe("synthetic.env");
+      expect(readFileSync(helper, "utf8")).toMatch(
+        /^main\(\) \{[\s\S]*^ {2}WORKER_ENV_KIND=daemon$/m,
+      );
+    });
+
+    it("[P5-12] before the first write-env after harden.sh (no smaller files) nothing changes", () => {
+      write("worker.env");
+      expect(seen("WORKER_ENV_KIND=daemon")).toBe("none");
+      expect(seen("WORKER_ENV_KIND=daemon", "cmd_synthetic staging ci")).toBe("none");
+    });
+
+    it("[P5-12] loaded by another script (moz-shop-move), compose() is as before: no variable, the full worker.env", () => {
+      for (const f of ["worker.env", "worker-daemon.env", "synthetic.env"]) write(f);
+      expect(seen("")).toBe("none");
     });
   },
 );

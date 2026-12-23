@@ -7,6 +7,7 @@ import {
   nextUntickedTask,
   perfE2eArgs,
   resolveTaskIds,
+  linuxArgs,
   taskE2eArgs,
 } from "./gate-task";
 
@@ -80,5 +81,13 @@ describe("[DI-01] gate:task knows the international demo phase's task IDs (phase
   });
   it("[DI-01] the next unticked task can be a DI task", () => {
     expect(nextUntickedTask(phases)).toBe("DI-01");
+  });
+});
+
+describe("[P0-14] the gate's Linux browsers fit in Docker's memory (KI-244, KI-281)", () => {
+  it("runs three at a time, and leaves the one-worker perf step alone", () => {
+    expect(linuxArgs(["--grep", "x"])).toEqual(["--grep", "x", "--workers", "3"]);
+    const perf = ["--grep", "@perf", "--workers", "1"];
+    expect(linuxArgs(perf)).toEqual(perf);
   });
 });

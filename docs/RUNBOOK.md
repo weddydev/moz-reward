@@ -138,7 +138,7 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RTO ≤ 2 h.
 1. *(P0-15)* Stop the web and worker containers (keep Postgres): no writes during the restore.
 2. *(P0-15)* Restore: base backup + WAL to the chosen point (`wal-g backup-fetch` + `recovery_target_time`), or the latest nightly dump (`gpg --decrypt` with the private key from the password manager, then `pg_restore`). Note the **restore point** time with its time zone.
-3. Start Postgres. Migrations run only as part of a release (the host has no pnpm): if the restored data is older than the running release's last migration, deploy the current SHA again (§4) before step 4; it applies what is missing and changes nothing if the database is current. Once the worker is up (step 4), check the data: `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue.
+3. Start Postgres. Migrations run only as part of a release (the host has no pnpm): if the restored data is older than the running release's last migration, deploy the current SHA again (§4) before step 4; it applies what is missing and changes nothing if the database is current. Once the worker is up (step 4), check the data: `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue. If `BLIND_INDEX_KEY` was rotated after the restore point, also run `keys:rehash` (§62 step 5): the restored phones carry the old key's lookup values. Not sure? Run it: with nothing to do it changes nothing.
 4. **Start the worker, then replay the outbox.** redis-queue died with the old data, so jobs written shortly before the restore point may never have run. On the host, with the restore point minus ~10 min; first count, then send:
    ```
    sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00" --dry-run
@@ -213,6 +213,21 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   backup yet: (3) at once `sudo moz-backup base <env>`, then `sudo moz-backup run <env>`. (4) On a laptop,
   `backup:verify` with the R2 restore token, dump and `--wal`. **Worked when:** both PASS from R2. B2 keeps the old
   backups until they age out (35 d); point-in-time recovery to before step (3) reads B2 (`B2_RESTORE_*`).
+- **The pinned R2 endpoint (`/etc/moz/<env>/backup-endpoint`).** The host accepts backup settings for one R2 endpoint only
+  and never goes back to B2 once it was on R2. The pin appears at the first `write-env <env> backup` after `harden.sh`,
+  so at the **next Deploy**, not at the install; it takes the endpoint already in `backup.env`. Compare it once with the
+  Cloudflare dashboard (R2 → the account's S3 API endpoint): `sudo moz-deploy pin-backup <env>`, type the dashboard's
+  value; "unchanged" means it matches (anything else would replace the pin, so type it from the dashboard, not from CI).
+  - **"pinned to another R2 endpoint" in a Deploy log** when nobody moved the account: the endpoint secret (or the missing
+    R2 token) in GitHub is wrong; correct it and run the Deploy again. If nobody can explain it, §9.
+    What has happened by then: `backup` is the last role written, so web, worker and caddy settings of that Deploy are
+    already on disk; `backup.env` and `walg.env` are unchanged, nothing was released, and running containers keep the
+    settings they started with, with one exception: `origin-tls` is written before `backup` and recreates Caddy when the
+    origin certificate changed, so Caddy may already use its new file. Otherwise only something that recreates a
+    container (a rollback, `load-test-ip`) or the next synthetic run would use the new files. The re-run Deploy settles it.
+  - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
+    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there) and
+    `sudo moz-backup run <env>`. Don't delete the pin file instead: the next `write-env` would pin the old value again.
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
@@ -272,7 +287,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 1. Identify the secret and every environment that used it (each environment has its own values).
 2. Generate the new value as in the inventory (`openssl rand -base64 32|48`, or the provider's console for Resend/Brevo/R2/Google/Turnstile/Sentry).
 3. Update the GitHub secret and the password manager; redeploy (§4) so the deploy job rewrites the host env file. Revoke the old value at the provider.
-4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` rotation rebuilds lookup indexes; database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated; the VAPID pair follows §24 (every device re-subscribes).
+4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` follows §62 (phones are re-hashed after the deploy); database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated; the VAPID pair follows §24 (every device re-subscribes).
 5. Investigate: how it leaked (gitleaks history, logs, a laptop), what it could reach (audit log, provider logs). Personal data exposed → §57 steps 5–6 (tell the client; 72 h to the ICO if reportable).
 6. **Worked when:** the old value is refused at the provider and the app is healthy on the new one.
 
@@ -333,7 +348,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 
 *(P0-15, P5-12 step K; rehearsed on 23 Dec 2026 on a local VM with generated data, the run with a real dump is still to come: `docs/plans/p5-12.md` "Step K")* When the VPS is lost or untrustworthy. RTO target 2 h, RPO 5 min. The database goes back **before** the first deploy, so the release starts on it. Do steps 2 and 4–8 for each environment that was on the host, production first.
 1. New Hostinger VPS (UK, Ubuntu 24.04), add both developers' SSH keys (HUMAN_TASKS H-06). If the old host was attacked rather than lost, do §57 first: every secret that was on it counts as leaked (§58).
-2. Harden it from a checkout of this repo: `scp -r infra root@<new ip>:/root/moz-infra`, then `ssh root@<new ip> bash /root/moz-infra/host/harden.sh` (a few minutes; safe to repeat). Root can't log in afterwards. As your own user: `scp -r infra <you>@<new ip>:moz-infra`, then `ssh <you>@<new ip> sudo moz-deploy init-env <env>`.
+2. Harden it from a checkout of this repo: `scp -r infra root@<new ip>:/root/moz-infra`, then `ssh root@<new ip> bash /root/moz-infra/host/harden.sh` (a few minutes; safe to repeat). Root can't log in afterwards. As your own user: `scp -r infra <you>@<new ip>:moz-infra`, then `ssh <you>@<new ip> sudo moz-deploy init-env <env>`. A new host trusts the first backup endpoint it is sent, so give it the right one now, before any Deploy: `ssh -t <you>@<new ip> sudo moz-deploy pin-backup <env>` and type the R2 S3 endpoint from the Cloudflare dashboard (§6 "The pinned R2 endpoint").
 3. **At once, beside step 4: point CI at the new host.** First pause staging, because a push to main deploys it and a release must not start before the restore: `gh variable set STAGING_DEPLOY_PAUSED --body true`. Then one commit on main that changes `VPS_HOST` in `.github/workflows/deploy.yml` and the address in `infra/rehearsal/isolate.sh`, and replaces the line in `infra/host/known_hosts` with the new host's key (`ssh-keyscan -t ed25519 <new ip>`, compared with the fingerprint in Hostinger's console). It needs its green CI run (about 30 min), and only this commit or a later one can be deployed: an older one expects the old host's key.
 4. **Restore the database** from a laptop with an encrypted disk, `R2_RESTORE_*` exported and the key copied as for `backup:verify` (§6):
    ```
@@ -341,7 +356,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
    ```
    `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment. It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
 5. Deploy the commit from step 3 (§4: production by its tag; staging after `gh variable set STAGING_DEPLOY_PAUSED --body false`, by hand with its SHA). The release sets the new host's database passwords, runs any migration still missing and starts web, worker and edge.
-6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes.
+6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes. If `BLIND_INDEX_KEY` was rotated after the restore point, run `keys:rehash` too (§62 step 5).
 7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare.
 8. Backups are off on a new host until you switch them on: `sudo moz-backup wal-on <env>` (it takes a base backup), then `sudo moz-backup run <env>`.
 9. **Worked when:** §4's checks pass from outside, `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue, and the System page shows a fresh dump, base backup and WAL archive. Tell the client what was lost (from the restore point to the failure).
@@ -830,6 +845,8 @@ sudo docker exec moz-staging-web-1-1 rm -f /tmp/moz-load-tokens.json
 sudo systemctl stop moz-load-seed-backstop.timer 2>/dev/null || true
 ```
 `remove` prints counts only; a second run prints zeros. On the laptop, `rm -f ~/.cache/moz-staging/*` (the wrapper also clears it at its next start).
+
+**Terminal closed during a run** (`gate-staging-run.sh` or `staging-fanout-run.sh`): the cleanup carries on, but nobody sees its result, so check it with `VPS_SSH_USER=<you> bash scripts/gate-staging-run.sh --cleanup-only` (safe to repeat).
 
 ## 32. Staging load-test IP exemption (P2-16 step N)
 
@@ -1380,6 +1397,7 @@ COMPLIANCE §2.6: shop invoices, credit notes and payment records are kept **6 y
 Every 10 minutes `moz-synthetic@<env>.timer` runs `moz-deploy synthetic <env>`: a one-off worker container on the current release loads `/`, `/sign-in`, `/staff/sign-in` anonymously and `/wallet`, `/offers` with a 15-minute session of the sealed test account (`synthetic-check@mozrewards.invalid`, migration 0144), through the **public** URL (Cloudflare, then the Tunnel or the origin). It writes `synthetic:check` (or `-failed`) and one `synthetic.check` audit row; **health.synthetic** mails both developers on a failure, or when nothing has passed for 30 minutes. The production deploy runs the same check once as its smoke (until launch it checks the maintenance page instead).
 
 - **Results:** `journalctl -u moz-synthetic@production -n 50` (one line per page: path, verdict, status, ms); System page → "Synthetic checks".
+- **Its settings:** `/etc/moz/<env>/env/synthetic.env`, which `write-env <env> worker` makes from the worker's settings without the push, storage, Google and usage keys. If it is missing or older than `worker.env`, the run uses `worker.env`.
 - **On / off:** a run does nothing until the worker env has `SYNTHETIC_ENABLED=true` (`infra/deploy/<env>.env`, then a deploy). Production: turn it on at launch, in the same change that sets `MAINTENANCE=off`; the timer also skips while the maintenance page is on, and while another `moz-deploy` runs (a release, a backup).
 - **A failure:** read the journal line. `status 307 to /sign-in` on Wallet = the session wasn't accepted (auth or cookie change); `served from Cloudflare's cache` = a cache rule now caches HTML (fix the rule, never the check); `request failed (TimeoutError)` = the site or Cloudflare is slow or down (check UptimeRobot); `session refused: …` = the test account was changed (blocked, or something attached past the seal): find out how before anything else (audit log). Cloudflare challenging the checks (403 on every page): decide with the human; never add a bypass header or rule for them.
 - **By hand:** `sudo moz-deploy synthetic staging` (prints the same lines; like the timer, it skips while `SYNTHETIC_ENABLED` isn't `true` in the worker env; only the CI deploy smoke runs regardless).
@@ -1467,13 +1485,13 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 **Alert:** none (planned: when a developer leaves, a laptop is lost, a provider asks, or yearly; unplanned: §9 and §57).
 **Owner:** developers (a provider-held key needs that account's holder; the human enters the new value into GitHub secrets and the password manager, Claude never sees it).
 
-*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY`, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): `gh secret delete <KEY>_<ENV>`, then `node scripts/deploy-secrets.mjs <env>` (it makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
+*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY` via §62, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): `gh secret delete <KEY>_<ENV>`, then `node scripts/deploy-secrets.mjs <env>` (it makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
 
 | Secret | Rotate how | What breaks |
 |---|---|---|
 | `AUTH_SECRET` | General steps | Everyone is signed out (customers, staff, admins) |
 | `DATA_ENCRYPTION_KEY` | **Never in place:** §18 (new key, old key kept decrypt-only in `DATA_ENCRYPTION_OLD_KEYS`, `pnpm keys:reencrypt`) | Nothing, if §18 is followed; the old key stays in the password manager until the last backup sealed with it has expired |
-| `BLIND_INDEX_KEY` | **No re-hash tool exists yet** (FOLLOWUPS P5-14): don't rotate it as routine. After a confirmed leak, rotate only once a script re-hashes the phone blind index and email keys with the new key | Without the re-hash: phone and email lookups and phone uniqueness break; log IP hashes before and after don't match |
+| `BLIND_INDEX_KEY` | §62: the general steps, then `keys:rehash`. **Production only:** staging can't be rotated yet (its demo accounts, FOLLOWUPS P5-14) | Until `keys:rehash` ends, a search by phone (shop, admin, account recovery) misses customers; joining, earning and redeeming go on (nothing relies on a phone being unique). For good: codes open at the deploy, unsubscribe links in older weekly emails, matching of IP hashes and device signals from before and after (the table in §62). After a leak, values made with the old key stay in logs, audit rows and backups: do the §57 step 6 assessment too |
 | `MEMBER_QR_SIGNING_KEY` | General steps | Saved and printed member QR codes (and offline cards) stop working; the app fetches a new one once it is online |
 | `DB_OWNER_PASSWORD` (migration owner) | General steps (hex, 24–128 characters) | Nothing; the next deploy sets it |
 | Database passwords (`moz_app`, `moz_auth`, `moz_worker`, Umami) and Redis passwords | Host-made by `moz-deploy init-env` (no GitHub secret): inside the freeze, `sudo rm /etc/moz/<env>/secrets/<db-app\|db-auth\|db-worker\|redis-queue-web\|redis-queue-worker\|redis-cache-web\|redis-cache-worker>`, `sudo moz-deploy init-env <env>` (new passwords and Redis ACLs), restart `redis-queue`/`redis-cache`, then deploy (the bootstrap sets the role passwords, write-env rewrites the URLs) | Jobs and requests fail between the Redis restart and the deploy: do both back to back |
@@ -1544,8 +1562,52 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 | An installed app shows an old version | The service worker | §19 |
 | `/s/<code>` says the shop doesn't exist | Code typed wrong, shop closed or suspended | §17 |
 | The ledger and a balance disagree | Reconciliation | §20 |
+| Searching by phone finds nobody, or misses some customers | A new `BLIND_INDEX_KEY`, or a restore from before one, without `keys:rehash` | §62 |
 | Disk alert | Images, WAL, logs | §12 |
 | Backups alert after a reboot | A cut backup run | §56 |
 | A shop can't activate or didn't get its invoice | Activation / invoices | §25, §26 |
 | A customer asks for their data or deletion | DSAR / erasure | §28 |
 - **Worked when:** the symptom is gone and the procedure's own "worked when" holds.
+
+## 62. Rotate the lookup key (`BLIND_INDEX_KEY`)
+
+**Alert:** none (a planned rotation, or step 1 of §9 after a leak).
+**Owner:** developers.
+
+*(P5-14)* Customers are found by phone through a keyed hash of the number (`customer_profiles.phone_hash`), made with a key derived from `BLIND_INDEX_KEY`. There is one key at a time: after a new one, `keys:rehash` opens every sealed phone (`DATA_ENCRYPTION_KEY`) and makes its hash again. **Production only for now:** staging's demo accounts are made from this key and keep their old sign-in details, so a staging rotation fails the deploy's demo sign-in check (FOLLOWUPS P5-14). The commands below name production on purpose.
+
+**If staging's key has leaked** and that step isn't built yet: ask the human first (shop owners use staging), suspend the demo staff and admin accounts and end their sessions, then follow the steps with `staging` / `_STAGING`. Expect the deploy to be red at its demo sign-in check only; any other red step is a real failure. The demo accounts stay suspended until they have new sign-in details.
+
+What else is made with the key (`--dry-run` prints this list):
+
+| Made with it | After the rotation |
+|---|---|
+| Phone lookup values | Re-hashed by step 5. Between the deploy and its end, shop customer search, admin search and opening an account recovery miss the customers not done yet; joining, earning and redeeming go on |
+| Sign-in limits, lockouts and waits by email address; an admin invite in progress | Start again; the invite repeats its two-step |
+| Account recoveries in progress | Left as they are and only counted; approval and completion check the address again |
+| Reward and offer codes open at the deploy (15 minutes) | Stop working; a till that types one gets a wrong code, and the customer makes a new one |
+| Unsubscribe links in weekly emails already sent | "This link no longer works", for up to 60 days; the next weekly email has a working one |
+| IP hashes in the audit log and its export | Never rewritten; values from before and after don't match |
+| Device signals (fraud) | Can't be made again; the old ones expire after 90 days, the shared-device checks start again, and one device may be flagged twice that month |
+| Staging only: demo accounts, the moved-people list | Demo accounts: see above. The list no longer opens: never rotate between `moz-shop-move export` and `forget` (check `sudo moz-shop-move status`) |
+
+1. **Before:** the password manager holds the **current** key (it is the only way back; GitHub never shows a secret again). Pick a quiet hour, start no other release until step 6 is done, and don't rotate `DATA_ENCRYPTION_KEY` at the same time.
+2. **Dry run** (worker container). It opens every phone and changes nothing:
+   ```
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run
+   ```
+   It must exit 0 with `0 of <n> phone(s) are hashed with another key`. Note the **lookup key id** it prints. `STOPPED … does not open` names a damaged row: restore that value first (§6), never delete it. After a leak, the human decides whether to rotate before that repair: the run in step 5 then stops at that row, and customers after it can't be found by phone until it is repaired. `STOPPED … not in the keyring`: §18 step 4.
+3. **New key and deploy:** the general steps of §58 (`gh secret delete BLIND_INDEX_KEY_PRODUCTION`, `node scripts/deploy-secrets.mjs production`, the new key into the password manager next to the old one, then deploy, §4). **Deploy red?** Don't touch the secret again: the containers may be on different keys. Fix the cause and deploy again until it is green, then go on.
+4. **All three containers are new:** `sudo docker ps --filter name=moz-production- --format '{{.Names}} {{.Status}}'` shows web-1, web-2 and worker-1 started by this deploy. A container left on the old key goes on writing old values.
+5. **Re-hash.** First the dry run, to compare the key id before anything is written:
+   ```
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run   # the lookup key id must DIFFER from step 2's
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs             # batches of 500, one audit row each
+   sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run   # expect: 0 of <n> phone(s)
+   ```
+   **Same id as in step 2?** The worker still has the old key: don't run the second command and don't touch the secret again; deploy again until it is green, then steps 4 and 5. For the dry runs read the count, not the exit code: they exit 0 with phones still to do. Interrupted? Run it again: at most one batch was rolled back. `FAIL … still hashed with another key` = a process still writes with the old key: deploy again, run again.
+6. **Worked when:** the last line of the run is `keys:rehash: PASS, every phone is on lookup key id "<new id>"`, the dry run after it counts 0, and searching a known customer's phone in the admin finds them. Copy the lines into SESSION_LOG and write the id next to the key in the password manager.
+- **Way back (planned rotation only):** put the **old key** back into the GitHub secret, deploy, run step 5 again: every value returns to what it was. `action=rollback` (§5) changes the image, not the key, so it is not the way back. **After a leak never go back to the old key:** fix forward, with another new key if needed.
+- **Keep the old key** in the password manager until step 6 has held for a few days, then delete it (after a leak: mark the entry "leaked, never use again" at once). Backups don't need it: after restoring one from before the rotation, run step 5 (§6 step 3).
+- **After a leak:** values already made with the old key stay in logs, audit rows and backups, and rotating doesn't change them. Do the personal-data assessment of §57 step 6 as well.
+- A new `*_hash` or `*_key` column must be listed in `HASH_COLUMNS` (src/server/jobs/rehash.ts), and a new purpose of the key in `ROTATION` (src/server/security/key-rotation.ts); the command refuses to run otherwise, and the tests fail.

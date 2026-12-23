@@ -190,7 +190,71 @@ describe("[DI-02] numbers from the demo countries", () => {
     "\uFF0B\uFF19\uFF16\uFF16\uFF15\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17",
   ];
 
+  // DI-02 security review LOW-1: a Saudi mobile typed without its 0 has nine digits, joined or separated.
+  const SAUDI_WITHOUT_ZERO = [
+    "501234567",
+    "50 123 4567",
+    "50-123-4567",
+    "(50) 123 4567",
+    "\u0665\u0660 \u0661\u0662\u0663 \u0664\u0665\u0666\u0667",
+    "\u06F5\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7",
+    "\uFF15\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15\uFF16\uFF17",
+  ];
+
   it("are scrubbed from free text, in any script's digits", () => {
     for (const n of NUMBERS) expect(redactText(`Call ${n} now`), n).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] a Saudi mobile without its 0 is scrubbed too, joined or separated", () => {
+    for (const n of SAUDI_WITHOUT_ZERO)
+      expect(redactText(`Call ${n} now`), n).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] shorter numbers starting with 5, dates, times and amounts stay readable", () => {
+    for (const text of [
+      "£5,012,345.67 at 05:12",
+      "5 Dec 2026, 50 of 1234 rows in 567 ms",
+      "at 2026-12-23T10:30:59.512Z",
+      "shop 50-1234, step 5",
+    ])
+      expect(redactText(text), text).toBe(text);
+  });
+
+  it("[P5-14] other dashes and slashes between the digits don't hide a number", () => {
+    for (const sep of ["\u2010", "\u2011", "\u2013", "\u2014", "\u2212", " \u2013 ", "/"])
+      for (const parts of [
+        ["07700", "900123"],
+        ["+44", "7700", "900", "123"],
+        ["50", "123", "4567"],
+      ]) {
+        const n = parts.join(sep);
+        expect(redactText(`Call ${n} now`), n).toBe(`Call ${REDACTED} now`);
+      }
+  });
+
+  it("[P5-14] dates with slashes stay readable, with a time or a range too, and a number beside one doesn't", () => {
+    for (const text of [
+      "due 23/12/2026",
+      "due 23/12/2026 10:30",
+      "due 2026/12/23 10:30",
+      "5/12/2026 10:30, 1/2 done",
+      "10:30\u201311:45, 2025\u20132026",
+    ])
+      expect(redactText(text), text).toBe(text);
+    expect(redactText("23/12/2026 07700 900123")).not.toMatch(/7700|900123/);
+  });
+
+  it("[P5-14] a full-width hyphen doesn't hide a number", () => {
+    expect(redactText("Call 07700\uFF0D900123 now")).toBe(`Call ${REDACTED} now`);
+  });
+
+  it("[P5-14] long text without spaces is redacted in time that grows with its length only", () => {
+    for (const part of ["1/", "a.", "?", "?a", "&b", "a@", "+", "a-"]) {
+      const text = part.repeat(50_000);
+      const start = performance.now();
+      redactText(text);
+      errorSummary(new Error(text));
+      expect(performance.now() - start, part).toBeLessThan(1_000);
+    }
   });
 });

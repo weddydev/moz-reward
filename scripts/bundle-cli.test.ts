@@ -62,6 +62,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "load-reconcile",
         "load-seed",
         "keys-reencrypt",
+        "keys-rehash",
         "migrate",
         "queue-lag",
         "relay",

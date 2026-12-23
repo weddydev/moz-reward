@@ -1,10 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { failedJobs, jobHeartbeats } from "@/server/db/schema";
+import { auditLogs, failedJobs, jobHeartbeats } from "@/server/db/schema";
 import { createRedis } from "@/server/jobs/connection";
+import { timedSweep } from "@/server/jobs/handlers";
 import { closeQueues, EnqueueInTransactionError, enqueue, getQueue } from "@/server/jobs/queues";
 import { REDACTED } from "@/server/jobs/redact";
 import { registerSchedules, SCHEDULE_TZ, type ScheduleDef } from "@/server/jobs/scheduler";
@@ -13,7 +14,9 @@ import {
   type Processor,
   type RecordFailure,
   startWorkers,
+  UNKNOWN_JOB_GRACE_MS,
 } from "@/server/jobs/worker";
+import { SweepIncomplete } from "@/server/ops/sweeps";
 import { transaction } from "@/server/repos/_base";
 import { recordFailedJob } from "@/server/repos/jobs";
 import type { Job } from "bullmq";
@@ -173,6 +176,36 @@ describe("[P0-04] retries and dead letters", () => {
     expect(b - a).toBeGreaterThanOrEqual(90); // 100 ms
     expect(c - b).toBeGreaterThanOrEqual(190); // 200 ms (exponential)
     expect(await db().select().from(failedJobs).where(eq(failedJobs.queue, queue))).toEqual([]);
+  });
+
+  it("[P5-14] a sweep failing part-way on all 3 attempts leaves one audit row with everything it did", async () => {
+    const queue = `t-${newId()}`;
+    // A count no other run has, so the row is found whatever else the sweep wrote.
+    const files = 1_000_000 + Math.floor(Math.random() * 1_000_000_000);
+    let attempts = 0;
+    worker(queue, (job: Job) => {
+      attempts++;
+      const counts = { erased: 1, refused: 0, overdue: 0, files: attempts === 1 ? files : 0 };
+      return timedSweep(
+        "deletions-backstop",
+        () => Promise.reject(new SweepIncomplete("part-way", counts)),
+        job,
+      );
+    });
+    const job = await getQueue(queue).add("sweep", {}, fast);
+    await waitFor(async () => (await stateOf(queue, job.id ?? "")) === "failed");
+    expect(attempts).toBe(3);
+    const rows = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, "system.sweep"),
+          sql`${auditLogs.meta}->>'files' = ${String(files)}`,
+        ),
+      );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.meta).toMatchObject({ erased: 3, files, incomplete: true });
   });
 
   it("a job failing 3 times lands in failed_jobs with a redacted payload", async () => {
@@ -456,6 +489,35 @@ describe("[P0-04] scheduler", () => {
     expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
     await expect(registerSchedules(base.SCHEDULES, ["heartbeat"])).rejects.toThrow(
       /both defined and retired/,
+    );
+  });
+
+  it("[P5-12] a newer release's schedule fires after a rollback: completed as skipped, no failed job (fu-A-p512host G)", async () => {
+    const queue = getQueue("scheduled");
+    await queue.obliterate({ force: true });
+    // As a newer release registered it.
+    const first = await queue.upsertJobScheduler(
+      "from-a-newer-release",
+      { every: 1_000 },
+      { name: "newer-job", data: { v: 1, data: {} } },
+    );
+    // Its run has waited longer than the grace hour (BullMQ sets the timestamp itself, so it is aged in Redis).
+    const redis = createRedis("worker");
+    await redis.hset(
+      queue.toKey(first.id ?? ""),
+      "timestamp",
+      Date.now() - UNKNOWN_JOB_GRACE_MS - 60_000,
+    );
+    await redis.quit();
+    open.push(startWorkers(["scheduled"]));
+    const done = await waitFor(async () =>
+      (await queue.getJobs(["completed"])).find((j) => j.name === "newer-job"),
+    );
+    await queue.removeJobScheduler("from-a-newer-release");
+    expect(done.repeatJobKey).toBe("from-a-newer-release");
+    expect(done.returnvalue).toEqual({ skipped: "unknown_schedule" });
+    expect(await db().select().from(failedJobs).where(eq(failedJobs.jobName, "newer-job"))).toEqual(
+      [],
     );
   });
 

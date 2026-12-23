@@ -48,6 +48,15 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — A lookup key rotation re-hashes phones only (P5-14, fu-A-rehash, lane A)
+Decision: `pnpm keys:rehash` makes `customer_profiles.phone_hash` again after a new `BLIND_INDEX_KEY`; there is no old-keys list. Account recoveries in progress are counted, never changed or a reason to refuse; old device signals stay until their 90 days end; the unsubscribe page's message is enough for links in older emails. A batch that changed nothing writes no audit row.
+Why: the hash is only a lookup, so a few minutes of missed phone searches cost less than reading with two keys everywhere; approval and completion of a recovery check the address again.
+Consequence / revisit when: a new purpose of the key or a new `*_hash` / `*_key` column must be listed (typecheck and preflight). Staging waits for new demo sign-in details (FOLLOWUPS P5-14).
+## 2026-12-23 — One audit row per deletions-backstop run, however often it retries (P5-14, fu-A-p6low)
+Decision: a failed attempt keeps its counts on the queue job (BullMQ progress, in Redis); the attempt that finishes the run, or the last one, writes the one `system.sweep` row. If the counts can't be kept, that attempt writes its own row.
+Why: each retry wrote its own `incomplete` row for the same accounts, and work done before a failure wasn't counted.
+Consequence / revisit when: if the job is lost between attempts (Redis data lost, or the worker crashes past the stall limit), that run's summary row is lost. Every erasure still has its own `customer.erase` row, written with the erasure; only the count of leftover files removed has no other record. The next hourly run carries on.
+
 ## 2026-12-23 — The identity role updates six `users` columns only (P5-14, lane A)
 Decision: `moz_auth` may update `name`, `email_verified`, `two_factor_enabled`, `last_sign_in_at`, `inactive_flagged_at` and `updated_at` (0151; 0009 had given it the whole table). That is every column Better Auth 1.7.18 writes on the endpoints we allow, our invite code, and the `sessions` trigger that runs as this role.
 Why: addresses, blocks and erasures belong to their own definers; the sign-in role never needed them.
@@ -3589,3 +3598,12 @@ Consequence / revisit when: replaces "the camera starts only on a tap" (P2-02) a
 Decision: the production app's only address is `https://app.mozrewards.com` (`APP_URL`, `APP_HOST`, `VAPID_SUBJECT`, the Android app's host, QR codes, sign-in callbacks, the Tunnel hostname, load-test guard, guides and store listing). The root domain is kept free for the marketing website. The demo keeps running unchanged on `staging.mozrewards.com`. Email keeps sending from `mail.mozrewards.com`.
 Why: the website will live on the root domain, and the client already uses the demo every day.
 Consequence / revisit when: nothing was live or printed for production yet, so no redirect from the root domain is needed. The change is item `fu-B-appdomain`; it must be on main before P5-12 step F.
+## 2026-12-23 — Host scripts and releases never depend on each other's version (fu-A-p512host, lane A, autopilot)
+Decision: (1) `moz-deploy` pins each environment's R2 backup endpoint and refuses another one, or B2 after R2; only a developer changes it (`pin-backup`). (2) The worker container no longer gets the `moz_auth` URL and the synthetic run gets no push, storage or usage keys: `moz-deploy` writes two smaller files and names one in `MOZ_WORKER_ENV`; without the variable Compose uses the full `worker.env`. (3) `DATABASE_URL_AUTH` is optional in the env schema; `bootPools` decides who needs it. (4) An allowlist of names only for caddy, cloudflared and umami. (5) The restore drill runs by age (28 days), not on the 1st. (6) A schedule only a newer release knows is skipped with a warning.
+Why: host scripts reach a server only by hand (`harden.sh`), so new and old versions meet for days; every pairing must behave as today. `moz-shop-move` loads `moz-deploy`, so `compose()` changes nothing unless `main()` runs.
+Consequence / revisit when: a host change that needs a matching release (or the reverse) needs a fallback like these. The WAL folder per cluster and the re-push window wait for P5-12 step H (plan §2b).
+
+## 2026-12-23 — Renovate rebuilds its pull requests only on a conflict (P5-12, lane A)
+Decision: `renovate.json` gets `"rebaseWhen": "conflicted"`. A Renovate branch is brought up to date by hand (its checkbox) just before it is merged, so it still needs green CI on the current main.
+Why: it rebased both open pull requests on every push to main; 32 of the last 60 CI runs were these rebuilds, queued in front of the lanes' landings.
+Consequence / revisit when: branch protection starts to require up-to-date branches (`GITHUB_MODE=pro`), or updates wait on stale branches.

@@ -13,6 +13,7 @@ import { env } from "@/server/env";
  * fingerprint (only while FRAUD_DEVICE_FINGERPRINT is on) and the client IP. They are never `ip-hash` (the audit log's),
  * so a device signal can't be joined to an audit row by its hash (design check M2). No new secret.
  * `shop-move-list` keys the moved people's fingerprints on staging's host (TEMPORARY, T-34; shop-move/moved-list.ts).
+ * A new purpose also needs its line in `ROTATION` (key-rotation.ts): what a new BLIND_INDEX_KEY does to it.
  */
 export const PURPOSES = [
   "email-key",
@@ -34,12 +35,20 @@ export function derivePurposeKey(masterBase64: string, purpose: Purpose): Buffer
 }
 
 const cache = new Map<Purpose, Buffer>();
+let testMaster: string | undefined;
+
+/** Tests only: derive every purpose key from `master` (rotation tests); `undefined` goes back to the env's. */
+export function setLookupMasterKeyForTests(master: string | undefined): void {
+  if (["staging", "production"].includes(env().APP_ENV)) throw new Error("tests only");
+  testMaster = master;
+  cache.clear();
+}
 
 /** The process's key for `purpose` (derived once). */
 export function purposeKey(purpose: Purpose): Buffer {
   let key = cache.get(purpose);
   if (!key) {
-    key = derivePurposeKey(env().BLIND_INDEX_KEY, purpose);
+    key = derivePurposeKey(testMaster ?? env().BLIND_INDEX_KEY, purpose);
     cache.set(purpose, key);
   }
   return key;

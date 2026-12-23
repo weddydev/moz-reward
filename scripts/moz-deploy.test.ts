@@ -1,7 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { buildEnv, parseConfig, ROLES } from "./deploy-env.mjs";
 import { findBash } from "./lib/find-bash";
 
 /**
@@ -69,6 +80,8 @@ describe("[P0-15] moz-deploy request validation", () => {
     ["bootstrap-db production", "developer-only command"],
     ["status staging", "developer-only command"],
     ["seed-reset staging", "developer/timer-only command (weekly demo reset, C-38)"],
+    ["pin-backup staging", "developer-only command: CI can never move the backup endpoint"],
+    ["pin-backup production", "developer-only command: CI can never move the backup endpoint"],
     ["deploy staging", "unknown command"],
     [`release dev ${SHA}`, "unknown environment"],
     [`release staging ${SHA.toUpperCase()}`, "upper-case SHA"],
@@ -110,6 +123,8 @@ describe("[P0-15] moz-deploy request validation", () => {
     "bootstrap-db production",
     "status staging",
     "seed-reset staging",
+    "pin-backup staging",
+    "pin-backup production",
     `release staging ${SHA}`,
   ])("[P0-15] a developer may run %s", (request) => {
     expect(check("admin", request).status).toBe(0);
@@ -124,6 +139,8 @@ describe("[P0-15] moz-deploy request validation", () => {
     "seed-reset production",
     "seed-reset",
     "seed-reset staging now",
+    "pin-backup",
+    "pin-backup staging now",
   ])("[P0-15] a developer is refused %j", (request) => {
     expect(check("admin", request).status).toBe(EX_USAGE);
   });
@@ -209,8 +226,8 @@ describe("[P0-15] moz-deploy env files", () => {
 
   it.each([
     ["staging", "caddy", "APP_HOST=x\nBASIC_AUTH_USER=moz\n", "BASIC_AUTH_HASH"],
-    ["staging", "cloudflared", "OTHER=1\n", "TUNNEL_TOKEN"],
-    ["production", "umami", "OTHER=1\n", "APP_SECRET"],
+    ["staging", "cloudflared", "# nothing\n", "TUNNEL_TOKEN"],
+    ["production", "umami", "# nothing\n", "APP_SECRET"],
     ["production", "caddy", "APP_HOST=x\nUMAMI_HOST=y\n", "MAINTENANCE"],
     ["staging", "web", "APP_URL=https://x.uk\n", "REDIS_KEY_PREFIX"],
   ])("[P0-15] %s/%s requires %s", (env, role, input, missing) => {
@@ -865,3 +882,208 @@ describe("[P2-16] moz-deploy load-test-ip (step N, design check 7 Dec)", () => {
     expect(harden).toMatch(/^ensure_service moz-load-test-prune\.timer$/m);
   });
 });
+
+describe("[P5-12] write-env: the small roles take only their own names (C-231, fu-A-p512host E)", () => {
+  const bcrypt = "$2a$14$" + "a".repeat(53);
+  const names = (role: string): string[] =>
+    run('role_keys "$1"', [role]).stdout.trim().split(" ").filter(Boolean).sort();
+
+  it.each([
+    ["caddy", `APP_HOST=x\nBASIC_AUTH_USER=moz\nBASIC_AUTH_HASH=${bcrypt}\n`],
+    ["cloudflared", "TUNNEL_TOKEN=t\n"],
+    ["umami", "APP_SECRET=s\n"],
+  ])("[P5-12] %s refuses any other name", (role, body) => {
+    expect(render("staging", role, body).status).toBe(0);
+    const r = render("staging", role, `${body}OTHER=hidden-value\n`);
+    expect(r.status).toBe(EX_INPUT);
+    expect(r.stderr).toContain(`${role} does not take OTHER`);
+    expect(r.stderr).not.toContain("hidden-value");
+  });
+
+  it("[P5-12] web and worker keep the refusal list: a release's new setting never waits for harden.sh", () => {
+    for (const role of ["web", "worker"]) {
+      expect(run('role_keys "$1"', [role]).status).toBe(0);
+      expect(names(role)).toEqual([]);
+      const r = render("staging", role, "APP_URL=u\nREDIS_KEY_PREFIX=stg:\nA_LATER_SETTING=1\n");
+      expect(r.status).toBe(0);
+    }
+  });
+
+  it("[P5-12] the lists are exactly what deploy-env.mjs can send for these roles", () => {
+    const config = parseConfig(
+      ["APP_HOST=a", "BASIC_AUTH_USER=b", "UMAMI_HOST=c", "MAINTENANCE=off", "APP_URL=d"].join(
+        "\n",
+      ),
+    );
+    const secrets = { BASIC_AUTH_HASH: "x", TUNNEL_TOKEN: "x", APP_SECRET: "x" };
+    const envs = ["staging", "production"] as const;
+    for (const role of ["caddy", "cloudflared", "umami"]) {
+      const sent = new Set<string>();
+      for (const env of envs)
+        if (ROLES[env].includes(role))
+          for (const line of buildEnv(env, role, config, secrets).trim().split("\n"))
+            sent.add(line.split("=")[0] ?? "");
+      expect(names(role), role).toEqual([...sent].sort());
+    }
+  });
+});
+
+// Real files, modes and mtimes: needs a POSIX file system (runs in CI and on macOS).
+describe.skipIf(process.platform === "win32")(
+  "[P5-12] write-env on a host directory (fu-A-p512host C, D)",
+  { timeout: 60_000 },
+  () => {
+    const OTHER = "https://fedcba9876543210fedcba9876543210.r2.cloudflarestorage.com";
+    const r2 = (endpoint: string): string =>
+      `R2_ENDPOINT=${endpoint}\nR2_ACCESS_KEY_ID=${R2_ID}\nR2_SECRET_ACCESS_KEY=${R2_SECRET}\n`;
+    const B2 =
+      "B2_KEY_ID=003a1b2c3d4e5f60000000009\nB2_APP_KEY=K003abcdefghijklmnopqrstuvwxyzABCD\n";
+    let etc = "";
+    beforeEach(() => {
+      etc = mkdtempSync(path.join(tmpdir(), "moz-write-env-")).replaceAll("\\", "/");
+      for (const d of ["secrets", "env", "walg"])
+        mkdirSync(path.join(etc, "staging", d), { recursive: true });
+      for (const f of [
+        ...["db-app", "db-auth", "db-worker", "redis-queue-web", "redis-queue-worker"],
+        ...["redis-cache-web", "redis-cache-worker"],
+      ])
+        writeFileSync(path.join(etc, "staging", "secrets", f), `pw-${f}`);
+    });
+    afterEach(() => {
+      rmSync(etc, { recursive: true, force: true });
+    });
+    const file = (name: string): string => path.join(etc, "staging", name);
+    const text = (name: string): string => readFileSync(file(name), "utf8");
+    const mode = (name: string): number => statSync(file(name)).mode & 0o777;
+    /** The real commands; only the host directory and `chown` (needs root) are replaced. */
+    const host = (body: string, input = ""): Run =>
+      run(`E=$1; etc_dir() { echo "$E/$1"; }; chown() { :; }; ${body}`, [etc], input);
+    const backup = (input: string): Run => host("cmd_write_env staging backup", input);
+    const pin = (endpoint: string): Run => host("cmd_pin_backup staging", `${endpoint}\n`);
+    const expectNoValue = (r: Run): void => {
+      for (const v of ["0123456789abcdef0123", "fedcba9876543210", R2_SECRET])
+        expect(r.stdout + r.stderr).not.toContain(v);
+    };
+
+    it("[P5-12] C: the first R2 write pins its endpoint (0600); the same endpoint with new keys passes", () => {
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(0);
+      expect(text("backup-endpoint")).toBe(`${R2_ENDPOINT}\n`);
+      expect(mode("backup-endpoint")).toBe(0o600);
+      const rotated = backup(r2(R2_ENDPOINT).replace(R2_ID, "c".repeat(32)));
+      expect(rotated.status).toBe(0);
+      expect(text("env/backup.env")).toContain("c".repeat(32));
+      expectNoValue(rotated);
+    });
+
+    it("[P5-12] C: another endpoint or a B2 pair is refused once pinned, and neither settings file changes", () => {
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(0);
+      const before = [text("env/backup.env"), text("walg/walg.env")];
+      for (const input of [r2(OTHER), r2(R2_ENDPOINT.replace(".r2.", ".eu.r2.")), B2]) {
+        const r = backup(input);
+        expect(r.status).toBe(EX_INPUT);
+        expect(r.stderr).toContain("pin-backup staging");
+        expectNoValue(r);
+        expect([text("env/backup.env"), text("walg/walg.env")]).toEqual(before);
+        expect(text("backup-endpoint")).toBe(`${R2_ENDPOINT}\n`);
+      }
+    });
+
+    it("[P5-12] C: a host already on R2 pins what it has, not what the first new write sends", () => {
+      writeFileSync(file("env/backup.env"), `# x\nR2_ENDPOINT='${R2_ENDPOINT}'\n`);
+      expect(backup(r2(OTHER)).status).toBe(EX_INPUT);
+      expect(text("backup-endpoint")).toBe(`${R2_ENDPOINT}\n`);
+      expect(text("env/backup.env")).not.toContain(OTHER);
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(0);
+    });
+
+    it("[P5-12] C: an environment still on B2 is unaffected and gets no pin", () => {
+      expect(backup(B2).status).toBe(0);
+      expect(backup(B2).status).toBe(0);
+      expect(existsSync(file("backup-endpoint"))).toBe(false);
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(0);
+      expect(existsSync(file("backup-endpoint"))).toBe(true);
+    });
+
+    it("[P5-12] C: an unreadable pin refuses every write, never falls back to trusting the caller", () => {
+      for (const bad of ["", "nonsense\n", `${R2_ENDPOINT}\n${OTHER}\n`]) {
+        writeFileSync(file("backup-endpoint"), bad);
+        expect(backup(r2(R2_ENDPOINT)).status, JSON.stringify(bad)).toBe(EX_INPUT);
+        expect(existsSync(file("env/backup.env"))).toBe(false);
+      }
+    });
+
+    it("[P5-12] C: pin-backup after a real move: the new account passes, the old one is refused", () => {
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(0);
+      const moved = pin(OTHER);
+      expect(moved.status).toBe(0);
+      expect(moved.stderr).toMatch(/changed/);
+      expect(moved.stderr).toMatch(/wal-on staging/);
+      expectNoValue(moved);
+      expect(mode("backup-endpoint")).toBe(0o600);
+      // The old backup.env is still there: it must not win over the new pin.
+      expect(backup(r2(R2_ENDPOINT)).status).toBe(EX_INPUT);
+      expect(backup(r2(OTHER)).status).toBe(0);
+      expect(text("backup-endpoint")).toBe(`${OTHER}\n`);
+    });
+
+    it("[P5-12] C: pin-backup compares (unchanged) and works before the first deploy (rebuilt host)", () => {
+      const first = pin(R2_ENDPOINT);
+      expect(first.status).toBe(0);
+      expect(first.stderr).toMatch(/nothing was pinned before/);
+      expect(pin(R2_ENDPOINT).stderr).toMatch(/unchanged/);
+      expect(backup(r2(OTHER)).status).toBe(EX_INPUT);
+    });
+
+    it("[P5-12] C: pin-backup refuses anything that isn't an R2 endpoint and keeps the pin", () => {
+      expect(pin(R2_ENDPOINT).status).toBe(0);
+      for (const bad of ["", "https://evil.example", `${OTHER}/bucket`, "http://x"]) {
+        expect(pin(bad).status, bad).toBe(EX_INPUT);
+        expect(text("backup-endpoint")).toBe(`${R2_ENDPOINT}\n`);
+      }
+    });
+
+    const WORKER = [
+      ...["APP_URL=https://staging.example.co.uk", "REDIS_KEY_PREFIX=stg:", "AUTH_SECRET=keep"],
+      ...["VAPID_PRIVATE_KEY=v", "VAPID_SUBJECT=v", "S3_BUCKET=v", "S3_SECRET_ACCESS_KEY=v"],
+      ...["AUDIT_S3_SECRET_ACCESS_KEY=v", "GOOGLE_CLIENT_SECRET=v", "DEMO_EMAIL_BASE=v"],
+      ...["CLOUDFLARE_ANALYTICS_TOKEN=v", "UPTIMEROBOT_READONLY_KEY=v", "A_LATER_SETTING=keep"],
+    ].join("\n");
+    const keys = (name: string): string[] =>
+      [...text(name).matchAll(/^([A-Z0-9_]+)=/gm)].map((m) => m[1] ?? "");
+    const picked = (kind: string): string =>
+      host(`worker_env_file staging ${kind}`).stdout.trim().replace(`${etc}/staging/env/`, "");
+
+    it("[P5-12] D: write-env worker writes the full file and the two smaller ones, all 0600", () => {
+      expect(host("cmd_write_env staging worker", WORKER).status).toBe(0);
+      const full = keys("env/worker.env");
+      expect(full).toEqual(expect.arrayContaining(["DATABASE_URL_AUTH", "VAPID_PRIVATE_KEY"]));
+      expect(keys("env/worker-daemon.env")).toEqual(full.filter((k) => k !== "DATABASE_URL_AUTH"));
+      const synthetic = keys("env/synthetic.env");
+      expect(full.filter((k) => !synthetic.includes(k)).sort()).toEqual([
+        ...["AUDIT_S3_SECRET_ACCESS_KEY", "CLOUDFLARE_ANALYTICS_TOKEN", "DEMO_EMAIL_BASE"],
+        ...["GOOGLE_CLIENT_SECRET", "S3_BUCKET", "S3_SECRET_ACCESS_KEY"],
+        ...["UPTIMEROBOT_READONLY_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
+      ]);
+      expect(synthetic).toEqual(
+        expect.arrayContaining(["DATABASE_URL", "DATABASE_URL_AUTH", "DATABASE_URL_WORKER"]),
+      );
+      for (const f of ["worker", "worker-daemon", "synthetic"])
+        expect(mode(`env/${f}.env`), f).toBe(0o600);
+      expect(picked("daemon")).toBe("worker-daemon.env");
+      expect(picked("synthetic")).toBe("synthetic.env");
+    });
+
+    it("[P5-12] D: a missing or stale smaller file isn't used (an old moz-deploy wrote worker.env since)", () => {
+      expect(picked("daemon")).toBe("");
+      expect(host("cmd_write_env staging worker", WORKER).status).toBe(0);
+      const later = new Date(Date.now() + 60_000);
+      utimesSync(file("env/worker.env"), later, later);
+      expect(picked("daemon")).toBe("");
+      expect(picked("synthetic")).toBe("");
+      utimesSync(file("env/worker-daemon.env"), later, later);
+      expect(picked("daemon")).toBe("worker-daemon.env");
+      rmSync(file("env/worker-daemon.env"));
+      expect(picked("daemon")).toBe("");
+    });
+  },
+);

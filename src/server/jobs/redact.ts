@@ -1,6 +1,7 @@
 import "server-only";
 import { redactBoundValues } from "@/lib/bound-values";
 import { outsideUuids } from "@/lib/outside-uuids";
+import { maskPhoneNumbers } from "@/lib/phone-digits";
 
 /**
  * Redaction for the dead-letter table and worker logs (P0-04, SECURITY §7: no personal data or secrets in
@@ -17,14 +18,10 @@ const SAFE_KEY = /^(id|[a-z]+Id|[a-z]+Ids|kind|type|status|attempt|version|reaso
 const NEVER_SAFE_KEY = /(member|session|token|device|push|code|external|email|phone)/i;
 const ID_VALUE = /^[A-Za-z0-9._:-]{1,64}$/;
 
-const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/g;
+// Each match starts where a word starts, and a name has a length limit: long text without spaces stays quick.
+const EMAIL = /(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)]+/gi;
-const QUERY_VALUE = /([?&][^=\s&#]+=)[^&\s#)]+/g;
-/**
- * Digit runs with separators (`+44 7700 900123`, `(020) 7946 0958`); 10+ digits = a phone number, not a date. Digits of
- * any script (DI-02): the phone fields take Arabic-Indic and full-width ones.
- */
-const SEPARATED_DIGITS = /[+\uFF0B]?\(?\p{Nd}[\p{Nd}\s().-]{7,}\p{Nd}/gu;
+const QUERY_VALUE = /([?&][^=\s&#]{1,256}=)[^&\s#)]+/g;
 const LONG_DIGITS = /\p{Nd}{7,}/gu;
 const MAX_DEPTH = 5;
 const MAX_ITEMS = 50;
@@ -39,11 +36,7 @@ export function redactText(text: string): string {
     .replace(BEARER, `$1 ${REDACTED}`)
     .replace(QUERY_VALUE, `$1${REDACTED}`);
   const digitsGone = outsideUuids(scrubbed, (part) =>
-    part
-      .replace(SEPARATED_DIGITS, (run) =>
-        (run.match(/\p{Nd}/gu)?.length ?? 0) >= 10 ? REDACTED : run,
-      )
-      .replace(LONG_DIGITS, REDACTED),
+    maskPhoneNumbers(part, REDACTED).replace(LONG_DIGITS, REDACTED),
   );
   return digitsGone.length > MAX_STRING ? `${digitsGone.slice(0, MAX_STRING)}…` : digitsGone;
 }
@@ -73,7 +66,7 @@ export function redact(value: unknown, depth = 0, stringsAllowed = false): unkno
 const FAILED_QUERY = /^Failed query\b[\s\S]*$/;
 const MAX_CAUSES = 4;
 /** Connection strings and URLs (`postgres://user:pass@localhost/db`) can carry credentials. */
-const URL_LIKE = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
+const URL_LIKE = /\b[a-z][a-z0-9+.-]{0,40}:\/\/\S+/gi;
 const QUOTED = /"[^"]*"/g;
 
 /**

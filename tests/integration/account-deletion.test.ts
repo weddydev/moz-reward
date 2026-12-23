@@ -644,10 +644,14 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
         allDown || failing.has(k) ? Promise.reject(new Error("storage down")) : real(k),
       );
     try {
-      // Erasing: the 27th request is reached in the same run.
-      await expect(sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR))).rejects.toThrow(
-        "27 request(s) failed",
-      );
+      // Erasing: the 27th request is reached in the same run. Each account is erased though its files stayed, and the
+      // summary says both.
+      await expect(
+        sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR)),
+      ).rejects.toMatchObject({
+        message: "deletions-backstop: 27 request(s) failed",
+        counts: { erased: 27, failed: 27, files: 0 },
+      });
       expect((await row(requestId))?.status).toBe("completed");
       expect((await row(last.id))?.fileKey).toBe(last.key);
       // Tidying: so are its files, though 26 older accounts still fail.
@@ -659,11 +663,30 @@ describe("[P5-01] deletion backstop (plan §2 [3] [12])", () => {
       ).rejects.toThrow("26 request(s) failed");
       expect((await row(last.id))?.fileKey).toBeNull();
       // The failed run still has its audit row, for the file it did remove.
-      expect(await lastSweepAudit()).toMatchObject({ files: 1, incomplete: true });
+      expect(await lastSweepAudit()).toMatchObject({ files: 1, failed: 26, incomplete: true });
     } finally {
       remove.mockRestore();
     }
     expect((await sweepPendingDeletions(sys, new Date(Date.now() + 4 * HOUR))).files).toBe(26);
+  });
+
+  it("[P5-14] leftover files removed before one fails are counted", async () => {
+    const c = await customer();
+    await storedExport(c.user.id);
+    await storedExport(c.user.id);
+    await start(c);
+    const real = privateStorage.delete.bind(privateStorage);
+    const remove = vi.spyOn(privateStorage, "delete").mockRejectedValue(new Error("storage down"));
+    try {
+      await expect(sweepPendingDeletions(sys, new Date(Date.now() + 2 * HOUR))).rejects.toThrow();
+      remove.mockImplementationOnce(real); // one of the two goes, then storage fails again
+      await expect(
+        sweepPendingDeletions(sys, new Date(Date.now() + 3 * HOUR)),
+      ).rejects.toMatchObject({ counts: { erased: 0, files: 1, failed: 1 } });
+    } finally {
+      remove.mockRestore();
+    }
+    expect((await sweepPendingDeletions(sys, new Date(Date.now() + 4 * HOUR))).files).toBe(1);
   });
 
   it.each(["receipt", "listing"] as const)(

@@ -75,7 +75,9 @@ describe("[P3-14] staging fan-out run (criterion 4)", () => {
     const trap = run.indexOf("trap 'st=$?; fanout_cleanup");
     expect(trap).toBeGreaterThan(-1);
     expect(trap).toBeLessThan(run.indexOf('load_fanout_up "$members"'));
-    expect(run).toMatch(/fanout_cleanup\(\) \{\n {2}trap '' INT TERM\n[\s\S]*?load_cleanup\n\}/);
+    expect(run).toMatch(
+      /fanout_cleanup\(\) \{\n {2}trap '' INT TERM HUP\n[\s\S]*?load_cleanup\n\}/,
+    );
     expect(run).toMatch(/load_cli "\$LOAD_WORKER" fanout\nstatus=\$\?/);
     // One staging run at a time: the same lock file as gate-staging-run.sh.
     expect(run).toMatch(/run_lock="\$cache\/run\.lock"/);

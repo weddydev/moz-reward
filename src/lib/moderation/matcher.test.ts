@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
+import { findContactDetails } from "./contact";
 import {
   ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT,
   PROHIBITED_KEYWORDS_DEFAULT,
@@ -221,6 +223,109 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
     }
   });
 
+  it("[P5-14] holds a number with any shop country's code, with the same separators and look-alikes (DI-02 item 10)", () => {
+    // One national number per country, without its leading 0: a new country fails here until it has one.
+    const NATIONAL: Record<CountryCode, string> = {
+      GB: "7700 900123",
+      SA: "50 123 4567",
+      IN: "98765 43210",
+      PK: "301 2345678",
+    };
+    const fullWidth = (s: string) =>
+      s.replace(/[+0-9]/g, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) + 0xfee0));
+    const arabicIndic = (s: string) =>
+      s.replace(/[0-9]/g, (c) => String.fromCodePoint((c.codePointAt(0) ?? 0) - 0x30 + 0x660));
+    for (const code of COUNTRY_CODES) {
+      const dial = COUNTRIES[code].dialCode;
+      const digits = dial.slice(1);
+      const national = NATIONAL[code];
+      const joined = national.replaceAll(" ", "");
+      for (const text of [
+        `Call ${dial} ${national}`,
+        `${dial}${joined}`,
+        `00${digits} ${national}`,
+        `${dial} (0) ${national}`,
+        `(${dial}) ${national.replaceAll(" ", "-")}`,
+        `${dial}.${national.replaceAll(" ", ".")}`,
+        `+ ${Array.from(`${digits}${joined}`).join(" ")}`,
+        `${dial} ${national.replaceAll("0", "O")}`,
+        fullWidth(`${dial} ${national}`),
+        arabicIndic(`${dial} ${national}`),
+        `${dial}\u200B${joined}`,
+      ]) {
+        expect(m.match(text), text).toEqual(["contact:phone"]);
+      }
+    }
+  });
+
+  it("[P5-14] holds a number from any other country written with + or 00", () => {
+    for (const text of [
+      "+33 6 12 34 56 78",
+      "+1 (202) 555-0143",
+      "0049 1512 3456789",
+      "+971501234567",
+      "+1.202.555.0143 or by mail",
+    ])
+      expect(m.match(text), text).toEqual(["contact:phone"]);
+  });
+
+  it("[P5-14] holds a shop country's mobile without + or 00, and an Indian or Saudi one without its 0", () => {
+    for (const text of [
+      "44 7700 900123",
+      "447700900123",
+      "966 50 123 4567",
+      "966501234567",
+      "91 98765 43210",
+      "91-9876543210",
+      "92 (0) 301 2345678",
+      "923012345678",
+      "98765 43210",
+      "Call 9876543210 after 5",
+      "987-654-3210",
+      "50 123 4567",
+      "501234567",
+      "5O1234567",
+      "size 10, 50.123.4567",
+      "98765\u201343210",
+      "(98765) 43210",
+      "07700\u2013900123",
+      "+44 7700\u2013900123",
+    ])
+      expect(m.match(text), text).toEqual(["contact:phone"]);
+  });
+
+  it("[P5-14] leaves prices, sizes and quantities that share a country code's digits alone", () => {
+    for (const text of [
+      "£250.00 120 60 75 100",
+      "Sizes 8 10 12 14 + 16 18 20 22 24",
+      "Sizes 6 8 10 12 14 16",
+      "Sizes 5 6 7 8 9 10 11",
+      "Sizes 91 92 93 94 95 96",
+      "92 38 40 42 44 46",
+      "Rs 75000-80000",
+      "Rs 74999-79999",
+      "SAR 5000-10000",
+      "SAR 5,000,000.00",
+      "Rs 91 500 750 1000 2000",
+      "Years 2017 2018 2019 2020",
+      "2019 2020 5000 miles",
+      "80 120 200 cm, 50 x 120 x 2000 mm",
+      "50 120 2000 mm",
+      "SAR 966.00 or near offer",
+      "Rs 92,000, was Rs 91,500",
+      "Size 91-66-91, height 92 cm",
+      "+91 more in the shop, 92 left",
+      "Lot 0092, 966 pieces",
+      "Bought 9 Jan 2026, £91.92",
+      "£650000. 2019 build",
+      "Rs 650000. 2021 model",
+      "Price 85000 (12345 km)",
+      "Sizes 14+16 18 20 22 24",
+    ]) {
+      expect(m.match(text), text).toEqual([]);
+    }
+  });
+
   it("[P4-04] holds links and emails, also spelled out", () => {
     expect(m.match("see https://example.org/item")).toEqual(["contact:url"]);
     expect(m.match("more on www.example.co.uk")).toEqual(["contact:url"]);
@@ -290,4 +395,16 @@ describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
     expect(b).not.toBe(a);
     expect(b.match("vape knife")).toEqual(["knife"]);
   });
+});
+
+describe("contact rules on very long text", () => {
+  it.each(["1", "91 ", "98765 ", "9-8.7 ", "+91 (0) ", "0 0 ", "a.b@", "0(1)"])(
+    "[P5-14] 100,000 characters of %j take well under a second",
+    (part) => {
+      const text = part.repeat(Math.ceil(100_000 / part.length));
+      const start = performance.now();
+      findContactDetails(text, []);
+      expect(performance.now() - start).toBeLessThan(1_000);
+    },
+  );
 });

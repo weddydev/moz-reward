@@ -342,6 +342,8 @@ export function JoinForm({
           <Button
             type="submit"
             block
+            // Room around words that wrap at a larger text size, as AuthCard's WRAPS (one line normally: no change).
+            className="px-4! py-2!"
             loading={busy || waiting}
             disabled={!hydrated}
             aria-describedby={hydrated ? undefined : ids.preparing}
