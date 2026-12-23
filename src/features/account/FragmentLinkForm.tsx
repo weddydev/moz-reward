@@ -9,6 +9,21 @@ import { useHydrated } from "@/lib/use-hydrated";
 const AGAIN_MS = 5_000;
 
 /**
+ * Takes the fragment out of the address bar, twice (KI-282): at once, under this entry's own state, which Next's router
+ * doesn't notice; then, once the router listens (its effects run after the page's), as a change of address it does
+ * notice. It holds its own copy of the address from the load, token included, and would write that back with its next
+ * update, such as a refresh.
+ */
+function dropFragment(): void {
+  const clean = `${window.location.pathname}${window.location.search}`;
+  window.history.replaceState(window.history.state, "", clean);
+  queueMicrotask(() => {
+    if (window.location.pathname + window.location.search !== clean) return;
+    window.history.replaceState(null, "", clean);
+  });
+}
+
+/**
  * The form behind an emailed P2-13 link (account recovery confirm/cancel, the DSAR download). The link carries
  * `#<id>.<token>` in the fragment; on load the page reads it once, drops it from the address bar
  * (`history.replaceState`, so it isn't in history, a bookmark or a shared copy of the address) and keeps it only in
@@ -35,10 +50,10 @@ export function FragmentLinkForm({
   repeatable?: boolean;
   missing: React.ReactNode;
 }): React.JSX.Element {
-  // Read once, on the client, before the effect below drops the fragment; undefined in the server render and the
+  // Read on the client, before the effect below drops the fragment; undefined in the server render and the
   // hydration render (useHydrated), so both agree, then the value read.
   const hydrated = useHydrated();
-  const [read] = useState<LinkFragment | null | undefined>(() =>
+  const [read, setRead] = useState<LinkFragment | null | undefined>(() =>
     typeof window === "undefined" ? undefined : parseLinkFragment(window.location.hash),
   );
   const link = hydrated ? read : undefined;
@@ -46,18 +61,22 @@ export function FragmentLinkForm({
   const sent = useRef(false);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // Dropped twice (KI-282): at once, under this entry's own state, which Next's router doesn't notice; then, once the
-  // router listens (its effects run after this one), as a change of address it does notice. It holds its own copy of
-  // the address from the load, token included, and would write that back with its next update, such as a refresh.
+  // Another link opened in the same tab changes only the fragment, without a load: it takes this one's place, ready
+  // for its own press, or shows `missing` if it can't be used.
   useEffect(() => {
-    const { hash, pathname, search } = window.location;
-    if (!hash) return;
-    const clean = `${pathname}${search}`;
-    window.history.replaceState(window.history.state, "", clean);
-    queueMicrotask(() => {
-      if (window.location.pathname + window.location.search !== clean) return;
-      window.history.replaceState(null, "", clean);
-    });
+    if (window.location.hash) dropFragment();
+    const onHash = (): void => {
+      if (!window.location.hash) return;
+      setRead(parseLinkFragment(window.location.hash));
+      dropFragment();
+      clearTimeout(again.current);
+      sent.current = false;
+      setPending(false);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+    };
   }, []);
 
   // Back after a refused POST restores this page from the back-forward cache: allow a new press.

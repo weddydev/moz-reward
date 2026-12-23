@@ -166,6 +166,80 @@ test.describe("[P2-13] emailed link pages", () => {
     }
   });
 
+  test("[P5-14] a link opened in the same tab is read without a load: a second one, one after a missing one, a broken one", async ({
+    page,
+  }) => {
+    const second = { id: "1c7a4d2f-9a6b-4e3c-8d8f-2b3c4d5e6f70", token: "B".repeat(43) };
+    const idOf = page.locator('input[name="recoveryId"], input[name="requestId"]');
+    const tokenOf = page.locator('input[name="token"]');
+    for (const path of [
+      "/account/recovery/cancel",
+      "/account/recovery/confirm",
+      "/my-data/download",
+    ]) {
+      // A link over another one: only the fragment changes, so the page stays where it is.
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      await expect(tokenOf).toHaveValue(UNKNOWN_TOKEN);
+      await page.evaluate(() => {
+        document.documentElement.dataset.sameDocument = "";
+      });
+      await page.goto(`${path}#${second.id}.${second.token}`);
+      await expect(tokenOf, path).toHaveValue(second.token);
+      await expect(idOf).toHaveValue(second.id);
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+      // The router doesn't bring this one's token back either (KI-282).
+      await refreshRouter(page);
+      await refreshRouter(page);
+      expect(page.url(), path).not.toContain("#");
+      await expect(tokenOf).toHaveValue(second.token);
+
+      // One that can't be used: neither it nor the link before it can be sent.
+      await page.goto(`${path}#${ID}.short`);
+      await expect(page.getByTestId("link-missing")).toBeVisible();
+      await expect(page.getByTestId("link-submit")).toHaveCount(0);
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+
+      // A link after "this link doesn't work": the button is there.
+      await page.goto(`${path}#${ID}.${UNKNOWN_TOKEN}`);
+      await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+      await expect(tokenOf).toHaveValue(UNKNOWN_TOKEN);
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+      await expect(page.locator("html")).toHaveAttribute("data-same-document", "");
+    }
+  });
+
+  test("[P5-14] a second link in the same tab can be pressed at once, even while the first one's press is on its way", async ({
+    page,
+  }) => {
+    await openLink(page, "/my-data/download", ID, UNKNOWN_TOKEN);
+    // Each form the page lets go is noted and held back, as a request on its way (the page stays, as for a download).
+    await page.evaluate(() => {
+      const sent: string[] = [];
+      (window as unknown as { __sent: string[] }).__sent = sent;
+      window.addEventListener("submit", (e) => {
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        const token = new FormData(e.target as HTMLFormElement).get("token");
+        sent.push(typeof token === "string" ? token : "none");
+      });
+    });
+    const sent = () => page.evaluate(() => (window as unknown as { __sent: string[] }).__sent);
+    const button = page.getByTestId("link-submit");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    // One press = one request.
+    await button.click({ force: true });
+    expect(await sent()).toEqual([UNKNOWN_TOKEN]);
+
+    const second = "B".repeat(43);
+    await page.goto(`/my-data/download#${ID}.${second}`);
+    await expect(page.locator('input[name="token"]')).toHaveValue(second);
+    await expect(button).toHaveAttribute("aria-disabled", "false");
+    await expect(page.getByTestId("link-pending-hint")).toHaveText("");
+    await button.click();
+    expect(await sent()).toEqual([UNKNOWN_TOKEN, second]);
+  });
+
   test("the data download link downloads the zip with no session; a wrong token goes back with 'expired'", async ({
     page,
     createUser,
