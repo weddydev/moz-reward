@@ -16,8 +16,8 @@ in the migration, owned by the NOLOGIN `moz_account_block`, EXECUTE revoked from
 1. The caller is an admin owner or support, as in `admin_block_user` (both can already suspend, restore and block).
 2. The `invite_accept:` advisory lock, then the user row `FOR UPDATE`: the order of 0131. `missing`, `erased`, then
    `admin` (any `admin_members` row, active or not, before the team is looked at).
-3. No `shop_staff` row → `not-team`: the normal block is for them.
-4. No team row may exist whose shop fails this check, else `other-shop` and nothing is written (M2). The shop
+3. No `shop_staff` row → `not_team`: the normal block is for them.
+4. No team row may exist whose shop fails this check, else `other_shop` and nothing is written (M2). The shop
    - is `suspended`, with an open `shop_suspensions` row (`restored_at IS NULL`), and
    - has an audit row of the tool's own export (`action = 'shop.export'`, `entity = 'shop'`, `actor_role = 'system'`,
      `actor_id IS NULL`) with `at >= suspended_at` of that open suspension. An export from before a restore doesn't count.
@@ -49,11 +49,13 @@ pattern, KI-120). The function joins the definer list in `tests/integration/rls.
 - **Who is closed (M3).** The listed people, and also every account on the team of a moved shop, active or former, that
   isn't on the list: former staff who were never members, and anyone who accepted an invite after the export. They are
   closed through the same function.
+  One of these who is a customer today of a shop that didn't move stays open as `other_shop` (full review, M1): they have
+  no account on production.
 - **Who said no to the move** (`--exclude-user`) is never closed by the tool: the export writes their ids into the sealed
   list as `excluded`. The database would close such a team account, so the tool sorts them out first. Only those on a
   moved shop's team affect the exit code; the other objectors are a count. The list's `format` becomes 2, so a list
   without `excluded` is refused, never read as "nobody objected" (no real list exists yet).
-- **What stays open is a human's call (S4):** `other-shop`, `excluded` and `admin` accounts are listed by id, and
+- **What stays open is a human's call (S4):** `other_shop`, `excluded` and `admin` accounts are listed by id, and
   `--accept <id,…>` records a human's yes for them:
   - only with `--commit`, checked against a fresh read before the start row and the first block; a wrong id exits 2 with
     nothing written;
@@ -82,11 +84,11 @@ pattern, KI-120). The function joins the definer list in `tests/integration/rls.
 ## Tests
 
 - **Integration, the function:** owner, staff, former staff, two moved shops, one moved and one trading shop, suspended
-  but not exported, exported but restored, exported then restored then suspended again (`other-shop`), a forged audit row
+  but not exported, exported but restored, exported then restored then suspended again (`other_shop`), a forged audit row
   with an actor, an admin who is also on a team, support role, plain customer, erased, blocked before.
 - **Integration, races:** a restore at the same time (either order, no deadlock), an invite accepted at the same time.
 - **Integration, the tool:** former-only member, invite accepted after the export, excluded owner stays open, `--accept` of an
-  `other-shop`, `excluded` and `admin` account, of a `team` id (refused, nothing written), its ids in the audit row, a
+  `other_shop`, `excluded` and `admin` account, of a `team` id (refused, nothing written), its ids in the audit row, a
   format 1 list refused, second run, dry run writes nothing, audit counts, unblock then sign in.
 - **Authz:** refused without the admin scope; EXECUTE list; the role's new columns and nothing more.
 - **Rehearsal:** `close-sign-in` ends with exit 0 and no team account open; `finish` agrees.

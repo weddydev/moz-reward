@@ -452,6 +452,18 @@ export async function readSignInStates(
   return new Map([...rows].map((r) => [r.id, r.state]));
 }
 
+/** Which of these people are members today of a shop that isn't one of `shops`. */
+export async function readMembersElsewhere(
+  scope: SystemScope,
+  people: readonly string[],
+  shops: readonly string[],
+): Promise<Set<string>> {
+  const rows = await poolFor(scope).execute<{ id: string }>(sql`
+    SELECT DISTINCT user_id::text AS id FROM memberships
+    WHERE user_id = ANY(${uuids(people)}) AND shop_id <> ALL(${uuids(shops)}) AND left_at IS NULL`);
+  return new Set([...rows].map((r) => r.id));
+}
+
 /** Everyone on these shops' teams, former ones and those who joined after the export included. */
 export async function readTeamOf(scope: SystemScope, shops: readonly string[]): Promise<string[]> {
   const rows = await poolFor(scope).execute<{ id: string }>(sql`
@@ -462,8 +474,8 @@ export async function readTeamOf(scope: SystemScope, shops: readonly string[]): 
 /** One row before the first block, one after the last. */
 export async function recordSignInRun(
   scope: SystemScope,
-  /** `team`: on a moved shop's team but not on the list. `accepted`: who stays open on a human's yes, with why. */
-  meta: { adminId: string; operator: string; listed: number; team: number } & (
+  /** `offList`: on a moved shop's team but not on the list. `accepted`: who stays open on a human's yes, with why. */
+  meta: { adminId: string; operator: string; listed: number; offList: number } & (
     | { step: "start"; open: number }
     | {
         step: "end";

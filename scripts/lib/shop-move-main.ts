@@ -217,10 +217,12 @@ async function runCloseSignIn(args: Args<"close-sign-in">, io: ShopMoveIo): Prom
     );
     return 2;
   }
-  const { accounts, blocked, closable, stillOpen } = report;
+  const { accounts, blocked, closable, objectors, stillOpen } = report;
   for (const { id, state, accepted } of stillOpen)
     if (args.commit || (state !== "open" && state !== "team"))
       io.line(`${id} still open: ${state}${accepted ? ", accepted" : ""}`);
+  if (objectors > 0)
+    io.line(`said no to the move, not on a team: ${String(objectors)}, left as they are`);
   const accepted = stillOpen.filter((s) => s.accepted).length;
   io.line(
     args.commit

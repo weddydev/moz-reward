@@ -6,6 +6,7 @@ import { transaction } from "@/server/repos/_base";
 import {
   blockMovedTeam,
   MOVED_BLOCK_REASON,
+  readMembersElsewhere,
   readMoveSource,
   readSignInStates,
   readTeamOf,
@@ -48,18 +49,28 @@ type Account = { readonly id: string; readonly state: OpenState | "closed" };
 /** What the tool can't or won't close: only a human's yes (`--accept`) settles these. */
 const HUMAN_CALL: ReadonlySet<Account["state"]> = new Set(["other_shop", "excluded", "admin"]);
 
-/** The listed people and everyone on the moved shops' teams: leavers, and whoever joined after the export, too. */
+/**
+ * The listed people and everyone on the moved shops' teams: leavers, and whoever joined after the export, too. Someone
+ * off the list has no account on production, so if they are a customer of a shop that didn't move, that is a human's
+ * call as well (`other_shop`).
+ */
 async function accountsOf(scope: SystemScope, list: MovedList): Promise<Account[]> {
   const team = await readTeamOf(scope, list.shops);
-  const states = await readSignInStates(scope, [
-    ...new Set([...list.people.map((p) => p.id), ...team]),
-  ]);
+  const listed = new Set(list.people.map((p) => p.id));
+  const states = await readSignInStates(scope, [...new Set([...listed, ...team])]);
+  const elsewhere = await readMembersElsewhere(
+    scope,
+    team.filter((id) => !listed.has(id)),
+    list.shops,
+  );
   const excluded = new Set(list.excluded);
-  // The database would close an objector's team account: only this keeps the tool from asking it to.
-  return [...states].map(([id, state]) => ({
-    id,
-    state: state !== "closed" && excluded.has(id) ? "excluded" : state,
-  }));
+  const stateOf = (id: string, state: SignInState): Account["state"] => {
+    if (state === "closed") return state;
+    // The database would close an objector's team account: only this keeps the tool from asking it to.
+    if (excluded.has(id)) return "excluded";
+    return state === "team" && elsewhere.has(id) ? "other_shop" : state;
+  };
+  return [...states].map(([id, state]) => ({ id, state: stateOf(id, state) }));
 }
 
 /** Read-only: how many can still sign in on staging, the moved shops' whole team and admins included. */
@@ -84,6 +95,8 @@ export type SignInReport = {
   readonly blocked: number;
   /** A dry run: how many a real one would block. */
   readonly closable: number;
+  /** Who said no to the move and isn't on these teams: their sign-in isn't this command's business. */
+  readonly objectors: number;
   /** Who can still sign in, and why; `accepted`: on a human's yes. */
   readonly stillOpen: readonly {
     readonly id: string;
@@ -154,8 +167,8 @@ export async function closeSignIn(
   let after = before;
   const listed = list.people.length;
   const people = new Set(list.people.map((p) => p.id));
-  const team = before.filter((a) => !people.has(a.id)).length;
-  const run = { adminId: admin.userId, operator: operator ?? "", listed, team };
+  const offList = before.filter((a) => !people.has(a.id)).length;
+  const run = { adminId: admin.userId, operator: operator ?? "", listed, offList };
   if (operator !== null) {
     await recordSignInRun(scope, { ...run, step: "start", open: closable.length });
     for (const { id: userId, state } of closable) {
@@ -186,5 +199,7 @@ export async function closeSignIn(
       stillOpen: stillOpen.length,
       accepted: stillOpen.filter((s) => s.accepted).map(({ id, state }) => ({ id, state })),
     });
-  return { accounts: after.length, blocked, closable: closable.length, stillOpen };
+  const onTeam = new Set(after.map((a) => a.id));
+  const objectors = list.excluded.filter((id) => !onTeam.has(id)).length;
+  return { accounts: after.length, blocked, closable: closable.length, objectors, stillOpen };
 }

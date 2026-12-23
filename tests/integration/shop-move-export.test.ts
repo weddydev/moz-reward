@@ -946,7 +946,7 @@ describe("[P6-01] close-sign-in", () => {
       meta: { team: true },
     });
     const runRows = audits.filter((a) => (a.meta as { adminId?: string }).adminId === w.admin.id);
-    const as = { adminId: w.admin.id, operator: "zoe", listed: 2, team: 0 };
+    const as = { adminId: w.admin.id, operator: "zoe", listed: 2, offList: 0 };
     expect(runRows.map((a) => [a.action, a.actorRole, a.meta])).toEqual([
       ["shop.move_sign_in_closed", "system", { ...as, step: "start", open: 2 }],
       [
@@ -1019,6 +1019,77 @@ describe("[P6-01] close-sign-in", () => {
     expect((await cli(signIns, { stdin: w.list })).lines[0]).toBe(
       "sign-ins: 0 of 4 still open on staging",
     );
+  });
+
+  it("[P6-01] someone off the list who is a customer of another shop stays open; one who left it is closed", async () => {
+    const w = await world();
+    const elsewhere = await makeShop();
+    const [helper, past] = [await person("helper"), await person("past")];
+    for (const p of [helper, past]) await makeStaff(w.shop.id, p.id, "staff", { active: false });
+    await makeMembership(helper.id, elsewhere.id);
+    await makeMembership(past.id, elsewhere.id, { leftAt: new Date() });
+    const args = ["--commit", "--operator", "zoe"];
+    expect(await w.run(args)).toMatchObject({
+      code: 1,
+      lines: [
+        `${helper.id} still open: other_shop`,
+        "close-sign-in: blocked 3 of 4, still open 1, accepted 0",
+      ],
+    });
+    expect(await w.blockedAt(helper.id)).toBeNull();
+    expect(await w.blockedAt(past.id)).not.toBeNull();
+    expect((await w.run([...args, "--accept", helper.id])).code).toBe(0);
+  });
+
+  it("[P6-01] someone who joins a trading shop's team during the run stays open and fails it, accepted or not asked", async () => {
+    const w = await world();
+    const trading = await makeShop();
+    // The start row is written after the first look and before the first block: the join lands right there.
+    await db().execute(
+      sql.raw(`CREATE FUNCTION test_join() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$
+      BEGIN
+        IF NEW.action = 'shop.move_sign_in_closed' AND NEW.meta ->> 'step' = 'start' THEN
+          INSERT INTO public.shop_staff (id, shop_id, user_id, role, active)
+            VALUES ('${newId()}', '${trading.id}', '${w.owner.id}', 'staff', true);
+        END IF;
+        RETURN NULL;
+      END $f$`),
+    );
+    await db().execute(
+      sql`CREATE TRIGGER test_join AFTER INSERT ON audit_logs FOR EACH ROW EXECUTE FUNCTION test_join()`,
+    );
+    try {
+      expect(await w.run(["--commit", "--operator", "zoe"])).toMatchObject({
+        code: 1,
+        lines: [
+          `${w.owner.id} still open: other_shop`,
+          "close-sign-in: blocked 1 of 2, still open 1, accepted 0",
+        ],
+      });
+    } finally {
+      await db().execute(sql`DROP TRIGGER test_join ON audit_logs`);
+      await db().execute(sql`DROP FUNCTION test_join()`);
+    }
+    expect(await w.blockedAt(w.owner.id)).toBeNull();
+  });
+
+  it("[P6-01] counts who said no to the move and isn't on a team, and leaves them alone", async () => {
+    const w = await movable();
+    const admin = await person("admin");
+    await makeAdmin(admin.id, "owner");
+    const customer = await person("customer");
+    await makeMembership(customer.id, w.shop.id);
+    const { list } = await commit([w.shop.shopCode], ["--exclude-user", customer.id]);
+    const ran = await cli(["close-sign-in", "--admin", admin.id, "--commit", "--operator", "zoe"], {
+      stdin: list,
+    });
+    expect(ran).toMatchObject({
+      code: 0,
+      lines: [
+        "said no to the move, not on a team: 1, left as they are",
+        "close-sign-in: blocked 2 of 2, still open 0, accepted 0",
+      ],
+    });
   });
 
   it("[P6-01] leaves an objector, someone at another shop and an admin open until a human accepts each by id", async () => {
