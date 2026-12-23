@@ -74,6 +74,8 @@ export function RateVisit({
     receiptId: autoOpen ? autoReceiptId : null,
     open: autoOpen,
   });
+  /** The opening whose age question was refused: its message stays, and later openings don't ask again. */
+  const [refusedRun, setRefusedRun] = useState<number | null>(null);
   /**
    * The open sheet has its own history entry, so Back closes it instead of leaving the page (P3-14, FOLLOWUPS #185).
    * Its address carries `?rate=1`, or `?rate=<receipt>` when opened from a receipt, so a refresh reopens it (with its
@@ -154,7 +156,10 @@ export function RateVisit({
           chipList={chipList}
           userId={userId}
           aiHelp={aiHelp}
-          askAge={askAge}
+          askAge={refusedRun === null || refusedRun === visit.run ? askAge : null}
+          onAgeRefused={() => {
+            setRefusedRun(visit.run);
+          }}
           visitorSignIn={visitorSignIn}
           receiptId={visit.receiptId}
           open={visit.open}

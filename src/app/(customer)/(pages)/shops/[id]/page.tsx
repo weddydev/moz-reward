@@ -15,6 +15,7 @@ import { countryInText, phoneHomeOf } from "@/lib/countries";
 import { activeChips } from "@/lib/feedback";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { requireCustomer } from "@/server/authz";
+import { decideMarketCustomer } from "@/server/authz/policies";
 import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
@@ -117,7 +118,12 @@ export default async function ShopPage({
               chipList={activeChips(await readSetting("review_chips"))}
               userId={scope.userId}
               aiHelp={reviewHelp === "on"}
-              askAge={reviewHelp === "ask-age" ? londonYearMonth(now) : null}
+              askAge={
+                // A shop's or admin's own account can't answer the question (P4-03), so it isn't asked.
+                reviewHelp === "ask-age" && decideMarketCustomer(principal).ok
+                  ? londonYearMonth(now)
+                  : null
+              }
               autoOpen={rate !== null}
               autoReceiptId={rate?.receiptId ?? null}
             />

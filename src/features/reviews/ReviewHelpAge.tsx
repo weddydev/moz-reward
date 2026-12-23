@@ -18,11 +18,13 @@ const AgeCheckForm = lazy(async () => ({
 export function ReviewHelpAge({
   today,
   keepFocus,
+  onRefused,
   onConfirmed,
 }: {
   today: YearMonth;
   /** The pressed button is about to go: keep the focus in the sheet. */
   keepFocus: () => void;
+  onRefused?: (() => void) | undefined;
   onConfirmed: () => void;
 }): React.JSX.Element {
   const router = useRouter();
@@ -33,7 +35,10 @@ export function ReviewHelpAge({
         <Suspense fallback={null}>
           <AgeCheckForm
             today={today}
-            onRefused={keepFocus}
+            onRefused={() => {
+              keepFocus();
+              onRefused?.();
+            }}
             onConfirmed={() => {
               onConfirmed();
               // So the sheet doesn't ask again the next time it opens.

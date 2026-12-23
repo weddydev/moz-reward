@@ -71,6 +71,7 @@ export default function ReviewSheet({
   userId,
   aiHelp,
   askAge = null,
+  onAgeRefused,
   receiptId,
   open,
   onClose,
@@ -85,6 +86,8 @@ export default function ReviewSheet({
   aiHelp: boolean;
   /** Review help is on and only the member's 18+ answer is missing: this month in London, for the question. */
   askAge?: YearMonth | null;
+  /** They answered under 18 here: the next opening doesn't ask. */
+  onAgeRefused?: (() => void) | undefined;
   /** The receipt it was opened from. */
   receiptId: string | null;
   open: boolean;
@@ -401,6 +404,7 @@ export default function ReviewSheet({
                 <ReviewHelpAge
                   today={askAge}
                   keepFocus={focusHelp}
+                  onRefused={onAgeRefused}
                   onConfirmed={() => {
                     setAdultNow(true);
                     focusHelp();

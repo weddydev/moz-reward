@@ -246,6 +246,26 @@ describe("[P4-03] support reads and clears an under-18 answer (audited, no birth
     expect(await refusal(c.id)).toBeUndefined();
   });
 
+  it("[P3-02] review help asks before an answer, not while an under-18 one locks, and again after 12 months", async () => {
+    await db()
+      .insert(featureFlags)
+      .values({ key: "ai_review_help", enabled: true, description: "Review help" })
+      .onConflictDoUpdate({ target: featureFlags.key, set: { enabled: true } });
+    const shop = await makeShop({ status: "active" });
+    const c = await customer();
+    await makeMembership(c.id, shop.id);
+    const scope = await requireCustomer(c.principal);
+    const shown = () => reviewHelpFor(scope, shop.id);
+    expect(await shown()).toBe("ask-age");
+    await as(c, () => confirmAdultAction(monthFrom(16)));
+    expect(await shown()).toBe("off");
+    await db()
+      .update(ageRefusals)
+      .set({ refusedAt: new Date(Date.now() - 366 * DAY) })
+      .where(eq(ageRefusals.userId, c.id));
+    expect(await shown()).toBe("ask-age");
+  });
+
   it("an answer older than 12 months no longer locks; the customer may answer again", async () => {
     const c = await customer();
     await as(c, () => confirmAdultAction(monthFrom(16)));
