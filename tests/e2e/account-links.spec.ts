@@ -52,6 +52,15 @@ async function openLink(page: Page, path: string, id: string, token: string): Pr
   expect(page.url()).not.toContain(token);
 }
 
+/** A router refresh, as any code on the page may ask for, waited out until its answer is in. */
+async function refreshRouter(page: Page): Promise<void> {
+  const answer = page.waitForResponse((r) => r.request().headers()["rsc"] === "1");
+  await page.evaluate(() => {
+    (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh();
+  });
+  await (await answer).finished();
+}
+
 async function readyExport(
   page: Page,
   email: string,
@@ -125,6 +134,36 @@ test.describe("[P2-13] emailed link pages", () => {
     // An unknown word shows the neutral page.
     await page.goto("/account/recovery/cancel?result=approved");
     await expect(page.getByTestId("link-missing")).toBeVisible();
+  });
+
+  test("[P5-14] a router refresh doesn't bring the link's token back to the address bar; the form keeps it (KI-282)", async ({
+    page,
+  }) => {
+    for (const path of [
+      "/account/recovery/cancel",
+      "/account/recovery/confirm",
+      "/my-data/download",
+    ]) {
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      // Every address the page shows from here on, so a token that comes back for a moment is seen too.
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { __seen: string[] }).__seen = seen;
+        const look = (): void => {
+          seen.push(window.location.href);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await refreshRouter(page);
+      // The router writes its address when it draws the answer: a second round trip ends after the first is drawn.
+      await refreshRouter(page);
+      expect(new URL(page.url()).hash, path).toBe("");
+      const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+      expect(seen.filter((href) => href.includes("#"))).toEqual([]);
+      await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+      await expect(page.locator('input[name="token"]')).toHaveValue(UNKNOWN_TOKEN);
+    }
   });
 
   test("the data download link downloads the zip with no session; a wrong token goes back with 'expired'", async ({

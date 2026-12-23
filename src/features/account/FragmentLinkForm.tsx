@@ -46,9 +46,18 @@ export function FragmentLinkForm({
   const sent = useRef(false);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Dropped twice (KI-282): at once, under this entry's own state, which Next's router doesn't notice; then, once the
+  // router listens (its effects run after this one), as a change of address it does notice. It holds its own copy of
+  // the address from the load, token included, and would write that back with its next update, such as a refresh.
   useEffect(() => {
     const { hash, pathname, search } = window.location;
-    if (hash) window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+    if (!hash) return;
+    const clean = `${pathname}${search}`;
+    window.history.replaceState(window.history.state, "", clean);
+    queueMicrotask(() => {
+      if (window.location.pathname + window.location.search !== clean) return;
+      window.history.replaceState(null, "", clean);
+    });
   }, []);
 
   // Back after a refused POST restores this page from the back-forward cache: allow a new press.
