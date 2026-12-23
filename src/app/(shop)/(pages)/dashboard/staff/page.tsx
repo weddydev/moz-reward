@@ -36,6 +36,7 @@ export default async function ShopStaffPage(): Promise<React.JSX.Element> {
         }))}
         invites={page.invites.map((i) => ({
           id: i.id,
+          kind: i.kind,
           email: i.email,
           role: i.role,
           expiresAt: i.expiresAt.toISOString(),

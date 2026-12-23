@@ -40,6 +40,8 @@ export type TeamMember = {
 
 export type InviteRecord = {
   id: string;
+  /** `join`: an invite to the team. `reenrol`: a member's two-step set-up link after an admin's reset (P5-14). */
+  kind: StaffInviteKind;
   email: string;
   role: ShopRole;
   perAwardLimit: number | null;
@@ -53,6 +55,7 @@ export type InviteRecord = {
 
 const INVITE = {
   id: staffInvites.id,
+  kind: staffInvites.kind,
   email: staffInvites.email,
   role: staffInvites.role,
   perAwardLimit: staffInvites.perAwardLimit,
@@ -142,7 +145,7 @@ export async function readInvite(
   return row ?? null;
 }
 
-/** The open invite for an address in this shop (expired or not), locked for the caller's transaction. */
+/** The open row for an address in this shop (of either kind, expired or not), locked for the caller's transaction. */
 export async function lockOpenInviteFor(
   scope: ShopScope,
   email: string,
@@ -199,7 +202,7 @@ export async function insertInvite(
   return row;
 }
 
-/** New token, the 7 days again (the old link stops working in the same UPDATE). Null = not open any more. */
+/** New token, the 7 days again (the old link stops working in the same UPDATE). Null = not an open `join` any more. */
 export async function rotateInviteToken(
   scope: ShopScope,
   inviteId: string,
@@ -223,6 +226,7 @@ export async function rotateInviteToken(
           and(
             eq(staffInvites.shopId, scope.shopId),
             eq(staffInvites.id, inviteId),
+            eq(staffInvites.kind, "join"),
             isNull(staffInvites.acceptedAt),
             isNull(staffInvites.revokedAt),
           ),

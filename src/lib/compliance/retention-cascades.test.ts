@@ -165,6 +165,7 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       // marketing_push_ledger, which no production path cascades.
       "0099_p3_07_push_foundations.sql: push_subscriptions",
       "0120_p2_c_erasure_whole_address.sql: private_offers",
+      "0153_p5_14_staff_reenrol.sql: private_offers",
       // Staging demo reset and load-test data only (seeds): users and shops of seeded accounts.
       "src/server/db/demo-seed.ts: shops",
       "src/server/db/demo-seed.ts: users",

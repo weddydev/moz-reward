@@ -28,6 +28,8 @@ export const EMAIL_TEMPLATE_IDS = [
   "admin-role-changed",
   "admin-removed",
   "admin-owner-alert",
+  "staff-second-factor-reset",
+  "staff-second-factor-notice",
   "weekly-owner",
 ] as const;
 export type EmailTemplateId = (typeof EMAIL_TEMPLATE_IDS)[number];

@@ -1,10 +1,11 @@
 import "server-only";
 import { z } from "zod";
-import { ADMIN_TEAM_ROLES } from "@/lib/admin-team";
+import { ADMIN_OWNER_ALERTS, ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { PLAY } from "@/lib/game/plausibility";
 import { GAME_FLAG_REASONS, type GameFlagReason } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
 import { REALTIME_EVENTS } from "@/lib/realtime/events";
+import { STAFF_RESET_CHECKS } from "@/lib/staff-second-factor";
 import { LOCKOUT_REASONS } from "@/server/emails/lockout-reasons";
 import { ALERT_KINDS } from "@/server/ops/alert-kinds";
 import { parseRealtimeEvent, REALTIME_TARGET } from "@/server/realtime/events";
@@ -296,8 +297,31 @@ export const JOBS = {
     ),
     /** P2-15 (MEDIUM 9): every other active admin owner is told an owner was invited or a second factor was reset. */
     "admin-owner-alert": defineJob(
+      z.object({ event: z.enum(ADMIN_OWNER_ALERTS), exceptUserId: z.uuid() }).strict(),
+      { runAs: "tenant" },
+    ),
+    /**
+     * P5-14: a shop member's two-step reset (ids and the check's answers only). The person's 24 h link (the job makes the
+     * token it mails), one notice per other owner of a shop they work at, and the alert to both developers. All written
+     * by the admin owner who reset them, in the reset's transaction.
+     */
+    "staff-second-factor-link": defineJob(z.object({ inviteId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
+    "staff-second-factor-notice": defineJob(
+      z.object({ ownerId: z.uuid(), shopId: z.uuid(), userId: z.uuid() }).strict(),
+      { runAs: "tenant" },
+    ),
+    "staff-second-factor-alert": defineJob(
       z
-        .object({ event: z.enum(["owner_invited", "second_factor_reset"]), exceptUserId: z.uuid() })
+        .object({
+          shopId: z.uuid(),
+          userId: z.uuid(),
+          inviteId: z.uuid(),
+          numberLost: z.boolean(),
+          checkedBy: z.enum(STAFF_RESET_CHECKS),
+          at: z.iso.datetime(),
+        })
         .strict(),
       { runAs: "tenant" },
     ),

@@ -49,6 +49,7 @@ const owner = mintShopScope({ userId: "u-owner", shopId: "shop-1", role: "owner"
 const member = { id: "st-1", userId: "u-staff", role: "staff", active: true, perAwardLimit: 100 };
 const inviteRow = {
   id: "inv-1",
+  kind: "join",
   email: "nia@example.test",
   role: "staff",
   perAwardLimit: 150,

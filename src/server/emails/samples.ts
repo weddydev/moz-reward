@@ -84,6 +84,11 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
     "admin-role-changed": { role: "finance" },
     "admin-removed": {},
     "admin-owner-alert": { event: "second_factor_reset" },
+    "staff-second-factor-reset": {
+      url: `${appUrl}/staff/invite?token=sample-token`,
+      shopName: "The Copper Kettle",
+    },
+    "staff-second-factor-notice": { shopName: "The Copper Kettle", firstName: "Sam" },
     "weekly-owner": {
       shopName: "The Copper Kettle",
       weekOf: "2026-11-30",

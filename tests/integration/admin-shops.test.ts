@@ -853,7 +853,7 @@ describe("[P2-12] the shops list and a shop's page (step D, plan §4)", () => {
       status: "suspended",
     });
     expect(owner.staff).toEqual([
-      { name: "Test User", role: "owner", active: true, twoFactor: true },
+      { userId: w.ownerUserId, name: "Test User", role: "owner", active: true, twoFactor: true },
     ]);
     expect(owner.kpis).toMatchObject({ members: 1, visits: 1, redeemed: 0 });
     expect(owner.kpis.gold).toBeGreaterThan(0);

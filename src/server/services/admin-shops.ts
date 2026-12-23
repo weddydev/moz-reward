@@ -40,6 +40,7 @@ import {
   readRestorePlan,
 } from "@/server/repos/admin-shops";
 import { type InvoiceListItem, listInvoices } from "@/server/repos/invoices";
+import { listStaffResetFacts, type StaffResetFacts } from "@/server/repos/staff-second-factor";
 import { audit } from "@/server/services/audit";
 import { invalidateShopLanding } from "@/server/services/shop-landing";
 
@@ -292,6 +293,8 @@ export async function listAdminShopsPage(
 export type AdminShopDetail = {
   profile: AdminShopProfile;
   staff: AdminShopStaffMember[];
+  /** P5-14: who the admin owner may reset two-step for, and the last link; null for support, who can't reset. */
+  resets: StaffResetFacts[] | null;
   kpis: AdminShopKpis;
   suspensions: Awaited<ReturnType<typeof listSuspensions>>;
   /** The admin owner's only; null for support (and for a shop with no plan yet). */
@@ -319,6 +322,7 @@ export async function readAdminShopDetail(
       const profile = await readAdminShopProfile(scope, tx, shopId);
       if (!profile) return null;
       const staff = await listShopStaffForAdmin(scope, tx, shopId);
+      const resets = scope.role === "owner" ? await listStaffResetFacts(scope, tx, shopId) : null;
       const since = new Date(now.getTime() - SHOP_KPI_DAYS * DAY_MS);
       const kpis = await readShopKpis(scope, tx, { shopId, since });
       const suspensions = await listSuspensions(scope, tx, shopId);
@@ -329,7 +333,7 @@ export async function readAdminShopDetail(
             invoices: await listInvoices(scope, tx, { shopId, limit: 24, offset: 0 }),
           }
         : null;
-      return { profile, staff, kpis, suspensions, billing };
+      return { profile, staff, resets, kpis, suspensions, billing };
     },
   );
   if (!page) throw new AppError("NOT_FOUND");

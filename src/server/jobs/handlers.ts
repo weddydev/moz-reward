@@ -63,6 +63,11 @@ import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
 import { sweepStaffInvites } from "./staff-invites-sweep";
+import {
+  sendStaffSecondFactorAlert,
+  sendStaffSecondFactorLink,
+  sendStaffSecondFactorNotice,
+} from "./staff-second-factor-mail";
 import type { Job } from "bullmq";
 import type { z } from "zod";
 
@@ -229,6 +234,15 @@ export const HANDLERS: Handlers = {
     "admin-owner-alert": async (payload) => {
       await sendAdminOwnerAlert(payload);
     },
+    // P5-14: a shop member's two-step reset: their link, the shops' other owners, both developers.
+    "staff-second-factor-link": async ({ inviteId }, _job, { scope }) => {
+      await sendStaffSecondFactorLink(scope, inviteId);
+    },
+    "staff-second-factor-notice": async (payload) => {
+      await sendStaffSecondFactorNotice(payload);
+    },
+    "staff-second-factor-alert": (payload, _job, { scope }) =>
+      sendStaffSecondFactorAlert(scope, payload),
     // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
     "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
     "application-rejected": ({ applicationId }, _job, { scope }) =>

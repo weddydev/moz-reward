@@ -1,6 +1,12 @@
 import "server-only";
 import { z } from "zod";
-import { ADMIN_ROLE_LABELS, ADMIN_TEAM_ROLES, adminRolePhrase } from "@/lib/admin-team";
+import {
+  ADMIN_OWNER_ALERTS,
+  ADMIN_ROLE_LABELS,
+  ADMIN_TEAM_ROLES,
+  type AdminOwnerAlert,
+  adminRolePhrase,
+} from "@/lib/admin-team";
 import { defineEmailTemplate, link, name } from "../define";
 import { Cta, Para, Rule } from "../layout";
 
@@ -120,22 +126,33 @@ const ALERT = {
     subject: "An admin's two-step verification was reset",
     line: "An admin owner reset another admin's two-step verification and sent them a link to set it up again.",
   },
-} as const;
+  staff_second_factor_reset: {
+    subject: "A shop team member's two-step verification was reset",
+    line: "An admin owner reset the two-step verification of someone on a shop's team, after checking who they are, and sent them a link to set it up again.",
+  },
+} as const satisfies Record<AdminOwnerAlert, { subject: string; line: string }>;
 
 /** To every other active admin owner (design check MEDIUM 9): no names, the Team page has the detail. */
 export const adminOwnerAlert = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
   personal: [],
-  props: z.object({ event: z.enum(["owner_invited", "second_factor_reset"]) }).strict(),
+  props: z.object({ event: z.enum(ADMIN_OWNER_ALERTS) }).strict(),
   subject: (p) => ALERT[p.event].subject,
-  preview: () => "Check the Team page if you weren't expecting it.",
+  preview: (p) =>
+    p.event === "staff_second_factor_reset"
+      ? "Check the audit log if you weren't expecting it."
+      : "Check the Team page if you weren't expecting it.",
   heading: (p) => ALERT[p.event].subject,
   reason: "You're an owner of the Moz Rewards admin team.",
   Content: (p) => (
     <>
       <Para>{ALERT[p.event].line}</Para>
-      <Para>If you weren&apos;t expecting it, check the Team page and the audit log.</Para>
+      <Para>
+        {p.event === "staff_second_factor_reset"
+          ? "If you weren't expecting it, check the audit log and ask the other admin owner."
+          : "If you weren't expecting it, check the Team page and the audit log."}
+      </Para>
     </>
   ),
 });

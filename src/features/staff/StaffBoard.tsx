@@ -43,6 +43,8 @@ export type StaffMemberView = {
 
 export type StaffInviteView = {
   id: string;
+  /** `reenrol`: a team member's link to set up two-step again after Moz Rewards reset it; it can only be cancelled. */
+  kind: "join" | "reenrol";
   email: string;
   role: "owner" | "staff";
   expiresAt: string;
@@ -109,7 +111,11 @@ export function StaffBoard({
   const active = team.filter((m) => m.active);
   const inactive = team.filter((m) => !m.active);
 
-  async function inviteAction(kind: "resend" | "revoke", id: string): Promise<void> {
+  async function inviteAction(
+    kind: "resend" | "revoke",
+    id: string,
+    cancelled = "Invite cancelled.",
+  ): Promise<void> {
     const res =
       kind === "resend"
         ? await resendInviteAction({ shopId, inviteId: id })
@@ -123,7 +129,7 @@ export function StaffBoard({
     } else if (kind === "resend" && "emailSent" in res.data && !res.data.emailSent) {
       toast("The invite is saved, but the email didn't send. Try Resend again shortly.", "error");
     } else {
-      toast(kind === "resend" ? "New invite link sent." : "Invite cancelled.", "success");
+      toast(kind === "resend" ? "New invite link sent." : cancelled, "success");
     }
     router.refresh();
   }
@@ -196,28 +202,36 @@ export function StaffBoard({
                   <div className="flex min-w-0 flex-col gap-1">
                     <span className="text-body truncate font-semibold">{i.email}</span>
                     <span className="text-small text-ink-2">
-                      {ROLE_LABEL[i.role]} ·{" "}
+                      {i.kind === "reenrol" ? "Two-step set-up link" : ROLE_LABEL[i.role]} ·{" "}
                       {i.expired
                         ? "Link expired"
                         : `Link works until ${formatDate(new Date(i.expiresAt))}`}
                     </span>
                   </div>
                   <div className="flex gap-2">
-                    <Button
-                      variant="ghost"
-                      size={46}
-                      icon={<Icon icon={RotateCw} size={16} />}
-                      disabled={planLocks.invite !== null}
-                      onClick={() => inviteAction("resend", i.id)}
-                      data-testid="staff-invite-resend"
-                    >
-                      Resend
-                    </Button>
+                    {i.kind === "join" ? (
+                      <Button
+                        variant="ghost"
+                        size={46}
+                        icon={<Icon icon={RotateCw} size={16} />}
+                        disabled={planLocks.invite !== null}
+                        onClick={() => inviteAction("resend", i.id)}
+                        data-testid="staff-invite-resend"
+                      >
+                        Resend
+                      </Button>
+                    ) : null}
                     <Button
                       variant="ghost"
                       size={46}
                       icon={<Icon icon={X} size={16} />}
-                      onClick={() => inviteAction("revoke", i.id)}
+                      onClick={() =>
+                        inviteAction(
+                          "revoke",
+                          i.id,
+                          i.kind === "reenrol" ? "Set-up link cancelled." : undefined,
+                        )
+                      }
                       data-testid="staff-invite-revoke"
                     >
                       Cancel

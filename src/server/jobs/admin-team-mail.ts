@@ -1,5 +1,5 @@
 import "server-only";
-import type { AdminTeamRole } from "@/lib/admin-team";
+import type { AdminOwnerAlert, AdminTeamRole } from "@/lib/admin-team";
 import { inviteUrl } from "@/lib/staff-invite";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
@@ -104,11 +104,11 @@ export async function sendAdminTeamNotice(payload: AdminTeamNotice): Promise<"se
 }
 
 /**
- * Job `email:admin-owner-alert`: an owner was invited, or a second factor was reset; every other active owner is
+ * Job `email:admin-owner-alert`: an owner was invited, or a second factor was reset (P5-14: a shop member's too); every other active owner is
  * told (MEDIUM 9). One mail per owner; a retry after a partial send may repeat a notice (harmless, never lost).
  */
 export async function sendAdminOwnerAlert(payload: {
-  event: "owner_invited" | "second_factor_reset";
+  event: AdminOwnerAlert;
   exceptUserId: string;
 }): Promise<number> {
   const owners = await readOtherOwnerEmails(READ, payload.exceptUserId);

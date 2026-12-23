@@ -229,7 +229,8 @@ export async function inviteStaff(
         });
       }
       const open = await lockOpenInviteFor(scope, email, tx);
-      if (open && open.expiresAt.getTime() > Date.now()) {
+      // Not on the team, so an open `reenrol` is a leftover of someone removed after a two-step reset: replaced (P5-14).
+      if (open?.kind === "join" && open.expiresAt.getTime() > Date.now()) {
         throw new AppError("VALIDATION", STAFF_MESSAGES.alreadyInvited, {
           email: [STAFF_MESSAGES.alreadyInvited],
         });
@@ -256,7 +257,8 @@ export async function inviteStaff(
           role: row.role,
           perAwardLimit: row.perAwardLimit,
           revealPermission: row.canRevealPhone,
-          replacedExpired: open?.id ?? null,
+          replacedExpired: open?.kind === "join" ? open.id : null,
+          ...(open?.kind === "reenrol" ? { replacedReenrol: open.id } : {}),
         },
         ip: input.ip,
       });
@@ -281,7 +283,9 @@ export async function resendInvite(
 ): Promise<InviteResult> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   const existing = await readInvite(scope, input.inviteId);
-  if (!existing || existing.acceptedAt || existing.revokedAt) throw new AppError("NOT_FOUND");
+  // A two-step set-up link is only ever sent by the admin owner who reset them (P5-14).
+  if (!existing || existing.kind !== "join" || existing.acceptedAt || existing.revokedAt)
+    throw new AppError("NOT_FOUND");
   await inviteLimits(scope, existing.email);
   const { token, hash } = newInviteToken();
   const invite = await transaction(scope, async (tx) => {
