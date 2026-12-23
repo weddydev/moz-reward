@@ -185,6 +185,7 @@ describe("[P0-15] moz-deploy env files", () => {
     ["LD_PRELOAD=/tmp/x.so", "code injection"],
     ["NODE_TLS_REJECT_UNAUTHORIZED=0", "TLS trust"],
     ["PGHOST=10.0.0.1", "a libpq default the database client would read"],
+    ["BETTER_AUTH_URL=https://example.test", "a setting the auth library reads by itself"],
     ["PGSSLMODE=disable", "a libpq default the database client would read"],
     ["PGOPTIONS=-c role=x", "a libpq default the database client would read"],
     ["TEST=1", "test mode in a library"],
