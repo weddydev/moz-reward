@@ -528,33 +528,21 @@ export async function accountForEmail(
 
 /**
  * P5-14 (rule 4): whether the account has a second factor it can sign in with (an authenticator that is on and
- * verified, or a passkey), whether it is active on any shop's team, and whether it ever was on one. One statement, one snapshot. `verified` may be
+ * verified, or a passkey), and whether it is active on any shop's team. One statement, one snapshot. `verified` may be
  * NULL (the column allows it and the library reads that as verified): here only true counts.
  */
 export async function factorState(
   scope: AuthScope,
   userId: string,
-): Promise<{ confirmed: boolean; onTeam: boolean; everOnTeam: boolean; email: string }> {
-  const rows = await poolFor(scope).execute<{
-    confirmed: boolean;
-    on_team: boolean;
-    ever_on_team: boolean;
-    email: string | null;
-  }>(sql`
+): Promise<{ confirmed: boolean; onTeam: boolean }> {
+  const rows = await poolFor(scope).execute<{ confirmed: boolean; on_team: boolean }>(sql`
     SELECT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ${userId}::uuid)
            OR EXISTS (SELECT 1 FROM two_factors t JOIN users u ON u.id = t.user_id
                        WHERE t.user_id = ${userId}::uuid AND t.verified IS TRUE AND u.two_factor_enabled) AS confirmed,
-           EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${userId}::uuid AND active) AS on_team,
-           EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${userId}::uuid) AS ever_on_team,
-           (SELECT email FROM users WHERE id = ${userId}::uuid) AS email`);
+           EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${userId}::uuid AND active) AS on_team`);
   const row = [...rows][0];
   if (!row) throw new Error("factorState: no row");
-  return {
-    confirmed: row.confirmed,
-    onTeam: row.on_team,
-    everOnTeam: row.ever_on_team,
-    email: row.email ?? "",
-  };
+  return { confirmed: row.confirmed, onTeam: row.on_team };
 }
 
 /** The id of the authenticator row an enrolment is about to verify, or null. */
