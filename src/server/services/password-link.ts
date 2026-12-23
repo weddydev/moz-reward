@@ -38,6 +38,7 @@ export const PASSWORD_LINK_MESSAGES = {
   not_admin: "That person isn't an active admin.",
   admin_here: "They're also on the admin team. Send their password link from the Team page.",
   not_member: "They aren't an active member of this shop's team.",
+  owner_elsewhere: "They own another shop. Send their password link from that shop's page.",
   unavailable: "This account is blocked or being deleted, so it can't have a password link.",
   no_password: "They haven't chosen a password yet, so there's none to change.",
   two_step_recent:
@@ -55,6 +56,7 @@ export type PasswordLinkRefusal =
   | "not_owner"
   | "not_admin"
   | "admin_here"
+  | "owner_elsewhere"
   | "check"
   | "step_up"
   | "limited"
@@ -169,20 +171,30 @@ async function send(scope: AdminScope, input: PasswordLinkInput): Promise<{ queu
   });
 }
 
-/** Each page sends to its own people: the Team page to admins, a shop's page to its active team, and never to an admin. */
+/**
+ * Each page sends to its own people: the Team page to admins, a shop's page to its active team, and never to an admin.
+ * An owner of another shop gets theirs from that shop's page, as with a two-step reset: here, an owner's word would do.
+ */
 // admin-scope: reads the one person the audited link is for, inside its transaction
 async function roleHere(
   scope: AdminScope,
   { userId, shopId }: PasswordLinkInput,
   tx: Transaction,
 ): Promise<PasswordResetRole> {
-  const { isAdmin, shopRole } = await passwordLinkPerson(scope, { userId, shopId }, tx);
+  const { isAdmin, shopRole, ownerElsewhere } = await passwordLinkPerson(
+    scope,
+    { userId, shopId },
+    tx,
+  );
   if (shopId === null) {
     if (!isAdmin) throw closed("not_member", false);
     return "admin";
   }
   if (!shopRole) throw closed("not_member", true);
   if (isAdmin) throw new LinkRefused("admin_here", "VALIDATION", PASSWORD_LINK_MESSAGES.admin_here);
+  if (shopRole === "staff" && ownerElsewhere) {
+    throw new LinkRefused("owner_elsewhere", "VALIDATION", PASSWORD_LINK_MESSAGES.owner_elsewhere);
+  }
   return shopRole;
 }
 

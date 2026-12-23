@@ -327,4 +327,23 @@ test.describe("[P5-14] Send password link", () => {
     await shootWidths(page, shoot, "refused-two-step-recent");
     await forget();
   });
+
+  test("someone who owns another shop: neither button here, and the row says where they are", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    const both = await signInAs("owner", { totp: true, extraShops: 1 });
+    await signInAs("admin_owner", { totp: true });
+    await page.goto(`/admin/shops/${both.extraShopIds[0] ?? ""}`);
+    await expect(page.getByTestId("two-step-link")).toHaveText(
+      "Owns another shop. Send a password link or reset their two-step from that shop's page.",
+    );
+    await expect(page.getByTestId("password-link")).toHaveCount(0);
+    await expect(page.getByTestId("two-step-reset")).toHaveCount(0);
+    await shootWidths(page, shoot, "owner-elsewhere", true);
+    await page.goto(`/admin/shops/${both.shopId ?? ""}`);
+    await expect(page.getByTestId("password-link")).toBeVisible();
+    await expect(page.getByTestId("two-step-reset")).toBeVisible();
+  });
 });

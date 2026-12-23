@@ -82,7 +82,8 @@ function Section({
 
 /**
  * P5-14 (admin owner only: support gets no facts): Send password link and Reset two-step, or why not, and how the last link
- * of each stands. Someone on the admin team gets neither here: the Team page has both.
+ * of each stands. Someone on the admin team gets neither here (the Team page has both), nor does another shop's owner (that
+ * shop's page has).
  */
 function SignInHelp({
   shopId,
@@ -101,7 +102,7 @@ function SignInHelp({
   const note = facts.isAdmin
     ? "Also on the admin team, so their two-step can't be reset here."
     : facts.ownerElsewhere
-      ? "Owns another shop. Reset their two-step from that shop's page."
+      ? "Owns another shop. Send a password link or reset their two-step from that shop's page."
       : null;
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -112,23 +113,21 @@ function SignInHelp({
         </p>
         {passwordLink === null ? null : <p data-testid="password-link-note">{passwordLink}</p>}
       </div>
-      {facts.isAdmin ? null : (
+      {note === null ? (
         // Right-aligned when the lines above wrap too; the margin takes back the ghost button's own padding.
         <div className="-mr-5 ml-auto flex flex-wrap justify-end">
           <SendPasswordLink
             target={{ userId: member.userId, name: member.name, shopId, role: member.role }}
           />
-          {note === null ? (
-            <ResetTwoStep
-              shopId={shopId}
-              userId={member.userId}
-              name={member.name}
-              role={member.role}
-              otherShops={facts.otherShops}
-            />
-          ) : null}
+          <ResetTwoStep
+            shopId={shopId}
+            userId={member.userId}
+            name={member.name}
+            role={member.role}
+            otherShops={facts.otherShops}
+          />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
