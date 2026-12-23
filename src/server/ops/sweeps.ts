@@ -21,6 +21,17 @@ export type SweepDef = {
   audit: { entity: string; changes: readonly string[] };
 };
 
+/** A sweep that failed part-way, with what it did change: `timedSweep` audits the counts, then fails the run. */
+export class SweepIncomplete extends Error {
+  constructor(
+    message: string,
+    readonly counts: Readonly<Record<string, number>>,
+  ) {
+    super(message);
+    this.name = "SweepIncomplete";
+  }
+}
+
 export const SWEEPS = {
   /** P1-13: daily at 03:00 UK time; 100,000 members fit well inside 15 min. */
   "points-expiry": {
