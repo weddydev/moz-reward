@@ -86,10 +86,12 @@ test.describe("[P2-06] QR & NFC kit", () => {
       )
       .toBe(`Last tap: ${today()}`);
 
+    const home = page.viewportSize(); // the steps after the shots run at the project's own size (KI-233)
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await shoot(`kit-ready-${String(width)}`, { fullPage: true });
     }
+    if (home) await page.setViewportSize(home);
 
     // Replacement: once; the button goes and the status says so (the database keeps it to one open task).
     await page.getByTestId("kit-tag-replace").click();
