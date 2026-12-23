@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — Sign-out deletes the session itself, before the auth library (fu-A-p6low2)
+
+Decision: a before hook on `/sign-out` (`src/server/auth/auth.ts`) deletes the session named by the signed cookie, as `moz_auth`; if that fails it answers 503 and clears no cookie.
+Why: Better Auth swallows a failed lookup or delete, clears the cookie and answers success, so the session stayed usable from a copy of the cookie.
+Consequence / revisit when: a Better Auth release makes `/sign-out` fail when its delete fails: drop the hook (`tests/integration/sign-out.test.ts` stays).
+
 ## 2026-12-23 — Overrides: semver 7.8.6 and minimatch 11.0.10 (fu-A-p6low2, KI-118)
 
 Decision: `pnpm-workspace.yaml` overrides lift semver to ≥ 7.8.6 (GHSA-rfgr-cjwv-66j6, moderate; via bullmq) and minimatch 11 to ≥ 11.0.10 (GHSA-3924-r96c-gp9w, low; via @sentry/bundler-plugins, build time only).

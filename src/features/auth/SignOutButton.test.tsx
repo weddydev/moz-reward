@@ -11,12 +11,13 @@ vi.mock("@/lib/auth-sign-out", () => ({ endSession }));
 vi.mock("@/features/member-card/card-cache", () => ({ clearCardCache: () => Promise.resolve() }));
 
 const assign = vi.fn();
+const replace = vi.fn();
 const realLocation = window.location;
 
 beforeEach(() => {
   Object.defineProperty(window, "location", {
     configurable: true,
-    value: { assign, href: realLocation.href, origin: realLocation.origin },
+    value: { assign, replace, href: realLocation.href, origin: realLocation.origin },
   });
   window.localStorage.setItem(QUEUE_KEY, JSON.stringify([{ userId: "u", shopId: "s", key: "k" }]));
   window.localStorage.setItem(
@@ -81,7 +82,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "You're offline. Check your connection and try again.",
+      "You're offline. Check your connection and try again. You may still be signed in.",
     );
     expect(assign).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
@@ -121,18 +122,27 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     expect(button).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("[P5-14] back from the browser's page cache after a sign-out, the button can be pressed again", async () => {
+  it("[P5-14] back from the browser's page cache after a sign-out, the signed-in page is left at once", async () => {
     endSession.mockResolvedValue("ended");
     render(<SignOutButton to="/sign-in" />);
-    const button = screen.getByRole("button", { name: "Sign out" });
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
       expect(assign).toHaveBeenCalledOnce();
     });
-    expect(button).toHaveAttribute("aria-disabled", "true");
+    // The page's own first load is a pageshow too, not a return.
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: false }));
+    expect(replace).not.toHaveBeenCalled();
     fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
-    expect(button).not.toHaveAttribute("aria-disabled", "true");
-    fireEvent.click(button);
-    expect(endSession).toHaveBeenCalledTimes(2);
+    expect(replace).toHaveBeenCalledExactlyOnceWith("/sign-in");
+  });
+
+  it("[P5-14] back from the page cache without a finished sign-out, the page stays", async () => {
+    endSession.mockResolvedValue("refused");
+    render(<SignOutButton to="/sign-in" />);
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("alert");
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(replace).not.toHaveBeenCalled();
   });
 });

@@ -50,6 +50,73 @@ describe("[P5-08] endSession: sign-out through the plain client, loaded on press
     },
   );
 
+  describe("[P5-14] a server or network that never answers", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      // Back to the file's mock (doUnmock would bring the real client in).
+      vi.doMock("better-auth/client", () => ({ createAuthClient }));
+      vi.unstubAllGlobals();
+    });
+
+    it("[P5-14] the client's request: unreachable after 15 s, and the request is aborted", async () => {
+      signOut.mockReturnValue(new Promise(() => undefined));
+      const { endSession, SIGN_OUT_TIMEOUT_MS } = await import("./auth-sign-out");
+      expect(SIGN_OUT_TIMEOUT_MS).toBe(15_000);
+      const settled = vi.fn();
+      const result = endSession().then(settled);
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_TIMEOUT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      const [options] = signOut.mock.calls[0] as [{ fetchOptions: { signal: AbortSignal } }];
+      expect(options.fetchOptions.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      expect(settled).toHaveBeenCalledWith("unreachable");
+      expect(options.fetchOptions.signal.aborted).toBe(true);
+    });
+
+    it("[P5-14] the client's code: unreachable after 15 s, and its late arrival sends no live request", async () => {
+      let arrive: () => void = () => undefined;
+      const late = new Promise<void>((resolve) => {
+        arrive = resolve;
+      });
+      vi.doMock("better-auth/client", async () => {
+        await late;
+        return { createAuthClient };
+      });
+      const { endSession, SIGN_OUT_TIMEOUT_MS } = await import("./auth-sign-out");
+      const result = endSession();
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_TIMEOUT_MS);
+      await expect(result).resolves.toBe("unreachable");
+      arrive();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(signOut).not.toHaveBeenCalled();
+    });
+
+    it("[P5-14] the fallback request: unreachable after 15 s, and the request is aborted", async () => {
+      vi.doMock("better-auth/client", () => {
+        throw new TypeError("Failed to fetch dynamically imported module: client.js");
+      });
+      const hanging = vi.fn<typeof fetch>(() => new Promise(() => undefined));
+      vi.stubGlobal("fetch", hanging);
+      vi.stubGlobal("reportError", vi.fn());
+      const { endSession, SIGN_OUT_TIMEOUT_MS } = await import("./auth-sign-out");
+      const result = endSession();
+      await vi.advanceTimersByTimeAsync(SIGN_OUT_TIMEOUT_MS);
+      await expect(result).resolves.toBe("unreachable");
+      expect(hanging.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    });
+
+    it("[P5-14] an answer in time leaves no timer behind", async () => {
+      signOut.mockResolvedValue({ data: { success: true }, error: null });
+      const { endSession } = await import("./auth-sign-out");
+      await expect(endSession()).resolves.toBe("ended");
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it("loads no auth client until it is called", async () => {
     await import("./auth-sign-out");
     expect(createAuthClient).not.toHaveBeenCalled();

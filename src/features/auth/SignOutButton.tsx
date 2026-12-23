@@ -11,6 +11,9 @@ import { networkErrorMessage } from "./network";
 const REFUSED_MESSAGE =
   "We couldn't sign you out, so you may still be signed in. Please wait a moment and try again.";
 
+/** No answer says nothing about the session, so on a sign-out the usual words also say what that means. */
+const unreachableMessage = (): string => `${networkErrorMessage()} You may still be signed in.`;
+
 export function SignOutButton({
   to = "/",
   label = "Sign out",
@@ -29,18 +32,18 @@ export function SignOutButton({
     sent.current = busy;
     setPending(busy);
   };
-  // It stays busy while the next page loads; coming back from the back-forward cache allows a new press.
+  // Signed out, the Back button can bring this signed-in page back from the browser's page cache as it was: leave it
+  // again at once. A sign-out still under way when the page was left settles by itself (`endSession` has a time limit).
+  const ended = useRef(false);
   useEffect(() => {
-    const reset = (e: PageTransitionEvent): void => {
-      if (!e.persisted) return;
-      sent.current = false;
-      setPending(false);
+    const leave = (e: PageTransitionEvent): void => {
+      if (e.persisted && ended.current) window.location.replace(to);
     };
-    window.addEventListener("pageshow", reset);
+    window.addEventListener("pageshow", leave);
     return () => {
-      window.removeEventListener("pageshow", reset);
+      window.removeEventListener("pageshow", leave);
     };
-  }, []);
+  }, [to]);
   return (
     <>
       <button
@@ -65,9 +68,10 @@ export function SignOutButton({
           void endSession().then(async (result) => {
             if (result !== "ended") {
               setBusy(false);
-              setFailed(result === "refused" ? REFUSED_MESSAGE : networkErrorMessage());
+              setFailed(result === "refused" ? REFUSED_MESSAGE : unreachableMessage());
               return;
             }
+            ended.current = true;
             await clearAccountDataOnDevice();
             window.location.assign(to);
           });

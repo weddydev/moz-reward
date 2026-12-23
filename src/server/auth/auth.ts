@@ -26,12 +26,14 @@ import {
   BREAK_GLASS_SESSION_MAX_MS,
   STAFF_SESSION_MAX_MS,
 } from "@/server/authz/policies";
+import { authScope } from "@/server/authz/scope";
 import { dbAs } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { env } from "@/server/env";
 import { checkBreachedPassword } from "@/server/integrations/breach";
 import { log } from "@/server/log";
 import { activeShopCookie } from "@/server/portal/active-shop";
+import { deleteSessionByToken } from "@/server/repos/sessions";
 import { clientIp } from "@/server/security/request";
 import { recordAudit } from "@/server/services/audit";
 import { accountSignInBlock } from "./account-state";
@@ -99,6 +101,8 @@ import type { Reservation } from "./attempt-guard";
  * (`beginPasskeySignIn`): nobody has proved anything yet when it names a credential.
  */
 const SECOND_FACTOR_PATHS = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
+/** Sign-out runs before any user scope exists, as `moz_auth`, like the library's own session queries. */
+const SIGN_OUT = authScope("identity: end the session named by the signed cookie (sign-out)");
 /** The two-factor plugin's pending-sign-in cookie (better-auth/plugins/two-factor/constant). */
 const TWO_FACTOR_COOKIE = "two_factor";
 
@@ -362,10 +366,27 @@ function createAuth() {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // P5-14: the library's sign-out swallows a session it couldn't find or delete, clears the cookie and answers
+        // success, leaving a session that a copy of the cookie still opens. So the session goes here first; when it
+        // can't, a 503 before any cookie is cleared. No cookie, or one we didn't sign: the library's answer, as before.
+        if (ctx.path === "/sign-out") {
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (!token) return;
+          try {
+            await deleteSessionByToken(SIGN_OUT, token);
+          } catch (err) {
+            ctx.context.logger.error("sign-out: session not deleted", err);
+            throw new APIError("SERVICE_UNAVAILABLE", { message: "Please try again in a moment." });
+          }
+          return;
+        }
         // P5-12 security review M1: the synthetic checks' 15-minute limit holds on Better Auth's own endpoints too
         // (else /get-session would serve it and move its expiry to 30 days, KI-329). Sign-out stays open. HTTP only:
         // in-process reads go through sessionFromHeaders, which applies the same limit and answers null.
-        if (ctx.request && ctx.path !== "/sign-out") {
+        if (ctx.request) {
           const current = await getSessionFromCtx(ctx);
           if (
             current?.user.id === SYNTHETIC_USER_ID &&
