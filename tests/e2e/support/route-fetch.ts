@@ -1,4 +1,4 @@
-import type { APIResponse, Route } from "@playwright/test";
+import type { APIRequestContext, APIResponse, Route } from "@playwright/test";
 
 /** A reset socket under Playwright's own request (no response was read, so nothing was half-delivered). */
 export const RESET = /ECONNRESET|socket hang up|ECONNREFUSED/;
@@ -27,4 +27,17 @@ export async function retryOnReset<T>(send: () => Promise<T>): Promise<T> {
 export async function routeFetch(route: Route): Promise<APIResponse> {
   if (route.request().method() !== "GET") return route.fetch();
   return retryOnReset(() => route.fetch());
+}
+
+/**
+ * Every `request.get()` / `request.head()` of a test gets the same single retry (KI-112), through Playwright's own
+ * `maxRetries`, which repeats a request only after `ECONNRESET`. A server that crashed refuses the second try, so a
+ * real failure still fails. POSTs are untouched: only `retryOnReset` callers may repeat one. A call's own
+ * `maxRetries` wins.
+ */
+export function readsRetryOnReset(request: APIRequestContext): void {
+  const get = request.get.bind(request);
+  const head = request.head.bind(request);
+  request.get = (url, options) => get(url, { maxRetries: 1, ...options });
+  request.head = (url, options) => head(url, { maxRetries: 1, ...options });
 }

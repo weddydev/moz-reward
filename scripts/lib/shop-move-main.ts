@@ -7,7 +7,12 @@ import { purposeKey } from "@/server/security/keys";
 import { ArchiveError } from "@/server/shop-move/archive";
 import { type ExportReport, exportShops } from "@/server/shop-move/export";
 import { importShops } from "@/server/shop-move/import";
-import { closeSignIn, countOpenSignIns, reconcileMoved } from "@/server/shop-move/left-behind";
+import {
+  closeSignIn,
+  NotAcceptableError,
+  countOpenSignIns,
+  reconcileMoved,
+} from "@/server/shop-move/left-behind";
 import {
   MAX_LIST_BYTES,
   type MovedList,
@@ -183,8 +188,8 @@ async function runReconcile(args: Args<"reconcile">, io: ShopMoveIo): Promise<nu
   const scope = systemScope("shop-move CLI: rights used since the export (P6-01, T-34)");
   const changes = await reconcileMoved(scope, listKey(), list);
   if (args.signIns) {
-    const open = await countOpenSignIns(scope, list);
-    io.line(`sign-ins: ${String(open)} of ${String(list.people.length)} still open on staging`);
+    const { open, of } = await countOpenSignIns(scope, list);
+    io.line(`sign-ins: ${String(open)} of ${String(of)} still open on staging`);
   }
   for (const { id, kinds } of changes) io.line(`${id} ${kinds.join(" ")}`);
   io.line(`reconcile: ${String(changes.length)} of ${String(list.people.length)} people changed`);
@@ -200,15 +205,31 @@ async function runCloseSignIn(args: Args<"close-sign-in">, io: ShopMoveIo): Prom
     return 2;
   }
   const admin = mintAdminScope({ userId: args.admin, role });
-  const { listed, blocked, stillOpen } = await closeSignIn(scope, admin, list, args.operator);
-  for (const { id, state } of stillOpen)
-    if (args.commit || state !== "open") io.line(`${id} still open: ${state}`);
+  let report;
+  try {
+    report = await closeSignIn(scope, admin, list, args.operator, args.accept);
+  } catch (e) {
+    if (!(e instanceof NotAcceptableError)) throw e;
+    for (const id of e.ids)
+      io.line(`${id} can't be accepted: closed, unknown here, or closed by this run`);
+    io.line(
+      "close-sign-in: refused: --accept is only for accounts that stay open; nothing was done",
+    );
+    return 2;
+  }
+  const { accounts, blocked, closable, objectors, stillOpen } = report;
+  for (const { id, state, accepted } of stillOpen)
+    if (args.commit || (state !== "open" && state !== "team"))
+      io.line(`${id} still open: ${state}${accepted ? ", accepted" : ""}`);
+  if (objectors > 0)
+    io.line(`said no to the move, not on a team: ${String(objectors)}, left as they are`);
+  const accepted = stillOpen.filter((s) => s.accepted).length;
   io.line(
     args.commit
-      ? `close-sign-in: blocked ${String(blocked)} of ${String(listed)}, still open ${String(stillOpen.length)}`
-      : `close-sign-in: dry run, would block ${String(stillOpen.filter((s) => s.state === "open").length)} of ${String(listed)}`,
+      ? `close-sign-in: blocked ${String(blocked)} of ${String(accounts)}, still open ${String(stillOpen.length)}, accepted ${String(accepted)}`
+      : `close-sign-in: dry run, would block ${String(closable)} of ${String(accounts)}`,
   );
-  return stillOpen.some((s) => args.commit || s.state !== "open") ? 1 : 0;
+  return accepted === stillOpen.length ? 0 : 1;
 }
 
 /** Errors whose message is written to be printed. */

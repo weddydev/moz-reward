@@ -257,7 +257,7 @@ wants 0 "reconcile: nothing changed on staging" move reconcile
 psql_as staging -c "SET session_replication_role = replica; UPDATE memberships SET muted = true WHERE user_id = '$(fact member.id)'"
 wants 1 "reconcile names who changed something since" move reconcile
 said "$(fact member.id) mute"
-wants 1 "sign-ins close, the team's stay open" typed yes -- close-sign-in --admin "$ADMIN" --commit
+wants 0 "sign-ins close, the team's too" typed yes -- close-sign-in --admin "$ADMIN" --commit
 is "on record before and after, with who ran it" "$(psql_as staging -A -t -c "SELECT string_agg(concat(meta->>'step', ' ', meta->>'operator'), ', ' ORDER BY at) FROM audit_logs WHERE action = 'shop.move_sign_in_closed'")" "start rehearser, end rehearser"
 people production check-production.steps.ts --reporter=verbose >"$LAST" 2>&1 || bad "the people and the jobs on production"
 sed -E 's/\x1b\[[0-9;]*m//g' "$LAST" | sed -nE 's/^ *✓ .* > (.*[^ ]) +[0-9]+.?ms$/  ok   \1/p' >"$T/people"
@@ -287,7 +287,7 @@ same "changes nothing" "$LOOK/p2" "$LOOK/now"
 wants 1 "no start over an import that isn't signed off" move start
 wants 1 "finish needs every change applied" typed no -- finish
 wants 0 "finish" typed yes yes -- finish
-said 'moved people can still sign in on staging'
+said 'people of the moved shops can still sign in on staging'
 is "the worker runs" "$(worker)" 1
 no_role
 [[ ! -e $T/var/moz/shop-move/archive ]] || bad "the archive is still there"

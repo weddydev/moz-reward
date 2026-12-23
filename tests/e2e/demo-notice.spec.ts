@@ -110,6 +110,8 @@ test.describe("[DI-04] demo notice", () => {
     page,
     shoot,
   }) => {
+    // Its 1440 shot takes several seconds on a phone project (KI-233).
+    test.slow();
     await demoOn(page);
     await page.goto("/");
     await hydrated(page);
@@ -121,11 +123,14 @@ test.describe("[DI-04] demo notice", () => {
       .toBe(true);
     const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
     expect(axe.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    const home = page.viewportSize();
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await expect(dialog).toBeVisible();
       await shoot(`notice-open-${String(width)}`, { fullPage: false });
     }
+    // Back to the project's own size: at 1440 a phone project draws 4320 px wide frames and WebKit stalls (KI-233).
+    if (home) await page.setViewportSize(home);
 
     const requests: string[] = [];
     page.on("request", (r) => requests.push(r.url()));

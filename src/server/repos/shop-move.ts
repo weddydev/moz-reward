@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 import { type SQL, sql } from "drizzle-orm";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { AdminRole } from "@/server/authz/policies";
-import type { SystemScope } from "@/server/authz/scope";
+import type { AdminScope, SystemScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { demoPersonIds } from "@/server/demo-ids";
 import { audit } from "@/server/services/audit";
 import type { Rights } from "@/server/shop-move/moved-list";
@@ -17,7 +18,7 @@ import {
 import type { Refusal } from "@/server/shop-move/refusals";
 import { isLoadShop, isSeededShop, LOAD_EMAIL_LIKE, LOAD_ID_LIKE } from "@/server/shop-move/seeded";
 import { type Row, travels } from "@/server/shop-move/transform";
-import { type Executor, poolFor, readSnapshot, transaction } from "./_base";
+import { type Executor, poolFor, readSnapshot, transaction, withScope } from "./_base";
 
 /**
  * TEMPORARY (T-34, removed after P6-01). Staging's side of the tool that moves the UK demo shops to production
@@ -393,6 +394,31 @@ export async function recordShopExport(
 /** The block's reason, by which `reconcile` knows the tool's own blocks. */
 export const MOVED_BLOCK_REASON = "Moved to production: this account is used there now.";
 
+/** `other_shop`: a shop they are or were on isn't suspended and exported since. Nothing is written but for `blocked`. */
+export type MovedTeamOutcome =
+  "blocked" | "missing" | "erased" | "admin" | "not_team" | "other_shop" | "already";
+
+/**
+ * Closes a moved shop's owner or staff account on staging (definer `admin_block_moved_team`, C-323), with
+ * `MOVED_BLOCK_REASON` as the reason. `admin_block_user` keeps refusing teams.
+ */
+export async function blockMovedTeam(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { id: string; userId: string },
+): Promise<MovedTeamOutcome> {
+  // admin-scope: the definer acts on this one account only
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ outcome: MovedTeamOutcome }>(
+        sql`SELECT public.admin_block_moved_team(${v.id}::uuid, ${v.userId}::uuid) AS outcome`,
+      ),
+    tx,
+  );
+  return rows[0]?.outcome ?? "missing";
+}
+
 /** The role of the admin a run is made for: an active owner or support admin, never the break-glass account. */
 export async function readActingAdmin(scope: SystemScope, id: string): Promise<AdminRole | null> {
   const [row] = await poolFor(scope).execute<{ role: AdminRole }>(sql`
@@ -401,8 +427,11 @@ export async function readActingAdmin(scope: SystemScope, id: string): Promise<A
   return row?.role ?? null;
 }
 
-/** `team` and `admin`: the block refuses these accounts (0131), so they can still sign in. */
-export type SignInState = "open" | "closed" | "team" | "admin";
+/**
+ * Whether someone can still sign in on staging, and who may close it. `team`: on the team, now or before, of moved shops
+ * only; `other_shop`: also of one that isn't suspended and exported since, the check of `admin_block_moved_team` (0152).
+ */
+export type SignInState = "open" | "closed" | "team" | "other_shop" | "admin";
 
 export async function readSignInStates(
   scope: SystemScope,
@@ -411,17 +440,49 @@ export async function readSignInStates(
   const rows = await poolFor(scope).execute<{ id: string; state: SignInState }>(sql`
     SELECT u.id::text AS id, CASE WHEN u.blocked_at IS NOT NULL OR u.erased_at IS NOT NULL THEN 'closed'
       WHEN EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = u.id) THEN 'admin'
-      WHEN EXISTS (SELECT 1 FROM shop_staff s WHERE s.user_id = u.id) THEN 'team'
+      WHEN EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = u.id AND NOT EXISTS (
+        SELECT 1 FROM shops s
+          JOIN shop_suspensions x ON x.shop_id = s.id AND x.restored_at IS NULL
+          JOIN audit_logs l ON l.entity_id = s.id::text AND l.at >= x.suspended_at
+        WHERE s.id = t.shop_id AND s.status = 'suspended' AND l.action = 'shop.export' AND l.entity = 'shop'
+          AND l.actor_role = 'system' AND l.actor_id IS NULL)) THEN 'other_shop'
+      WHEN EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = u.id) THEN 'team'
       ELSE 'open' END AS state
     FROM users u WHERE u.id = ANY(${uuids(people)}) ORDER BY u.id`);
   return new Map([...rows].map((r) => [r.id, r.state]));
 }
 
+/** Which of these people are members today of a shop that isn't one of `shops`. */
+export async function readMembersElsewhere(
+  scope: SystemScope,
+  people: readonly string[],
+  shops: readonly string[],
+): Promise<Set<string>> {
+  const rows = await poolFor(scope).execute<{ id: string }>(sql`
+    SELECT DISTINCT user_id::text AS id FROM memberships
+    WHERE user_id = ANY(${uuids(people)}) AND shop_id <> ALL(${uuids(shops)}) AND left_at IS NULL`);
+  return new Set([...rows].map((r) => r.id));
+}
+
+/** Everyone on these shops' teams, former ones and those who joined after the export included. */
+export async function readTeamOf(scope: SystemScope, shops: readonly string[]): Promise<string[]> {
+  const rows = await poolFor(scope).execute<{ id: string }>(sql`
+    SELECT DISTINCT user_id::text AS id FROM shop_staff WHERE shop_id = ANY(${uuids(shops)}) ORDER BY 1`);
+  return [...rows].map((r) => r.id);
+}
+
 /** One row before the first block, one after the last. */
 export async function recordSignInRun(
   scope: SystemScope,
-  meta: { adminId: string; operator: string; listed: number } & (
-    { step: "start"; open: number } | { step: "end"; blocked: number; stillOpen: number }
+  /** `offList`: on a moved shop's team but not on the list. `accepted`: who stays open on a human's yes, with why. */
+  meta: { adminId: string; operator: string; listed: number; offList: number } & (
+    | { step: "start"; open: number }
+    | {
+        step: "end";
+        blocked: number;
+        stillOpen: number;
+        accepted: readonly { id: string; state: string }[];
+      }
   ),
 ): Promise<void> {
   await transaction(scope, (tx) =>

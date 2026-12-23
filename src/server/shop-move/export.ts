@@ -124,7 +124,9 @@ export async function exportShops(
     const saveList = async () => {
       if (!commit) return;
       const people = await source.rights(set.shops, full);
-      await commit.saveList(sealMovedList(commit.listKey, { shops: set.shops, people }));
+      await commit.saveList(
+        sealMovedList(commit.listKey, { shops: set.shops, people, excluded: request.exclude }),
+      );
     };
     const summary = await sealArchive(
       commit?.runKey ?? randomBytes(32),

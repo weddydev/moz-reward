@@ -62,6 +62,10 @@ describe("[P6-01] shop-move arguments", () => {
     [["close-sign-in", "--admin", ADMIN, "--operator", "zoe"]],
     [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe smith"]],
     [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", ""]],
+    [["close-sign-in", "--admin", ADMIN, "--accept", ADMIN]],
+    [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe", "--accept", "zoe"]],
+    [["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe", "--accept", ""]],
+    [["reconcile", "--accept", ADMIN]],
     [["reconcile", "--operator", "zoe"]],
   ])("refuses %j without repeating what was typed", (argv) => {
     const args = shopMoveArgs(argv);
@@ -111,10 +115,15 @@ describe("[P6-01] shop-move arguments", () => {
       admin: ADMIN,
       commit: false,
       operator: null,
+      accept: [],
     });
     expect(
       shopMoveArgs(["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe-s"]),
-    ).toMatchObject({ commit: true, operator: "zoe-s" });
+    ).toMatchObject({ commit: true, operator: "zoe-s", accept: [] });
+    const real = ["close-sign-in", "--admin", ADMIN, "--commit", "--operator", "zoe-s"];
+    expect(shopMoveArgs([...real, "--accept", `${ADMIN.toUpperCase()},${ADMIN}`])).toMatchObject({
+      accept: [ADMIN.toLowerCase()],
+    });
   });
 });
 

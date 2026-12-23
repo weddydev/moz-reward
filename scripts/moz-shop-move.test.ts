@@ -31,7 +31,7 @@ const OTHER = "01900000-0000-7000-8000-000000000002";
 const SHOPS = ["01900000-0000-7000-8000-0000000000a1", "01900000-0000-7000-8000-0000000000a2"];
 const EARLIER = "01900000-0000-7000-8000-0000000000b1";
 const listOf = (shops: string[]): string =>
-  `${JSON.stringify({ format: 1, shops, people: [] })}\n${"0".repeat(64)}`;
+  `${JSON.stringify({ format: 2, shops, people: [], excluded: [] })}\n${"0".repeat(64)}`;
 const LAUNCH = "2027-01-05T09:00:00Z";
 const DIGEST = "0a".repeat(32);
 
@@ -799,6 +799,27 @@ describe("[P6-01] moz-shop-move: finish and forget [2]", () => {
     expect(steps(odd.calls)).toEqual([]);
   });
 
+  it("[P6-01] close-sign-in --accept: ids only, only with --commit, and asked by id before anything runs", () => {
+    ready();
+    ok(IMPORT);
+    const base = ["close-sign-in", "--admin", USER];
+    for (const argv of [
+      [...base, "--accept", USER],
+      [...base, "--commit", "--accept", "zoe@example.test"],
+      [...base, "--commit", "--accept", `${USER},`],
+    ])
+      expect(move(argv).status).toBe(64);
+    const accept = [...base, "--commit", "--accept", `${USER},${USER}`];
+    // Yes to the admin's question, no to the accounts that stay open.
+    const no = move(accept, { answers: "yes\nno\n" });
+    expect(no.status).toBe(1);
+    expect(no.stderr).toContain(`stay open on staging, as decided: ${USER},${USER}`);
+    expect(steps(no.calls)).toEqual([]);
+    expect(ok(accept, { answers: "yes\nyes\n", user: "zoe" }).calls.join()).toMatch(
+      new RegExp(`--admin ${USER} --accept ${USER},${USER} --commit --operator zoe$`),
+    );
+  });
+
   it("start refuses while an imported archive waits for finish; close-sign-in --commit waits for the import", () => {
     ready();
     const close = ["close-sign-in", "--admin", USER, "--commit"];
@@ -883,7 +904,12 @@ describe("[P6-01] moz-shop-move: whose import it is", () => {
 
   it("a list it can't read: it stops and changes nothing", () => {
     ready();
-    for (const list of ["list", '{"format":1,"shops":["x\' OR 1=1"],"people":[]}', ""]) {
+    for (const list of [
+      "list",
+      '{"format":2,"shops":["x\' OR 1=1"],"people":[]}',
+      JSON.stringify({ format: 1, shops: [USER], people: [] }),
+      "",
+    ]) {
       writeFileSync(at("state", "list"), list);
       const ran = move(close);
       expect(ran.status).toBe(1);

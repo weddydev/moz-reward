@@ -14,25 +14,25 @@ describe("[P5-07] security.txt (RFC 9116, criterion 12)", () => {
     const text = securityTxt({
       contact: "mailto:security@mozrewards.com",
       expires: new Date("2027-12-01T00:00:00Z"),
-      appUrl: "https://mozrewards.com",
+      appUrl: "https://app.mozrewards.com",
     });
     expect(text.split("\n")).toEqual([
       "Contact: mailto:security@mozrewards.com",
       "Expires: 2027-12-01T00:00:00Z",
       "Preferred-Languages: en",
-      `Policy: https://mozrewards.com${VULNERABILITY_DISCLOSURE_PATH}`,
-      "Canonical: https://mozrewards.com/.well-known/security.txt",
+      `Policy: https://app.mozrewards.com${VULNERABILITY_DISCLOSURE_PATH}`,
+      "Canonical: https://app.mozrewards.com/.well-known/security.txt",
       "",
     ]);
   });
 
   it("[P5-07] an APP_URL with a trailing slash gives no double slash", () => {
     const text = securityTxt({
-      contact: "https://mozrewards.com/security",
+      contact: "https://app.mozrewards.com/security",
       expires: new Date("2027-12-01T00:00:00Z"),
-      appUrl: "https://mozrewards.com/",
+      appUrl: "https://app.mozrewards.com/",
     });
-    expect(text).toContain("Canonical: https://mozrewards.com/.well-known/security.txt\n");
+    expect(text).toContain("Canonical: https://app.mozrewards.com/.well-known/security.txt\n");
     expect(text).not.toContain("//.well-known");
   });
 

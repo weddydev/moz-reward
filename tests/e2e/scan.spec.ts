@@ -76,6 +76,32 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
         return origQuery.call(this, desc);
       };
     }
+    // Linux WebKit's stream source can drop every frame after the first one for good (KI-96); switching the track off
+    // and on restarts it. Only a video that already has a frame and got no new one for a second is nudged, so a
+    // video the page never starts still fails the test, and a healthy camera is left alone.
+    const keepFramesComing = (stream: MediaStream): void => {
+      let watched: HTMLVideoElement | null = null;
+      let fresh = false;
+      setInterval(() => {
+        const [track] = stream.getVideoTracks();
+        const video = [...document.querySelectorAll("video")].find((v) => v.srcObject === stream);
+        if (!track || !video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        if (watched !== video) {
+          watched = video;
+          const onFrame = (): void => {
+            fresh = true;
+            video.requestVideoFrameCallback(onFrame);
+          };
+          video.requestVideoFrameCallback(onFrame);
+        } else if (!fresh) {
+          track.enabled = false;
+          setTimeout(() => {
+            track.enabled = true;
+          }, 200);
+        }
+        fresh = false;
+      }, 1_000);
+    };
     // On the prototype: WebKit replaces `navigator.mediaDevices` after the init script, dropping an own property.
     const getUserMedia = (): Promise<MediaStream> => {
       if (deny) return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
@@ -95,7 +121,9 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
         }
         if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
       }, 50);
-      return Promise.resolve(canvas.captureStream(20));
+      const stream = canvas.captureStream(20);
+      keepFramesComing(stream);
+      return Promise.resolve(stream);
     };
     Object.defineProperty(MediaDevices.prototype, "getUserMedia", {
       value: getUserMedia,
@@ -194,14 +222,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
   baseURL,
   signInAs,
   shoot,
-}, testInfo) => {
-  // Quarantined again 6 Dec (C-114, T-13, KI-96): on Linux WebKit the mock's canvas stream sometimes presents one
-  // white frame and never another (probe: 1 presented frame after ~270 draws, the page rendering at 40–55 fps),
-  // with `captureStream(20)` and with `requestFrame()` alike (spec-repeat webkit 10/20 and 5/20 red). Chromium runs it.
-  test.fixme(
-    testInfo.project.name === "webkit" || testInfo.project.name === "iphone14",
-    "quarantined: Linux WebKit canvas-stream mock camera stops after its first frame (C-114)",
-  );
+}) => {
   test.setTimeout(120_000);
   const member = await customer(browser, baseURL ?? "");
   try {
@@ -424,15 +445,10 @@ test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member card
   page,
   signInAs,
   shoot,
-}, testInfo) => {
+}) => {
   test.setTimeout(90_000);
   const { shopCode } = await seedShopForCode(page.request);
-  // The jsQR worker reads real drawn frames, and on Linux WebKit the mock's canvas stream can present one white frame
-  // and never another (C-114, KI-96): the read loop then decodes nothing for good. So WebKit and the iPhone read
-  // through the BarcodeDetector stub (every other step real: camera, read loop, routing, messages); Chromium runs
-  // the worker on real frames. Back to the worker on WebKit when C-114 replaces the mock source.
-  const webkit = testInfo.project.name === "webkit" || testInfo.project.name === "iphone14";
-  await fakeCamera(page, { decoder: webkit ? "native" : "worker" });
+  await fakeCamera(page, { decoder: "worker" });
   await signInAs("customer");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/scan");
@@ -456,9 +472,12 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
   signInAs,
   shoot,
 }) => {
+  // The 1440 shot alone takes ~9 s on a phone project (KI-233): the journey ran at its 30 s limit, no step hung.
+  test.slow();
   const { shopCode } = await seedShopForCode(page.request);
   await fakeCamera(page, { decoder: "worker", deny: true });
   await signInAs("customer");
+  const home = page.viewportSize();
   for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/scan");
@@ -468,6 +487,8 @@ test("[P1-02] customer scan (fix-qa-1212): camera denied → enter the shop code
     await noHorizontalScroll(page);
     await shoot(`customer-scan-denied-${String(width)}`, { fullPage: false });
   }
+  // Back to the project's own size: at 1440 a phone project draws 4320 px wide frames and WebKit stalls (KI-233).
+  if (home) await page.setViewportSize(home);
   const field = page.getByLabel("Shop code");
   await field.fill("BRE0O1");
   await page.getByTestId("scanner-open").click();

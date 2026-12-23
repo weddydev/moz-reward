@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   changesSince,
@@ -27,7 +28,16 @@ const rights = (id: string, over: Partial<Rights> = {}): Rights => ({
   categories: "true,true,true",
   ...over,
 });
-const text = sealMovedList(KEY, { shops: [SHOP], people: [rights(ZOE), rights(LEE)] });
+/** A list from before `excluded`, properly sealed: it must be refused, never read as "nobody objected". */
+const oldList = (key: Buffer): string => {
+  const body = JSON.stringify({ format: 1, shops: [SHOP], people: [] });
+  return `${body}\n${createHmac("sha256", key).update(`moved-list\n${body}`).digest("hex")}\n`;
+};
+const text = sealMovedList(KEY, {
+  shops: [SHOP],
+  people: [rights(ZOE), rights(LEE)],
+  excluded: [],
+});
 const list = (): MovedList => openMovedList(KEY, text);
 
 function refusal(run: () => unknown): string {
@@ -40,6 +50,11 @@ function refusal(run: () => unknown): string {
 }
 
 describe("[P6-01] the list of moved people", () => {
+  it("[P6-01] a list of the form without `excluded` is refused, though its seal is right", () => {
+    expect(() => openMovedList(KEY, oldList(KEY))).toThrow(/planned form/);
+    expect(openMovedList(KEY, text).excluded).toEqual([]);
+  });
+
   it("holds ids and fingerprints, no personal data", () => {
     expect(list().shops).toEqual([SHOP]);
     expect(list().people.map((p) => p.id)).toEqual([ZOE, LEE]);
@@ -54,7 +69,7 @@ describe("[P6-01] the list of moved people", () => {
     const otherKey = Buffer.alloc(32, 8);
     const other = openMovedList(
       otherKey,
-      sealMovedList(otherKey, { shops: [SHOP], people: [rights(ZOE)] }),
+      sealMovedList(otherKey, { shops: [SHOP], people: [rights(ZOE)], excluded: [] }),
     );
     expect(other.people[0]!.email).not.toBe(a!.email);
   });

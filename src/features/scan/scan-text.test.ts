@@ -55,15 +55,15 @@ describe("[P2-02] scanned text", () => {
 
 describe("[P1-02] the customer's scanner (fix-qa-1212 Customer 7)", () => {
   it("[P1-02] a shop's QR opens that shop's page here, whatever host the QR names; anything else opens nothing", () => {
-    expect(shopPathOf("https://mozrewards.com/s/K7Q42M?src=qr")).toBe("/s/K7Q42M?src=qr");
+    expect(shopPathOf("https://app.mozrewards.com/s/K7Q42M?src=qr")).toBe("/s/K7Q42M?src=qr");
     expect(shopPathOf(" http://localhost:3100/s/k7q42m \n")).toBe("/s/K7Q42M?src=qr");
     expect(shopPathOf("https://elsewhere.example/s/K7Q42M#x")).toBe("/s/K7Q42M?src=qr");
     for (const other of [
       "",
       "K7Q42M",
-      "https://mozrewards.com/s/K7Q4",
-      "https://mozrewards.com/s/I0O1LL",
-      "https://mozrewards.com/shops/K7Q42M",
+      "https://app.mozrewards.com/s/K7Q4",
+      "https://app.mozrewards.com/s/I0O1LL",
+      "https://app.mozrewards.com/shops/K7Q42M",
       "javascript:alert(1)//s/K7Q42M",
       "MQ1." + "A".repeat(58),
     ]) {

@@ -9,7 +9,7 @@ const { GET } = await import("./route");
 
 const production = {
   APP_ENV: "production",
-  APP_URL: "https://mozrewards.com",
+  APP_URL: "https://app.mozrewards.com",
   SECURITY_CONTACT: "mailto:security@mozrewards.com",
   SECURITY_TXT_EXPIRES: new Date("2027-12-01T00:00:00Z"),
 };

@@ -5,7 +5,7 @@ import { legalHref } from "@/lib/legal-paths";
 import { robotsRules } from "./robots";
 import { SITEMAP_MAX_URLS, SITEMAP_SHOP_STATUSES, sitemapEntries } from "./sitemap";
 
-const ORIGIN = "https://mozrewards.com";
+const ORIGIN = "https://app.mozrewards.com";
 
 const legal = (slug: string, draft: boolean): LegalPage =>
   ({ ...Object.values(LEGAL_PAGES).find(Boolean), slug, draft }) as LegalPage;

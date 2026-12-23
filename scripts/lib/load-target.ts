@@ -45,7 +45,9 @@ export function classifyHost(host: string, known: KnownHosts): TargetKind {
   if (LOCAL.has(host)) return "local";
   if (host === known.staging || host.endsWith(`.${known.staging}`)) return "staging";
   // Any name of ours that says staging (cdn-staging.…), whatever its place in the zone.
-  if (host.endsWith(`.${known.production}`) && host.includes("staging")) return "staging";
+  // The domain both are on: production is a subdomain too.
+  const domain = known.staging.slice(known.staging.indexOf("."));
+  if (host.endsWith(domain) && host.includes("staging")) return "staging";
   if (host === known.production) return "production";
   return "unknown";
 }

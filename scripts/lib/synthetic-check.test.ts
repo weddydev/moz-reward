@@ -47,7 +47,7 @@ describe("[P5-12] synthetic checks: the pages and what passes (step D, design ch
   it("[P5-12] a redirect fails (to sign-in = the session wasn't accepted), naming the path only", () => {
     const r = answer({
       status: 307,
-      set: { location: "https://mozrewards.com/sign-in?next=%2Fwallet&token=secret" },
+      set: { location: "https://app.mozrewards.com/sign-in?next=%2Fwallet&token=secret" },
     });
     expect(judgePage(page("/wallet"), r)).toEqual({ ok: false, detail: "status 307 to /sign-in" });
     expect(judgePage(page("/"), answer({ status: 503 }))).toEqual({
@@ -104,13 +104,15 @@ describe("[P5-12] synthetic checks: the pages and what passes (step D, design ch
 
 describe("[P5-12] synthetic checks: where the cookie may go (design check L1, M3)", () => {
   it("[P5-12] staging and production use the APP_URL origin, https only, and refuse --base", () => {
-    expect(syntheticBase("production", "https://mozrewards.com", undefined)).toBe(
-      "https://mozrewards.com",
+    expect(syntheticBase("production", "https://app.mozrewards.com", undefined)).toBe(
+      "https://app.mozrewards.com",
     );
     expect(syntheticBase("staging", "https://staging.mozrewards.com/x", undefined)).toBe(
       "https://staging.mozrewards.com",
     );
-    expect(() => syntheticBase("production", "http://mozrewards.com", undefined)).toThrow(/https/);
+    expect(() => syntheticBase("production", "http://app.mozrewards.com", undefined)).toThrow(
+      /https/,
+    );
     expect(() => syntheticBase("staging", "https://s.example", "http://localhost:3100")).toThrow(
       /local and test/,
     );

@@ -11,8 +11,8 @@ import {
   tunnelProblem,
 } from "./load-target";
 
-const KNOWN = { production: "mozrewards.com", staging: "staging.mozrewards.com" };
-const OPEN = { allowProduction: true, targetHost: "mozrewards.com" };
+const KNOWN = { production: "app.mozrewards.com", staging: "staging.mozrewards.com" };
+const OPEN = { allowProduction: true, targetHost: "app.mozrewards.com" };
 const NONE = { allowProduction: false, targetHost: null };
 const up = () => Promise.resolve("up" as const);
 const down = () => Promise.resolve("down" as const);
@@ -46,15 +46,15 @@ describe("[P5-11] load target guard", () => {
   });
 
   it("[P5-11] production needs the flag, the exact host, https and the maintenance page", async () => {
-    const url = "https://mozrewards.com";
+    const url = "https://app.mozrewards.com";
     expect(await checkTarget(url, KNOWN, NONE, up)).toMatch(/--allow-production/);
     expect(await checkTarget(url, KNOWN, { ...OPEN, targetHost: null }, up)).toMatch(
-      /--target-host mozrewards\.com/,
+      /--target-host app\.mozrewards\.com/,
     );
     expect(await checkTarget(url, KNOWN, { ...OPEN, targetHost: "mozrewards.co" }, up)).toMatch(
       /--target-host/,
     );
-    expect(await checkTarget("http://mozrewards.com", KNOWN, OPEN, up)).toMatch(/https/);
+    expect(await checkTarget("http://app.mozrewards.com", KNOWN, OPEN, up)).toMatch(/https/);
     expect(await checkTarget(url, KNOWN, OPEN, down)).toMatch(/not behind the maintenance page/);
     expect(await checkTarget(url, KNOWN, OPEN, () => Promise.resolve("unread"))).toMatch(
       /could not read/,
@@ -65,15 +65,20 @@ describe("[P5-11] load target guard", () => {
   it("[P5-11] refuses hosts that are not ours, look-alikes and URLs that hide their host", async () => {
     for (const url of [
       "https://example.com",
-      "https://mozrewards.com.evil.example",
+      "https://app.mozrewards.com.evil.example",
       "https://stats.mozrewards.com",
+      "https://mozrewards.com",
       "http://192.168.1.4:3000",
       "http://localhost.evil.example",
     ])
       expect(await checkTarget(url, KNOWN, OPEN, up)).toMatch(/neither this machine nor/);
-    expect(await checkTarget("http://localhost@mozrewards.com", KNOWN, OPEN, up)).toMatch(/user/);
+    expect(await checkTarget("http://localhost@app.mozrewards.com", KNOWN, OPEN, up)).toMatch(
+      /user/,
+    );
     expect(await checkTarget("file:///etc/hosts", KNOWN, OPEN, up)).toMatch(/http or https/);
-    expect(await checkTarget("https://mozrewards.com/x", KNOWN, OPEN, up)).toMatch(/origin only/);
+    expect(await checkTarget("https://app.mozrewards.com/x", KNOWN, OPEN, up)).toMatch(
+      /origin only/,
+    );
     expect(await checkTarget("nonsense", KNOWN, OPEN, up)).toMatch(/not a URL/);
     expect(targetHostOf("http://localhost:3000")).toEqual({ host: "localhost", protocol: "http:" });
     expect(classifyHost("localhost", KNOWN)).toBe("local");
@@ -89,9 +94,11 @@ describe("[P5-11] load target guard", () => {
     expect(readFileSync("infra/caddy/Caddyfile.production", "utf8")).toMatch(/Retry-After 3600/);
     const answer = () =>
       Promise.resolve(new Response(page, { status: 503, headers: { "retry-after": "3600" } }));
-    expect(await probeMaintenance("https://mozrewards.com", answer as typeof fetch)).toBe("up");
+    expect(await probeMaintenance("https://app.mozrewards.com", answer as typeof fetch)).toBe("up");
     const fails = () => Promise.reject(new Error("no route"));
-    expect(await probeMaintenance("https://mozrewards.com", fails as typeof fetch)).toBe("unread");
+    expect(await probeMaintenance("https://app.mozrewards.com", fails as typeof fetch)).toBe(
+      "unread",
+    );
   });
 
   it("[P5-11] refuses a real environment's sessions against localhost (a tunnel hides the target)", () => {
@@ -106,7 +113,13 @@ describe("[P5-11] load target guard", () => {
 
   it("[P5-11] takes its flags out of argv and leaves the tool's", () => {
     expect(
-      takeTargetFlags(["spike", "--allow-production", "--target-host", "mozrewards.com", "--x"]),
+      takeTargetFlags([
+        "spike",
+        "--allow-production",
+        "--target-host",
+        "app.mozrewards.com",
+        "--x",
+      ]),
     ).toEqual({ flags: OPEN, rest: ["spike", "--x"] });
     expect(takeTargetFlags(["--target-host"]).flags).toEqual(NONE);
   });

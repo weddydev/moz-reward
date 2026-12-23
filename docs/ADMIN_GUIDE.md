@@ -8,7 +8,7 @@ it where a task crosses over. Product rules: `docs/PRODUCT.md` §16; security ru
 
 ## 1. Signing in and staying safe
 
-- **Where:** https://mozrewards.com/staff/sign-in (the same page as shop staff). Email, password, then the 6-digit
+- **Where:** https://app.mozrewards.com/staff/sign-in (the same page as shop staff). Email, password, then the 6-digit
   code from your authenticator app. Admin sessions last at most 2 hours.
 - **Admin owners must have a passkey.** Without one, every admin page sends you to **Your security**
   (`/staff/security`) to add one first. Other admin roles may add a passkey too; it then works for sign-in and for

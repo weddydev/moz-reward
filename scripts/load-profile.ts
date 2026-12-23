@@ -2,7 +2,7 @@
  * Runs one P5-11 load profile (docs/plans/p5-11.md; profiles in tests/load/lib/profiles.js):
  *
  *   BASE_URL=http://localhost:3000 LOAD_TOKENS_FILE=<file> pnpm exec tsx scripts/load-profile.ts <profile>
- *     [--allow-production --target-host mozrewards.com] [--check]
+ *     [--allow-production --target-host app.mozrewards.com] [--check]
  *
  * peak2x | soak | spike | sse | scans | fanout | deploy-window. RATE, SCAN_RATE, DURATION, SSE_CONNECTIONS, RAMP and
  * FANOUT_MEMBERS make a run smaller (the result then says so). `--check` only runs the target guard.

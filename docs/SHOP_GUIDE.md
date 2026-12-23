@@ -3,7 +3,7 @@
 This guide is for you, the shop owner, and for the people who work at your till. It explains how to set up your
 shop, give points, hand out rewards and use each page of your dashboard. You don't need any technical knowledge.
 
-**Your dashboard:** https://mozrewards.com/staff/sign-in · **Need help?** Email the Moz Rewards team at the address
+**Your dashboard:** https://app.mozrewards.com/staff/sign-in · **Need help?** Email the Moz Rewards team at the address
 in your welcome email. We answer in business hours.
 
 (The demo on staging has its own short guide: `docs/DEMO_SHOP_GUIDE.md`.)
@@ -12,7 +12,7 @@ in your welcome email. We answer in business hours.
 
 ## 1. Getting started
 
-1. **Apply.** Open https://mozrewards.com/join, fill in your business details and choose a plan. You get an email
+1. **Apply.** Open https://app.mozrewards.com/join, fill in your business details and choose a plan. You get an email
    saying we've received your application.
 2. **We switch your shop on.** We check your details, record your payment and send you an email: **"<your shop> is
    approved: welcome to Moz Rewards"**, with your invoice in a separate email.
@@ -20,7 +20,7 @@ in your welcome email. We answer in business hours.
    Choose a password and connect an authenticator app (for example **Google Authenticator**, free on the App Store
    and Google Play). The app gives you a new 6-digit code every time you sign in. Keep your phone safe: the code is
    what stops someone who guesses your password from getting in.
-4. **Sign in** at https://mozrewards.com/staff/sign-in with your email, your password and the code from the app.
+4. **Sign in** at https://app.mozrewards.com/staff/sign-in with your email, your password and the code from the app.
 
 When you connect the app you're shown **backup codes**: write them down or keep them in a password manager. If
 you lose your phone, tap **Use a backup code** on the sign-in page; each code works once. Lost the codes too?
