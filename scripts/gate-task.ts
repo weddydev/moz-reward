@@ -127,6 +127,10 @@ export const perfE2eArgs = (ids: string[], projects: Projects): string[] => [
   "--pass-with-no-tests",
 ];
 
+/** At most three browsers at once in the container: Docker has about 3 GB, and five crashed tabs (KI-244, KI-281). */
+export const linuxArgs = (args: string[]): string[] =>
+  args.includes("--workers") ? args : [...args, "--workers", "3"];
+
 /** Runs an E2E step with the browsers in the Linux container; a container that won't start fails the step. */
 export function linuxE2eStep(
   name: string,
@@ -137,7 +141,7 @@ export function linuxE2eStep(
   const lx = startLinuxBrowsers();
   if ("error" in lx) return { name, status: "fail", seconds: 0, note: lx.error };
   try {
-    return e2eStep(name, args, { ...env, PW_WS_ENDPOINT: lx.endpoint }, timeoutMin);
+    return e2eStep(name, linuxArgs(args), { ...env, PW_WS_ENDPOINT: lx.endpoint }, timeoutMin);
   } finally {
     lx.stop();
   }
