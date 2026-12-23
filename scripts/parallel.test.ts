@@ -421,6 +421,24 @@ describe("[P5-14] claiming an ad-hoc item that is in no queue (KI-249)", () => {
       expect(() => claimEdit(bad, "", true)(as("A")), bad).toThrow(/in no lane queue/);
   });
 
+  it("refuses a `|` or a control character in the areas: either would break or forge a row of the Claims table", () => {
+    for (const bad of [
+      "src | B",
+      "src\n| P2-12 | A |",
+      "src\r",
+      "src\tx",
+      "src\u0000",
+      "src\u0085",
+    ])
+      for (const item of ["P2-10", "fu-A-x"])
+        expect(() => claimEdit(item, bad, true)(as("A")), JSON.stringify(bad)).toThrow(
+          /areas can't hold/,
+        );
+    expect(
+      claimsAfter(claimEdit("P2-10", "src/a* scripts, tests — e2e", false)(as("A")).text),
+    ).toMatchObject([{ item: "P2-10", areas: "src/a* scripts, tests — e2e" }]);
+  });
+
   it("--adhoc skips no other check: mode off, already done, claimed by the other lane, a queued item's owner and requirements", () => {
     const off = PARALLEL.replace("Mode: parallel", "Mode: off");
     expect(() => claimEdit("fix-x", "", true)(as("A", off))).toThrow(/mode is off/);
