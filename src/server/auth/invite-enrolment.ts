@@ -3,10 +3,15 @@ import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
 import { poolFor } from "@/server/repos/_base";
 import { hasVerifiedFactor, markAdminInviteEnrolled } from "@/server/repos/admin-team";
-import { accountForEmail, markInviteEnrolled } from "@/server/repos/staff";
+import {
+  accountForEmail,
+  markInviteEnrolled,
+  twoFactorId,
+  undoEnrolment,
+} from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { recordAudit } from "@/server/services/audit";
-import { inviteUnusableFor, lookupInvite } from "./invite-lookup";
+import { type HeldInvite, inviteUnusableFor, isStaffReenrol, lookupInvite } from "./invite-lookup";
 
 /**
  * C-07 (B-SEC-2; design check 30 Nov MEDIUM 6): a second factor is enrolled only under an open invite, staff or (P2-15,
@@ -22,22 +27,82 @@ import { inviteUnusableFor, lookupInvite } from "./invite-lookup";
  */
 const SCOPE = authScope("invite: may this account enrol a second factor under the held invite");
 
+/** The held invite that lets this account enrol a second factor now, or null. */
+export async function enrolmentInvite(
+  token: string | null,
+  user: { id: string; email: string },
+): Promise<HeldInvite | null> {
+  if (!token || !isInviteTokenShaped(token)) return null;
+  const held = await lookupInvite(SCOPE, inviteTokenHash(token));
+  if (!held || held.preview.status !== "open") return null;
+  if (held.preview.email !== user.email.trim().toLowerCase()) return null;
+  const account = await accountForEmail(SCOPE, held.preview.email);
+  if (!account || account.userId !== user.id || inviteUnusableFor(held, account)) return null;
+  // P5-14 rule 5: an active team member enrols only under their own `reenrol`, never under another team's `join`.
+  if (account.isActiveMember && !isStaffReenrol(held)) return null;
+  return (await hasVerifiedFactor(SCOPE, user.id)) ? null : held;
+}
+
 export async function inviteAllowsEnrolment(
   token: string | null,
   user: { id: string; email: string },
 ): Promise<boolean> {
-  if (!token || !isInviteTokenShaped(token)) return false;
-  const held = await lookupInvite(SCOPE, inviteTokenHash(token));
-  if (!held || held.preview.status !== "open") return false;
-  if (held.preview.email !== user.email.trim().toLowerCase()) return false;
-  const account = await accountForEmail(SCOPE, held.preview.email);
-  if (!account || account.userId !== user.id || inviteUnusableFor(held, account)) return false;
-  return !(await hasVerifiedFactor(SCOPE, user.id));
+  return (await enrolmentInvite(token, user)) !== null;
 }
 
 /**
+ * P5-14 rule 4: whether the held token is this person's own open `reenrol` link. The database re-checks the target,
+ * address, team, account and shop on every read (`staff_invite_preview`).
+ */
+export async function holdsReenrolLink(token: string | null, userId: string): Promise<boolean> {
+  if (!token || !isInviteTokenShaped(token)) return false;
+  const held = await lookupInvite(SCOPE, inviteTokenHash(token));
+  return (
+    held !== null &&
+    isStaffReenrol(held) &&
+    held.preview.status === "open" &&
+    held.preview.targetUserId === userId
+  );
+}
+
+/** What the auth hooks keep between letting an enrolment verify through and recording it. */
+export type PendingEnrolment = {
+  token: string;
+  userId: string;
+  /** The session the code is entered in; the library replaces it, except when the account's flag was already on. */
+  sessionId: string;
+  /** Under a `reenrol` an enrolment that can't be recorded is taken back; `factorId` is the row being verified. */
+  reenrol: { factorId: string | null } | null;
+};
+
+export async function pendingEnrolment(
+  token: string,
+  held: HeldInvite,
+  session: { id: string; userId: string },
+): Promise<PendingEnrolment> {
+  const { id: sessionId, userId } = session;
+  const reenrol = isStaffReenrol(held) ? { factorId: await twoFactorId(SCOPE, userId) } : null;
+  return { token, userId, sessionId, reenrol };
+}
+
+/**
+ * Takes back a `reenrol` enrolment that wasn't recorded (repos/staff.ts `undoEnrolment`). `sessionId`: the session it
+ * ended in, or null when the verify itself failed (then only the account's flag is put right).
+ */
+export const takeBackEnrolment = (
+  pending: PendingEnrolment,
+  sessionId: string | null,
+): Promise<void> =>
+  undoEnrolment(SCOPE, {
+    userId: pending.userId,
+    factorId: sessionId ? (pending.reenrol?.factorId ?? null) : null,
+    sessionId,
+  });
+
+/**
  * After a successful enrolment verify carrying the invite: remember the user and the session it created. An admin
- * invite's enrolment is audited in the same transaction (`admin.invite_enrolled`, design check LOW 6).
+ * invite's enrolment is audited in the same transaction (`admin.invite_enrolled`, design check LOW 6), and so is a shop
+ * member's re-enrolment (`staff.second_factor_enrolled`, P5-14 rule 8).
  */
 export async function recordInviteEnrolment(
   token: string,
@@ -48,6 +113,22 @@ export async function recordInviteEnrolment(
   const hash = inviteTokenHash(token);
   const held = await lookupInvite(SCOPE, hash);
   if (!held) return false;
+  if (isStaffReenrol(held)) {
+    return poolFor(SCOPE).transaction(async (tx) => {
+      const marked = await markInviteEnrolled(SCOPE, hash, userId, sessionId, tx);
+      if (marked) {
+        await recordAudit(tx, {
+          actorId: userId,
+          actorRole: "invitee",
+          action: "staff.second_factor_enrolled",
+          entity: "staff_invite",
+          entityId: held.preview.inviteId,
+          meta: { role: held.preview.role },
+        });
+      }
+      return marked;
+    });
+  }
   if (held.source === "staff") return markInviteEnrolled(SCOPE, hash, userId, sessionId);
   return poolFor(SCOPE).transaction(async (tx) => {
     const marked = await markAdminInviteEnrolled(tx, { tokenHash: hash, userId, sessionId });

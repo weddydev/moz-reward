@@ -13,7 +13,13 @@ import {
   testEmail,
   totpFromUri,
 } from "../fixtures/auth";
-import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import {
+  makeAdmin,
+  makePlaceholderPasskey,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "../fixtures/factories";
 import { countEmailsTo, firstLink, latestEmailTo } from "../support/mailpit";
 
 /**
@@ -238,6 +244,7 @@ describe("[P0-06] first enrolment can't stand in for the second factor (audit se
 describe("[P0-06] breached passwords are refused when a password is set", () => {
   it("change-password to a known-breached password fails with a clear message; the old one keeps working", async () => {
     const staff = await staffUser();
+    await makePlaceholderPasskey(staff.id);
     const signedIn = await getAuth().api.signInEmail({
       body: { email: staff.email, password: TEST_PASSWORD },
       asResponse: true,

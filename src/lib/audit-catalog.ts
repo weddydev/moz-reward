@@ -170,6 +170,17 @@ export const AUDIT_CATALOG = {
   "staff.invite_sent_later": entry("Staff invite emailed", "staff_invite", "shop-team"),
   "staff.invite_revoked": entry("Staff invite revoked", "staff_invite", "shop-team"),
   "staff.invite_accepted": entry("Staff invite accepted", "staff_invite", "shop-team"),
+  // A shop member's new authenticator after an admin owner's two-step reset (P5-14).
+  "staff.second_factor_enrolled": entry(
+    "New authenticator set up after a two-step reset",
+    "staff_invite",
+    "shop-team",
+  ),
+  "staff.second_factor_reenrolled": entry(
+    "Two-step verification back on after a reset",
+    "staff_invite",
+    "shop-team",
+  ),
   "staff.invite_password_set": entry("Password set under a staff invite", "user", "shop-team"),
   "staff.invite_credential_removed": entry(
     "Unused staff invite password removed",

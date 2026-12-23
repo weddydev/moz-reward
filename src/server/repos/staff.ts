@@ -13,7 +13,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { audit } from "@/server/services/audit";
-import { poolFor, withScope } from "./_base";
+import { poolFor, transaction, withScope } from "./_base";
 
 /**
  * Staff management (P2-04; design check 30 Nov in the P2-04 brief). The owner's side runs in the shop scope (RLS:
@@ -430,8 +430,9 @@ export async function markInviteEnrolled(
   tokenHash: string,
   userId: string,
   sessionId: string,
+  tx?: Transaction,
 ): Promise<boolean> {
-  const rows = await poolFor(scope).execute<{ ok: boolean }>(
+  const rows = await (tx ?? poolFor(scope)).execute<{ ok: boolean }>(
     sql`SELECT staff_invite_mark_enrolled(${tokenHash}, ${userId}::uuid, ${sessionId}::uuid) AS ok`,
   );
   return [...rows][0]?.ok === true;
@@ -486,6 +487,8 @@ export async function accountForEmail(
   hasPassword: boolean;
   isAdmin: boolean;
   isActiveAdmin: boolean;
+  /** Active on any shop's team (P5-14: such an account enrols a factor only under its own `reenrol`). */
+  isActiveMember: boolean;
 } | null> {
   const [user] = await poolFor(scope)
     .select({ id: users.id })
@@ -493,7 +496,7 @@ export async function accountForEmail(
     .where(sql`lower(${users.email}) = ${email}`)
     .limit(1);
   if (!user) return null;
-  const [credential, admin] = await Promise.all([
+  const [credential, admin, member] = await Promise.all([
     poolFor(scope)
       .select({ id: accounts.id })
       .from(accounts)
@@ -504,13 +507,72 @@ export async function accountForEmail(
       .from(adminMembers)
       .where(eq(adminMembers.userId, user.id))
       .limit(1),
+    poolFor(scope)
+      .select({ id: shopStaff.id })
+      .from(shopStaff)
+      .where(and(eq(shopStaff.userId, user.id), eq(shopStaff.active, true)))
+      .limit(1),
   ]);
   return {
     userId: user.id,
     hasPassword: credential.length > 0,
     isAdmin: admin.length > 0,
     isActiveAdmin: admin[0]?.active === true,
+    isActiveMember: member.length > 0,
   };
+}
+
+/**
+ * P5-14 (rule 4): whether the account has a second factor it can sign in with (an authenticator that is on and
+ * verified, or a passkey), and whether it is active on any shop's team. One statement, one snapshot.
+ */
+export async function factorState(
+  scope: AuthScope,
+  userId: string,
+): Promise<{ confirmed: boolean; onTeam: boolean }> {
+  const rows = await poolFor(scope).execute<{ confirmed: boolean; on_team: boolean }>(sql`
+    SELECT EXISTS (SELECT 1 FROM passkeys WHERE user_id = ${userId}::uuid)
+           OR EXISTS (SELECT 1 FROM two_factors t JOIN users u ON u.id = t.user_id
+                       WHERE t.user_id = ${userId}::uuid AND t.verified AND u.two_factor_enabled) AS confirmed,
+           EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${userId}::uuid AND active) AS on_team`);
+  const row = [...rows][0];
+  if (!row) throw new Error("factorState: no row");
+  return { confirmed: row.confirmed, onTeam: row.on_team };
+}
+
+/** The id of the authenticator row an enrolment is about to verify, or null. */
+export async function twoFactorId(scope: AuthScope, userId: string): Promise<string | null> {
+  const [row] = await poolFor(scope)
+    .select({ id: twoFactors.id })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, userId))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * P5-14: takes back an enrolment its `reenrol` link no longer covers (revoked, expired or overtaken by another reset
+ * while the code was being checked). Under the users row's lock, as the reset: `factorId` (the very row that was
+ * verified, so never one enrolled since) and `sessionId` go, and the account's flag goes off unless a verified
+ * authenticator is there. With both null only a flag left on by an enrolment that failed half-way is put right.
+ */
+export async function undoEnrolment(
+  scope: AuthScope,
+  input: { userId: string; factorId: string | null; sessionId: string | null },
+): Promise<void> {
+  await transaction(scope, async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("update");
+    if (input.sessionId) await tx.delete(sessions).where(eq(sessions.id, input.sessionId));
+    if (input.factorId) {
+      await tx
+        .delete(twoFactors)
+        .where(and(eq(twoFactors.id, input.factorId), eq(twoFactors.userId, input.userId)));
+    }
+    await tx.execute(sql`
+      UPDATE users SET two_factor_enabled = false
+       WHERE id = ${input.userId}::uuid AND two_factor_enabled
+         AND NOT EXISTS (SELECT 1 FROM two_factors t WHERE t.user_id = users.id AND t.verified)`);
+  });
 }
 
 /**

@@ -16,7 +16,7 @@ import { ipKey, limiterKey, limiterRedis } from "@/server/security/rate-limit";
 import type * as RequestModule from "@/server/security/request";
 import type * as TurnstileModule from "@/server/security/turnstile";
 import { cookieHeaderFrom, TEST_PASSWORD, testEmail, totpFromUri } from "../fixtures/auth";
-import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { makePlaceholderPasskey, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 import { countEmailsTo, latestEmailTo } from "../support/mailpit";
 
 /**
@@ -90,6 +90,7 @@ afterAll(() => {
 async function staff(label: string): Promise<{ id: string; email: string }> {
   const user = await makeUser({ email: testEmail(label) });
   await makeStaff((await makeShop()).id, user.id, "staff");
+  await makePlaceholderPasskey(user.id);
   return { id: user.id, email: user.email };
 }
 

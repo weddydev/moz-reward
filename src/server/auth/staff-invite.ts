@@ -22,7 +22,7 @@ import { inviteTokenHash } from "@/server/security/invite-token";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import { recordAudit } from "@/server/services/audit";
 import { offList } from "./admin-ip";
-import { type HeldInvite, inviteUnusableFor, lookupInvite } from "./invite-lookup";
+import { type HeldInvite, inviteUnusableFor, isStaffReenrol, lookupInvite } from "./invite-lookup";
 import { hashPassword } from "./password";
 import type { AuthSession } from "./session";
 
@@ -148,6 +148,8 @@ export async function readInvitePage(input: {
   }
   if (!account) return { kind: "create", ...view };
   if (!account.hasPassword) {
+    // P5-14: a member's `reenrol` gives no password, so without one it leads nowhere.
+    if (isStaffReenrol(held)) return { kind: "closed" };
     return session && freshCustomerSession(session, input.now ?? Date.now())
       ? { kind: "set-password", name: session.user.name, ...view }
       : { kind: "verify-email", ...view };
@@ -168,7 +170,7 @@ function checkPassword(password: string): void {
 /**
  * Creates the account (or gives the signed-in customer a password). The browser then signs in with it: a
  * password-only session, which may do nothing but enrol the authenticator under this invite (mfa.ts + C-07 gate).
- * A re-enrolment invite never gives a password (its admin already has one).
+ * A re-enrolment invite, an admin's or a shop member's, never gives a password (its person already has one).
  */
 export async function startInviteAccount(input: {
   token: string;
@@ -183,11 +185,7 @@ export async function startInviteAccount(input: {
   const { email } = held;
   checkPassword(input.password);
   const account = await accountForEmail(SCOPE, email);
-  if (
-    inviteUnusableFor(held, account) ||
-    account?.hasPassword ||
-    (held.source === "admin" && held.preview.kind === "reenrol")
-  ) {
+  if (inviteUnusableFor(held, account) || account?.hasPassword || held.preview.kind === "reenrol") {
     throw new AppError("FORBIDDEN", INVITE_MESSAGES.wrongAccount);
   }
   if (account) {
@@ -283,7 +281,7 @@ function refusal(status: string): never {
 /**
  * Joins the team the invite is for. The definer re-checks everything under the invite's lock; the audit row is
  * written in the same transaction (design check MEDIUM 7). On a shop or admin `join` every session of the account
- * has ended (0006). An admin invite is accepted only from inside the admin IP allowlist when one is set (C-24, design
+ * has ended (0006); on a shop member's `reenrol` too, and nothing on the team changes (P5-14, 0153). An admin invite is accepted only from inside the admin IP allowlist when one is set (C-24, design
  * check L4; `headers` are the request's, null outside one), and every refusal of one is audited (L6).
  */
 export async function acceptInvite(input: {
@@ -299,6 +297,8 @@ export async function acceptInvite(input: {
   const hash = inviteTokenHash(input.token);
   const held = await lookupInvite(SCOPE, hash);
   if (held?.source === "admin") return acceptAdmin(held, session, input);
+  // The kind never changes (guard), so it can be read before the accept takes its lock.
+  const reenrol = held !== null && isStaffReenrol(held);
   const result = await transaction(SCOPE, async (tx) => {
     const r = await acceptInviteRow(
       SCOPE,
@@ -315,7 +315,7 @@ export async function acceptInvite(input: {
       await recordAudit(tx, {
         actorId: session.user.id,
         actorRole: "invitee",
-        action: "staff.invite_accepted",
+        action: reenrol ? "staff.second_factor_reenrolled" : "staff.invite_accepted",
         entity: "staff_invite",
         entityId: r.inviteId,
         meta: {

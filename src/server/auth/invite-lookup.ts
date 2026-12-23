@@ -23,14 +23,23 @@ export async function lookupInvite(scope: AuthScope, hash: string): Promise<Held
 /** The account at an invite's address, as `accountForEmail` reads it. */
 export type InviteAccount = NonNullable<Awaited<ReturnType<typeof accountForEmail>>>;
 
+/** P5-14: a shop member's re-enrolment link, made by an admin owner's two-step reset. */
+export const isStaffReenrol = (held: HeldInvite): boolean =>
+  held.source === "staff" && held.preview.kind === "reenrol";
+
 /**
  * Whether this account may not use this invite at all (P2-15 design check L4, by invite kind): a staff invite never for
  * an admin; an admin `join` invite not for an active admin (a removed admin re-joins); a re-enrolment invite only for
  * its target, who must be an active admin. Shared by the invite page's steps and the C-07 enrolment gate (security
- * review L-1: a staff invite to a reset admin's address must not enrol their second factor).
+ * review L-1: a staff invite to a reset admin's address must not enrol their second factor). P5-14: a shop member's
+ * `reenrol` only for the active member it names.
  */
 export function inviteUnusableFor(held: HeldInvite, account: InviteAccount | null): boolean {
-  if (held.source === "staff") return account?.isAdmin === true;
+  if (held.source === "staff") {
+    if (account?.isAdmin) return true;
+    if (held.preview.kind === "join") return false;
+    return !account || account.userId !== held.preview.targetUserId || !account.isActiveMember;
+  }
   if (held.preview.kind === "reenrol") {
     return !account || account.userId !== held.preview.targetUserId || !account.isActiveAdmin;
   }

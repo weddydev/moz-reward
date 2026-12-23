@@ -28,6 +28,11 @@ export async function deleteSessionByToken(scope: AuthScope, token: string): Pro
   await poolFor(scope).delete(sessions).where(eq(sessions.token, token));
 }
 
+/** P5-14: ends one session the identity layer has just created and may not keep (a two-step reset overtook it). */
+export async function deleteSessionById(scope: AuthScope, id: string): Promise<void> {
+  await poolFor(scope).delete(sessions).where(eq(sessions.id, id));
+}
+
 /**
  * P5-12 step D (design check M1): deletes the synthetic checks' sessions started more than
  * `SYNTHETIC_SESSION_MAX_MS` ago (the health job, every minute), so a run killed before its own clean-up leaves
