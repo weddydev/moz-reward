@@ -275,7 +275,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 
 - [x] P5-10 · Visual regression baselines
 - [x] P5-C closed with `/subphase-complete` (21 Dec, autopilot)
-- [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23). **Client's answer (H-134, 21 Dec): move the UK demo shops' data to production.** Non-UK demo shops (DI) are never moved: deleted after the demo on the human's word (resolves T-32)
+- [ ] P6-01 · Demo shops: move their staging data to production or start them fresh (decided with the client; resolves T-23). **Decided 23 Dec (human Badshah): start the UK demo shops fresh, nothing is moved** (replaces the client's answer of 21 Dec, H-134; the client is told by H-99). Non-UK demo shops (DI) are never moved: deleted after the demo on the human's word (resolves T-32)
 
 **P5-D · Production readiness**
 

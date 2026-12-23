@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-23 — P6-01: the UK demo shops start fresh on production (human Badshah, 19:21 IST)
+
+Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.
+Why: the bare minimum of data (DECISIONS 23 Dec "Data questions"): no real person's data is copied, so no notice, consent or legal basis for a move is needed.
+Consequence: the members, gold and history on the demo shops are not carried over. The shop-move tool is never run (no export, dry runs included); once the client has agreed it is removed from the code (T-34, with migration 0152's function). Staging's copies are deleted later, only on the human's word, with C-324 and C-325 as before.
+
 ## 2026-12-23 — Demo feedback: reviews show at once, and the sheet says why help or Google is missing (P3-01–P3-03, lane A)
 
 Decision: every private review, 1 to 5 stars alike, sends the same live hint (no rating, no name) to the shop's open pages and the customer's own devices; before, 1–2 stars reached an open dashboard and nothing refreshed the customer's page. "Confirm your age" stands where review help would be for a member who hasn't answered yet (the 18+ rule itself stays, it is in the published terms and privacy policy). A shop without a Google Place ID reads on its Feedback page that customers can't post on Google yet. A points request leaves the owner's list as soon as it is decided, before the page refreshes.
@@ -3474,6 +3480,8 @@ Why: the client demos in Saudi Arabia after 23 Dec; bare minimum that makes sign
 Consequence / revisit when: before any real non-UK launch: languages/RTL, local compliance, per-shop zone for all rules, local billing. `wip/P5-13` step A (CI 50740435653 green) stays parked until DI closes.
 
 ## 2026-12-21 — P6-01: UK demo shops move to production (H-134)
+
+**Replaced 23 Dec 2026: they start fresh (DECISIONS 23 Dec "P6-01: the UK demo shops start fresh").**
 Decision: the client's answer is option (a): the UK demo shops' staging data (shops, members, points, rewards) moves to production at launch. Non-UK demo shops are excluded.
 Why: client's choice (talha.syed's word, 21 Dec).
 Consequence / revisit when: P6-01 builds a scoped, tested data move (resolves T-23); staging demo data stays real (CLAUDE.md "Staging stays unbroken").
