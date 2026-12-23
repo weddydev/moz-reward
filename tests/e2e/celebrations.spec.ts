@@ -815,3 +815,29 @@ test("[P1-15] the celebration holds 60 fps under 4× CPU throttling @fps", async
   expect(m.fps).toBeGreaterThanOrEqual(55);
   expect(m.p95).toBeLessThanOrEqual(20);
 });
+
+test("[P5-14] View receipt on the gold moment: the receipt takes the focus, with a name", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  const me = await signInAs("customer");
+  const { shopId } = await seedShop(page.request, me.userId);
+  await approveVisit(page.request, { shopId, userId: me.userId, amountPence: 840 });
+  await page.goto("/wallet");
+  await expect(moment(page)).toBeVisible({ timeout: SERVER_MS });
+  await page.getByTestId("celebration-receipt").click();
+  const receipt = moment(page).getByRole("group", { name: "Receipt" });
+  await expect(receipt).toBeFocused();
+  await expect(receipt.getByTestId("receipt-card")).toBeVisible();
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await receipt.scrollIntoViewIfNeeded();
+    await shoot(`celebration-receipt-${String(width)}`, { fullPage: false });
+  }
+});

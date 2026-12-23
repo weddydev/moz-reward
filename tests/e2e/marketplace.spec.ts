@@ -16,6 +16,7 @@ type SeedListing = {
   category: string;
   description?: string;
   status?: "active" | "sold";
+  photos?: number;
   business?: { name: string; address: string };
 };
 type Seeded = { sellerUserId: string; sellerCode: string; ids: string[] };
@@ -274,4 +275,38 @@ test("[P4-01] seller profile: Report and Block; the blocked seller's listings le
   await expect(
     page.getByTestId("listing-card").filter({ hasText: `Desk lamp ${tag}` }),
   ).toBeVisible();
+});
+
+test("[P5-14] a listing's photos: each a slide with its place, stepped by the thumbnails", async ({
+  page,
+  shoot,
+}) => {
+  const tag = unique();
+  const { ids } = await seed(page, "Leo Hart", [
+    { title: `Desk lamp ${tag}`, pricePence: 1500, category: "home", photos: 3 },
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/market/${ids[0] ?? ""}`);
+  await hydrated(page);
+  const gallery = page.getByRole("group", { name: `Photos of Desk lamp ${tag}` });
+  const slides = gallery.getByRole("group");
+  await expect(slides).toHaveCount(3);
+  await expect(slides.nth(2)).toHaveAccessibleName("Photo 3 of 3");
+  await expect
+    .poll(() =>
+      slides
+        .nth(0)
+        .locator("img")
+        .evaluate((i: HTMLImageElement) => i.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(page.getByTestId("seller-card").getByRole("link")).toHaveAccessibleName(
+    /^Leo H\. .*View profile$/,
+  );
+  await page.getByRole("button", { name: "Show photo 2" }).click();
+  await expect(slides.nth(1)).toBeInViewport({ ratio: 0.9 });
+  await expect(page.locator(".m-listing-count")).toHaveText("2 / 3");
+  await page.getByRole("button", { name: "Show photo 1" }).click();
+  await expect(slides.nth(0)).toBeInViewport({ ratio: 0.9 });
+  await shootAll(page, shoot, "listing-photos");
 });
