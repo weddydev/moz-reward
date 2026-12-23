@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-camera by talha.syed since 2026-12-23 15:38
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -29,7 +29,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-A-rehash | A | wip/fu-A-rehash | 2026-12-23 12:46 | src/server/jobs/rehash.ts scripts/keys-rehash.ts src/server/security/key-rotation.ts scripts/bundle-cli.ts src/lib/audit-catalog.ts docs/RUNBOOK.md docs/SECURITY.md docs/plans/ |
 | fu-A-p6low | A | wip/fu-A-p6low | 2026-12-23 12:54 | src/lib/sentry-scrub.ts src/server/jobs/redact.ts src/lib/moderation/contact.ts src/server/jobs/erasure-backstop.ts src/server/jobs/handlers.ts src/features/join src/features/auth src/features/offline docs/plans/ |
 | fu-B-ki112 | B | wip/fu-B-ki112 | 2026-12-23 13:50 | tests/e2e/support/ tests/support/ |
-| fu-A-camera | A | wip/fu-A-camera | 2026-12-23 14:08 | src/lib/static-security-headers.ts src/features/scan src/server/security/headers.test.ts tests/e2e/security-headers.spec.ts tests/e2e/security-conformance.spec.ts tests/e2e/scan-camera.spec.ts docs/SECURITY.md |
 | fu-B-c324 | B | wip/fu-B-c324 | 2026-12-23 15:34 | infra/postgres/ infra/host/ infra/backup/ scripts/ src/server/shop-move/ tests/integration/ tests/rehearsal/ docs/ |
 
 ## Shared-file locks
@@ -38,6 +37,5 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | Path | Lane | Item | Since |
 |---|---|---|---|
 | package.json | A | fu-A-rehash | 2026-12-23 14:04 |
-| next.config.ts | A | fu-A-camera | 2026-12-23 15:03 |
 | tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-p6low | 2026-12-23 15:22 |
 | src/styles/molten.css | A | fu-A-p6low | 2026-12-23 15:22 |
