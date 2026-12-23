@@ -498,6 +498,15 @@ describe("[P6-01] moz-shop-move: the role and the order [1] [4]", () => {
     expect(ok(IMPORT, { fail: "reconcile" }).stderr).toContain(`${USER} email mute`);
   });
 
+  // Found by the rehearsal: moz-backup's gpg touches the terminal, and the import stood still with the worker stopped.
+  it.each(["TTOU", "TTIN"])("a step that touches the terminal isn't stopped (SIG%s)", (signal) => {
+    const late = path.join(t, "late");
+    const child = `( sleep 2; echo late >"$1"; kill -CONT $$ ) & kill -${signal} $$; [[ -e $1 ]] || echo went on`;
+    const program = `source "$1"; attended bash -c "$2" _ "$3"`;
+    const r = spawnSync(bash, ["-c", program, "_", script, child, late], { encoding: "utf8" });
+    expect(r.stdout.trim()).toBe("went on");
+  });
+
   it("a failed backup stops it: no role, no import", () => {
     ready();
     const ran = move(IMPORT, { fail: "backup" });

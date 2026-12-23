@@ -328,11 +328,15 @@ take_deploy_lock() {
 release_deploy_lock() { exec 9>&-; }
 
 # attended <command…>: runs it so that a signal is acted on at once (bash runs a trap only between foreground commands),
-# in a process group of its own, so that all of it can be ended, and Ctrl-C reaches only this script.
+# in a process group of its own, so that all of it can be ended, and Ctrl-C reaches only this script. Such a group is
+# stopped, for good, when it touches the terminal (the backup's gpg does), so it is told not to mind.
 attended() {
   local rc=0
   set -m
-  "$@" 8>&- &
+  {
+    trap '' TTIN TTOU
+    "$@"
+  } 8>&- &
   CHILD=$!
   set +m
   wait "$CHILD" || rc=$?
