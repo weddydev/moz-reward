@@ -70,7 +70,7 @@ Two items landed and checked on staging (P5-13 steps A + B, the `domutils` secur
 - Sentry glance for tonight's Deploys: **done, clean** (Badshah's screenshot, 23 Dec ~10:04 IST: project mozrewards, all environments, last 24 h, 0 unresolved issues)
 - H-138: **answered 23 Dec, "all default"** (DECISIONS 23 Dec; new work C-323, C-324 for P6-01)
 - H-24 item 4: **confirmed 23 Dec** (DECISIONS 23 Dec)
-- H-137 (2) — reload the SSH key — needed before any host step from this laptop
+- H-137 (2): **done 23 Dec**, the key is loaded and the server accepts it (again after a restart)
 ### Decisions to review
 - domutils is pinned one major version above what its parent asks for, because no parent release uses the fixed version — undo: remove the override once `html-to-text` moves (DECISIONS 23 Dec)
 - Shop-move tool: opt-outs move, opt-ins and birthdays don't; private offers stay behind; staff arrive inactive (DECISIONS 23 Dec, H-138)
