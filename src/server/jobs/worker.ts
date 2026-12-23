@@ -19,6 +19,7 @@ import { HANDLERS } from "./handlers";
 import { createLogThrottle } from "./log-throttle";
 import { redact, redactText } from "./redact";
 import { type JobDef, jobDef, QUEUE_NAMES, QUEUES, type QueueName } from "./registry";
+import { SCHEDULES } from "./scheduler";
 import type { Redis } from "ioredis";
 
 /**
@@ -166,6 +167,17 @@ type Entry = {
 };
 
 /**
+ * A run of a schedule only a newer release knows (fu-A-p512host G): after a rollback its schedules stay registered on
+ * purpose (`registerSchedules` leaves unknown ids alone) and keep firing here. Both the job name and the schedule id
+ * must be unknown to this release; a known job without a handler, or our own schedule, is a bug and dead-letters.
+ */
+const isUnknownSchedule = (queue: string, job: Job): boolean =>
+  queue === "scheduled" &&
+  Boolean(job.repeatJobKey) &&
+  jobDef(queue, job.name) === undefined &&
+  !SCHEDULES.some((s) => s.id === job.repeatJobKey);
+
+/**
  * Opens the versioned envelope (upgrading old payloads), defers payloads from a newer version, skips an
  * outbox job whose side effect is already recorded (replay), runs the handler and records completion.
  * `lookup` is injectable so tests can run a registry of their own (payload versioning, AC4).
@@ -184,6 +196,15 @@ export function jobProcessor(
         log("job.deferred_unknown_name", { queue, job: job.name, id: job.id });
         await job.moveToDelayed(Date.now() + FUTURE_VERSION_DELAY_MS, token);
         throw new DelayedError();
+      }
+      if (isUnknownSchedule(queue, job)) {
+        log("job.skipped_unknown_schedule", {
+          queue,
+          job: job.name,
+          id: job.id,
+          schedule: job.repeatJobKey,
+        });
+        return { skipped: "unknown_schedule" };
       }
       throw new UnrecoverableError(`No handler for ${queue}:${job.name}`);
     }
