@@ -917,6 +917,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "admin_members_cascading", // P2-15 (moz_admin_team)
       "admin_overview", // P2-15 L2: the Overview's aggregates, NULL sections per role (moz_admin_overview)
       "admin_reset_second_factor", // P2-15 H2: moz_app only (moz_admin_2fa_reset)
+      "admin_reset_staff_second_factor", // P5-14: a shop member's reset, no EXECUTE before step B (moz_admin_2fa_reset)
       "admin_team", // P2-15: the Team page's member list, admin owner only (moz_admin_team)
       "admin_team_has_email", // P2-15: the Invite form's friendly message (moz_admin_team)
       "admin_unblock_user", // P2-13 (moz_account_block)

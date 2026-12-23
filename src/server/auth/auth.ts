@@ -50,7 +50,13 @@ import { breakGlassMethod, recordBreakGlassSignIn } from "./break-glass";
 import { authCookieOptions } from "./cookies";
 import { scheduleSignInSignal } from "./device-signal";
 import { inviteTokenFromCookieHeader } from "./invite-cookie";
-import { inviteAllowsEnrolment, recordInviteEnrolment } from "./invite-enrolment";
+import {
+  enrolmentInvite,
+  type PendingEnrolment,
+  pendingEnrolment,
+  recordInviteEnrolment,
+  takeBackEnrolment,
+} from "./invite-enrolment";
 import { betterAuthIpOptions } from "./ip";
 import { betterAuthLogger } from "./logger";
 import { checkMagicLinkRequest, deliverMagicLink } from "./magic-link";
@@ -80,6 +86,12 @@ import {
   sessionPastRoleLimit,
 } from "./privileged";
 import { DISABLED_PATHS } from "./routes";
+import {
+  hasConfirmedFactor,
+  passwordChangeBlocked,
+  sessionStillAllowed,
+  sessionWall,
+} from "./second-factor-wall";
 import { googleProviderOptions, socialSignUpAllowed } from "./social";
 import {
   type AttemptOutcome,
@@ -137,9 +149,23 @@ type PendingAttempt =
 const pendingAttempts = new WeakMap<Request, PendingAttempt>();
 
 /** Enrolment verifies the before hook let through under an invite: the after hook records them (C-07). */
-const pendingEnrolments = new WeakMap<Request, string>();
+const pendingEnrolments = new WeakMap<Request, PendingEnrolment>();
+/** The session a passkey registration runs in, kept from the before hook to the after hook (P5-14). */
+const passkeySessions = new WeakMap<Request, string>();
 
-const ENROL_REFUSED = "Open the invite link from your email to set up two-step verification.";
+const PASSKEY_NOT_KEPT_MESSAGE =
+  "You've been signed out, so the passkey wasn't added. Sign in again.";
+
+const PASSKEY_NOT_CHECKED_MESSAGE =
+  "Something went wrong, so the passkey wasn't added. Please try again in a moment.";
+
+const ENROL_REFUSED = "Open the link from your email again to set up two-step verification.";
+
+/** P5-14 rule 4: an active team member without a second factor, in a browser that doesn't hold their own link. */
+const TWO_STEP_LINK_NEEDED = {
+  code: "TWO_STEP_LINK_NEEDED",
+  message: "Open the link in your two-step verification email on this device, then sign in.",
+} as const;
 
 /** 401 = wrong credential; any other error = the credential was not judged; no error = correct. */
 function attemptOutcome(returned: unknown): AttemptOutcome {
@@ -320,11 +346,16 @@ function createAuth() {
               if (attempt && attempt.kind !== "password") attempt.deniedBy = ADMIN_IP_DENIED_REASON;
               throw new APIError("UNAUTHORIZED", { message: "Invalid email or password" });
             }
+            // P5-14 rule 4: after a two-step reset the password alone opens nothing (second-factor-wall.ts).
+            const wall = await sessionWall(session.userId, hookHeaders(ctx), {
+              trusted: isTest && !ctx?.request,
+            });
+            if (wall === "refused") throw new APIError("FORBIDDEN", TWO_STEP_LINK_NEEDED);
             // A code counts only in the sign-in challenge (no session yet); a passkey counts over any session,
             // e.g. a stale one (C-16). Rules and why: `sessionIsMfaVerified` (audit security #5).
             const hasSession =
               isMfaSessionPath(ctx?.path) && ctx ? (await getSessionFromCtx(ctx)) !== null : false;
-            const mfaVerified = sessionIsMfaVerified(ctx?.path, hasSession);
+            const mfaVerified = wall === "open" && sessionIsMfaVerified(ctx?.path, hasSession);
             // P5-07 (plan row 7, MED-9): a break-glass sign-in (every path, passkey included) writes its audit row
             // and critical alert in one transaction before the session exists; if that fails, no session.
             if (mfaVerified && (await isBreakGlassUser(session.userId))) {
@@ -346,6 +377,14 @@ function createAuth() {
           // SECURITY §12: staff/admin sign-ins are audit-logged. Only the MFA-verified session is a sign-in;
           // the password step alone is not (failures are throttled and counted in staff-login.ts).
           after: async (session, ctx) => {
+            // P5-14: a two-step reset may have committed while this session was being inserted: asked again, now that
+            // the row is there, before anything treats it as a sign-in.
+            const allowed = await sessionStillAllowed(
+              { id: session.id, userId: session.userId, mfaVerified: session.mfaVerified === true },
+              hookHeaders(ctx),
+              { trusted: isTest && !ctx?.request },
+            );
+            if (!allowed) throw new APIError("FORBIDDEN", TWO_STEP_LINK_NEEDED);
             // P4-08 (C-102): a hashed device signal for the fraud rules, recorded after the response and bounded,
             // so it never delays or fails the sign-in (S5). Staff/admins only from the MFA-verified session.
             scheduleSignInSignal(session.userId, hookHeaders(ctx), {
@@ -435,6 +474,13 @@ function createAuth() {
             throw new APIError("FORBIDDEN", { message: BREAK_GLASS_SEALED_MESSAGE });
           }
         }
+        // P5-14 rule 4: a team member whose second factor was reset sets it up again before anything else.
+        if (ctx.path === "/change-password" && (ctx.request || !isTest)) {
+          const current = await getSessionFromCtx(ctx);
+          if (current && (await passwordChangeBlocked(current.user.id))) {
+            throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+          }
+        }
         if (ctx.path === "/update-user") {
           // Only a display name may change here (P0-19): bounded, no other field (email, image, roles…).
           const problem = updateUserProblem(ctx.body);
@@ -512,14 +558,19 @@ function createAuth() {
           const enrolling =
             current !== null &&
             current.session.mfaVerified !== true &&
-            (ctx.path === "/two-factor/enable" || current.user.twoFactorEnabled !== true);
+            (ctx.path === "/two-factor/enable" ||
+              current.user.twoFactorEnabled !== true ||
+              // The flag without a proven factor (an enrolment cut off half-way) is still an enrolment.
+              !(await hasConfirmedFactor(current.user.id)));
           if (current && enrolling) {
             const token = inviteTokenFromCookieHeader(ctx.request.headers.get("cookie"));
-            if (!(await inviteAllowsEnrolment(token, current.user))) {
-              throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
-            }
-            if (ctx.path !== "/two-factor/enable" && token) {
-              pendingEnrolments.set(ctx.request, token);
+            const held = await enrolmentInvite(token, current.user);
+            if (!held || !token) throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+            if (ctx.path !== "/two-factor/enable") {
+              const pending = await pendingEnrolment(token, held, current.session);
+              // P5-14: under a `reenrol` an enrolment must be one that can be taken back.
+              if (!pending) throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
+              pendingEnrolments.set(ctx.request, pending);
             }
           }
         }
@@ -612,6 +663,8 @@ function createAuth() {
           if (!granted) {
             throw new APIError("FORBIDDEN", { message: PASSKEY_STEP_UP_MESSAGE });
           }
+        } else if (ctx.request) {
+          passkeySessions.set(ctx.request, current.session.id);
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -654,11 +707,33 @@ function createAuth() {
         ) {
           const added = ctx.context.returned as { id?: unknown; userId?: unknown } | undefined;
           if (added && typeof added.userId === "string") {
+            const { dropNewPasskey, keepNewPasskey, recordPasskeyAdded } =
+              await import("./passkeys");
+            const passkeyId = typeof added.id === "string" ? added.id : null;
+            // P5-14: a two-step reset may have ended this session while the passkey was being stored.
+            let kept: boolean;
             try {
-              const { recordPasskeyAdded } = await import("./passkeys");
+              kept = await keepNewPasskey({
+                userId: added.userId,
+                passkeyId,
+                sessionId: passkeySessions.get(ctx.request) ?? null,
+              });
+            } catch (err) {
+              const ids = { userId: added.userId, passkeyId };
+              log().error({ err, ...ids }, "new passkey not checked against a two-step reset");
+              try {
+                if (passkeyId) await dropNewPasskey({ userId: added.userId, passkeyId });
+              } catch (dropErr) {
+                // A person has to put this right: RUNBOOK §63 (the passkey would count as a second factor).
+                log().error({ err: dropErr, ...ids }, "new passkey neither checked nor removed");
+              }
+              throw new APIError("SERVICE_UNAVAILABLE", { message: PASSKEY_NOT_CHECKED_MESSAGE });
+            }
+            if (!kept) throw new APIError("FORBIDDEN", { message: PASSKEY_NOT_KEPT_MESSAGE });
+            try {
               await recordPasskeyAdded({
                 userId: added.userId,
-                passkeyId: typeof added.id === "string" ? added.id : null,
+                passkeyId,
                 ip: clientIp(ctx.request.headers),
               });
             } catch (err) {
@@ -668,16 +743,37 @@ function createAuth() {
         }
         // C-07: a successful enrolment under an invite is remembered with the session it created (design check Q1),
         // so the invitee can accept from that session without signing in twice. Only on success.
-        const enrolToken = ctx.request ? pendingEnrolments.get(ctx.request) : undefined;
-        if (enrolToken && ctx.request) {
+        const enrolment = ctx.request ? pendingEnrolments.get(ctx.request) : undefined;
+        if (enrolment && ctx.request) {
           pendingEnrolments.delete(ctx.request);
-          const created = ctx.context.newSession;
-          if (created && !(ctx.context.returned instanceof APIError)) {
+          const { returned, newSession } = ctx.context;
+          const sessionId =
+            returned instanceof APIError ? null : (newSession?.session.id ?? enrolment.sessionId);
+          let recorded = false;
+          if (sessionId) {
             try {
-              await recordInviteEnrolment(enrolToken, created.user.id, created.session.id);
+              recorded = await recordInviteEnrolment(enrolment.token, enrolment.userId, sessionId);
             } catch (err) {
-              // Not fatal: the invitee can still accept after signing in with password + code.
+              // Not fatal under a `join`: the invitee can still accept after signing in with password + code.
               log().error({ err }, "invite enrolment not recorded");
+            }
+          }
+          // P5-14: under a `reenrol` it is. The link was revoked, ran out or was replaced by another reset meanwhile,
+          // so no factor, flag or session of this enrolment stays. A wrong code (401) changed nothing.
+          const wrongCode = returned instanceof APIError && returned.statusCode === 401;
+          if (enrolment.reenrol && !recorded && !wrongCode) {
+            try {
+              await takeBackEnrolment(enrolment, sessionId);
+            } catch (err) {
+              // The one state a person has to put right: RUNBOOK §63 (reset the account again).
+              log().error(
+                { err, userId: enrolment.userId, inviteId: enrolment.reenrol.inviteId },
+                "two-step enrolment neither recorded nor taken back",
+              );
+            }
+            if (sessionId) {
+              deleteSessionCookie(ctx);
+              throw new APIError("FORBIDDEN", { message: ENROL_REFUSED });
             }
           }
         }

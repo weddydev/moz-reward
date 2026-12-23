@@ -1096,7 +1096,9 @@ export async function resetDemo(
  * Emails of staff/admin accounts without a verified TOTP (C-07; P2-04): an active team or admin row, or a password
  * credential (only staff and admins have one). Such an account could otherwise sign in half-way. An account whose
  * address has an open, unexpired staff invite is exempt: it is between setting its password and enrolling under
- * that invite (enrolment needs the invite, auth.ts). The seed refuses to finish on staging while any other exists.
+ * that invite (enrolment needs the invite, auth.ts). So is a shop member whose latest two-step reset link is not yet
+ * accepted, open, expired or revoked (P5-14): their password opens nothing without a link (second-factor-wall.ts), and
+ * a lost phone must not stop every deploy. The seed refuses to finish on staging while any other exists.
  *
  * `excludeLoadSeed` (P2-16 step K, KI-336; security design check 7 Dec, DECISIONS "P2-16 K"): off by default. When on,
  * the P2-16 load seed's staff are left out and counted, but only those with no way to sign in or enrol at all: a load
@@ -1117,6 +1119,12 @@ export async function privilegedTotpCheck(
      WHERE ${staffInvites.email} = lower(${users.email}) AND ${staffInvites.acceptedAt} IS NULL
        AND ${staffInvites.revokedAt} IS NULL AND now() < ${staffInvites.expiresAt}
   )`;
+  const waitingToReenrol = sql`(
+    coalesce((SELECT ${staffInvites.acceptedAt} IS NULL FROM ${staffInvites}
+               WHERE ${staffInvites.targetUserId} = ${users.id} AND ${staffInvites.kind} = 'reenrol'
+               ORDER BY ${staffInvites.createdAt} DESC, ${staffInvites.id} DESC LIMIT 1), false)
+    AND NOT EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id})
+  )`;
   const loadSeedStaff = sql<boolean>`(
     ${users.id}::text LIKE ${loadIdLike("staff")}
     AND lower(${users.email}) LIKE ${`%@${LOAD_EMAIL_DOMAIN}`}
@@ -1135,6 +1143,7 @@ export async function privilegedTotpCheck(
         privileged,
         or(eq(users.twoFactorEnabled, false), isNull(twoFactors.id)),
         sql`NOT ${openInvite}`,
+        sql`NOT ${waitingToReenrol}`,
       ),
     )
     .orderBy(users.email);

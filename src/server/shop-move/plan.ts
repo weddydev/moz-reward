@@ -554,6 +554,8 @@ export const MOVE_PLAN = {
       shopId: given("the moved shop"),
       email: given("the longest-serving active owner's address"),
       role: set("owner", "the owner invites the rest of the team"),
+      kind: omit("the default, join"),
+      targetUserId: omit("only a two-step reset names one"),
       perAwardLimit: set(null, "owners have none"),
       canRevealPhone: omit("off by default; owners always may"),
       tokenHash: given("the hash of random bytes nobody has: it can't be used"),

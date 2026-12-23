@@ -22,7 +22,7 @@ import { inviteTokenHash } from "@/server/security/invite-token";
 import { ipLimit, limitOrThrow } from "@/server/security/rate-limit";
 import { recordAudit } from "@/server/services/audit";
 import { offList } from "./admin-ip";
-import { type HeldInvite, inviteUnusableFor, lookupInvite } from "./invite-lookup";
+import { type HeldInvite, inviteUnusableFor, isStaffReenrol, lookupInvite } from "./invite-lookup";
 import { hashPassword } from "./password";
 import type { AuthSession } from "./session";
 
@@ -57,7 +57,8 @@ export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 128;
 
 export const INVITE_MESSAGES = {
-  closed: "This invite link no longer works. Ask the person who invited you for a new one.",
+  closed:
+    "This link no longer works. Ask the person who invited you, or Moz Rewards, for a new one.",
   wrongAccount:
     "This invite can't be used with this account. Sign out, then open the link from your email again.",
   verifyEmailFirst: "Sign in with an email link first, so we know this address is yours.",
@@ -68,9 +69,15 @@ export const INVITE_MESSAGES = {
   ipNotAllowed: "Admin invites can only be accepted from an approved network. Ask the admin owner.",
 } as const;
 
-/** What the invite page shows: a shop's team (P2-04), or the admin team (P2-15, `join` or a re-enrolment). */
+/** What the invite page shows: a shop's team (P2-04) or the admin team (P2-15), a `join` or a two-step re-enrolment. */
 export type InviteView =
-  | { team: "shop"; shopName: string; role: ShopRole; email: string }
+  | {
+      team: "shop";
+      inviteKind: AdminInviteKind;
+      shopName: string;
+      role: ShopRole;
+      email: string;
+    }
   | { team: "admin"; inviteKind: AdminInviteKind; role: AdminTeamRole; email: string };
 
 export type InvitePageState =
@@ -112,6 +119,7 @@ function viewOf(held: HeldInvite): InviteView {
   }
   return {
     team: "shop",
+    inviteKind: held.preview.kind ?? "join",
     shopName: held.preview.shopName ?? "",
     role: held.preview.role ?? "staff",
     email: held.preview.email ?? "",
@@ -148,6 +156,8 @@ export async function readInvitePage(input: {
   }
   if (!account) return { kind: "create", ...view };
   if (!account.hasPassword) {
+    // P5-14: a member's `reenrol` gives no password, so without one it leads nowhere.
+    if (isStaffReenrol(held)) return { kind: "closed" };
     return session && freshCustomerSession(session, input.now ?? Date.now())
       ? { kind: "set-password", name: session.user.name, ...view }
       : { kind: "verify-email", ...view };
@@ -168,7 +178,7 @@ function checkPassword(password: string): void {
 /**
  * Creates the account (or gives the signed-in customer a password). The browser then signs in with it: a
  * password-only session, which may do nothing but enrol the authenticator under this invite (mfa.ts + C-07 gate).
- * A re-enrolment invite never gives a password (its admin already has one).
+ * A re-enrolment invite, an admin's or a shop member's, never gives a password (its person already has one).
  */
 export async function startInviteAccount(input: {
   token: string;
@@ -183,11 +193,7 @@ export async function startInviteAccount(input: {
   const { email } = held;
   checkPassword(input.password);
   const account = await accountForEmail(SCOPE, email);
-  if (
-    inviteUnusableFor(held, account) ||
-    account?.hasPassword ||
-    (held.source === "admin" && held.preview.kind === "reenrol")
-  ) {
+  if (inviteUnusableFor(held, account) || account?.hasPassword || held.preview.kind === "reenrol") {
     throw new AppError("FORBIDDEN", INVITE_MESSAGES.wrongAccount);
   }
   if (account) {
@@ -264,7 +270,12 @@ export const ACCEPT_MESSAGES: Partial<Record<AcceptStatus | AdminAcceptStatus, s
 };
 
 export type AcceptResult =
-  | { team: "shop"; status: "accepted" | "already_member"; shopId: string }
+  | {
+      team: "shop";
+      status: "accepted" | "already_member";
+      kind: AdminInviteKind;
+      shopId: string;
+    }
   | { team: "admin"; status: "accepted" | "already_member"; kind: AdminInviteKind };
 
 function refusal(status: string): never {
@@ -283,7 +294,7 @@ function refusal(status: string): never {
 /**
  * Joins the team the invite is for. The definer re-checks everything under the invite's lock; the audit row is
  * written in the same transaction (design check MEDIUM 7). On a shop or admin `join` every session of the account
- * has ended (0006). An admin invite is accepted only from inside the admin IP allowlist when one is set (C-24, design
+ * has ended (0006); on a shop member's `reenrol` too, and nothing on the team changes (P5-14, 0153). An admin invite is accepted only from inside the admin IP allowlist when one is set (C-24, design
  * check L4; `headers` are the request's, null outside one), and every refusal of one is audited (L6).
  */
 export async function acceptInvite(input: {
@@ -299,6 +310,8 @@ export async function acceptInvite(input: {
   const hash = inviteTokenHash(input.token);
   const held = await lookupInvite(SCOPE, hash);
   if (held?.source === "admin") return acceptAdmin(held, session, input);
+  // The kind never changes (guard), so it can be read before the accept takes its lock.
+  const reenrol = held !== null && isStaffReenrol(held);
   const result = await transaction(SCOPE, async (tx) => {
     const r = await acceptInviteRow(
       SCOPE,
@@ -315,7 +328,7 @@ export async function acceptInvite(input: {
       await recordAudit(tx, {
         actorId: session.user.id,
         actorRole: "invitee",
-        action: "staff.invite_accepted",
+        action: reenrol ? "staff.second_factor_reenrolled" : "staff.invite_accepted",
         entity: "staff_invite",
         entityId: r.inviteId,
         meta: {
@@ -329,7 +342,12 @@ export async function acceptInvite(input: {
     return r;
   });
   if ((result.status === "accepted" || result.status === "already_member") && result.shopId) {
-    return { team: "shop", status: result.status, shopId: result.shopId };
+    return {
+      team: "shop",
+      status: result.status,
+      kind: reenrol ? "reenrol" : "join",
+      shopId: result.shopId,
+    };
   }
   return refusal(result.status);
 }

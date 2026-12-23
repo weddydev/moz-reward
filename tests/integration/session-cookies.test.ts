@@ -12,7 +12,13 @@ import {
   testEmail,
   totpFromUri,
 } from "../fixtures/auth";
-import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import {
+  makeAdmin,
+  makePlaceholderPasskey,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "../fixtures/factories";
 import { firstLink, latestEmailTo } from "../support/mailpit";
 
 const ORIGIN = "http://localhost:3000";
@@ -54,7 +60,10 @@ const near = (actual: number | null, expected: number): void => {
 async function staffUser(label: string, role: "staff" | "admin") {
   const user = await makeUser({ email: testEmail(label) });
   if (role === "admin") await makeAdmin(user.id, "owner");
-  else await makeStaff((await makeShop()).id, user.id, "staff");
+  else {
+    await makeStaff((await makeShop()).id, user.id, "staff");
+    await makePlaceholderPasskey(user.id);
+  }
   return user;
 }
 
@@ -76,7 +85,7 @@ describe("[P0-19] session cookie lifetime per role (SECURITY §2, §5)", () => {
     expect(cookie.attrs).toEqual(expect.arrayContaining(["httponly", "samesite=lax", "path=/"]));
   });
 
-  it("staff (password only, before enrolling 2FA): at most 12 hours", async () => {
+  it("staff (password step only): at most 12 hours", async () => {
     const user = await staffUser("cookie-staff", "staff");
     const res = await post("/sign-in/email", { email: user.email, password: TEST_PASSWORD });
     expect(res.status).toBe(200);

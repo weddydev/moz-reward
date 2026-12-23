@@ -55,8 +55,9 @@ export default async function StaffSecurityPage({
         // C-07 (P2-04): two-step verification is turned on only under a staff invite, from the invite page.
         <div className="flex flex-col gap-3" data-testid="enrol-needs-invite">
           <p className="text-body">
-            Two-step verification isn&apos;t on for this account yet. Open the invite link from your
-            email to set it up. If it has expired, ask whoever invited you to send a new one.
+            Two-step verification isn&apos;t on for this account yet. Open the link from your email
+            to set it up. If it has expired, ask the person who invited you, or Moz Rewards, for a
+            new one.
           </p>
           <SignOutButton to="/staff/sign-in" />
         </div>

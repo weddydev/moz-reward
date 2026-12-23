@@ -14,7 +14,13 @@ import type * as RequestModule from "@/server/security/request";
 import { hashIp } from "@/server/services/audit";
 import { markSessionMfaVerified } from "@/server/testing/factories";
 import { cookieHeaderFrom, TEST_PASSWORD, testEmail } from "../fixtures/auth";
-import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import {
+  makeAdmin,
+  makePlaceholderPasskey,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "../fixtures/factories";
 import { registerSoftPasskey, softAuthenticator } from "../support/webauthn";
 
 /**
@@ -159,6 +165,7 @@ describe("[P0-12] C-24 admin IP allowlist at sign-in", () => {
     expect((await signIn(both.email, TEST_PASSWORD, offList())).status).toBe(401);
     const user = await makeUser({ email: testEmail("allow-staff") });
     await makeStaff((await makeShop()).id, user.id, "staff");
+    await makePlaceholderPasskey(user.id);
     expect((await signIn(user.email, TEST_PASSWORD, offList())).status).toBe(200);
   });
 

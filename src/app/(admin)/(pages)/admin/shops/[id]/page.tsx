@@ -6,13 +6,15 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { poundsText } from "@/features/admin/billing-view";
+import { ResetTwoStep } from "@/features/admin/shops/ResetTwoStep";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { categoryLabel } from "@/features/landing/view";
 import { formatDay } from "@/lib/billing";
-import { formatDate } from "@/lib/format-date";
+import { formatDate, formatTime } from "@/lib/format-date";
 import { adminShopActionProblem, closureRedeemUntil } from "@/lib/shop-admin";
+import { type ResetLink, resetLinkState, type ResetLinkState } from "@/lib/staff-second-factor";
 import { isAppError } from "@/server/errors";
 import { gateAdminRoute } from "@/server/portal/gate";
 import {
@@ -33,6 +35,14 @@ const METHOD: Readonly<Record<string, string>> = {
   card: "Card",
   cash: "Cash",
   other: "Other",
+};
+
+const RESET_LINK: Readonly<Record<ResetLinkState, (link: ResetLink) => string>> = {
+  sending: () => "Two-step was reset. The link is on its way.",
+  sent: (l) =>
+    `Two-step was reset. The link works until ${formatTime(l.expiresAt)}, ${formatDate(l.expiresAt)}.`,
+  not_sent: () => "Link not sent: reset again.",
+  expired: () => "Link expired: reset again.",
 };
 
 async function load(
@@ -65,6 +75,45 @@ function Section({
         {children}
       </Card>
     </section>
+  );
+}
+
+/** P5-14 (admin owner only: support gets no facts): Reset two-step, or why not, and how the last link stands. */
+function TwoStepReset({
+  shopId,
+  member,
+  facts,
+  self,
+}: {
+  shopId: string;
+  member: AdminShopDetail["staff"][number];
+  facts: NonNullable<AdminShopDetail["resets"]>[number] | undefined;
+  self: boolean;
+}): React.JSX.Element | null {
+  if (!facts || self) return null;
+  const note = facts.isAdmin
+    ? "Also on the admin team, so their two-step can't be reset here."
+    : facts.ownerElsewhere
+      ? "Owns another shop. Reset their two-step from that shop's page."
+      : null;
+  return (
+    <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <p className="text-small text-ink-2 min-w-0" data-testid="two-step-link">
+        {note ?? (facts.link ? RESET_LINK[resetLinkState(facts.link, new Date())](facts.link) : "")}
+      </p>
+      {note === null ? (
+        // Right-aligned when the line above wraps too; the margin takes back the ghost button's own padding.
+        <div className="-mr-5 ml-auto">
+          <ResetTwoStep
+            shopId={shopId}
+            userId={member.userId}
+            name={member.name}
+            role={member.role}
+            otherShops={facts.otherShops}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -178,9 +227,9 @@ export default async function AdminShopPage({
               <p className="text-body text-ink-2">Nobody has joined the team yet.</p>
             ) : (
               <ul className="divide-line flex flex-col divide-y">
-                {page.staff.map((m, i) => (
+                {page.staff.map((m) => (
                   <li
-                    key={`${m.name}-${String(i)}`}
+                    key={m.userId}
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                     data-testid="shop-staff-row"
                   >
@@ -194,6 +243,14 @@ export default async function AdminShopPage({
                       </Badge>
                       {m.active ? null : <Badge tone="closed">Removed</Badge>}
                     </span>
+                    {m.active ? (
+                      <TwoStepReset
+                        shopId={p.id}
+                        member={m}
+                        facts={page.resets?.find((r) => r.userId === m.userId)}
+                        self={m.userId === scope.userId}
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>

@@ -22,7 +22,7 @@ import { audit } from "./audit";
  */
 export async function sendQueuedInvite(scope: ShopScope, inviteId: string): Promise<void> {
   const existing = await readInvite(scope, inviteId);
-  if (!existing || existing.acceptedAt || existing.revokedAt) {
+  if (!existing || existing.kind !== "join" || existing.acceptedAt || existing.revokedAt) {
     log().info({ shopId: scope.shopId, inviteId }, "queued staff invite skipped: no longer open");
     return;
   }

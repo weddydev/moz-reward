@@ -20,12 +20,16 @@ const { exitViewAsAction, startViewAsAction } =
 const { closeShopAction, restoreShopAction, stepUpForShopCloseAction, suspendShopAction } =
   await import("@/features/admin/shops/actions");
 
+const { resetStaffTwoStepAction, stepUpForStaffTwoStepResetAction } =
+  await import("@/features/admin/shops/reset-two-step-actions");
+
 /**
  * P2-12 (plan §1): the shops list and a shop's page are read by admin owner/support, who also suspend and restore;
  * only the admin owner closes (with a TOTP step-up for that shop). View as shop: only admin owner/support start or exit a read-only view of a shop; moderators,
  * finance, shop teams, customers and anonymous callers are refused. A random shop id takes an allowed admin to the
  * lookup (NOT_FOUND); exiting with no open view is a no-op. What allowed calls do, and that every shop action and
- * route stays FORBIDDEN inside a view: tests/integration/view-as.test.ts.
+ * route stays FORBIDDEN inside a view: tests/integration/view-as.test.ts. P5-14: only the admin owner resets a shop
+ * member's two-step; its refusals and cross-shop cases: tests/integration/staff-second-factor-reset.test.ts.
  */
 const VIEWERS = ["admin_owner", "admin_support"] as const;
 const ACTORS = VIEWERS;
@@ -108,6 +112,34 @@ authzMatrix("closeShopAction", {
   allowCodes: ["NOT_FOUND"],
   run: () =>
     withSession(() => closeShopAction({ shopId: newId(), reason: REASON, confirmCode: "ABC234" })),
+});
+
+authzMatrix("stepUpForStaffTwoStepResetAction", {
+  allow: CLOSERS,
+  allowCodes: ["VALIDATION"],
+  run: async () => {
+    await limiterRedis().del(limiterKey(ipKey("staff-2fa", UNKNOWN_IP)));
+    const userId = (await currentPrincipal())?.userId ?? "";
+    const code = currentTotp(secrets.get(userId));
+    return withSession(() =>
+      stepUpForStaffTwoStepResetAction({ shopId: newId(), userId: newId(), code }),
+    );
+  },
+});
+
+authzMatrix("resetStaffTwoStepAction", {
+  // Someone who isn't on that shop's team: the lookup refuses even the admin owner (NOT_FOUND).
+  allow: CLOSERS,
+  allowCodes: ["NOT_FOUND"],
+  run: (w) =>
+    withSession(() =>
+      resetStaffTwoStepAction({
+        shopId: w.shopA.id,
+        userId: newId(),
+        numberLost: true,
+        checkedBy: "met_in_person",
+      }),
+    ),
 });
 
 authzMatrix("service listAdminShopsPage (shops list page)", {

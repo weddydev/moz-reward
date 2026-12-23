@@ -3,7 +3,9 @@ import { inviteDoneNotice, inviteDonePath } from "./staff-invite";
 
 describe("[P2-15] invite page: where an accepted invite leads", () => {
   it("sends shop staff to sign in for the dashboard", () => {
-    expect(inviteDonePath({ team: "shop" })).toBe("/staff/sign-in?joined=1&returnTo=%2Fdashboard");
+    expect(inviteDonePath({ team: "shop", kind: "join" })).toBe(
+      "/staff/sign-in?joined=1&returnTo=%2Fdashboard",
+    );
   });
 
   it("sends an admin to sign in for the admin console after joining", () => {
@@ -16,6 +18,16 @@ describe("[P2-15] invite page: where an accepted invite leads", () => {
     const path = inviteDonePath({ team: "admin", kind: "reenrol" });
     expect(path).toBe("/staff/sign-in?reenrolled=1&returnTo=%2Fadmin");
     expect(path.startsWith("/admin")).toBe(false);
+  });
+});
+
+describe("[P5-14] a shop member's two-step reset", () => {
+  it("[P5-14] sends them to sign in for the dashboard, saying two-step is set up again, not that they joined", () => {
+    const path = inviteDonePath({ team: "shop", kind: "reenrol" });
+    expect(path).toBe("/staff/sign-in?reenrolled=1&returnTo=%2Fdashboard");
+    expect(inviteDoneNotice(new URL(path, "https://x.test").searchParams)).toBe(
+      "Two-step verification is set up again. Sign in with your password and the code from your app.",
+    );
   });
 });
 
@@ -32,7 +44,7 @@ describe("[P2-15] staff sign-in: the notice after an accepted invite (FOLLOWUPS 
 
   it("welcomes someone who joined a shop or the admin team", () => {
     const joined = "You've joined the team. Sign in with your password and the code from your app.";
-    expect(notice(inviteDonePath({ team: "shop" }))).toBe(joined);
+    expect(notice(inviteDonePath({ team: "shop", kind: "join" }))).toBe(joined);
     expect(notice(inviteDonePath({ team: "admin", kind: "join" }))).toBe(joined);
   });
 

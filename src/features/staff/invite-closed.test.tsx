@@ -24,7 +24,7 @@ describe("[P2-15] a closed invite link", () => {
     render(<InviteFlow state={{ kind: "closed" }} tokenInUrl={null} />);
     const closed = screen.getByTestId("invite-closed");
     expect(closed).toHaveTextContent(
-      "This invite link no longer works. Ask the person who invited you for a new one.",
+      "This link no longer works. Ask the person who invited you, or Moz Rewards, for a new one.",
     );
     expect(closed).not.toHaveTextContent(/shop owner/i);
   });

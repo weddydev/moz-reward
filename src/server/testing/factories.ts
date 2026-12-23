@@ -290,7 +290,11 @@ export async function removeUserPasskeys(userId: string): Promise<void> {
   await db().delete(passkeys).where(eq(passkeys.userId, userId));
 }
 
-/** A passkey row that satisfies the owner rule and can never sign anything (see `makeAdmin`). */
+/**
+ * A passkey row that satisfies the owner rule and can never sign anything (see `makeAdmin`). Also for an active team
+ * member in HTTP sign-in tests: they need a second factor to get any session (P5-14 rule 4), and with only a passkey
+ * the right password answers with a password-only session, no code step.
+ */
 export async function makePlaceholderPasskey(userId: string): Promise<string> {
   const id = newId();
   await db()

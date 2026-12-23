@@ -1,0 +1,21 @@
+Subject: Set up two-step verification for Moz Rewards again
+
+MOZ REWARDS
+
+
+Your two-step verification was reset
+
+We reset the two-step verification on your account for The Copper Kettle, and signed you out everywhere. Your old authenticator app, backup codes and passkeys no longer work.
+
+Open the link, sign in with your password, connect your authenticator app and save your new backup codes. Then sign in again with your password and a code.
+
+Set up two-step verification https://app.moz-rewards.example/staff/invite?token=sample-token
+
+Or copy this link into your browser. It works once and expires in 24 hours:
+https://app.moz-rewards.example/staff/invite?token=sample-token
+
+----------------------------------------
+
+Was your phone stolen? Change the password of this email account first. If you didn't ask for this, don't use the link and reply to this email straight away.
+
+This is a security notice about your Moz Rewards account. Moz Rewards, United Kingdom · app.moz-rewards.example https://app.moz-rewards.example

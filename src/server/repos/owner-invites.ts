@@ -9,7 +9,8 @@ import { withScope } from "./_base";
 /**
  * Owner invites an admin issues for a shop it activated (P2-09): the first one at activation, the open one an
  * admin may re-send, and the re-issue the `email:shop-activated` job writes, and what that job reads to send it. The owner side of invites (an owner
- * inviting staff, accepting) lives in `staff.ts`. Every function runs in the caller's transaction (`tx`).
+ * inviting staff, accepting) lives in `staff.ts`. `join` invites only: a two-step reset's `reenrol` (P5-14) is never
+ * an owner invite. Every function runs in the caller's transaction (`tx`).
  */
 
 /** The owner invite (token hash only; the mail job mints the token it sends). admin-scope: activation write. */
@@ -62,6 +63,7 @@ export async function readOpenOwnerInvite(
           and(
             eq(staffInvites.shopId, shopId as ShopId),
             eq(staffInvites.role, "owner"),
+            eq(staffInvites.kind, "join"),
             sql`${staffInvites.acceptedAt} IS NULL`,
             sql`${staffInvites.revokedAt} IS NULL`,
             sql`NOT EXISTS (SELECT 1 FROM ${shopStaff} s WHERE s.shop_id = ${staffInvites.shopId}
@@ -104,6 +106,7 @@ export async function reissueOwnerInvite(
           and(
             eq(staffInvites.id, inviteId),
             eq(staffInvites.role, "owner"),
+            eq(staffInvites.kind, "join"),
             sql`${staffInvites.acceptedAt} IS NULL`,
             sql`${staffInvites.revokedAt} IS NULL`,
           ),
@@ -148,7 +151,13 @@ export async function readOwnerInviteForMail(
       .from(staffInvites)
       .innerJoin(shops, eq(shops.id, staffInvites.shopId))
       .leftJoin(applications, eq(applications.shopId, staffInvites.shopId))
-      .where(and(eq(staffInvites.id, inviteId), eq(staffInvites.role, "owner")))
+      .where(
+        and(
+          eq(staffInvites.id, inviteId),
+          eq(staffInvites.role, "owner"),
+          eq(staffInvites.kind, "join"),
+        ),
+      )
       .limit(1),
   );
   return row ?? null;

@@ -73,6 +73,7 @@ import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runReferralScreens, setReferralBonus } from "@/server/testing/referrals";
 import { allowReviewHelp } from "@/server/testing/review-help";
 import { seedRouteStats } from "@/server/testing/route-stats";
+import { forgetStaffResets, runStaffResetMail } from "@/server/testing/staff-second-factor";
 import {
   makeSuggestionMember,
   muteMember,
@@ -405,6 +406,8 @@ const dataComplaintInput = z.object({ userId: z.uuid() }).strict();
 const recoveryJobsInput = z.object({ userId: z.uuid() }).strict();
 /** P2-15: the worker's `email:admin-invite` for the open admin invites to one address (no worker in E2E). */
 const adminInviteMailInput = z.object({ email: z.email() }).strict();
+/** P5-14: one shop member's two-step resets: the worker's link mail (no worker in E2E), and out of the day's count. */
+const staffResetInput = z.object({ email: z.email() }).strict();
 /** P2-15: dead letters for the System page (`erased`: the payload an erasure leaves). */
 const failedJobsInput = z
   .object({
@@ -735,6 +738,17 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       const parsed = adminInviteMailInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json({ sent: await runAdminInviteMail(parsed.data.email) });
+    }
+    case "staff-reset-mail": {
+      const parsed = staffResetInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      return NextResponse.json({ sent: await runStaffResetMail(parsed.data.email) });
+    }
+    case "staff-reset-forget": {
+      const parsed = staffResetInput.safeParse(body);
+      if (!parsed.success) return invalid();
+      await forgetStaffResets(parsed.data.email);
+      return NextResponse.json({ ok: true });
     }
     case "failed-jobs": {
       // P2-15 step F: dead letters to retry and discard on the System page.
@@ -1190,7 +1204,7 @@ async function createSession(body: unknown): Promise<Response> {
     shopCode: actor.shopCode,
     role: parsed.data.role,
     extraShopIds,
-    ...(totpSecret ? { totpSecret } : {}),
+    ...(totpSecret ? { totpSecret, password: TEST_PASSWORD } : {}),
     // P2-13: the customer's member ID (what they read out to support for an account recovery).
     ...(parsed.data.role === "customer" ? { memberId: await customerMemberId(actor.user.id) } : {}),
   });

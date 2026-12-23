@@ -90,6 +90,11 @@ export const ALERT_KINDS = [
   "auth.break_glass_sign_in",
   "auth.break_glass_failed",
   "auth.break_glass_changed",
+  /**
+   * P5-14 (docs/plans/fu-A-mfareset.md rule 6): an admin owner reset a shop owner's or staff member's two-step. Every
+   * one is emailed: an `email:staff-second-factor-alert` outbox row in the reset's transaction, never deduplicated.
+   */
+  "auth.staff_second_factor_reset",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

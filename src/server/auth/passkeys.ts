@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { LAST_OWNER_PASSKEY_MESSAGE, PASSKEY_STEP_UP_MESSAGE } from "@/lib/passkeys";
 import { authScope } from "@/server/authz/scope";
-import { adminMembers, passkeys } from "@/server/db/schema";
+import { adminMembers, passkeys, sessions, users } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
@@ -50,6 +50,42 @@ export async function listOwnPasskeys(userId: string): Promise<OwnPasskey[]> {
 /** Serialises one user's passkey changes (two removals can't both pass the last-passkey check). */
 const lockUserPasskeys = (tx: Parameters<Parameters<typeof transaction>[1]>[0], userId: string) =>
   tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`passkeys:${userId}`}, 0))`);
+
+/**
+ * P5-14: a two-step reset (shop team or admin team) locks the users row, then deletes the passkeys and sessions. A
+ * registration's insert waits for that lock (its foreign key) and lands after the delete. So once the passkey is
+ * stored, under the same lock: the session it was made in must still be there, else that passkey goes. Unknown session
+ * or passkey → not kept. False = refused.
+ */
+export async function keepNewPasskey(input: {
+  userId: string;
+  passkeyId: string | null;
+  sessionId: string | null;
+}): Promise<boolean> {
+  const { userId, passkeyId, sessionId } = input;
+  return transaction(SCOPE, async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+    const live = sessionId
+      ? await tx
+          .select({ id: sessions.id })
+          .from(sessions)
+          .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+          .limit(1)
+      : [];
+    if (live.length > 0 && passkeyId) return true;
+    if (passkeyId) {
+      await tx.delete(passkeys).where(and(eq(passkeys.id, passkeyId), eq(passkeys.userId, userId)));
+    }
+    return false;
+  });
+}
+
+/** P5-14: takes a just-stored passkey off again when `keepNewPasskey` couldn't be answered: it would count as a factor. */
+export async function dropNewPasskey(input: { userId: string; passkeyId: string }): Promise<void> {
+  await poolFor(SCOPE)
+    .delete(passkeys)
+    .where(and(eq(passkeys.id, input.passkeyId), eq(passkeys.userId, input.userId)));
+}
 
 /** After the plugin stored a new passkey: audit row + email, together. Best effort for the response, logged. */
 export async function recordPasskeyAdded(input: {

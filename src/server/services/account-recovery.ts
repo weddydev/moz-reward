@@ -40,7 +40,7 @@ export const RECOVERY_MESSAGES = {
   /** One answer for every failed proof (member ID, phone or last shop): it says nothing about which. */
   mismatch: "Those details don't match a member.",
   privileged:
-    "Shop team and admin accounts can't be recovered here: they reset their password, or the Team page helps.",
+    "Shop team and admin accounts can't be recovered here. If they lost their two-step, an admin owner can reset it: on the shop's page for a shop team, on the Team page for an admin.",
   blocked: "This account is blocked. Unblock it before moving it to a new email address.",
   erased: ADMIN_CUSTOMER_MESSAGES.erased,
   erasurePending: "This account has a deletion request open, so it can't be moved.",

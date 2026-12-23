@@ -16,6 +16,14 @@ export const ADMIN_ROLE_LABELS: Readonly<Record<AdminTeamRole, string>> = {
   finance: "Finance",
 };
 
+/** What every other admin owner is told about by email (MEDIUM 9; the last one: P5-14). */
+export const ADMIN_OWNER_ALERTS = [
+  "owner_invited",
+  "second_factor_reset",
+  "staff_second_factor_reset",
+] as const;
+export type AdminOwnerAlert = (typeof ADMIN_OWNER_ALERTS)[number];
+
 /** Invite lives (design check MEDIUM 8): a `join` invite 72 h, a re-enrolment invite 24 h, from each (re-)send. */
 export const ADMIN_INVITE_HOURS = { join: 72, reenrol: 24 } as const;
 export type AdminInviteKind = keyof typeof ADMIN_INVITE_HOURS;

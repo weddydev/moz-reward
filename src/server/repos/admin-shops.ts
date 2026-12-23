@@ -401,6 +401,7 @@ export async function readAdminShopProfile(
 }
 
 export type AdminShopStaffMember = {
+  userId: string;
   name: string;
   role: "owner" | "staff";
   active: boolean;
@@ -419,6 +420,7 @@ export async function listShopStaffForAdmin(
     (db) =>
       db
         .select({
+          userId: shopStaff.userId,
           name: users.name,
           role: shopStaff.role,
           active: shopStaff.active,

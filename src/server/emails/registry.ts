@@ -28,6 +28,7 @@ import {
   shopStatusChanged,
   staffInvite,
 } from "./templates/shop";
+import { staffSecondFactorNotice, staffSecondFactorReset } from "./templates/staff-second-factor";
 import { weeklyOwner } from "./templates/weekly-owner";
 import type { EmailTemplateDef } from "./define";
 import type { EmailTemplateId } from "./ids";
@@ -63,6 +64,8 @@ export const EMAIL_TEMPLATES = {
   "admin-role-changed": adminRoleChanged,
   "admin-removed": adminRemoved,
   "admin-owner-alert": adminOwnerAlert,
+  "staff-second-factor-reset": staffSecondFactorReset,
+  "staff-second-factor-notice": staffSecondFactorNotice,
   "weekly-owner": weeklyOwner,
 } as const satisfies Record<EmailTemplateId, EmailTemplateDef>;
 

@@ -16,7 +16,7 @@ export function AuthCard({
   aside,
   children,
 }: {
-  title: string;
+  title: React.ReactNode;
   subtitle?: string;
   aside?: ReactNode;
   children: ReactNode;
