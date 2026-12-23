@@ -5,12 +5,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { AnnouncementComposer } from "@/features/announcements/AnnouncementComposer";
 import { CancelAnnouncement } from "@/features/announcements/CancelAnnouncement";
-import {
-  defaultSchedule,
-  historyLine,
-  quietEndTime,
-  statusView,
-} from "@/features/announcements/view";
+import { defaultSchedule, historyLine, statusView } from "@/features/announcements/view";
 import { gateShopRoute } from "@/server/portal/gate";
 import { shopSummary } from "@/server/repos/shops";
 import { type AnnouncementHistoryRow, loadAnnouncements } from "@/server/services/announcements";
@@ -77,8 +72,7 @@ export default async function ShopAnnouncementsPage(): Promise<React.JSX.Element
               <div className="flex min-w-0 flex-col">
                 <h2 className="text-h3">New announcement</h2>
                 <p className="text-small text-ink-2">
-                  Up to 2 a week. Pushes wait until {quietEndTime(now, view.country)} during quiet
-                  hours.
+                  Up to 2 a week. Pushes wait until 08:00 during quiet hours (21:00 to 08:00).
                 </p>
               </div>
             </div>

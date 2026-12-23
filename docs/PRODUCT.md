@@ -141,7 +141,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 - **One marketing-consent rule for every channel** (push, in-app inbox):
   - Marketing = announcements, offer notifications, private offers, birthday treats, win-back offers, happy-hour push, saved-offer and Daily Drop reminders. These go only to members with `marketing_opt_in = true` who have not muted the shop (and whose global category is on).
   - Transactional = approval, rejection, request expiry, redeem, receipt, sign-in, security, points-expiry warnings, reversal notices, programme-change notices. These ignore opt-in, but push respects mute (muted → in-app inbox only).
-  - **Quiet hours**: no marketing push 21:00–08:00 Europe/London. A marketing push due in quiet hours is held to 08:00, or dropped if its content has ended by then (e.g. happy hour, today's Daily Drop). Transactional push is not held.
+  - **Quiet hours**: no marketing push 21:00–08:00 on the shop's clock (UK shops: Europe/London). A marketing push due in quiet hours is held to 08:00, or dropped if its content has ended by then (e.g. happy hour, today's Daily Drop). Transactional push is not held.
   - **Cross-shop cap**: at most 5 marketing pushes per customer per rolling 7 days across all shops. Pushes over the cap are not sent; the item still appears in the in-app inbox.
   - The checks run at send time (not at scheduling), so a later opt-out or mute always wins.
 - **Announcements**: shop → opted-in, unmuted members; hard cap 2 per shop per rolling 7 days (offer notifications count); scheduling allowed.
@@ -294,4 +294,4 @@ Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers
 | Same customer at two branches | Separate shops, separate progress |
 | Under-18 (or no 18+ confirmation) | Loyalty allowed; marketplace browsing allowed but listing and reveal blocked; age-restricted offers hidden; leaderboard name hidden |
 | Under-13 | Cannot complete sign-up (13+ declaration, §3) |
-| Too many announcements | Hard cap 2 per shop / 7 days; 5 marketing pushes per customer / 7 days across shops; quiet hours 21:00–08:00 (§9) |
+| Too many announcements | Hard cap 2 per shop / 7 days; 5 marketing pushes per customer / 7 days across shops; quiet hours 21:00–08:00 on the shop's clock (§9) |

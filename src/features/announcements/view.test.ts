@@ -4,7 +4,6 @@ import {
   defaultSchedule,
   historyLine,
   pushPreviewBody,
-  quietEndTime,
   quietHoursNote,
   statusView,
 } from "./view";
@@ -152,18 +151,14 @@ describe("[DI-03] the Announcements page on the shop's own clock", () => {
     expect(historyLine(row, NOW)).toBe("Sends 9 Dec, 05:00");
   });
 
-  it("quiet hours are the UK's, told in the shop's time (winter and summer)", () => {
-    expect(quietEndTime(NOW)).toBe("08:00");
-    expect(quietEndTime(NOW, "SA")).toBe("11:00");
-    expect(quietEndTime(at("2026-07-08T09:00:00Z"), "SA")).toBe("10:00");
-    // 10:00 in Karachi is 05:00 in the UK; 14:00 is 09:00 there.
-    expect(quietHoursNote("2026-12-09", "10:00", "PK")).toBe(
-      "That's in quiet hours: it reaches inboxes then, and phones at 13:00.",
-    );
-    expect(quietHoursNote("2026-12-09", "14:00", "PK")).toBeNull();
-    expect(quietHoursNote("2026-12-09", "22:00", "PK")).toBeNull();
-    expect(quietHoursNote("2026-12-09", "21:00")).toBe(
-      "That's in quiet hours (21:00 to 08:00): it reaches inboxes then, and phones at 08:00.",
-    );
+  it("quiet hours are the shop's own 21:00 to 08:00, whatever the time in the UK (demo fix, 23 Dec)", () => {
+    const note =
+      "That's in quiet hours (21:00 to 08:00): it reaches inboxes then, and phones at 08:00.";
+    for (const country of [undefined, "GB", "SA", "IN", "PK"]) {
+      expect(quietHoursNote("2026-12-09", "20:59", country)).toBeNull();
+      expect(quietHoursNote("2026-12-09", "21:00", country)).toBe(note);
+      expect(quietHoursNote("2026-12-09", "07:59", country)).toBe(note);
+      expect(quietHoursNote("2026-12-09", "08:00", country)).toBeNull();
+    }
   });
 });

@@ -147,7 +147,7 @@ Device signals (fingerprint hash, user agent, IP hash) are used **only** for fra
   - Every consent change is recorded (who, when, how, wording version) and included in the DSAR export.
 - If marketing email is ever added, every marketing email has a one-click unsubscribe. The weekly owner email (to shop owners, not customers) has an opt-out: the Settings toggle, and a signed one-click unsubscribe in every mail (footer link to a confirm page, plus RFC 8058 `List-Unsubscribe` / `List-Unsubscribe-Post` headers); opting out works whatever the shop's plan state.
 - Announcement cap: 2 per shop per rolling 7 days.
-- **Quiet hours**: no marketing push 21:00–08:00 Europe/London.
+- **Quiet hours**: no marketing push 21:00–08:00 on the shop's clock (UK shops: Europe/London).
 - **Cross-shop cap**: at most 5 marketing pushes per customer per rolling 7 days across all shops.
 - Cookies: strictly necessary + privacy-friendly first-party analytics with a visible notice and opt-out (no advertising or cross-site tracking). If any non-exempt tracker is ever added, a consent banner is required before setting it.
 

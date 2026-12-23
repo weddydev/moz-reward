@@ -114,7 +114,7 @@ export const countryInText = (code: CountryCode): string =>
   code === "GB" ? "the UK" : COUNTRIES[code].name;
 
 /**
- * The clock a rule that runs on UK time (T-31: happy hours, streak weeks, quiet hours, analytics days) is named on:
+ * The clock a rule that runs on UK time (T-31: happy hours, streak weeks, analytics days) is named on:
  * "UK time" at a UK shop, as today; "London time" at a shop elsewhere, so its owner is told the truth without the
  * word "UK" on their screens (DI-03).
  */

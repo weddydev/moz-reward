@@ -32,9 +32,9 @@ import {
   type OfferContent,
   pendingPushDeliveries,
   type PushNotificationRow,
+  pushShopsById,
   readNotificationsForPush,
   settlePushDelivery,
-  shopNamesById,
   touchPushSubscription,
 } from "@/server/repos/push-dispatch";
 import { opsAlert } from "@/server/security/alert";
@@ -45,8 +45,8 @@ import { JobDeferral } from "./defer";
  * 7, 9–12). `notify()` / `notifyMarketing()` write one outbox row per call naming the notifications it created (ids
  * and their shared creation time only: never an endpoint, MUST 5); the job `notifications:push(-system)` runs this.
  *
- * 1. Quiet hours (marketing only): 21:00–08:00 UK time parks the job until 08:00 (`JobDeferral` → the outbox row's
- *    `deferred_until`); at release everything below runs again from scratch.
+ * 1. Quiet hours (marketing only): 21:00–08:00 on the shop's own clock parks the job until its 08:00 (`JobDeferral` →
+ *    the outbox row's `deferred_until`); at release everything below runs again from scratch.
  * 2. Plan (one transaction, committed before any send): the consent rule at send time (`mayNotify`'s SQL twins: opt-in,
  *    mute, category, plan state, left, erased; for transactional push the mute or the shop's Settings switch), the
  *    content still live (marketing: its offer), the cross-shop cap (5 per rolling 7 days; per-user advisory lock in
@@ -276,10 +276,24 @@ export async function deliverPush(
   ).filter((r) => producedBy(producer, r));
   result.notifications = rows.length;
   if (rows.length === 0) return result;
-  const marketing = rows.some((r) => r.category === "marketing");
+  const shops = await pushShopsById(
+    SCOPE,
+    rows.map((r) => r.shopId).filter((id): id is string => id !== null),
+  );
+  const countryOf = (r: PushNotificationRow): string | undefined =>
+    r.shopId ? shops.get(r.shopId)?.country : undefined;
+  // `notifyMarketing` writes one job per call, for one shop: this is that shop's clock. Were a job ever to name shops on
+  // several clocks, it would wait until it is night at none of them.
+  const clocks = new Set(rows.filter((r) => r.category === "marketing").map(countryOf));
   const holdForQuietHours = (now: Date): void => {
-    if (marketing && inQuietHours(now))
-      throw new JobDeferral(quietHoursEnd(now), "marketing push waits for 08:00 (quiet hours)");
+    const until = [...clocks]
+      .filter((country) => inQuietHours(now, country))
+      .map((country) => quietHoursEnd(now, country).getTime());
+    if (until.length > 0)
+      throw new JobDeferral(
+        new Date(Math.max(...until)),
+        "marketing push waits for the shop's 08:00 (quiet hours)",
+      );
   };
 
   // 2. Plan: consent, content and cap now; delivery rows committed before any send.
@@ -309,10 +323,6 @@ export async function deliverPush(
   });
 
   // 3. Send, page by page, re-checking consent each page.
-  const shopNames = await shopNamesById(
-    SCOPE,
-    rows.map((r) => r.shopId).filter((id): id is string => id !== null),
-  );
   const byId = new Map(rows.map((r) => [r.id, r]));
   const refused = new Map<string, number>();
   let retryAt: Date | null = null;
@@ -347,7 +357,7 @@ export async function deliverPush(
       const body = allowed.has(row.id)
         ? buildPushPayload(
             asPushedNow(row, announcements),
-            { shopName: row.shopId ? (shopNames.get(row.shopId) ?? null) : null },
+            { shopName: row.shopId ? (shops.get(row.shopId)?.name ?? null) : null },
             origin,
           )
         : null;
@@ -359,6 +369,7 @@ export async function deliverPush(
           row.category === "marketing"
             ? contentEnd(row, offerId ? offers.get(offerId) : undefined)
             : null,
+        country: countryOf(row),
       });
       messages.set(
         row.id,

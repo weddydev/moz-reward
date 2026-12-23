@@ -1,8 +1,7 @@
 import type { BadgeTone } from "@/components/ui/Badge";
 import { type AnnouncementStatus, formatDayTime } from "@/lib/announcements";
 import { countryName } from "@/lib/countries";
-import { formatTime } from "@/lib/format-date";
-import { inQuietHours, quietHoursEnd } from "@/lib/push-schedule";
+import { phonesRingAt } from "@/lib/push-schedule";
 import { shopInstant, shopWall } from "@/lib/time";
 
 /**
@@ -85,23 +84,15 @@ export function defaultSchedule(now: Date, country?: string): { day: string; tim
 }
 
 /**
- * When quiet hours end, as the shop's clock reads it: "08:00" in the UK. Quiet hours are UK time for every shop
- * (T-31), so a shop outside the UK sees the matching time of its own day ("11:00" in Riyadh in winter).
- */
-export const quietEndTime = (at: Date, country?: string): string =>
-  formatTime(quietHoursEnd(at), country);
-
-/**
- * A note when a picked time (on the shop's clock) falls in quiet hours (21:00–08:00 UK time): the inbox gets it then,
- * the push waits for their end. Null for any other time, or a date/time that isn't complete yet.
+ * A note when a picked time falls in quiet hours (21:00–08:00, both on the shop's clock): the inbox gets it then, the
+ * push waits for their end. Null for any other time, or a date/time that isn't complete yet.
  */
 export function quietHoursNote(day: string, time: string, country?: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return null;
   const wall = Date.parse(`${day}T${time}:00Z`);
   if (Number.isNaN(wall)) return null;
-  const at = new Date(shopInstant(wall, country));
-  if (!inQuietHours(at)) return null;
-  return country === undefined || country === "GB"
-    ? "That's in quiet hours (21:00 to 08:00): it reaches inboxes then, and phones at 08:00."
-    : `That's in quiet hours: it reaches inboxes then, and phones at ${quietEndTime(at, country)}.`;
+  const rings = phonesRingAt(new Date(shopInstant(wall, country)), country);
+  return rings === null
+    ? null
+    : `That's in quiet hours (21:00 to 08:00): it reaches inboxes then, and phones at ${rings}.`;
 }
