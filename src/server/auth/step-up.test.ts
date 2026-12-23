@@ -47,3 +47,17 @@ describe("[P2-15] step-up bound to a bulk discard's example, count and time (fix
     expect(key("e1:300:2026-12-12T14:00:00.000Z")).not.toBe(key("e1:3:2026-12-12T14:00:00.000Z"));
   });
 });
+
+describe("[P5-14] step-up bound to the person a password link goes to", () => {
+  it("another person's, and a two-step reset of the same one, are other keys", () => {
+    const key = (passwordLinkFor: string) =>
+      stepUpTargetId({
+        sessionId: "s1",
+        userId: "u1",
+        passwordLinkFor,
+        purpose: "admin-password-reset",
+      });
+    expect(key("p1")).toBe("password-link:p1");
+    expect(key("p2")).not.toBe(key("p1"));
+  });
+});

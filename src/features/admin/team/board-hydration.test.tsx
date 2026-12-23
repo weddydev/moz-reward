@@ -7,6 +7,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/team",
   useRouter: () => ({ push: () => undefined, refresh: () => undefined }),
 }));
+vi.mock("../password-link/actions", () => ({
+  sendPasswordLinkAction: vi.fn(),
+  stepUpForPasswordLinkAction: vi.fn(),
+}));
 vi.mock("./actions", () => ({
   changeAdminRoleAction: vi.fn(),
   inviteAdminAction: vi.fn(),
@@ -31,7 +35,8 @@ const member: TeamMemberView = {
   added: "4 Dec 2026",
   invitedBy: "Ann Owner",
   breakGlass: false,
-  can: { role: true, remove: true, reset: true },
+  can: { role: true, remove: true, reset: true, passwordLink: true },
+  passwordLink: null,
 };
 
 const invite: TeamInviteView = {

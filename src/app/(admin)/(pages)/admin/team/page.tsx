@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /**
  * Team (P2-15, PRODUCT §2 + §16; plan docs/phases/P2-15-plan.md §2, §10): admin owner only (route gate, the
  * service's check, then the definer and RLS). Every admin with their role and second factor, the open invites, and
- * the owner's changes: invite, re-send, revoke, role change, removal and second-factor reset, each but revoking
+ * the owner's changes: invite, re-send, revoke, role change, removal, second-factor reset and password link, each but revoking
  * behind a fresh step-up bound to that change. One audited read.
  */
 export default async function AdminTeamPage(): Promise<React.JSX.Element> {
@@ -25,7 +25,7 @@ export default async function AdminTeamPage(): Promise<React.JSX.Element> {
         </p>
       </div>
       <TeamBoard
-        members={teamMembersView(team.members, scope.userId)}
+        members={teamMembersView(team.members, scope.userId, team.passwordLinks)}
         invites={team.invites.map(teamInviteView)}
       />
     </div>

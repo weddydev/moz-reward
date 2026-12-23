@@ -1114,6 +1114,13 @@
       "when": 1798050181436,
       "tag": "0158_p5_14_password_reset_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 159,
+      "version": "7",
+      "when": 1798060378895,
+      "tag": "0159_p5_14_admin_password_link_grant",
+      "breakpoints": true
     }
   ]
 }

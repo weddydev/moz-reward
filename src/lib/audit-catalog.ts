@@ -114,6 +114,7 @@ export const AUDIT_CATALOG = {
     "admin-team",
     S,
   ),
+  "admin.password_reset_sent": entry("Password link sent by an admin", "user", "admin-team", S),
   "recovery.cancelled": entry("Account recovery cancelled (opener removed)", "user", "admin-team"),
   "admin.read": entry("Admin read", null, "admin-read", S),
   "audit.export": entry("Audit log exported", "audit_logs", "data-export", S),

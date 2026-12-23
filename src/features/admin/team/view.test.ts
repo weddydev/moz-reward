@@ -34,7 +34,7 @@ describe("[P5-07] admin Team page: the sealed break-glass owner", () => {
     expect(row).toMatchObject({
       breakGlass: true,
       active: true,
-      can: { role: false, remove: false, reset: false },
+      can: { role: false, remove: false, reset: false, passwordLink: false },
     });
   });
   it("[P5-07] every other admin is not break-glass (absent = false)", () => {
@@ -73,7 +73,7 @@ describe("[P2-15] admin Team page view", () => {
     expect(self).toMatchObject({
       self: true,
       roleLabel: "Owner",
-      can: { role: true, remove: true, reset: false },
+      can: { role: true, remove: true, reset: false, passwordLink: false },
       invitedBy: null,
     });
     expect(other).toMatchObject({
@@ -81,11 +81,11 @@ describe("[P2-15] admin Team page view", () => {
       roleLabel: "Support",
       added: "7 Nov 2026",
       invitedBy: "Aisha Khan",
-      can: { role: true, remove: true, reset: true },
+      can: { role: true, remove: true, reset: true, passwordLink: true },
     });
     expect(gone).toMatchObject({
       active: false,
-      can: { role: false, remove: false, reset: false },
+      can: { role: false, remove: false, reset: false, passwordLink: false },
     });
   });
 
@@ -157,5 +157,26 @@ describe("[P2-15] admin Team page view", () => {
     expect(teamSuccessMessage({ action: "reset", userId: OTHER }, "Sam Patel")).toBe(
       "Sam Patel's two-step verification was reset. A link to set it up again is queued.",
     );
+  });
+});
+
+describe("[P5-14] admin Team page: the last password link", () => {
+  it("its line is on the person's own row; a removed admin has none", () => {
+    const now = new Date("2026-12-24T09:01:00Z");
+    const link = { askedAt: now, expiresAt: null, mailed: false, refused: false, used: false };
+    const rows = teamMembersView(
+      [member(), member({ userId: SELF }), member({ userId: GONE, active: false })],
+      SELF,
+      new Map([
+        [OTHER, link],
+        [GONE, link],
+      ]),
+      now,
+    );
+    expect(rows.map((r) => [r.userId, r.passwordLink])).toEqual([
+      [OTHER, "Password link on its way."],
+      [SELF, null],
+      [GONE, null],
+    ]);
   });
 });

@@ -1,3 +1,10 @@
+import {
+  RESET_LINK_LATE_MS,
+  type StaffResetCheck,
+  staffResetCheckAllowed,
+  staffResetCheckFits,
+} from "./staff-second-factor";
+
 /**
  * A forgotten password for shop teams and admins (P5-14, docs/plans/fu-A-pwreset.md): the pages, the link and the words
  * the server and the pages share. The token follows the `#`: a fragment never reaches a server, a log or a Referer.
@@ -41,3 +48,35 @@ export const PASSWORD_RESET_MESSAGES = {
   securityCheck: "Please complete the security check and try again.",
   unavailable: "We can't send links just now. Please try again in a few minutes.",
 } as const;
+
+/*
+ * "Send password link" (step D, rule 1): an admin owner sends one, from the Team page to another admin or from a shop's
+ * page to someone on its team.
+ */
+
+/** Is this check the one for that person? An admin has no number in an application to ring. */
+export const passwordLinkCheckFits = (role: PasswordResetRole, check: StaffResetCheck): boolean =>
+  role === "admin" ? staffResetCheckAllowed(check, true) : staffResetCheckFits(role, check, false);
+
+/** An admin's last link to a person, as the audit log has it. */
+export type PasswordLink = {
+  askedAt: Date;
+  /** Of the token last made for the mail; null while there is none. */
+  expiresAt: Date | null;
+  /** A provider took the mail. */
+  mailed: boolean;
+  /** When it was due to be mailed the person might no longer have one. */
+  refused: boolean;
+  /** The person has changed their password since. */
+  used: boolean;
+};
+export type PasswordLinkState = "sending" | "sent" | "not_sent" | "expired" | "used";
+
+/** On its way for five minutes, then reported as not sent, until a retry gets through (as a two-step link). */
+export function passwordLinkState(link: PasswordLink, now: Date): PasswordLinkState {
+  if (link.used) return "used";
+  if (link.mailed) return link.expiresAt && now < link.expiresAt ? "sent" : "expired";
+  return link.refused || now.getTime() - link.askedAt.getTime() > RESET_LINK_LATE_MS
+    ? "not_sent"
+    : "sending";
+}

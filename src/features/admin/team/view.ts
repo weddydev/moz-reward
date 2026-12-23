@@ -8,6 +8,8 @@ import {
   adminRolePhrase,
 } from "@/lib/admin-team";
 import { formatDate, formatDateTime } from "@/lib/format-date";
+import type { PasswordLink } from "@/lib/password-reset";
+import { passwordLinkNote } from "../password-link/view";
 
 /**
  * The admin Team page's words and rows (P2-15, plan docs/phases/P2-15-plan.md §2, §10). Pure, so the page's rules
@@ -82,17 +84,22 @@ export type TeamMemberView = {
   /** P5-07 (plan row 7): the sealed break-glass owner: listed, never managed here (CLI only). */
   breakGlass: boolean;
   /** What the page offers on this admin (the service and the database check again). */
-  can: { role: boolean; remove: boolean; reset: boolean };
+  can: { role: boolean; remove: boolean; reset: boolean; passwordLink: boolean };
+  /** P5-14: how the last password link an admin owner sent them stands. */
+  passwordLink: string | null;
 };
 
 /**
  * Active admins first (in the definer's order), removed ones after them. A removed admin has no actions: they come
- * back only through a new invite. Nobody resets their own second factor (another owner does). The break-glass owner
+ * back only through a new invite. Nobody resets their own second factor or sends themself a password link (another
+ * owner does). The break-glass owner
  * has no actions either (P5-07: sealed; the break-glass CLI manages it).
  */
 export function teamMembersView(
   members: ReadonlyArray<MemberIn>,
   selfId: string,
+  passwordLinks: ReadonlyMap<string, PasswordLink> = new Map(),
+  now = new Date(),
 ): TeamMemberView[] {
   const rows = members.map((m) => ({
     userId: m.userId,
@@ -107,8 +114,14 @@ export function teamMembersView(
     invitedBy: m.invitedByName,
     breakGlass: m.breakGlass === true,
     can: m.breakGlass
-      ? { role: false, remove: false, reset: false }
-      : { role: m.active, remove: m.active, reset: m.active && m.userId !== selfId },
+      ? { role: false, remove: false, reset: false, passwordLink: false }
+      : {
+          role: m.active,
+          remove: m.active,
+          reset: m.active && m.userId !== selfId,
+          passwordLink: m.active && m.userId !== selfId,
+        },
+    passwordLink: m.active ? passwordLinkNote(passwordLinks.get(m.userId), now) : null,
   }));
   return [...rows.filter((r) => r.active), ...rows.filter((r) => !r.active)];
 }

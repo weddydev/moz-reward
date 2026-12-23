@@ -60,6 +60,7 @@ import { sendModerationNotices } from "./moderation-notice";
 import { deliverNotificationEmail } from "./notification-email";
 import { sendPasskeyChangedEmail } from "./passkey-email";
 import {
+  sendAdminPasswordLink,
   sendPasswordChanged,
   sendPasswordChangedAlert,
   sendPasswordChangedNotice,
@@ -255,6 +256,9 @@ export const HANDLERS: Handlers = {
       sendStaffSecondFactorAlert(scope, payload),
     // P5-14: a forgotten password: the link, or why there is none; then everyone who hears it was changed.
     "password-reset-link": (payload) => sendPasswordResetLink(payload),
+    "password-reset-admin-link": async (payload, _job, { scope }) => {
+      await sendAdminPasswordLink(scope, payload);
+    },
     "password-reset-refused": (payload) => sendPasswordResetRefused(payload),
     "password-changed": ({ userId }) => sendPasswordChanged(userId),
     "password-changed-notice": (payload) => sendPasswordChangedNotice(payload),

@@ -27,6 +27,7 @@ const fraud = await import("@/features/admin/fraud/actions");
 const content = await import("@/features/admin/content/actions");
 const shops = await import("@/features/admin/shops/actions");
 const resets = await import("@/features/admin/shops/reset-two-step-actions");
+const links = await import("@/features/admin/password-link/actions");
 const team = await import("@/features/admin/team/actions");
 const applications = await import("@/features/admin/applications/actions");
 const audit = await import("@/features/admin/audit/actions");
@@ -116,6 +117,7 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
       awardCap: (proof) => content.stepUpForAwardCapAction({ pence: 5_000, gold: 50, ...proof }),
       staffTwoStep: (proof) =>
         resets.stepUpForStaffTwoStepResetAction({ shopId: newId(), userId: newId(), ...proof }),
+      passwordLink: (proof) => links.stepUpForPasswordLinkAction({ userId: newId(), ...proof }),
       shopClose: (proof) => shops.stepUpForShopCloseAction({ shopId: newId(), ...proof }),
       team: (proof) =>
         team.stepUpForAdminTeamAction({ for: { action: "remove", userId: newId() }, ...proof }),

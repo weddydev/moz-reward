@@ -346,6 +346,14 @@ export const JOBS = {
      * worker of the release before keeps names it doesn't know for the new one.
      */
     "password-reset-link": defineJob(z.object({ resetId: z.uuid(), userId: z.uuid() }).strict()),
+    /**
+     * The same link, sent by an admin owner ("Send password link"): written by their request, so it runs as them. The
+     * handler acts only on a link that admin sent that person.
+     */
+    "password-reset-admin-link": defineJob(
+      z.object({ resetId: z.uuid(), userId: z.uuid() }).strict(),
+      { runAs: "tenant" },
+    ),
     "password-reset-refused": defineJob(
       z.object({ userId: z.uuid(), reason: z.enum(PASSWORD_RESET_MAIL_REASONS) }).strict(),
     ),
