@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-A-p511prep by talha.syed since 2026-12-23 07:31
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| fu-A-p511prep | A | wip/fu-A-p511prep | 2026-12-23 03:55 | tests/load/ scripts/load-* scripts/lib/load-* scripts/lib/profiles.test.ts scripts/bundle-cli src/server/db/load-seed.ts src/server/services/integrity-job.ts tests/integration/load- docs/plans/p5-11.md |
 | fu-A-p514low | A | wip/fu-A-p514low | 2026-12-23 05:37 | infra/host/moz-deploy src/server/auth/ src/server/security/ src/server/observability/tunnel.ts src/server/authz/scope.ts src/features/ scripts/lib/ docs/TESTING.md tests/ |
 | fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
 | fu-A-p514low2 | A | wip/fu-A-p514low2 | 2026-12-23 06:22 | src/server/auth/ src/server/realtime/hub.ts src/features/admin/audit/ src/app/(customer)/(pages)/me/profile/ src/server/db/demo-photos.ts src/features/dev/molten/ |
