@@ -6,7 +6,7 @@ Mode: parallel
 Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -27,7 +27,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-A-rehash | A | wip/fu-A-rehash | 2026-12-23 12:46 | src/server/jobs/rehash.ts scripts/keys-rehash.ts src/server/security/key-rotation.ts scripts/bundle-cli.ts src/lib/audit-catalog.ts docs/RUNBOOK.md docs/SECURITY.md docs/plans/ |
 | fu-A-p6low | A | wip/fu-A-p6low | 2026-12-23 12:54 | src/lib/sentry-scrub.ts src/server/jobs/redact.ts src/lib/moderation/contact.ts src/server/jobs/erasure-backstop.ts src/server/jobs/handlers.ts src/features/join src/features/auth src/features/offline docs/plans/ |
 | fu-A-demofix | A | wip/fu-A-demofix | 2026-12-23 15:40 | wip/fu-A-demofix |
-| fu-B-appdomain | B | wip/fu-B-appdomain | 2026-12-23 15:49 | infra/deploy/ twa/ docs/ scripts/ src/app/ src/lib/ progress/ |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
