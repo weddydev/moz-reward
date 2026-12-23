@@ -155,9 +155,12 @@ test.describe("[P5-14] a forgotten password", () => {
       // Everywhere: the device that was signed in is out, and the link signed nobody in.
       await page.goto("/dashboard");
       await expect(page).toHaveURL(/\/staff\/sign-in\?returnTo=/);
-      await p.goto("/dashboard");
-      await expect(p).toHaveURL(/\/staff\/sign-in\?returnTo=/);
+      const tab = await theirs.newPage();
+      await tab.goto("/dashboard");
+      await expect(tab).toHaveURL(/\/staff\/sign-in\?returnTo=/);
+      await tab.close();
 
+      // Straight on, on the page the new password led to, as people do.
       await signIn(p, owner.email, owner.password ?? "");
       await expect(p.locator("form").getByRole("alert")).toHaveText(
         "Email or password is incorrect.",
