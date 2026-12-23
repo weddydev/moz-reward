@@ -202,7 +202,12 @@ test.describe("[P5-14] Send password link", () => {
       page.locator(`[data-testid="team-member-row"][data-user-id="${userId}"]`);
     // The server's phone cards stay inert until React owns them (KI-321).
     // Opened by keyboard: every spec's admins are on this list, and WebKit can still be scrolling the page to a far row
-    // when a click lands (KI-284).
+    // when a click lands (KI-284). A key press doesn't wait for a live target as a click does, so wait here (KI-321).
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.hydrated === "true" &&
+        !document.querySelector("[data-hydrating]"),
+    );
     await row(admin.userId).getByTestId("team-manage-open").press("Enter");
     await expect(page.getByTestId("team-manage-self")).toBeVisible();
     await expect(page.getByTestId("team-password-link-open")).toHaveCount(0);
