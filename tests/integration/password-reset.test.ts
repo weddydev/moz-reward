@@ -311,7 +311,7 @@ describe("[P5-14] password reset: rights", () => {
     }
   });
 
-  it("the web roles can't touch the table; the worker sees only ids and dates, and can't write", async () => {
+  it("the web roles can't touch the table; the worker sees whose a link is, never its token, and can't write", async () => {
     const { user } = await member();
     const { id } = await open(user.id);
     const insert = sql`INSERT INTO password_resets (id, user_id, channel) VALUES (${newId()}::uuid, ${user.id}::uuid, 'self')`;
@@ -326,11 +326,15 @@ describe("[P5-14] password reset: rights", () => {
         expect(await codeOf(() => dbAs(role).execute(q)), role).toBe(DENIED);
     const worker = dbAs("system");
     expect(
-      await codeOf(() => worker.execute(sql`SELECT id, created_at FROM password_resets`)),
+      await codeOf(() =>
+        worker.execute(
+          sql`SELECT id, created_at, user_id, channel, requested_by FROM password_resets`,
+        ),
+      ),
     ).toBe(undefined);
     for (const q of [
       sql`SELECT token_hash FROM password_resets`,
-      sql`SELECT user_id FROM password_resets`,
+      sql`SELECT expires_at, mailed_at, used_at, revoked_at FROM password_resets`,
       insert,
       update,
     ])

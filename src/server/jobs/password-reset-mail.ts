@@ -12,8 +12,9 @@ import { log } from "@/server/log";
 import { deliverAlertEmail } from "@/server/ops/alerts";
 import { transaction } from "@/server/repos/_base";
 import {
-  isAdminsPasswordLink,
   markPasswordResetMailed,
+  passwordLinkMailbox,
+  passwordLinkSender,
   type PasswordResetTokenStatus,
   setPasswordResetToken,
 } from "@/server/repos/password-reset";
@@ -34,21 +35,47 @@ const SCOPE = systemScope(
 /** Nothing to say to anyone: it was used, replaced or already mailed (a retry after the job had finished). */
 const OVER: readonly PasswordResetTokenStatus[] = ["closed", "mailed"];
 
-/**
- * Job `email:password-reset-link`. The new token goes on the row (and on record) in a transaction of its own before the
- * mail; "sent" and the end of the older links wait for a provider to take it. If that fails, the retry makes another
- * token and the last mailed link still works.
- */
-export async function sendPasswordResetLink(
-  payload: { resetId: string; userId: string },
+type LinkPayload = { resetId: string; userId: string };
+
+/** Job `email:password-reset-link`: the link a person asked for on the sign-in page. */
+export const sendPasswordResetLink = (
+  payload: LinkPayload,
   /** E2E only: the test server has no worker pool, so its hook brings `moz_worker` transactions of its own. */
   inTransaction: typeof transaction = transaction,
+): Promise<"sent" | "skipped"> => mailLink({ ...payload, sentBy: null }, inTransaction);
+
+/**
+ * Job `email:password-reset-admin-link`: the link an admin owner sent someone. A request wrote it, so it runs as that
+ * admin and mails only a link they sent (C-30). Whether they still may, and the person still can have one,
+ * `password_reset_token` checks as for every link.
+ */
+export async function sendAdminPasswordLink(
+  scope: TenantScope,
+  payload: LinkPayload,
+  inTransaction: typeof transaction = transaction,
 ): Promise<"sent" | "skipped"> {
-  const { resetId, userId } = payload;
+  if (scope.kind === "admin") return mailLink({ ...payload, sentBy: scope.userId }, inTransaction);
+  log().warn({ resetId: payload.resetId }, "password link skipped: not an admin's job");
+  return "skipped";
+}
+
+/**
+ * The mailbox comes from the link's own row, never from the payload alone (`passwordLinkMailbox`). The new token goes on
+ * the row (and on record) in a transaction of its own before the mail; "sent" and the end of the older links wait for a
+ * provider to take it. If that fails, the retry makes another token and the last mailed link still works.
+ */
+async function mailLink(
+  link: LinkPayload & { sentBy: string | null },
+  inTransaction: typeof transaction,
+): Promise<"sent" | "skipped"> {
+  const { resetId, userId } = link;
   const row = { actorId: null, actorRole: "system", entity: "user", entityId: userId } as const;
-  const email = await inTransaction(SCOPE, (tx) => userEmailById(SCOPE, userId, tx));
+  const email = await inTransaction(SCOPE, (tx) => passwordLinkMailbox(SCOPE, link, tx));
   if (!email) {
-    log().warn({ resetId }, "password link skipped: account gone");
+    log().warn(
+      { resetId },
+      "password link skipped: account gone, or not this person's or sender's",
+    );
     return "skipped";
   }
   const { token, hash } = newInviteToken();
@@ -83,29 +110,6 @@ export async function sendPasswordResetLink(
     await recordAudit(tx, { ...row, action: "auth.password_reset_link_sent", meta: { resetId } });
   });
   return "sent";
-}
-
-/**
- * Job `email:password-reset-admin-link`: the link an admin owner sent someone. The payload comes from a request, so it
- * counts only if the audit log says this admin sent this link to this person (C-30). Whether the admin still may, and the
- * person still can have one, `password_reset_token` checks as for every link.
- */
-export async function sendAdminPasswordLink(
-  scope: TenantScope,
-  payload: { resetId: string; userId: string },
-  inTransaction: typeof transaction = transaction,
-): Promise<"sent" | "skipped"> {
-  const { resetId, userId } = payload;
-  const theirs =
-    scope.kind === "admin" &&
-    (await inTransaction(SCOPE, (tx) =>
-      isAdminsPasswordLink(SCOPE, { resetId, userId, adminId: scope.userId }, tx),
-    ));
-  if (!theirs) {
-    log().warn({ resetId }, "password link skipped: not one this admin sent");
-    return "skipped";
-  }
-  return sendPasswordResetLink(payload, inTransaction);
 }
 
 /** Job `email:password-reset-refused`: why there is no link. */
@@ -145,7 +149,10 @@ export async function sendPasswordChangedNotice(payload: {
   return "sent";
 }
 
-/** Job `email:password-changed-alert`: both developers, for every owner's or admin's. Its own row: never folded. */
+/**
+ * Job `email:password-changed-alert`: both developers, for every owner's or admin's. Its own row: never folded. For a
+ * link an admin owner sent, `sentBy` is their id (null once that account is gone).
+ */
 export async function sendPasswordChangedAlert(p: {
   userId: string;
   resetId: string;
@@ -154,12 +161,13 @@ export async function sendPasswordChangedAlert(p: {
   at: string;
 }): Promise<void> {
   const { at, ...detail } = p;
+  const sender = p.channel === "admin" && { sentBy: await passwordLinkSender(SCOPE, p.resetId) };
   await deliverAlertEmail({
     kind: "auth.password_reset",
     category: "security",
     suppressed: 0,
     summary: false,
     at: new Date(at),
-    detail,
+    detail: { ...detail, ...sender },
   });
 }

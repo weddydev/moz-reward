@@ -48,14 +48,21 @@ import { countEmailsTo, latestEmailTo } from "../support/mailpit";
 const hooks = vi.hoisted(() => ({
   downFor: undefined as string | undefined,
   mailDown: false,
+  /** Set: what would be mailed, kept here and not sent (the developers' mailbox is shared by every test file). */
+  kept: null as string[] | null,
   offList: false,
 }));
 vi.mock("@/server/integrations/email", async (importOriginal) => {
   const actual = await importOriginal<typeof Email>();
   return {
     ...actual,
-    sendEmail: (...a: Parameters<typeof Email.sendEmail>) =>
-      hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a),
+    sendEmail: (...a: Parameters<typeof Email.sendEmail>) => {
+      if (hooks.kept) {
+        hooks.kept.push(JSON.stringify(a));
+        return Promise.resolve({ via: "smtp" as const });
+      }
+      return hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a);
+    },
   };
 });
 vi.mock("@/server/auth/admin-ip", async (importOriginal) => {
@@ -81,6 +88,7 @@ vi.mock("@/server/security/rate-limit", async (importOriginal) => {
 afterEach(() => {
   hooks.downFor = undefined;
   hooks.mailDown = false;
+  hooks.kept = null;
   hooks.offList = false;
   vi.restoreAllMocks();
 });
@@ -277,6 +285,20 @@ describe("[P5-14] Send password link: what it does", () => {
       "password-changed-owner-alert",
       "password-reset-admin-link",
     ]);
+    // The developers' alert names who sent it, by id.
+    const [alert] = await db()
+      .select()
+      .from(outbox)
+      .where(
+        sql`${outbox.jobName} = 'password-changed-alert' AND ${outbox.payload}::text LIKE ${`%${target.user.id}%`}`,
+      );
+    const { data } = alert?.payload as { data: Record<string, string> };
+    hooks.kept = [];
+    await HANDLERS.email["password-changed-alert"](data as never, {} as never, {} as never);
+    const alertMail = hooks.kept.join("");
+    expect(alertMail).toContain("sentBy");
+    expect(alertMail).toContain(boss.user.id);
+    expect(alertMail).not.toContain(boss.user.email);
   });
 
   it("an admin uses it inside the admin network only: elsewhere it is dead, on record, and still works inside", async () => {
@@ -413,6 +435,33 @@ describe("[P5-14] Send password link: every refusal changes nothing and is on re
         code: "VALIDATION",
         message: PASSWORD_LINK_MESSAGES.check,
       });
+  });
+
+  it("a staff member who owns another shop: from that shop's page only, where an owner's word doesn't count", async () => {
+    const boss = await admin();
+    const a = await team();
+    const b = await team();
+    await makeStaff(a.shop.id, b.owner.id, "staff");
+    await refused(
+      boss.scope,
+      b.owner.id,
+      () => send(boss.scope, b.owner.id, a.shop.id, { checkedBy: "owner_confirmed" }),
+      {
+        reason: "owner_elsewhere",
+        code: "VALIDATION",
+        message: PASSWORD_LINK_MESSAGES.owner_elsewhere,
+      },
+    );
+    await send(boss.scope, b.owner.id, b.shop.id);
+    // Only an owner today counts, not one who has left that shop.
+    const left = await team();
+    await makeStaff(a.shop.id, left.owner.id, "staff");
+    await makeStaff(left.shop.id, (await makeUser()).id, "owner");
+    await db()
+      .update(shopStaff)
+      .set({ active: false })
+      .where(and(eq(shopStaff.userId, left.owner.id), eq(shopStaff.shopId, left.shop.id)));
+    await send(boss.scope, left.owner.id, a.shop.id);
   });
 
   it("no step-up, one for another person, another session's, another admin's, or for a two-step reset", async () => {
@@ -593,6 +642,42 @@ describe("[P5-14] Send password link: the mail", () => {
     await deliver(boss.scope);
     expect(await countEmailsTo(member.email)).toBe(0);
     expect((await refusals(member.id)).at(-1)?.reason).toBe("not_allowed");
+  });
+
+  it("the mailbox is the link's own person's: a payload or an audit row that names someone else mails nothing", async () => {
+    const boss = await admin();
+    const { shop, member, owner } = await team();
+    const attacker = await makeUser();
+    await send(boss.scope, member.id, shop.id);
+    const [link] = await linksOf(member.id);
+    const resetId = link?.id ?? "";
+    // What a request could write by itself: an audit row that says the link was for another person.
+    await db()
+      .insert(auditLogs)
+      .values({
+        actorId: boss.user.id,
+        actorRole: "admin",
+        action: "admin.password_reset_sent",
+        entity: "user",
+        entityId: attacker.id,
+        meta: { resetId, shopId: shop.id, checkedBy: "met_in_person", targetRole: "staff" },
+      });
+    await deliver(boss.scope, boss.scope, { userId: attacker.id });
+    // The same through the public form's job, for an admin's link and for a self-service one.
+    const own = newId();
+    await db().insert(passwordResets).values({ id: own, userId: owner.id, channel: "self" });
+    const selfJob = (data: { resetId: string; userId: string }) =>
+      HANDLERS.email["password-reset-link"](data, {} as never, {} as never);
+    for (const id of [resetId, own])
+      expect(await selfJob({ resetId: id, userId: attacker.id })).toBe("skipped");
+    expect(await selfJob({ resetId, userId: member.id })).toBe("skipped");
+    for (const { email } of [attacker, member, owner]) expect(await countEmailsTo(email)).toBe(0);
+    for (const id of [member.id, owner.id])
+      expect((await linksOf(id))[0]).toMatchObject({ tokenHash: null, revokedAt: null });
+    expect(await audits(attacker.id, "auth.password_reset_link_made")).toHaveLength(0);
+
+    await deliver(boss.scope);
+    expect(await countEmailsTo(member.email)).toBe(1);
   });
 
   it("runs as the admin who queued it, with ids only", () => {

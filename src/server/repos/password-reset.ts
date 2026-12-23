@@ -9,7 +9,8 @@ import { poolFor, withScope } from "./_base";
 /**
  * Password links by email for shop team members and admins (P5-14, docs/plans/fu-A-pwreset.md): the 0157 definers. The
  * identity layer opens, checks and uses a link; only the mail job may put a token on one (0158). An admin owner opens one
- * for someone else (0159); the web roles never read the table, so the admin pages read the audit log.
+ * for someone else (0159); the web roles never read the table, so the admin pages read the audit log. The mail job reads
+ * whose a link is, and who sent it, from the table itself (0159).
  */
 
 /** Why a person may not get, or use, a link now (`password_reset_refusal`). For the audit log, never for the page. */
@@ -177,6 +178,44 @@ export async function passwordResetHold(
   return [...rows][0]?.hold ?? null;
 }
 
+/**
+ * The mailbox a link goes to: the address of the person on the link's own row, and only if the job's payload names the
+ * same person and the same sender (`sentBy`: the admin owner whose job it is, null for a link the person asked for).
+ * A request can write payloads and audit rows, so neither is believed on whose link this is. Null: not that link.
+ */
+export async function passwordLinkMailbox(
+  scope: SystemScope,
+  input: { resetId: string; userId: string; sentBy: string | null },
+  tx: Transaction,
+): Promise<string | null> {
+  const { resetId, userId, sentBy } = input;
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q.execute<{ email: string }>(sql`
+        SELECT u.email FROM password_resets r JOIN users u ON u.id = r.user_id
+         WHERE r.id = ${resetId}::uuid AND r.user_id = ${userId}::uuid
+           AND ${
+             sentBy === null
+               ? sql`r.channel = 'self'`
+               : sql`r.channel = 'admin' AND r.requested_by = ${sentBy}::uuid`
+           }`),
+    tx,
+  );
+  return [...rows][0]?.email ?? null;
+}
+
+/** The admin owner who sent a link; null for one the person asked for, and once the sender's account is gone. */
+export async function passwordLinkSender(
+  scope: SystemScope,
+  resetId: string,
+): Promise<string | null> {
+  const rows = await poolFor(scope).execute<{ requested_by: string | null }>(
+    sql`SELECT requested_by FROM password_resets WHERE id = ${resetId}::uuid`,
+  );
+  return [...rows][0]?.requested_by ?? null;
+}
+
 /** The mail job's token goes on the link: 30 minutes from now; the one before stops working. */
 export async function setPasswordResetToken(
   scope: SystemScope,
@@ -232,44 +271,34 @@ export async function openAdminPasswordReset(
   return r.status;
 }
 
-/** Whether the person is on the admin team, and their role at that shop; read after the definer locked both rows. */
+/**
+ * Whether the person is on the admin team, their role at that shop, and whether they own another one; read after the
+ * definer locked both rows.
+ */
 // admin-scope: the one person an audited password link is for, inside its transaction
 export async function passwordLinkPerson(
   scope: AdminScope,
   input: { userId: string; shopId: string | null },
   tx: Transaction,
-): Promise<{ isAdmin: boolean; shopRole: "owner" | "staff" | null }> {
+): Promise<{ isAdmin: boolean; shopRole: "owner" | "staff" | null; ownerElsewhere: boolean }> {
   const rows = await withScope(
     scope,
     (q) =>
-      q.execute<{ is_admin: boolean; shop_role: "owner" | "staff" | null }>(sql`
+      q.execute<{
+        is_admin: boolean;
+        shop_role: "owner" | "staff" | null;
+        owner_elsewhere: boolean;
+      }>(sql`
         SELECT EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = ${input.userId}::uuid) AS is_admin,
                (SELECT s.role FROM shop_staff s WHERE s.user_id = ${input.userId}::uuid
-                   AND s.shop_id = ${input.shopId}::uuid AND s.active) AS shop_role`),
+                   AND s.shop_id = ${input.shopId}::uuid AND s.active) AS shop_role,
+               EXISTS (SELECT 1 FROM shop_staff o WHERE o.user_id = ${input.userId}::uuid
+                   AND o.shop_id <> ${input.shopId}::uuid AND o.role = 'owner' AND o.active) AS owner_elsewhere`),
     tx,
   );
   const r = [...rows][0];
   if (!r) throw new Error("passwordLinkPerson: no row");
-  return { isAdmin: r.is_admin, shopRole: r.shop_role };
-}
-
-/** Did this admin send this link to this person? The mail job asks before it acts on a payload a request wrote. */
-export async function isAdminsPasswordLink(
-  scope: SystemScope,
-  input: { resetId: string; userId: string; adminId: string },
-  tx: Transaction,
-): Promise<boolean> {
-  const rows = await withScope(
-    scope,
-    (q) =>
-      q.execute<{ ok: boolean }>(sql`
-        SELECT EXISTS (SELECT 1 FROM audit_logs a
-                        WHERE a.entity = 'user' AND a.entity_id = ${input.userId}
-                          AND a.action = 'admin.password_reset_sent' AND a.actor_id = ${input.adminId}::uuid
-                          AND a.meta->>'resetId' = ${input.resetId}) AS ok`),
-    tx,
-  );
-  return [...rows][0]?.ok === true;
+  return { isAdmin: r.is_admin, shopRole: r.shop_role, ownerElsewhere: r.owner_elsewhere };
 }
 
 /**
