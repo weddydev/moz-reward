@@ -26,6 +26,14 @@ export type SoftAuthenticator = {
     /** User verification (PIN/biometric) flag; default true. */
     uv?: boolean;
   }): PasskeyAssertion;
+  /** What a browser sends to finish a registration (attestation format "none", user verified). */
+  attest(input: { challenge: string; origin: string; rpID: string; counter?: number }): {
+    id: string;
+    rawId: string;
+    type: "public-key";
+    response: { clientDataJSON: string; attestationObject: string; transports: string[] };
+    clientExtensionResults: Record<string, never>;
+  };
 };
 
 export function softAuthenticator(): SoftAuthenticator {
@@ -38,10 +46,45 @@ export function softAuthenticator(): SoftAuthenticator {
     [-2, isoBase64URL.toBuffer(jwk.x)],
     [-3, isoBase64URL.toBuffer(jwk.y)],
   ]);
-  const credentialID = b64url(randomBytes(16));
+  const rawId = randomBytes(16);
+  const credentialID = b64url(rawId);
   return {
     credentialID,
     publicKey: Buffer.from(isoCBOR.encode(cose)).toString("base64"),
+    attest({ challenge, origin, rpID, counter = 0 }) {
+      const counterBytes = Buffer.alloc(4);
+      counterBytes.writeUInt32BE(counter);
+      const idLength = Buffer.alloc(2);
+      idLength.writeUInt16BE(rawId.length);
+      const authData = Buffer.concat([
+        createHash("sha256").update(rpID).digest(),
+        Buffer.from([0x01 | 0x04 | 0x40]), // UP, UV, attested credential data
+        counterBytes,
+        Buffer.alloc(16), // no AAGUID
+        idLength,
+        rawId,
+        isoCBOR.encode(cose),
+      ]);
+      const attestation = new Map<string, string | Uint8Array | Map<string, never>>([
+        ["fmt", "none"],
+        ["attStmt", new Map<string, never>()],
+        ["authData", new Uint8Array(authData)],
+      ]);
+      const clientData = Buffer.from(
+        JSON.stringify({ type: "webauthn.create", challenge, origin, crossOrigin: false }),
+      );
+      return {
+        id: credentialID,
+        rawId: credentialID,
+        type: "public-key",
+        response: {
+          clientDataJSON: b64url(clientData),
+          attestationObject: b64url(isoCBOR.encode(attestation)),
+          transports: ["internal"],
+        },
+        clientExtensionResults: {},
+      };
+    },
     assert({ challenge, origin, rpID, counter, uv = true }) {
       const counterBytes = Buffer.alloc(4);
       counterBytes.writeUInt32BE(counter);

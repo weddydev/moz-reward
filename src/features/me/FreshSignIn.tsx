@@ -6,6 +6,9 @@ import { unsentOnDevice } from "@/features/auth/clear-device";
 import { CustomerSignInForm } from "@/features/auth/CustomerSignInForm";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 
+/** What is unsent never changes while this is on screen. */
+const never = (): (() => void) => () => undefined;
+
 /**
  * "Sign in again" for a step that wants a recent sign-in (P5-01 plan §2 [10], §4 [6]: deleting the account, changing
  * the phone number). An email link to the signed-in account's own address only (shown, not editable), returning to
@@ -15,8 +18,6 @@ import { SignOutButton } from "@/features/auth/SignOutButton";
  * link would be refused, SECURITY §2). The staff sign-in page sends anyone still signed in straight on, so this
  * signs out first, and says so when that deletes something still waiting to be sent from this device.
  */
-const never = (): (() => void) => () => undefined;
-
 export function FreshSignIn({
   email,
   returnTo,
