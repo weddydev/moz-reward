@@ -382,6 +382,13 @@ export async function removeAdmin(
   return { removed: true, signedOut: input.userId === scope.userId };
 }
 
+const RESET_REFUSED = {
+  self: ADMIN_TEAM_MESSAGES.resetSelf,
+  sealed: ADMIN_TEAM_MESSAGES.breakGlass,
+  password_reset: ADMIN_TEAM_MESSAGES.resetAfterPassword,
+  not_admin: ADMIN_TEAM_MESSAGES.notAdmin,
+} as const;
+
 /**
  * Resets another active admin's second factor (HIGH 2, MEDIUM 9): in the `admin_reset_second_factor` definer, TOTP
  * and backup codes, passkeys, trust-device records and sessions go, earlier re-enrolment invites are revoked and a new
@@ -399,18 +406,26 @@ export async function resetAdminSecondFactor(
   await limit(scope, "changes");
   const { hash } = newInviteToken();
   const inviteId = newId();
+  let refused: keyof typeof RESET_REFUSED | null = null;
   try {
-    await transaction(scope, async (tx) => {
+    refused = await transaction(scope, async (tx) => {
       const r = await resetAdminSecondFactorRow(
         scope,
         { userId: input.userId, inviteId, tokenHash: hash },
         tx,
       );
-      if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
-      if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
-      if (r.status === "password_reset")
-        throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetAfterPassword);
-      if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
+      if (r.status !== "reset") {
+        // The definer changed nothing: only the refusal is written (P5-14, plan fu-A-pwreset rule 10).
+        await audit(tx, {
+          actor: scope,
+          action: "admin.second_factor_reset_refused",
+          entity: "admin_member",
+          entityId: input.userId,
+          meta: { reason: r.status },
+          ip: input.ip,
+        });
+        return r.status;
+      }
       await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
       await writeOutbox(scope, tx, "email", "admin-owner-alert", {
         event: "second_factor_reset",
@@ -425,10 +440,17 @@ export async function resetAdminSecondFactor(
         ip: input.ip,
       });
       await requireStepUp(scope, input.sessionId, { action: "reset", userId: input.userId });
+      return null;
     });
   } catch (err) {
     // A deadlock with an enrolment being recorded: "try again" (P5-14, security review LOW).
     adminTeamWriteError(err);
+  }
+  if (refused) {
+    throw new AppError(
+      refused === "not_admin" ? "NOT_FOUND" : "VALIDATION",
+      RESET_REFUSED[refused],
+    );
   }
   return { reset: true, inviteId };
 }
