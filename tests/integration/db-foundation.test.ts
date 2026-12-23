@@ -129,6 +129,7 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     account_blocks: "S", // P2-13: admin owner/support read (RLS); written only by the block definers (moz_account_block)
     data_requests: "I", // P2-13: SELECT by column grant (no file key, link hash or requester); an admin owner/support or the customer opens one (pending only, guard); the worker runs it
     account_recoveries: "", // P2-13: admin owner/support + the customer read state columns (column grant); written only by the recovery definers and the worker
+    password_resets: "", // P5-14: emailed password links; only the password_reset_* definers (moz_admin_2fa_reset), the worker purges
     erasure_notices: "", // P2-13: an erased account's old address until its confirmation is sent; the erasure definer writes, the worker reads and deletes
     admin_invites: "ISU", // P2-15: an admin owner invites (`join`, guard), re-sends and revokes; nobody deletes one
     staff_invites: "ISU", // P2-04: the shop's owner invites, re-sends and revokes (guard); nobody deletes one

@@ -54,6 +54,10 @@ export const PURGE_RULES = {
       SELECT id FROM public.account_recoveries
        WHERE status IN ('cancelled', 'completed', 'failed') AND updated_at < now() - interval '24 months'
        ORDER BY updated_at LIMIT ${n}) d WHERE t.id = d.id`,
+  /** P5-14: a password reset's link record, 30 days after it was asked for (its own guard says the same). */
+  resetLinks: (n: number) => sql`DELETE FROM public.password_resets t USING (
+      SELECT id FROM public.password_resets WHERE created_at < now() - interval '30 days'
+       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** Finished data requests (export or erasure), 24 months after they finished, once their file is gone. */
   dataRequests: (n: number) => sql`DELETE FROM public.data_requests t USING (
       SELECT id FROM public.data_requests

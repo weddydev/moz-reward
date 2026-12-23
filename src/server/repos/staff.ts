@@ -451,6 +451,8 @@ export type AcceptStatus =
   | "shop_closed"
   | "wrong_account"
   | "no_totp"
+  /** P5-14: their password was reset by an emailed link in the last 72 h and no second factor predates it. */
+  | "password_reset"
   | "needs_sign_in"
   | "unknown";
 

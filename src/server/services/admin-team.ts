@@ -61,6 +61,8 @@ export const ADMIN_TEAM_MESSAGES = {
   removed: "This admin was removed. Send them a new invite to bring them back.",
   notAdmin: "That person isn't an active admin.",
   resetSelf: "You can't reset your own two-step verification. Ask another admin owner.",
+  resetAfterPassword:
+    "Their password was reset by email in the last 3 days, so their two-step can't be reset yet.",
   inviteClosed: "This invite is no longer open.",
   stepUp: "Please confirm it's you with your authenticator app first.",
   breakGlass:
@@ -406,6 +408,8 @@ export async function resetAdminSecondFactor(
       );
       if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
       if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
+      if (r.status === "password_reset")
+        throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetAfterPassword);
       if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
       await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
       await writeOutbox(scope, tx, "email", "admin-owner-alert", {
