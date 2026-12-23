@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { cleanPersonName, NAME_MAX, validBirthday } from "./profile-input";
 
 describe("[P1-04] cleanPersonName", () => {
+  it("[P5-14] keeps < and >: every screen, email and PDF escapes them (DECISIONS 23 Dec 2026)", () => {
+    expect(cleanPersonName("<b>Ana</b>")).toEqual({ ok: true, value: "<b>Ana</b>" });
+  });
+
   it("trims, collapses inner whitespace and keeps ordinary names", () => {
     expect(cleanPersonName("  Aisha   Khan ")).toEqual({ ok: true, value: "Aisha Khan" });
     expect(cleanPersonName("Siân O'Brien-Jones")).toEqual({

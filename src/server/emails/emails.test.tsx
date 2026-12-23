@@ -151,6 +151,24 @@ describe("[P2-11] no personal data beyond what each mail needs", () => {
 });
 
 describe("[P2-11] names with HTML or emoji, long names in subjects", () => {
+  it("[P5-14] every template with a name escapes < and > in it (a profile name may hold them)", async () => {
+    const samples = emailSamples(LOCAL);
+    const NAME = '<b>Ana</b> <img src=x onerror="alert(1)">';
+    const tested = new Set<string>();
+    for (const id of EMAIL_TEMPLATE_IDS) {
+      for (const field of EMAIL_TEMPLATES[id].personal) {
+        if (!/Name$/.test(field)) continue; // the one other field is a masked address with its own format
+        const props = { ...(samples[id] as object), [field]: NAME };
+        const r = await renderEmail(id, props as never, { appUrl: LOCAL });
+        expect(r.html, `${id}.${field}`).not.toMatch(/<b>Ana|<img src=x/);
+        expect(r.html, `${id}.${field}`).toContain("&lt;b&gt;Ana&lt;/b&gt;");
+        expect(r.text, `${id}.${field}`).toContain(NAME);
+        tested.add(field);
+      }
+    }
+    expect([...tested].sort()).toEqual(["businessName", "firstName", "inviterName", "shopName"]);
+  });
+
   it("a name with HTML is escaped in the HTML part and shown as text", async () => {
     const r = await renderEmail(
       "staff-invite",

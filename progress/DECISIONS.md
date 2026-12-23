@@ -12,6 +12,11 @@ Why: …
 Consequence / revisit when: …
 ```
 
+## 2026-12-23 — A person's name may hold `<` and `>` (P5-14, lane A)
+Decision: the name field stays as it is (hidden characters refused, at least one letter, a length limit); `<` and `>` are not refused.
+Why: nothing draws a name as markup: React escapes it on screen and in every email's HTML part (all templates with a name are tested), and a PDF draws text only. Refusing characters at one field would hide a missing escape elsewhere, not fix it.
+Consequence / revisit when: a name is ever put into markup by hand (`dangerouslySetInnerHTML`, an HTML file in an export): escape it there.
+
 ## 2026-12-23 — Passkey sign-in failures are counted per user and address (P5-14, lane A)
 Decision: a passkey sign-in reserves an attempt on the credential's owner **from that address** (5 failures, then the second-factor backoff), an audit row per failure on a real staff/admin account, an alert at the lock, no email. An unknown credential id is counted the same way. Every 400/401 from the endpoint becomes one 401 (`maskPasskeyRefusal`, in the auth route: the library keeps the endpoint's status whatever a hook returns).
 Why: step-up failures share the account-wide second-factor lock because a step-up needs the user's own session; a sign-in needs nothing, so the same lock would let a stranger hold the owner out (SECURITY §2).
