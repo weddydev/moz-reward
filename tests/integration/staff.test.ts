@@ -831,7 +831,7 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
       .where(eq(staffInvites.id, inviteId));
     await addSession(u.id);
     const res = await acceptStaffInvite({ token, session: passwordOnly, ip: IP });
-    expect(res).toEqual({ team: "shop", status: "accepted", shopId: shop.id });
+    expect(res).toEqual({ team: "shop", status: "accepted", kind: "join", shopId: shop.id });
     expect(await sessionCount(u.id)).toBe(0); // 0006: joining ends every session
     const [row] = await db().select().from(shopStaff).where(eq(shopStaff.userId, u.id));
     expect(row).toMatchObject({
@@ -895,6 +895,7 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
     ).toEqual({
       team: "shop",
       status: "already_member",
+      kind: "join",
       shopId: shopA.id,
     });
   });

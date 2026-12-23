@@ -156,7 +156,7 @@ const passkeySessions = new WeakMap<Request, string>();
 const PASSKEY_NOT_KEPT_MESSAGE =
   "You've been signed out, so the passkey wasn't added. Sign in again.";
 
-const ENROL_REFUSED = "Open the invite link from your email to set up two-step verification.";
+const ENROL_REFUSED = "Open the link from your email again to set up two-step verification.";
 
 /** P5-14 rule 4: an active team member without a second factor, in a browser that doesn't hold their own link. */
 const TWO_STEP_LINK_NEEDED = {

@@ -37,7 +37,9 @@ test("[P0-06] staff with a password-only sign-in are sent to set up TOTP, which 
   await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page).toHaveURL(/\/staff\/security/);
-  await expect(page.getByTestId("enrol-needs-invite")).toContainText("Open the invite link");
+  await expect(page.getByTestId("enrol-needs-invite")).toContainText(
+    "Open the link from your email",
+  );
   await expect(page.getByRole("button", { name: "Set up two-step verification" })).toHaveCount(0);
 });
 

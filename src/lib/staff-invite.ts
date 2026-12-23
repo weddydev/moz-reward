@@ -21,16 +21,17 @@ export const INVITE_DAYS = 7;
 
 /**
  * Where the invite page sends someone once the invite is accepted. Joining a shop or the admin team ends every
- * session (a role change), so they sign in again with the password and the code. A finished admin re-enrolment
- * changes no role, but its session came from the invite-bound enrolment and isn't MFA-verified, so the admin
- * console would refuse it: it signs in again too, never straight to /admin (P2-15). The sign-in page's notice
+ * session (a role change), so they sign in again with the password and the code. A finished re-enrolment after a
+ * two-step reset (an admin's, P2-15, or a shop member's, P5-14) changes no role, but its session came from the
+ * link-bound enrolment and isn't MFA-verified, so it signs in again too, never straight to /admin or /dashboard. The sign-in page's notice
  * says which: `joined=1` for a new member of the team, `reenrolled=1` for a re-enrolment (FOLLOWUPS P2-15 B2).
  */
-export function inviteDonePath(
-  accepted: { team: "shop" } | { team: "admin"; kind: "join" | "reenrol" },
-): string {
+export function inviteDonePath(accepted: {
+  team: "shop" | "admin";
+  kind: "join" | "reenrol";
+}): string {
   const home = accepted.team === "admin" ? "/admin" : "/dashboard";
-  const flag = accepted.team === "admin" && accepted.kind === "reenrol" ? "reenrolled" : "joined";
+  const flag = accepted.kind === "reenrol" ? "reenrolled" : "joined";
   return `/staff/sign-in?${flag}=1&returnTo=${encodeURIComponent(home)}`;
 }
 

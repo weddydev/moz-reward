@@ -523,6 +523,9 @@ describe("[P2-13] account recovery: two admins, the new address confirmed, a 72 
     expect(await appError(() => openAccountRecovery(opener, proofs(adminMember)))).toMatchObject({
       message: RECOVERY_MESSAGES.privileged,
     });
+    // P5-14: it names what exists (an admin owner's two-step reset), never a password reset, which doesn't.
+    expect(RECOVERY_MESSAGES.privileged).toMatch(/admin owner can reset it: on the shop's page/);
+    expect(RECOVERY_MESSAGES.privileged).not.toMatch(/password/i);
     const blocked = await member();
     await blockCustomer(opener, {
       userId: blocked.userId,

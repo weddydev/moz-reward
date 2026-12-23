@@ -85,3 +85,26 @@ describe("[P5-02] EnrolTotp: the sign-out that ends enrolment", () => {
     unmount();
   });
 });
+
+/** P5-14 (fu-A-mfareset step E): a set-up link closed while the person was enrolling (used, revoked or replaced). */
+describe("[P5-14] EnrolTotp: a refusal that isn't about the code", () => {
+  const CLOSED = "Open the link from your email again to set up two-step verification.";
+
+  it.each([
+    ["the server's words for a closed link", 403, CLOSED, CLOSED],
+    ["a wrong code stays a wrong code", 401, "Invalid code", /That code didn't work\./],
+  ])("[P5-14] %s", async (_what, status, message, want) => {
+    auth.enable.mockResolvedValue({
+      data: { totpURI: "otpauth://totp/Moz?secret=ABC", backupCodes: ["a1", "b2"] },
+      error: null,
+    });
+    auth.verifyTotp.mockResolvedValue({ data: null, error: { status, message } });
+    const { unmount } = render(<EnrolTotp />);
+    fireEvent.change(screen.getByLabelText("Confirm your password"), { target: { value: "pw" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set up two-step verification" }));
+    fireEvent.change(await screen.findByLabelText("6-digit code"), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on two-step verification" }));
+    expect(await screen.findByText(want)).toBeInTheDocument();
+    unmount();
+  });
+});

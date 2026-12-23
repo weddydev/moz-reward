@@ -7,7 +7,7 @@ import { TextField } from "@/components/ui/TextField";
 import { PORTAL_HOME } from "@/features/portal/routes";
 import { authClient } from "@/lib/auth-client";
 import { safeReturnTo } from "@/lib/return-to";
-import { inviteDoneNotice } from "@/lib/staff-invite";
+import { INVITE_PATH, inviteDoneNotice } from "@/lib/staff-invite";
 import { TURNSTILE_HEADER, TURNSTILE_REQUIRED_CODE } from "@/lib/turnstile";
 import { formString, formValue, useHydrated } from "@/lib/use-hydrated";
 import { noticeClass, primaryButtonClass, secondaryButtonClass } from "./AuthCard";
@@ -16,19 +16,23 @@ import { useWebAuthn } from "./passkey-step-up";
 import { PreparingHint } from "./PreparingHint";
 
 const GENERIC = "Email or password is incorrect.";
+/** The server's code for a right password that opens nothing after a two-step reset (P5-14, auth.ts). */
+const TWO_STEP_LINK_NEEDED = "TWO_STEP_LINK_NEEDED";
 
 /**
  * Our limiter (429) and fail-closed (503) answers say what to do next, so show them; a proxy's bare 429/503
- * (no message) gets copy that fits its status. Anything else stays generic (no account enumeration).
+ * (no message) gets copy that fits its status. So does the answer to a right password after a two-step reset, which
+ * says what to open next (P5-14). Anything else stays generic (no account enumeration).
  */
 function serverMessage(
-  err: { status: number; message?: string | undefined },
+  err: { status: number; code?: string | undefined; message?: string | undefined },
   fallback: string,
 ): string {
   const text = err.message?.trim();
   if (err.status === 429) return text || "Too many attempts. Please wait and try again.";
   if (err.status === 503)
     return text || "Sign-in is briefly unavailable. Please try again in a minute.";
+  if (err.code === TWO_STEP_LINK_NEEDED && text) return text;
   return fallback;
 }
 
@@ -125,7 +129,12 @@ export function StaffSignInForm(): React.JSX.Element {
       setStep("code");
       return;
     }
-    // Signed in but 2FA not set up yet: staff/admin must enrol before any portal access.
+    // Signed in but 2FA not set up yet: staff/admin must enrol before any portal access. Someone who came from their
+    // link goes straight back to it, where they set it up (P5-14); the security page only says to open that link.
+    if (returnTo === INVITE_PATH) {
+      router.push(INVITE_PATH);
+      return;
+    }
     router.push(`/staff/security?returnTo=${encodeURIComponent(returnTo)}`);
   }
 
@@ -152,7 +161,11 @@ export function StaffSignInForm(): React.JSX.Element {
         "code" in err && (err.code === "AUTH_CANCELLED" || err.code === "ERROR_CEREMONY_ABORTED")
           ? "The passkey sign-in was cancelled. Try again, or use your email and password."
           : serverMessage(
-              { status: err.status, message: err.message },
+              {
+                status: err.status,
+                message: err.message,
+                code: "code" in err && typeof err.code === "string" ? err.code : undefined,
+              },
               "That passkey didn't work. Try again, or use your email and password.",
             ),
       );

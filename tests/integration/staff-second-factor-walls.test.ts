@@ -258,7 +258,12 @@ describe("[P5-14] rule 4: after a two-step reset the password alone opens nothin
       session: asSession(m.user, enrolled?.id ?? ""),
       ip: IP,
     });
-    expect(accepted).toMatchObject({ team: "shop", status: "accepted", shopId: m.shop.id });
+    expect(accepted).toMatchObject({
+      team: "shop",
+      status: "accepted",
+      kind: "reenrol",
+      shopId: m.shop.id,
+    });
     expect(await sessionsOf(m.user.id)).toHaveLength(0);
     const [done] = await auditFor("staff.second_factor_reenrolled", inviteId);
     expect(done?.meta).toMatchObject({ shopId: m.shop.id, viaEnrolment: true });

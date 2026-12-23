@@ -91,6 +91,11 @@ export function EnrolTotp({
     }
     if (call.value.error) {
       setBusy(false);
+      // Not about the code: the link was used, closed or replaced meanwhile (P5-14), so the server's words are shown.
+      if (call.value.error.status === 403 && call.value.error.message) {
+        setError(call.value.error.message);
+        return;
+      }
       badCode("That code didn't work. Check the time on your phone and try again.");
       return;
     }

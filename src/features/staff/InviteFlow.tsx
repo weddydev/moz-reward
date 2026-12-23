@@ -13,9 +13,15 @@ import { INVITE_PATH, inviteDonePath } from "@/lib/staff-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 import { acceptInviteAction, holdInviteAction, startInviteAccountAction } from "./invite-actions";
 
-/** Which team the invite is for (mirrors the server's InviteView; P2-15 adds the admin team). */
+/** Which team the link is for, and whether it invites or re-enrols after a two-step reset (the server's InviteView). */
 type InviteTeamView =
-  | { team: "shop"; shopName: string; role: "owner" | "staff"; email: string }
+  | {
+      team: "shop";
+      inviteKind: "join" | "reenrol";
+      shopName: string;
+      role: "owner" | "staff";
+      email: string;
+    }
   | {
       team: "admin";
       inviteKind: "join" | "reenrol";
@@ -38,8 +44,8 @@ const ADMIN_ROLE_PHRASE = {
 
 /** "Join The Copper Kettle", "Join the admin team", "Finish" (re-enrolment). */
 function joinLabel(view: InviteTeamView): string {
-  if (view.team === "shop") return `Join ${view.shopName}`;
-  return view.inviteKind === "reenrol" ? "Finish" : "Join the admin team";
+  if (view.inviteKind === "reenrol") return "Finish";
+  return view.team === "shop" ? `Join ${view.shopName}` : "Join the admin team";
 }
 const BACK_HERE = encodeURIComponent(INVITE_PATH);
 
@@ -80,9 +86,9 @@ export function InviteFlow({
   if (state.kind === "closed") {
     return (
       <div className="flex flex-col gap-3" data-testid="invite-closed">
-        {/* One wording for shop and admin invites: a closed link says nothing about the invite (P2-C close QA). */}
+        {/* One wording for every link, invite or two-step reset: a closed one says nothing about it (P2-C close QA). */}
         <p className="text-body">
-          This invite link no longer works. Ask the person who invited you for a new one.
+          This link no longer works. Ask the person who invited you, or Moz Rewards, for a new one.
         </p>
         <Link className={secondaryButtonClass} href="/">
           Go to Moz Rewards
@@ -94,23 +100,30 @@ export function InviteFlow({
   const address = (
     <span className="text-ink font-semibold [overflow-wrap:anywhere]">{state.email}</span>
   );
-  const intro =
-    state.team === "shop" ? (
-      <p className="text-body text-ink-2" data-testid="invite-intro">
-        You&apos;re invited to join <span className="text-ink font-semibold">{state.shopName}</span>{" "}
-        as {state.role === "owner" ? "an owner" : "a member of the team"}, with {address}.
-      </p>
-    ) : state.inviteKind === "reenrol" ? (
-      <p className="text-body text-ink-2" data-testid="invite-intro">
-        Your two-step verification was reset. Set up your authenticator app again for {address}.
-      </p>
-    ) : (
-      <p className="text-body text-ink-2" data-testid="invite-intro">
-        You&apos;re invited to join the{" "}
-        <span className="text-ink font-semibold">Moz Rewards admin team</span> as{" "}
-        {ADMIN_ROLE_PHRASE[state.role]}, with {address}.
-      </p>
-    );
+  const reenrol = state.inviteKind === "reenrol";
+  const intro = reenrol ? (
+    <p className="text-body text-ink-2" data-testid="invite-intro">
+      Your two-step verification was reset. Set up your authenticator app again for {address}
+      {state.team === "shop" ? (
+        <>
+          {" "}
+          at <span className="text-ink font-semibold">{state.shopName}</span>
+        </>
+      ) : null}
+      .
+    </p>
+  ) : state.team === "shop" ? (
+    <p className="text-body text-ink-2" data-testid="invite-intro">
+      You&apos;re invited to join <span className="text-ink font-semibold">{state.shopName}</span>{" "}
+      as {state.role === "owner" ? "an owner" : "a member of the team"}, with {address}.
+    </p>
+  ) : (
+    <p className="text-body text-ink-2" data-testid="invite-intro">
+      You&apos;re invited to join the{" "}
+      <span className="text-ink font-semibold">Moz Rewards admin team</span> as{" "}
+      {ADMIN_ROLE_PHRASE[state.role]}, with {address}.
+    </p>
+  );
 
   async function join(): Promise<string | null> {
     const res = await acceptInviteAction({});
@@ -169,21 +182,32 @@ export function InviteFlow({
       return (
         <div className="flex flex-col gap-3" data-testid="invite-sign-in">
           {intro}
-          <p className="text-body">Sign in with your password and authenticator app to accept.</p>
+          <p className="text-body">
+            {reenrol
+              ? "Sign in with your password first, then connect your authenticator app."
+              : "Sign in with your password and authenticator app to accept."}
+          </p>
           <a className={primaryButtonClass} href={`/staff/sign-in?returnTo=${BACK_HERE}`}>
-            Sign in to accept
+            {reenrol ? "Sign in" : "Sign in to accept"}
           </a>
         </div>
       );
     case "join":
-      return <JoinButton intro={intro} label={joinLabel(state)} join={join} />;
+      return (
+        <JoinButton
+          intro={intro}
+          label={joinLabel(state)}
+          busyLabel={reenrol ? "Finishing…" : "Joining…"}
+          join={join}
+        />
+      );
     case "other-account":
       return (
         <div className="flex flex-col gap-3" data-testid="invite-other-account">
           {intro}
           <p className="text-body">
             You&apos;re signed in as <span className="font-semibold">{state.signedInAs}</span>. Sign
-            out, then open the invite link from your email again.
+            out, then open the {reenrol ? "link" : "invite link"} from your email again.
           </p>
           <SignOutButton to="/" />
         </div>
@@ -197,10 +221,12 @@ export function InviteFlow({
 function JoinButton({
   intro,
   label,
+  busyLabel,
   join,
 }: {
   intro: React.ReactNode;
   label: string;
+  busyLabel: string;
   join: () => Promise<string | null>;
 }): React.JSX.Element {
   const hydrated = useHydrated();
@@ -221,7 +247,7 @@ function JoinButton({
           });
         }}
       >
-        {busy ? "Joining…" : label}
+        {busy ? busyLabel : label}
       </button>
       {error ? (
         <p role="alert" className="text-danger text-small">

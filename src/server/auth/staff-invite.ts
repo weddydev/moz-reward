@@ -57,7 +57,8 @@ export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 128;
 
 export const INVITE_MESSAGES = {
-  closed: "This invite link no longer works. Ask the person who invited you for a new one.",
+  closed:
+    "This link no longer works. Ask the person who invited you, or Moz Rewards, for a new one.",
   wrongAccount:
     "This invite can't be used with this account. Sign out, then open the link from your email again.",
   verifyEmailFirst: "Sign in with an email link first, so we know this address is yours.",
@@ -68,9 +69,15 @@ export const INVITE_MESSAGES = {
   ipNotAllowed: "Admin invites can only be accepted from an approved network. Ask the admin owner.",
 } as const;
 
-/** What the invite page shows: a shop's team (P2-04), or the admin team (P2-15, `join` or a re-enrolment). */
+/** What the invite page shows: a shop's team (P2-04) or the admin team (P2-15), a `join` or a two-step re-enrolment. */
 export type InviteView =
-  | { team: "shop"; shopName: string; role: ShopRole; email: string }
+  | {
+      team: "shop";
+      inviteKind: AdminInviteKind;
+      shopName: string;
+      role: ShopRole;
+      email: string;
+    }
   | { team: "admin"; inviteKind: AdminInviteKind; role: AdminTeamRole; email: string };
 
 export type InvitePageState =
@@ -112,6 +119,7 @@ function viewOf(held: HeldInvite): InviteView {
   }
   return {
     team: "shop",
+    inviteKind: held.preview.kind ?? "join",
     shopName: held.preview.shopName ?? "",
     role: held.preview.role ?? "staff",
     email: held.preview.email ?? "",
@@ -262,7 +270,12 @@ export const ACCEPT_MESSAGES: Partial<Record<AcceptStatus | AdminAcceptStatus, s
 };
 
 export type AcceptResult =
-  | { team: "shop"; status: "accepted" | "already_member"; shopId: string }
+  | {
+      team: "shop";
+      status: "accepted" | "already_member";
+      kind: AdminInviteKind;
+      shopId: string;
+    }
   | { team: "admin"; status: "accepted" | "already_member"; kind: AdminInviteKind };
 
 function refusal(status: string): never {
@@ -329,7 +342,12 @@ export async function acceptInvite(input: {
     return r;
   });
   if ((result.status === "accepted" || result.status === "already_member") && result.shopId) {
-    return { team: "shop", status: result.status, shopId: result.shopId };
+    return {
+      team: "shop",
+      status: result.status,
+      kind: reenrol ? "reenrol" : "join",
+      shopId: result.shopId,
+    };
   }
   return refusal(result.status);
 }
