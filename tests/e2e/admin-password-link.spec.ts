@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { TOTP } from "otpauth";
+import { retryOnReset } from "./support/route-fetch";
 import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { firstLink, latestEmailTo } from "../support/mailpit";
 import type { Browser, Locator, Page } from "@playwright/test";
@@ -301,11 +302,16 @@ test.describe("[P5-14] Send password link", () => {
   }) => {
     test.setTimeout(120_000);
     const owner = await signInAs("owner", { totp: true });
-    const forget = () =>
-      page.request.post("/api/test/staff-reset-forget", {
-        data: { email: owner.email },
-        headers: testApiHeaders(),
-      });
+    // Deletes the same rows however often it is sent, so a reset idle socket is tried again (KI-112).
+    const forget = async () => {
+      const res = await retryOnReset(() =>
+        page.request.post("/api/test/staff-reset-forget", {
+          data: { email: owner.email },
+          headers: testApiHeaders(),
+        }),
+      );
+      expect(res.status()).toBe(200);
+    };
     await forget(); // the platform's 20 two-step resets a day, which every spec shares
     const admin = await signInAs("admin_owner", { totp: true });
     await page.goto(`/admin/shops/${owner.shopId ?? ""}`);
