@@ -111,9 +111,17 @@ describe("[P5-14] sign-out answers success only when the session is gone", () =>
 
   it("[P5-14] a cookie whose signature doesn't match ends nobody's session", async () => {
     const { userId, cookie } = await signedIn();
-    const forged = cookie.replace(/(session_token=[^.;]+)\.[^;]+/, "$1.AAAA");
+    const other = await signedIn();
+    // Another person's real signature: well formed, so only the HMAC check can refuse it.
+    const signature = /session_token=[^.;]+\.([^;]+)/.exec(other.cookie)?.[1];
+    expect(signature).toBeTruthy();
+    const forged = cookie.replace(
+      /(session_token=[^.;]+)\.[^;]+/,
+      (_, token: string) => `${token}.${signature ?? ""}`,
+    );
     expect(forged).not.toBe(cookie);
     expect((await post("/sign-out", {}, { cookie: forged })).status).toBe(200);
     expect(await sessionsOf(userId)).toHaveLength(1);
+    expect(await sessionsOf(other.userId)).toHaveLength(1);
   });
 });

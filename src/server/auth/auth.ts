@@ -259,6 +259,8 @@ function createAuth() {
       updateAge: 60 * 60 * 24,
       // Adding a passkey needs a session no older than this, on top of our step-up (the library's default, explicit).
       freshAge: 60 * 60 * 24,
+      // Every request reads the session row, so a sign-out or a revoked session ends at once (the default, explicit).
+      cookieCache: { enabled: false },
       additionalFields: {
         // true only when the session was created by a 2FA (TOTP/backup code) or passkey verification.
         mfaVerified: { type: "boolean", required: false, defaultValue: false, input: false },
