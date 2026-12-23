@@ -3295,3 +3295,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Rebased over `fu-A-p514db` and `fu-A-p514ui`: 0148–0151 don't touch what the tool copies; its unit, import, integrity and audit tests re-run on the new schema. Lint heap 6 GB (KI-386) lands with it.
 - Lane watcher "land": no ACT. C-114 (`wip/fu-B-c114`) now sits on top of this commit.
 - NOT VERIFIED: the image build and Trivy job (main only), the Deploy with its Postgres restart, staging after it. No real shop data was exported.
+
+## 2026-12-23 (14:03 IST) — lane A — fu-A-p514tools and fu-A-p514visual landed (autopilot)
+- `fu-A-p514tools`: `gate:task` PASS on `3874c9c5` (unit 6380, int 8567, E2E 10), 6 scale files pass, security PASS and re-review PASS (2 LOW in FOLLOWUPS).
+- `fu-A-p514visual`: `gate:task` PASS (unit 6381, int 8568, E2E 19), design review PASS (3 LOW in FOLLOWUPS).
+- Rebased together onto `fu-B-p601tool`; the rebase changed only neighbouring FOLLOWUPS lines (range-diff); `infra-compose` and `moz-shop-move` tests pass (109). CI 51275656171 green on `48956d3b`.
+- `fu-A-rehash` built (security design check: 1 HIGH, 7 MEDIUM taken into the plan; diff review PASS, 3 MEDIUM in the runbook fixed). Internet down 13:02–13:57, nothing lost.
+- NOT VERIFIED: the push badge on a real Android phone; `load-seed --cleanup-only` on a real host.
