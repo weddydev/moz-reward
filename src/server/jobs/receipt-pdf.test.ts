@@ -7,6 +7,7 @@ import {
   receiptLines,
   renderReceiptPdf,
 } from "./receipt-pdf";
+import { pdfPageText } from "../../../tests/support/pdf-render";
 
 const data = (over: Partial<ReceiptData> = {}): ReceiptData => ({
   shopName: "Joe's Café",
@@ -104,6 +105,16 @@ describe("[P1-12] receipt PDF bytes", () => {
     expect(a.subarray(0, 8).toString("latin1")).toBe("%PDF-1.7");
     expect(a.equals(b)).toBe(true);
     expect(a.toString("latin1").match(/\/Type \/Page\b/g)).toHaveLength(1);
+  });
+
+  it("[P5-14] a name with < and > is drawn as typed, with no link or script", async () => {
+    const shopName = '<b>Ana</b> <a href="/x">& Co</a>';
+    const pdf = await renderReceiptPdf(7, data({ shopName, items: ["<i>Flat</i> white"] }));
+    const text = await pdfPageText(pdf);
+    expect(text).toContain(shopName);
+    expect(text).toContain("<i>Flat</i> white");
+    const raw = pdf.toString("latin1");
+    for (const name of ["/Annot", "/URI", "/JavaScript"]) expect(raw, name).not.toContain(name);
   });
 
   it("has no links, annotations, scripts, forms, attachments, launch actions or encryption", async () => {
