@@ -55,7 +55,7 @@
 
 | # | Activity and purpose | People | Data | Basis | Controller | Other recipients | Kept for |
 |---|---|---|---|---|---|---|---|
-| 27 | Shop applications | Applicants | Business and trading name, owner name, email, phone, address, optional Companies House number, plan choice | Contract (steps before a contract) | P | Cloudflare Turnstile (bot check), postcodes.io (a UK postcode only), Resend / Brevo | Rejected applications ⚠; accepted: shop life |
+| 27 | Shop applications | Applicants | Business and trading name, owner name, email, phone, address, optional Companies House number, plan choice | Contract (steps before a contract) | P | Cloudflare Turnstile (bot check), postcodes.io (a UK postcode only), OpenStreetMap tile servers (map tiles for the shop's pin), Resend / Brevo | Rejected applications ⚠; accepted: shop life |
 | 28 | Plans, manual payment records and invoices | Shop owners | Amount, method, reference, dates, invoice | Contract; legal obligation (accounts) | P | — | 6 years |
 | 29 | Staff and admin accounts | Shop staff, platform team | Email, password hash, second-factor secret and recovery codes (encrypted), passkeys, role, award limit | Contract; LI (security) | P; S for who its staff are | Resend / Brevo (invites, lockout notices); Have I Been Pwned (5 characters of a password hash, never the password) | While active; then per schedule |
 | 30 | Shop customer list, segments, notes and export | Members of the shop | Name, member ID, phone (masked; each reveal logged), visits, spend, progress, opt-in status, shop's notes. Star rating is never a segment | Contract; S's LI for notes | S | — | Account life; notes removed on erasure |

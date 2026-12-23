@@ -36,7 +36,7 @@ Review help (P3-02b) has no processor: drafts are written on our own server from
 | Party | What it receives | Why it is listed |
 |---|---|---|
 | postcodes.io | A postcode typed for "Near me" or a shop address lookup | A postcode alone, with no account attached; never stored by us against a person |
-| OpenStreetMap tile servers (OSMF, UK) | Map tile requests from the shop owner's browser on the Settings page: tile coordinates and our site as Referer | No account or person attached; no cookies sent; listed so the Privacy Policy can mention it (DECISIONS 1 Dec) |
+| OpenStreetMap tile servers (OSMF, UK) | Map tile requests from the shop owner's browser on the Settings page and from an applicant's browser on `/join` (the shop's pin): tile coordinates and our site as Referer | No account or person attached; no cookies sent; listed so the Privacy Policy can mention it (DECISIONS 1 Dec) |
 | Have I Been Pwned (password range API) | The first 5 characters of a hash of a staff or admin password being set | The password and its full hash never leave our server; fails open with a warning after 3 seconds |
 | UptimeRobot | Our public addresses and the developers' contact details; the worker asks hourly for the number of monitors (read-only key, P5-12) | No customer data |
 | Google Maps (directions link) | Nothing from us: the customer's own browser opens a link with the shop's coordinates | Listed so the Privacy Policy can mention the link |
