@@ -38,7 +38,7 @@ afterEach(() => {
  */
 describe("[P3-03] sign-out and this phone's offline queues", () => {
   it("[P3-03] a sign-out that worked clears the queued requests and the queued feedback", async () => {
-    endSession.mockResolvedValue(true);
+    endSession.mockResolvedValue("ended");
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
@@ -52,7 +52,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     window.localStorage.setItem(bestKey("user-a"), "42");
     window.localStorage.setItem(bestKey("user-b"), "7");
     window.localStorage.setItem("moz.prefs.sound", "on");
-    endSession.mockResolvedValue(true);
+    endSession.mockResolvedValue("ended");
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => {
@@ -65,7 +65,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
   });
 
   it("[P3-03] a sign-out that failed (offline) keeps both", async () => {
-    endSession.mockResolvedValue(false);
+    endSession.mockResolvedValue("unreachable");
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await screen.findByRole("alert");
@@ -77,7 +77,7 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
   // phone keeps the session). The page stays, says so, and the button can be pressed again.
   it("[P5-08] a sign-out that failed stays on the page and says so; a second press can still sign out", async () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    endSession.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    endSession.mockResolvedValueOnce("unreachable").mockResolvedValueOnce("ended");
     render(<SignOutButton to="/sign-in" />);
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -89,5 +89,50 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
       expect(assign).toHaveBeenCalledWith("/sign-in");
     });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("[P5-14] a refused sign-out (429, 5xx) has its own words, not the connection's, and keeps the queues", async () => {
+    endSession.mockResolvedValue("refused");
+    render(<SignOutButton to="/sign-in" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "We couldn't sign you out, so you may still be signed in. Please wait a moment and try again.",
+    );
+    expect(assign).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(QUEUE_KEY)).not.toBeNull();
+  });
+
+  it("[P5-14] while a sign-out is under way the button is disabled and a second press does nothing", async () => {
+    let answer: (result: string) => void = () => undefined;
+    endSession.mockReturnValue(
+      new Promise<string>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<SignOutButton to="/sign-in" />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(endSession).toHaveBeenCalledOnce();
+    answer("refused");
+    await screen.findByRole("alert");
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("[P5-14] back from the browser's page cache after a sign-out, the button can be pressed again", async () => {
+    endSession.mockResolvedValue("ended");
+    render(<SignOutButton to="/sign-in" />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledOnce();
+    });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    expect(endSession).toHaveBeenCalledTimes(2);
   });
 });

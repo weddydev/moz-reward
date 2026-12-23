@@ -44,7 +44,7 @@ describe("[P5-14] FreshSignIn: the sign-in the account can use", () => {
   });
 
   it("a team account goes to the staff sign-in, signed out first, and comes back", async () => {
-    endSession.mockResolvedValue(true);
+    endSession.mockResolvedValue("ended");
     render(panel(true));
     expect(screen.queryByText(/email link/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Go to staff sign-in" }));
@@ -73,7 +73,7 @@ describe("[P5-14] FreshSignIn: the sign-in the account can use", () => {
   });
 
   it("a sign-out that failed stays on the page", async () => {
-    endSession.mockResolvedValue(false);
+    endSession.mockResolvedValue("unreachable");
     render(panel(true));
     fireEvent.click(screen.getByRole("button", { name: "Go to staff sign-in" }));
     expect(await screen.findByTestId("sign-out-failed")).toBeInTheDocument();
