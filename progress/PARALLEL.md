@@ -3,10 +3,10 @@
 _Rules: `docs/plans/parallel-mode.md`. Procedures: `.claude/commands/parallel.md`. Edited only through `pnpm parallel …` (each edit is one commit straight onto main; a rejected push means the other lane got there first). Read by `/resume`, `/checkpoint`, `clear:check`, the pre-push hook and the `merge-steward` agent._
 
 Mode: parallel
-Landing: fu-B-p601tool by Badshah since 2026-12-23 12:43
+Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -23,7 +23,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| fu-B-p601tool | B | wip/fu-B-p601tool | 2026-12-23 06:17 | scripts/ src/server/db/ src/server/shop-move/ src/server/repos/ src/server/services/ src/server/integrations/storage/index.ts src/server/security/keys.ts src/lib/compliance/adult-flag.test.ts src/lib/audit-catalog.ts infra/ tests/integration/ tests/rehearsal/ tests/support/ docs/plans/fu-B-p601tool.md |
 | fu-B-c114 | B | wip/fu-B-c114 | 2026-12-23 06:58 | tests/e2e/scan.spec.ts |
 | fu-A-p514tools | A | wip/fu-A-p514tools | 2026-12-23 08:08 | tests/scale/ tests/support/explain.ts scripts/load-seed.ts src/server/ops/sweeps.ts src/server/jobs/ docs/SECURITY.md docs/COMPLIANCE.md docs/RUNBOOK.md |
 | fu-A-p514visual | A | wip/fu-A-p514visual | 2026-12-23 10:47 | src/features/celebrations/ src/features/game/ src/features/registration/JoinPhoneMock.tsx src/styles/tokens.css public/icons/ tests/e2e/ public/sw.js src/features/auth/AuthCard.tsx scripts/twa-graphics.ts infra/caddy/Caddyfile.staging |
@@ -34,6 +33,5 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 
 | Path | Lane | Item | Since |
 |---|---|---|---|
-| package.json | B | fu-B-p601tool | 2026-12-23 07:43 |
 | tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-p514visual | 2026-12-23 10:51 |
 | tests/e2e/tokens.spec.ts-snapshots/ | A | fu-A-p514visual | 2026-12-23 10:51 |
