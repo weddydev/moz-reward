@@ -45,7 +45,7 @@ export function OverviewFraud({ fraud }: { fraud: Fraud }): React.JSX.Element {
             <Link
               href={r.href}
               className="pressable border-line hover:bg-surface-2 flex min-h-11 flex-col items-start gap-1 rounded-2xl border p-3"
-              aria-label={`${r.value} open ${r.label.toLowerCase()} severity flags`}
+              aria-label={`${r.label} ${r.value} open flags`}
             >
               <Badge tone={TONE[r.key]}>{r.label}</Badge>
               <span className="text-h2 tabular-nums">{r.value}</span>

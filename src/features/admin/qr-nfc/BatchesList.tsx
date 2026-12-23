@@ -171,7 +171,7 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
           <a
             href={`/api/admin/tag-batches/${batch.id}/sheet`}
             className="text-small inline-flex min-h-11 items-center gap-1 font-semibold underline underline-offset-2"
-            aria-label={`Download the sheet for ${pluralTags(batch.tags)} (PDF)`}
+            aria-label={`Sheet (PDF) for ${pluralTags(batch.tags)}`}
             data-testid="batch-sheet"
           >
             <Icon icon={Download} size={16} />
