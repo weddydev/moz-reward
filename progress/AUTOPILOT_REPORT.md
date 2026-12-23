@@ -29,36 +29,20 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 lifted by talha.syed at ~06:40 (this session runs until told to stop) · ended 19:36 · restart timers 05:16 and 10:21 (human: reset 05:11) · parallel mode, plan `docs/plans/p6-parallel.md`
+Run: 2026-12-23 · started 20:53 · running
 ### Summary
-Stopped 19:36 on talha.syed's word after the demo fixes went live. Everything below marked done is on staging and checked signed out; try the demo fixes on a phone (H-115). One batch is built and pushed, not landed: `wip/fu-A-p6low`.
+In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55. It is moving again.
 ### Done
-- Parallel mode on (`45db05d8`): queues, lane blocks, the "Claudes answer each other directly" rule in CLAUDE.md.
-- **C-313** on main (`1a796c76`) and on staging, checked 05:53: the database refuses a `/join` application without a known Shop Terms version (migration 0147).
-- **C-231** parts 4.1, 10.8, 14.1 on main (`b0be637b`) and on staging, checked 06:44: every action and route input is strict and bounded, library options are listed and guarded, sign-in routes cap request size. Only 13.8 (launch statement, H-24) is left.
-- **P5-12 step K preparation** on main: the rebuild-and-restore rehearsal tool, a corrected runbook, a longer wait for a new host's first sign-in, and deploy connection retries.
-- **P5-11 preparation** on main: load-test profiles, a restart test and a lost-or-doubled-job check, tried on a laptop only. On staging, checked 08:06.
-- **Follow-up batch 1** (`fu-A-p514low`) on main: eight small security and robustness fixes from earlier reviews, and test runs in two folders no longer disturb each other.
-- **Follow-up batch 2** (`fu-A-p514low2`) on main: eight older review fixes, and Edit profile no longer loses a name or phone number typed before the page is ready. Batch 1 is on staging, checked 08:41.
-- **Database batch** (`fu-A-p514db`) on main: passkeys, account deletion, device signals and the sign-in role's rights are stricter in the database itself (migrations 0148–0151). Batch 2 is on staging.
-- **Batch 4** (`fu-A-p514ui`) on main: a listing's photos and seller link make sense to screen readers, the company number label fits on small phones, a passkey error no longer blames the user when the connection drops, and the sitemap spares the database when the cache is down. The database batch is on staging, checked 11:03.
-- **Batches 5 and 6** (`fu-A-p514tools`, `fu-A-p514visual`) on main: load-test clean-up and the erasure safety net are sturdier; the letter "g" is no longer clipped in the gold moment, `/join`'s phone picture matches the app, the sign-in button fits at 200% text, and push notifications have a proper badge.
-- **Camera fix** (`fu-A-camera`), from your report at ~14:06: tapping Scan now brings up the browser's own Allow pop-up at once, from any page, for customers and shop staff. The app itself had been refusing the camera.
-- fu-A-demofix: the demo issues with AI help, Google, slow reviews, offer notifications and gold requests, on staging, checked 19:36.
+- fu-A-p6low, fu-A-p512host, fu-A-rehash landed together — merge on main `61567cbb`, CI 51347081129 green on `b9251d92`
 ### Parked (needs you)
-- **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
-- **One Google sign-in on staging** once `fu-A-p514db` is live (~1 min): sign in with a Google account you've used there before. The sign-in role's rights got narrower, and only a real sign-in proves that path. Sentry was clean at 10:04 (Badshah looked).
-- **P5-12 F–L** (production): needs H-110 (you), H-104 and H-105 (Badshah). Suggested: H-110 with Claude on 23 Dec in the day; don't add the staging hostname before the cut-over.
+- none
 ### Decisions to review
-- The landing check (`pnpm parallel status --land`) now compares code instead of counting merge commits (DECISIONS 23 Dec); it had blocked C-313 although the code was the same.
-- The staging deploy now tries its SSH connection six times (KI-252), but step K's deploy showed it doesn't help: about one GitHub machine in four can't reach the server at all, and a re-run on another machine is what works. **H-110 (Tunnel) is the real fix and the most useful thing to do today.**
-- Lane A queued an extra item, `fu-A-p514low`: eight small fixes from earlier security reviews.
-- `/join` now says "Company number" for every country (the longer label was cut off on small phones); the hint under it names each country's own number.
-- **Badshah's answers that also bind you:** H-138 "all default" (how the demo shops move to production; DECISIONS 23 Dec) and the support model (business hours, no 24/7 rota; RUNBOOK §57, ADMIN_GUIDE §8). Object any time before the real move.
+- CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
 ### Questions
-- **P5-11 load test on production:** a full run leaves about 50,000 points entries and 10,000 consent records that can't be deleted, by design. Suggested: run it on the empty production database, then re-create that database. Not needed before P5-12 F–L.
-- **A shop owner or team member who loses both their phone and their backup codes** can't get back in: nothing resets their two-step sign-in. It changes a security control, so nothing was built. Suggested: the same rule as customer account recovery (one admin opens it after an identity check, a different admin approves it, a wait with a cancel link to the owner's email, then they set up two-step again).
-- **Should the admin portal only open from listed internet addresses?** The setting exists but reaches neither staging nor production. Suggested: leave it off for launch (two-step already protects admins, and home addresses change), and say so in SECURITY.md.
+- Lost phone and backup codes (`docs/plans/fu-A-mfareset.md`): may Support reset a shop owner's two-step, or only the admin owner? Going with: admin owner only
+- The same plan: is one approver enough, or a second person or a waiting time? Waits for the security design check
+- Is ringing the shop back on its application's phone number an acceptable identity check for the client's team? Going with: yes
+- Forgotten-password reset for shop staff and admins was never built (FOLLOWUPS): before launch? Going with: yes, as its own item
 ### Awaiting sign-off
 - none
 
