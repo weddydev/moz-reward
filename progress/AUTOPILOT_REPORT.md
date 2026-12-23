@@ -44,6 +44,7 @@ Running.
 - **Batch 4** (`fu-A-p514ui`) on main: a listing's photos and seller link make sense to screen readers, the company number label fits on small phones, a passkey error no longer blames the user when the connection drops, and the sitemap spares the database when the cache is down. The database batch is on staging, checked 11:03.
 - **Batches 5 and 6** (`fu-A-p514tools`, `fu-A-p514visual`) on main: load-test clean-up and the erasure safety net are sturdier; the letter "g" is no longer clipped in the gold moment, `/join`'s phone picture matches the app, the sign-in button fits at 200% text, and push notifications have a proper badge.
 - **Camera fix** (`fu-A-camera`), from your report at ~14:06: tapping Scan now brings up the browser's own Allow pop-up at once, from any page, for customers and shop staff. The app itself had been refusing the camera.
+- fu-A-demofix: the demo issues with AI help, Google, slow reviews, offer notifications and gold requests, landed and on its way to staging.
 ### Parked (needs you)
 - **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
 - **One Google sign-in on staging** once `fu-A-p514db` is live (~1 min): sign in with a Google account you've used there before. The sign-in role's rights got narrower, and only a real sign-in proves that path. Sentry was clean at 10:04 (Badshah looked).

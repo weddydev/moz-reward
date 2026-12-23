@@ -3320,3 +3320,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - The first gate (`851b04f8`) failed on `scan.spec.ts:470`: its 1440 shot alone takes about 9 s of a 30 s limit on a phone project (KI-233). Fixed; 40/40 on iphone14 and pixel7, demo-notice 40/40 on iphone14 (CI 51316176057, 51316189884, 51316183090).
 - C-114: the camera tests run on WebKit again (T-13 resolved). KI-112: a test's own GET/HEAD retries once after a reset idle socket.
 - On staging 18:50: main CI 51332425892 green, Deploy 51341115162 success, 21 pages and health checks fine. NOT VERIFIED: Sentry (awaiting Badshah).
+
+## 2026-12-23 (18:57 IST) — lane A — fu-A-demofix: the six demo issues (lane A, autopilot) (autopilot)
+- Gold requests: a decided request leaves the owner's list at once (reproduced on a 900 ms slower line: the second amount was refused before, 40/60/50 each reach their own request after).
+- Reviews: every rating refreshes the shop's open pages and the customer's own (integration + E2E, no reload); the age question stands where review help was silently missing; the sheet and the Feedback page say what Google needs.
+- Offers: new offers tell members by default, one rule for who is asked, plain words for owners, fewer than 5 never counted out, quiet hours on the shop's clock (T-31; the UK-night effect awaits talha.syed).
+- Security review APPROVE twice (M1, M2, M4 closed; M3 awaiting human); design review's 5 MEDIUM and 5 LOW applied; screens 3, 4, 6, 17 have new baselines. CI 51334299413 green on `24451a42`; gate:task red twice on crashed Linux tabs (KI-244), PASS with three browsers at a time (that one-line runner change lands with `fu-A-p6low`).
