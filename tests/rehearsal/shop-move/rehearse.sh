@@ -259,8 +259,10 @@ wants 1 "reconcile names who changed something since" move reconcile
 said "$(fact member.id) mute"
 wants 1 "sign-ins close, the team's stay open" typed yes -- close-sign-in --admin "$ADMIN" --commit
 is "on record before and after, with who ran it" "$(psql_as staging -A -t -c "SELECT string_agg(concat(meta->>'step', ' ', meta->>'operator'), ', ' ORDER BY at) FROM audit_logs WHERE action = 'shop.move_sign_in_closed'")" "start rehearser, end rehearser"
-people production check-production.steps.ts >"$LAST" 2>&1 || bad "the people and the jobs on production"
-sed -E 's/\x1b\[[0-9;]*m//g' "$LAST" | sed -nE 's/^ +✓ ([a-z].*[a-z)]) +[0-9]+ms$/  ok   \1/p'
+people production check-production.steps.ts --reporter=verbose >"$LAST" 2>&1 || bad "the people and the jobs on production"
+sed -E 's/\x1b\[[0-9;]*m//g' "$LAST" | sed -nE 's/^ *✓ .* > (.*[^ ]) +[0-9]+.?ms$/  ok   \1/p' >"$T/people"
+is "five checks of the people and the jobs" "$(wc -l <"$T/people")" 5
+cat "$T/people"
 
 point "6. The undo"
 restore "$DUMP" >"$LAST" 2>&1 || bad "the restore"

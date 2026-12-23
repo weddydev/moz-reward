@@ -185,6 +185,7 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 | `src/server/shop-move/photos.ts`, `photo-files.ts` | What a photo that moves must be; the files in both buckets, `clean-files` |
 | `movedPhotoStorage` in `src/server/integrations/storage/index.ts` | Write once, with the import's mark |
 | `infra/host/moz-shop-move`, `infra/compose/shop-move.yml` | Host wrapper; what it takes away from the one-off containers |
+| `tests/rehearsal/shop-move/` | Step F's rehearsal (§12); removed with the tool |
 
 ## 10. Steps (each ends in a pushed commit)
 
@@ -241,27 +242,63 @@ For `export`, `--commit` means "write the archive"; without it only counts are p
 
 After P5-12 (production up, backups on): the list above · members and owners told · shop list agreed against the approved applications, checking each is really in the UK · install the host script inside a staging freeze (below) · an export dry run days ahead (counts only) · notice period over, objectors excluded · then in a quiet hour: suspend the shops on staging, export, import dry run, stop production's worker, backup, import, close staging sign-in, verify in the admin shop list · `finish` (reconcile, sign-off, worker on, key and archive destroyed) · launch · send owner invites · new QR and NFC kits (the printed ones open staging) · `reconcile` again, records left behind stored, then delete staging's copies on the human's word · `forget` · remove the tool, the role SQL and T-34.
 
-**On the host (runbook text; the RUNBOOK gets it in P6-01).** With the humans, no Deploy running, inside `tmux` so a lost connection doesn't end a step. Undo of the installation: `sudo rm /usr/local/sbin/moz-shop-move`, and `core_pattern` back to the value noted.
-1. From a checkout of the release that runs on both: `sudo install -m 0755 -o root -g root infra/host/moz-shop-move /usr/local/sbin/`. The installed `moz-deploy` must be the same checkout's (`cmp`). Note `cat /proc/sys/kernel/core_pattern`; if it starts with `|`, `sudo sysctl -w kernel.core_pattern=core`.
-2. Days ahead: `sudo moz-shop-move export --shops <codes>` (counts only). Fix what it refuses.
-3. The day, shops suspended on staging: `start` · `export --shops <codes> --exclude-user <id> --commit` · `dry-run --launch-at <time>`; note the `expect` line.
-4. `import --launch-at <same time> --commit --expect <digest>`. It stops production's worker and takes the backup itself; on the 1st of a month the restore drill runs with it, so allow longer.
-   **No deploy and no rollback on production from here until `finish` has said it is done:** `moz-deploy` starts the worker again, and it would work on shops nobody has signed off. (Staging's deploys follow main, so nothing lands on main either.)
-5. `close-sign-in --admin <id>`, then again with `--commit` (exit 1 while team accounts are still open, Q8) · look at the shops in production's admin · `finish` · launch.
-6. Something stopped: `status` says what is left. A failed or cut-off import: run it again, or `finish` to put everything back. To undo an import before launch: restore the backup of step 4 (RUNBOOK §6), `clean-files --shops <ids>`, then with `--commit`, then `finish`.
+**On the host (runbook text; the RUNBOOK gets it in P6-01).** With the humans, no Deploy running, inside `tmux` so a lost connection doesn't end a step. Every command ends with what is left to do; `sudo moz-shop-move status` says it again at any time and changes nothing. Undo of the installation: `sudo rm /usr/local/sbin/moz-shop-move`, and `core_pattern` back to the value noted.
+
+1. *Install.* From a checkout of the release that runs on both: `sudo install -m 0755 -o root -g root infra/host/moz-shop-move /usr/local/sbin/`. The installed `moz-deploy` must be the same checkout's (`cmp`). Note `cat /proc/sys/kernel/core_pattern`; if it starts with `|`, `sudo sysctl -w kernel.core_pattern=core`.
+2. *Days ahead.* `sudo moz-shop-move export --shops <codes>` (counts only; nothing is written). Fix what it refuses. Write down the counts and compare "Former member" with the list of people who objected, plus former team members.
+3. *The day.* Suspend the shops on staging; production in maintenance (`MAINTENANCE=on`, checked in a browser). `start` · `export --shops <codes> --exclude-user <id> --commit` · `dry-run --launch-at <time>`: note the `expect` line. Both ask the nine points of the list above; only a typed `yes` counts, and the answers are kept.
+4. *The import.* `import --launch-at <same time> --commit --expect <digest>`. It asks staging once more who used a right (an erasure or a request stops it: settle that there, `start`, export again), stops production's worker, takes the backup itself and imports. On the 1st of a month the restore drill runs with the backup, so allow longer. Write down the time: the newest dump under `production/dumps/` from before it is the undo.
+   **No deploy and no rollback on production from here until `finish` has said it is done:** `moz-deploy` starts the worker again, and it would work on shops nobody has signed off. Staging's deploys follow main, so nothing lands on main either.
+5. *Close and look.* `close-sign-in --admin <id>`, then again with `--commit` (it asks whether that admin agreed; exit 1 while team accounts are still open, Q8) · look at each shop in production's admin: name, photos, team, members, one member's balance and receipts against staging's.
+6. *Sign off.* `finish`: each change made on staging since the export is confirmed as applied on production, then the sign-off; it starts the worker and destroys key and archive. Then launch, and only then the owner invites (admin → shop → re-send).
+7. *Afterwards.* `reconcile` daily until staging's copies are deleted; then `forget`. Store `/var/lib/moz/shop-move-record/answers` with the records left behind (§8).
+
+**Something stopped.** Nothing is half imported: it is one transaction. `status` first.
+- *A failed or cut-off import* (lost connection, Ctrl-C, reboot): `import` again with the same digest while the key is there. After a reboot the key is gone: `finish` (puts everything back: container, role, worker), then `clean-files --shops <ids>` and the same with `--commit`, then `start` again.
+- *"The role … is still on production":* `finish` first. A backup taken while the role exists **can't be restored** (`role "moz_shop_import" does not exist`), and `checks.sql` fails with `shop-import-role (1 left over)`. After dropping it, run `sudo moz-backup run production`.
+- *Different releases on the two environments:* every clean-up still works; only `start`, `export`, `dry-run` and `import` wait for equal releases.
+
+**Undo an import, before launch only.** About ten minutes; the private backup key stays on a human's laptop, so the dump is decrypted there and streamed in. RUNBOOK §6 doesn't say yet that the database must be dropped and made again first; P6-01 adds that there too.
+1. Maintenance stays on; the worker is stopped already; stop the web containers. Take the dump of step 4 (newest `moz` dump from **before** the import) with the restore token, and check its sha256.
+2. On the host, as root, in a shell that has `source`d `/usr/local/sbin/moz-deploy` (`infra` = `/var/lib/moz/releases/production/<sha>/infra`): `psql_super production -d postgres -c 'DROP DATABASE moz WITH (FORCE)'`, then `run_bootstrap production <infra>` (makes the empty database, its roles and owners).
+3. From the laptop: `gpg --decrypt <dump> | ssh <host> 'sudo docker exec -i -u postgres moz-production-postgres-1 pg_restore --exit-on-error --single-transaction -d moz'`. An error rolls all of it back: repeat from 2.
+4. On the host: `run_bootstrap production <infra>` once more (it puts back what a restore drops), then `infra/backup/checks.sql` as in RUNBOOK §6: the last line must be `all|pass`.
+5. `clean-files --shops <ids>`, then with `--commit` · lift the staging sign-in blocks in staging's admin · `import` again (the archive is good for 24 hours) or `finish`.
+
+### Rehearsal (step F, 23 Dec 2026)
+
+`pnpm services:up && bash tests/rehearsal/shop-move/rehearse.sh`: all of it passed in 5 min 24 s on commit `b7744b84`.
+Generated people only. It builds two complete stacks from `infra/compose` in containers of its own (real Postgres image and settings, Redis pairs, production's Caddy in maintenance), each with its own keys, and a private bucket; the shared dev database and its roles aren't touched. It is a script, not a CI test: it needs Docker, user namespaces and minutes.
+
+| Point | Proven |
+|---|---|
+| Export, dry run | Counts without `--commit`; no export without a terminal; archive and list 0600; key folder is ramfs. After the dry run production's rows and photo files are identical, no role, worker still running |
+| Import | 3 shops, 36 people (2 as "Former member"), 33 memberships, 169 receipts, 20 photo files. Rows written per table = the import's own counts = the dry run's. Balance, ledger sum, receipts (number, content, time) and rewards of every membership equal staging's. Every row and file production already had is unchanged |
+| People | Phones open with production's key only and are found by its index. Whoever was excluded, and a former team member, is in no table. A marketing no is a no with its record, a yes is "not asked", mute and category opt-outs kept |
+| Afterwards | The owner comes back through the re-sent invite and awards points; the receipt number goes on by one; no fraud flag. A receipt without `pdf_key`: "still being prepared", the job makes it, the next download is the PDF. Expiry, plan, integrity and fraud jobs change nothing; a 30-day expiry warning sent on staging counts, so the 7-day one follows and no gold goes early |
+| Cut off midway | A TERM and a `kill -9` with a reboot, each while the import waited inside its transaction: no row changed. After the TERM no container and no role; after the reboot `status` names role, stopped worker and lost key, `finish` clears them, `clean-files` takes the photos away |
+| Undo | The backup of just before the import, decrypted and restored with `--exit-on-error --single-transaction`: every row, definition, owner, grant and role as before, `checks.sql` passes, photo files as before. The same archive then imports again |
+| Repeat, sign-off | A repeat changes nothing and exits 0 ("all already imported"). `start` is refused before `finish`, and after it until `forget`. After `finish`: worker on, key folder, archive and role gone |
+| Role left behind | `checks.sql` fails and says why; a backup taken then doesn't restore; `finish` drops it even with different releases; the restore drill passes after |
+| Printed and logged | No name, email or phone in anything printed or in either Postgres log |
+
+**Not real in it:** the fixed paths lie under a temporary folder and "root" is the user inside a user namespace; the backup key and bucket address are the rehearsal's own; `systemctl` does nothing; the web server and worker containers only wait (the jobs were called directly, with production's roles and keys); the owner's session was made by the test.
+**Bugs it found, both fixed with a failing test first:** the real import stood still for good at its backup, because gpg touched the terminal from a background process group (every earlier test had stubs or no terminal); an archive with an excluded person who was only on a team was refused by the importer.
+
+**Only the real host can prove:** that ramfs mounts there and nothing reaches its swap; the VPS's `core_pattern`; real root, `sudo` and `SUDO_USER`; that journald holds nothing of the containers; the real R2 buckets and tokens (`If-None-Match`, object metadata, the bucket lock); production's real worker stopping within its drain time and starting again; the size and time of the real data; Cloudflare and Caddy in maintenance for real visitors.
 
 ## 13. Not confirmed (checked in the step named)
 
 - ~~That `moz_shop_import`'s rights (§2) are enough: EXECUTE on functions its triggers call.~~ Confirmed in D: the round trip runs as that role, through every guard.
 - ~~That `moz_worker` may read the cluster's system identifier for the header (`pg_control_system()`).~~ Confirmed in C on the local cluster, as `moz_worker`.
-- ~~That `moz-backup run production` works while the worker is stopped.~~ E, from the code: it only talks to the Postgres container and the bucket; not run together (F).
-- What the VPS has as `kernel.core_pattern`, and that ramfs mounts there: P6-01. E tried the containers (no log driver, core 0, memswap = mem, binary stdin and stdout, a TERM at any moment) with real Docker locally; the ramfs mount and root ownership only through stubs.
-- ~~That `checks.sql` can see a leftover.~~ D: the check finds a role that is there (tested), but on a restored copy the restore itself fails first, so the live check stays `finish`'s (E).
-- That a receipt with no `pdf_key` re-renders on first download: read in D (`receipt-download.ts` queues it again), not run on an imported receipt (F).
-- ~~Whether the production fraud and expiry jobs react to old receipts right after the move.~~ D, from the code: award checks start only from an approval's outbox row, which the import doesn't write; the fraud cursors read device signals, which don't move; points expiry counts from the moved warnings. No cursor needs a change.
-- ~~That the owner invite works for an existing account with an inactive team row.~~ Confirmed in D by an integration test: re-sent invite, token from the mail, accepted, active again.
+- ~~That `moz-backup run production` works while the worker is stopped.~~ Confirmed in F: run together by the wrapper, and that backup restores.
+- What the VPS has as `kernel.core_pattern`, and that ramfs mounts there: P6-01. F mounted a real ramfs locally, in a user namespace.
+- ~~That `checks.sql` can see a leftover.~~ Confirmed in F: on the live database it fails with `shop-import-role (1 left over)`; a backup taken then fails to restore before any check runs.
+- ~~That a receipt with no `pdf_key` re-renders on first download.~~ Confirmed in F on an imported receipt.
+- ~~Whether the production fraud and expiry jobs react to old receipts right after the move.~~ Confirmed in F: no row changes. No cursor needs a change.
+- ~~That the owner invite works for an existing account with an inactive team row.~~ Confirmed in D, and again in F.
 - That the key and plain rows never reach swap: `harden.sh` makes a 4 GB swap file, so [7] is needed; checked on the host in P6-01.
-- How many real shops and members staging has, and whether testers are among them: not looked at, by rule.
+- How many real shops and members staging has, and whether testers are among them: not looked at, by rule. The first `export` without `--commit` says it (P6-01).
 
 ## 14. Open questions
 
