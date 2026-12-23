@@ -4,6 +4,7 @@ import { newId } from "@/lib/id";
 import {
   PASSWORD_RESET_MAIL_REASONS,
   PASSWORD_RESET_MESSAGES,
+  PASSWORD_RESET_TURNSTILE_ACTION,
   type PasswordResetMailReason,
 } from "@/lib/password-reset";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
@@ -66,9 +67,10 @@ export const PASSWORD_RESET_LIMITS = {
 } as const;
 /**
  * Self-service links in 24 h at which the developers are told. Not at each one after: a flood would use up the day's
- * alert emails. `password_reset_open` counts under a lock, so no number is skipped, and stops them at the last.
+ * alert emails. `password_reset_open` counts under a lock, so no number is skipped, and stops them at the
+ * last, which has a kind of its own: alerts of one kind are folded together and capped, so it could be lost in the rest.
  */
-const VOLUME_ALERT_AT: readonly number[] = [40, 60, 80, 100];
+const VOLUME_ALERT_AT: readonly number[] = [40, 60, 80];
 const VOLUME_STOP = 100;
 
 const SCOPE = authScope("password reset by emailed link: before any session exists (P5-14)");
@@ -80,7 +82,9 @@ export async function requestPasswordReset(input: {
   turnstileToken: string | null;
 }): Promise<{ requested: true }> {
   const { email, ip } = input;
-  const human = await verifyTurnstile(input.turnstileToken, ip);
+  const human = await verifyTurnstile(input.turnstileToken, ip, {
+    action: PASSWORD_RESET_TURNSTILE_ACTION,
+  });
   if (!human.ok) {
     if (human.reason === "not-configured" || isTurnstileOutage(human.reason)) {
       log().warn({ reason: human.reason }, "password link refused: security check unavailable");
@@ -134,11 +138,12 @@ async function openLink(email: string, ip: string): Promise<void> {
       }
       return r;
     });
-    if (opened.status === "opened" && VOLUME_ALERT_AT.includes(opened.recent)) {
-      securityAlert("auth.password_reset_volume", {
-        last24h: opened.recent,
-        stopped: opened.recent >= VOLUME_STOP,
-      });
+    if (opened.status === "opened") {
+      const last24h = opened.recent;
+      if (last24h === VOLUME_STOP) securityAlert("auth.password_reset_stopped", { last24h });
+      else if (VOLUME_ALERT_AT.includes(last24h)) {
+        securityAlert("auth.password_reset_volume", { last24h });
+      }
     }
     const told = PASSWORD_RESET_MAIL_REASONS.find((reason) => reason === opened.status);
     if (told) await tellWhyNot(user.id, told);
@@ -191,7 +196,12 @@ export async function completePasswordReset(input: {
   if (perIp) await limitOrThrow({ ...perIp, onError: "closed" });
   if (!isInviteTokenShaped(token)) throw dead();
   const tokenHash = inviteTokenHash(token);
-  if (!(await passwordResetLive(SCOPE, tokenHash)).live) throw dead();
+  const link = await passwordResetLive(SCOPE, tokenHash);
+  if (link.dead) {
+    const { userId, ...why } = link.dead;
+    await transaction(SCOPE, (tx) => auditRefusal(tx, userId, why, ip));
+  }
+  if (!link.live) throw dead();
   assertPasswordLength(password);
   if ((await checkBreachedPassword(password)).breached) {
     throw new AppError("VALIDATION", INVITE_MESSAGES.breached, {

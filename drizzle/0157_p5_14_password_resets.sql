@@ -320,19 +320,32 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 -- Asked before the slow checks of a new password: is this link usable now, and is its person an admin (whose network the
--- caller then checks)? Changes and locks nothing.
-CREATE FUNCTION public.password_reset_live(p_hash text) RETURNS TABLE (live boolean, is_admin boolean)
+-- caller then checks)? A dead one says why, and whose it was, for the audit log only (the page has one answer for every
+-- dead link). Changes and locks nothing.
+CREATE FUNCTION public.password_reset_live(p_hash text)
+RETURNS TABLE (live boolean, is_admin boolean, reason text, reset_id uuid, user_id uuid)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
 DECLARE
   v_row record;
+  v_reason text;
 BEGIN
-  SELECT x.user_id, x.channel, x.requested_by INTO v_row FROM public.password_resets x
-   WHERE x.token_hash = p_hash AND x.used_at IS NULL AND x.revoked_at IS NULL AND x.expires_at > now();
-  IF NOT FOUND OR public.password_reset_refusal(v_row.user_id, v_row.channel, v_row.requested_by) IS NOT NULL THEN
-    RETURN QUERY SELECT false, false;
+  SELECT x.id, x.user_id, x.channel, x.requested_by, x.expires_at, x.used_at, x.revoked_at INTO v_row
+    FROM public.password_resets x WHERE x.token_hash = p_hash;
+  IF NOT FOUND THEN
+    RETURN QUERY SELECT false, false, 'unknown'::text, NULL::uuid, NULL::uuid;
     RETURN;
   END IF;
-  RETURN QUERY SELECT true, EXISTS (SELECT 1 FROM public.admin_members a WHERE a.user_id = v_row.user_id);
+  v_reason := coalesce(CASE WHEN v_row.used_at IS NOT NULL THEN 'used'
+                            WHEN v_row.revoked_at IS NOT NULL THEN 'revoked'
+                            WHEN v_row.expires_at <= now() THEN 'expired' END,
+                       public.password_reset_refusal(v_row.user_id, v_row.channel, v_row.requested_by));
+  IF v_reason IS NOT NULL THEN
+    RETURN QUERY SELECT false, false, v_reason, v_row.id, v_row.user_id;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT true, EXISTS (SELECT 1 FROM public.admin_members a WHERE a.user_id = v_row.user_id), NULL::text,
+                      v_row.id, v_row.user_id;
 END;
 $$;--> statement-breakpoint
 -- The person chose a new password. In one transaction: it replaces the old one (never adds one), the link is used, the

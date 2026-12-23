@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { TextField } from "@/components/ui/TextField";
-import { PASSWORD_RESET_MESSAGES, PASSWORD_RESET_MINUTES } from "@/lib/password-reset";
+import {
+  PASSWORD_RESET_MESSAGES,
+  PASSWORD_RESET_MINUTES,
+  PASSWORD_RESET_TURNSTILE_ACTION,
+} from "@/lib/password-reset";
 import { formValue, useHydrated } from "@/lib/use-hydrated";
 import { noticeClass, primaryButtonClass, secondaryButtonClass } from "./AuthCard";
 import { thrownErrorMessage } from "./network";
@@ -147,7 +151,7 @@ export function ForgotPasswordForm(): React.JSX.Element {
         />
         <Turnstile
           key={challenge}
-          action="password-reset"
+          action={PASSWORD_RESET_TURNSTILE_ACTION}
           onToken={(t) => {
             token.current = t;
           }}

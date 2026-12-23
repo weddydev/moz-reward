@@ -15,6 +15,9 @@ export const passwordChangedNotice = (params: {
     ? "Your password is changed and you're signed out everywhere. Sign in with your new password and the code from your app."
     : null;
 
+/** The forgotten password form's security check: an answer solved for another form doesn't count here. */
+export const PASSWORD_RESET_TURNSTILE_ACTION = "password-reset";
+
 /** Minutes a link works once it is mailed (`password_reset_token`, 0157). */
 export const PASSWORD_RESET_MINUTES = 30;
 

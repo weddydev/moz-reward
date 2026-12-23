@@ -79,17 +79,33 @@ export async function openPasswordReset(
   return { status: r.status, recent: r.recent };
 }
 
-/** Is this link usable now, before the slow checks of a new password? */
+/** Is this link usable now, before the slow checks of a new password? `dead`: why not and whose, for the audit log only. */
 export async function passwordResetLive(
   scope: AuthScope,
   tokenHash: string,
-): Promise<{ live: boolean; isAdmin: boolean }> {
-  const rows = await poolFor(scope).execute<{ live: boolean; is_admin: boolean }>(
-    sql`SELECT * FROM public.password_reset_live(${tokenHash})`,
-  );
+): Promise<{
+  live: boolean;
+  isAdmin: boolean;
+  /** Null for a live link, and for a token that was never anybody's. */
+  dead: { reason: string; resetId: string; userId: string } | null;
+}> {
+  const rows = await poolFor(scope).execute<{
+    live: boolean;
+    is_admin: boolean;
+    reason: string | null;
+    reset_id: string | null;
+    user_id: string | null;
+  }>(sql`SELECT * FROM public.password_reset_live(${tokenHash})`);
   const r = [...rows][0];
   if (!r) throw new Error("passwordResetLive: no row");
-  return { live: r.live, isAdmin: r.is_admin };
+  return {
+    live: r.live,
+    isAdmin: r.is_admin,
+    dead:
+      r.reason && r.reset_id && r.user_id
+        ? { reason: r.reason, resetId: r.reset_id, userId: r.user_id }
+        : null,
+  };
 }
 
 /** The new password, the link's end and every session's, trusted device's and half-finished sign-in's, in one go. */
