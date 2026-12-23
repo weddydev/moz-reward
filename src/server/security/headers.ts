@@ -1,5 +1,5 @@
 import "server-only";
-import { permissionsPolicy, staticSecurityHeaders } from "@/lib/static-security-headers";
+import { staticSecurityHeaders } from "@/lib/static-security-headers";
 
 /**
  * Security headers (P0-05, SECURITY §5), applied by `src/proxy.ts` to every page and route response.
@@ -54,8 +54,6 @@ export function contentSecurityPolicy({
   return directives.join("; ");
 }
 
-export { permissionsPolicy };
-
 /**
  * The CSP for responses that are a file (SECURITY §8): no script, no sub-resource, a sandboxed origin, never framed.
  * The proxy sets it on FILE_ROUTES itself, since its headers replace the ones a route sets (a route's own CSP never
@@ -85,6 +83,6 @@ export function securityHeaders(input: HeaderInput & { pathname: string }): Reco
     "Content-Security-Policy": isFileRoute(input.pathname)
       ? FILE_CSP
       : contentSecurityPolicy(input),
-    ...staticSecurityHeaders(input.pathname),
+    ...staticSecurityHeaders(),
   };
 }

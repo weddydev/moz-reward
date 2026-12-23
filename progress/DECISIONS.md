@@ -3548,3 +3548,8 @@ Consequence / revisit when: if a landing ever turns main red on code its branch'
 Decision: outside the UK the field's label is "Company number" too, no longer the registry's "Company registration number"; the hint under it still names the country's own number (Saudi Arabia: Commercial Registration, CR). Admin pages keep the full label.
 Why: the longer label was cut to "Company registration n…" at 320 px, and letting a field label wrap would change the shared Molten field.
 Consequence / revisit when: a country is added whose number needs its own name in the label.
+
+## 2026-12-23 — The scanners ask for the camera as soon as they open (KI-388, human talha.syed)
+Decision: opening a scanner calls the browser's camera prompt at once (no "Start camera" tap first); `Permissions-Policy: camera=(self)` goes on every page instead of the two scanner pages. A camera the person has blocked shows its steps only after a tap. A stream that arrives after Stop or after leaving the page is stopped at once. Offline, the staff scanner still stays off.
+Why: the human wants one tap on "Allow" and nothing else. The browser keeps the policy of the page it loaded first, so the scanner-only rule refused the camera whenever the scanner was opened from another page.
+Consequence / revisit when: replaces "the camera starts only on a tap" (P2-02) and the scanner-only camera rule (SECURITY §5). Once allowed, a browser remembers it and doesn't ask again; after "Block", Chrome never shows its prompt again until the person changes the site setting (DI-07 stands).

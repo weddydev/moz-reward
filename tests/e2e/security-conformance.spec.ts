@@ -221,7 +221,7 @@ test.describe("[P0-19] SECURITY conformance (production build)", () => {
       expect(h["x-content-type-options"], what).toBe("nosniff");
       expect(h["referrer-policy"], what).toBe("strict-origin-when-cross-origin");
       expect(h["cross-origin-opener-policy"], what).toBe("same-origin");
-      expect(h["permissions-policy"], what).toContain("camera=()");
+      expect(h["permissions-policy"], what).toContain("camera=(self)");
       expect(h["x-frame-options"], what).toBe("DENY");
       expect(h["x-powered-by"], what).toBeUndefined();
     };

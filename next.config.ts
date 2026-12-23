@@ -6,7 +6,7 @@ const PREFETCH = [
   { type: "header" as const, key: "next-router-prefetch" },
   { type: "header" as const, key: "purpose", value: "prefetch" },
 ];
-const staticHeaders = Object.entries(staticSecurityHeaders("/")).map(([key, value]) => ({
+const staticHeaders = Object.entries(staticSecurityHeaders()).map(([key, value]) => ({
   key,
   value,
 }));
