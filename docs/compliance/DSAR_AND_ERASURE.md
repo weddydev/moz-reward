@@ -87,4 +87,4 @@ Completed within **30 days** of the request. The person is signed out at once.
 
 ## 6. Records
 
-Each request keeps: who asked, when, what was done, when it was completed. These records are kept 3 years after closure (proposed) to show deadlines were met.
+Each request keeps: who asked, when, what was done, when it was completed. These records are kept 24 months after closure to show deadlines were met.
