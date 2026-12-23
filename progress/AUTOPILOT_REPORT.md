@@ -33,6 +33,7 @@ Run: 2026-12-23 · started 20:53 · running
 ### Summary
 In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55. It is moving again.
 ### Done
+- fu-A-p6low2 and fu-A-cispeed landed together — CI 51373536272 green on `4889c6f7` (faster CI, honest sign-out, two dependency fixes)
 - fu-A-p6low, fu-A-p512host, fu-A-rehash landed together — merge on main `61567cbb`, CI 51347081129 green on `b9251d92`
 ### Parked (needs you)
 - none
@@ -40,7 +41,7 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 - CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
 ### Questions
 - Lost phone and backup codes (`docs/plans/fu-A-mfareset.md`): may Support reset a shop owner's two-step, or only the admin owner? Going with: admin owner only
-- The same plan: is one approver enough, or a second person or a waiting time? Waits for the security design check
+- The same plan: is one approver enough, or a second person or a waiting time? Going with: one approver, no wait (accepted by the security check, with daily caps, an alert to both developers every time, and no way in with the password alone)
 - Is ringing the shop back on its application's phone number an acceptable identity check for the client's team? Going with: yes
 - Forgotten-password reset for shop staff and admins was never built (FOLLOWUPS): before launch? Going with: yes, as its own item
 ### Awaiting sign-off

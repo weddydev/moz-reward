@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-23 (22:23 IST) — lane A — fu-A-p6low2 and fu-A-cispeed landed; fu-A-p6low on staging
+- `4889c6f7`: CI 51373536272 green (first run with 8 WebKit shards; a task-spec run, 2-3 min each, so the every-page case is NOT VERIFIED); `gate:task P5-14` PASS (unit 6851, int 8704, E2E 40; 0 failed); sign-out pages on pixel7 + iphone14 104 passed, 18 skipped.
+- Sign-out answers 503 and keeps the cookie when the session can't be deleted (Better Auth said success); the new int tests fail without the fix. Security PASS twice. `pnpm audit --prod` clean.
+- `fu-A-p6low` on staging: main CI 51372329906, Deploy 51380509717, both web containers on `61567cbb`; 21 addresses as expected, `/join`, `/sign-in`, `/market`, a shop page and `/offline` looked at, 390 and 1440, no page errors.
+- `fu-A-mfareset`: plan, steps A and B built and reviewed (local); staging count, read-only: 7 team accounts, 0 would be locked out by the new rule.
+- NOT VERIFIED: this merge on staging; signed-in pages on staging; Sentry (asked of Badshah).
+
 ## 2026-12-23 (21:13 IST) — lane A — fu-A-p6low, fu-A-p512host and fu-A-rehash landed
 - `b9251d92`: CI 51347081129 green; `gate:task P5-14 P5-12` PASS 21:11 (unit 6825, int 8699, E2E 46 passed; 0 failed). Security APPROVE on the whole diff, its last commit reviewed tonight; merge-steward READY, lane-watcher OK.
 - C-316 closed: COMPLIANCE_REPORT 2.6-24 Met (yearly RUNBOOK §51 step from 2034, `retention.test.ts:67`).
