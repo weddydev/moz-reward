@@ -2,7 +2,11 @@ import { randomBytes } from "node:crypto";
 import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
+import { getAuth } from "@/server/auth/auth";
+import { enrolmentHeld, enrolmentInvite } from "@/server/auth/invite-enrolment";
 import { hashPassword } from "@/server/auth/password";
+import type { AuthSession } from "@/server/auth/session";
+import { acceptInvite, INVITE_MESSAGES } from "@/server/auth/staff-invite";
 import { type AdminScope, authScope, mintAdminScope, systemScope } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
@@ -22,6 +26,7 @@ import {
 import { poolFor, withScope } from "@/server/repos/_base";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import { makePlaceholderPasskey } from "@/server/testing/factories";
+import { cookieHeaderFrom, TEST_PASSWORD } from "../fixtures/auth";
 import {
   makeAdmin,
   makeBreakGlass,
@@ -34,18 +39,19 @@ import {
 /**
  * P5-14 fu-A-pwreset step A (docs/plans/fu-A-pwreset.md; security design check 23 Dec 2026): migration 0157's walls.
  * Who gets a link and every refusal, the caps, the token's life, the one transaction that changes the password, and rule
- * 4 both ways: one mailbox never replaces the password and the second factor within 72 h. No login role may run the
- * new definers yet, so the tests call them on the owner connection; they run with their own owner's rights all the same.
+ * 4 both ways: one mailbox never replaces the password and the second factor within 72 h. Each definer is called as the
+ * login role 0158 lets run it; the admin's, which none may yet, on the owner connection.
  */
-const DEFINERS = [
-  "password_reset_open(uuid, uuid)",
-  "admin_password_reset_open(uuid, uuid)",
-  "password_reset_token(uuid, text)",
-  "password_reset_mailed(uuid)",
-  "password_reset_live(text)",
-  "password_reset_complete(text, text, boolean)",
-  "password_reset_hold(uuid)",
-];
+/** Each definer and who else may run it: the identity layer, the mail job, or the invites' definers. */
+const DEFINERS: Readonly<Record<string, readonly string[]>> = {
+  "password_reset_open(uuid, uuid)": ["moz_auth"],
+  "admin_password_reset_open(uuid, uuid)": [],
+  "password_reset_token(uuid, text)": ["moz_worker"],
+  "password_reset_mailed(uuid)": ["moz_worker"],
+  "password_reset_live(text)": ["moz_auth"],
+  "password_reset_complete(text, text, boolean)": ["moz_auth"],
+  "password_reset_hold(uuid)": ["moz_admin_team", "moz_auth", "moz_invite"],
+};
 const HELPERS = [
   "password_reset_lock(uuid)",
   "password_reset_factor(uuid)",
@@ -73,8 +79,8 @@ async function codeOf(run: () => Promise<unknown>): Promise<string | undefined> 
   return undefined;
 }
 
-async function one<T extends Record<string, unknown>>(q: SQL): Promise<T> {
-  const [row] = [...(await db().execute<T>(q))];
+async function one<T extends Record<string, unknown>>(q: SQL, on = db()): Promise<T> {
+  const [row] = [...(await on.execute<T>(q))];
   if (!row) throw new Error("no row");
   return row as T;
 }
@@ -117,6 +123,7 @@ const open = async (userId: string) => {
   const id = newId();
   const r = await one<{ status: string; recent: number }>(
     sql`SELECT * FROM password_reset_open(${userId}::uuid, ${id}::uuid)`,
+    dbAs("auth"),
   );
   return { ...r, id };
 };
@@ -134,13 +141,20 @@ const adminOpen = async (scope: { userId: string }, userId: string) => {
   return { status, id };
 };
 const setToken = async (id: string, h = hash()) => {
-  const { s } = await one<{ s: string }>(sql`SELECT password_reset_token(${id}::uuid, ${h}) AS s`);
+  const { s } = await one<{ s: string }>(
+    sql`SELECT password_reset_token(${id}::uuid, ${h}) AS s`,
+    dbAs("system"),
+  );
   return { status: s, hash: h };
 };
 const mailed = async (id: string) =>
-  (await one<{ ok: boolean }>(sql`SELECT password_reset_mailed(${id}::uuid) AS ok`)).ok;
+  (await one<{ ok: boolean }>(sql`SELECT password_reset_mailed(${id}::uuid) AS ok`, dbAs("system")))
+    .ok;
 const live = (h: string) =>
-  one<{ live: boolean; is_admin: boolean }>(sql`SELECT * FROM password_reset_live(${h})`);
+  one<{ live: boolean; is_admin: boolean }>(
+    sql`SELECT * FROM password_reset_live(${h})`,
+    dbAs("auth"),
+  );
 const NEW_HASH = await hashPassword("a-brand-new-long-password-7");
 const complete = (h: string, network = false) =>
   one<{
@@ -149,9 +163,14 @@ const complete = (h: string, network = false) =>
     reset_id: string | null;
     user_id: string | null;
     channel: string | null;
-  }>(sql`SELECT * FROM password_reset_complete(${h}, ${NEW_HASH}, ${network})`);
+  }>(sql`SELECT * FROM password_reset_complete(${h}, ${NEW_HASH}, ${network})`, dbAs("auth"));
 const hold = async (userId: string) =>
-  (await one<{ h: string | null }>(sql`SELECT password_reset_hold(${userId}::uuid) AS h`)).h;
+  (
+    await one<{ h: string | null }>(
+      sql`SELECT password_reset_hold(${userId}::uuid) AS h`,
+      dbAs("auth"),
+    )
+  ).h;
 
 /** A mailed, usable link. */
 async function link(userId: string, by?: { userId: string }) {
@@ -248,26 +267,24 @@ async function reenrolRow(
 }
 
 describe("[P5-14] password reset: rights", () => {
-  it("the definers belong to moz_admin_2fa_reset with a fixed search_path; no login role may run one, or a helper", async () => {
-    for (const fn of [...DEFINERS, ...HELPERS]) {
+  it("the definers belong to moz_admin_2fa_reset with a fixed search_path; each runs for the one login role that needs it, no helper for any", async () => {
+    for (const fn of [...Object.keys(DEFINERS), ...HELPERS]) {
       const got = await one(sql`
         SELECT pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef, p.proconfig AS config,
-               has_function_privilege('moz_app', p.oid, 'EXECUTE')
-                 OR has_function_privilege('moz_auth', p.oid, 'EXECUTE')
-                 OR has_function_privilege('moz_worker', p.oid, 'EXECUTE') AS login,
+               ARRAY(SELECT r FROM unnest(ARRAY['moz_app', 'moz_auth', 'moz_worker']) r
+                      WHERE has_function_privilege(r, p.oid, 'EXECUTE')) AS login,
                ARRAY(SELECT a.grantee::regrole::text
                        FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                       WHERE a.grantee <> p.proowner ORDER BY 1) AS grants
           FROM pg_proc p WHERE p.oid = ${`public.${fn}`}::regprocedure`);
+      const grants = DEFINERS[fn];
       expect(got, fn).toMatchObject({
         config: ["search_path=pg_catalog, public, pg_temp"],
-        login: false,
+        login: (grants ?? []).filter((r) => r === "moz_auth" || r === "moz_worker"),
       });
-      if (DEFINERS.includes(fn)) {
+      if (grants) {
         expect(got, fn).toMatchObject({ owner: "moz_admin_2fa_reset", secdef: true });
-        expect(got.grants, fn).toEqual(
-          fn.startsWith("password_reset_hold") ? ["moz_admin_team", "moz_invite"] : [],
-        );
+        expect(got.grants, fn).toEqual(grants);
       } else {
         expect(got.secdef, fn).toBe(false);
         expect(got.grants, fn).toEqual(fn.includes("guard") ? [] : ["moz_admin_2fa_reset"]);
@@ -862,6 +879,82 @@ describe("[P5-14] password reset: rule 4, never both from one mailbox within 72 
         expect(await accept(team, later.h, later.user.id, later.session, false)).toBe("accepted");
       });
     }
+
+    it("the enrolment gate and the accept say no too, in words the person can act on", async () => {
+      const token = randomBytes(32).toString("base64url");
+      const user = await makeUser();
+      const shop = await makeShop();
+      await db()
+        .insert(staffInvites)
+        .values({
+          id: newId(),
+          shopId: shop.id,
+          email: user.email.toLowerCase(),
+          role: "staff",
+          perAwardLimit: 100,
+          tokenHash: inviteTokenHash(token),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
+      const who = { id: user.id, email: user.email };
+      expect(await enrolmentInvite(token, who)).not.toBeNull();
+      expect(await enrolmentHeld(user.id)).toBe(false);
+      await usedReset(user.id, OUTSIDE, false);
+      expect(await enrolmentInvite(token, who)).not.toBeNull();
+      for (const confirmed of [true, false]) {
+        await usedReset(user.id, INSIDE, confirmed);
+        expect(await enrolmentInvite(token, who), `${confirmed}`).toBeNull();
+        expect(await enrolmentHeld(user.id)).toBe(true);
+      }
+      // A factor confirmed since the reset doesn't count.
+      await withTotp(user.id);
+      const session = {
+        user: { ...who, name: "Sam", twoFactorEnabled: false },
+        session: { id: await addSession(user.id), createdAt: new Date(), mfaVerified: false },
+      } as unknown as AuthSession;
+      await expect(acceptInvite({ token, session, ip: "local" })).rejects.toMatchObject({
+        code: "FORBIDDEN",
+        message: INVITE_MESSAGES.recentReset,
+      });
+    });
+
+    it("over HTTP: two-step can't be turned on under an invite, and the answer says why", async () => {
+      const token = randomBytes(32).toString("base64url");
+      const user = await makeUser();
+      await db()
+        .insert(staffInvites)
+        .values({
+          id: newId(),
+          shopId: (await makeShop()).id,
+          email: user.email.toLowerCase(),
+          role: "staff",
+          perAwardLimit: 100,
+          tokenHash: inviteTokenHash(token),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        });
+      const post = (path: string, body: unknown, cookie = "") =>
+        getAuth().handler(
+          new Request(`http://localhost:3000/api/auth${path}`, {
+            method: "POST",
+            headers: {
+              origin: "http://localhost:3000",
+              "content-type": "application/json",
+              cookie,
+            },
+            body: JSON.stringify(body),
+          }),
+        );
+      const signedIn = await post("/sign-in/email", { email: user.email, password: TEST_PASSWORD });
+      const cookie = `${cookieHeaderFrom(signedIn).get("cookie") ?? ""}; moz-invite=${token}`;
+      const enable = () => post("/two-factor/enable", { password: TEST_PASSWORD }, cookie);
+      await usedReset(user.id, INSIDE, true);
+      const refused = await enable();
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toMatchObject({ message: INVITE_MESSAGES.recentReset });
+      await pastTheGuard(
+        sql`UPDATE password_resets SET used_at = ${ago(OUTSIDE)} WHERE user_id = ${user.id}::uuid`,
+      );
+      expect((await enable()).status).toBe(200);
+    });
 
     it("the hold is the strictest of the person's resets in 72 h", async () => {
       const { user } = await member();
