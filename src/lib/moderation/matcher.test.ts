@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
+import { findContactDetails } from "./contact";
 import {
   ALLOWED_KEYWORD_EXCEPTIONS_DEFAULT,
   PROHIBITED_KEYWORDS_DEFAULT,
@@ -394,4 +395,16 @@ describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
     expect(b).not.toBe(a);
     expect(b.match("vape knife")).toEqual(["knife"]);
   });
+});
+
+describe("contact rules on very long text", () => {
+  it.each(["1", "91 ", "98765 ", "9-8.7 ", "+91 (0) ", "0 0 ", "a.b@", "0(1)"])(
+    "[P5-14] 100,000 characters of %j take well under a second",
+    (part) => {
+      const text = part.repeat(Math.ceil(100_000 / part.length));
+      const start = performance.now();
+      findContactDetails(text, []);
+      expect(performance.now() - start).toBeLessThan(1_000);
+    },
+  );
 });

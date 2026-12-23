@@ -51,6 +51,8 @@ const PHONE_BARE = [
   ),
   mobileOf("IN"),
   mobileOf("SA"),
+  // The shapes above are this file's constants, never a user's text; their cost on 100k characters is tested.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 ].map((shape) => new RegExp(`(?<!\\d[.,]?)${shape}`, "g"));
 /** "75000-80000", "500 750 1000": two or more groups, each a round number or ending in 99. */
 const isPrices = (digits: string): boolean => {
