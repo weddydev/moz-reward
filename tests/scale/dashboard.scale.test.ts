@@ -116,7 +116,10 @@ describe("[P2-01] dashboard KPI queries on a 50k-row ledger", () => {
         expect(ms, `${name} execution time`).toBeLessThan(LIMIT_MS);
         expect(unkeyedScans(await explainAs(stmt, { forceIndex: true }), GROWN), name).toEqual([]);
         if (index) {
-          expect(plan, `${name} uses its index`).toContain(index);
+          // Planned at 1M rows: at 4,000 members in one place on disk, reading them all by shop costs no more than the
+          // date range does (0.3 ms), so only the grown plan says whether the read keeps to its range (KI-373).
+          const grown = await explainAs(stmt, { grown: [table] });
+          expect(grown, `${name} uses its index`).toContain(index);
           expect(plan, `${name}: no seq scan`).not.toMatch(new RegExp(`Seq Scan on ${table}`));
         }
       }
