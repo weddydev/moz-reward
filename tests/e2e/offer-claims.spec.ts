@@ -310,14 +310,18 @@ test("[P3-06] a member says yes to the shop's offers; the owner's private offer 
     await expect(form.getByTestId("private-offer-reach")).toContainText(
       "Members who said yes to your offers get it in their inbox now, at most 2 a week each.",
     );
-    // Chromium only: past 1024 px the sheet becomes a modal and the form starts over, and Linux WebKit does that
-    // seconds late (KI-104), after the group below was chosen.
+    // Chromium only: past 1024 px the sheet becomes a modal and the form starts over, sometimes seconds late
+    // (KI-104), after the group below was chosen. So the page is loaded again before the form is filled.
     const size = page.viewportSize();
     if (browserName === "chromium") {
       await atSizes(page, SIZES, (w) =>
         shoot(`private-offer-group-${String(w)}`, { fullPage: false }),
       );
       if (size) await page.setViewportSize(size); // KI-233
+      await page.reload();
+      await hydrated(page);
+      await page.getByTestId("private-offer-open").click();
+      await expect(form).toBeVisible({ timeout: SERVER_MS });
     }
     await form.getByTestId("private-offer-segment").selectOption({ label: "New this month" });
     await expect(form.getByTestId("private-offer-send")).toBeEnabled();

@@ -510,13 +510,15 @@ test("[P1-12] the owner's Requests nav counts the requests awaiting them, live; 
     await side.getByRole("link", { name: "Requests (1 awaiting you)" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
     await expect(page.getByTestId("requests-board")).toHaveAttribute("data-tab", "awaiting");
+    // Back to a phone: at 1440 a phone project draws 4320 px wide frames and WebKit falls behind (KI-233).
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByRole("button", { name: `Approve ${NAME}` }).click();
     await page.getByTestId("approve-submit").click();
     await expect(toasts(page)).toContainText(`Approved: +100 gold for ${NAME}. Receipt 1.`, {
       timeout: DECIDE_MS,
     });
     await relay(page.request, shopId);
-    await expect(page.getByTestId("nav-count")).toHaveCount(0);
+    await expect(page.getByTestId("nav-count")).toHaveCount(0, { timeout: DECIDE_MS });
   } finally {
     await member.context.close();
   }
