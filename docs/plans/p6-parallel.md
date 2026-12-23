@@ -12,7 +12,7 @@ P5-12 → P5-11 → P5-13 step C → P6-01 → P5-14 is a chain, and P5-12's nex
 | 2 | `fu-A-c231`: C-231, input-schema sweep test, option inventories + Renovate guard (P5-14); the assurance statement stays with P5-14 | `fu-B-p601tool`: the tool that moves the UK demo shops staging → production (C-233), with a dry run, tested on local data only |
 | 3 | `fu-A-p512k`: P5-12 step K, rebuild-and-restore scripts, dress rehearsal on a local VM with generated data | `fu-B-c114`: C-114 / T-13, the quarantined WebKit scanner camera test (P5-14) |
 | 4 | `fu-A-p511prep`: P5-11 k6 profiles, restart and reconcile scripts, written and checked locally, not run on staging | follow-ups in its own area |
-| 5 | follow-ups in its own area | |
+| 5 | follow-ups in its own area: `fu-A-p514low` (C-231/C-313 review LOWs, script guards, one test database set per checkout, KI-275) | |
 
 ## Rules for this run
 - **Security:** `fu-B-p601tool` (personal data) gets the `security-reviewer` design check before building and a full diff review. `fu-A-c313` (public insert policy) gets a diff review before landing.
