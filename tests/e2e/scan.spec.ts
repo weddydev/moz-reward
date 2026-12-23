@@ -80,20 +80,20 @@ async function fakeCamera(page: Page, camera: Camera): Promise<void> {
     const getUserMedia = (): Promise<MediaStream> => {
       if (deny) return Promise.reject(new DOMException("Permission denied", "NotAllowedError"));
       const canvas = document.createElement("canvas");
-      canvas.width = 640;
-      canvas.height = 480;
+      canvas.width = 320;
+      canvas.height = 240;
       const g = canvas.getContext("2d");
       const img = new Image();
       let shown: string | null = null;
       setInterval(() => {
         if (!g) return;
         g.fillStyle = "white";
-        g.fillRect(0, 0, 640, 480);
+        g.fillRect(0, 0, 320, 240);
         if (w.__scanImage !== shown) {
           shown = w.__scanImage;
           if (shown) img.src = shown;
         }
-        if (shown && img.complete) g.drawImage(img, 170, 90, 300, 300);
+        if (shown && img.complete) g.drawImage(img, 50, 10, 220, 220);
       }, 50);
       return Promise.resolve(canvas.captureStream(20));
     };
@@ -195,14 +195,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
   baseURL,
   signInAs,
   shoot,
-}, testInfo) => {
-  // Quarantined again 6 Dec (C-114, T-13, KI-96): on Linux WebKit the mock's canvas stream sometimes presents one
-  // white frame and never another (probe: 1 presented frame after ~270 draws, the page rendering at 40–55 fps),
-  // with `captureStream(20)` and with `requestFrame()` alike (spec-repeat webkit 10/20 and 5/20 red). Chromium runs it.
-  test.fixme(
-    testInfo.project.name === "webkit" || testInfo.project.name === "iphone14",
-    "quarantined: Linux WebKit canvas-stream mock camera stops after its first frame (C-114)",
-  );
+}) => {
   test.setTimeout(120_000);
   const member = await customer(browser, baseURL ?? "");
   try {
@@ -432,15 +425,10 @@ test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member card
   page,
   signInAs,
   shoot,
-}, testInfo) => {
+}) => {
   test.setTimeout(90_000);
   const { shopCode } = await seedShopForCode(page.request);
-  // The jsQR worker reads real drawn frames, and on Linux WebKit the mock's canvas stream can present one white frame
-  // and never another (C-114, KI-96): the read loop then decodes nothing for good. So WebKit and the iPhone read
-  // through the BarcodeDetector stub (every other step real: camera, read loop, routing, messages); Chromium runs
-  // the worker on real frames. Back to the worker on WebKit when C-114 replaces the mock source.
-  const webkit = testInfo.project.name === "webkit" || testInfo.project.name === "iphone14";
-  await fakeCamera(page, { decoder: webkit ? "native" : "worker" });
+  await fakeCamera(page, { decoder: "worker" });
   await signInAs("customer");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/scan");
