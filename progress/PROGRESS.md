@@ -27,9 +27,9 @@ _Serial mode since 17 Dec (DR-01). **Handed to Badshah 20 Dec (human talha.syed)
 - **Watch (Badshah's laptop, 20 Dec):** the old laptop is back (human 20 Dec); its repo state since ~17 Dec is unknown: `/resume` from a clean main, never build on a stale copy (`git status`, `git fetch`, compare). Staging is open (no basic auth since DR-02; the staging-auth file isn't needed). **SSH to the VPS works from Badshah's laptop (H-133 done 20 Dec 23:55):** `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh badeshah@72.61.17.208` (key `badeshah-wsl` has a passphrase: after a WSL restart Badshah re-runs `SSH_AUTH_SOCK=~/.ssh/moz-agent.sock ssh-add ~/.ssh/id_ed25519`; `rm -f` the socket and start `ssh-agent -a` on it first if the agent is gone). **Never `pnpm demo:credentials` for staging in a Claude session** (DR-02 M3). Never `db:seed --reset` on staging without the human's word ("Staging stays unbroken", 21 Dec). **Never symlink node_modules into a worktree** (KI-145).
 
 ### Lane A · talha.syed
-- **Last updated:** 2026-12-23 05:54 IST, talha.syed (autopilot; soft stop 09:30; restart timer 10:21)
-- **Now:** C-313 on staging and checked (Deploy 51197531652, attempt 3). `fu-A-c231` merged to main (CI 51192477787 green on `92b8879c`); main's CI, Deploy and the staging check (sign-in link confirm, `/api/auth/*`) follow.
-- **Next (exact):** `fu-A-p512k` (`moz-reward` `8583a308`, CI 51205666496 running; holds the `deploy.yml` lock) → `fu-A-p511prep` (`../moz-p511prep` `a1f7efea`, `gate:task` PASS 05:37, CI 51201750533 running; rebase after p512k) → `fu-A-p514low` (`../moz-p514low`, a subagent is building it, not pushed) → follow-ups.
+- **Last updated:** 2026-12-23 06:43 IST, talha.syed (autopilot; **no soft stop for this session: runs until talha.syed says stop**, human 23 Dec ~06:40; restart timer 10:21)
+- **Now:** `fu-A-c231` on main (`b0be637b`, main CI 51207748932 green), Deploy 51214693378 running, then the staging check. `fu-A-p512k` (`moz-reward` `8583a308`, CI 51205666496 green) lands right after it.
+- **Next (exact):** `fu-A-p511prep` (`../moz-p511prep` `f97955ce`, CI 51211466486 running) → `fu-A-p514low` (`../moz-p514low` `e27db28d`, `gate:task` PASS, security review APPROVE, CI running) → `fu-A-p514low2` (`../moz-p514low2`, a subagent is building it, not pushed) → follow-ups. Each is stacked on the one before.
 - **Human:** H-110 (Cloudflare Tunnel) with Claude, 23 Dec daytime; don't add the staging hostname before the cut-over.
 
 ### Lane B · Badshah

@@ -29,7 +29,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 · restart timers 05:16 and 10:21 (human: reset 05:11) · parallel mode, plan `docs/plans/p6-parallel.md`
+Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 lifted by talha.syed at ~06:40 (this session runs until told to stop) · restart timers 05:16 and 10:21 (human: reset 05:11) · parallel mode, plan `docs/plans/p6-parallel.md`
 ### Summary
 Running.
 ### Done
