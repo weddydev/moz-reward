@@ -3326,3 +3326,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Reviews: every rating refreshes the shop's open pages and the customer's own (integration + E2E, no reload); the age question stands where review help was silently missing; the sheet and the Feedback page say what Google needs.
 - Offers: new offers tell members by default, one rule for who is asked, plain words for owners, fewer than 5 never counted out, quiet hours on the shop's clock (T-31; the UK-night effect awaits talha.syed).
 - Security review APPROVE twice (M1, M2, M4 closed; M3 awaiting human); design review's 5 MEDIUM and 5 LOW applied; screens 3, 4, 6, 17 have new baselines. CI 51334299413 green on `24451a42`; gate:task red twice on crashed Linux tabs (KI-244), PASS with three browsers at a time (that one-line runner change lands with `fu-A-p6low`).
+
+## 2026-12-23 (19:36 IST) — lane A — fu-A-demofix on staging, session stopped
+- Main CI 51343805110 green 19:27, Deploy 51349665249 success 19:34 (commit contains `24451a42`); staging-check bad=0, auth checks 200/413/303, `/offers` + 2 offer pages 200, signed-out portal pages go to sign-in.
+- gate:task PASS 18:57 (unit 6738, int 8677, E2E 290); two earlier runs failed on crashed Linux tabs (KI-244), so the gate runs three browsers at a time from `wip/fu-A-p6low` on.
+- `wip/fu-A-p6low` pushed `b9251d92`, CI 51347081129 running at the stop. NOT VERIFIED: demo fixes signed in on staging and on a phone (H-115).

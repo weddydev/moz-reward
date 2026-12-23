@@ -29,9 +29,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 lifted by talha.syed at ~06:40 (this session runs until told to stop) · restart timers 05:16 and 10:21 (human: reset 05:11) · parallel mode, plan `docs/plans/p6-parallel.md`
+Run: 2026-12-23 night · started 00:25 IST · soft stop 09:30 lifted by talha.syed at ~06:40 (this session runs until told to stop) · ended 19:36 · restart timers 05:16 and 10:21 (human: reset 05:11) · parallel mode, plan `docs/plans/p6-parallel.md`
 ### Summary
-Running.
+Stopped 19:36 on talha.syed's word after the demo fixes went live. Everything below marked done is on staging and checked signed out; try the demo fixes on a phone (H-115). One batch is built and pushed, not landed: `wip/fu-A-p6low`.
 ### Done
 - Parallel mode on (`45db05d8`): queues, lane blocks, the "Claudes answer each other directly" rule in CLAUDE.md.
 - **C-313** on main (`1a796c76`) and on staging, checked 05:53: the database refuses a `/join` application without a known Shop Terms version (migration 0147).
@@ -44,7 +44,7 @@ Running.
 - **Batch 4** (`fu-A-p514ui`) on main: a listing's photos and seller link make sense to screen readers, the company number label fits on small phones, a passkey error no longer blames the user when the connection drops, and the sitemap spares the database when the cache is down. The database batch is on staging, checked 11:03.
 - **Batches 5 and 6** (`fu-A-p514tools`, `fu-A-p514visual`) on main: load-test clean-up and the erasure safety net are sturdier; the letter "g" is no longer clipped in the gold moment, `/join`'s phone picture matches the app, the sign-in button fits at 200% text, and push notifications have a proper badge.
 - **Camera fix** (`fu-A-camera`), from your report at ~14:06: tapping Scan now brings up the browser's own Allow pop-up at once, from any page, for customers and shop staff. The app itself had been refusing the camera.
-- fu-A-demofix: the demo issues with AI help, Google, slow reviews, offer notifications and gold requests, landed and on its way to staging.
+- fu-A-demofix: the demo issues with AI help, Google, slow reviews, offer notifications and gold requests, on staging, checked 19:36.
 ### Parked (needs you)
 - **P5-12 step K, the real run** (~10 min of your attention): the rebuild-and-restore rehearsal passed on generated data (7 min 46 s, 23 s of data lost; targets 2 h and 5 min). Criterion 1 needs one run with staging's real backup and its key: `docs/plans/p5-12.md` "The real run".
 - **One Google sign-in on staging** once `fu-A-p514db` is live (~1 min): sign in with a Google account you've used there before. The sign-in role's rights got narrower, and only a real sign-in proves that path. Sentry was clean at 10:04 (Badshah looked).
