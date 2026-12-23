@@ -13,6 +13,7 @@ import {
   type Processor,
   type RecordFailure,
   startWorkers,
+  UNKNOWN_JOB_GRACE_MS,
 } from "@/server/jobs/worker";
 import { transaction } from "@/server/repos/_base";
 import { recordFailedJob } from "@/server/repos/jobs";
@@ -456,6 +457,35 @@ describe("[P0-04] scheduler", () => {
     expect(await getQueue("scheduled").getJobCountByTypes("delayed")).toBe(base.SCHEDULES.length);
     await expect(registerSchedules(base.SCHEDULES, ["heartbeat"])).rejects.toThrow(
       /both defined and retired/,
+    );
+  });
+
+  it("[P5-12] a newer release's schedule fires after a rollback: completed as skipped, no failed job (fu-A-p512host G)", async () => {
+    const queue = getQueue("scheduled");
+    await queue.obliterate({ force: true });
+    // As a newer release registered it.
+    const first = await queue.upsertJobScheduler(
+      "from-a-newer-release",
+      { every: 1_000 },
+      { name: "newer-job", data: { v: 1, data: {} } },
+    );
+    // Its run has waited longer than the grace hour (BullMQ sets the timestamp itself, so it is aged in Redis).
+    const redis = createRedis("worker");
+    await redis.hset(
+      queue.toKey(first.id ?? ""),
+      "timestamp",
+      Date.now() - UNKNOWN_JOB_GRACE_MS - 60_000,
+    );
+    await redis.quit();
+    open.push(startWorkers(["scheduled"]));
+    const done = await waitFor(async () =>
+      (await queue.getJobs(["completed"])).find((j) => j.name === "newer-job"),
+    );
+    await queue.removeJobScheduler("from-a-newer-release");
+    expect(done.repeatJobKey).toBe("from-a-newer-release");
+    expect(done.returnvalue).toEqual({ skipped: "unknown_schedule" });
+    expect(await db().select().from(failedJobs).where(eq(failedJobs.jobName, "newer-job"))).toEqual(
+      [],
     );
   });
 
