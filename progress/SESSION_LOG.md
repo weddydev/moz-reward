@@ -3306,3 +3306,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-23 (15:01 IST) — lane A — fu-A-p514tools and fu-A-p514visual on staging (autopilot)
 - Main CI 51287826123 green, Deploy 51296155124 success on try 1, 12 pages fine, sign-in limits as expected (15:01).
 - NOT VERIFIED: Sentry since the 10:04 look; the push badge on a real Android phone.
+
+## 2026-12-23 (15:38 IST) — lane A — fu-A-camera landed (urgent), fu-A-p514tools and fu-A-p514visual on staging (autopilot)
+- Human report: the scanner sent people to the site settings and no camera entry was there. Cause proven with a control in Chromium: the camera rule of the first page opened (`camera=()`) stays through client-side navigation, so `getUserMedia` was refused even when allowed (KI-388, second cause).
+- Fix: `camera=(self)` on every page; both scanners ask as soon as they open; a late Allow after Stop, after leaving or behind another app never leaves the camera on.
+- `gate:task P5-14 P2-02 P1-02` PASS on `faf90186` (unit 6684, int 8642, E2E 93); scanner specs also on WebKit and iPhone 14; security review PASS, its MEDIUM (hidden page) fixed test first.
+- New `tests/e2e/scan-camera.spec.ts` uses the browser's own camera and permission rules (the old tests replace `getUserMedia`, so they couldn't see this).
+- NOT VERIFIED: a real phone (the human's, after the Deploy).
