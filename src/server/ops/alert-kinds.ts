@@ -95,6 +95,13 @@ export const ALERT_KINDS = [
    * one is emailed: an `email:staff-second-factor-alert` outbox row in the reset's transaction, never deduplicated.
    */
   "auth.staff_second_factor_reset",
+  /**
+   * P5-14 (docs/plans/fu-A-pwreset.md rule 9): a shop owner or an admin chose a new password with an emailed link. Every
+   * one is emailed: an `email:password-changed-alert` outbox row in the change's transaction, never deduplicated.
+   */
+  "auth.password_reset",
+  /** P5-14 (rule 8): the 40th self-service password link in 24 h, then the 60th, 80th and 100th, the last. */
+  "auth.password_reset_volume",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

@@ -16,6 +16,7 @@ type Proof = { file: string; title: string };
 const T = (file: string, title: string): Proof => ({ file: `tests/integration/${file}`, title });
 
 const ADMIN_TEAM = "admin-team.test.ts";
+const PASSWORD_RESET = "password-reset-service.test.ts";
 const ACTIVATION = "applications-activation.test.ts";
 
 const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
@@ -53,6 +54,23 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
   "auth.passkey_removed": T(
     "passkey-step-up.test.ts",
     "removal needs a passkey-remove grant for that passkey; it writes the audit row and the email",
+  ),
+  // A forgotten password (P5-14)
+  "auth.password_reset_requested": T(
+    PASSWORD_RESET,
+    "answers before anything is looked up; then one link, its mail and its audit row, ids only",
+  ),
+  "auth.password_reset_link_sent": T(
+    PASSWORD_RESET,
+    "the token is made when it is mailed, sits after the #, and is nowhere else; `sent` follows the provider",
+  ),
+  "auth.password_reset_refused": T(
+    PASSWORD_RESET,
+    "a removed admin, the break-glass account and someone without a password get no mail; each is on record",
+  ),
+  "auth.password_reset_completed": T(
+    PASSWORD_RESET,
+    "the new password works and still needs the code, the old one doesn't; sessions end, the factors stay",
   ),
   // Admin team, admin reads, the audit export
   "admin.invite": T(

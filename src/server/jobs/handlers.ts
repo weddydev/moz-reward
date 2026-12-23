@@ -59,6 +59,13 @@ import { checkAward } from "./fraud-award-check";
 import { sendModerationNotices } from "./moderation-notice";
 import { deliverNotificationEmail } from "./notification-email";
 import { sendPasskeyChangedEmail } from "./passkey-email";
+import {
+  sendPasswordChanged,
+  sendPasswordChangedAlert,
+  sendPasswordChangedNotice,
+  sendPasswordResetLink,
+  sendPasswordResetRefused,
+} from "./password-reset-mail";
 import { deliverPush } from "./push-dispatch";
 import { HEARTBEAT_NAME, type JobDef, type JOBS, type JobRunAs, type QueueName } from "./registry";
 import { sweepOutbox } from "./relay";
@@ -246,6 +253,15 @@ export const HANDLERS: Handlers = {
     },
     "staff-second-factor-alert": (payload, _job, { scope }) =>
       sendStaffSecondFactorAlert(scope, payload),
+    // P5-14: a forgotten password: the link, or why there is none; then everyone who hears it was changed.
+    "password-reset-link": (payload) => sendPasswordResetLink(payload),
+    "password-reset-refused": (payload) => sendPasswordResetRefused(payload),
+    "password-changed": ({ userId }) => sendPasswordChanged(userId),
+    "password-changed-notice": (payload) => sendPasswordChangedNotice(payload),
+    "password-changed-owner-alert": async ({ exceptUserId }) => {
+      await sendAdminOwnerAlert({ event: "password_reset", exceptUserId });
+    },
+    "password-changed-alert": (payload) => sendPasswordChangedAlert(payload),
     // P2-09: the activation mail (fresh invite token) and the rejection mail run as the deciding admin.
     "shop-activated": ({ inviteId }, _job, { scope }) => sendShopActivated(scope, inviteId),
     "application-rejected": ({ applicationId }, _job, { scope }) =>

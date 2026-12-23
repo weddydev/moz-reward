@@ -89,6 +89,10 @@ export function emailSamples(appUrl: string): { [T in EmailTemplateId]: EmailPro
       shopName: "The Copper Kettle",
     },
     "staff-second-factor-notice": { shopName: "The Copper Kettle", firstName: "Sam" },
+    "password-reset-link": { url: `${appUrl}/staff/reset-password#sample-token`, minutes: 30 },
+    "password-reset-refused": { reason: "no_factor" },
+    "password-changed": {},
+    "password-changed-notice": { shopName: "The Copper Kettle", firstName: "Sam" },
     "weekly-owner": {
       shopName: "The Copper Kettle",
       weekOf: "2026-11-30",

@@ -168,7 +168,8 @@ export async function readInvitePage(input: {
   return session.user.twoFactorEnabled ? { kind: "join", ...view } : { kind: "enrol", ...view };
 }
 
-function checkPassword(password: string): void {
+/** 12 to 128 characters; also for a password chosen with an emailed link (password-reset.ts). */
+export function assertPasswordLength(password: string): void {
   if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
     throw new AppError("VALIDATION", INVITE_MESSAGES.passwordLength, {
       password: [INVITE_MESSAGES.passwordLength],
@@ -192,7 +193,7 @@ export async function startInviteAccount(input: {
   await limitIp(input.ip);
   const held = await openInvite(input.token);
   const { email } = held;
-  checkPassword(input.password);
+  assertPasswordLength(input.password);
   const account = await accountForEmail(SCOPE, email);
   if (inviteUnusableFor(held, account) || account?.hasPassword || held.preview.kind === "reenrol") {
     throw new AppError("FORBIDDEN", INVITE_MESSAGES.wrongAccount);
