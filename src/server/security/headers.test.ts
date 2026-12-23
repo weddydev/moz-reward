@@ -28,7 +28,7 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       {
         "Content-Security-Policy": "default-src 'self'; script-src 'self' 'nonce-bm9uY2UtdGVzdA==' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cdn.mozrewards.co.uk; font-src 'self'; connect-src 'self'; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests",
         "Cross-Origin-Opener-Policy": "same-origin",
-        "Permissions-Policy": "camera=(), geolocation=(self), microphone=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), browsing-topics=()",
+        "Permissions-Policy": "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), bluetooth=(), serial=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=(), browsing-topics=()",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
         "X-Content-Type-Options": "nosniff",
@@ -147,21 +147,27 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       expect(csp(path), path).toContain("script-src 'self' 'nonce-");
   });
 
-  it("camera is allowed only on scanner pages", () => {
-    const camera = (pathname: string): string | undefined =>
-      securityHeaders({ nonce: NONCE, appEnv: "production", isDev: false, pathname })
-        ["Permissions-Policy"]?.split(", ")
-        .find((p) => p.startsWith("camera="));
-    expect(camera("/dashboard/scan")).toBe("camera=(self)");
-    expect(camera("/scan")).toBe("camera=(self)");
-    expect(camera("/dashboard/scan/anything")).toBe("camera=(self)");
-    expect(camera("/scanner-lookalike")).toBe("camera=()");
-    expect(camera("/wallet")).toBe("camera=()");
-    // P2-02: the staff scanner lives under the dashboard; the rest of the dashboard never gets the camera.
-    expect(camera("/staff/scan")).toBe("camera=()");
-    expect(camera("/dashboard")).toBe("camera=()");
-    expect(camera("/dashboard/requests")).toBe("camera=()");
-    expect(camera("/dashboard/scanner")).toBe("camera=()");
+  it("every page lets our own pages ask for the camera, and nobody else (KI-388)", () => {
+    // The browser keeps the policy of the page it loaded: `camera=()` on /wallet also refused the scanner opened from it.
+    for (const pathname of [
+      "/",
+      "/wallet",
+      "/scan",
+      "/sign-in",
+      "/dashboard",
+      "/dashboard/scan",
+      "/s/ABC234",
+    ]) {
+      const policy = securityHeaders({
+        nonce: NONCE,
+        appEnv: "production",
+        isDev: false,
+        pathname,
+      })["Permissions-Policy"];
+      expect(policy, pathname).toMatch(/^camera=\(self\), /);
+      for (const off of ["microphone", "payment", "usb", "display-capture"])
+        expect(policy, pathname).toContain(`${off}=()`);
+    }
   });
 
   it("a nonce is required and must be base64", () => {

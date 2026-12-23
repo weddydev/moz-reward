@@ -19,7 +19,7 @@ test.describe("[P0-05] security headers and CSP", () => {
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
-    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["permissions-policy"]).toContain("camera=(self)");
     expect(headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
     expect(headers["x-powered-by"]).toBeUndefined();
     // Hydrated: the submit button is enabled only after React takes over (useHydrated).
@@ -40,7 +40,7 @@ test.describe("[P0-19] prefetch responses carry the static security headers (SEC
       expect(h["x-content-type-options"]).toBe("nosniff");
       expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
       expect(h["cross-origin-opener-policy"]).toBe("same-origin");
-      expect(h["permissions-policy"]).toContain("camera=()");
+      expect(h["permissions-policy"]).toContain("camera=(self)");
       expect(h["x-frame-options"]).toBe("DENY");
     });
   }

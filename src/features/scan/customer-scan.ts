@@ -8,6 +8,8 @@ import { readScanText, shopPathOf } from "./scan-text";
  */
 
 export const CUSTOMER_SCAN_COPY = {
+  asking:
+    "Tap \u201cAllow\u201d when you\u2019re asked for the camera. The picture stays on this device: only the code is read.",
   explainer:
     "Point the camera at the shop's QR code at the counter. The picture stays on this device: only the code is read.",
   denied:

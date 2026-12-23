@@ -11,8 +11,8 @@ import type { Metadata } from "next";
 export const metadata: Metadata = { title: "Scan" };
 
 /**
- * The member scanner (P2-02, PRODUCT §5 "Member QR scan", §18; DESIGN §15 screen 18): owner and staff. The camera
- * is allowed on this path only (`Permissions-Policy: camera=(self)`, SECURITY §5). The page reads what the award
+ * The member scanner (P2-02, PRODUCT §5 "Member QR scan", §18; DESIGN §15 screen 18): owner and staff. The browser
+ * asks for the camera when the page opens (`Permissions-Policy: camera=(self)`, SECURITY §5). The page reads what the award
  * panel's live gold preview needs (programme versions, quick-picks, the caller's limit and the platform cap);
  * the server prices and guards every award again.
  */

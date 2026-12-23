@@ -168,9 +168,8 @@ async function openScanner(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { level: 1, name: "Scan" })).toBeVisible();
 }
 
-/** Start the camera and wait for its first frame, so a camera that draws nothing fails here, by name. */
-async function startCamera(page: Page): Promise<void> {
-  await page.getByTestId("scanner-start").click();
+/** The camera starts with the page (KI-388): wait for its first frame, so one that draws nothing fails here, by name. */
+async function cameraStarts(page: Page): Promise<void> {
   await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "live", {
     timeout: FRAMES_MS,
   });
@@ -212,14 +211,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     await fakeCamera(page, { decoder: "worker" });
     await signInAs("staff", { shopId });
     await page.setViewportSize({ width: 390, height: 844 });
-    const res = await page.goto("/dashboard/scan");
-    // The camera is allowed on this page only (SECURITY §5).
-    expect(res?.headers()["permissions-policy"]).toContain("camera=(self)");
-    await expect(page.getByTestId("scanner-explainer")).toContainText(
-      "The picture stays on this device",
-    );
-    // The decoder loads only once the camera starts (and only because BarcodeDetector is missing).
-    expect(workers).toEqual([]);
+    await openScanner(page);
     for (const width of [390, 320, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
@@ -227,7 +219,7 @@ test("[P2-02] J4: staff scan a member QR (jsQR worker), award gold, and the same
     }
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await startCamera(page);
+    await cameraStarts(page);
     await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-decoder", "worker");
     await expect.poll(() => workers.length).toBe(1);
     // A canvas stream has no torch: the toggle stays hidden.
@@ -302,7 +294,7 @@ test("[P2-02] J4: with BarcodeDetector no worker loads; shop, forged and expired
     await signInAs("staff", { shopId });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openScanner(page);
-    await startCamera(page);
+    await cameraStarts(page);
     await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-decoder", "native");
 
     const message = page.getByTestId("scanner-message");
@@ -413,7 +405,7 @@ test("[P2-02] J4: a member with a request waiting is sent to that request's appr
     await signInAs("staff", { shopId });
     await page.setViewportSize({ width: 1440, height: 900 });
     await openScanner(page);
-    await startCamera(page);
+    await cameraStarts(page);
     await showQr(page, (await member.card()).token);
     const waiting = page.getByTestId("scanner-open-request");
     await expect(waiting).toContainText(`${NAME} already asked for gold`, { timeout: FRAMES_MS });
@@ -445,11 +437,8 @@ test("[P1-02] customer scan (fix-qa-1212): a shop QR opens its page; member card
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/scan");
   await expect(page.getByRole("heading", { level: 1, name: "Scan" })).toBeVisible();
-  await expect(page.getByTestId("scanner-explainer")).toContainText(
-    "shop's QR code at the counter",
-  );
+  await cameraStarts(page);
   await shoot("customer-scan-390", { fullPage: false });
-  await startCamera(page);
 
   const message = page.getByTestId("scanner-message");
   await showQr(page, `MQ1.${"A".repeat(58)}`);

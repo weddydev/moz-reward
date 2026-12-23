@@ -23,6 +23,8 @@ export const SCAN_COPY = {
   blocked: "Your camera is blocked. The steps to allow it are below.",
   noCamera:
     "This device has no camera we can use. Type the member ID from the customer's card instead.",
+  asking:
+    "Tap \u201cAllow\u201d when you\u2019re asked for the camera. The picture stays on this device: only the code is checked.",
   explainer:
     "Point the camera at the QR on the customer's member card. The picture stays on this device: only the code is checked.",
 } as const;
