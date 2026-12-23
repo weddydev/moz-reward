@@ -1806,6 +1806,24 @@ describe("[P4-10] demo seed: the Market listings' product photos (step D2)", () 
     expect(raced).toBeInstanceOf(DemoPhotoRaced);
     expect(photoSkipped(raced)).toBe(true);
 
+    // [P5-14] The worker finished it and refused it, or gave up: the committed photo is the problem, so the seed stops.
+    for (const status of ["rejected", "failed"] as const) {
+      const workerRefused: PhotoJobRunner = async (input) => {
+        await db()
+          .update(uploads)
+          .set({ status, reason: "not_an_image", processedAt: new Date() })
+          .where(eq(uploads.id, input.uploadId));
+        return { uploadId: input.uploadId, skipped: "not-submitted" };
+      };
+      const stopped = await uploadListingPhotos(priya, photoDir, [one], workerRefused).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(stopped).toBeInstanceOf(Error);
+      expect((stopped as Error).message).toContain(`the upload ended ${status}`);
+      expect(photoSkipped(stopped)).toBe(false);
+    }
+
     // Through the seed (the staging release step): every photo job lost to a busy worker. The seed succeeds, lists
     // every listing and skips each one's photos with one line; the next run adds them.
     await clearMarket();
