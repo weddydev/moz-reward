@@ -24,6 +24,7 @@ import {
   auditLogs,
   outbox,
   passkeys,
+  passwordResets,
   sessions,
   twoFactors,
   users,
@@ -876,6 +877,40 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
       rows.filter((r) => (r.meta as { inviteId?: string }).inviteId === second.inviteId),
     );
     expect(audit2?.meta).toEqual({ inviteId: second.inviteId, revokedInvites: 1 });
+  });
+
+  it("[P5-14] a refused reset is on record with its reason, and changes nothing", async () => {
+    const { user: me, scope: owner } = await newAdmin("owner");
+    const target = await newAdmin("support");
+    await db()
+      .insert(passwordResets)
+      .values({
+        id: newId(),
+        userId: target.user.id,
+        channel: "self",
+        tokenHash: inviteTokenHash(newId()),
+        expiresAt: new Date(),
+        usedAt: new Date(),
+        factorConfirmed: true,
+      });
+    const plain = await makeUser();
+    for (const [userId, message, reason] of [
+      [target.user.id, ADMIN_TEAM_MESSAGES.resetAfterPassword, "password_reset"],
+      [plain.id, ADMIN_TEAM_MESSAGES.notAdmin, "not_admin"],
+    ] as const) {
+      await grant(owner, { action: "reset", userId });
+      const err = await errorOf(() =>
+        resetAdminSecondFactor(owner, { userId, sessionId: sid(owner), ip: IP }),
+      );
+      expect(err.message).toBe(message);
+      const rows = await auditFor("admin.second_factor_reset_refused", userId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ actorId: me.id, entity: "admin_member", meta: { reason } });
+      expect(await auditFor("admin.second_factor_reset", userId)).toHaveLength(0);
+    }
+    expect(
+      await db().select().from(twoFactors).where(eq(twoFactors.userId, target.user.id)),
+    ).toHaveLength(1);
   });
 
   it("H2: the reset is refused for yourself, for a user who isn't an admin, for a removed admin, and for a non-owner", async () => {

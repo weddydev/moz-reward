@@ -75,6 +75,10 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     ADMIN_TEAM,
     "H2/M9: a reset clears TOTP, passkeys, trust-device records and sessions, replaces the re-enrolment invite (24 h) and alerts the owners",
   ),
+  "admin.second_factor_reset_refused": T(
+    ADMIN_TEAM,
+    "[P5-14] a refused reset is on record with its reason, and changes nothing",
+  ),
   "staff.second_factor_reset": T(
     "staff-second-factor-reset.test.ts",
     "clears the factor and sessions, queues the mails and audits both answers, with no token or address anywhere",
