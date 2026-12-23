@@ -59,6 +59,7 @@ describe("[P0-15] bundle-cli: one bundle per entry; only the entry keeps its dir
         "fraud-latency",
         "image-thread",
         "integrity-check",
+        "load-reconcile",
         "load-seed",
         "keys-reencrypt",
         "migrate",

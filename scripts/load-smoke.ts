@@ -28,6 +28,8 @@ export const PASS_ENV = [
   "SCAN_START",
   "SCAN_DURATION",
   "PROBES",
+  // tests/load/launch.js with a P5-11 profile (scripts/load-profile.ts)
+  "PROFILE",
   // P2-16 step N: the run's expected source IPv4 (setup() aborts unless Cloudflare sees exactly it).
   "LOAD_TEST_IP",
 ] as const;

@@ -14,8 +14,11 @@
  *   ... node cli/load-seed.mjs seed --fanout 10000   # only the fan-out shop: 10,000 opted-in members, its owner
  *   ... node cli/load-seed.mjs fanout                # one announcement as its owner, timed; PASS/FAIL against 10 min
  *
- * `sessions` deletes the old load sessions first, so run it after every `seed`. Refuses unless `APP_ENV=staging`
- * and `LOAD_SEED_ALLOWED=1` (production boot refuses the flag itself, env.ts; the production image doesn't contain
+ * P5-11 (docs/plans/p5-11.md): `remove --dry-run` prints what `remove` would delete; `remove` prints the same counts
+ * before it deletes. `pnpm load:seed <command>` runs it on a developer's own machine.
+ *
+ * `sessions` deletes the old load sessions first, so run it after every `seed`. Refuses unless `LOAD_SEED_ALLOWED=1`
+ * and `APP_ENV=staging`, or `APP_ENV` local/test with every database URL on localhost (production boot refuses the flag itself, env.ts; the production image doesn't contain
  * this CLI at all, bundle-cli.ts). Prints counts only: never a token, cookie or email. Exit codes: 0 done (`fanout`: PASS);
  * 1 failed (safe to run again), rows left after `remove` or `fanout` FAIL; 2 refused or bad arguments.
  */
@@ -27,7 +30,13 @@ import { loadSeedMain } from "./lib/load-seed-main";
 
 loadSeedMain(
   process.argv.slice(2),
-  { appEnv: process.env.APP_ENV, flag: process.env.LOAD_SEED_ALLOWED },
+  {
+    appEnv: process.env.APP_ENV,
+    flag: process.env.LOAD_SEED_ALLOWED,
+    databaseUrls: Object.entries(process.env)
+      .filter(([name, url]) => name.startsWith("DATABASE_URL") && url)
+      .map(([, url]) => url),
+  },
   {
     log: (line) => {
       console.warn(line);

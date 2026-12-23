@@ -12,12 +12,34 @@ import {
   writeSync,
 } from "node:fs";
 
-/** Why the CLI must not run here, or null: staging only, and only with `LOAD_SEED_ALLOWED=1` (DECISIONS "P2-16 H"). */
+const LOCAL_DB_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Whether every database URL points at this machine; none given, or an unreadable one = no. */
+export function databasesAreLocal(urls: readonly (string | undefined)[]): boolean {
+  return (
+    urls.length > 0 &&
+    urls.every((url) => {
+      try {
+        return LOCAL_DB_HOSTS.has(new URL(url ?? "").hostname);
+      } catch {
+        return false;
+      }
+    })
+  );
+}
+
+/**
+ * Why the CLI must not run here, or null: staging (DECISIONS "P2-16 H"), or since P5-11 a developer's own machine
+ * (`APP_ENV` local or test and every database URL on localhost), and only with `LOAD_SEED_ALLOWED=1`. Production is
+ * refused here, by the boot checks (env.ts) and by its image, which has no such CLI: docs/plans/p5-11.md.
+ */
 export function loadSeedRefusal(
   appEnv: string | undefined,
   flag: string | undefined,
+  databaseUrls: readonly (string | undefined)[] = [],
 ): string | null {
-  if (appEnv !== "staging") return `APP_ENV is ${appEnv ?? "unset"}, not staging`;
+  const own = (appEnv === "local" || appEnv === "test") && databasesAreLocal(databaseUrls);
+  if (appEnv !== "staging" && !own) return `APP_ENV is ${appEnv ?? "unset"}, not staging`;
   if (flag !== "1") return "LOAD_SEED_ALLOWED is not 1";
   return null;
 }
@@ -54,7 +76,7 @@ export function writeSecretFile(path: string, content: string): void {
 export type LoadSeedArgs =
   | { command: "seed" }
   | { command: "seed"; fanout: number }
-  | { command: "remove" }
+  | { command: "remove"; dryRun?: true }
   | { command: "fanout" }
   | { command: "offers" }
   | { command: "sessions"; out: string; customers: number };
@@ -63,14 +85,16 @@ export type LoadSeedArgs =
 const FANOUT_MAX = 10_000;
 
 /**
- * `seed [--fanout 1-10000]` | `fanout` | `offers` | `remove` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the
+ * `seed [--fanout 1-10000]` | `fanout` | `offers` | `remove [--dry-run]` | `sessions --out <file> [--customers 1-5000]` (default 1,000: the
  * launch-tier SSE count). `seed --fanout <n>` seeds only the fan-out shop with n members (P3-14 criterion 4);
  * `offers` sends the scan shop's load offers after `seed` (P3-14 step K, criterion 3).
  */
 export function loadSeedArgs(argv: readonly string[]): LoadSeedArgs | { error: string } {
   const [command, ...rest] = argv;
   const usage =
-    "usage: load-seed seed [--fanout 1-10000] | fanout | offers | sessions --out <file> [--customers 1-5000] | remove";
+    "usage: load-seed seed [--fanout 1-10000] | fanout | offers | sessions --out <file> [--customers 1-5000] | remove [--dry-run]";
+  if (command === "remove" && rest.length === 1 && rest[0] === "--dry-run")
+    return { command, dryRun: true };
   if (command === "remove" || command === "fanout" || command === "offers") {
     return rest.length === 0 ? { command } : { error: usage };
   }

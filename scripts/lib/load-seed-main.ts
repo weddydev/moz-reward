@@ -1,5 +1,11 @@
 import { dbAs } from "@/server/db/client";
-import { type LoadSizes, removeLoadSeed, runFanoutSeed, runLoadSeed } from "@/server/db/load-seed";
+import {
+  type LoadSizes,
+  loadRemovalPreview,
+  removeLoadSeed,
+  runFanoutSeed,
+  runLoadSeed,
+} from "@/server/db/load-seed";
 import { type FanoutDeps, runFanout } from "./load-fanout";
 import { type OffersDeps, runLoadOffers } from "./load-offers";
 import { loadSeedArgs, loadSeedRefusal, writeSecretFile } from "./load-seed-cli";
@@ -18,7 +24,12 @@ export type LoadSeedIo = { log: (line: string) => void; error: (line: string) =>
  */
 export async function loadSeedMain(
   argv: readonly string[],
-  env: { appEnv: string | undefined; flag: string | undefined },
+  env: {
+    appEnv: string | undefined;
+    flag: string | undefined;
+    /** Every database URL of this process (a local run needs them all on localhost). */
+    databaseUrls?: readonly (string | undefined)[];
+  },
   io: LoadSeedIo,
   prepare: (kind: "web" | "worker") => Promise<void>,
   /** Tests only: smaller data than the launch tier. */
@@ -33,7 +44,7 @@ export async function loadSeedMain(
     io.error(`load-seed: ${args.error}`);
     return 2;
   }
-  const refusal = loadSeedRefusal(env.appEnv, env.flag);
+  const refusal = loadSeedRefusal(env.appEnv, env.flag, env.databaseUrls);
   if (refusal) {
     io.error(`load-seed: refused: ${refusal}`);
     return 2;
@@ -62,6 +73,13 @@ export async function loadSeedMain(
     io.log(`load-seed: seeded ${JSON.stringify(counts)}`);
     return 0;
   }
+  // What is about to go, before anything goes (P5-11): the seed's own rows by their fixed ids, and what other
+  // accounts attached to a load shop (it goes with the shop by cascade).
+  const { attached, ...found } = await loadRemovalPreview(dbAs("system"));
+  io.log(
+    `load-seed: ${args.dryRun ? "would remove" : "removing"} ${JSON.stringify(found)}; other accounts' memberships in load shops ${String(attached)}`,
+  );
+  if (args.dryRun) return 0;
   const { left, marketLeft, moderationOpen, ledgerKept, consentsKept } = await removeLoadSeed(
     dbAs("system"),
   );

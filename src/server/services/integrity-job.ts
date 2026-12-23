@@ -119,6 +119,38 @@ async function pagedIssues(
   return issues;
 }
 
+/**
+ * Every check's mismatches now, recorded nowhere: reads only. `beforeCheck` runs before each check after the first
+ * (the nightly run renews its lock there). The load test's reconcile script calls it on its own (P5-11).
+ */
+export async function findIntegrityIssues(
+  scope: SystemScope,
+  batch: { members: number; rows: number } = INTEGRITY_BATCH,
+  beforeCheck: () => Promise<void> = async () => {},
+): Promise<{ found: Map<IntegrityCheck, FoundIssue[]>; checked: number }> {
+  const found = new Map<IntegrityCheck, FoundIssue[]>();
+  const counters = await counterIssues(scope, batch.members);
+  found.set("membership_counters", counters.issues);
+  await beforeCheck();
+  found.set(
+    "receipt_numbers",
+    await pagedIssues((after) => receiptNumberIssues(scope, after, batch.rows)),
+  );
+  for (const check of SINGLE_ROW_CHECKS) {
+    await beforeCheck();
+    found.set(check, await pagedIssues((after) => rowIssues(scope, check, after, batch.rows)));
+  }
+  await beforeCheck();
+  // One pass over requests feeds all three request checks; each still records (and resolves) on its own.
+  const requests = await pagedIssues((after) => rowIssues(scope, "requests", after, batch.rows));
+  for (const check of REQUEST_CHECKS)
+    found.set(
+      check,
+      requests.filter((i) => i.check === check),
+    );
+  return { found, checked: counters.checked };
+}
+
 export async function runIntegrityCheck(
   scope: SystemScope,
   opts: {
@@ -142,26 +174,7 @@ export async function runIntegrityCheck(
       throw new Error("integrity check lock lost: another run may hold it; nothing recorded");
   };
   try {
-    const found = new Map<IntegrityCheck, FoundIssue[]>();
-    const counters = await counterIssues(scope, batch.members);
-    found.set("membership_counters", counters.issues);
-    await renew();
-    found.set(
-      "receipt_numbers",
-      await pagedIssues((after) => receiptNumberIssues(scope, after, batch.rows)),
-    );
-    for (const check of SINGLE_ROW_CHECKS) {
-      await renew();
-      found.set(check, await pagedIssues((after) => rowIssues(scope, check, after, batch.rows)));
-    }
-    await renew();
-    // One pass over requests feeds all three request checks; each still records (and resolves) on its own.
-    const requests = await pagedIssues((after) => rowIssues(scope, "requests", after, batch.rows));
-    for (const check of REQUEST_CHECKS)
-      found.set(
-        check,
-        requests.filter((i) => i.check === check),
-      );
+    const { found, checked } = await findIntegrityIssues(scope, batch, renew);
 
     let total = 0;
     let resolved = 0;
@@ -180,7 +193,7 @@ export async function runIntegrityCheck(
     }
     return {
       skipped: false,
-      checkedMemberships: counters.checked,
+      checkedMemberships: checked,
       issues: total,
       newIssues,
       resolved,

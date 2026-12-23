@@ -65,6 +65,10 @@ export type LaunchResult = {
 /** Seconds the two clocks may part over a run (WSL2 steps its clock ~3 s at a time, KI-311). */
 const CLOCK_SLACK_MS = 5_000;
 
+/** k6 writes a script's `console.log` as `time="…" level=info msg="<line>" source=console`: back to the bare line. */
+export const k6ConsoleLines = (out: string): string =>
+  out.replace(/^time="[^"]*" level=[a-z]+ msg="(.*)" source=console\r?$/gm, "$1");
+
 const linesStarting = (text: string, re: RegExp): string[] =>
   text.split(/\r?\n/).filter((l) => re.test(l));
 
@@ -75,8 +79,9 @@ export function launchVerdict(r: LaunchResult): {
   lines: string[];
 } {
   const reasons: string[] = [];
+  const k6Out = k6ConsoleLines(r.k6Out);
   const k6Lines = linesStarting(
-    r.k6Out,
+    k6Out,
     /^k6-(flow|refusals|totals|thresholds|flows-skipped|launch-inputs):/,
   );
   const sseLines = linesStarting(
@@ -114,7 +119,7 @@ export function launchVerdict(r: LaunchResult): {
       reasons.push(`queue lag ${String(worst)} s ≥ ${String(r.maxLagSec)} s`);
   } else lines.push("queue-lag: not sampled (QUEUE_LAG=off)");
   // Claim is always skipped until P3-14 seeds offers (named in launch.js); any other skipped flow isn't verified.
-  const skipped = (/^k6-flows-skipped: (.*)$/m.exec(r.k6Out)?.[1] ?? "")
+  const skipped = (/^k6-flows-skipped: (.*)$/m.exec(k6Out)?.[1] ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s !== "" && s !== "claim");
