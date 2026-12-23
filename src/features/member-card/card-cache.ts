@@ -209,7 +209,8 @@ export const keptWallet = (): Promise<Kept> => keptOf(WALLET_CACHE, WALLET_URL);
  * also when nothing is kept: another account's answer may still be on its way (P5-02 design check H2).
  * Someone else's push goes too (P5-13). Signed out, it ends here: the server's "live" session leaves out the shorter
  * limits of team accounts (12 h, 2 h for an admin). For another account the server says whose it is; with no answer, or
- * a page left before one, it ends here and the next load brings the account's own back.
+ * a page left before one, it ends here; the next load brings the account's own back if push was turned on or re-bound in
+ * this session, otherwise the account turns it on again.
  */
 export async function syncOwner(owner: string | null): Promise<void> {
   const kept = await Promise.all([keptCard(), keptWallet()]);

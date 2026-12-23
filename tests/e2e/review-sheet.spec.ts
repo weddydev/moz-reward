@@ -126,8 +126,8 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   page,
   signInAs,
   shoot,
-  browserName,
 }) => {
+  test.setTimeout(90_000); // about 26 s on CI's WebKit (spec-repeat 51374199691)
   await stubGoogle(page, "denied");
   const { userId } = await signInAs("customer", { profile: true });
   const shop = await seedShop(page, userId);
@@ -141,10 +141,7 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
-  // WebKit: a real click can hang after its scroll until a frame is drawn (KI-10); the tests above keep it real.
-  const submit = sheet.getByTestId("review-submit"); // fix-qa-1212 Customer 8
-  if (browserName === "webkit") await submit.dispatchEvent("click");
-  else await submit.click();
+  await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
   await sheet.getByLabel("Add a note (optional)").fill("Good tea.");
   await sheet.getByRole("button", { name: "Post on Google" }).click();
   await expect(sheet.getByLabel("Your review")).toHaveValue("Good tea.");
