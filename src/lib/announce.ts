@@ -5,6 +5,7 @@
  * `say` speaks through a region made empty first, inside the dialog on top if there is one. `watchStatuses` does that
  * for every status that arrives already filled, so a component just renders its `role="status"`.
  */
+import { onPageChange } from "./page-changes";
 
 /** A region has to be on the page this long, empty, before its text counts as a change. */
 const READY_MS = 120;
@@ -61,7 +62,7 @@ function arrivals(node: Node): HTMLElement[] {
 
 /** Says every status that arrives with its text in it; returns the function that stops. */
 export function watchStatuses(): () => void {
-  const watch = new MutationObserver((records) => {
+  const unwatch = onPageChange((records) => {
     const added = records.flatMap((r) => [...r.addedNodes]);
     // A toast has regions of its own (`Toaster`), but behind an open dialog they are inert: said inside the dialog.
     if (document.querySelector("dialog[open]"))
@@ -81,7 +82,6 @@ export function watchStatuses(): () => void {
       }, READY_MS);
     }
   });
-  watch.observe(document.body, { childList: true, subtree: true });
   // A component with something to say and nothing on the page that shows it: a `say` event on `document`.
   const onSay = (e: Event): void => {
     say((e as CustomEvent<string>).detail);
@@ -89,6 +89,6 @@ export function watchStatuses(): () => void {
   document.addEventListener("say", onSay);
   return () => {
     document.removeEventListener("say", onSay);
-    watch.disconnect();
+    unwatch();
   };
 }
