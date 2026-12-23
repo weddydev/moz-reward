@@ -52,3 +52,41 @@ for (const { who, from, to } of [
     await expect.poll(() => track.evaluate((t) => t?.readyState)).toBe("ended");
   });
 }
+
+test("[P5-14] the page says to tap Allow while the browser asks; an Allow after Stop leaves the camera off", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  await page.addInitScript(() => {
+    const real = Object.getOwnPropertyDescriptor(MediaDevices.prototype, "getUserMedia")
+      ?.value as MediaDevices["getUserMedia"];
+    const w = window as unknown as { __allow: () => void; __track?: MediaStreamTrack };
+    // The person hasn't answered the prompt yet; `__allow()` is their tap.
+    MediaDevices.prototype.getUserMedia = async function (constraints) {
+      await new Promise<void>((resolve) => {
+        w.__allow = resolve;
+      });
+      const stream = await real.call(this, constraints);
+      w.__track = stream.getTracks()[0];
+      return stream;
+    };
+  });
+  await signInAs("customer");
+  await page.goto("/scan");
+  await expect(page.getByTestId("scanner-explainer")).toContainText("Tap “Allow”");
+  await shoot("KI-388-asking-390", { fullPage: false });
+  await page.getByTestId("scanner-stop").click();
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "idle");
+  await page.evaluate(() => {
+    (window as unknown as { __allow: () => void }).__allow();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __track?: MediaStreamTrack }).__track?.readyState,
+      ),
+    )
+    .toBe("ended");
+  await expect(page.getByTestId("scanner-view")).toHaveAttribute("data-state", "idle");
+});
