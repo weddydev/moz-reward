@@ -1,6 +1,7 @@
 # fu-B-c323: closing the moved shops' team sign-ins on staging (C-323)
 
-_Security design check 23 Dec 2026: PASS with 4 MUST (M) and 7 SHOULD (S) points, all taken below. Decided by H-138 (8).
+_Security design check 23 Dec 2026: PASS with 4 MUST (M) and 7 SHOULD (S) points; re-check: 1 MUST (`--accept`) and 5
+SHOULD. All taken below. Decided by H-138 (8).
 Temporary with the shop-move tool (T-34)._
 
 **Goal.** After the UK demo shops have moved to production (P6-01), `close-sign-in --commit` leaves no owner or staff
@@ -48,14 +49,22 @@ pattern, KI-120). The function joins the definer list in `tests/integration/rls.
 - **Who is closed (M3).** The listed people, and also every account on the team of a moved shop, active or former, that
   isn't on the list: former staff who were never members, and anyone who accepted an invite after the export. They are
   closed through the same function.
-- **Who said no to the move** (`--exclude-user`) isn't closed by itself: the export writes their ids into the sealed list
-  as `excluded` (no real list exists yet, so the format can change), and they are reported as `excluded`.
-- **What stays open is a human's call (S4):** `other-shop` and `excluded` accounts are listed by id. `--accept <id,…>`
-  records a human's yes for each: counted in the end audit row, kept with the operator's answers on the host. An id that
-  isn't open is refused, so the option can't hide anything.
+- **Who said no to the move** (`--exclude-user`) is never closed by the tool: the export writes their ids into the sealed
+  list as `excluded`. The database would close such a team account, so the tool sorts them out first. Only those on a
+  moved shop's team affect the exit code; the other objectors are a count. The list's `format` becomes 2, so a list
+  without `excluded` is refused, never read as "nobody objected" (no real list exists yet).
+- **What stays open is a human's call (S4):** `other-shop`, `excluded` and `admin` accounts are listed by id, and
+  `--accept <id,…>` records a human's yes for them:
+  - only with `--commit`, checked against a fresh read before the start row and the first block; a wrong id exits 2 with
+    nothing written;
+  - only for those three states. An `open` or `team` id is refused, so it can never stop an account being closed;
+  - the accepted ids and their states are in the end audit row. An account found open during the run that wasn't accepted
+    still gives exit 1;
+  - the host script checks the ids' form, shows them in its question and keeps `--admin <id>` first.
 - **Exit codes (S5).** `--commit`: 0 when nobody is open, or each one who is has been accepted; else 1. A dry run writes
   nothing, prints how many it would close and who would stay open and why, and exits 1 while anyone is open.
 - `reconcile --sign-ins`, and so `finish`, counts the same people, not only the listed ones (M3).
+  `finish` shows a count, so accepted accounts still appear there as open; the runbook text says so.
 - The admin screens don't get this path.
 
 ## Failure modes
@@ -76,8 +85,9 @@ pattern, KI-120). The function joins the definer list in `tests/integration/rls.
   but not exported, exported but restored, exported then restored then suspended again (`other-shop`), a forged audit row
   with an actor, an admin who is also on a team, support role, plain customer, erased, blocked before.
 - **Integration, races:** a restore at the same time (either order, no deadlock), an invite accepted at the same time.
-- **Integration, the tool:** former-only member, invite accepted after the export, excluded owner, `--accept` right and
-  wrong, second run, dry run writes nothing, audit counts, unblock then sign in.
+- **Integration, the tool:** former-only member, invite accepted after the export, excluded owner stays open, `--accept` of an
+  `other-shop`, `excluded` and `admin` account, of a `team` id (refused, nothing written), its ids in the audit row, a
+  format 1 list refused, second run, dry run writes nothing, audit counts, unblock then sign in.
 - **Authz:** refused without the admin scope; EXECUTE list; the role's new columns and nothing more.
 - **Rehearsal:** `close-sign-in` ends with exit 0 and no team account open; `finish` agrees.
 
