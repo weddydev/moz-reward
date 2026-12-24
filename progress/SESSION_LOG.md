@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (07:07 IST) — lane A — fu-A-p6low3 landed (small follow-ups); fu-A-signin on staging
+- `e4cc802e`: a refresh no longer brings an emailed recovery or data link's secret back to the address bar (KI-282); a second link in the same tab replaces the first; the skip link keeps a good link (a regression our own review found before any push); the staging seed's review help switch is audited and an admin's "off" stays; cleared demo social links stay cleared; `pnpm parallel claim … --adhoc`.
+- `gate:task P5-14` PASS on `01c2ffb0` (unit 6937, int 8806, E2E 61), before the rebase onto lane B's `db232062`; CI 51481101369 green on `e4cc802e`. The run before it (51476702020) was red on our own skip-link spec: it read the address after Next's late write; reproduced 3 of 8, corrected, 16/16. Four security reviews, last PASS.
+- `fu-A-signin` on staging: main CI 51461178191, Deploy 51465503015; health, 25 pages and links, no console error (05:28).
+- NOT VERIFIED: `account-recovery.spec:219` failed twice on the laptop's Linux WebKit at 2 workers and three `account-recovery.test.ts` cases once under load; alone and in the gate they pass; cause not found.
+
 ## 2026-12-24 (04:42 IST) — lane A — fu-A-signin landed (four sign-ins at one moment); fu-A-pwreset built
 - `277a14db` (KI-283): the sign-in's device signal took a second connection of the 4-connection auth pool inside its transaction; four at once stalled every session lookup until Postgres' 15 s limit. In the app since P4-08. Test red before (15 s timeout), green after. `gate:task P5-14 P4-08` PASS (unit 6913, int 8804, E2E 71; 0 failed); CI 51454689143 green; security re-review PASS.
 - `fu-A-pwreset` steps A to E built (`a5666afa`), each reviewed PASS after fixes; waits for H-116. Its first gate: 3 E2E failures, one test in three sizes (Enter pressed on the server's inert card, KI-321); corrected on the branch, 10/10 on Linux Chromium.
