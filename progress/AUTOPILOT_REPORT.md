@@ -29,7 +29,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec (nothing left that can move without you)
+Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec; started again 08:18 on 24 Dec (runs until talha.syed says stop, no soft stop)
 ### Summary
 Everything that landed overnight is on staging, and the pages we checked there work: shop team members can get a lost two-step reset, four people signing in at once no longer hold everyone up, emailed links keep their secret out of the address bar, and CI is faster. The forgotten-password flow is finished and tested, and waits only for your click-tracking check (H-116). One find on staging: Cloudflare adds its own analytics script without asking the visitor, against our Cookie Notice (H-117). Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55; since then it landed four items and stopped cleanly.
 ### Done
