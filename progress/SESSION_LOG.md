@@ -3462,3 +3462,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Any action whose own transaction hits a statement timeout or a lock wait now answers "busy, try again in a few seconds" instead of an internal error, only when nothing can have been saved; otherwise it stays an error. Migration 0158 validates the two country checks. Tests: the staff-invite wall through `/two-factor/enable`, the reverse case, one shared `adminServiceResult`. RUNBOOK §6: after a compromise, restore from before it.
 - `gate:task P5-11` PASS on `02854e275` (unit 7046, int 8952, no E2E spec carries P5-11); rebased onto `fu-B-flakes6`; CI 51647049977 green on `b408483a7`.
 - Not on the security-review list: `actionTemplate.ts`, `repos/_base.ts`, `observability/busy.ts` go to the sub-phase close. On staging 01:30: main CI 51651538314, Deploy 51655872806, health ok, 37 paths as before, six pages at phone size without a page error. NOT VERIFIED: the new text on a screen, signed-in pages, Sentry.
+
+## 2026-12-25 (03:38 IST) — lane A — backup stack landed (fu-A-walfolder, fu-A-p512low, fu-A-p512fix)
+- One merge `faea8dc95`, head `eaab7e7ce`: CI 51670945993 green; `gate:task P5-12` PASS (unit 7088, integration 8960, E2E 6). One WAL folder per `wal-on`; a 29-day lock canary; the synthetic account only loads pages; objects added to the bucket later can't stop a restore; a base with a missing part is refused.
+- Rebuild-and-restore rehearsal on a local VM: PASS, 8 min 39 s, 54 s of data lost; it found KI-287 (a host rebuilt from a restore couldn't be restored again), fixed.
+- Security and code reviews: no BLOCK or HIGH; 4 MEDIUM + LOWs go to `fu-A-p512fix2`, before `harden.sh`.
+- NOT VERIFIED: real R2 and its lock, x86_64, anything on the host (needs `harden.sh`), a synthetic run on staging.
