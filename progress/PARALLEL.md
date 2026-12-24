@@ -6,7 +6,7 @@ Mode: parallel
 Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow, fu-A-signin, fu-B-p513low2, fu-A-p6low3, fu-B-rulesfocus, fu-B-flakes3, fu-A-switches
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow, fu-A-signin, fu-B-p513low2, fu-A-p6low3, fu-B-rulesfocus, fu-B-flakes3, fu-A-switches, fu-A-intl
 
 ## Lanes
 | Lane | Developer | Match | IDs |
@@ -24,7 +24,6 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
 | fu-A-pwreset | A | wip/fu-A-pwreset | 2026-12-23 23:20 | see the task's brief |
-| fu-A-intl | A | wip/fu-A-intl | 2026-12-24 08:19 | non-UK shops: dates in inbox/push/feedback/staff/settings, award-cap card, market area errors; wallet card name; CRM spend |
 | fu-A-privacy | A | wip/fu-A-privacy | 2026-12-24 09:41 | erasure reporter id, moderation retention, uploads service and sweep, postcodes adapter |
 | fu-B-flakes4 | B | wip/fu-B-flakes4 | 2026-12-24 11:32 | tests/e2e/molten.spec.ts,tests/e2e/molten-fields.spec.ts,src/features/reviews/review-sheet.test.tsx |
 | P5-12 | A | wip/P5-12 | 2026-12-24 12:54 | infra/, scripts/deploy-env.mjs, deploy.yml, docs/RUNBOOK.md |
@@ -36,5 +35,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | .github/workflows/ | A | fu-A-pwreset | 2026-12-23 23:54 |
 | src/proxy.ts | A | fu-A-pwreset | 2026-12-24 02:07 |
-| src/styles/molten.css | A | fu-A-intl | 2026-12-24 08:40 |
-| tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-intl | 2026-12-24 08:40 |
