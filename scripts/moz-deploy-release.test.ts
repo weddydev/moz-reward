@@ -940,6 +940,52 @@ describe(
       );
     });
 
+    it("[P5-12] staging's synthetic login reaches Compose in its environment, never in a process argument", () => {
+      write("worker.env");
+      const bin = path.join(t, "auth-bin");
+      mkdirSync(bin, { recursive: true });
+      mkdirSync(path.join(t, "rel", "infra"), { recursive: true });
+      // Every process compose() starts is logged with its arguments; `docker` also logs the variable and its stdin.
+      writeFileSync(
+        path.join(bin, "docker"),
+        `#!/bin/bash\necho "docker $*"; echo "value=\${SYNTHETIC_BASIC_AUTH-unset}"; echo "stdin=$(cat)"\n`,
+        { mode: 0o755 },
+      );
+      const go = (call: string) =>
+        spawnSync(
+          bash,
+          [
+            "-c",
+            String.raw`source <(sed "s|^readonly SAFE_PATH=|&$MOZ_BIN:|" "$1")
+              etc_dir() { echo "$MOZ_T/etc/$1"; }
+              release_dir() { echo "$MOZ_T/rel"; }; pg_image() { echo pg; }
+              current_release() { echo ${SHA}; }; ensure_synthetic_auth() { :; }
+              secret() { printf 'p@ss "w\ord$x'; }
+              env() { printf 'env %s
+' "$@"; command env "$@"; }
+              ${call}`,
+            "_",
+            helper,
+          ],
+          {
+            encoding: "utf8",
+            input: "from-stdin",
+            env: { ...process.env, MOZ_T: t, MOZ_BIN: bin },
+          },
+        );
+      const r = go("cmd_synthetic staging ci");
+      const lines = (r.stdout + r.stderr).split("\n");
+      expect(r.status, r.stderr).toBe(0);
+      expect(lines).toContain(String.raw`value=synthetic:p@ss "w\ord$x`);
+      expect(lines).toContain("stdin=from-stdin");
+      const argv = lines.filter((l) => l.startsWith("env ") || l.startsWith("docker "));
+      expect(argv.some((l) => l.includes("-e SYNTHETIC_BASIC_AUTH worker"))).toBe(true);
+      expect(argv.join("\n")).not.toContain("p@ss");
+      // Every other call, and production's checks, have no such variable at all.
+      expect(go(`compose staging ${SHA} ps`).stdout).toContain("value=unset");
+      expect(go("cmd_synthetic production ci").stderr).toContain("value=unset");
+    });
+
     it("[P5-12] before the first write-env after harden.sh (no smaller files) nothing changes", () => {
       write("worker.env");
       expect(seen("WORKER_ENV_KIND=daemon")).toBe("none");

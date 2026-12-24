@@ -783,18 +783,29 @@ ensure_pg_image() {
 # A release whose compose.yml doesn't know the variable uses worker.env too.
 WORKER_ENV_KIND=""
 
+# `bash -c "$WITH_BASIC_AUTH" bash <command...>` runs the command with SYNTHETIC_BASIC_AUTH in its environment. The value
+# comes on fd 3, so it is in no process's arguments (any user could read an `env -i NAME=value` word in /proc).
+# shellcheck disable=SC2016  # expanded by the inner bash
+readonly WITH_BASIC_AUTH='IFS= read -r SYNTHETIC_BASIC_AUTH <&3 || exit 1; exec 3<&-; export SYNTHETIC_BASIC_AUTH; exec "$@"'
+
 # compose <env> <sha> <args...>: Compose for that release's files and image, under a clean environment.
 compose() {
   local env=$1 sha=$2 infra worker_env
+  local -a vars cmd
   shift 2
   worker_env=$(worker_env_file "$env" "$WORKER_ENV_KIND")
   infra=$(release_dir "$env" "$sha")/infra
   [[ -d $infra ]] || die "release $sha has no infra directory"
-  env -i PATH="$SAFE_PATH" HOME=/root \
-    MOZ_TAG="$sha" MOZ_IMAGE="$(image_ref "$env" "$sha")" MOZ_PG_IMAGE="$(pg_image "$infra")" MOZ_ETC="$(etc_dir "$env")" MOZ_DATA="$(data_dir "$env")" \
-    MOZ_INFRA="$infra" ${SYNTHETIC_BASIC_AUTH:+"SYNTHETIC_BASIC_AUTH=$SYNTHETIC_BASIC_AUTH"} \
-    ${worker_env:+"MOZ_WORKER_ENV=$worker_env"} \
-    docker compose --progress quiet -p "moz-$env" -f "$infra/compose/compose.yml" -f "$infra/compose/$env.yml" "$@"
+  vars=(PATH="$SAFE_PATH" HOME=/root
+    MOZ_TAG="$sha" MOZ_IMAGE="$(image_ref "$env" "$sha")" MOZ_PG_IMAGE="$(pg_image "$infra")"
+    MOZ_ETC="$(etc_dir "$env")" MOZ_DATA="$(data_dir "$env")" MOZ_INFRA="$infra"
+    ${worker_env:+"MOZ_WORKER_ENV=$worker_env"})
+  cmd=(docker compose --progress quiet -p "moz-$env" -f "$infra/compose/compose.yml" -f "$infra/compose/$env.yml" "$@")
+  if [[ -n ${SYNTHETIC_BASIC_AUTH:-} ]]; then
+    env -i "${vars[@]}" /bin/bash -c "$WITH_BASIC_AUTH" bash "${cmd[@]}" 3< <(printf '%s\n' "$SYNTHETIC_BASIC_AUTH")
+  else
+    env -i "${vars[@]}" "${cmd[@]}"
+  fi
 }
 
 psql_super() {
