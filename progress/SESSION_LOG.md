@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (13:25 IST) — lane A — fu-A-switches and fu-A-intl landed together (autopilot)
+- Admin owner switches for the Market, game rewards and the two pauses; a team account gets no push before its second step; a fraud action whose failure can't be saved is reported; non-UK shops' dates on their own clock, neutral area texts, long shop names, CRM spend.
+- `gate:task P5-14` PASS on `16a53de5f` (unit 7024, int 8930, E2E 68); CI 51534901778 green on the same commit. Security review PASS twice (1 MEDIUM and 8 LOW, all fixed).
+- Three red gates before it: `demo-seed` "Command timed out" was our tests' own Redis `KEYS` (1,030 ms against the limiter's 750), now `SCAN` with a guard test (KI-248). Not solved: the TOTP step race in a test (KI-285); `account-recovery` "expected 0 to be >= 1", cause not found.
+- NOT VERIFIED at landing: main CI, Deploy, staging.
+
 ## 2026-12-24 (11:47 IST) — lane B — fu-B-flakes3 landed (star rating parity test)
 - `e301b882`: the first star's 480 ms pop could finish on real time before the harness paused it; `holdNew` now holds it at birth (KI-225). A new stall test fails on the old harness in both browsers; 48/48 with the fix.
 - `gate:task PD-06` PASS 11:03 (unit 6976, int 8806, E2E 68, parity 72); CI 51520816552 green, two unrelated WebKit flakes logged in FOLLOWUPS. No app code changed.

@@ -33,6 +33,7 @@ Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec; started again 08:18 o
 ### Summary
 Everything that landed overnight is on staging, and the pages we checked there work: shop team members can get a lost two-step reset, four people signing in at once no longer hold everyone up, emailed links keep their secret out of the address bar, and CI is faster. The forgotten-password flow is finished and tested, and waits only for your click-tracking check (H-116). One find on staging: Cloudflare adds its own analytics script without asking the visitor, against our Cookie Notice (H-117). Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55; since then it landed four items and stopped cleanly.
 ### Done
+- fu-A-switches with fu-A-intl: admin on/off switches, stricter push for team accounts, dates and texts for shops outside the UK — CI 51534901778 green on `16a53de5f`
 - fu-A-p6low3, small follow-ups: emailed recovery and data links keep their secret out of the address bar, a second link in the same tab works — CI 51481101369 green on `e4cc802e`
 - fu-A-signin, four people signing in at one moment no longer hold everyone up for 15 s (a fault on staging since P4-08) — CI 51454689143 green on `277a14db`
 - fu-A-mfareset, an admin owner can reset a shop team member's lost two-step — CI 51399721024 green on `549b6b30`
