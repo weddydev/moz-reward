@@ -251,10 +251,13 @@ describe("[DI-02] numbers from the demo countries", () => {
   it("[P5-14] long text without spaces is redacted in time that grows with its length only", () => {
     for (const part of ["1/", "a.", "?", "?a", "&b", "a@", "+", "a-"]) {
       const text = part.repeat(50_000);
-      const start = performance.now();
+      // CPU time, not the clock: on a busy laptop the other test workers' load took the clock past the limit
+      // (1,081 ms for 511 ms of work; KI-396).
+      const start = process.cpuUsage();
       redactText(text);
       errorSummary(new Error(text));
-      expect(performance.now() - start, part).toBeLessThan(1_000);
+      const { user, system } = process.cpuUsage(start);
+      expect((user + system) / 1_000, part).toBeLessThan(1_000);
     }
   });
 });
