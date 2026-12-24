@@ -37,8 +37,12 @@ if [[ -z "${VPS_SSH_USER:-}" ]]; then
   exit 2
 fi
 # It ends up in ssh's argv and the remote shell string: only a plain Unix user name (security review L5).
-[[ "$VPS_SSH_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || {
+[[ "$VPS_SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || {
   echo "VPS_SSH_USER must be a user name (lower-case letters, digits, _ and -)" >&2
+  exit 2
+}
+[[ -f infra/host/files/admins/$VPS_SSH_USER.pub ]] || {
+  echo "$VPS_SSH_USER is no VPS admin user (infra/host/files/admins has: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ' -))" >&2
   exit 2
 }
 export VPS_SSH_USER
@@ -52,7 +56,9 @@ command -v flock >/dev/null || {
   echo "flock not found (util-linux; macOS: brew install flock): it keeps two runs apart" >&2
   exit 2
 }
-cache="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
+# shellcheck source=lib/staging-cache-dir.sh
+source scripts/lib/staging-cache-dir.sh
+cache="$(staging_cache_dir)" || exit 2
 run_lock="$cache/run.lock"
 exec 9<>"$run_lock"
 if ! flock -n 9; then

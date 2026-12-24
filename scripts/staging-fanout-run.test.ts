@@ -53,6 +53,12 @@ describe("[P3-14] staging fan-out run (criterion 4)", () => {
       expect(out.status, bad).toBe(2);
       expect(out.stderr, bad).toMatch(/VPS_SSH_USER must be a user name/);
     }
+    const unlisted = spawnSync("bash", [RUN], {
+      encoding: "utf8",
+      env: { ...process.env, VPS_SSH_USER: "root", FANOUT_MEMBERS: "10" },
+    });
+    expect(unlisted.status).toBe(2);
+    expect(unlisted.stderr).toMatch(/root is no VPS admin user/);
   });
 
   it("[P3-14] the member count is checked before it reaches the remote shell (helper and wrapper)", () => {

@@ -8,6 +8,8 @@ import {
   readdirSync,
   rmSync,
   writeFileSync,
+  statSync,
+  symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -512,7 +514,7 @@ const STUBS: Record<string, string> = {
 const wrapper = (
   input: string,
   args: string[] = [],
-  opts: { env?: Record<string, string>; hold?: boolean } = {},
+  opts: { env?: Record<string, string>; hold?: boolean; before?: (home: string) => void } = {},
 ) => {
   const home = mkdtempSync(path.join(tmpdir(), "moz-k3-"));
   try {
@@ -524,6 +526,7 @@ const wrapper = (
     }
     const log = path.join(home, "log");
     writeFileSync(log, "");
+    opts.before?.(home);
     const hold = [
       'c=$HOME/.cache/moz-staging; mkdir -p "$c"',
       'touch "$c"/moz-admin-cookie.old "$c"/moz-auth-header.old "$c"/moz-load-tokens.old',
@@ -553,6 +556,7 @@ const wrapper = (
       all: `${out.stdout}${out.stderr}`,
       calls: readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
       files,
+      cacheMode: existsSync(cache) ? (statSync(cache).mode & 0o777).toString(8) : null,
       leftovers: files.filter((f) => f !== "run.lock"),
     };
   } finally {
@@ -579,6 +583,53 @@ describe(
       expect(stuck.status).toBe(2);
       expect(stuck.all).not.toContain(TYPED);
       expect(stuck.calls).toEqual([]);
+    });
+
+    it("[P5-14] VPS_SSH_USER must be a listed admin's plain user name before anything else happens", () => {
+      const bad = [
+        "-oProxyCommand=x",
+        "root;id",
+        "a b",
+        "Badeshah",
+        "1user",
+        "u@h",
+        "a".repeat(33),
+      ];
+      for (const user of bad) {
+        const out = wrapper("", [], { env: { VPS_SSH_USER: user } });
+        expect(out.status, user).toBe(2);
+        expect(out.stderr, user).toMatch(/VPS_SSH_USER must be a user name/);
+        expect(out.calls, user).toEqual([]);
+      }
+      for (const user of ["root", "nobody"]) {
+        const out = wrapper("", [], { env: { VPS_SSH_USER: user } });
+        expect(out.status, user).toBe(2);
+        expect(out.stderr, user).toMatch(/is no VPS admin user .*badeshah talha/);
+        expect(out.calls, user).toEqual([]);
+      }
+    });
+
+    it("[P5-14] the cache folder: an open mode from earlier is closed; a link is refused with nothing asked or run", () => {
+      const open = wrapper(`\n${RIGHT}\n\n`, [], {
+        before: (home) => {
+          const cache = path.join(home, ".cache", "moz-staging");
+          mkdirSync(cache, { recursive: true });
+          chmodSync(cache, 0o755);
+        },
+      });
+      expect(open.status, open.stderr).toBe(0);
+      expect(open.cacheMode).toBe("700");
+      const link = wrapper(`\n${RIGHT}\n\n`, [], {
+        before: (home) => {
+          mkdirSync(path.join(home, "elsewhere"));
+          mkdirSync(path.join(home, ".cache"));
+          symlinkSync(path.join(home, "elsewhere"), path.join(home, ".cache", "moz-staging"));
+        },
+      });
+      expect(link.status).toBe(2);
+      expect(link.stderr).toMatch(/must be your own folder, not a link/);
+      expect(link.stderr).not.toContain("[prompt]");
+      expect([link.calls, link.files]).toEqual([[], []]);
     });
 
     it("[P2-16] wrong password: 401 → said plainly, asked again; stops after 3 with nothing run on staging", () => {
