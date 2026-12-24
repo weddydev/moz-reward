@@ -23,10 +23,10 @@
  * can upload objects validly encrypted to the public key. So object keys are matched against an allowlist and
  * never used as paths (local and container names are built here), sizes are capped, the timeline is pinned to
  * the base backup's, the oldest version of each key is used, and the server log is parsed for two known lines
- * only, never printed (it can quote row values). Nothing added after the target can stop a restore to it: sentinels
- * and WAL count by upload time, and what is added to a base backup after its sentinel (which wal-g uploads last) is
- * left out. Something added BEFORE the target can still stop the restore, always with an error or a WARNING, never by
- * quietly choosing less: restore to a time before it was added (RUNBOOK §6).
+ * only, never printed (it can quote row values). Nothing added more than WAL_SLACK_MS after the target can stop a
+ * restore to it: sentinels and WAL count by upload time, and what is added to a base backup after its sentinel (which
+ * wal-g uploads last) is left out. Something added earlier can still stop the restore, always with an error or a
+ * WARNING, never by quietly choosing less: restore to a time well before it was added (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
