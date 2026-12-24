@@ -46,6 +46,8 @@ Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec; started again 08:18 o
 - Cloudflare's own analytics on staging: H-117, switch it off in the Cloudflare dashboard (5 min). Suggested answer: off, because we have our own analytics that asks first
 - One look at Sentry (project mozrewards, staging) for the night's Deploys, up to 51492725428 (about 08:10): NOT VERIFIED by us
 ### Decisions to review
+- Narrower statistics right for the background worker (P5-14): waits for the next landing that restarts the database anyway, instead of going into `fu-A-walfolder` at 04:00 (that branch was already fully green) — undo: nothing to undo (FOLLOWUPS `pg_read_all_stats`)
+- The automatic test customer on staging may now only read, never act — instead of recording the risk as accepted — undo: revert `44ece2abd` (DECISIONS 25 Dec)
 - CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
 ### Questions
 - Lost phone and backup codes (`docs/plans/fu-A-mfareset.md`): may Support reset a shop owner's two-step, or only the admin owner? Going with: admin owner only
