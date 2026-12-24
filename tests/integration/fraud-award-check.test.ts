@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import {
   DEVICE_LOOKBACK_DAYS,
-  scheduleSignInSignal,
   setDeviceTestContext,
   settleDeviceSignals,
 } from "@/server/auth/device-signal";
@@ -29,6 +28,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
+import { signInOnDevice } from "../support/device-sign-in";
 import { explainAs, recordStatements, unkeyedScans } from "../support/explain";
 
 /**
@@ -80,17 +80,13 @@ async function signIn(
   opts: { ip?: string | null; userAgent?: string } = {},
 ): Promise<void> {
   const ip = opts.ip === undefined ? SHOP_IP : opts.ip;
-  setDeviceTestContext({ trusted: "caddy" });
-  scheduleSignInSignal(
+  await signInOnDevice(
     userId,
     new Headers({
       "user-agent": opts.userAgent ?? IPHONE,
       ...(ip ? { "x-forwarded-for": ip } : {}),
     }),
-    // A full sign-in (a team member past the second factor).
-    { mfaVerified: true },
   );
-  await settleDeviceSignals();
   setDeviceTestContext(undefined);
 }
 

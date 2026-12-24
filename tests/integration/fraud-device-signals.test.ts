@@ -35,6 +35,7 @@ import {
   testEmail,
   totpFromUri,
 } from "../fixtures/auth";
+import { signInOnDevice } from "../support/device-sign-in";
 import { firstLink, latestEmailTo } from "../support/mailpit";
 
 /**
@@ -96,21 +97,6 @@ const flagsFor = (receiptId: string) =>
     .select()
     .from(fraudFlags)
     .where(and(eq(fraudFlags.entity, "receipt"), eq(fraudFlags.entityId, receiptId)));
-
-/**
- * A sign-in on `headers` (the auth hook's capture), settled. A capture gives up after 200 ms by design (S5), and on a
- * loaded machine this setup hit that bound and left no signal (KI-291): one that timed out is taken again.
- */
-async function signIn(userId: string, headers: Headers): Promise<void> {
-  setDeviceTestContext({ trusted: "caddy" });
-  // A full sign-in: a team member has passed the second factor (a customer has none).
-  for (let tries = 1; ; tries++) {
-    scheduleSignInSignal(userId, headers, { mfaVerified: true });
-    const outcomes = await settleDeviceSignals();
-    if (!outcomes.includes("timeout")) return;
-    if (tries === 5) throw new Error("the sign-in's device signal timed out five times");
-  }
-}
 
 /** A staff member with a password and an enrolled authenticator app (no device signal left behind). */
 async function enrolledStaff() {
@@ -186,8 +172,8 @@ describe("[P4-08] C-102 same device after sign-out", () => {
   it("[P4-08] approver signs into the customer's account, signs out, signs back in as staff and approves → flagged", async () => {
     const w = await world();
     // On the approver's own phone at home: the customer's account first, then (after signing out) their own.
-    await signIn(w.customerUser.id, device(HOME_IP));
-    await signIn(w.ownerUser.id, device(HOME_IP));
+    await signInOnDevice(w.customerUser.id, device(HOME_IP));
+    await signInOnDevice(w.ownerUser.id, device(HOME_IP));
     // Signing out leaves no session behind: the P1-12 session comparison would see nothing.
     await db().delete(sessions).where(eq(sessions.userId, w.customerUser.id));
     expect(
@@ -225,7 +211,7 @@ describe("[P4-08] C-102 same device after sign-out", () => {
 
   it("[P4-08] what each capture stores: browser family, a 32-byte IP hash, no fingerprint (switch off), its source and scope", async () => {
     const w = await world();
-    await signIn(w.customerUser.id, device(HOME_IP));
+    await signInOnDevice(w.customerUser.id, device(HOME_IP));
     at(device(SHOP_IP, WINDOWS));
     await approvedVisit(w.member);
     await settleDeviceSignals();
@@ -568,8 +554,8 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
     ["no client IP on either side (M4)", () => device(null), () => device(null)],
   ])("[P4-08] no flag for %s", async (_label, customerDevice, approverDevice) => {
     const w = await world();
-    await signIn(w.customerUser.id, customerDevice());
-    await signIn(w.ownerUser.id, approverDevice());
+    await signInOnDevice(w.customerUser.id, customerDevice());
+    await signInOnDevice(w.ownerUser.id, approverDevice());
     setDeviceTestContext(undefined);
     const { receiptId, requestId } = await approvedVisit(w.member);
     expect(await checkAward({ receiptId, requestId }, w.owner)).toEqual({
@@ -608,8 +594,8 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
 
   it("[P4-08] a NULL-IP signal is stored but never matches another NULL-IP signal", async () => {
     const w = await world();
-    await signIn(w.customerUser.id, device(null));
-    await signIn(w.ownerUser.id, device(null));
+    await signInOnDevice(w.customerUser.id, device(null));
+    await signInOnDevice(w.ownerUser.id, device(null));
     expect((await signalsOf(w.customerUser.id))[0]?.ipHash).toBeNull();
     expect(await sharedDeviceSignals(DEVICE_SCOPE, w.ownerUser.id, w.customerUser.id)).toEqual({
       shared: 0,
@@ -619,8 +605,8 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
 
   it("[P4-08] a signal last seen 89 days ago still counts, 91 days ago doesn't (90-day window)", async () => {
     const w = await world();
-    await signIn(w.customerUser.id, device(HOME_IP));
-    await signIn(w.ownerUser.id, device(HOME_IP));
+    await signInOnDevice(w.customerUser.id, device(HOME_IP));
+    await signInOnDevice(w.ownerUser.id, device(HOME_IP));
     const age = async (days: number): Promise<void> => {
       const at = new Date(Date.now() - days * DAY);
       await db()
@@ -642,9 +628,9 @@ describe("[P4-08] rule 4 on shared device signals (C-102, S2, M4)", () => {
     const w = await world();
     const staffUser = await makeUser();
     await makeStaff(w.shop.id, staffUser.id, "staff", { perAwardLimit: 1 });
-    await signIn(w.customerUser.id, device(HOME_IP));
-    await signIn(staffUser.id, device(HOME_IP));
-    await signIn(w.ownerUser.id, device(SHOP_IP, WINDOWS));
+    await signInOnDevice(w.customerUser.id, device(HOME_IP));
+    await signInOnDevice(staffUser.id, device(HOME_IP));
+    await signInOnDevice(w.ownerUser.id, device(SHOP_IP, WINDOWS));
     setDeviceTestContext(undefined);
     const staff = mintShopScope({ userId: staffUser.id, shopId: w.shop.id, role: "staff" });
     const req = await transaction(mintCustomerScope({ userId: w.customerUser.id }), (tx) =>
