@@ -551,6 +551,15 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     }
   });
 
+  it("[P5-12] moz-deploy's probe of the Tunnel's listener passes on the app's host and fails on another (R4)", () => {
+    const deploy = readFileSync(path.join(root, "infra/host/moz-deploy"), "utf8");
+    const probe = /docker exec "\$id" (wget .*?) 2>\/dev\/null/.exec(deploy)?.[1] ?? "exit 9";
+    const exit = (host: string): number | null =>
+      spawnSync("docker", ["exec", "-e", `host=${host}`, NAME, "sh", "-c", probe]).status;
+    expect(exit(APP)).toBe(0);
+    expect(exit("other.test")).toBe(1);
+  });
+
   it("[P5-12] both listeners write one access log, and it still rolls (R9)", async () => {
     const log = (cmd: string): string => docker(["exec", NAME, "sh", "-c", cmd]);
     await ask("443", { path: "/seen-on-443?secret=1" });
