@@ -3369,3 +3369,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Fix `01def67f`: `test.slow()`, no assertion changed. CI 51442270741 green, no flaky test; `gate:task` PASS (unit 6924, int 8803, 0 failed; no E2E in the gate, its tag P6-01 has no spec: wallet.spec ran in CI).
 - The shard rerun was cancelled: at one failure in three, a lucky green would have deployed before the cause was known.
 - NOT VERIFIED: staging and Sentry after the Deploy; why this page draws so slowly in a browser without a graphics card (FOLLOWUPS).
+
+## 2026-12-24 (06:19 IST) — lane B — fu-B-p513low2 landed (what stays on a phone after a sign-out, the rest)
+- `db232062` on lane A's `fu-A-signin`: `gate:task P5-14 P5-02 P3-07` PASS (unit 6952, int 8804, E2E 130, 0 failed); CI 51470233413 green on the same commit.
+- A failed cache delete is no longer reported as done; notifications on screen close at a sign-out and for another account; the push check runs once on every signed-in page. 17 new unit tests failed first; two new browser tests run a real worker (Chromium only).
+- One confirmed flake in that CI run, `legal-pages.spec.ts:235` (webkit; cause in the test, FOLLOWUPS).
+- Security review APPROVE, 4 LOW (FOLLOWUPS); DECISIONS wording corrected after it.
+- NOT VERIFIED: closing a notification on a real phone, iOS; staging and Sentry after the Deploy.

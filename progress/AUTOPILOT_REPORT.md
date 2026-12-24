@@ -55,6 +55,7 @@ Run: 2026-12-23 evening · started 21:02 IST · soft stop 09:00 (24 Dec) · para
 ### Summary
 Running.
 ### Done
+- `fu-B-p513low2` landed 06:19: after a sign-out, notifications still on the screen close, a saved card that can't be deleted never goes to someone else, and alerts follow the signed-in person on every page; CI 51470233413, gate PASS, security review APPROVE
 - Main's CI was red from 01:50 to 04:33: one browser test of the wallet page ran out of time on slow CI machines (KI-393). It has more time now; measured, our change didn't slow the page. CI 51454040459 green, Deploy 51458762733, staging checked 04:35
 - `fu-B-ki233` + `fu-B-p513low` landed 01:08: flaky tests fixed, and what stays on a phone when someone else signs in (photos, saved card, notifications); CI 51412800102, gate settled by parts (KI-390): on 48bb9af8 every step PASS up to E2E (unit 6891, int 8704), E2E 639 passed; then here the failed and the cut-off tests green, parity PD-06 70/70 (one tile 6/6 on repeat), no @perf spec in these tasks
 ### Parked (needs you)
