@@ -82,7 +82,7 @@ describe("[P5-14] platform switches card", () => {
         enabled: stop,
         base: `${key}-1`,
       });
-      expect(state(key)).toHaveTextContent(stop ? "paused" : "off");
+      expect(state(key)).toHaveTextContent(stop ? /^paused$/ : /^off$/);
       expect(refresh).toHaveBeenCalledOnce();
     },
   );
@@ -196,7 +196,7 @@ describe("[P5-14] platform switches card", () => {
     expect(card.queryByRole("switch")).toBeNull();
     expect(card.queryByRole("button")).toBeNull();
     expect(state("marketplace")).toHaveTextContent("on");
-    expect(state("broadcasts_paused")).toHaveTextContent("running");
+    expect(state("broadcasts_paused")).toHaveTextContent("not paused");
     expect(card.getByTestId("platform-switches-read-only")).toBeInTheDocument();
   });
 });

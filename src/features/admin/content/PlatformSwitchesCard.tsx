@@ -66,7 +66,7 @@ const WORDS: Record<PlatformSwitchKey, Words> = {
   game_paused: {
     label: "Pause Stack the Gold",
     description: "Hides the game, its leaderboards and the Wallet card.",
-    state: ["paused", "running"],
+    state: ["paused", "not paused"],
     on: {
       title: "Pause Stack the Gold?",
       description:
@@ -84,7 +84,7 @@ const WORDS: Record<PlatformSwitchKey, Words> = {
   broadcasts_paused: {
     label: "Pause broadcasts",
     description: "The emergency stop: no platform broadcast is sent.",
-    state: ["paused", "running"],
+    state: ["paused", "not paused"],
     on: {
       title: "Pause broadcasts?",
       description:
