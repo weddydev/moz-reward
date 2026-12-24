@@ -609,7 +609,7 @@ when it is off the button is hidden, and when a draft can't be made the customer
 
 **Turning it on or off:** the admin owner uses the "Review help" card on `/admin/content` (audited as
 `feature_flag.set`). A moderator sees the card read-only. `FLAG_AI_REVIEW_HELP=false` in an environment forces it off
-whatever the card says; `true` does nothing. Production stays off until launch (P5).
+whatever is stored (the card then says so and locks its switch); `true` does nothing. Production stays off until launch (P5).
 
 **Drafts per customer per day:** the same card (admin owner only, audited as `content.review_help_daily_update`),
 1–20, 5 when none is stored. Counted per London day in redis-queue; the count is kept 48 h.
@@ -1044,6 +1044,10 @@ void runs as a worker job (`fraud:flag-reverse`, `fraud:flag-staff-suspend`, `fr
   page (failed jobs, `fraud:<job>`) or in Sentry (`where: job fraud:<job>`). Fix the cause, then an owner/support
   admin presses **Retry the action** on the flag (audit `fraud_flag.retry`; a reversal or staff suspension asks for
   the code again). The retry can only repeat the same action.
+- **Still "… in progress" with a failed `fraud:<job>` on the System page** (the last attempt failed and the failure
+  itself couldn't be written; alert `error.unexpected`, `where: fraud flag action_failed`): fix the cause, then an
+  admin owner presses **Retry** on that failed job. **Don't discard it**: the flag has no button of its own while it is
+  in progress, so the dead letter is the only way to finish it.
 - **Retry fails again:** the fit no longer holds, and the error says why: the admin who asked lost owner/support (a
   current owner/support retries), the team member became an owner (Shops → suspend shop) or is no longer on that
   shop's team (nothing more to do), the receipt or game session is gone or no longer scored. Leave the flag as
@@ -1121,8 +1125,10 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   compose a new broadcast (limits: 10 per admin per day, 5 scheduled at once).
 - **Emergency stop (`broadcasts_paused`):** while the flag is on, the sweep and "Send now" do nothing; a send in
   progress stops at the next page boundary and resumes from its cursor when the flag goes off (cancel the row first if
-  it must never finish: only possible while it is still `scheduled` and ahead). There is no switch on the admin pages
-  yet; set it as the database owner (takes effect at the next page, no restart):
+  it must never finish: only possible while it is still `scheduled` and ahead). An admin owner sets it on
+  `/admin/content` → **Platform switches** → **Pause broadcasts** (takes effect at the next page, no restart, audited
+  `feature_flag.set` with `from` and `to`); the same switch off to resume. Only when no admin owner can sign in, as the
+  database owner:
   `INSERT INTO feature_flags (key, enabled, description) VALUES ('broadcasts_paused', true, 'Emergency stop for
   platform broadcasts') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now();` and the same
   with `false` to resume. A hand write leaves no audit row: note who, when and why in SESSION_LOG / the incident note.
@@ -1231,13 +1237,17 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
 - **When:** several `game_score_implausible` / `game_score_pattern` flags at once, a weekly board topped by scores
   no one could play, or a shop reporting game rewards it didn't expect.
 - **1. Stop the payouts:** turn **`game_rewards` off**. Every reward is checked again at pay time, so queued ones
-  stop too; play and the boards go on. To also stop play (the Wallet game card and `/game` go; the game answers not
-  found): **`game_paused` on**. There is no switch for these on the admin pages yet (only review help has one): set
-  them as the database owner, as §39 does for `broadcasts_paused` (no restart; the next request reads it):
+  stop too, and those bonuses are **refused for good** (turning it on again doesn't pay them); play and the boards go
+  on. To also stop play (the Wallet game card and `/game` go; the game answers not found, and a game in progress can't
+  submit its score): **`game_paused` on**. Both are on `/admin/content` → **Platform switches** ("Game rewards", "Pause
+  Stack the Gold"): an admin owner, a confirmation, no code, no restart; the next request reads it, audited
+  `feature_flag.set` with `from` and `to`. A stop works from any open page, however old.
+  Only when no admin owner can sign in, as the database owner:
   `INSERT INTO feature_flags (key, enabled, description) VALUES ('game_rewards', false, 'Shop rewards for Stack the
   Gold scores') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now();` (and `'game_paused',
   true`). Or `FLAG_GAME_REWARDS=false` / `FLAG_GAME_PAUSED=true` in the web and worker environment files and a
-  restart of both (the environment wins over the database). Neither leaves an admin audit row: note who, when and why.
+  restart of both (the environment wins over the database, and the page then says so; game rewards can
+  still be stopped there, everything else about that switch is locked). Neither leaves an admin audit row: note who, when and why. `FLAG_GAME_REWARDS=true` can't turn rewards on over a stored "off".
 - **2. Clean the boards:** decide the game flags in `/admin/fraud` (§38): **Void the game** on each forged session
   takes it off the weekly board and recomputes that player's best. There is no button that resets a whole board;
   each board starts again every London Monday.
@@ -1245,8 +1255,9 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
   new decision for the client (DECISIONS + `voidSessionBonus` in `src/server/services/fraud-void.ts`, the one place a
   claw-back would go), never a hand-written ledger row (the ledger is append-only).
 - **4. Fix and reopen:** fix the cause (score validation `src/lib/game/`, test first), deploy, then `game_paused`
-  off and `game_rewards` on, in that order (the same statement with the other value, or the environment line removed
-  and a restart).
+  off and `game_rewards` on, in that order (the same switches; or the statement with the other value, or the
+  environment line removed and a restart). In production rewards can't be turned on, and read as off, while the Game
+  Rules page is missing or still a draft (H-74; `gameRulesProblem`, `src/server/services/flags.ts`).
 - **Worked when:** no new reward rows while `game_rewards` is off, the voided sessions are gone from the board, and
   after reopening a fair score pays as before.
 
@@ -1257,12 +1268,14 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
 
 - **When:** the Market must stop at once: a flood of illegal or scam listings, a moderation backlog that can't keep
   up (§41), a security problem in a Market page, or the client's or solicitor's instruction.
-- **Do:** turn **`marketplace` off**. There is no switch for it on the admin pages yet: as the database owner,
+- **Do:** turn **`marketplace` off**: `/admin/content` → **Platform switches** → **Market** (an admin owner, a
+  confirmation, no code, no restart; the next request reads it; audited `feature_flag.set` with `from` and `to`). A
+  Redis outage doesn't stop it. If the switch is locked, `FLAG_MARKETPLACE` is set in the web environment file and
+  wins: change it there. Only when no admin owner can sign in, as the database owner:
   `INSERT INTO feature_flags (key, enabled, description) VALUES ('marketplace', false, 'Marketplace: customers list,
   browse and contact sellers (the Market tab)') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled,
-  updated_at = now();` (no restart; the next request reads it). Or `FLAG_MARKETPLACE=false` in the web and worker
-  environment files and a restart of both (the environment wins over the database, and a Redis outage doesn't stop
-  either). Neither leaves an admin audit row: note who, when and why in SESSION_LOG / the incident note.
+  updated_at = now();`. Or `FLAG_MARKETPLACE=false` in the web and worker environment files and a restart of both.
+  Neither leaves an admin audit row: note who, when and why in SESSION_LOG / the incident note.
 - **What people see:** the Market tab leaves the navigation, and every Market page answers "not found" (a fresh page
   and a client navigation alike). Listings, reports, moderation records and blocks stay as they are, and the
   moderation queue keeps working. **Appeals stay open** (`/market/appeals/<id>` and the appeal action are not behind

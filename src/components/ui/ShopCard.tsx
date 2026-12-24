@@ -6,7 +6,7 @@ export const WALLET_CARD_SIZES = "(min-width: 1280px) 400px, (min-width: 768px) 
 
 /**
  * The wallet card (PD-08, DESIGN §6.4; reference `.wcard`): the shop's cover photo under a dark shade, its logo
- * in a gold ring (or the metal coin), the name (one line, ellipsis) over the address, the gold count, a gold
+ * in a gold ring (or the metal coin), the name (one line in the phone's stack, up to two in the grid, then an ellipsis) over the address, the gold count, a gold
  * progress bar and the progress label with the badges beside it (PRODUCT §4). A shine sweeps across every 5 s
  * (staggered 0.5 s down a stack by its slot's `--i`). The card's outer element is the caller's (`as`: a link in the
  * Wallet, a button on /dev/molten), so the stack's sibling rules see the cards. `dimmed` greys a suspended or closed

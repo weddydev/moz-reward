@@ -81,6 +81,18 @@ describe("[DI-03] the sell form's currency", () => {
     expect(screen.getByLabelText("Price (₹)")).toBeTruthy();
   });
 
+  it("[P5-14] an area error in the old currency's words goes when the currency changes", async () => {
+    actions.createListingAction.mockResolvedValue({
+      ok: false,
+      error: { code: "VALIDATION", message: "No", fieldErrors: { area: ["Like Camden or NW1."] } },
+    });
+    show({ currencies: CURRENCIES });
+    fireEvent.submit(screen.getByTestId("sell-form"));
+    await screen.findByText("Like Camden or NW1.");
+    fireEvent.change(screen.getByLabelText("Currency"), { target: { value: "SAR" } });
+    expect(screen.queryByText("Like Camden or NW1.")).toBeNull();
+  });
+
   it("the area hint names no postcode for a price in another currency; pounds keep today's hint", () => {
     show({ currencies: CURRENCIES });
     const hint = "A town or postcode district, like Camden or NW1. Never your full address.";

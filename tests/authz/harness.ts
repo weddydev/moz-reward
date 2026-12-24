@@ -86,6 +86,18 @@ export function matrixVerdict(
     : `expected a policy denial, got ${result.error.code}`;
 }
 
+type AllowCodes = ReadonlyArray<AppErrorCode> | Partial<Record<Role, ReadonlyArray<AppErrorCode>>>;
+
+/** The business codes one role may meet: the shared list, or its own (none when it isn't named). */
+export function allowCodesFor(
+  codes: AllowCodes | undefined,
+  role: Role,
+): ReadonlyArray<AppErrorCode> {
+  if (codes === undefined) return [];
+  return isShared(codes) ? codes : (codes[role] ?? []);
+}
+const isShared = (codes: AllowCodes): codes is ReadonlyArray<AppErrorCode> => Array.isArray(codes);
+
 let worldPromise: Promise<World> | undefined;
 
 async function principalFor(userId: string, mfaVerified = true) {
@@ -138,7 +150,8 @@ async function buildWorld(): Promise<World> {
   const user = async () => (await makeUser()).id;
 
   const ids = {
-    customer: await user(),
+    // Like a real customer: no password (only team accounts have one, `privilegedKind`).
+    customer: (await makeUser({ password: null })).id,
     staffB: await user(),
     ownerB: await user(),
     staffA: await user(),
@@ -202,8 +215,11 @@ export function authzMatrix(
   spec: {
     allow: ReadonlyArray<Role>;
     run: (w: World) => Promise<ActionResult<unknown>>;
-    /** Business errors that still mean "the policy let it through" for allowed roles. */
-    allowCodes?: ReadonlyArray<AppErrorCode>;
+    /**
+     * Business errors that still mean "the policy let it through": for every allowed role, or by role when only some
+     * may meet one (a role left out must succeed).
+     */
+    allowCodes?: AllowCodes;
   },
 ) {
   describe(`[P0-07] authz: ${actionName}`, () => {
@@ -213,7 +229,10 @@ export function authzMatrix(
         const w = await world();
         await ensureViewing(w, role);
         const result = await runAsPrincipal(w.principals[role], () => spec.run(w));
-        expect(matrixVerdict(expected, result, spec.allowCodes), JSON.stringify(result)).toBeNull();
+        expect(
+          matrixVerdict(expected, result, allowCodesFor(spec.allowCodes, role)),
+          JSON.stringify(result),
+        ).toBeNull();
       });
     }
   });

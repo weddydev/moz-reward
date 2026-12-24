@@ -15,7 +15,7 @@ import { decodeCursor, encodeCursor } from "@/features/requests/tabs";
 import { gateShopRoute } from "@/server/portal/gate";
 import { feedbackAlerts } from "@/server/portal/shell";
 import { readRatingSummary } from "@/server/repos/feedback-inbox";
-import { hasGooglePlace } from "@/server/repos/shop-settings";
+import { hasGooglePlace, readShopCountry } from "@/server/repos/shop-settings";
 import { listFeedback } from "@/server/services/feedback-inbox";
 import type { Metadata } from "next";
 
@@ -33,11 +33,12 @@ export default async function ShopFeedbackPage({
   const query = await searchParams;
   const filters = parseFilters(query);
   const before = decodeCursor(query["before"]);
-  const [unread, summary, { rows, next }, onGoogle] = await Promise.all([
+  const [unread, summary, { rows, next }, onGoogle, country] = await Promise.all([
     viewAs ? 0 : feedbackAlerts(principal, shopId),
     readRatingSummary(scope),
     listFeedback(scope, { ...filterQuery(filters, new Date()), before, limit: INBOX_PAGE_SIZE }),
     hasGooglePlace(scope),
+    readShopCountry(scope),
   ]);
   return (
     <div className="group/inbox mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
@@ -78,7 +79,7 @@ export default async function ShopFeedbackPage({
       {/* Dims while a filter change loads, as the customers list does (P3-A close design LOW). */}
       <div className="duration-quiet flex flex-col gap-4 transition-opacity ease-out group-has-[[aria-busy=true]]/inbox:opacity-60">
         {rows.length > 0 ? (
-          <FeedbackList rows={rows} />
+          <FeedbackList rows={rows} country={country} />
         ) : (
           <Card>
             {summary.count === 0 ? (

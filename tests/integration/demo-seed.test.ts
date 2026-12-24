@@ -105,6 +105,7 @@ import { issueListingUpload, submitUpload } from "@/server/services/uploads";
 import { checkDemoSignIn } from "../../scripts/demo-signin-check";
 import { cookieHeaderFrom } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
+import { scanKeys } from "../support/redis-keys";
 import { ensureBucket } from "../support/storage";
 
 const ORIGIN = "http://localhost:3000";
@@ -1182,11 +1183,11 @@ async function clearMarket(): Promise<void> {
   await clearLimits([DEMO_CUSTOMER_ID, ...MARKET_SELLERS]);
 }
 async function clearLimits(ids: readonly string[]): Promise<void> {
-  const redis = limiterRedis();
-  for (const id of ids) {
-    const keys = await redis.keys(`*${id}*`);
-    if (keys.length > 0) await redis.del(...keys);
-  }
+  // One walk for all of them, over this worker's keys only, and never `KEYS`: that held Redis past the limiter's
+  // 750 ms deadline (KI-248).
+  const all = await scanKeys(env().REDIS_URL, `${env().REDIS_KEY_PREFIX}*`);
+  const keys = all.filter((k) => ids.some((id) => k.includes(id)));
+  if (keys.length > 0) await limiterRedis().del(...keys);
 }
 
 describe("[P4-10] demo seed: the Market and this week's game board (step D1)", () => {

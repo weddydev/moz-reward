@@ -1,17 +1,19 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
-import { setFeatureFlag } from "@/features/flags/actions";
 import { SettingsCard } from "@/features/settings/SettingsCard";
+import type { FlagState } from "@/lib/flag-switches";
 import { REVIEW_HELP_DAILY_MESSAGE, textToReviewHelpDaily } from "@/lib/review-help";
 import { useHydrated } from "@/lib/use-hydrated";
+import { flagChecked, flagLocked, FlagNote, flagNote } from "./FlagNote";
 import { setReviewHelpDailyAction } from "./review-help-actions";
+import { useFlagSwitch } from "./use-flag-switch";
 
 /**
  * "Review help" on Content settings (C-205; P3-02b). The admin owner switches it on or off (`setFeatureFlag`, audited)
@@ -25,13 +27,13 @@ const perDay = (n: number): string =>
 export function ReviewHelpCard({
   card,
 }: {
-  card: { enabled: boolean; perUser: number; stored: boolean; editable: boolean };
+  card: { flag: FlagState; perUser: number; stored: boolean; editable: boolean };
 }): React.JSX.Element {
   const router = useRouter();
+  const noteId = useId();
   // The fields stay disabled until React owns them, so nothing typed before hydration is lost (KI-20).
   const hydrated = useHydrated();
-  const [enabled, setEnabled] = useState(card.enabled);
-  const [switching, setSwitching] = useState(false);
+  const { flag, saving: switching, set: setFlag } = useFlagSwitch(card.flag);
   const [text, setText] = useState(String(card.perUser));
   const [error, setError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
@@ -41,7 +43,7 @@ export function ReviewHelpCard({
     <>
       Customers confirmed 18 or over can ask for a suggested draft built only from what they chose
       and wrote. Nothing is sent outside Moz Rewards. Now:{" "}
-      <strong data-testid="review-help-state">{enabled ? "on" : "off"}</strong>,{" "}
+      <strong data-testid="review-help-state">{flag.on ? "on" : "off"}</strong>,{" "}
       <strong data-testid="review-help-daily">{perDay(card.perUser)}</strong>
       {card.stored ? "" : " (the default)"}.
     </>
@@ -50,6 +52,7 @@ export function ReviewHelpCard({
   if (!card.editable) {
     return (
       <SettingsCard title="Review help" description={description} testId="review-help-card">
+        <FlagNote flag={flag} />
         <p className="text-small text-ink-2" data-testid="review-help-read-only">
           Only an admin owner can change this.
         </p>
@@ -58,24 +61,8 @@ export function ReviewHelpCard({
   }
 
   async function toggle(on: boolean): Promise<void> {
-    setSwitching(true);
-    setEnabled(on);
-    try {
-      const res = await setFeatureFlag({ key: "ai_review_help", enabled: on });
-      if (!res.ok) {
-        setEnabled(!on);
-        toast(res.error.message, "error");
-        return;
-      }
-      toast(on ? "Review help is on." : "Review help is off.", "success");
-      router.refresh();
-    } catch {
-      // Offline or a server error: the switch goes back to what is stored.
-      setEnabled(!on);
-      toast(networkErrorMessage(), "error");
-    } finally {
-      setSwitching(false);
-    }
+    const problem = await setFlag(on, on ? "Review help is on." : "Review help is off.");
+    if (problem !== null) toast(problem, "error");
   }
 
   async function save(): Promise<void> {
@@ -132,13 +119,17 @@ export function ReviewHelpCard({
       }
     >
       <div className="flex flex-col gap-4">
-        <Switch
-          label="Review help on"
-          description="Shows “Help me write it” in the review sheet, identical whatever the score."
-          checked={enabled}
-          disabled={switching}
-          onCheckedChange={(on) => void toggle(on)}
-        />
+        <div className="flex flex-col gap-1">
+          <Switch
+            label="Review help on"
+            description="Shows “Help me write it” in the review sheet, identical whatever the score."
+            checked={flagChecked(flag)}
+            disabled={switching || flagLocked(flag)}
+            errorId={flagNote(flag) === null ? undefined : noteId}
+            onCheckedChange={(on) => void toggle(on)}
+          />
+          <FlagNote flag={flag} id={noteId} />
+        </div>
         <form
           id="review-help-form"
           noValidate

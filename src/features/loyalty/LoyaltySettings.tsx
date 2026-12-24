@@ -219,7 +219,7 @@ export function LoyaltySettings({
     }
     toast(
       data.rewardsFrom !== data.activeFrom
-        ? `Saved. Members get ${String(REWARD_NOTICE_DAYS)} days' notice: the new rewards apply from ${formatDate(new Date(data.rewardsFrom))}.`
+        ? `Saved. Members get ${String(REWARD_NOTICE_DAYS)} days' notice: the new rewards apply from ${formatDate(new Date(data.rewardsFrom), country)}.`
         : "Saved. The changes apply now.",
       "success",
     );
@@ -246,7 +246,7 @@ export function LoyaltySettings({
         <h1 className="text-h1">Loyalty programme</h1>
         <p className="text-small text-ink-2">
           {savedAt
-            ? `Version ${String(version)} · saved ${formatDate(new Date(savedAt))}`
+            ? `Version ${String(version)} · saved ${formatDate(new Date(savedAt), country)}`
             : "Not set up yet. Pick a template to start, then adjust it."}
         </p>
       </header>
@@ -256,8 +256,8 @@ export function LoyaltySettings({
           <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" strokeWidth={1.5} />
           <p className="text-small">
             New rewards from version {p.version} apply to members from{" "}
-            <strong>{formatDate(new Date(p.rewardsFrom))}</strong> ({REWARD_NOTICE_DAYS} days&apos;
-            notice). Until then members keep the current rewards.
+            <strong>{formatDate(new Date(p.rewardsFrom), country)}</strong> ({REWARD_NOTICE_DAYS}{" "}
+            days&apos; notice). Until then members keep the current rewards.
           </p>
         </div>
       ))}
@@ -602,12 +602,12 @@ export function LoyaltySettings({
                       <span className="text-small font-semibold">Version {h.version}</span>
                       {h.version === version ? <Badge tone="neutral">Current</Badge> : null}
                       <span className="text-caption text-ink-2">
-                        {formatDate(new Date(h.savedAt))}
+                        {formatDate(new Date(h.savedAt), country)}
                       </span>
                     </div>
                     {h.rewardsFrom ? (
                       <p className="text-caption text-ink-2">
-                        Rewards apply from {formatDate(new Date(h.rewardsFrom))}
+                        Rewards apply from {formatDate(new Date(h.rewardsFrom), country)}
                       </p>
                     ) : null}
                     <ul className="text-small text-ink-2 flex flex-col gap-0.5 [overflow-wrap:anywhere]">

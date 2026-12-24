@@ -12,7 +12,7 @@ import {
   LISTING_PRICE_MAX,
 } from "@/lib/money";
 import { phoneE164 } from "@/lib/shop-settings";
-import { AREA_MAX, AREA_MESSAGES, parseArea } from "./area";
+import { AREA_MAX, areaMessages, parseArea } from "./area";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
@@ -140,22 +140,29 @@ const priceIn = (currency: Currency) => {
     .max(LISTING_PRICE_MAX[currency], { error });
 };
 
+/** The area, refused in the words that fit where the listing's currency is from. */
+const areaIn = (currency: Currency) => {
+  const messages = areaMessages(currency);
+  return (
+    z
+      .string({ error: messages.empty })
+      // As `text`: a cap on the raw string, with room for the spaces `parseArea` folds.
+      .max(AREA_MAX * 4, { error: messages.too_long })
+      .transform((value, ctx) => {
+        const r = parseArea(value);
+        if (r.ok) return { label: r.label, district: r.district };
+        ctx.addIssue({ code: "custom", message: messages[r.reason] });
+        return z.NEVER;
+      })
+  );
+};
+
 const fields = {
   title: text(TITLE_MAX, LISTING_MESSAGES.title),
   description: text(DESCRIPTION_MAX, LISTING_MESSAGES.description, true),
   category: z
     .string({ error: LISTING_MESSAGES.category })
     .regex(/^[a-z][a-z0-9_]{0,39}$/, { error: LISTING_MESSAGES.category }),
-  area: z
-    .string({ error: AREA_MESSAGES.empty })
-    // As `text`: a cap on the raw string, with room for the spaces `parseArea` folds.
-    .max(AREA_MAX * 4, { error: AREA_MESSAGES.too_long })
-    .transform((value, ctx) => {
-      const r = parseArea(value);
-      if (r.ok) return { label: r.label, district: r.district };
-      ctx.addIssue({ code: "custom", message: AREA_MESSAGES[r.reason] });
-      return z.NEVER;
-    }),
   sellerType: z.enum(SELLER_TYPES, { error: LISTING_MESSAGES.sellerType }),
   businessName: optionalText(BUSINESS_NAME_MAX, LISTING_MESSAGES.businessName),
   businessAddress: optionalText(BUSINESS_ADDRESS_MAX, LISTING_MESSAGES.businessAddress),
@@ -222,6 +229,7 @@ const createIn = <C extends Currency>(currency: C) =>
     .object({
       ...fields,
       currency: z.literal(currency),
+      area: areaIn(currency),
       pricePence: priceIn(currency),
       phone: phoneIn(currency),
     })
@@ -254,6 +262,7 @@ const editIn = <C extends Currency>(currency: C) =>
       ...fields,
       /** The listing's own currency, as the form read it: it never changes (the service compares it with the row). */
       currency: z.literal(currency),
+      area: areaIn(currency),
       pricePence: priceIn(currency),
       phone: phoneIn(currency).optional(),
       // Left out: the listing keeps its hidden or shown number (no silent un-hide).

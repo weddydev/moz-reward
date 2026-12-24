@@ -28,6 +28,7 @@ import { loadListingDetail, loadMarketFeed } from "@/server/services/listing-rea
 import { RevealRefused, revealListingNumber } from "@/server/services/listing-reveal";
 import { setListingPhoneHidden } from "@/server/services/listings";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
+import { scanKeys } from "../support/redis-keys";
 
 /**
  * [P4-03] step D: reveal a seller's number (plan docs/phases/P4-03-plan.md §3, §9 MUST 1/2, SHOULD 1/4, LOW 2; D1,
@@ -826,12 +827,13 @@ describe("[P4-03] POST /api/market/reveal (plan D6, §9 SHOULD 4, LOW 2)", () =>
     expect(await reads()).not.toMatch(NUMBER_FORMS);
     // Both Redis instances: the day sets hold listing ids only; the feed cache holds public card data only.
     // Read on plain connections, not the app's clients: those carry tight deadlines by design (cache 250 ms,
-    // limiter 750 ms), and a whole-keyspace KEYS plus a read per key outlasts them under a gate's load
+    // limiter 750 ms), and a whole-keyspace scan plus a read per key outlasts them under a gate's load
     // (KI-248). The app's own reads and writes above still go through the real clients.
-    const scanners = [new Redis(env().REDIS_URL), new Redis(cacheUrl())];
+    const urls = [env().REDIS_URL, cacheUrl()];
+    const scanners = urls.map((url) => new Redis(url));
     try {
-      for (const redis of scanners) {
-        const keys = await redis.keys(`${env().REDIS_KEY_PREFIX}*`);
+      for (const [i, redis] of scanners.entries()) {
+        const keys = await scanKeys(urls[i] ?? "", `${env().REDIS_KEY_PREFIX}*`);
         expect(keys.join("\n")).not.toMatch(NUMBER_FORMS);
         const values = await Promise.all(
           keys.map(async (k) => {

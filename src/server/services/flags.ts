@@ -7,11 +7,13 @@ import {
   missingLegalPages,
   missingMarketplaceLegalPages,
 } from "@/content/legal";
+import { FLAG_STALE_MESSAGE, FLAG_STOP, flagInEffect, type FlagState } from "@/lib/flag-switches";
 import { GAME_RULES_PATH } from "@/lib/legal-paths";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
-import { findFlagEnabled, upsertFlag } from "@/server/repos/flags";
+import { transaction } from "@/server/repos/_base";
+import { findFlagEnabled, findFlags, lockFlag, upsertFlag } from "@/server/repos/flags";
 
 /**
  * Known flags (ARCHITECTURE §3). Env override: FLAG_<KEY>=true|false wins over the DB. `ai_review_help` (review help,
@@ -68,10 +70,11 @@ export function marketplaceLegalProblem(
 const GAME_RULES_SLUG = "game-rules";
 
 /**
- * P5-05 (C-308, COMPLIANCE §5): why a shop can't switch Stack the Gold rewards on in this environment, or null: the
+ * P5-05 (C-308, COMPLIANCE §5): why Stack the Gold rewards can't be on in this environment, or null: the
  * Game Rules page (free to play, no purchase, how rewards and the leaderboard work) is missing, or still a draft until
  * the solicitor signs it off (H-74). Production only, like `marketplaceLegalProblem`; it can only refuse (fail safe)
- * and never throws. Called by `saveGameRewardSettingsAction` (src/features/game/actions.ts) when rewards are on.
+ * and never throws. Asked when a shop turns its rewards on (`saveGameRewardSettingsAction`,
+ * src/features/game/actions.ts), when an admin turns `game_rewards` on, and at every read of that flag.
  */
 export function gameRulesProblem(
   source: Readonly<Record<string, string | undefined>> = process.env,
@@ -100,34 +103,89 @@ export function marketplaceBootProblem(
   return on ? `marketplace flag is on: ${problem}` : null;
 }
 
+/** Why a flag can't be on in this environment, or null: a legal page it needs isn't live (production only). */
+function flagProblem(key: FlagKey, pages: LegalRegistry): string | null {
+  if (key === "marketplace") return marketplaceLegalProblem(process.env, pages);
+  if (key === "game_rewards") return gameRulesProblem(process.env, pages);
+  return null;
+}
+
 const FLAG_READ = publicScope("feature flags are global configuration, readable by every request");
 
 export async function isEnabled(
   key: FlagKey,
   pages: LegalRegistry = LEGAL_PAGES,
 ): Promise<boolean> {
-  // P4-05: fail safe. A production marketplace with a legal page missing reads as off, whatever the DB or env says.
-  if (key === "marketplace" && marketplaceLegalProblem(process.env, pages)) return false;
+  // P4-05, P5-14: fail safe. In production a Market or game rewards whose legal page isn't live reads as off,
+  // whatever the DB or env says.
+  if (flagProblem(key, pages)) return false;
   const forced = envOverride(key);
   if (forced !== undefined) return forced;
   return (await findFlagEnabled(FLAG_READ, key)) ?? false;
 }
 
 /**
- * Admin toggles a flag. Called from the `setFeatureFlag` action, whose template runs this in a transaction
- * and writes the audit row in the same transaction. Turning the marketplace on in production while a legal page is
- * missing is refused with the reason (P4-05); turning it off is always allowed.
+ * fu-A-switches: what the admin cards show for some flags: the stored value, the one in effect on this server, and why
+ * they differ. The environment is this process's own: the worker's isn't known here (the card says so). `ignoreEnv`
+ * names flags read as if this server set nothing (E2E only, `storedFlagsForRequest`).
  */
+export async function readFlagStates(
+  keys: readonly FlagKey[],
+  ignoreEnv: ReadonlySet<string> = new Set(),
+): Promise<FlagState[]> {
+  const rows = await findFlags(FLAG_READ, keys);
+  return keys.map((key) => {
+    const row = rows.get(key);
+    const facts = {
+      key,
+      stored: row?.enabled ?? null,
+      env: ignoreEnv.has(key) ? null : (envOverride(key) ?? null),
+      problem: flagProblem(key, LEGAL_PAGES),
+    };
+    return { ...facts, on: flagInEffect(facts), version: row?.version ?? null };
+  });
+}
+
+export type FlagChange = {
+  key: FlagKey;
+  enabled: boolean;
+  /** The stored value it replaces; null when none was stored. */
+  from: boolean | null;
+  version: string;
+};
+
+/**
+ * Admin sets a flag. Called from the `setFeatureFlag` action, whose template runs this in a transaction and writes the
+ * audit row in the same transaction. Turning the Market (P4-05) or game rewards (C-308) on in production while a legal
+ * page it needs isn't live is refused with the reason; turning it off is always allowed.
+ * `base` is the version the admin's page showed (null: no row yet). Starting something again (`FLAG_STOP`) is refused
+ * when the row has changed since; a stop never is. Without a `base` nothing is compared: the action never lets a start
+ * through without one.
+ */
+// admin-scope: a write of a global switch (no shop rows), audited by the calling action
 export async function setFlag(
   scope: AdminScope,
-  input: { key: FlagKey; enabled: boolean },
+  input: { key: FlagKey; enabled: boolean; base?: string | null | undefined },
   tx?: Transaction,
   pages: LegalRegistry = LEGAL_PAGES,
-): Promise<{ key: FlagKey; enabled: boolean }> {
-  if (input.key === "marketplace" && input.enabled) {
-    const problem = marketplaceLegalProblem(process.env, pages);
+): Promise<FlagChange> {
+  if (!tx) return transaction(scope, (own) => setFlag(scope, input, own, pages));
+  const { key, enabled } = input;
+  if (enabled) {
+    const problem = flagProblem(key, pages);
     if (problem) throw new AppError("CONFLICT", problem);
   }
-  await upsertFlag(scope, { ...input, description: FLAGS[input.key] }, tx);
-  return { key: input.key, enabled: input.enabled };
+  const old = await lockFlag(scope, key, tx);
+  const guarded = enabled !== FLAG_STOP[key] && input.base !== undefined;
+  if (guarded && (old?.version ?? null) !== input.base)
+    throw new AppError("CONFLICT", FLAG_STALE_MESSAGE);
+  const version = await upsertFlag(
+    scope,
+    { key, enabled, description: FLAGS[key] },
+    tx,
+    guarded && old === undefined,
+  );
+  // No row when we looked, one now: someone else's change got in first.
+  if (version === undefined) throw new AppError("CONFLICT", FLAG_STALE_MESSAGE);
+  return { key, enabled, from: old?.enabled ?? null, version };
 }

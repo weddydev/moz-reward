@@ -233,21 +233,21 @@ export function walletView(
   activity: readonly { shopId: string; requestId: string; gold: number; at: Date }[] = [],
 ): WalletView {
   const cards = sortWallet(inputs.map((i) => walletCard(i, now)));
-  const names = new Map<string, string>(inputs.map((i) => [i.shopId, i.name]));
+  const shops = new Map<string, WalletCardInput>(inputs.map((i) => [i.shopId, i]));
   return {
     cards,
     serverNow: now.toISOString(),
     activity: activity.flatMap((a) => {
-      const shopName = names.get(a.shopId);
-      return shopName === undefined
+      const shop = shops.get(a.shopId);
+      return shop === undefined
         ? []
         : [
             {
               requestId: a.requestId,
               shopId: a.shopId,
-              shopName,
+              shopName: shop.name,
               gold: `+${a.gold.toLocaleString("en-GB")} gold`,
-              date: formatDate(a.at),
+              date: formatDate(a.at, shop.country),
             },
           ];
     }),

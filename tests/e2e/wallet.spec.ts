@@ -149,7 +149,29 @@ test("[P1-07] wallet: memberships in order with progress, summary, a suspended s
   for (const width of [390, 320, 1440]) {
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
     await noHorizontalScroll(page);
-    // The long name stays within its card (one line with an ellipsis, PD-08).
+    // [P5-14] The phone's stacked strip has room for one line; the desktop grid gives a name two, whole up to there,
+    // clear of the progress bar.
+    const lines = await cards(page).evaluateAll((els) =>
+      els.slice(0, 2).map((card) => {
+        const name = card.querySelector<HTMLElement>(".m-wc-name");
+        const bar = card.querySelector(".m-wc-bar");
+        if (!name || !bar) return null;
+        const box = name.getBoundingClientRect();
+        const foot = card.querySelector(".m-wc-top")?.getBoundingClientRect().bottom ?? Infinity;
+        return {
+          lines: Math.round(box.height / parseFloat(getComputedStyle(name).lineHeight)),
+          whole: name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight + 1,
+          clear: foot <= bar.getBoundingClientRect().top,
+        };
+      }),
+    );
+    if (width === 1440) {
+      expect(lines[0]).toMatchObject({ whole: true, clear: true });
+      expect(lines[1]).toMatchObject({ lines: 2, clear: true });
+    } else {
+      expect(lines.map((l) => l?.lines)).toEqual([1, 1]);
+    }
+    // The long name stays within its card.
     const nameBox = await cards(page).nth(1).locator(".m-wc-name").boundingBox();
     const cardBox = await cards(page).nth(1).boundingBox();
     expect(nameBox && cardBox && nameBox.x + nameBox.width <= cardBox.x + cardBox.width + 0.5).toBe(

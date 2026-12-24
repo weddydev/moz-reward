@@ -9,6 +9,7 @@ import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, featureFlags } from "@/server/db/schema";
 import { upsertFlag } from "@/server/repos/flags";
+import { type FlagKey, readFlagStates } from "@/server/services/flags";
 import { makeActor } from "@/server/testing/factories";
 
 /** A fresh admin owner (own rate-limit bucket), MFA-verified like a real TOTP sign-in. */
@@ -17,16 +18,24 @@ async function adminOwner() {
   return loadPrincipal({ userId: user.id, mfaVerified: true, sessionCreatedAt: new Date() });
 }
 
+/** The version a page would show now: starting a flag needs it (fu-A-switches). */
+const seen = async (key: FlagKey): Promise<string | null> =>
+  (await readFlagStates([key]))[0]?.version ?? null;
+
 const flagRow = async (key: string) =>
   (await db().select().from(featureFlags).where(eq(featureFlags.key, key)))[0];
 
 describe("[P0-07] sample action setFeatureFlag: every template step against the real DB and Redis", () => {
   it("writes the change and its audit row together, naming the actor", async () => {
     const admin = await adminOwner();
+    const base = await seen("google_business_replies");
     const res = await runAsPrincipal(admin, () =>
-      setFeatureFlag({ key: "google_business_replies", enabled: true }),
+      setFeatureFlag({ key: "google_business_replies", enabled: true, base }),
     );
-    expect(res).toEqual({ ok: true, data: { key: "google_business_replies", enabled: true } });
+    expect(res).toMatchObject({
+      ok: true,
+      data: { key: "google_business_replies", enabled: true },
+    });
     expect((await flagRow("google_business_replies"))?.enabled).toBe(true);
     const audit = await db()
       .select()
@@ -42,14 +51,16 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
   it("rate limits per user: the 31st change in a minute is refused before any write", async () => {
     const admin = await adminOwner();
     for (let i = 0; i < 30; i++) {
+      const base = await seen("google_business_replies");
       const ok = await runAsPrincipal(admin, () =>
-        setFeatureFlag({ key: "google_business_replies", enabled: i % 2 === 0 }),
+        setFeatureFlag({ key: "google_business_replies", enabled: i % 2 === 0, base }),
       );
       expect(ok.ok, `call ${String(i + 1)}`).toBe(true);
     }
     const before = await flagRow("google_business_replies");
+    const base = await seen("google_business_replies");
     const res = await runAsPrincipal(admin, () =>
-      setFeatureFlag({ key: "google_business_replies", enabled: !before?.enabled }),
+      setFeatureFlag({ key: "google_business_replies", enabled: !before?.enabled, base }),
     );
     expect(res).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
     expect((await flagRow("google_business_replies"))?.enabled).toBe(before?.enabled);
@@ -57,7 +68,7 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
     // Another admin has their own bucket.
     const other = await adminOwner();
     const theirs = await runAsPrincipal(other, () =>
-      setFeatureFlag({ key: "google_business_replies", enabled: true }),
+      setFeatureFlag({ key: "google_business_replies", enabled: true, base }),
     );
     expect(theirs.ok).toBe(true);
   });

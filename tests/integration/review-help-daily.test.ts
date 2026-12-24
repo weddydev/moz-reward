@@ -8,7 +8,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
 import { auditLogs, contentSettings, featureFlags } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
-import { isEnabled } from "@/server/services/flags";
+import { isEnabled, readFlagStates } from "@/server/services/flags";
 import { readReviewHelpCard, reviewHelpDailyPerUser } from "@/server/services/review-help-daily";
 import { makeActor, makeUser } from "@/server/testing/factories";
 import { makeAdmin } from "../fixtures/factories";
@@ -25,7 +25,8 @@ const stored = async (): Promise<unknown> =>
   (await db().select().from(contentSettings).where(eq(contentSettings.key, KEY)))[0]?.value;
 const toggle = async (enabled: boolean) => {
   const admin = await principal();
-  return runAsPrincipal(admin, () => setFeatureFlag({ key: FLAG, enabled }));
+  const base = (await readFlagStates([FLAG]))[0]?.version ?? null;
+  return runAsPrincipal(admin, () => setFeatureFlag({ key: FLAG, enabled, base }));
 };
 
 beforeEach(async () => {
@@ -145,14 +146,22 @@ describe("[P3-02b] drafts per customer per day", () => {
       await makeAdmin(user.id, role);
       return readReviewHelpCard(mintAdminScope({ userId: user.id, role }));
     };
+    const flag = {
+      key: FLAG,
+      stored: true,
+      env: null,
+      problem: null,
+      on: true,
+      version: expect.any(String) as string,
+    };
     expect(await card("owner")).toEqual({
-      enabled: true,
+      flag,
       perUser: 8,
       stored: true,
       editable: true,
     });
     expect(await card("moderator")).toEqual({
-      enabled: true,
+      flag,
       perUser: 8,
       stored: true,
       editable: false,

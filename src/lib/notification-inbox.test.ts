@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bellLabel,
+  groupInboxRows,
   inboxDayGroup,
   inboxHref,
   inboxShopLine,
@@ -120,5 +121,45 @@ describe("[P3-14] inbox rows name the shop once (FOLLOWUPS P3-C close D6)", () =
     ).toBeNull();
     expect(inboxShopLine({ title: "Welcome", body: "Hello", shopName: null })).toBeNull();
     expect(inboxShopLine({ title: "Welcome", body: "Hello", shopName: "   " })).toBeNull();
+  });
+});
+
+describe("[P5-14] an inbox that mixes shops: each row on its own shop's clock", () => {
+  const now = new Date("2026-12-23T22:00:00Z"); // 22:00 in London, 01:00 on the 24th in Riyadh
+  const row = (id: string, createdAt: string, country?: string) => ({
+    id,
+    createdAt,
+    ...(country ? { country } : {}),
+  });
+
+  it("[P5-14] times and headings follow the shop's country; none, or the UK, reads as before", () => {
+    const at = new Date("2026-12-23T20:30:00Z"); // 23:30 on the 23rd in Riyadh
+    expect(inboxTime(at, now, "SA")).toBe("23:30");
+    expect(inboxDayGroup(at, now, "SA")).toBe("Yesterday");
+    const earlier = new Date("2026-12-19T21:30:00Z"); // Saturday in London, Sunday in Riyadh
+    expect(inboxTime(earlier, now, "SA")).toBe("Sun 00:30");
+    expect(inboxTime(earlier, now, "IN")).toBe("Sun 03:00");
+    expect(inboxTime(new Date("2026-12-01T21:30:00Z"), now, "SA")).toBe("2 Dec 2026");
+    for (const country of [undefined, "GB"]) {
+      expect(inboxTime(at, now, country)).toBe("20:30");
+      expect(inboxDayGroup(at, now, country)).toBe("Today");
+      expect(inboxTime(earlier, now, country)).toBe("Sat 21:30");
+    }
+  });
+
+  it("[P5-14] each heading shows once, in order, its rows newest first", () => {
+    const groups = groupInboxRows(
+      [
+        row("uk-new", "2026-12-23T21:00:00Z"),
+        row("sa", "2026-12-23T20:30:00Z", "SA"),
+        row("uk-old", "2026-12-23T20:00:00Z"),
+        row("uk-yesterday", "2026-12-22T20:00:00Z"),
+      ],
+      now,
+    );
+    expect(groups.map(([heading, rows]) => [heading, rows.map((r) => r.id)])).toEqual([
+      ["Today", ["uk-new", "uk-old"]],
+      ["Yesterday", ["sa", "uk-yesterday"]],
+    ]);
   });
 });

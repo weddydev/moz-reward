@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AWARD_CAP_DEFAULT,
+  awardCapAbroad,
   awardCapInput,
   awardCapTarget,
   parseAwardCap,
@@ -73,5 +74,17 @@ describe("award cap (C-97, P2-15 plan §5)", () => {
     expect(awardCapTarget({ pence: 50_001, gold: 500 })).not.toBe(
       awardCapTarget({ pence: 50_000, gold: 500 }),
     );
+  });
+});
+
+describe("[P5-14] the cap at a shop outside the UK", () => {
+  it("[P5-14] is the pounds times each currency's round factor, held at what an amount may reach", () => {
+    expect(awardCapAbroad(50_000)).toEqual(["SAR\u00a02,500", "₹50,000", "PKR\u00a0100,000"]);
+    expect(awardCapAbroad(12_345)).toEqual(["SAR\u00a0617.25", "₹12,345", "PKR\u00a024,690"]);
+    expect(awardCapAbroad(10_000_000)).toEqual([
+      "SAR\u00a0100,000",
+      "₹100,000",
+      "PKR\u00a0100,000",
+    ]);
   });
 });

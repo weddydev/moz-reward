@@ -4,6 +4,7 @@ import { sampleNotificationPayloads } from "@/server/testing/notification-sample
 import {
   buildPushPayload,
   cutGraphemes,
+  notificationContent,
   PUSH_FALLBACK_PATH,
   PUSH_PAYLOAD_MAX_BYTES,
   pushTopic,
@@ -139,5 +140,42 @@ describe("[P3-07] push payload from the type registry (MUST 12)", () => {
     expect(pushTopic(id)).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(pushTopic(id)).toBe(pushTopic(id));
     expect(pushTopic(id)).not.toContain(id.slice(0, 8));
+  });
+});
+
+describe("[P5-14] a non-UK shop's notices are dated on its own clock", () => {
+  const body = (type: NotificationType, payload: Record<string, unknown>, country?: string) =>
+    notificationContent(
+      { type, payload },
+      { shopName: "Karak House", ...(country ? { country } : {}) },
+      ORIGIN,
+    )?.body;
+  const late = "2026-12-23T21:30:00.000Z"; // 00:30 on the 24th in Riyadh
+
+  it("[P5-14] new rewards, gold expiring and a pause on codes", () => {
+    const rewards = { shopId, version: 2, rewardsFrom: late };
+    expect(body("loyalty_change_notice", rewards, "SA")).toContain("from 24 Dec 2026.");
+    const expiring = { shopId, gold: 50, expiresAt: late, daysBefore: 7 };
+    expect(body("points_expiry_warning", expiring, "SA")).toContain("expires on 24 Dec 2026.");
+    expect(body("redeem_codes_paused", { shopId, until: late }, "IN")).toContain("until 03:00.");
+    for (const country of [undefined, "GB"]) {
+      expect(body("loyalty_change_notice", rewards, country)).toContain("from 23 Dec 2026.");
+      expect(body("points_expiry_warning", expiring, country)).toContain("on 23 Dec 2026.");
+      expect(body("redeem_codes_paused", { shopId, until: late }, country)).toContain("21:30.");
+    }
+  });
+
+  it("[P5-14] a happy hour ends at the shop's own time; the UK keeps the time as set", () => {
+    const happy = {
+      shopId,
+      noticeId: newId(),
+      percent: 200,
+      until: "17:00",
+      endsAt: "2026-07-06T16:00:00.000Z", // 17:00 BST
+    };
+    expect(body("happy_hour_started", happy, "SA")).toContain("2× gold until 7pm.");
+    expect(body("happy_hour_started", happy, "IN")).toContain("2× gold until 9:30pm.");
+    expect(body("happy_hour_started", happy, "GB")).toContain("2× gold until 5pm.");
+    expect(body("happy_hour_started", happy)).toContain("2× gold until 5pm.");
   });
 });

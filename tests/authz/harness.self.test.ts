@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppErrorCode } from "@/server/errors";
-import { matrixVerdict, ROLES, VIEWING_AS } from "./harness";
+import { allowCodesFor, matrixVerdict, ROLES, VIEWING_AS } from "./harness";
 
 const fail = (code: AppErrorCode) => ({ ok: false as const, error: { code, message: "x" } });
 
@@ -40,6 +40,14 @@ describe("[P0-07] authz matrix self-test: the harness rejects wrong outcomes", (
     expect(matrixVerdict("allow", fail("FORBIDDEN"))).toMatch(/expected allow/);
     expect(matrixVerdict("allow", fail("LIMIT_REACHED"))).toMatch(/expected allow/);
     expect(matrixVerdict("allow", fail("INTERNAL"), ["NOT_FOUND"])).toMatch(/crashed/);
+  });
+
+  it("[P5-14] business codes named by role count for that role only; a list counts for all", () => {
+    expect(allowCodesFor(undefined, "customer")).toEqual([]);
+    expect(allowCodesFor(["CONFLICT"], "customer")).toEqual(["CONFLICT"]);
+    const byRole = { staff_own_shop_inactive: ["CONFLICT"] } as const;
+    expect(allowCodesFor(byRole, "staff_own_shop_inactive")).toEqual(["CONFLICT"]);
+    expect(allowCodesFor(byRole, "customer")).toEqual([]);
   });
 
   it("deny: passes only on a policy denial, fails on success or any other error", () => {

@@ -10,14 +10,15 @@ import {
 } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
 import { runAsPrincipal } from "@/server/authz/principal";
-import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { shopStaff } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { cacheUrl } from "@/server/jobs/connection";
 import { loadFeed } from "@/server/services/offers-feed";
 import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
 import { makeOfferBanner } from "@/server/testing/factories";
 import { authzMatrix, world } from "./harness";
+import { scanKeys } from "../support/redis-keys";
 
 /**
  * P3-04: offers are written by the shop's owner, or by staff the owner allowed (`can_manage_offers`, off by default
@@ -146,7 +147,7 @@ it("[P3-05] create, publish, edit and End early each drop the visitors' cached f
   const titles = async (): Promise<string[]> => {
     const page = await loadFeed(null, { search: null, category: null, after: null }, new Date());
     await vi.waitFor(async () => {
-      const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+      const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
       expect(keys.length).toBeGreaterThan(0);
     });
     return page.cards.map((c) => c.title);

@@ -139,3 +139,27 @@ describe("[DI-03] a member's dates on the shop's own calendar", () => {
     expect(customerView(r, now)).toMatchObject({ joined: "1 Dec 2026", lastVisitAgo: "Today" });
   });
 });
+
+describe("[P5-14] spend with visits but no amounts", () => {
+  const none = { visits: 3, totalSpendPence: 0 };
+
+  it("[P5-14] shows — for both when no amount was ever recorded", () => {
+    expect(customerView(row({ ...none, hasAmounts: false }), NOW)).toMatchObject({
+      spend: "—",
+      averageSpend: "—",
+    });
+  });
+
+  it("[P5-14] keeps a real £0.00 for both: every amount was reversed", () => {
+    expect(customerView(row({ ...none, hasAmounts: true }), NOW)).toMatchObject({
+      spend: "£0.00",
+      averageSpend: "£0.00",
+    });
+  });
+
+  it("[P5-14] no visits, or a list row that wasn't asked: as before", () => {
+    const v = customerView(row({ visits: 0, totalSpendPence: 0, hasAmounts: false }), NOW);
+    expect(v).toMatchObject({ spend: "£0.00", averageSpend: "—" });
+    expect(customerView(row(none), NOW)).toMatchObject({ spend: "£0.00", averageSpend: "—" });
+  });
+});

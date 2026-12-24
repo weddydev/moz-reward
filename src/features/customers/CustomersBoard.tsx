@@ -342,7 +342,7 @@ export function CustomersBoard({
               {found
                 ? `Results for “${found.q}”`
                 : segment === "top"
-                  ? `Top 10% by spend over the last 90 days, as of ${formatDateTime(topAsOf)}.`
+                  ? `Top 10% by spend over the last 90 days, as of ${formatDateTime(topAsOf, country)}.`
                   : `${SEGMENT_LABELS[segment]}: ${counts[segment].toLocaleString("en-GB")}`}
             </p>
             <div className="flex flex-wrap items-end gap-3">

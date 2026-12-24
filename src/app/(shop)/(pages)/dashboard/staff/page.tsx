@@ -1,5 +1,6 @@
 import { StaffBoard } from "@/features/staff/StaffBoard";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { readPlanView } from "@/server/services/plan-guard";
 import { readStaffPage } from "@/server/services/staff";
 import type { Metadata } from "next";
@@ -12,7 +13,11 @@ export const metadata: Metadata = { title: "Staff" };
  */
 export default async function ShopStaffPage(): Promise<React.JSX.Element> {
   const { shopId, scope } = await gateShopRoute("/dashboard/staff");
-  const [page, planView] = await Promise.all([readStaffPage(scope), readPlanView(scope)]);
+  const [page, planView, country] = await Promise.all([
+    readStaffPage(scope),
+    readPlanView(scope),
+    readShopCountry(scope),
+  ]);
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <div className="flex flex-col gap-1">
@@ -22,6 +27,7 @@ export default async function ShopStaffPage(): Promise<React.JSX.Element> {
       <StaffBoard
         shopId={shopId}
         awardCapGold={page.awardCapGold}
+        country={country}
         planLocks={planView?.locks ?? { edit: null, invite: null }}
         team={page.team.map((m) => ({
           staffId: m.staffId,

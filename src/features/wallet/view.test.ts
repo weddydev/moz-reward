@@ -322,6 +322,19 @@ describe("[P1-12] wallet reads from the ledger (C-60, C-62)", () => {
     ]);
   });
 
+  it("[P5-14] recent activity at a non-UK shop is dated on its own calendar; the UK as before", () => {
+    const at = new Date("2026-11-17T22:30:00Z");
+    const [uk, sa] = [input(), input({ country: "SA" })];
+    const rows = [uk, sa].map((s, i) => ({
+      shopId: s.shopId,
+      requestId: String(i),
+      gold: 5,
+      at,
+    }));
+    const view = walletView([uk, sa], 0, NOW, rows);
+    expect(view.activity.map((a) => a.date)).toEqual(["17 Nov 2026", "18 Nov 2026"]);
+  });
+
   it("rewards copy uses plurals", () => {
     expect(rewardsText(1)).toBe("1 reward");
     expect(rewardsText(2)).toBe("2 rewards");

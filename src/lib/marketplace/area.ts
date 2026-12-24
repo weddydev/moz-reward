@@ -2,6 +2,7 @@
  * A listing's area (P4-01, PRODUCT §13, SECURITY §7 data minimisation): a town or a postcode district, never a full
  * address. Client-safe and pure; the server runs it again on every create and edit.
  */
+import type { Currency } from "@/lib/money";
 
 /** Longest label we keep (a town, or "Town, DISTRICT"). */
 export const AREA_MAX = 40;
@@ -46,8 +47,10 @@ export function parseArea(input: string): AreaResult {
   return { ok: true, label: text, district: null };
 }
 
+type AreaMessages = Record<Exclude<AreaResult, { ok: true }>["reason"], string>;
+
 /** The friendly message for each refusal (form field error). */
-export const AREA_MESSAGES: Record<Exclude<AreaResult, { ok: true }>["reason"], string> = {
+export const AREA_MESSAGES: AreaMessages = {
   empty: "Add your town or postcode district, for example Camden or NW1.",
   full_postcode:
     "Only the first part of your postcode, please (for example NW1), not the full postcode.",
@@ -55,3 +58,15 @@ export const AREA_MESSAGES: Record<Exclude<AreaResult, { ok: true }>["reason"], 
   invalid: "Use a town or postcode district, for example Camden or NW1.",
   too_long: `Keep it to ${String(AREA_MAX)} characters: a town or postcode district, like Camden or NW1.`,
 };
+
+/** The same for a price in another currency: that seller is outside the UK, with no postcode district to give (DI-03). */
+const AREA_MESSAGES_ABROAD: AreaMessages = {
+  empty: "Add your town or district.",
+  full_postcode: "Please don't add a postal code. Your town or district is enough.",
+  address: "Please don't add a house number or street. Your town or district is enough.",
+  invalid: "Use the name of your town or district, in English letters.",
+  too_long: `Keep it to ${String(AREA_MAX)} characters: just your town or district.`,
+};
+
+export const areaMessages = (currency: Currency): AreaMessages =>
+  currency === "GBP" ? AREA_MESSAGES : AREA_MESSAGES_ABROAD;

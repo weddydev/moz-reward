@@ -20,6 +20,8 @@ vi.mock("./push-actions", () => ({
   subscribePush: (input: unknown) => {
     actions.calls.push(["subscribe", input]);
     if (actions.answer === "down") return Promise.reject(new TypeError("Failed to fetch"));
+    if (actions.answer === "second-step")
+      return Promise.resolve({ ok: false, error: { code: "MFA_REQUIRED", message: "two-step" } });
     if (actions.answer === "refused")
       return Promise.resolve({ ok: false, error: { code: "RATE_LIMITED", message: "no" } });
     return Promise.resolve({ ok: true, data: { subscribed: actions.subscribed, dropped: 0 } });
@@ -178,6 +180,36 @@ describe("[P5-13] a re-bind says whether this browser's push is settled (a phone
       expect(current.unsubscribe).not.toHaveBeenCalled();
     },
   );
+
+  it("[P5-14] refused for an open second step: whoever's it was, the browser drops it (never the last person's pushes)", async () => {
+    const { rebindPush } = await import("./push-client");
+    current = browserSub(OLD, KEY);
+    actions.answer = "second-step";
+    expect(await rebindPush()).toBe(true);
+    expect(actions.calls).toEqual([
+      ["subscribe", { endpoint: OLD, keys, rebind: true }],
+      ["browser-unsubscribe", OLD],
+      ["event", "moz:push-changed"],
+    ]);
+    // The browser couldn't drop it: not settled.
+    current = browserSub(OLD, KEY);
+    current.unsubscribe.mockResolvedValueOnce(false);
+    expect(await rebindPush()).toBe(false);
+  });
+
+  it("[P5-14] a press refused for an open second step leaves no subscription behind; a rate limit keeps it", async () => {
+    const { turnOnPush } = await import("./push-client");
+    actions.answer = "second-step";
+    expect(await turnOnPush()).toEqual({ ok: false, state: "off", message: "two-step" });
+    expect(actions.calls.at(-1)).toEqual([
+      "browser-unsubscribe",
+      "https://fcm.googleapis.com/fcm/send/new",
+    ]);
+    current = browserSub(OLD, KEY);
+    actions.answer = "refused";
+    expect(await turnOnPush()).toMatchObject({ ok: false });
+    expect(current.unsubscribe).not.toHaveBeenCalled();
+  });
 
   it("[P5-13] no subscription, or no permission: nothing can ring", async () => {
     const { rebindPush } = await import("./push-client");

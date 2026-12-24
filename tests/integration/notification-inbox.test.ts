@@ -208,6 +208,39 @@ describe("[P3-07] notification inbox", () => {
     expect((await countInboxUnread(scope)).all).toBe(1);
   });
 
+  it("[P5-14] each row carries its own shop's country, and its text is on that clock; no shop, no country", async () => {
+    const me = await makeUser();
+    const uk = await makeShop({ name: "Corner Deli" });
+    const riyadh = await makeShop({ name: "Karak House", country: "SA" });
+    const until = "2026-12-23T21:30:00.000Z";
+    for (const shop of [uk, riyadh])
+      await seed(me.id, shop.id, [
+        { type: "redeem_codes_paused", at: new Date(), payload: { shopId: shop.id, until } },
+      ]);
+    await db()
+      .insert(notifications)
+      .values({
+        id: newId(),
+        userId: me.id,
+        shopId: null,
+        type: "report_received",
+        category: NOTIFICATION_TYPES.report_received.category,
+        payload: sampleNotificationPayloads(uk.id).report_received,
+        createdAt: new Date(),
+      });
+    const { items } = await loadInbox(mintCustomerScope({ userId: me.id }), {
+      filter: "all",
+      before: null,
+    });
+    const of = (name: string | null) => items.find((i) => i.shopName === name);
+    expect(of("Corner Deli")?.country).toBe("GB");
+    expect(of("Corner Deli")?.body).toContain("until 21:30.");
+    expect(of("Karak House")?.country).toBe("SA");
+    expect(of("Karak House")?.body).toContain("until 00:30.");
+    expect(of(null)).toBeDefined();
+    expect(of(null)).not.toHaveProperty("country");
+  });
+
   it("[P3-07] loadInbox hands back an encoded cursor that the URL parser accepts and that continues the list", async () => {
     const shop = await makeShop();
     const me = await makeUser();

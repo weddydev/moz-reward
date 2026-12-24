@@ -100,6 +100,8 @@ export function customerView(row: CustomerRow, now: Date, country?: string): Cus
   const name = row.erased ? "Former member" : (row.name ?? "Member");
   const size = row.ingotSize;
   const currency = currencyOf(country);
+  // Visits without an amount say nothing about spend: "—", never £0.00 (which means every amount was reversed).
+  const unknownSpend = row.visits > 0 && row.hasAmounts === false;
   return {
     id: row.membershipId,
     name,
@@ -111,9 +113,9 @@ export function customerView(row: CustomerRow, now: Date, country?: string): Cus
     visits: count.format(row.visits),
     lastVisit: row.lastVisitAt ? formatDate(row.lastVisitAt, country) : "No visits yet",
     lastVisitAgo: row.lastVisitAt ? daysAgoLabel(row.lastVisitAt, now, country) : null,
-    spend: formatMoney(row.totalSpendPence, currency),
+    spend: unknownSpend ? "—" : formatMoney(row.totalSpendPence, currency),
     averageSpend:
-      row.visits > 0 && row.totalSpendPence > 0
+      row.visits > 0 && (row.totalSpendPence > 0 || row.hasAmounts === true)
         ? formatMoney(Math.round(row.totalSpendPence / row.visits), currency)
         : "—",
     progressPercent: size ? ingotPercent(row.progressGold, size) : 0,

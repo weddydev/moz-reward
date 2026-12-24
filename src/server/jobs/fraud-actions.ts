@@ -9,6 +9,7 @@ import { REVERSAL_REASONS, type ReversalReason } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { log } from "@/server/log";
 import { notify } from "@/server/notifications/notify";
+import { reportUnexpected } from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import {
   findTeamReceipt,
@@ -310,7 +311,12 @@ async function contactShop(tx: Transaction, flag: MonitorFlag): Promise<FlagActi
   return { outcome: "shop_contacted", recipients: owners.length };
 }
 
-/** Dead letter (M8): a pending action that can't be carried out shows as `action_failed` (retryable). */
+/**
+ * Dead letter (M8): a pending action that can't be carried out shows as `action_failed` (retryable). When even that
+ * can't be written, the flag stays "in progress" with nothing to press on it, so the developers are told (P4-08 L5); the
+ * job's own error is still the one the queue keeps, and Retry of that dead letter on the System page runs the action
+ * again (RUNBOOK §38).
+ */
 async function markFailed(
   pending: FraudPendingResolution,
   flagId: string,
@@ -329,5 +335,6 @@ async function markFailed(
     });
   } catch (err) {
     log().error({ err, cause: String(cause), flagId }, "fraud flag action_failed not recorded");
+    reportUnexpected(err, { where: "fraud flag action_failed" });
   }
 }

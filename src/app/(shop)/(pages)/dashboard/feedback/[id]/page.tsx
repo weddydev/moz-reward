@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { FeedbackDetail } from "@/features/feedback/FeedbackDetail";
 import { INBOX_PATH } from "@/features/feedback/inbox";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import { listFeedback } from "@/server/services/feedback-inbox";
 import { readPlanView } from "@/server/services/plan-guard";
 import type { Metadata } from "next";
@@ -21,9 +22,10 @@ export default async function FeedbackDetailPage({
   const { shopId, scope, role, viewAs } = await gateShopRoute("/dashboard/feedback/[id]");
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const [{ rows }, planView] = await Promise.all([
+  const [{ rows }, planView, country] = await Promise.all([
     listFeedback(scope, { id, limit: 1 }),
     readPlanView(scope),
+    readShopCountry(scope),
   ]);
   const row = rows[0];
   if (!row) notFound();
@@ -46,6 +48,7 @@ export default async function FeedbackDetailPage({
           planLock={planView?.locks.edit ?? null}
           planLink={role === "owner"}
           viewAs={Boolean(viewAs)}
+          country={country}
         />
       </div>
     </div>

@@ -36,3 +36,25 @@ it("[P5-14] a two-step set-up link is named as one and can be cancelled, never r
   expect(invite).toHaveTextContent("Staff · Link works until");
   expect(within(invite).getByTestId("staff-invite-resend")).toBeInTheDocument();
 });
+
+it("[P5-14] a non-UK shop's invite ends on its own calendar day", () => {
+  render(
+    <StaffBoard
+      shopId="s1"
+      team={[]}
+      invites={[
+        {
+          id: "a",
+          kind: "join",
+          email: "a@example.test",
+          role: "staff",
+          expiresAt: "2026-12-24T22:00:00.000Z",
+          expired: false,
+        },
+      ]}
+      awardCapGold={500}
+      country="SA"
+    />,
+  );
+  expect(screen.getByTestId("staff-invite-row")).toHaveTextContent("Link works until 25 Dec 2026");
+});

@@ -75,12 +75,15 @@ export function StaffBoard({
   team,
   invites,
   awardCapGold,
+  country,
   planLocks = { edit: null, invite: null },
 }: {
   shopId: string;
   team: StaffMemberView[];
   invites: StaffInviteView[];
   awardCapGold: number;
+  /** The shop's country: an invite's last day is on its calendar (none: the UK). */
+  country?: string;
   /**
    * P2-10: why the plan pauses invites and team changes, or null. Cancelling an invite, deactivating and
    * transferring ownership stay available: removing access never waits on a payment (plan §3).
@@ -205,7 +208,7 @@ export function StaffBoard({
                       {i.kind === "reenrol" ? "Two-step set-up link" : ROLE_LABEL[i.role]} ·{" "}
                       {i.expired
                         ? "Link expired"
-                        : `Link works until ${formatDate(new Date(i.expiresAt))}`}
+                        : `Link works until ${formatDate(new Date(i.expiresAt), country)}`}
                     </span>
                   </div>
                   <div className="flex gap-2">

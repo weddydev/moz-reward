@@ -290,6 +290,10 @@ describe("[P4-01] create a listing", () => {
     const unknown = await refusal(() => createListing(s.scope, form({ area: "ZZ9" })));
     expect(unknown.code).toBe("VALIDATION");
     expect(unknown.fieldErrors?.area).toEqual([LISTING_ERRORS.districtUnknown]);
+    // [P5-14] A price in riyals: a seller outside the UK, told nothing about postcode districts.
+    const abroad = form({ area: "ZZ9", currency: "SAR", phone: "050 123 4567" });
+    const elsewhere = await refusal(() => createListing(s.scope, abroad, new Date(), ["GB", "SA"]));
+    expect(elsewhere.fieldErrors?.area).toEqual([LISTING_ERRORS.areaUnknownAbroad]);
     const down = await refusal(() => createListing(s.scope, form({ area: "ZZ1" })));
     expect(down).toMatchObject({ code: "UNAVAILABLE", message: LISTING_ERRORS.areaUnavailable });
     expect(await countListings(s.id)).toBe(0);

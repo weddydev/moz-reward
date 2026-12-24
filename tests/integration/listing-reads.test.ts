@@ -23,6 +23,7 @@ import {
 import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { lookupOutcodePrivately } from "@/server/integrations/postcodes";
+import { cacheUrl } from "@/server/jobs/connection";
 import { log } from "@/server/log";
 import { withScope } from "@/server/repos/_base";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
@@ -38,6 +39,7 @@ import {
   unblockSeller,
 } from "@/server/services/listing-reads";
 import { makeCustomerProfile, makeUser, makeShop } from "@/server/testing/factories";
+import { scanKeys } from "../support/redis-keys";
 
 /**
  * [P4-01] step E (plan docs/phases/P4-01-plan.md §4, §9): the Market's reads against the real database — home,
@@ -429,7 +431,7 @@ describe("[P4-01] closed seller accounts and expiry", () => {
     expect(await feedIds(await customer())).toEqual([second, first]);
     await bumpMarketFeed();
     expect(await feedIds(null)).toEqual([second, first]);
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:market-feed:*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:market-feed:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
 });
@@ -487,7 +489,7 @@ describe("[P4-01] near me and similar nearby", () => {
     await listing(s.id, { district: "E14" });
     // Only what this test writes is scanned (earlier visitors' pages hold listings' public area labels).
     const redis = cacheRedis();
-    const stale = await redis.keys(`${env().REDIS_KEY_PREFIX}cache:*`);
+    const stale = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:*`);
     if (stale.length > 0) await redis.del(...stale);
     const lines: unknown[][] = [];
     const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
@@ -501,7 +503,7 @@ describe("[P4-01] near me and similar nearby", () => {
     spies.forEach((spy) => {
       spy.mockRestore();
     });
-    const keys = await redis.keys(`${env().REDIS_KEY_PREFIX}*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}*`);
     const values = await Promise.all(
       keys.map(async (k) => ((await redis.type(k)) === "string" ? await redis.get(k) : "")),
     );

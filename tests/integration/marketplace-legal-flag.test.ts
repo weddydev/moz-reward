@@ -57,12 +57,9 @@ describe("[P4-05] marketplace flag guard against the real DB", () => {
     );
     expect(await stored()).toBeUndefined();
     // Turning it off is always allowed.
-    expect(await setFlag(scope, { key: KEY, enabled: false }, undefined, withoutReporting)).toEqual(
-      {
-        key: KEY,
-        enabled: false,
-      },
-    );
+    expect(
+      await setFlag(scope, { key: KEY, enabled: false }, undefined, withoutReporting),
+    ).toMatchObject({ key: KEY, enabled: false });
     expect(await stored()).toBe(false);
   });
 

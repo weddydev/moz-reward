@@ -131,7 +131,11 @@ export default async function ShopPage({
             />
           ) : null
         }
-        feedback={feedback.length > 0 ? <OwnFeedback shopName={shop.name} rows={feedback} /> : null}
+        feedback={
+          feedback.length > 0 ? (
+            <OwnFeedback shopName={shop.name} rows={feedback} country={shop.country} />
+          ) : null
+        }
         offersPrompt={
           <>
             {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card,

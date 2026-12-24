@@ -82,6 +82,26 @@ describe("[DI-03] Market listing input", () => {
     expect(over("INR")).toBe("Enter a price in ₹ (0 for free), up to ₹10,000,000.");
   });
 
+  it("[P5-14] an area that can't be used is refused in words that fit the currency", () => {
+    const area = (value: string, currency?: Currency) => {
+      const phone = HOME_PHONE[currency ?? "GBP"][0];
+      const body = { ...base, phone, area: value, ...(currency ? { currency } : {}) };
+      return field(listingInput.safeParse(body));
+    };
+    expect(area("12 High Street")).toEqual([
+      "area",
+      "Please don't add a house number or street. Your town or postcode district is enough.",
+    ]);
+    for (const currency of ["SAR", "INR", "PKR"] as const) {
+      for (const value of ["", "12 Olaya Street", "x".repeat(41), "NW1 7JL", "حي"]) {
+        const refused = area(value, currency);
+        expect(refused?.[0]).toBe("area");
+        expect(refused?.[1]).not.toMatch(/postcode|NW1|Camden/);
+      }
+      expect(area("Gulberg", currency)).toBeNull();
+    }
+  });
+
   it("an unknown currency is refused under its own field, on a new listing and an edit", () => {
     for (const currency of ["USD", "sar", "", null, 1]) {
       const body = { ...base, phone: "07911 123456", currency };

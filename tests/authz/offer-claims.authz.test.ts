@@ -11,10 +11,10 @@ import { sendPrivateOfferAction } from "@/features/offers/actions";
 import { newId } from "@/lib/id";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope } from "@/server/authz/scope";
-import { cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import { offerClaims } from "@/server/db/schema";
 import { env } from "@/server/env";
+import { cacheUrl } from "@/server/jobs/connection";
 import { transaction } from "@/server/repos/_base";
 import { claimOffer } from "@/server/services/offer-claims";
 import { loadFeed } from "@/server/services/offers-feed";
@@ -26,6 +26,7 @@ import {
   makeUser,
 } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
+import { scanKeys } from "../support/redis-keys";
 
 /**
  * P3-06. Claim and Show code: any signed-in account, for its own membership only (a random id is NOT_FOUND, counted as
@@ -157,7 +158,7 @@ it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
   expect(await shown()).toBe(true);
   // The page is stored after it is served.
   await vi.waitFor(async () => {
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const res = await runAsPrincipal(w.principals.admin_moderator, () =>
@@ -181,7 +182,7 @@ it("[P3-06] the last claim turns the visitors' cached card to All claimed at onc
     )?.soldOut;
   expect(await soldOut()).toBe(false);
   await vi.waitFor(async () => {
-    const keys = await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const principal = await loadPrincipal({
