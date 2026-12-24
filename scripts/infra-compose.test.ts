@@ -315,6 +315,25 @@ describe("[P0-15] Caddy", () => {
     expect(common).toMatch(/\n\t\t\troll_interval 24h\n/);
   });
 
+  it("[P5-12] both envs: no trusted_proxies, and X-Forwarded-Host set by Caddy (step F, R1)", () => {
+    // With `trusted_proxies private_ranges` a client's own X-Forwarded-Host reached the app through cloudflared, and
+    // Next's Server Action origin check reads it before Host (tests/integration/caddy-mtls.test.ts proves it).
+    for (const file of [common, staging, production])
+      expect(file).not.toMatch(/^\s*(trusted_proxies|client_ip_headers)\b/m);
+    expect(common).toMatch(/^\t\t\theader_up X-Forwarded-Host \{hostport\}$/m);
+  });
+
+  it("[P5-12] staging: the 443 and the Tunnel listener are one shared body; only TLS differs (step F, R9)", () => {
+    const sites = [...staging.matchAll(/^(https?:\/\/\S*) \{\n([\s\S]*?)^\}/gm)].map((m) => [
+      m[1],
+      (m[2] ?? "").replace(/^\ttls [\s\S]*?^\t\}\n/m, "").trim(),
+    ]);
+    expect(sites).toEqual([
+      ["https://:443", "import staging_site"],
+      ["http://:80", "import staging_site"],
+    ]);
+  });
+
   it("[P0-15] both envs: admin API and automatic HTTPS off, unknown hosts get 404", () => {
     for (const file of [staging, production]) {
       expect(file).toContain("admin off");
@@ -333,7 +352,8 @@ describe("[P0-15] Caddy", () => {
     expect(staging).toContain("trust_pool file /etc/caddy/cloudflare-origin-pull-ca.pem");
     expect(staging).toContain("protocols tls1.2 tls1.3");
     expect(staging).toContain("strict_sni_host on");
-    expect(staging).not.toMatch(/^http:\/\//m);
+    // The certificate is asked for on 443 alone; the Tunnel's listener is plain HTTP on the internal network.
+    expect(staging.match(/client_auth \{/g)).toHaveLength(1);
     expect(read("infra/caddy/cloudflare-origin-pull-ca.pem")).toMatch(
       /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----\n$/,
     );

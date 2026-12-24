@@ -1,9 +1,9 @@
 # Shared Caddy snippets for staging and production (P0-15; SECURITY §11). Imported by Caddyfile.<env> after
 # its global options block (which must come first in a Caddyfile, so each env file holds its own copy).
-# Production: Caddy listens on plain HTTP inside the `edge` network only; TLS terminates at Cloudflare and
-# cloudflared is the only client, no host ports. Staging until launch (T-5): Caddy terminates TLS itself on a
-# published 443 with the Cloudflare Origin CA certificate and requires Cloudflare's origin-pull client
-# certificate (Caddyfile.staging).
+# The Tunnel (production, and staging since P5-12 step F): Caddy listens on plain HTTP inside the `edge` network only;
+# TLS terminates at Cloudflare and cloudflared is the only client. Staging also keeps a published 443 until step F's
+# second release: Caddy terminates TLS there with the Cloudflare Origin CA certificate and requires Cloudflare's
+# origin-pull client certificate (Caddyfile.staging).
 
 # Access log for the System page aggregation (C-35): route, status and duration only. No query strings,
 # headers (cookies, Authorization, Set-Cookie) or client IPs ever reach the log (HIGH, P0-15 design check).
@@ -62,6 +62,9 @@
 			health_timeout 3s
 			health_status 200
 			header_up X-Forwarded-Proto https
+			# R1: always the host Caddy matched, never one a client sent (Caddy's default only without
+			# `trusted_proxies`; set here so no later option can change it).
+			header_up X-Forwarded-Host {hostport}
 			# SSE streams must not be buffered.
 			flush_interval -1
 		}
