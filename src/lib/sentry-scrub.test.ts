@@ -351,9 +351,10 @@ describe("[DI-02] numbers from the demo countries", () => {
   it("[P5-14] long text without spaces is scrubbed in time that grows with its length only", () => {
     for (const part of ["1/", "a.", "?", "?a", "&b", "a@", "+", "a-"]) {
       const text = part.repeat(50_000);
-      const start = performance.now();
+      const start = process.cpuUsage(); // CPU time: a busy laptop stretches the clock (KI-396)
       scrubText(text);
-      expect(performance.now() - start, part).toBeLessThan(1_000);
+      const { user, system } = process.cpuUsage(start);
+      expect((user + system) / 1_000, part).toBeLessThan(1_000);
     }
   });
 });

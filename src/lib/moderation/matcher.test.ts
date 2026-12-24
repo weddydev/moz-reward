@@ -402,9 +402,10 @@ describe("contact rules on very long text", () => {
     "[P5-14] 100,000 characters of %j take well under a second",
     (part) => {
       const text = part.repeat(Math.ceil(100_000 / part.length));
-      const start = performance.now();
+      const start = process.cpuUsage(); // CPU time: a busy laptop stretches the clock (KI-396)
       findContactDetails(text, []);
-      expect(performance.now() - start).toBeLessThan(1_000);
+      const { user, system } = process.cpuUsage(start);
+      expect((user + system) / 1_000).toBeLessThan(1_000);
     },
   );
 });
