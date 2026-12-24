@@ -59,7 +59,10 @@ export const WAL_SLACK_MS = 30 * 60_000;
 /** A week of WAL at one segment a minute is ~10k objects; base backups are weekly. */
 export const MAX_OBJECTS = 30_000;
 export const MAX_BYTES = 8 * 1024 ** 3;
-const MAX_LISTED = 200_000;
+/** Objects a listing keeps (uploaded by the time that matters): bounds the memory. */
+export const MAX_LISTED = 200_000;
+/** Listing pages of up to 1,000 keys, kept or not: bounds the time (one request each). */
+export const MAX_PAGES = 2_000;
 export const MAX_SENTINELS = 100;
 /** An upload to a base backup this long after its stop sentinel was not made by wal-g (its sentinel goes up last). */
 export const BASE_SLACK_MS = 5_000;
@@ -531,17 +534,51 @@ export interface PitrResult extends VerifyResult {
 }
 
 /**
- * Every object under `prefix`: each version where the bucket keeps them (B2), else each current object (R2 has
- * no versions and no ListObjectVersions; its uploads are write-once or plain overwrites, so there is one each).
+ * What a listing keeps, page by page: nothing uploaded after `notAfter`, so a flood of keys added later can't use up
+ * MAX_LISTED. An object without an upload time is kept: selectObjects names it.
+ */
+class Listing {
+  readonly kept: Version[] = [];
+  private pages = 0;
+  constructor(
+    private readonly prefix: string,
+    private readonly notAfter: Date,
+  ) {}
+
+  add(v: Version): void {
+    if ((v.lastModified?.getTime() ?? 0) <= this.notAfter.getTime()) this.kept.push(v);
+  }
+
+  /** After each page, with whether another one follows. */
+  endPage(more: boolean): void {
+    this.pages++;
+    if (this.kept.length > MAX_LISTED) {
+      fail(
+        `more than ${String(MAX_LISTED)} objects under ${this.prefix} from before ${this.notAfter.toISOString()} (RUNBOOK §6 "Too many objects")`,
+      );
+    }
+    if (more && this.pages >= MAX_PAGES) {
+      fail(
+        `more than ${String(MAX_PAGES)} pages of objects under ${this.prefix} (RUNBOOK §6 "Too many objects")`,
+      );
+    }
+  }
+}
+
+/**
+ * Every object under `prefix` uploaded by `notAfter`: each version where the bucket keeps them (B2), else each current
+ * object (R2 has no versions and no ListObjectVersions; its uploads are write-once or plain overwrites, so there is one
+ * each).
  */
 export async function listWalObjects(
   s3: Pick<S3Client, "send">,
   bucket: string,
   prefix: string,
   versioned: boolean,
+  notAfter: Date,
 ): Promise<Version[]> {
-  if (versioned) return listVersions(s3, bucket, prefix);
-  const out: Version[] = [];
+  if (versioned) return listVersions(s3, bucket, prefix, notAfter);
+  const out = new Listing(prefix, notAfter);
   let token: string | undefined;
   do {
     const page = await s3.send(
@@ -549,20 +586,21 @@ export async function listWalObjects(
     );
     for (const v of page.Contents ?? []) {
       if (v.Key && typeof v.Size === "number")
-        out.push({ key: v.Key, size: v.Size, lastModified: v.LastModified });
+        out.add({ key: v.Key, size: v.Size, lastModified: v.LastModified });
     }
-    if (out.length > MAX_LISTED) fail(`more than ${String(MAX_LISTED)} objects under ${prefix}`);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    out.endPage(token !== undefined);
   } while (token);
-  return out;
+  return out.kept;
 }
 
 async function listVersions(
   s3: Pick<S3Client, "send">,
   bucket: string,
   prefix: string,
+  notAfter: Date,
 ): Promise<Version[]> {
-  const out: Version[] = [];
+  const out = new Listing(prefix, notAfter);
   let keyMarker: string | undefined;
   let versionMarker: string | undefined;
   do {
@@ -576,7 +614,7 @@ async function listVersions(
     );
     for (const v of page.Versions ?? []) {
       if (v.Key && typeof v.Size === "number") {
-        out.push({
+        out.add({
           key: v.Key,
           versionId: v.VersionId,
           size: v.Size,
@@ -584,11 +622,11 @@ async function listVersions(
         });
       }
     }
-    if (out.length > MAX_LISTED) fail(`more than ${String(MAX_LISTED)} objects under ${prefix}`);
     keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
     versionMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
+    out.endPage(keyMarker !== undefined);
   } while (keyMarker);
-  return out;
+  return out.kept;
 }
 
 const versionArg = (v: Version) =>
@@ -898,8 +936,9 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         forcePathStyle: true,
         credentials: o.credentials,
       });
+      const notAfter = new Date(until.getTime() + WAL_SLACK_MS);
       const { objects, overwritten } = oldestVersions(
-        await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned),
+        await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned, notAfter),
       );
 
       const { newest: sentinels, left } = sentinelsBefore(objects, o.env, until);

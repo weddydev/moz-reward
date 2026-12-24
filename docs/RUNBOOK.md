@@ -193,6 +193,13 @@ objects were added to base backup …" names it: treat it as a leaked token, §5
 it, always with an error or a WARNING, never by restoring less in silence: a made-up base backup is chosen as the newest
 and fails ("… is missing from the archive"), more than 100 of them give "only the newest 100 are looked at". Then pick a
 `--target-time` more than 30 min before the first of them was uploaded (the bucket's Last Modified).
+**"Too many objects":** "more than 200000 objects under `<env>/wal/` from before …" or "more than 2000 pages of objects …":
+35 days of WAL is about 50,000 objects, so someone filled the folder with the host's backup token (§57: replace the
+token, or it goes on). The lock keeps the added keys for 30 days, so don't try to delete them. The first message: pick a
+`--target-time` more than 30 min before the flood began (the bucket's Last Modified). No such time, or the second message
+(every key is read, whatever its time): raise `MAX_LISTED` or `MAX_PAGES` in `scripts/backup-pitr.ts` in your own
+checkout, for this run only (don't commit it), and run it again. They only protect the laptop: a page is one
+request, and a million objects take a few hundred MB of memory.
 "No base backup … finished before …": run `sudo moz-backup base <env>` on the host, or pick a later time.
 - Never `gpg --decrypt` a wal-g object by hand: wal-g writes text-mode literal packets and gpg rewrites their line
   endings, which corrupts the zstd stream. `gpg --output - --unwrap` keeps the bytes; backup:verify does this.

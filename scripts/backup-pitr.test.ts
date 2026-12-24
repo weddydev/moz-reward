@@ -12,6 +12,8 @@ import {
   lastReplayed,
   listWalObjects,
   LiteralBody,
+  MAX_LISTED,
+  MAX_PAGES,
   MAX_SENTINELS,
   missingParts,
   newerWalElsewhere,
@@ -477,7 +479,7 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
         },
       ],
     });
-    const got = await listWalObjects(client, "moz-backups-staging", "staging/wal/", false);
+    const got = await listWalObjects(client, "moz-backups-staging", "staging/wal/", false, when);
     expect(got).toEqual([
       { key: "staging/wal/wal_005/a.zst", size: 10, lastModified: when },
       { key: "staging/wal/wal_005/b.zst", size: 20, lastModified: when },
@@ -503,10 +505,51 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
         },
       ],
     });
-    const got = await listWalObjects(client, "b", "staging/wal/", true);
+    const got = await listWalObjects(client, "b", "staging/wal/", true, when);
     expect(got).toEqual([
       { key: "staging/wal/wal_005/a.zst", versionId: "v1", size: 10, lastModified: when },
     ]);
     expect(asked.map((a) => a.name)).toEqual([ListObjectVersionsCommand.name]);
   });
+
+  /** A bucket of `pages` pages of 1,000 junk keys uploaded at `uploaded`, then one page with the genuine object. */
+  const flooded = (pages: number, uploaded: Date | undefined) => {
+    let asked = 0;
+    const junk = Array.from({ length: 1_000 }, (_, i) => ({ Key: `staging/wal/0junk${String(i)}`, VersionId: "v", Size: 1, LastModified: uploaded })); // prettier-ignore
+    const genuine = [{ Key: "staging/wal/wal_005/a.zst", VersionId: "v1", Size: 10, LastModified: when }]; // prettier-ignore
+    const client = {
+      send: () => {
+        const more = asked++ < pages;
+        const list = more ? junk : genuine;
+        return Promise.resolve({ Contents: list, Versions: list, IsTruncated: more, NextContinuationToken: "t", NextKeyMarker: "k" }); // prettier-ignore
+      },
+    } as unknown as Parameters<typeof listWalObjects>[0];
+    return { client, asked: () => asked };
+  };
+  const later = new Date(when.getTime() + 1);
+
+  it.each([false, true])(
+    "[P5-12] a flood of keys uploaded after the time limit is dropped page by page (versions: %s)",
+    async (versioned) => {
+      const { client, asked } = flooded(MAX_LISTED / 1_000 + 1, later);
+      const got = await listWalObjects(client, "b", "staging/wal/", versioned, when);
+      expect(got.map((o) => o.key)).toEqual(["staging/wal/wal_005/a.zst"]);
+      expect(asked()).toBe(MAX_LISTED / 1_000 + 2);
+    },
+  );
+
+  it.each([false, true])(
+    "[P5-12] what is kept and how long the listing runs both have a limit (versions: %s)",
+    async (versioned) => {
+      const kept = flooded(MAX_PAGES, when);
+      await expect(listWalObjects(kept.client, "b", "staging/wal/", versioned, when)).rejects.toThrow(/^more than 200000 objects under staging\/wal\/ from before .* \(RUNBOOK §6/); // prettier-ignore
+      expect(kept.asked()).toBe(MAX_LISTED / 1_000 + 1);
+      const long = flooded(MAX_PAGES + 10, later);
+      await expect(listWalObjects(long.client, "b", "staging/wal/", versioned, when)).rejects.toThrow(/^more than 2000 pages of objects under staging\/wal\/ \(RUNBOOK §6/); // prettier-ignore
+      expect(long.asked()).toBe(MAX_PAGES);
+      // An object without an upload time is kept: what needs it fails by name instead of missing it.
+      const untimed = await listWalObjects(flooded(1, undefined).client, "b", "staging/wal/", versioned, when); // prettier-ignore
+      expect(untimed).toHaveLength(1_001);
+    },
+  );
 });
