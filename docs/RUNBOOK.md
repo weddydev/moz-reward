@@ -1002,7 +1002,9 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
   (a settings-change consent record each), sends `PRIVATE_OFFER_CAP` (2) private offers to segment `new` as the scan
   shop's load owner, and waits up to 2 min for the worker to deliver them. `load-offers: FAIL … deliveries` stops the
   run before k6 (worker down, or a seed older than this London month: `remove`, then `seed` again). Private, because
-  staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. `remove`
+  staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. The launch
+  mix (`tests/load/launch.js`, P5-11 profiles too) claims the same offers: run `offers` after `seed`, or its result
+  says `flows skipped: claim`. `remove`
   deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).
 
 ## 38. Fraud monitor: flag review and actions (P4-08)

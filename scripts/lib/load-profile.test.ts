@@ -16,8 +16,9 @@ import { profileFor } from "../../tests/load/lib/profiles.js";
 const CLEAN = "k6-failures: internal 0 wrong-data 0 broken-flow 0 overload 0 limited 0";
 const K6 = (failures = CLEAN) =>
   [
-    'time="2026-12-23T04:39:13+05:30" level=info msg="k6-flows-skipped: claim" source=console',
+    'time="2026-12-23T04:39:13+05:30" level=info msg="k6-flows-skipped: none" source=console',
     "k6-flow: landing n 10 ok 10 refused 0 failed 0 p95 80ms p99 90ms",
+    "k6-flow: claim n 4 ok 3 refused 1 failed 0 p95 80ms p99 90ms",
     "k6-totals: requests 10 rate 5.0/s failed 0.00% dropped 0 max-vus 10",
     failures,
     "k6-target: actions p95 412ms (target < 300ms) missed, recorded",
@@ -77,14 +78,14 @@ describe("[P5-11] load profile result", () => {
     const r = profileResult(
       run({
         profile: profileFor("peak2x", { DURATION: "20s" }),
-        k6: { code: 0, out: K6().replace("skipped: claim", "skipped: claim,staff") },
+        k6: { code: 0, out: K6().replace("skipped: none", "skipped: claim,staff") },
         lags: null,
         cpu: [95, 90],
       }),
     );
     expect(r.lines).toContain("k6-flows-skipped: claim,staff");
     expect(r.notVerified).toEqual([
-      "flows skipped: staff",
+      "flows skipped: claim, staff",
       "queue lag not sampled",
       "server timings (the client was the bottleneck)",
       "the full profile (this run was reduced)",

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { launchOutDir, launchVerdict, queueLagCommand, queueLagMode } from "./load-launch";
 
 const K6_OK = [
-  "k6-flows-skipped: claim",
+  "k6-flows-skipped: none",
   "k6-flow: landing n 100 ok 100 refused 0 failed 0 p95 80ms p99 120ms",
+  "k6-flow: claim n 40 ok 30 refused 10 failed 0 p95 80ms p99 120ms",
   "k6-totals: requests 27000 rate 30.0/s failed 0.00% dropped 0 max-vus 60",
   "k6-thresholds: all passed",
 ].join("\n");
@@ -104,13 +105,16 @@ describe("[P2-16] launch runner", () => {
     const both = launchVerdict({
       ...base,
       lags: null,
-      k6Out: K6_OK.replace("claim", "claim,scans"),
+      k6Out: K6_OK.replace("skipped: none", "skipped: scans"),
     });
     expect(both.notVerified).toEqual(["scans", "queue-lag"]);
     expect(both.lines.at(-1)).toBe(
       "launch: NOT VERIFIED (flows skipped: scans; not checked: queue-lag)",
     );
-    const skipped = launchVerdict({ ...base, k6Out: K6_OK.replace("claim", "claim,scans") });
+    const skipped = launchVerdict({
+      ...base,
+      k6Out: K6_OK.replace("skipped: none", "skipped: scans"),
+    });
     expect(skipped.notVerified).toEqual(["scans"]);
     expect(skipped.lines.at(-1)).toBe("launch: NOT VERIFIED (flows skipped: scans)");
     expect(launchVerdict({ ...base, k6Code: 107, k6Out: "" }).reasons).toEqual([
@@ -122,10 +126,26 @@ describe("[P2-16] launch runner", () => {
     // k6 2.4.0, `k6 run tests/load/launch.js` without a token file, 23 Dec 2026.
     const line =
       'time="2026-12-23T04:39:13+05:30" level=info msg="k6-flows-skipped: claim,staff,scans" source=console';
-    const v = launchVerdict({ ...base, k6Out: K6_OK.replace("k6-flows-skipped: claim", line) });
-    expect(v.notVerified).toEqual(["staff", "scans"]);
+    const v = launchVerdict({ ...base, k6Out: K6_OK.replace("k6-flows-skipped: none", line) });
+    expect(v.notVerified).toEqual(["claim", "staff", "scans"]);
     expect(v.lines).toContain("k6-flows-skipped: claim,staff,scans");
-    expect(v.lines.at(-1)).toBe("launch: NOT VERIFIED (flows skipped: staff,scans)");
+    expect(v.lines.at(-1)).toBe("launch: NOT VERIFIED (flows skipped: claim,staff,scans)");
+  });
+
+  it("[P5-11] a run without load offers, or whose claims were all refused, says nothing about claims", () => {
+    const none = launchVerdict({
+      ...base,
+      k6Out: K6_OK.replace("skipped: none", "skipped: claim").replace(/k6-flow: claim.*\n/, ""),
+    });
+    expect(none.notVerified).toEqual(["claim"]);
+    const refused = launchVerdict({
+      ...base,
+      k6Out: K6_OK.replace("ok 30 refused 10", "ok 0 refused 40"),
+    });
+    expect(refused).toMatchObject({ pass: true, notVerified: ["claim (no successful one)"] });
+    expect(refused.lines.at(-1)).toBe(
+      "launch: NOT VERIFIED (not checked: claim (no successful one))",
+    );
   });
 
   it("[P2-16] calls the timings invalid when the wall clock and the monotonic clock part (laptop slept, WSL clock step)", () => {

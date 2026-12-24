@@ -3,7 +3,7 @@
  * seen during a deploy window, and one result. Timings and error rates are recorded, never judged (human, 8 Dec
  * 2026); an error in our code, a lost live event or an unfinished run is a problem. Pure; counts and timings only.
  */
-import { k6ConsoleLines } from "./load-launch";
+import { k6ConsoleLines, unprovenFlows } from "./load-launch";
 import type { LoadProfile } from "../../tests/load/lib/profiles.js";
 
 // ── the load client's CPU ─────────────────────────────────────────────────────────────────────────────────────
@@ -168,11 +168,9 @@ function readK6(part: Part, r: ProfileResult): void {
     r.problems.push(
       `errors in our code: ${wrong.map((c) => `${c} ${String(counts[c])}`).join(", ")}`,
     );
-  // Claim needs offers, which the launch mix has never sent (launch.js).
-  const skipped = (/^k6-flows-skipped: ([a-z,-]*)/m.exec(out)?.[1] ?? "")
-    .split(",")
-    .filter((f) => f !== "" && f !== "claim");
+  const { skipped, claim } = unprovenFlows(out);
   if (skipped.length > 0) r.notVerified.push(`flows skipped: ${skipped.join(", ")}`);
+  r.notVerified.push(...claim);
 }
 
 function readSse(part: Part, r: ProfileResult): void {
