@@ -8,6 +8,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { featuredSlots, offers, savedOffers, shops } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { lookupPostcodePrivately } from "@/server/integrations/postcodes";
+import { cacheUrl } from "@/server/jobs/connection";
 import { log } from "@/server/log";
 import {
   loadDrops,
@@ -30,6 +31,7 @@ import {
   makeUser,
   setShopStatus,
 } from "@/server/testing/factories";
+import { scanKeys } from "../support/redis-keys";
 
 /**
  * P3-05 (plan docs/phases/P3-05-plan.md §1, §3–4, §7): the feed service with an injected clock. The clock sits in
@@ -90,7 +92,7 @@ describe("[P3-05] only running offers, also from the cache", () => {
     expect(idsOf((await loadFeed(null, ALL, T)).cards)).toEqual([first]);
     await vi.waitFor(async () => {
       expect(
-        (await cacheRedis().keys(`${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`)).length,
+        (await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`)).length,
       ).toBeGreaterThan(0);
     });
     await db().update(offers).set({ status: "ended", endedAt: T }).where(eq(offers.id, first));
@@ -392,7 +394,7 @@ describe("[P3-05] near me", () => {
     });
 
     const redis = cacheRedis();
-    const keys = await redis.keys(`${env().REDIS_KEY_PREFIX}*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}*`);
     const values = await Promise.all(
       keys.map(async (k) => ((await redis.type(k)) === "string" ? await redis.get(k) : "")),
     );

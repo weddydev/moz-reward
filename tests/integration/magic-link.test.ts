@@ -7,13 +7,14 @@ import { MAGIC_LINK_LIMITS, checkMagicLinkRequest } from "@/server/auth/magic-li
 import { SYNTHETIC_EMAIL } from "@/server/auth/synthetic-account";
 import { testOwnerDb as db } from "@/server/db/client";
 import { verifications } from "@/server/db/schema";
-import { createRedis } from "@/server/jobs/connection";
+import { env } from "@/server/env";
 import { emailKey } from "@/server/security/email-key";
 import { ipKey, limiterKey, limiterRedis, userKey } from "@/server/security/rate-limit";
 import type * as TurnstileModule from "@/server/security/turnstile";
 import { confirmSignInLink, testEmail } from "../fixtures/auth";
 import { makeShop, makeStaff, makeUser } from "../fixtures/factories";
 import { countEmailsTo, firstLink, latestEmailTo } from "../support/mailpit";
+import { scanKeys } from "../support/redis-keys";
 
 // Cloudflare outage on demand; the real verifier otherwise.
 const outage = vi.hoisted(() => ({ reason: null as null | string }));
@@ -119,9 +120,8 @@ describe("[P0-06] magic-link request checks (Turnstile + SECURITY §6 limits)", 
   it("never puts the email address in a Redis key", async () => {
     const email = testEmail("keyprivacy");
     await checkMagicLinkRequest({ email, ip: ip(), turnstileToken: TURNSTILE_BYPASS_TOKEN });
-    const redis = createRedis("limiter");
-    const keys = await redis.keys("*magic-link*");
-    await redis.quit();
+    const all = await scanKeys(env().REDIS_URL, `${env().REDIS_KEY_PREFIX}*`);
+    const keys = all.filter((k) => k.includes("magic-link"));
     expect(keys.length).toBeGreaterThan(0);
     expect(keys.some((k) => k.includes(email) || k.includes("@"))).toBe(false);
   });

@@ -11,6 +11,7 @@ import { env } from "@/server/env";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { makeCustomerProfile, makeMembership, makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
+import { scanKeys } from "../support/redis-keys";
 
 /** P3-01. Any signed-in account sends feedback on its own current membership only. */
 const SIGNED_IN: Role[] = [
@@ -54,7 +55,7 @@ authzMatrix("sendFeedbackAction", {
 beforeAll(async () => {
   await db().insert(featureFlags).values({ key: "ai_review_help", enabled: true, description: "" });
   // An earlier test file may have used up today's drafts.
-  const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}review-help:*`);
+  const old = await scanKeys(env().REDIS_URL, `${env().REDIS_KEY_PREFIX}review-help:*`);
   if (old.length > 0) await limiterRedis().del(...old);
 });
 async function draft(

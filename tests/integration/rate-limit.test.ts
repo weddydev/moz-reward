@@ -2,6 +2,7 @@ import { createServer, type AddressInfo, type Socket } from "node:net";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import { createRedis } from "@/server/jobs/connection";
 import { log } from "@/server/log";
@@ -21,6 +22,7 @@ import {
   tooManyRequests,
   userKey,
 } from "@/server/security/rate-limit";
+import { scanKeys } from "../support/redis-keys";
 
 const redis = createRedis("limiter");
 const limiter = createLimiter(redis);
@@ -150,7 +152,7 @@ describe("[P0-05] sliding-window rate limiter (real Redis)", () => {
   it("expires its Redis key after the window (no unbounded growth)", async () => {
     const k = key();
     await limiter({ key: k, max: 5, windowSec: 30, now: Date.now(), onError: "closed" });
-    const keys = await redis.keys(`*rl:${k}`);
+    const keys = await scanKeys(env().REDIS_URL, `${env().REDIS_KEY_PREFIX}*rl:${k}`);
     expect(keys).toHaveLength(1);
     const ttl = await redis.pttl(keys[0] ?? "");
     expect(ttl).toBeGreaterThan(0);

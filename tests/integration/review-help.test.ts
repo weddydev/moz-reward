@@ -33,6 +33,7 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { scanKeys } from "../support/redis-keys";
 
 /** P3-02 / P3-02b: `POST /api/me/review-help` end to end with the built-in writer (plan §2; design check HIGH-1). */
 const FLAG = "ai_review_help";
@@ -83,7 +84,7 @@ const refused = (code: string, message?: string) => ({
 
 beforeEach(async () => {
   writer = vi.spyOn(draftWriter, "draft");
-  const old = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}review-help:*`);
+  const old = await scanKeys(env().REDIS_URL, `${env().REDIS_KEY_PREFIX}review-help:*`);
   if (old.length > 0) await limiterRedis().del(...old);
   await db()
     .insert(featureFlags)
@@ -281,7 +282,10 @@ describe("[P3-02b] drafts per customer per UK day (design check HIGH-1)", () => 
     await take("2026-10-24T22:59:59Z");
     await take("2026-10-24T23:00:00Z");
     await expect(take("2026-10-25T23:59:59Z")).rejects.toMatchObject({ code: "RATE_LIMITED" });
-    const keys = await limiterRedis().keys(`${env().REDIS_KEY_PREFIX}review-help:*:${userId}`);
+    const keys = await scanKeys(
+      env().REDIS_URL,
+      `${env().REDIS_KEY_PREFIX}review-help:*:${userId}`,
+    );
     expect(keys).toHaveLength(5);
     for (const key of keys) {
       const ttl = await limiterRedis().ttl(key);

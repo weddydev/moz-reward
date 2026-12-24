@@ -1,5 +1,6 @@
 import "../scripts/load-env";
 import { assertDatabaseReachable, lockTestDatabases, prepareWorkerDatabases } from "./support/db";
+import { removeRunKeys } from "./support/redis-keys";
 import { ensureBucket } from "./support/storage";
 import type { TestProject } from "vitest/node";
 
@@ -38,6 +39,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
   project.provide("redisRunId", await run.__mozIntegrationSetup);
   return async () => {
     lock.projects -= 1;
-    if (lock.projects === 0) await lock.release?.();
+    if (lock.projects > 0) return;
+    try {
+      // KI-248: left behind, every run's keys made each later run's scans slower (93,000 of them on one laptop).
+      const { REDIS_URL, REDIS_CACHE_URL } = project.config.env;
+      for (const url of [REDIS_URL, REDIS_CACHE_URL])
+        if (typeof url === "string")
+          await removeRunKeys(url, project.getProvidedContext().redisRunId);
+    } finally {
+      await lock.release?.();
+    }
   };
 }
