@@ -11,7 +11,7 @@ import { testOwnerDb as db, type Transaction } from "@/server/db/client";
 import { dbFailureKind } from "@/server/db/pg-error";
 import { auditLogs, featureFlags } from "@/server/db/schema";
 import { ERROR_MESSAGES } from "@/server/errors";
-import { type Executor, transaction, withScope } from "@/server/repos/_base";
+import { adminSnapshot, type Executor, transaction, withScope } from "@/server/repos/_base";
 import { upsertFlag } from "@/server/repos/flags";
 import { type FlagKey, readFlagStates } from "@/server/services/flags";
 import { makeActor } from "@/server/testing/factories";
@@ -232,6 +232,7 @@ describe("[P5-11] C-209: busy only when nothing can have been saved", () => {
       (scope: AdminScope) => upsertFlag(scope, flag(true)),
       (scope: AdminScope) => transaction(scope, (own) => upsertFlag(scope, flag(true), own)),
       (scope: AdminScope) => withScope(scope, (q) => q.execute(sql`SELECT 1`)),
+      (scope: AdminScope) => adminSnapshot(scope, () => upsertFlag(scope, flag(true))),
     ]) {
       const out = await run({
         transaction: true,

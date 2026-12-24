@@ -216,6 +216,7 @@ export function adminSnapshot<T>(
   scope: AdminScope,
   fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
+  noteSeparateWork();
   return insideTransaction.run({ separateWork: false }, () =>
     dbAs(roleFor(scope)).transaction(
       async (tx) => {
