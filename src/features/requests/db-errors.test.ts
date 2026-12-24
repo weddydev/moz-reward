@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BUSY_RETRY_AFTER_SEC } from "@/server/db/pg-error";
 import { AppError, ERROR_MESSAGES } from "@/server/errors";
 
 /**
@@ -10,7 +11,7 @@ import { AppError, ERROR_MESSAGES } from "@/server/errors";
 const captureBusy = vi.hoisted(() => vi.fn());
 vi.mock("@/server/observability/busy", () => ({ captureBusy }));
 
-const { BUSY_RETRY_AFTER_SEC, decisionDbErrors, SHOP_BUSY } = await import("./db-errors");
+const { decisionDbErrors, SHOP_BUSY } = await import("./db-errors");
 
 const ctx = { action: "requests.approve", shopId: "shop-1", requestId: "req-1" };
 const pgErr = (code: string): Error =>
@@ -66,6 +67,7 @@ describe("[P2-16] C-209: decisionDbErrors", () => {
         shopId: "shop-1",
         requestId: "req-1",
         sqlstate: code,
+        group: "decisions",
       });
       expect(JSON.stringify(captureBusy.mock.calls)).not.toMatch(/query|parameters|params|user-id/);
     },
@@ -75,7 +77,7 @@ describe("[P2-16] C-209: decisionDbErrors", () => {
     const err = await thrown(() => decisionDbErrors(() => Promise.reject(pgErr("57014")), ctx));
     expect(err).toMatchObject({ code: "UNAVAILABLE", message: ERROR_MESSAGES.UNAVAILABLE });
     expect(SHOP_BUSY).toBe(
-      "The shop is busy with other approvals, so nothing was recorded. Please try again.",
+      "The shop is busy with other approvals, so nothing was recorded. Please try again in a few seconds.",
     );
   });
 

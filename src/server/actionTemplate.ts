@@ -11,7 +11,8 @@ import "server-only";
  *                       enqueues it after commit (survives a crash in between). `afterCommit` is only for
  *                       in-process follow-ups that may be lost (cache invalidation, logs), never for delivery
  *   8. Result         – `{ ok, data }` or `{ ok: false, error }`; AppErrors keep their safe message, anything
- *                       else is logged with the request id and shown as a generic message
+ *                       else is logged with the request id and shown as a generic message. A lock wait or statement
+ *                       timeout answers UNAVAILABLE, only when all of the action's work was rolled back (C-209)
  *
  * Validation runs before authorisation because policies need the validated ids (e.g. shopId). Anonymous
  * callers are refused before validation, so they learn nothing about the schema or the data (DECISIONS).
@@ -34,12 +35,14 @@ import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Scope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { BUSY_RETRY_AFTER_SEC, dbFailureKind, pgError } from "@/server/db/pg-error";
 import { AppError, errorResult, isAppError, type Result, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import type { JobName, JobPayload, QueueName } from "@/server/jobs/registry";
 import { requestLogger } from "@/server/log";
+import { captureBusy } from "@/server/observability/busy";
 import { reportUnexpected } from "@/server/observability/sentry";
-import { transaction } from "@/server/repos/_base";
+import { transaction, wasRolledBackWhole } from "@/server/repos/_base";
 import { readBody } from "@/server/security/body";
 import { ipKey, ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
@@ -142,6 +145,23 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
+ * C-209 (P5-11): what a failed action transaction answers. A lock wait (55P03) or statement timeout (57014) is busy
+ * (UNAVAILABLE, try again) when the error ended the transaction before COMMIT and the action did no database work on
+ * another connection: then nothing of it is saved. An error at COMMIT (outcome unknown), after separate work, or from
+ * an action without the template's transaction (an earlier step may be saved) stays as it is, so INTERNAL.
+ */
+function busyOr(err: unknown, action: string, scope: Scope, requestId: string): unknown {
+  if (isAppError(err) || dbFailureKind(err) !== "busy" || !wasRolledBackWhole(err)) return err;
+  captureBusy({
+    action,
+    requestId,
+    sqlstate: pgError(err).code ?? "unknown",
+    ...(scope.kind === "shop" ? { shopId: scope.shopId } : {}),
+  });
+  return new AppError("UNAVAILABLE", undefined, undefined, { retryAfterSec: BUSY_RETRY_AFTER_SEC });
+}
+
+/**
  * Steps 1–8 for one call. Shared by actions and route handlers.
  * admin-scope: the action's own transaction; the repositories it calls are checked by moz/admin-read.
  */
@@ -202,6 +222,8 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
         const entry = spec.audit?.(input, ctx, result);
         if (entry) await writeAudit(tx, { actor: scope, ...entry, ip: facts.ip });
         return result;
+      }).catch((err: unknown) => {
+        throw busyOr(err, spec.name, scope, facts.requestId);
       })
     : await spec.handler(input, ctx, {
         tx: undefined,

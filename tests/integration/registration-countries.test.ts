@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
@@ -225,5 +225,23 @@ describe("[DI-01] approval copies the country", () => {
       .from(applications)
       .where(eq(applications.id, app.id));
     expect(row?.status).toBe("pending");
+  });
+});
+
+describe("[P5-11] the country checks of 0145", () => {
+  it("are validated (0158), and refuse a country outside the registry", async () => {
+    const rows = await db().execute<{ conname: string; convalidated: boolean }>(sql`
+      SELECT conname, convalidated FROM pg_constraint
+      WHERE conname IN ('shops_country', 'applications_country') ORDER BY conname`);
+    expect([...rows]).toEqual([
+      { conname: "applications_country", convalidated: true },
+      { conname: "shops_country", convalidated: true },
+    ]);
+    const app = await makeApplication({});
+    await expect(
+      db().execute(sql`UPDATE applications SET country = 'FR' WHERE id = ${app.id}`),
+    ).rejects.toMatchObject({
+      cause: { code: "23514", constraint_name: "applications_country" },
+    });
   });
 });

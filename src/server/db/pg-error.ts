@@ -32,9 +32,12 @@ export function pgError(err: unknown): { code?: string; constraint?: string } {
 const PG_CONTENTION = new Set(["40001", "40P01"]);
 /**
  * Waited too long (C-209): a lock wait past a transaction's `lock_timeout` (55P03) or a statement past the
- * session's `statement_timeout` (57014). The transaction is rolled back whole, so nothing was recorded.
+ * session's `statement_timeout` (57014). A transaction it happened in rolls back whole; whether that was all the
+ * work is the caller's to know (`wasRolledBackWhole`, repos/_base.ts).
  */
 const PG_BUSY = new Set(["55P03", "57014"]);
+/** Retry-After of a busy answer, in seconds, where a route sends one. */
+export const BUSY_RETRY_AFTER_SEC = 5;
 
 /** C-209: whether a database error is contention, busy, or neither (null: not one a caller answers here). */
 export function dbFailureKind(err: unknown): "contention" | "busy" | null {

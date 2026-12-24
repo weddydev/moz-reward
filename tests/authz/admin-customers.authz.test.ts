@@ -1,15 +1,12 @@
 import { beforeAll, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { requireAdminRole } from "@/server/authz";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import type { AdminScope } from "@/server/authz/scope";
-import { isAppError } from "@/server/errors";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import {
   listPendingCustomerRequests,
   readAdminCustomerDetail,
 } from "@/server/services/admin-customers";
-import { authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
+import { adminServiceResult, authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
 import { currentTotp, giveAuthenticators } from "../support/authenticator";
 
 // Outside a request: no headers (signed out for getSession) and a cookie store that holds nothing.
@@ -74,21 +71,6 @@ async function myCode(): Promise<string> {
   return currentTotp(secrets.get(userId));
 }
 
-/** A service read behind the admin gate the pages use (any admin role), as an action-shaped result. */
-async function adminService(run: (scope: AdminScope) => Promise<unknown>) {
-  try {
-    const scope = await requireAdminRole(
-      ["owner", "support", "moderator", "finance"],
-      await currentPrincipal(),
-    );
-    return { ok: true as const, data: await run(scope) };
-  } catch (err) {
-    if (isAppError(err))
-      return { ok: false as const, error: { code: err.code, message: err.message } };
-    throw err;
-  }
-}
-
 authzMatrix("searchCustomersAction", {
   allow: ACTORS,
   run: () => searchCustomersAction({ q: "Nobody Here", filter: "", after: null }),
@@ -108,12 +90,12 @@ authzMatrix("unblockCustomerAction", {
 
 authzMatrix("service readAdminCustomerDetail (customer page)", {
   allow: ACTORS,
-  run: () => adminService((scope) => readAdminCustomerDetail(scope, newId())),
+  run: () => adminServiceResult((scope) => readAdminCustomerDetail(scope, newId())),
 });
 
 authzMatrix("service listPendingCustomerRequests (data requests page)", {
   allow: ACTORS,
-  run: () => adminService((scope) => listPendingCustomerRequests(scope)),
+  run: () => adminServiceResult((scope) => listPendingCustomerRequests(scope)),
 });
 
 authzMatrix("findRecoveryShopsAction", {

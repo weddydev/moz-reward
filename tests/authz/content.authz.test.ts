@@ -1,17 +1,14 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { requireAdminRole } from "@/server/authz";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import type { AdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { contentSettings, gamePlatformSettings } from "@/server/db/schema";
-import { isAppError } from "@/server/errors";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { readAwardCapCard } from "@/server/services/award-cap";
 import { readContentSettingsEditor } from "@/server/services/content-settings-admin";
 import { readGamePlatformSettingsCard } from "@/server/services/game";
-import { authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
+import { adminServiceResult, authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
 import { currentTotp, giveAuthenticators } from "../support/authenticator";
 
 // Outside a request: no headers (signed out for getSession) and a cookie store that holds nothing.
@@ -60,24 +57,9 @@ async function myCode(): Promise<string> {
   return currentTotp(secrets.get(userId));
 }
 
-/** The card's read behind the admin gate the page uses (any admin role), as an action-shaped result. */
-async function adminService(run: (scope: AdminScope) => Promise<unknown>) {
-  try {
-    const scope = await requireAdminRole(
-      ["owner", "support", "moderator", "finance"],
-      await currentPrincipal(),
-    );
-    return { ok: true as const, data: await run(scope) };
-  } catch (err) {
-    if (isAppError(err))
-      return { ok: false as const, error: { code: err.code, message: err.message } };
-    throw err;
-  }
-}
-
 authzMatrix("service readAwardCapCard (/admin/content)", {
   allow: ["admin_owner", "admin_moderator"],
-  run: () => adminService((scope) => readAwardCapCard(scope)),
+  run: () => adminServiceResult((scope) => readAwardCapCard(scope)),
 });
 
 authzMatrix("stepUpForAwardCapAction", {
@@ -104,12 +86,12 @@ const STALE = "2000-01-01T00:00:00.000000Z";
 
 authzMatrix("service readContentSettingsEditor (/admin/content)", {
   allow: ["admin_owner", "admin_moderator"],
-  run: () => adminService((scope) => readContentSettingsEditor(scope)),
+  run: () => adminServiceResult((scope) => readContentSettingsEditor(scope)),
 });
 
 authzMatrix("service readGamePlatformSettingsCard (/admin/content)", {
   allow: ["admin_owner", "admin_moderator"],
-  run: () => adminService((scope) => readGamePlatformSettingsCard(scope)),
+  run: () => adminServiceResult((scope) => readGamePlatformSettingsCard(scope)),
 });
 
 authzMatrix("saveContentSettingAction", {

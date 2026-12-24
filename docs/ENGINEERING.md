@@ -62,6 +62,7 @@ Route handlers (SSE, uploads) follow the same steps plus `Origin` checks for mut
 
 - `AppError` with stable codes (`NOT_FOUND`, `FORBIDDEN`, `LIMIT_REACHED`, `CONFLICT`, `VALIDATION`, `PLAN_RESTRICTED`, …) mapped to friendly UK-English messages in one place.
 - Expected failures are values (Result), unexpected ones are exceptions caught at the boundary, logged with request ID, reported to Sentry, and shown as a generic friendly error.
+- A database lock wait (55P03) or statement timeout (57014) in an action answers busy (`UNAVAILABLE`, Retry-After 5 s in routes; `observability/busy.ts`) only when nothing can have been saved: thrown inside the template's own transaction, before COMMIT, with no database work on another connection. Everything else stays `INTERNAL`, so pass `tx` to every repository call in a transactional action (C-209, P5-11).
 - Every external call (email, push, AI, storage, postcodes) has a timeout, retry policy where safe, and a defined fallback. The app never hangs on a third party.
 - Jobs are idempotent and retry with backoff; poison messages land in a dead-letter queue. Job payloads are versioned so old and new workers coexist during a rolling deploy.
 - Infrastructure failures have a defined, tested behaviour: Redis down → auth and money endpoints fail closed with a friendly 503, public reads fail open; email provider down → secondary provider; SSE down → clients fall back to polling.

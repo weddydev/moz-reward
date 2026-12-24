@@ -50,6 +50,7 @@ const report = (shopId = SHOP_A, sqlstate = "55P03") => ({
   shopId,
   sqlstate,
   requestId: "req-1",
+  group: "decisions",
 });
 
 beforeEach(() => {
@@ -108,7 +109,7 @@ describe("[P2-16] C-209: captureBusy", () => {
     expect(h.raiseAlert).toHaveBeenCalledWith({
       kind: "error.unexpected",
       category: "ops",
-      detail: { where: "decisions busy", busy: BUSY_ALERT.count, windowMin: 5 },
+      detail: { where: "actions busy", busy: BUSY_ALERT.count, windowMin: 5 },
     });
     // The rest of the window adds nothing; the next window's burst (other shops too) alerts again.
     for (let i = 0; i < 50; i++) captureBusy(report(SHOP_B), 200 + i);
@@ -130,6 +131,30 @@ describe("[P2-16] C-209: captureBusy", () => {
     // Once the first entries pass the window, the sweep frees room and the new shop is sent.
     captureBusy(report(shop(MAX_TRACKED_SHOPS)), BUSY_SENTRY_WINDOW_MS + 10);
     expect(h.captureMessage).toHaveBeenCalledTimes(MAX_TRACKED_SHOPS + 1);
+  });
+
+  it("[P5-11] C-209: other actions are grouped by name, with or without a shop, and don't hide each other", () => {
+    const other = (action: string, shopId?: string) => ({
+      action,
+      sqlstate: "57014",
+      requestId: "req-2",
+      ...(shopId ? { shopId } : {}),
+    });
+    captureBusy(report(SHOP_A), 0);
+    captureBusy(other("offers.create", SHOP_A), 1);
+    captureBusy(other("join.shop"), 2);
+    captureBusy(other("join.shop"), 3); // same action, no shop: throttled
+    captureBusy(other("flags.set"), 4);
+    expect(h.scope.setFingerprint.mock.calls).toEqual([
+      [["db-busy", "decisions"]],
+      [["db-busy", "offers.create"]],
+      [["db-busy", "join.shop"]],
+      [["db-busy", "flags.set"]],
+    ]);
+    expect(h.warn).toHaveBeenCalledTimes(5);
+    expect(h.warn.mock.calls[2]?.[0]).toEqual({ sqlstate: "57014" });
+    const tags = h.scope.setTag.mock.calls as [string, string][];
+    expect(tags.filter(([k]) => k === "shop_id")).toHaveLength(2);
   });
 
   it("[P2-16] C-209: 20 busy answers spread over more than 5 min raise no alert", () => {

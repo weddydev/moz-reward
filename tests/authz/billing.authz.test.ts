@@ -4,17 +4,14 @@ import { beforeAll, vi } from "vitest";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
 import { hotp } from "@/server/auth/totp";
-import { requireAdminRole } from "@/server/authz";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import type { AdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { twoFactors } from "@/server/db/schema";
 import { env } from "@/server/env";
-import { isAppError } from "@/server/errors";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { listApplicationsPage, readApplicationDetail } from "@/server/services/applications";
 import { readPlansPage } from "@/server/services/billing";
-import { authzMatrix, type Role, ROLES, VIEWING_AS, world } from "./harness";
+import { adminServiceResult, authzMatrix, type Role, ROLES, VIEWING_AS, world } from "./harness";
 import { activation, SETTINGS, setSettings, today } from "../support/billing";
 
 // Outside a request: no headers (signed out for getSession) and a cookie store that holds nothing.
@@ -79,21 +76,6 @@ beforeAll(async () => {
   // Issuing needs the supplier's invoice details, so allowed activations and renewals reach the scoped lookup.
   await setSettings();
 });
-
-/** A service read behind the admin gate the pages use (any admin role), as an action-shaped result. */
-async function adminService(run: (scope: AdminScope) => Promise<unknown>) {
-  try {
-    const scope = await requireAdminRole(
-      ["owner", "support", "moderator", "finance"],
-      await currentPrincipal(),
-    );
-    return { ok: true as const, data: await run(scope) };
-  } catch (err) {
-    if (isAppError(err))
-      return { ok: false as const, error: { code: err.code, message: err.message } };
-    throw err;
-  }
-}
 
 async function asResult(res: Response): Promise<ActionResult<unknown>> {
   if (res.status === 303) return { ok: true, data: null };
@@ -190,16 +172,16 @@ authzMatrix("GET /api/shops/[shopId]/invoices/[id]", {
 authzMatrix("service readApplicationDetail (application detail page)", {
   allow: READERS,
   allowCodes: ["NOT_FOUND"],
-  run: () => adminService((scope) => readApplicationDetail(scope, newId())),
+  run: () => adminServiceResult((scope) => readApplicationDetail(scope, newId())),
 });
 
 authzMatrix("service listApplicationsPage (applications list page)", {
   allow: READERS,
   run: () =>
-    adminService((scope) => listApplicationsPage(scope, { status: "pending", after: null })),
+    adminServiceResult((scope) => listApplicationsPage(scope, { status: "pending", after: null })),
 });
 
 authzMatrix("service readPlansPage (Plans & payments page)", {
   allow: ACTIVATORS,
-  run: () => adminService((scope) => readPlansPage(scope, { type: null, page: 0 })),
+  run: () => adminServiceResult((scope) => readPlansPage(scope, { type: null, page: 0 })),
 });

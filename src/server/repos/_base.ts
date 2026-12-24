@@ -101,15 +101,45 @@ function assertSameScope(tx: Transaction, scope: Scope): void {
   }
 }
 
-const insideTransaction = new AsyncLocalStorage<true>();
+/** `separateWork`: code inside the transaction also used another connection, whose work a rollback doesn't undo. */
+type TransactionFrame = { separateWork: boolean };
+const insideTransaction = new AsyncLocalStorage<TransactionFrame>();
+
+/** Called wherever a repository leaves the caller's transaction (a read counts too: it can't be told apart here). */
+function noteSeparateWork(): void {
+  const frame = insideTransaction.getStore();
+  if (frame) frame.separateWork = true;
+}
+
+/** Errors that ended a `transaction()` before COMMIT, with no work on another connection. */
+const rolledBackWhole = new WeakSet<object>();
+
+/**
+ * C-209 (P5-11): true when `err` was thrown inside a `transaction()` before its COMMIT and all the database work of
+ * that call was in that one transaction, so nothing it did is saved. False for an error at COMMIT (the outcome is
+ * unknown), after work on another connection, or from anywhere else.
+ */
+export const wasRolledBackWhole = (err: unknown): boolean =>
+  typeof err === "object" && err !== null && rolledBackWhole.has(err);
 
 /** Runs `fn` in one transaction for an authorised caller, with the scope's RLS settings applied first. */
 export function transaction<T>(scope: Scope, fn: (tx: Transaction) => Promise<T>): Promise<T> {
-  return insideTransaction.run(true, () =>
+  noteSeparateWork(); // called inside another transaction: this one commits on its own
+  const frame: TransactionFrame = { separateWork: false };
+  return insideTransaction.run(frame, () =>
     dbAs(roleFor(scope)).transaction(async (tx) => {
-      if (needsSettings(scope)) await applySettings(tx, scope);
-      txScopes.set(tx, scope);
-      return fn(tx);
+      try {
+        if (needsSettings(scope)) await applySettings(tx, scope);
+        txScopes.set(tx, scope);
+        return await fn(tx);
+      } catch (err) {
+        if (typeof err === "object" && err !== null) {
+          // An inner transaction() may have marked the same error; the outer one decides again.
+          if (frame.separateWork) rolledBackWhole.delete(err);
+          else rolledBackWhole.add(err);
+        }
+        throw err;
+      }
     }, txConfig(scope)),
   );
 }
@@ -128,7 +158,7 @@ export function testWorkerTransaction<T>(
   fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   if (env().APP_ENV !== "test") throw new Error("testWorkerTransaction is for test hooks only");
-  return insideTransaction.run(true, () =>
+  return insideTransaction.run({ separateWork: false }, () =>
     owner.transaction(async (tx) => {
       await setup(tx);
       await tx.execute(sql`SET LOCAL ROLE moz_worker`);
@@ -153,6 +183,7 @@ export async function withScope<T>(
     assertSameScope(tx, scope);
     return fn(tx);
   }
+  noteSeparateWork();
   const pool = dbAs(roleFor(scope));
   if (!needsSettings(scope)) return fn(pool);
   return pool.transaction(async (own) => {
@@ -185,7 +216,8 @@ export function adminSnapshot<T>(
   scope: AdminScope,
   fn: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
-  return insideTransaction.run(true, () =>
+  noteSeparateWork();
+  return insideTransaction.run({ separateWork: false }, () =>
     dbAs(roleFor(scope)).transaction(
       async (tx) => {
         await applySettings(tx, scope);
@@ -231,6 +263,7 @@ export function adminRead<T>(
  * Tenant and public scopes never get a raw pool (use `withScope` / `transaction`).
  */
 export function poolFor(scope: AuthScope | SystemScope): Database {
+  noteSeparateWork();
   return dbAs(roleFor(scope));
 }
 
@@ -239,7 +272,7 @@ export function poolFor(scope: AuthScope | SystemScope): Database {
  * sending email) check this and refuse, so a rolled-back transaction can never leave a job pointing at rows
  * that do not exist.
  */
-export const isInsideTransaction = (): boolean => insideTransaction.getStore() === true;
+export const isInsideTransaction = (): boolean => insideTransaction.getStore() !== undefined;
 
 const withExtra = (base: SQL, extra: ReadonlyArray<SQL | undefined>): SQL =>
   extra.length === 0 ? base : (and(base, ...extra) ?? base);

@@ -1,5 +1,5 @@
 import "server-only";
-import { dbFailureKind, pgError } from "@/server/db/pg-error";
+import { BUSY_RETRY_AFTER_SEC, dbFailureKind, pgError } from "@/server/db/pg-error";
 import { AppError, ERROR_MESSAGES } from "@/server/errors";
 import { captureBusy } from "@/server/observability/busy";
 
@@ -8,11 +8,13 @@ import { captureBusy } from "@/server/observability/busy";
  * export actions only), so the unit tests can reach it.
  */
 
-/** Approve, owner approve and scan award: the shop's receipt counter is queued (DECISIONS 8 Dec "C-209 fixed"). */
+/**
+ * Approve, owner approve and scan award: the shop's receipt counter is queued (DECISIONS 8 Dec "C-209 fixed"). The
+ * copy carries the retry hint (`BUSY_RETRY_AFTER_SEC`): an action's result has no Retry-After, and no client backs
+ * off by itself. The form keeps what was typed and the member taps again.
+ */
 export const SHOP_BUSY =
-  "The shop is busy with other approvals, so nothing was recorded. Please try again.";
-/** Sent as Retry-After where a route answers; the form keeps what was typed and the member taps again. */
-export const BUSY_RETRY_AFTER_SEC = 5;
+  "The shop is busy with other approvals, so nothing was recorded. Please try again in a few seconds.";
 
 /**
  * Runs a decision's service call inside the action's handler. A deadlock or serialisation failure (two decisions
@@ -36,6 +38,7 @@ export async function decisionDbErrors<T>(
         action: ctx.action,
         shopId: ctx.shopId,
         requestId: ctx.requestId,
+        group: "decisions",
         sqlstate: pgError(err).code ?? "unknown",
       });
       throw new AppError("UNAVAILABLE", ctx.busyMessage ?? ERROR_MESSAGES.UNAVAILABLE, undefined, {
