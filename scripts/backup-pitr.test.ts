@@ -12,6 +12,7 @@ import {
   lastReplayed,
   listWalObjects,
   LiteralBody,
+  MAX_JSON_BYTES,
   MAX_LISTED,
   MAX_PAGES,
   MAX_SENTINELS,
@@ -235,6 +236,23 @@ describe("[P5-12] objects someone with the host's backup token added to the buck
     ])
       // prettier-ignore
       expect(missingParts(none, have)).toBeNull();
+  });
+
+  it("[P5-12] 10,000 made-up partition names are checked at once, not one by one against every file", () => {
+    const part = (n: number) => `part_${String(n)}.tar.zst`;
+    const have = Array.from({ length: 20_000 }, (_, i) => `${dir}/tar_partitions/${part(i)}`);
+    const sets = { TarFileSets: Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [part(15_000 + i), []])) }; // prettier-ignore
+    const begun = performance.now();
+    expect(missingParts(sets, have)).toHaveLength(5_000);
+    // About 5 ms with a set; comparing every pair took many seconds.
+    expect(performance.now() - begun).toBeLessThan(1_000);
+  });
+
+  it("[P5-12] a JSON file over the limit is refused from its listed size, before anything is downloaded", () => {
+    const sized = (size: number) =>
+      baseObjects().map((x) => (x.key.endsWith("/files_metadata.json") ? { ...x, size } : x));
+    expect(() => names(sized(MAX_JSON_BYTES + 1))).toThrow(/files_metadata\.json is larger than 1048576 bytes/); // prettier-ignore
+    expect(names(sized(MAX_JSON_BYTES))).toEqual(names(baseObjects()));
   });
 
   const sentinel = (n: number, when: Date) =>

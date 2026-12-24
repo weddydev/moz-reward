@@ -66,7 +66,7 @@ export const MAX_PAGES = 2_000;
 export const MAX_SENTINELS = 100;
 /** An upload to a base backup this long after its stop sentinel was not made by wal-g (its sentinel goes up last). */
 export const BASE_SLACK_MS = 5_000;
-const MAX_JSON_BYTES = 1024 * 1024;
+export const MAX_JSON_BYTES = 1024 * 1024;
 /** A WAL segment is 16 MiB before compression. */
 const MAX_WAL_PLAIN = 64 * 1024 * 1024;
 const MAX_DATA_PLAIN = 4 * 1024 ** 3;
@@ -261,13 +261,14 @@ export function missingParts(filesMetadata: unknown, names: string[]): string[] 
   if (typeof sets !== "object" || sets === null) return null;
   const listed = Object.keys(sets);
   if (listed.length === 0) return null;
-  return listed.filter((part) => !names.some((n) => n.endsWith(`/tar_partitions/${part}`)));
+  const have = new Set(names.map((n) => n.split("/tar_partitions/")[1]));
+  return listed.filter((part) => !have.has(part));
 }
 
 /**
  * What the restore needs from the base backup's own WAL folder: its files and sentinel (without what was added after
  * it), and its timeline's WAL from its start segment up to WAL_SLACK_MS after the target. Throws on an unknown file in
- * the base backup, a missing file or start segment, or more than MAX_OBJECTS / MAX_BYTES.
+ * the base backup, a missing file or start segment, a JSON file over MAX_JSON_BYTES, or more than MAX_OBJECTS / MAX_BYTES.
  */
 export function selectObjects(
   objects: Map<string, Version>,
@@ -328,6 +329,11 @@ export function selectObjects(
     fail(
       `${String(selected.length)} objects to fetch, more than ${String(MAX_OBJECTS)}: take a newer base backup (moz-backup base)`,
     );
+  }
+  // By the listed size, before any download (fetchTo takes no more bytes than listed).
+  for (const s of selected) {
+    if (s.kind === "json" && s.size > MAX_JSON_BYTES)
+      fail(`${printable(s.key)} is larger than ${String(MAX_JSON_BYTES)} bytes`);
   }
   const bytes = selected.reduce((sum, s) => sum + s.size, 0);
   if (bytes > MAX_BYTES) fail(`${String(bytes)} bytes to fetch, more than ${String(MAX_BYTES)}`);
@@ -990,8 +996,6 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       await pool(selected, 8, async (s, i) => {
         const first = await fetchTo(s3, bucket, s, files[i] ?? "");
         if (s.kind === "json") {
-          if (s.size > MAX_JSON_BYTES)
-            fail(`${printable(s.key)} is larger than ${String(MAX_JSON_BYTES)} bytes`);
           try {
             JSON.parse(readFileSync(files[i] ?? "", "utf8"));
           } catch {
