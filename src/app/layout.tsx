@@ -73,7 +73,7 @@ export default async function RootLayout({
         <Suspense fallback={null}>
           <AccountPreferences />
         </Suspense>
-        {/* Drops a cached member card that isn't this account's (P1-14). */}
+        {/* Drops a cached member card that isn't this account's (P1-14); ties push to the signed-in session (P5-14). */}
         <Suspense fallback={null}>
           <CardOwnerGuard />
         </Suspense>

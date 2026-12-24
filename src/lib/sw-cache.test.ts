@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 
 /**
  * P5-02 (plan docs/plans/p5-02.md §5): the service worker's caches, snapshots and update rules, run from `public/sw.js`
- * itself in a sandbox with an in-memory Cache API. The browser half is tests/e2e/pwa.spec.ts.
+ * itself in a sandbox with an in-memory Cache API. P5-14: a phone that refuses a delete, and the notifications already
+ * showing. The browser half is tests/e2e/pwa.spec.ts.
  */
 const ORIGIN = "https://moz.test";
 const SOURCE = readFileSync(join(process.cwd(), "public/sw.js"), "utf8");
@@ -66,7 +67,9 @@ const site: Net = (path) =>
   FILES[path]?.() ??
   (path.startsWith("/api/") ? new NetResponse("{}", { status: 404 }) : new NetResponse("file"));
 
-function worker(opts: { net?: Net; active?: boolean; from?: Map<string, FakeCache> } = {}) {
+function worker(
+  opts: { net?: Net; active?: boolean; from?: Map<string, FakeCache>; oldBrowser?: boolean } = {},
+) {
   const net = { current: opts.net ?? site };
   const listeners = new Map<string, (event: unknown) => void>();
   const all = opts.from ?? new Map<string, FakeCache>();
@@ -74,6 +77,16 @@ function worker(opts: { net?: Net; active?: boolean; from?: Map<string, FakeCach
   const skipWaiting = vi.fn(() => Promise.resolve());
   const unsubscribe = vi.fn(() => Promise.resolve(true));
   const fetched: Array<{ path: string; init: RequestInit | undefined }> = [];
+  /** Caches whose delete the phone refuses (P5-14). */
+  const stuck = new Set<string>();
+  /** The notifications showing now. */
+  const showing: string[] = [];
+  const shown = {
+    read: () =>
+      Promise.resolve(
+        showing.map((tag) => ({ close: () => void showing.splice(showing.indexOf(tag), 1) })),
+      ),
+  };
   const caches = {
     open: (name: string) => {
       const cache = all.get(name) ?? new FakeCache();
@@ -81,7 +94,10 @@ function worker(opts: { net?: Net; active?: boolean; from?: Map<string, FakeCach
       return Promise.resolve(cache);
     },
     has: (name: string) => Promise.resolve(all.has(name)),
-    delete: (name: string) => Promise.resolve(all.delete(name)),
+    delete: (name: string) =>
+      stuck.has(name)
+        ? Promise.reject(new DOMException("storage", "UnknownError"))
+        : Promise.resolve(all.delete(name)),
     keys: () => Promise.resolve([...all.keys()]),
     match: (key: string | Request, { cacheName }: { cacheName: string }) =>
       all.get(cacheName)?.match(key) ?? Promise.resolve(undefined),
@@ -95,6 +111,7 @@ function worker(opts: { net?: Net; active?: boolean; from?: Map<string, FakeCach
     registration: {
       active: opts.active ? {} : null,
       pushManager: { getSubscription: () => Promise.resolve({ unsubscribe }) },
+      ...(opts.oldBrowser ? {} : { getNotifications: () => shown.read() }),
     },
     clients: { claim: () => Promise.resolve() },
   };
@@ -130,11 +147,34 @@ function worker(opts: { net?: Net; active?: boolean; from?: Map<string, FakeCach
   };
   const get = (path: string, extra: Record<string, unknown> = {}) =>
     dispatch("fetch", { request: { method: "GET", url: ORIGIN + path, mode: "cors", ...extra } });
-  const post = (data: unknown) => dispatch("message", { data, ports: [] });
+  /** Posts a page's message; gives the worker's answers to it. */
+  const post = async (data: unknown) => {
+    const answers: unknown[] = [];
+    await dispatch("message", {
+      data,
+      ports: [{ postMessage: (a: unknown) => void answers.push({ ...(a as object) }) }],
+    });
+    return answers;
+  };
   const names = () => [...all.keys()].sort();
   const paths = (name: string) =>
     [...(all.get(name)?.store.keys() ?? [])].map((u) => u.slice(ORIGIN.length)).sort();
-  return { all, clock, dispatch, get, post, names, paths, net, fetched, skipWaiting, unsubscribe };
+  return {
+    all,
+    clock,
+    dispatch,
+    get,
+    post,
+    names,
+    paths,
+    net,
+    fetched,
+    skipWaiting,
+    unsubscribe,
+    stuck,
+    showing,
+    shown,
+  };
 }
 
 const snapshot = (owner: string, now: number, extra: Record<string, unknown> = {}) =>
@@ -509,5 +549,158 @@ describe("[P5-02] photos: our own public ones, 60 at most, gone at sign-out", ()
     land(snapshot("A", w.clock.now));
     await asked;
     expect(w.names()).toEqual(["moz-card-token"]);
+  });
+});
+
+describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, and the page hears it", () => {
+  const offline: Net = () => Promise.reject(new TypeError("offline"));
+  const as =
+    (w: { clock: { now: number } }, owner: string): Net =>
+    () =>
+      snapshot(owner, w.clock.now, { expiresAt: w.clock.now + 5 * 60_000 });
+
+  /** A's card and Wallet kept, in a phone that won't let them go. */
+  async function stuckWithA() {
+    const w = worker();
+    w.net.current = as(w, "A");
+    await w.post({ type: "owner", owner: "A" });
+    await w.get(CARD);
+    await w.get(WALLET);
+    w.stuck.add("moz-card-token").add("moz-wallet-snapshot");
+    return w;
+  }
+  const ownerOf = async (res: Response | undefined) =>
+    ((await res?.json()) as { owner: string }).owner;
+
+  it("[P5-14] every message is answered: ok when it is done, not ok when a delete failed", async () => {
+    const w = await stuckWithA();
+    expect(await w.post({ type: "owner", owner: "A" })).toEqual([{ ok: true }]);
+    expect(await w.post({ type: "owner", owner: "B" })).toEqual([{ ok: false }]);
+    expect(await w.post({ type: "owner", owner: null })).toEqual([{ ok: false }]);
+    expect(await w.post({ type: "signed-out" })).toEqual([{ ok: false }]);
+    w.stuck.clear();
+    expect(await w.post({ type: "signed-out" })).toEqual([{ ok: true }]);
+    expect(w.names()).toEqual([]);
+  });
+
+  it("[P5-14] one refused delete doesn't stop the others, nor the end of push", async () => {
+    const w = await stuckWithA();
+    w.stuck.delete("moz-wallet-snapshot");
+    await w.post({ type: "signed-out" });
+    expect(w.names()).toEqual(["moz-card-token"]);
+    expect(w.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a sign-out", { type: "signed-out" }],
+    ["a signed-out page", { type: "owner", owner: null }],
+    ["another account's page", { type: "owner", owner: "B" }],
+  ])("[P5-14] after %s the copy left behind is never served", async (_what, message) => {
+    const w = await stuckWithA();
+    await w.post(message);
+    w.net.current = offline;
+    expect((await w.get(CARD))?.status).toBe(503);
+    expect((await w.get(WALLET))?.status).toBe(503);
+    // Nor for a server error, where the card has its own fallback.
+    w.net.current = () => new NetResponse("{}", { status: 500 });
+    expect((await w.get(CARD))?.status).toBe(500);
+  });
+
+  it("[P5-14] a 401 still reaches the page, and the copy left behind is not served after it", async () => {
+    const w = await stuckWithA();
+    w.net.current = () => new NetResponse("{}", { status: 401 });
+    expect((await w.get(CARD))?.status).toBe(401);
+    w.net.current = offline;
+    expect((await w.get(WALLET))?.status).toBe(503);
+  });
+
+  it("[P5-14] the next person's own card is kept and served, also when it lands before their page says who they are", async () => {
+    for (const told of [true, false]) {
+      const w = await stuckWithA();
+      await w.post({ type: "signed-out" });
+      if (told) await w.post({ type: "owner", owner: "B" });
+      w.net.current = as(w, "B");
+      await w.get(CARD);
+      w.net.current = offline;
+      expect(await ownerOf(await w.get(CARD))).toBe("B");
+      expect((await w.get(WALLET))?.status).toBe(503); // still A's
+    }
+  });
+
+  it("[P5-14] the next page load tries the delete again", async () => {
+    const w = await stuckWithA();
+    await w.post({ type: "owner", owner: "B" });
+    w.stuck.clear();
+    expect(await w.post({ type: "owner", owner: "B" })).toEqual([{ ok: true }]);
+    expect(w.names()).toEqual([]);
+  });
+
+  it("[P5-14] a worker that has just started and heard of nobody serves the signed-in person offline", async () => {
+    const before = await stuckWithA();
+    const w = worker({ from: before.all, net: offline });
+    expect(await ownerOf(await w.get(CARD))).toBe("A");
+    expect(await ownerOf(await w.get(WALLET))).toBe("A");
+    // Their own page keeps it so.
+    await w.post({ type: "owner", owner: "A" });
+    expect(await ownerOf(await w.get(CARD))).toBe("A");
+  });
+
+  it("[P5-14] an expired copy that can't be deleted is an offline answer, not a broken one", async () => {
+    const w = await stuckWithA();
+    w.clock.now += DAY;
+    w.net.current = offline;
+    expect((await w.get(CARD))?.status).toBe(503);
+  });
+});
+
+describe("[P5-14] notifications already showing go with the person they were for", () => {
+  it.each([
+    ["a sign-out", { type: "signed-out" }],
+    ["a page loaded signed out", { type: "owner", owner: null }],
+    ["another account's page", { type: "owner", owner: "B" }],
+  ])("[P5-14] %s closes them", async (_what, message) => {
+    const w = worker();
+    await w.post({ type: "owner", owner: "A" });
+    w.showing.push("n1", "n2");
+    expect(await w.post(message)).toEqual([{ ok: true }]);
+    expect(w.showing).toEqual([]);
+  });
+
+  it("[P5-14] the same person's page leaves them, also in a worker that has just started", async () => {
+    const w = worker();
+    w.showing.push("n1");
+    await w.post({ type: "owner", owner: "A" });
+    await w.post({ type: "owner", owner: "A" });
+    expect(w.showing).toEqual(["n1"]);
+  });
+
+  it("[P5-14] a new sign-in after a sign-out leaves what came since", async () => {
+    const w = worker();
+    await w.post({ type: "signed-out" });
+    w.showing.push("n1");
+    await w.post({ type: "owner", owner: "A" });
+    expect(w.showing).toEqual(["n1"]);
+  });
+
+  it("[P5-14] a browser without the call, or one that fails: the rest is as before", async () => {
+    const old = worker({ oldBrowser: true });
+    expect(await old.post({ type: "signed-out" })).toEqual([{ ok: true }]);
+    const w = worker();
+    w.shown.read = () => Promise.reject(new TypeError("no"));
+    expect(await w.post({ type: "signed-out" })).toEqual([{ ok: true }]);
+    expect(w.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] the page's answer doesn't wait for them", async () => {
+    const w = worker();
+    w.shown.read = () => new Promise(() => undefined);
+    const answers: unknown[] = [];
+    void w.dispatch("message", {
+      data: { type: "signed-out" },
+      ports: [{ postMessage: (a: unknown) => void answers.push(a) }],
+    });
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
   });
 });
