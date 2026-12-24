@@ -147,7 +147,7 @@ When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RT
    sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00"
    ```
    (`pnpm relay` is the same command in a local checkout; the host has no pnpm.) The worker's own sweep picks up jobs lost more than 10 min ago as soon as it runs, so a smaller number than expected is normal, and nothing runs twice: both use the outbox id as the job id. More than 24 h back needs `--force` (a typo there re-sends days of side effects).
-5. Start the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives.
+5. Start the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives. Then, **after any restore, run `sudo moz-backup wal-on <env>`**: a point-in-time restore continues on a new WAL timeline, which the older base backups can't use, so without a new base backup everything written until Sunday's could not be restored.
 
 **Prove a backup restores: `pnpm backup:verify` (P0-15 D3; every phase end, H-29; monthly after launch).** The
 host never holds the private key, so only this proves the uploaded dumps decrypt. On an encrypted laptop disk,
@@ -184,7 +184,8 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 `pitr|pass|…` line names the base backup and where recovery stopped, and the last line is `backup:verify: PASS`.
 "The archived WAL ends before …" means the target is too recent (or WAL was uploaded late): pick an earlier time.
 "… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
-"WAL folders" below): run `sudo moz-backup wal-on <env>`.
+"WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
+(step 5). Either way: run `sudo moz-backup wal-on <env>`.
 "No base backup … finished before …": run `sudo moz-backup base <env>` on the host, or pick a later time.
 - Never `gpg --decrypt` a wal-g object by hand: wal-g writes text-mode literal packets and gpg rewrites their line
   endings, which corrupts the zstd stream. `gpg --output - --unwrap` keeps the bytes; backup:verify does this.

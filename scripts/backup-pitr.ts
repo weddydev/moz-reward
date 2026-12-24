@@ -269,38 +269,50 @@ export function selectObjects(
 
 export interface OtherWal {
   folder: string;
+  /** Set when it is the chosen folder's WAL of another timeline. */
+  timeline?: string;
   segments: number;
   from: Date;
   to: Date;
 }
 
 /**
- * WAL segments uploaded to other folders after the last one in the chosen folder (and by `until`): what a restore
- * from the chosen folder doesn't contain. Happens when a base backup failed after a `wal-on`, or when an older
- * Postgres image went back to `<env>/wal/`.
+ * WAL segments a restore from the chosen base backup doesn't contain: uploaded (by `until`) after the last one of its
+ * own folder and timeline, to another folder or, on another timeline, to the same one. Another folder: a base backup
+ * failed after a `wal-on`, or an older Postgres image went back to `<env>/wal/`. Another timeline: the database was
+ * restored on the same host and no base backup was taken since.
  */
 export function newerWalElsewhere(
   objects: Map<string, Version>,
   env: BackupEnv,
   folder: string,
+  tli: string,
   until: Date,
 ): OtherWal[] {
-  const uploads = new Map<string, number[]>();
+  const uploads = new Map<string, { folder: string; tli: string; times: number[] }>();
   for (const v of objects.values()) {
     const at = inArchive(v.key, env);
     const uploaded = v.lastModified?.getTime();
-    if (!at?.rest.startsWith("wal_005/") || !walFile(at.rest.slice("wal_005/".length))) continue;
-    if (uploaded === undefined || uploaded > until.getTime()) continue;
-    uploads.set(at.folder, [...(uploads.get(at.folder) ?? []), uploaded]);
+    if (!at?.rest.startsWith("wal_005/")) continue;
+    const wal = walFile(at.rest.slice("wal_005/".length));
+    if (!wal || uploaded === undefined || uploaded > until.getTime()) continue;
+    // One entry per other folder; the chosen folder has one per timeline.
+    const timeline = at.folder === folder ? wal.tli : "";
+    const key = `${at.folder}/${timeline}`;
+    const entry = uploads.get(key) ?? { folder: at.folder, tli: timeline, times: [] };
+    entry.times.push(uploaded);
+    uploads.set(key, entry);
   }
   const newest = (list: number[]) => list.reduce((a, b) => Math.max(a, b), 0);
-  const last = newest(uploads.get(folder) ?? []);
+  const own = `${folder}/${tli}`;
+  const last = newest(uploads.get(own)?.times ?? []);
   return [...uploads]
-    .filter(([other]) => other !== folder)
-    .map(([other, list]) => ({ folder: other, later: list.filter((t) => t > last) }))
+    .filter(([key]) => key !== own)
+    .map(([, u]) => ({ ...u, later: u.times.filter((t) => t > last) }))
     .filter(({ later }) => later.length > 0)
-    .map(({ folder: other, later }) => ({
+    .map(({ folder: other, tli: timeline, later }) => ({
       folder: other,
+      ...(timeline === "" ? {} : { timeline }),
       segments: later.length,
       from: new Date(later.reduce((a, b) => Math.min(a, b))),
       to: new Date(newest(later)),
@@ -847,9 +859,10 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       const gap = walGap(selected.filter((s) => s.kind === "wal").map((s) => s.name));
       if (gap)
         log(`WARNING: WAL segment ${gap} is missing from the archive: replay cannot pass it`);
-      const lost = newerWalElsewhere(objects, o.env, chosen.folder, until).map(
+      const tli = BASE.exec(chosen.base)?.[1] ?? "";
+      const lost = newerWalElsewhere(objects, o.env, chosen.folder, tli, until).map(
         (w) =>
-          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use`,
+          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use`,
       );
       // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would.
       // A lost host is still restored: the loss is named, now and in the result.

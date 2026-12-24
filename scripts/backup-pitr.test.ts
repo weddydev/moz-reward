@@ -143,12 +143,35 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
       seg(F2, 9, 5_000),
       v(`staging/wal/${F2}/wal_005/00000002.history.zst`, at(-1_000)),
     ]);
-    expect(newerWalElsewhere(list, "staging", F1, target)).toEqual([
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", target)).toEqual([
       { folder: F2, segments: 2, from: at(-30_000), to: at(-10_000) },
     ]);
-    expect(newerWalElsewhere(list, "staging", F2, target)).toEqual([]);
-    expect(newerWalElsewhere(list, "staging", "", at(-70_000))).toEqual([]);
-    expect(newerWalElsewhere(list, "production", "", target)).toEqual([]);
+    expect(newerWalElsewhere(list, "staging", F2, "00000001", target)).toEqual([]);
+    expect(newerWalElsewhere(list, "staging", "", "00000001", at(-70_000))).toEqual([]);
+    expect(newerWalElsewhere(list, "production", "", "00000001", target)).toEqual([]);
+  });
+
+  it("[P5-12] names newer WAL of another timeline in the same folder (a restore on the same host, no base backup since)", () => {
+    const seg = (tli: string, n: number, ms: number) =>
+      v(`staging/wal/${F1}/wal_005/0000000${tli}000000000000000${String(n)}.zst`, at(ms));
+    const list = asMap([
+      seg("1", 5, -90_000),
+      seg("1", 6, -60_000),
+      seg("2", 6, -50_000),
+      seg("2", 7, -20_000),
+      seg("2", 8, 5_000), // after the target
+      v(`staging/wal/${F1}/wal_005/00000002.history.zst`, at(-55_000)),
+    ]);
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", target)).toEqual([
+      { folder: F1, timeline: "00000002", segments: 2, from: at(-50_000), to: at(-20_000) },
+    ]);
+    // The base backup `wal-on` (or Sunday) takes after the restore is on timeline 2: nothing is lost any more.
+    expect(newerWalElsewhere(list, "staging", F1, "00000002", target)).toEqual([]);
+    // A restore to a time before the new timeline loses nothing either.
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", at(-55_000))).toEqual([]);
+    // Timeline 2 is newer than timeline 1's last segment, also when the other folder is compared.
+    const moved = asMap([...list.values(), v(`staging/wal/${F2}/wal_005/000000020000000000000007.zst`, at(-55_000))]); // prettier-ignore
+    expect(newerWalElsewhere(moved, "staging", F1, "00000001", target).map((w) => w.folder)).toEqual([F1, F2]); // prettier-ignore
   });
 });
 
