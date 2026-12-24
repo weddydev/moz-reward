@@ -148,6 +148,22 @@ describe("[P2-16] launch runner", () => {
     );
   });
 
+  it("[P5-11] fails when claims failed, however well the rest went", () => {
+    // Too few to reach k6's own thresholds, which count every request of the run.
+    const v = launchVerdict({
+      ...base,
+      k6Out: K6_OK.replace("n 40 ok 30 refused 10 failed 0", "n 180 ok 30 refused 10 failed 140"),
+    });
+    expect(v).toMatchObject({ pass: false, reasons: ["claim: 140 failed"] });
+    expect(v.lines.at(-1)).toBe("launch: fail (claim: 140 failed)");
+  });
+
+  it("[P5-11] nobody claimed, though the mix had offers to claim: claims are not verified", () => {
+    const v = launchVerdict({ ...base, k6Out: K6_OK.replace(/k6-flow: claim.*\n/, "") });
+    expect(v).toMatchObject({ pass: true, notVerified: ["claim (no successful one)"] });
+    expect(v.lines.at(-1)).toBe("launch: NOT VERIFIED (not checked: claim (no successful one))");
+  });
+
   it("[P2-16] calls the timings invalid when the wall clock and the monotonic clock part (laptop slept, WSL clock step)", () => {
     // Seen in the step I dry run: the machine slept ~81 min mid-run and k6 reported an 81-minute request.
     expect(

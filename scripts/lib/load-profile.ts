@@ -153,7 +153,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const matching = (text: string, re: RegExp): string[] =>
   text.split(/\r?\n/).filter((l) => re.test(l));
 
-function readK6(part: Part, r: ProfileResult): void {
+function readK6(part: Part, mix: boolean, r: ProfileResult): void {
   const out = k6ConsoleLines(part.out);
   r.lines.push(
     ...matching(out, /^k6-(flow|refusals|totals|failures|target|flows-skipped|launch-inputs):/),
@@ -168,7 +168,7 @@ function readK6(part: Part, r: ProfileResult): void {
     r.problems.push(
       `errors in our code: ${wrong.map((c) => `${c} ${String(counts[c])}`).join(", ")}`,
     );
-  const { skipped, claim } = unprovenFlows(out);
+  const { skipped, claim } = unprovenFlows(out, mix);
   if (skipped.length > 0) r.notVerified.push(`flows skipped: ${skipped.join(", ")}`);
   r.notVerified.push(...claim);
 }
@@ -231,7 +231,7 @@ function readReleases(run: ProfileRun, failures: readonly Failure[], r: ProfileR
 
 export function profileResult(run: ProfileRun): ProfileResult {
   const r: ProfileResult = { problems: [], notVerified: [], lines: [] };
-  if (run.k6) readK6(run.k6, r);
+  if (run.k6) readK6(run.k6, run.profile.mix > 0, r);
   if (run.sse) readSse(run.sse, r);
   if (run.fanout) readFanout(run.fanout, r);
   const failures = failuresIn(run.k6?.out ?? "");

@@ -74,6 +74,18 @@ describe("[P5-11] load profile result", () => {
     expect(classCounts("nothing")).toBeNull();
   });
 
+  it("[P5-11] a profile with the mix says when nobody claimed; one without it has no claims to prove", () => {
+    const out = K6().replace(/k6-flow: claim.*\n/, "");
+    const unproven = (name: string, k6Out: string) =>
+      profileResult(run({ profile: profileFor(name, {}), k6: { code: 0, out: k6Out } }))
+        .notVerified;
+    expect(unproven("peak2x", out)).toEqual(["claim (no successful one)"]);
+    expect(unproven("scans", out)).toEqual([]);
+    const skipped = out.replace("skipped: none", "skipped: claim");
+    expect(unproven("peak2x", skipped)).toEqual(["flows skipped: claim"]);
+    expect(unproven("scans", skipped)).toEqual([]);
+  });
+
   it("[P5-11] says what a run can't show: reduced, no queue lag, skipped flows, the client as bottleneck", () => {
     const r = profileResult(
       run({
