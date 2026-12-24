@@ -25,6 +25,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 |---|---|---|---|---|
 | fu-A-pwreset | A | wip/fu-A-pwreset | 2026-12-23 23:20 | see the task's brief |
 | fu-A-intl | A | wip/fu-A-intl | 2026-12-24 08:19 | non-UK shops: dates in inbox/push/feedback/staff/settings, award-cap card, market area errors; wallet card name; CRM spend |
+| fu-B-flakes3 | B | wip/fu-B-flakes3 | 2026-12-24 08:38 | tests/parity/support/motion.ts,tests/parity/curves.spec.ts,tests/parity/frames.spec.ts,tests/e2e/gilded-gate.spec.ts |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
