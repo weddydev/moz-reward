@@ -12,7 +12,14 @@ import {
   SYNTHETIC_HEARTBEATS,
 } from "@/server/jobs/health-monitor";
 import { createAlerter, deliverAlertEmail } from "@/server/ops/alerts";
-import { checkReady, liveResponse, readyResponse, workerResponse } from "@/server/ops/ready";
+import {
+  checkReady,
+  liveResponse,
+  readyResponse,
+  workerResponse,
+  type ReadyReport,
+  type ReadySeen,
+} from "@/server/ops/ready";
 import { recordHeartbeat } from "@/server/repos/jobs";
 import { readOpsSnapshot } from "@/server/repos/ops";
 import { limiterRedis, ratelimitRedis } from "@/server/security/rate-limit";
@@ -85,6 +92,48 @@ describe("[P0-13] AC2: health endpoints", () => {
     const report = await checkReady();
     expect(report.checks.ratelimit.ok).toBe(true);
     expect(ratelimitRedis().status).toBe("ready");
+  });
+
+  // KI-292: Caddy took both replicas out while redis-queue restarted, so every page waited 10 s for a 503, also the
+  // public ones whose limits fail open (SECURITY §6).
+  describe("[P5-12] ready?for=caddy: in rotation once the replica was ready, whatever redis-queue does later", () => {
+    const caddy = (): Request => new Request("http://web-1:3000/api/health/ready?for=caddy");
+    const ask = async (request: Request, r: ReadyReport, seen: ReadySeen): Promise<number> =>
+      (await readyResponse(request, () => Promise.resolve(r), TOKEN, seen)).status;
+
+    it("[P5-12] a replica that was never ready stays out (KI-238), then joins and stays in without redis-queue", async () => {
+      const up = await checkReady();
+      const queueAway = await checkReady({ redis: () => dead, ratelimit: () => dead });
+      expect(queueAway).toMatchObject({ ok: false, checks: { db: { ok: true } } });
+      const seen: ReadySeen = { ready: false };
+      expect(await ask(caddy(), queueAway, seen)).toBe(503);
+      expect(await ask(caddy(), up, seen)).toBe(200);
+      expect(await ask(caddy(), queueAway, seen)).toBe(200);
+      // Everyone else (deploys, UptimeRobot) still hears about the outage.
+      expect(await ask(req(), queueAway, seen)).toBe(503);
+      expect(
+        await ask(new Request("http://web-1:3000/api/health/ready?for=other"), queueAway, seen),
+      ).toBe(503);
+    });
+
+    it("[P5-12] a deploy's own check counts as having been ready", async () => {
+      const seen: ReadySeen = { ready: false };
+      expect(await ask(req(), await checkReady(), seen)).toBe(200);
+      expect(await ask(caddy(), await checkReady({ redis: () => dead }), seen)).toBe(200);
+    });
+
+    it("[P5-12] the database away → 503 for Caddy too", async () => {
+      const dbAway = await checkReady({ db: () => Promise.reject(new Error("ECONNREFUSED")) });
+      expect(await ask(caddy(), dbAway, { ready: true })).toBe(503);
+    });
+
+    it("[P5-12] the body is the status only, and says what the status code says", async () => {
+      const queueAway = await checkReady({ redis: () => dead });
+      const res = await readyResponse(caddy(), () => Promise.resolve(queueAway), TOKEN, {
+        ready: true,
+      });
+      expect(await res.json()).toEqual({ status: "ok" });
+    });
   });
 
   it("ready: database unreachable → 503", async () => {

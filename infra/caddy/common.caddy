@@ -57,7 +57,10 @@
 			lb_try_duration 10s
 			lb_try_interval 250ms
 			fail_duration 30s
-			health_uri /api/health/ready
+			# `for=caddy`: a replica joins once it is ready and leaves when it or Postgres is gone, not when redis-queue is
+			# (KI-292: with both replicas out every page waited lb_try_duration for a 503; without the queue the app
+			# itself refuses what needs a limit and serves the rest, SECURITY §6). An older release ignores the query.
+			health_uri /api/health/ready?for=caddy
 			health_interval 5s
 			health_timeout 3s
 			health_status 200
