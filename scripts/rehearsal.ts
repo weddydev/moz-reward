@@ -37,6 +37,7 @@ import { verifyPitr } from "./backup-pitr";
 import { type RestoreSource, restoreSource, verifyBackup } from "./backup-verify";
 import { gpgPath } from "./lib/backup-common";
 import {
+  DUMMY_TUNNEL_TOKEN,
   duration,
   exactRegex,
   parseRehearsalArgs,
@@ -50,6 +51,7 @@ import {
   report,
   restoreProblems,
   type Snapshot,
+  standInTunnel,
   swapConstant,
   tallyProbes,
 } from "./lib/rehearsal";
@@ -359,6 +361,9 @@ export class Rehearsal {
     const repo = openSync(path.join(this.tmp, "repo.tar"), "r");
     const sent = spawnSync("ssh", ["-F", this.ssh.config ?? "", "vm", "rm -rf build && mkdir build && tar -xf - -C build"], { stdio: [repo, "ignore", "inherit"] }); // prettier-ignore
     if (sent.status !== 0) throw new Error("could not send the source to the VM");
+    // No Cloudflare here: the release's own Compose file, inside the image, gets a stand-in Tunnel (step F).
+    const staging = readFileSync(path.join(this.infra, "compose", "staging.yml"), "utf8");
+    run("ssh", ["-F", this.ssh.config ?? "", "vm", "cat > build/infra/compose/staging.yml"], standInTunnel(staging)); // prettier-ignore
     this.root(`docker build -q --build-arg APP_ENV=test -t ${image} /home/rehearsal/build >/dev/null`, "", 45 * 60_000); // prettier-ignore
     const part = `${this.archive}.part`;
     const out = openSync(part, "w");
@@ -413,6 +418,7 @@ export class Rehearsal {
     const hash = this.root(`docker run --rm -i --network none ${caddy ?? ""} caddy hash-password`, `${randomBytes(16).toString("hex")}\n`).trim(); // prettier-ignore
     this.deploy(`write-env ${ENV} caddy`, `APP_HOST=${APP_HOST}\nBASIC_AUTH_USER=moz\nBASIC_AUTH_HASH=${hash}\n`); // prettier-ignore
     this.deploy(`write-env ${ENV} origin-tls`, this.originPair());
+    this.deploy(`write-env ${ENV} cloudflared`, `TUNNEL_TOKEN=${DUMMY_TUNNEL_TOKEN}\n`);
   }
 
   /** A certificate shaped like Cloudflare's Origin CA ones (moz-deploy checks the issuer), from a throwaway CA. */

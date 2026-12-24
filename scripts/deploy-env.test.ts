@@ -1,8 +1,11 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
 import { ALL_SECRET_KEYS, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
+import { findBash } from "./lib/find-bash";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -453,7 +456,9 @@ describe("[P0-15] deploy env files", () => {
       CLOUDFLARE_ORIGIN_CERT: `${cert}\n`,
       CLOUDFLARE_ORIGIN_KEY: key.replaceAll("\n", "\r\n"),
     };
-    expect(ROLES.staging).toEqual(["web", "worker", "caddy", "origin-tls", "backup"]);
+    expect(ROLES.staging).toEqual([
+      ...["cloudflared", "web", "worker", "caddy", "origin-tls", "backup"],
+    ]);
     expect(buildEnv("staging", "origin-tls", CONFIG, secrets)).toBe(`${cert}\n${key}\n`);
     expect(() =>
       buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_KEY: "" }),
@@ -509,13 +514,56 @@ describe("[P0-15] deploy env files", () => {
       "umami does not run in staging",
     );
     expect(ROLES.staging).not.toContain("umami");
-    // T-5: no Tunnel on staging until launch; production has no origin certificate of its own.
-    expect(() => buildEnv("staging", "cloudflared", CONFIG, fullSecrets())).toThrow(
-      "cloudflared does not run in staging",
-    );
+    // Production has no origin certificate of its own.
     expect(() => buildEnv("production", "origin-tls", CONFIG, fullSecrets())).toThrow(
       "origin-tls does not run in production",
     );
+  });
+
+  it("[P5-12] staging's Tunnel gets its own token and nothing else; without one the role fails (step F, R11)", () => {
+    expect(keysOf(buildEnv("staging", "cloudflared", CONFIG, fullSecrets()))).toEqual([
+      "TUNNEL_TOKEN",
+    ]);
+    expect(() =>
+      buildEnv("staging", "cloudflared", CONFIG, { ...fullSecrets(), TUNNEL_TOKEN: "" }),
+    ).toThrow("TUNNEL_TOKEN_STAGING is not set");
+  });
+
+  /** The workflow's own role choice, run by bash in a checkout whose staging.yml is `compose`. */
+  const staging = (compose: string, token: string): { status: number | null; out: string } => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const block = /^ {12}roles="web worker caddy origin-tls"\n[\s\S]*?^ {12}fi\n/m.exec(
+      workflow,
+    )?.[0];
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-roles-"));
+    mkdirSync(path.join(dir, "infra", "compose"), { recursive: true });
+    writeFileSync(path.join(dir, "infra", "compose", "staging.yml"), compose);
+    const r = spawnSync(
+      findBash(),
+      ["-c", `set -euo pipefail\n${block ?? "exit 9"}\necho "$roles"`],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, TUNNEL_TOKEN: token },
+      },
+    );
+    rmSync(dir, { recursive: true, force: true });
+    return { status: r.status, out: r.stdout.trim() };
+  };
+
+  it("[P5-12] deploy.yml sends the token first, only for a commit with a Tunnel; without it nothing is sent (R11, R12)", () => {
+    const now = readFileSync(path.join(root, "infra", "compose", "staging.yml"), "utf8");
+    expect(staging(now, "x")).toEqual({
+      status: 0,
+      out: "cloudflared web worker caddy origin-tls",
+    });
+    const missing = staging(now, "");
+    expect(missing.status).toBe(1);
+    expect(missing.out).toContain("::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set");
+    // An older commit, deployed by hand: no Tunnel, no token asked for.
+    const before = now.replace("\n  cloudflared:\n", "\n  other:\n");
+    expect(before).not.toBe(now);
+    expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy origin-tls" });
   });
 
   it("the committed settings files hold no secret key", async () => {

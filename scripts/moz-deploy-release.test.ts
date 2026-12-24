@@ -32,7 +32,7 @@ const PREV = "b".repeat(40);
 const OLDER = "c".repeat(40);
 
 // FAIL tokens: `up:<sha>:<service>`, `ready:<service>`, `migrate`, `firewall2` (the in-release check, not the
-// first one), `mtls`, `signin`, `seed`; `loadrun` (not a failure: the load seed's backstop timer is active).
+// first one), `mtls`, `listener` (the Tunnel's listener), `port443` (a host listener left), `ports`, `signin`, `seed`; `loadrun` (not a failure: the load seed's backstop timer is active).
 const STUBS = String.raw`
 T=$MOZ_T; LOG=$T/calls
 has_fail() { [[ " $FAIL " == *" $1 "* ]]; }
@@ -43,7 +43,11 @@ compose() {
   local env=$1 sha=$2 last; shift 2
   echo "compose $sha $*" >>"$LOG"
   for last; do :; done
-  if [[ $1 == up ]]; then ! has_fail "up:$sha:$last"; return; fi
+  if [[ $1 == up ]]; then
+    # P5-12 step F: the container and its health, whatever its release: a started one is connected unless FAIL says so.
+    if [[ $last == cloudflared ]]; then if has_fail "up:$sha:$last"; then echo unhealthy >"$T/tunnel"; else echo healthy >"$T/tunnel"; fi; fi
+    ! has_fail "up:$sha:$last"; return
+  fi
   if [[ $1 == run ]]; then
     [[ -n ${"${SYNTHETIC_BASIC_AUTH:-}"} ]] && echo "auth-env ${"${SYNTHETIC_BASIC_AUTH%%:*}"}:${"${#SYNTHETIC_BASIC_AUTH}"}" >>"$LOG"
     [[ $* == *synthetic-check* ]] && { ! has_fail synthetic; return; }
@@ -59,6 +63,10 @@ read_owner_password() { :; }
 set_owner_password() { :; }
 ensure_pg_image() { :; }
 release_infra() { echo "$T/infra"; }
+release_dir() { echo "$T/rel/$2"; }
+origin_mode() { cat "$T/mode"; }
+check_tunnel_listener() { echo "listener $2" >>"$LOG"; ! has_fail listener || die "Caddy's listener did not answer"; }
+check_no_host_listener() { echo port443-free >>"$LOG"; ! has_fail port443 || die "something still listens on the host's port 443"; }
 cert_warnings() { :; }
 record_origin_cert_expiry() { :; }
 FW=0
@@ -68,10 +76,13 @@ require_origin_firewall() {
   if has_fail firewall2 && ((FW == 2)); then die "the origin firewall is not in place"; fi
 }
 check_origin_mtls() { [[ $1 == staging ]] || return 0; echo mtls >>"$LOG"; ! has_fail mtls || die "Caddy answered"; }
-check_published_ports() { echo "ports $2" >>"$LOG"; }
+check_published_ports() { echo "ports $2" >>"$LOG"; ! has_fail ports || die "staging caddy publishes something else"; }
 docker() {
   echo "docker $*" >>"$LOG"
   case "$1 $2" in
+    "ps -aq") if [[ $* == *service=cloudflared* && -e $T/tunnel ]]; then echo cfd0; fi ;;
+    "inspect -f") if [[ $* == *Health* ]]; then cat "$T/tunnel"; fi ;;
+    "rm -f") command rm -f "$T/tunnel" ;;
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
     "run --rm") if [[ $* == *hash-password* ]] && ! has_fail hash; then printf '$2a$14$%s' "$(printf 'a%.0s' {1..53})"; fi ;;
@@ -95,7 +106,46 @@ chmod() { :; }
 SYSTEMD_DIR=$T/systemd
 `;
 
+/**
+ * P5-12 step F: the three kinds of staging release, made from the real compose file, so release 2 (the Tunnel alone) is
+ * the real file without its `ports:`. `today` is what runs before step F: 443, no Tunnel.
+ */
+const composeFile = (name: string): string =>
+  readFileSync(path.resolve(import.meta.dirname, "..", "infra", "compose", name), "utf8");
+const without = (text: string, block: RegExp): string => {
+  const out = text.replace(block, "");
+  expect(out).not.toBe(text);
+  return out;
+};
+const PORTS = /^    ports:\n      - "0\.0\.0\.0:443:443\/tcp"\n/m;
+const KINDS = {
+  today: () => without(composeFile("staging.yml"), /^  cloudflared:\n(?:    .*\n|\n)+/m),
+  both: () => composeFile("staging.yml"),
+  tunnel: () => without(composeFile("staging.yml"), PORTS),
+};
+type Kind = keyof typeof KINDS;
+
 let t = "";
+const setKind = (sha: string, kind: Kind): void => {
+  const dir = path.join(t, "rel", sha, "infra", "compose");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, "compose.yml"), composeFile("compose.yml"));
+  writeFileSync(path.join(dir, "production.yml"), composeFile("production.yml"));
+  writeFileSync(path.join(dir, "staging.yml"), KINDS[kind]());
+};
+const setMode = (mode: "open" | "closed"): void => {
+  writeFileSync(path.join(t, "mode"), `${mode}\n`);
+};
+const setToken = (): void => {
+  mkdirSync(path.join(t, "etc", "staging", "env"), { recursive: true });
+  writeFileSync(path.join(t, "etc", "staging", "env", "cloudflared.env"), "TUNNEL_TOKEN='x'\n");
+};
+/** cloudflared's container as the last release left it: its health, or none. */
+const setTunnel = (health: string | null): void => {
+  if (health) writeFileSync(path.join(t, "tunnel"), `${health}\n`);
+  else rmSync(path.join(t, "tunnel"), { force: true });
+};
+const tunnelLeft = (): boolean => existsSync(path.join(t, "tunnel"));
 beforeEach(() => {
   t = mkdtempSync(path.join(tmpdir(), "moz-deploy-release-")).replaceAll("\\", "/");
   for (const env of ["staging", "production"]) {
@@ -107,6 +157,9 @@ beforeEach(() => {
     writeFileSync(path.join(t, "etc", "staging", "caddy-tls", f), "stub\n");
   writeFileSync(path.join(t, "images-by-date"), "");
   writeFileSync(path.join(t, "calls"), "");
+  // A host as it is before step F: open firewall, no Tunnel token, releases from before the Tunnel.
+  for (const sha of [SHA, PREV, OLDER]) setKind(sha, "today");
+  setMode("open");
 });
 afterEach(() => {
   rmSync(t, { recursive: true, force: true });
@@ -284,6 +337,263 @@ describe("[P0-15] moz-deploy rollback", { timeout: 60_000 }, () => {
     expect(r.calls.filter((c) => c.startsWith("compose"))).toEqual([]);
   });
 });
+
+describe(
+  "[P5-12] moz-deploy: staging moves behind its Tunnel (step F)",
+  { timeout: 60_000 },
+  () => {
+    /** Prints release_ports for a compose file. */
+    const ports = (staging: string): Result & { stdout: string } => {
+      writeFileSync(path.join(t, "rel", SHA, "infra", "compose", "staging.yml"), staging);
+      const r = run(`release_ports staging ${SHA} >"$T/out"`);
+      return { ...r, stdout: readFileSync(path.join(t, "out"), "utf8").trim() };
+    };
+    const untouched = (r: Result): void => {
+      expect(r.calls.filter((c) => c.startsWith("compose"))).toEqual([]);
+      expect(r.calls.filter((c) => c.startsWith("docker rm"))).toEqual([]);
+    };
+
+    it("[P5-12] reads from the release's own files whether it publishes 443 or nothing, and whether it has a Tunnel (R4)", () => {
+      for (const [kind, want, has] of [
+        ["today", "443", 1],
+        ["both", "443", 0],
+        ["tunnel", "none", 0],
+      ] as const) {
+        const r = ports(KINDS[kind]());
+        expect(r.status, r.stderr).toBe(0);
+        expect(r.stdout, kind).toBe(want);
+        expect(run(`release_has_tunnel staging ${SHA}`).status, kind).toBe(has);
+      }
+      expect(run(`release_ports production ${SHA}`).status).toBe(0);
+      expect(run(`release_has_tunnel production ${SHA}`).status).toBe(0);
+    });
+
+    it.each([
+      ["another address", (s: string) => s.replace('"0.0.0.0:443:443/tcp"', '"443:443"')],
+      ["UDP", (s: string) => s.replace("443:443/tcp", "443:443/udp")],
+      ["a second port", (s: string) => s.replace(PORTS, '$&      - "0.0.0.0:80:80/tcp"\n')],
+      [
+        "a second port after a comment",
+        (s: string) => s.replace(PORTS, '$&      # why\n      - "0.0.0.0:80:80/tcp"\n'),
+      ],
+      ["the port on another service", (s: string) => s.replace("  caddy:\n", "  proxy:\n")],
+      [
+        "a second list",
+        (s: string) => s.replace("  worker:\n", '  worker:\n    ports: ["5432"]\n'),
+      ],
+      [
+        "a list in one line",
+        (s: string) => s.replace(PORTS, '    ports: ["0.0.0.0:443:443/tcp"]\n'),
+      ],
+      ["a quoted key", (s: string) => s.replace("  worker:\n", '  worker:\n    "ports": ["1"]\n')],
+    ])("[P5-12] any other published set is refused: %s (R4)", (_label, change) => {
+      const text = change(composeFile("staging.yml"));
+      expect(text).not.toBe(composeFile("staging.yml"));
+      const r = ports(text);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/publishes other ports/);
+    });
+
+    // The whole matrix (R3, R4): what may follow what, in each firewall mode, by release and by rollback.
+    const allowed: [Kind, Kind, "open" | "closed", RegExp | null][] = [
+      ["today", "today", "open", null],
+      ["today", "both", "open", null],
+      ["both", "both", "open", null],
+      ["both", "today", "open", null],
+      ["both", "both", "closed", null],
+      ["both", "tunnel", "closed", null],
+      ["tunnel", "tunnel", "closed", null],
+      ["tunnel", "both", "closed", null],
+      ["both", "today", "closed", /has no Tunnel and the origin firewall is closed/],
+      ["tunnel", "today", "closed", /has no Tunnel and the origin firewall is closed/],
+      ["both", "tunnel", "open", /publishes no 443: move staging's hostname/],
+      ["today", "tunnel", "open", /publishes no 443: move staging's hostname/],
+      ["today", "tunnel", "closed", /Tunnel is not connected/],
+    ];
+    for (const how of ["release", "rollback"] as const)
+      it.each(allowed)(
+        `[P5-12] ${how}: from %s to %s with the firewall %s`,
+        (from, to, mode, refused) => {
+          setRelease("staging", PREV, SHA);
+          setKind(PREV, from);
+          setKind(SHA, to);
+          setMode(mode);
+          setToken();
+          setTunnel(from === "today" ? null : "healthy");
+          const r = run(how === "release" ? `cmd_release staging ${SHA}` : "cmd_rollback staging");
+          if (refused) {
+            expect(r.status).toBe(1);
+            expect(r.stderr).toMatch(refused);
+            untouched(r);
+            expect(release("staging", "current")).toBe(PREV);
+            return;
+          }
+          expect(r.status, r.stderr).toBe(0);
+          expect(release("staging", "current")).toBe(SHA);
+          const edge = ups(r.calls, SHA).slice(how === "release" ? 1 : 0);
+          expect(edge).toEqual([
+            ...["web-1", "web-2", "worker"],
+            ...(to === "today" ? [] : ["cloudflared"]),
+            "caddy",
+          ]);
+          expect(r.calls.includes("mtls")).toBe(to !== "tunnel");
+          expect(r.calls.includes("port443-free")).toBe(to === "tunnel");
+          expect(r.calls.includes(`listener ${SHA}`)).toBe(to !== "today");
+          // An orphan from the release before is removed, and only once Caddy is back on 443.
+          expect(tunnelLeft()).toBe(to !== "today");
+          if (from === "both" && to === "today")
+            expect(at(r.calls, /^docker rm -f cfd0$/)).toBeGreaterThan(at(r.calls, /^mtls$/));
+          else expect(at(r.calls, /^docker rm /)).toBe(-1);
+          // R16: the published ports are checked before the release is recorded (the sign-in check comes after that).
+          expect(at(r.calls, /^ports /)).toBeGreaterThan(at(r.calls, / up .* caddy$/));
+        },
+      );
+
+    it("[P5-12] a release with the Tunnel and no token on the host fails before anything changes (R11)", () => {
+      setRelease("staging", PREV);
+      setKind(SHA, "both");
+      const r = run(`cmd_release staging ${SHA}`);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/set CLOUDFLARE_TUNNEL_TOKEN_STAGING/);
+      untouched(r);
+      expect(release("staging", "current")).toBe(PREV);
+    });
+
+    it("[P5-12] a Tunnel that never connects stops the first Tunnel release before Caddy, and its container goes (R5, R8)", () => {
+      setRelease("staging", PREV, OLDER);
+      setKind(SHA, "both");
+      setToken();
+      const r = run(`cmd_release staging ${SHA}`, `up:${SHA}:cloudflared`);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/Tunnel did not connect/);
+      expect(ups(r.calls, SHA)).not.toContain("caddy");
+      expect(ups(r.calls, PREV)).toEqual(["web-1", "web-2", "worker"]);
+      expect(tunnelLeft()).toBe(false);
+      expect(release("staging", "current")).toBe(PREV);
+      expect(release("staging", "previous")).toBe(OLDER);
+    });
+
+    it.each([
+      ["the mTLS probe", "both", "mtls"],
+      ["the Tunnel's listener", "both", "listener"],
+      ["the published ports (R16)", "both", "ports"],
+      ["the host's 443", "tunnel", "port443"],
+    ] as const)(
+      "[P5-12] a failed check of %s puts the Tunnel and Caddy back too, and records nothing",
+      (_label, kind, fail) => {
+        setRelease("staging", PREV, OLDER);
+        setKind(PREV, "both");
+        setKind(SHA, kind);
+        setMode(kind === "tunnel" ? "closed" : "open");
+        setToken();
+        setTunnel("healthy");
+        const r = run(`cmd_release staging ${SHA}`, fail);
+        expect(r.status).toBe(1);
+        expect(ups(r.calls, PREV)).toEqual(["web-1", "web-2", "worker", "cloudflared", "caddy"]);
+        expect(tunnelLeft()).toBe(true);
+        expect(release("staging", "current")).toBe(PREV);
+        expect(release("staging", "previous")).toBe(OLDER);
+      },
+    );
+
+    it("[P5-12] a failed rollback to a release from before the Tunnel brings the Tunnel back", () => {
+      setRelease("staging", PREV, SHA);
+      setKind(PREV, "both");
+      setToken();
+      setTunnel("healthy");
+      const r = run("cmd_rollback staging", "ports");
+      expect(r.status).toBe(1);
+      expect(ups(r.calls, PREV)).toEqual(["web-1", "web-2", "worker", "caddy", "cloudflared"]);
+      expect(tunnelLeft()).toBe(true);
+      expect(release("staging", "current")).toBe(PREV);
+    });
+
+    it("[P5-12] 443 is only given up for a connected Tunnel; without 443 a broken one doesn't stop its own repair (R3)", () => {
+      setRelease("staging", PREV);
+      setKind(SHA, "tunnel");
+      setMode("closed");
+      setToken();
+      for (const health of ["unhealthy", "starting", null]) {
+        setKind(PREV, "both");
+        setTunnel(health);
+        writeFileSync(path.join(t, "calls"), "");
+        const r = run(`cmd_release staging ${SHA}`);
+        expect(r.status, String(health)).toBe(1);
+        expect(r.stderr).toMatch(/Tunnel is not connected: 443 stays/);
+        untouched(r);
+      }
+      setKind(PREV, "tunnel");
+      setTunnel("unhealthy");
+      expect(run(`cmd_release staging ${SHA}`).status).toBe(0);
+    });
+
+    it("[P5-12] a rebuilt host's first release may be the Tunnel alone: `up --wait` decides (RUNBOOK §14)", () => {
+      setKind(SHA, "tunnel");
+      setMode("closed");
+      setToken();
+      const r = run(`cmd_release staging ${SHA}`);
+      expect(r.status, r.stderr).toBe(0);
+      expect(ups(r.calls, SHA).slice(1)).toEqual([
+        "web-1",
+        "web-2",
+        "worker",
+        "cloudflared",
+        "caddy",
+      ]);
+    });
+
+    it("[P5-12] a release that publishes 443 needs the origin certificate; one that doesn't runs without (R18)", () => {
+      rmSync(path.join(t, "etc", "staging", "caddy-tls", "origin.key"));
+      rmSync(path.join(t, "etc", "staging", "caddy-tls", "origin.crt"));
+      setRelease("staging", PREV);
+      const r = run(`cmd_release staging ${SHA}`);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/no origin certificate/);
+      untouched(r);
+      setKind(PREV, "tunnel");
+      setKind(SHA, "tunnel");
+      setMode("closed");
+      setToken();
+      expect(run(`cmd_release staging ${SHA}`).status).toBe(0);
+    });
+
+    it("[P5-12] production never asks for the firewall's mode, and its wrong ports are taken back too (R16)", () => {
+      rmSync(path.join(t, "mode"));
+      setRelease("production", PREV, OLDER);
+      const r = run(`cmd_release production ${SHA}`, "ports");
+      expect(r.status).toBe(1);
+      expect(ups(r.calls, PREV)).toEqual([
+        ...["web-1", "web-2", "worker", "umami", "caddy", "cloudflared"],
+      ]);
+      expect(release("production", "current")).toBe(PREV);
+      expect(run("cmd_rollback production").status).toBe(0);
+    });
+
+    it("[P5-12] an unknown answer from the host firewall refuses, and its mode is read from the script itself", () => {
+      const mode = (body: string): Result & { out: string } => {
+        const bin = path.join(t, "fw");
+        writeFileSync(bin, `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+        const result = spawnSync(
+          bash,
+          ["-c", 'source "$1"; ORIGIN_FIREWALL=$2; origin_mode', "_", helper, bin],
+          { encoding: "utf8" },
+        );
+        return {
+          status: result.status,
+          stderr: result.stderr,
+          calls: [],
+          out: result.stdout.trim(),
+        };
+      };
+      expect(mode("[[ $1 == mode ]] && echo closed").out).toBe("closed");
+      expect(mode("[[ $1 == mode ]] && echo open").out).toBe("open");
+      for (const body of ["exit 64", "echo ajar", "exit 0"]) {
+        expect(mode(body).status).toBe(1);
+        expect(mode(body).stderr).toMatch(/doesn't say its mode: run harden\.sh/);
+      }
+    });
+  },
+);
 
 describe("[P0-15] moz-deploy prune", { timeout: 60_000 }, () => {
   it("[P0-15] keeps current, previous and the newest three images; removes the rest with their release dirs, then unused Postgres images", () => {

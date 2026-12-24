@@ -245,9 +245,14 @@ jobs:
               docker run --rm -i --network none caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 caddy hash-password)
             echo "::add-mask::$BASIC_AUTH_HASH"
             export BASIC_AUTH_HASH
-            # No Tunnel on staging until launch (T-5): Caddy presents the origin certificate. caddy before
-            # origin-tls: the helper checks the certificate against caddy.env's APP_HOST.
+            # caddy before origin-tls: the helper checks the certificate against caddy.env's APP_HOST.
             roles="web worker caddy origin-tls"
+            # P5-12 step F: a commit whose staging has a Tunnel needs its token, sent first: without it, or with a
+            # moz-deploy that doesn't know the role yet (harden.sh first), the deploy stops with nothing written.
+            if grep -qx '  cloudflared:' infra/compose/staging.yml; then
+              [ -n "$TUNNEL_TOKEN" ] || { echo "::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set (H-110; RUNBOOK §54): nothing was changed, staging keeps running its release"; exit 1; }
+              roles="cloudflared $roles"
+            fi
           else
             roles="web worker caddy cloudflared umami"
           fi
@@ -364,9 +369,9 @@ jobs:
 
       # T-5 origin lock, checked from outside (the runner is not a Cloudflare address): the host firewall must
       # DROP direct traffic, so curl times out (exit 28). A refusal, a TLS error or any HTTP answer means the
-      # origin is reachable around Cloudflare and fails the deploy. The release already checked that only Caddy
-      # publishes a port, on 0.0.0.0:443/tcp (no IPv6 listener), and from the host that Caddy refuses a client
-      # without Cloudflare's certificate. IPv6 (the VPS has an address; GitHub runners have none): nothing listens
+      # origin is reachable around Cloudflare and fails the deploy. A timeout alone doesn't show 443 is closed to
+      # Cloudflare too (P5-12 step F, R15): the release itself checks on the host what is published (only Caddy, on
+      # 0.0.0.0:443/tcp, or nothing and no listener) and that Caddy refuses a client without Cloudflare's certificate. IPv6 (the VPS has an address; GitHub runners have none): nothing listens
       # on [::]:443 (check_published_ports) and ufw denies IPv6 inbound except SSH.
       - name: direct-IP probes must time out (staging origin lock)
         if: needs.resolve.outputs.env == 'staging'

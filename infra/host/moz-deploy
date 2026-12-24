@@ -9,9 +9,9 @@
 #       release <env> <sha>        stdin: the migration owner's password (one line)
 #       rollback <env>
 #       synthetic <env>            the synthetic checks once (P5-12 step D: the production post-deploy smoke)
-#       write-env <env> <role>     stdin: KEY=value lines (role: web worker caddy backup; production also
-#                                  cloudflared umami); for `write-env staging origin-tls` the Cloudflare Origin
-#                                  CA certificate followed by its unencrypted PKCS#8 key (PEM)
+#       write-env <env> <role>     stdin: KEY=value lines (role: web worker caddy cloudflared backup; production
+#                                  also umami); for `write-env staging origin-tls` the Cloudflare Origin CA
+#                                  certificate followed by its unencrypted PKCS#8 key (PEM)
 #   - A developer's sudo user (or root) with arguments: the CI commands plus
 #       init-env <env>  bootstrap-db <env>  status <env>  seed-reset staging
 #       pin-backup <env>   stdin: the R2 S3 endpoint backups may go to (after a real move, or on a rebuilt host
@@ -46,6 +46,8 @@ readonly MAX_ENV_BYTES=65536
 readonly WAIT_SECONDS=180
 # How long the host mTLS probe waits for a just-started Caddy to listen (not readonly: the tests shorten it).
 MTLS_WAIT_SECONDS=30
+# The host firewall script (not readonly: the tests point it at a stand-in).
+ORIGIN_FIREWALL=/usr/local/sbin/moz-origin-firewall
 # Where harden.sh installs the units init-env enables (not readonly: the tests point it at a temporary directory).
 SYSTEMD_DIR=/etc/systemd/system
 readonly EX_USAGE=64
@@ -149,9 +151,8 @@ check_request() {
     write-env)
       if ! { ((n == 3)) && is_env "${w[1]}" && is_role "${w[2]}"; }; then usage_error "usage: write-env <env> <role>"; fi
       [[ ${w[2]} != umami || ${w[1]} == production ]] || usage_error "umami runs in production only"
-      # Until launch Cloudflare's proxy reaches staging directly (T-5): no Tunnel there, and only staging has an
-      # origin certificate of its own.
-      [[ ${w[2]} != cloudflared || ${w[1]} == production ]] || usage_error "cloudflared runs in production only"
+      # Only staging has an origin certificate of its own: its published 443 stays beside its Tunnel until release 2 of
+      # P5-12 step F (T-5).
       [[ ${w[2]} != origin-tls || ${w[1]} == staging ]] || usage_error "origin-tls is for staging only"
       ;;
     init-env | bootstrap-db | status | pin-backup)
@@ -269,6 +270,29 @@ backup_key_ok() {
     B2_APP_KEY) [[ $value =~ ^[A-Za-z0-9+/=_-]{16,128}$ ]] || input_error "B2_APP_KEY is malformed" ;;
     *) input_error "backup takes only R2_ENDPOINT, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY (or B2_KEY_ID and B2_APP_KEY)" ;;
   esac
+}
+
+# tunnel_id <token>: the tunnel's id inside a connector token (base64 of JSON: a = account, t = tunnel id, s = secret), or
+# exit 1 when it isn't one. The token is a shell word here and a pipe's input, never argv.
+tunnel_id() {
+  local json
+  json=$(printf '%s' "$1" | base64 -d 2>/dev/null) || return 1
+  [[ $json =~ \"t\"[[:space:]]*:[[:space:]]*\"([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})\" ]] || return 1
+  printf '%s\n' "${BASH_REMATCH[1]}"
+}
+
+# check_tunnel_token <env> <rendered body> (R11): before cloudflared.env is written. Each environment has its own tunnel:
+# with the other one's token, staging's connector would answer production's visitors. Prints neither.
+check_tunnel_token() {
+  local env=$1 token id other=production file theirs
+  [[ $env != production ]] || other=staging
+  token=$(sed -n "s/^TUNNEL_TOKEN='\(.*\)'$/\1/p" <<<"$2")
+  id=$(tunnel_id "$token") || input_error "TUNNEL_TOKEN is not a Cloudflare Tunnel token (the long string after --token)"
+  file=$(etc_dir "$other")/env/cloudflared.env
+  [[ -s $file ]] || return 0
+  theirs=$(tunnel_id "$(sed -n "s/^TUNNEL_TOKEN='\(.*\)'$/\1/p" "$file")") || return 0
+  [[ $id != "$theirs" ]] ||
+    input_error "TUNNEL_TOKEN belongs to $other's tunnel; $env needs its own (RUNBOOK §54). Nothing was written"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -600,9 +624,11 @@ cmd_write_origin_tls() {
   record_origin_cert_expiry "$env" 2>/dev/null || log "origin certificate expiry not recorded yet (no database)"
   cur=$(current_release "$env")
   if [[ $old != "$new" && -n $cur && -n $(container_of "$env" "$cur" caddy 2>/dev/null) ]]; then
+    local ports
+    ports=$(release_ports "$env" "$cur") || exit 1
     require_origin_firewall "$env"
     compose "$env" "$cur" up -d --no-deps --force-recreate --wait --wait-timeout "$WAIT_SECONDS" caddy
-    check_origin_mtls "$env"
+    [[ $ports != 443 ]] || check_origin_mtls "$env"
     log "recreated caddy with the new origin certificate"
   fi
 }
@@ -698,6 +724,7 @@ cmd_write_env() {
   etc=$(etc_dir "$env")
   [[ -d $etc/secrets ]] || die "run init-env $env first"
   body=$(render_env "$env" "$role")
+  [[ $role != cloudflared ]] || check_tunnel_token "$env" "$body"
   [[ $role != backup ]] || check_backup_pin "$env" "$(sed -n "s/^R2_ENDPOINT='\(.*\)'$/\1/p" <<<"$body")"
   { printf '%s\n' "$body"; generated_env "$env" "$role"; } | write_file "$etc/env/$role.env" 0600 root:root
   log "wrote $env/$role.env"
@@ -887,11 +914,17 @@ roll_web() {
   done
 }
 
-# put_back <env> <prev> <service>...: each service recreated on <prev>; a failure is logged, the rest still run.
+# put_back <env> <prev> <service>...: each service recreated on <prev>; a failure is logged, the rest still run. A <prev>
+# from before staging had a Tunnel gets its container removed instead (R5): Compose can't start or remove a service
+# that release doesn't name.
 put_back() {
   local env=$1 prev=$2 svc
   shift 2
   for svc in "$@"; do
+    if [[ $svc == cloudflared ]] && ! release_has_tunnel "$env" "$prev"; then
+      remove_tunnel "$env" || log "could not remove the Tunnel's container ($prev has none)"
+      continue
+    fi
     compose "$env" "$prev" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$svc" ||
       log "could not put $svc back on $prev"
   done
@@ -904,6 +937,148 @@ access_logs_readable() {
   dir="$(data_dir "$1")/caddy-logs"
   [[ -d $dir ]] || return 0
   find "$dir" -maxdepth 1 -type f ! -perm 0640 -exec chmod 0640 {} +
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# How visitors reach staging (P5-12 step F; docs/plans/p5-12-f.md): the published 443, the Tunnel beside it, or the Tunnel
+# alone. The release decides, so this script releases and rolls back all three.
+# ---------------------------------------------------------------------------------------------------------------
+# release_ports <env> <sha> → `443` or `none`: what the release's compose files publish, checked before anything starts
+# (check_published_ports asks Docker afterwards). Exactly two sets are taken: nothing, or 0.0.0.0:443 on staging's Caddy.
+release_ports() {
+  local env=$1 sha=$2 dir n list
+  dir=$(release_dir "$env" "$sha")/infra/compose
+  [[ -r $dir/compose.yml && -r $dir/$env.yml ]] || die "release $sha has no compose files"
+  n=$(sed 's/^[[:space:]]*#.*//' "$dir/compose.yml" "$dir/$env.yml" |
+    grep -cE "(^|[{,[:space:]\"'])ports[\"']?[[:space:]]*:" || true)
+  if ((n == 0)); then
+    echo none
+    return 0
+  fi
+  list=$(awk '/^[^ #]/ { svc = "" } /^  [^ #]/ { svc = $1 }
+    /^ *#/ { next }
+    p && /^ *- / { sub(/^ *- */, ""); print; next }
+    { p = (svc == "caddy:" && $0 == "    ports:") }' "$dir/$env.yml")
+  [[ $env == staging && $n == 1 && $list == '"0.0.0.0:443:443/tcp"' ]] ||
+    die "release $sha publishes other ports than 0.0.0.0:443 on staging's Caddy"
+  echo 443
+}
+
+# release_has_tunnel <env> <sha> → exit 0 if that release runs cloudflared.
+release_has_tunnel() {
+  grep -qx '  cloudflared:' "$(release_dir "$1" "$2")/infra/compose/$1.yml" 2>/dev/null
+}
+
+# tunnel_container <env>: the running or stopped cloudflared's id, by Compose's labels: any release's files will do.
+tunnel_container() {
+  docker ps -aq --filter "label=com.docker.compose.project=moz-$1" --filter "label=com.docker.compose.service=cloudflared"
+}
+
+# tunnel_connected <env> → exit 0 if cloudflared's healthcheck says it has a connection to Cloudflare.
+tunnel_connected() {
+  local id
+  id=$(tunnel_container "$1") && [[ -n $id ]] &&
+    [[ $(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$id" 2>/dev/null) == healthy ]]
+}
+
+remove_tunnel() {
+  local id
+  id=$(tunnel_container "$1") || return 1
+  [[ -n $id ]] || return 0
+  docker rm -f "$id" >/dev/null || return 1
+  log "removed the Tunnel's container: this release has none"
+}
+
+# origin_mode → open or closed, from the host firewall (a developer sets it, never this script or CI).
+origin_mode() {
+  local mode
+  mode=$("$ORIGIN_FIREWALL" mode 2>/dev/null) || mode=""
+  [[ $mode == open || $mode == closed ]] || die "moz-origin-firewall doesn't say its mode: run harden.sh"
+  echo "$mode"
+}
+
+# require_edge <env> <sha> <current sha or empty>: may <sha> run here? Staging only (production has nothing but its Tunnel).
+# Called before anything changes, and again right before the edge services move (R3, R4, R11, R18).
+require_edge() {
+  local env=$1 sha=$2 cur=$3 etc ports mode
+  [[ $env == staging ]] || return 0
+  etc=$(etc_dir "$env")
+  # `|| exit 1`: die inside $( ) ends only the subshell, and errexit is off when roll_rest runs in an || list.
+  ports=$(release_ports "$env" "$sha") || exit 1
+  mode=$(origin_mode) || exit 1
+  if release_has_tunnel "$env" "$sha"; then
+    [[ -s $etc/env/cloudflared.env ]] ||
+      die "release $sha needs staging's Tunnel token: set CLOUDFLARE_TUNNEL_TOKEN_STAGING and deploy again (RUNBOOK §54)"
+  elif [[ $ports == none ]]; then
+    die "release $sha publishes no port and has no Tunnel: nobody could reach staging"
+  elif [[ $mode == closed ]]; then
+    die "release $sha has no Tunnel and the origin firewall is closed: staging would go down. Give DNS its proxied A record" \
+      "back and run 'sudo moz-origin-firewall open' first (RUNBOOK §54)"
+  fi
+  if [[ $ports == 443 ]]; then
+    [[ -s $etc/caddy-tls/origin.crt && -s $etc/caddy-tls/origin.key ]] ||
+      die "no origin certificate: write-env staging origin-tls first"
+    return 0
+  fi
+  [[ $mode == closed ]] ||
+    die "release $sha publishes no 443: move staging's hostname to its Tunnel and run 'sudo moz-origin-firewall close' first" \
+      "(RUNBOOK §54)"
+  # Leaving 443 needs a Tunnel that is already connected. Once 443 is gone a broken Tunnel must not stop the deploy that
+  # mends it; `up --wait` decides then, and on a first release.
+  if [[ -n $cur ]] && ! { [[ -d $(release_dir "$env" "$cur")/infra ]] && [[ $(release_ports "$env" "$cur") == none ]]; }; then
+    tunnel_connected "$env" || die "staging's Tunnel is not connected: 443 stays until it is (RUNBOOK §13)"
+  fi
+}
+
+# check_tunnel_listener <env> <sha>: Caddy's plain HTTP listener, the one cloudflared asks, answers for the app's host.
+check_tunnel_listener() {
+  local env=$1 sha=$2 host id i
+  host=$(sed -n "s/^APP_HOST='\([a-z0-9.-]*\)'\$/\1/p" "$(etc_dir "$env")/env/caddy.env")
+  id=$(container_of "$env" "$sha" caddy) || id=""
+  [[ -n $host && -n $id ]] || die "check_tunnel_listener: no APP_HOST or no Caddy container"
+  for ((i = 0; i < MTLS_WAIT_SECONDS; i++)); do
+    if docker exec "$id" wget -q -T 5 -O /dev/null --header "Host: $host" http://127.0.0.1:80/api/health/ready 2>/dev/null; then
+      log "Caddy answers the Tunnel's listener"
+      return 0
+    fi
+    sleep 1
+  done
+  die "Caddy's listener for the Tunnel did not answer /api/health/ready within $MTLS_WAIT_SECONDS s"
+}
+
+# check_no_host_listener: a release without 443 leaves nothing listening there (R4).
+check_no_host_listener() {
+  local found
+  found=$(ss -Htln 'sport = :443') || die "could not list the host's listeners"
+  [[ -z $found ]] || die "something still listens on the host's port 443"
+  log "nothing listens on the host's 443"
+}
+
+# staging_edge <sha>: the Tunnel first (a token that doesn't connect stops the release before Caddy is touched), then
+# Caddy, then the proof that the ways in this release has are open and the ones it hasn't are gone.
+staging_edge() {
+  local env=staging sha=$1 ports tunnel=0
+  require_origin_firewall "$env"
+  require_edge "$env" "$sha" "${PUT_BACK_PREV:-}"
+  ports=$(release_ports "$env" "$sha") || exit 1
+  if release_has_tunnel "$env" "$sha"; then
+    tunnel=1
+    ROLLED+=(cloudflared)
+    compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" cloudflared || {
+      log "staging's Tunnel did not connect: check its token (its logs hold only fatal errors; RUNBOOK §13)"
+      return 1
+    }
+  fi
+  ROLLED+=(caddy)
+  compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" caddy || return 1
+  if [[ $ports == 443 ]]; then check_origin_mtls "$env"; else check_no_host_listener; fi
+  if ((tunnel)); then
+    check_tunnel_listener "$env" "$sha"
+  elif [[ -n $(tunnel_container "$env") ]]; then
+    # Back on a release from before the Tunnel: its container is an orphan now.
+    ROLLED+=(cloudflared)
+    remove_tunnel "$env" || return 1
+  fi
 }
 
 # Worker, then the edge services, on <sha>. ROLLED lists every service it has started to replace, so the EXIT
@@ -922,11 +1097,7 @@ roll_rest() {
       compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$svc" || return 1
     done
   else
-    # Staging has no Tunnel until launch (T-5): Cloudflare's proxy reaches Caddy's published 443.
-    require_origin_firewall "$env"
-    ROLLED+=(caddy)
-    compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" caddy || return 1
-    check_origin_mtls "$env"
+    staging_edge "$sha" || return 1
   fi
 }
 
@@ -945,20 +1116,22 @@ put_back_on_exit() {
   exit "$rc"
 }
 
-# roll_rest_or_put_back <env> <sha> <prev>: roll_rest under the put-back trap.
+# roll_rest_or_put_back <env> <sha> <prev>: roll_rest and the published ports' check (R16) under the put-back trap, so a
+# release with a wrong port is taken back and never recorded.
 roll_rest_or_put_back() {
   PUT_BACK_ENV=$1 PUT_BACK_PREV=$3
   ROLLED=()
   trap put_back_on_exit EXIT
   roll_rest "$1" "$2" || die "release $2: worker or edge services failed; ${3:-nothing} is put back"
+  check_published_ports "$1" "$2"
   trap - EXIT
 }
 
-# require_origin_firewall <env> [binary]: staging's Caddy publishes 443, so it may only start while the host
-# firewall admits Cloudflare alone (rules lost after a rebuild, `ufw reset` or a flush would otherwise open 443 to
+# require_origin_firewall <env> [binary]: staging's Caddy may publish 443, so it may only start while the host
+# firewall admits Cloudflare alone, or nobody (its closed mode) (rules lost after a rebuild, `ufw reset` or a flush would otherwise open 443 to
 # the internet). The drop-in's check at Docker start is advisory; this one stops the deploy.
 require_origin_firewall() {
-  local env=$1 bin=${2:-/usr/local/sbin/moz-origin-firewall}
+  local env=$1 bin=${2:-$ORIGIN_FIREWALL}
   [[ $env == staging ]] || return 0
   "$bin" check >/dev/null 2>&1 ||
     die "the origin firewall is not in place: run 'sudo moz-origin-firewall apply' and check (RUNBOOK §13)"
@@ -993,21 +1166,22 @@ check_origin_mtls() {
   log "origin mTLS checked: refused without Cloudflare's client certificate (curl exit $code)"
 }
 
-# expected_ports <env> <service>: what `docker port` must print for it (C1b item 7). Only staging's Caddy
-# publishes anything, and only IPv4 TCP 443.
+# expected_ports <env> <service> <release_ports' answer>: what `docker port` must print for it (C1b item 7). Only
+# staging's Caddy ever publishes anything, and only IPv4 TCP 443.
 expected_ports() {
-  [[ $1 == staging && $2 == caddy ]] && echo "443/tcp -> 0.0.0.0:443"
+  [[ $1 == staging && $2 == caddy && $3 == 443 ]] && echo "443/tcp -> 0.0.0.0:443"
   return 0
 }
 
 check_published_ports() {
-  local env=$1 sha=$2 id svc ports
+  local env=$1 sha=$2 id svc ports release
+  release=$(release_ports "$env" "$sha") || exit 1
   while read -r id; do
     [[ -n $id ]] || continue
     svc=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")
     ports=$(docker port "$id")
-    [[ $ports == "$(expected_ports "$env" "$svc")" ]] ||
-      die "$env $svc publishes '$(tr '\n' ' ' <<<"$ports")', expected '$(expected_ports "$env" "$svc")'"
+    [[ $ports == "$(expected_ports "$env" "$svc" "$release")" ]] ||
+      die "$env $svc publishes '$(tr '\n' ' ' <<<"$ports")', expected '$(expected_ports "$env" "$svc" "$release")'"
   done < <(compose "$env" "$sha" ps -q)
   log "published ports checked ($env)"
 }
@@ -1083,7 +1257,8 @@ cert_warnings() {
     openssl x509 -checkend $((60 * 86400)) -noout -in "$(etc_dir "$env")/$svc/tls/server.crt" >/dev/null ||
       log "WARNING: the $env $svc certificate expires within 60 days: run 'sudo moz-deploy init-env $env' and restart $svc"
   done
-  if [[ $env == staging ]]; then
+  # R18: for as long as the host holds the certificate, i.e. until 443 is retired for good (RUNBOOK §54).
+  if [[ $env == staging && -s $(etc_dir "$env")/caddy-tls/origin.crt ]]; then
     openssl x509 -checkend $((ORIGIN_MIN_DAYS * 86400)) -noout -in "$(etc_dir "$env")/caddy-tls/origin.crt" >/dev/null ||
       log "WARNING: the staging origin certificate expires within $ORIGIN_MIN_DAYS days: issue a new one (RUNBOOK §13)"
   fi
@@ -1092,15 +1267,13 @@ cert_warnings() {
 cmd_release() {
   local env=$1 sha=$2 infra prev
   [[ -d $(etc_dir "$env")/secrets ]] || die "run init-env $env first"
-  if [[ $env == staging && ! (-s $(etc_dir "$env")/caddy-tls/origin.crt && -s $(etc_dir "$env")/caddy-tls/origin.key) ]]; then
-    die "no origin certificate: write-env staging origin-tls first"
-  fi
   # Before anything changes: a release must not start staging's Caddy on an open host.
   require_origin_firewall "$env"
   read_owner_password
-  load_test_drop_stale "$env"
   prev=$(current_release "$env")
   infra=$(release_infra "$env" "$sha")
+  require_edge "$env" "$sha" "$prev"
+  load_test_drop_stale "$env"
   ensure_pg_image "$infra"
   cert_warnings "$env"
 
@@ -1115,7 +1288,9 @@ cmd_release() {
   run_migrations "$env" "$sha"
   run_bootstrap "$env" "$infra"
   if [[ $env == staging ]]; then
-    record_origin_cert_expiry "$env" || die "could not record the origin certificate's expiry"
+    if [[ -s $(etc_dir "$env")/caddy-tls/origin.crt ]]; then
+      record_origin_cert_expiry "$env" || die "could not record the origin certificate's expiry"
+    fi
     log "demo seed"
     run_demo_seed "$env" "$sha"
   fi
@@ -1124,7 +1299,6 @@ cmd_release() {
   roll_web "$env" "$sha" "$prev" || die "release $sha aborted; ${prev:-nothing} keeps serving"
   roll_rest_or_put_back "$env" "$sha" "$prev"
   record_release "$env" "$sha" "$prev"
-  check_published_ports "$env" "$sha"
   [[ $env != staging ]] || demo_signin_check "$env" "$sha"
   prune "$env"
   log "release $env $sha: done"
@@ -1137,13 +1311,14 @@ cmd_rollback() {
   [[ -n $prev ]] || die "no previous release recorded for $env"
   docker image inspect "$(image_ref "$env" "$prev")" >/dev/null 2>&1 || die "$env image $prev is no longer on the host"
   release_infra "$env" "$prev" >/dev/null
+  # Before anything changes, as in a release: the firewall's mode may rule the older release out.
+  require_edge "$env" "$prev" "$cur"
   load_test_drop_stale "$env"
   # Migrations are expand-only, so the previous code runs on the current schema; data services stay as they are.
   log "rolling back $env from ${cur:-?} to $prev"
   roll_web "$env" "$prev" "$cur" || die "rollback aborted; ${cur:-nothing} keeps serving"
   roll_rest_or_put_back "$env" "$prev" "$cur"
   record_release "$env" "$prev" "$cur"
-  check_published_ports "$env" "$prev"
   log "rollback $env: now on $prev"
 }
 
