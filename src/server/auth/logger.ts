@@ -8,7 +8,7 @@ import { reportUnexpected } from "@/server/observability/sentry";
  * Better Auth's logger through pino (P0-13, C-03). Its own console logger would print outside our redaction and
  * JSON format. Arguments are reduced to safe shapes: errors serialised (pino's serializer), strings scrubbed
  * (emails, phone numbers, URL tokens), anything else by type only (objects can hold user rows). `error` logs are
- * unexpected by definition and also go to Sentry + the developers' alert.
+ * unexpected by definition and also go to Sentry + the developers' alert, except the refusals below.
  */
 type Level = "debug" | "info" | "warn" | "error";
 
@@ -27,7 +27,30 @@ function safeArg(arg: unknown): unknown {
   return `[${typeof arg}]`;
 }
 
-export function logBetterAuth(level: Level, message: string, ...args: unknown[]): void {
+/*
+ * Better Auth logs some requests it refuses as errors: a foreign origin or callback address, a cross-site form, a
+ * Google callback with no state or a made-up one. Anyone can send those, so as errors they could use up Sentry's free
+ * quota and bury real faults (P5-14, MOZREWARDS-T). They are warnings here; the refusal itself is unchanged.
+ */
+const REFUSAL =
+  /^(?:Invalid (?:origin|callbackURL|redirectURL|errorCallbackURL|newUserCallbackURL): |Blocked cross-site navigation login attempt|State not found$|INVALID_CALLBACK_REQUEST$)/;
+/** What a visitor's own request can make of the state; any other cause (the database, our own code) stays an error. */
+const BAD_STATE = new Set([
+  "state_not_found",
+  "state_mismatch",
+  "state_security_mismatch",
+  "state_invalid",
+]);
+
+function isRefusal(message: string, args: readonly unknown[]): boolean {
+  if (REFUSAL.test(message)) return true;
+  if (message !== "Failed to parse state") return false;
+  const code = (args[0] as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && BAD_STATE.has(code);
+}
+
+export function logBetterAuth(reported: Level, message: string, ...args: unknown[]): void {
+  const level = reported === "error" && isRefusal(message, args) ? "warn" : reported;
   const fields = { src: "better-auth", ...(args.length > 0 ? { args: args.map(safeArg) } : {}) };
   log()[level](fields, redactText(message));
   if (level === "error") {

@@ -8,8 +8,11 @@ import type { Page } from "@playwright/test";
 const SERVER_MS = 15_000;
 const toasts = (page: Page) => page.getByRole("region", { name: "Notifications" });
 
-async function seedShop(page: Page, memberUserId: string) {
-  const name = `Bean & Leaf ${Math.random().toString(36).slice(2, 8)}`;
+async function seedShop(
+  page: Page,
+  memberUserId: string,
+  name = `Bean & Leaf ${Math.random().toString(36).slice(2, 8)}`,
+) {
   const res = await page.request.post("/api/test/shop", {
     data: { status: "active", name, details: true, programme: "sample", memberUserId },
     headers: testApiHeaders(),
@@ -82,6 +85,40 @@ test("[P3-07] a member not opted in (fix-qa-1212) gets one-tap Get offers on the
   await page.goto("/offers");
   await expect(prompts.getByTestId("offers-prompt")).toHaveCount(1, { timeout: SERVER_MS });
   await expect(prompts.locator(`[data-shop="${second.shopId}"]`)).toBeVisible();
+});
+
+test("[P5-14] a shop name of one very long word breaks inside its card: no page is wider than a phone", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const { userId } = await signInAs("customer", { profile: true });
+  const name = `Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch${Math.random().toString(36).slice(2, 6)}`;
+  const shop = await seedShop(page, userId, name);
+  await page.setViewportSize({ width: 320, height: 844 });
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+
+  await page.goto("/offers");
+  const card = page.getByTestId("offers-prompts").getByTestId("offers-prompt");
+  await expect(card).toBeVisible({ timeout: SERVER_MS });
+  await shoot("offers-prompt-long-name-320", { fullPage: false });
+  expect(await overflow()).toBe(0);
+  const box = (await card.boundingBox()) ?? { x: 0, width: 999 };
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+
+  // The shop page's card, and the one line it folds to.
+  await page.goto(`/shops/${shop.shopId}`);
+  const own = page.getByTestId("shop-offers-prompt");
+  await expect(own).toBeVisible({ timeout: SERVER_MS });
+  await own.getByTestId("shop-offers-prompt-not-now").click();
+  const line = page.getByTestId("shop-offers-prompt-open");
+  await expect(line).toBeVisible();
+  const lineBox = (await line.boundingBox()) ?? { x: 0, width: 999 };
+  expect(lineBox.x + lineBox.width).toBeLessThanOrEqual(320);
+  expect(await line.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("[P3-07] the Wallet asks about one shop; a yes offers notifications there, asked for only on a press", async ({

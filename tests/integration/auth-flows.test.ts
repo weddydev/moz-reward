@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { URI } from "otpauth";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { getAuth } from "@/server/auth/auth";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, sessions, twoFactors, users } from "@/server/db/schema";
@@ -155,6 +155,9 @@ describe("[P0-06] second-factor edge cases", () => {
   it("accepts a TOTP code one step (30 s) early or late for clock drift, rejects two steps", async () => {
     const { email, uri } = await enrolledStaff();
     const totp = URI.parse(uri) as TOTP;
+    // The clock stands 10 s into a step: no step can begin between making a code and checking it (KI-285).
+    vi.useFakeTimers({ toFake: ["Date"], now: Math.floor(Date.now() / 30_000) * 30_000 + 10_000 });
+    onTestFinished(() => void vi.useRealTimers());
     const at = (offsetSec: number) => (headers: Headers) =>
       getAuth().api.verifyTOTP({
         body: { code: totp.generate({ timestamp: Date.now() + offsetSec * 1000 }) },

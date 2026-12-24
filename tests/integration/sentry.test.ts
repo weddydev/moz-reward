@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { AuditAction } from "@/lib/audit-catalog";
 import { defineAction } from "@/server/actionTemplate";
+import { getAuth } from "@/server/auth/auth";
 import { logBetterAuth } from "@/server/auth/logger";
 import { requireAdminRole } from "@/server/authz";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -159,6 +160,89 @@ describe("[P0-13] C-03: Better Auth's logger writes through pino", () => {
     expect(JSON.stringify(parsed)).not.toContain("x@y.z");
     const event = await nextEvent((e) => e.tags?.where === "better-auth");
     expect(event.exception?.values?.[0]?.value).toBe("db down");
+  });
+});
+
+describe("[P5-14] a request Better Auth refuses is a warning, not a Sentry event (quota, alert noise)", () => {
+  const post = (path: string, headers: Record<string, string>, body: object = {}) =>
+    getAuth().handler(
+      new Request(`http://localhost:3000/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify(body),
+      }),
+    );
+  /** The log lines and the Sentry events one call leaves behind. */
+  async function traces(run: () => Promise<void>): Promise<{ lines: LogLine[]; events: number }> {
+    const lines: LogLine[] = [];
+    const sink = new Writable({
+      write(chunk: Buffer, _enc, done) {
+        lines.push(JSON.parse(chunk.toString()) as LogLine);
+        done();
+      },
+    });
+    const holder = (globalThis as { __mozLog?: { logger?: Logger | undefined } }).__mozLog ?? {};
+    const original = holder.logger;
+    await Sentry.flush(2_000);
+    const before = received.length;
+    holder.logger = createLogger({ destination: sink, level: "info" });
+    try {
+      await run();
+    } finally {
+      holder.logger = original;
+    }
+    await Sentry.flush(2_000);
+    const events = received
+      .slice(before)
+      .flatMap((e) => e.items)
+      .filter((i) => i.type === "event").length;
+    return { lines: lines.filter((l) => l.src === "better-auth"), events };
+  }
+  type LogLine = { level: number; src?: string; msg?: string };
+
+  // Through the library itself, so an upgrade that words its message differently fails here.
+  it("a foreign origin and a foreign callback address: 403, a warning, no event", async () => {
+    const { lines, events } = await traces(async () => {
+      const origin = await post(
+        "/sign-in/email",
+        { origin: "https://evil.example" },
+        { email: "nobody@example.com", password: "not-a-real-password" },
+      );
+      expect(origin.status).toBe(403);
+      const callback = await post(
+        "/sign-in/magic-link",
+        { origin: "http://localhost:3000" },
+        { email: "nobody@example.com", callbackURL: "https://evil.example/x" },
+      );
+      expect(callback.status).toBe(403);
+    });
+    expect(lines.filter((l) => l.level >= 50)).toEqual([]);
+    const warned = lines.filter((l) => l.level === 40).map((l) => l.msg);
+    expect(warned.some((m) => m?.startsWith("Invalid origin: "))).toBe(true);
+    expect(warned.some((m) => m?.startsWith("Invalid callbackURL: "))).toBe(true);
+    expect(events).toBe(0);
+  });
+
+  it("a made-up or missing Google sign-in state: a warning, no event", async () => {
+    const { lines, events } = await traces(async () => {
+      for (const query of ["", "?code=x&state=made-up"])
+        await getAuth().handler(
+          new Request(`http://localhost:3000/api/auth/callback/google${query}`),
+        );
+    });
+    expect(lines.filter((l) => l.level === 40).length).toBeGreaterThanOrEqual(2);
+    expect(lines.filter((l) => l.level >= 50)).toEqual([]);
+    expect(events).toBe(0);
+  });
+
+  it("a real fault keeps its error and its event, also when its text only resembles a refusal", async () => {
+    const { lines, events } = await traces(() => {
+      logBetterAuth("error", "Failed to parse state", new Error("db down"));
+      logBetterAuth("error", "Could not send: Invalid origin: x");
+      return Promise.resolve();
+    });
+    expect(lines.map((l) => l.level)).toEqual([50, 50]);
+    expect(events).toBe(2);
   });
 });
 

@@ -48,7 +48,19 @@ export async function sendStaffSecondFactorLink(
   let rotated: Awaited<ReturnType<typeof rotateReenrolToken>> = null;
   await sendTemplateFromJob("staff-second-factor-reset", link.email, async () => {
     const { token, hash } = newInviteToken();
-    rotated = await transaction(scope, (tx) => rotateReenrolToken(scope, inviteId, hash, tx));
+    rotated = await transaction(scope, async (tx) => {
+      const row = await rotateReenrolToken(scope, inviteId, hash, tx);
+      // On record even if no answer comes back from the provider: the mail may have arrived, with a live link.
+      if (row)
+        await audit(tx, {
+          actor: scope,
+          action: "staff.second_factor_link_made",
+          entity: "staff_invite",
+          entityId: row.id,
+          meta: { shopId: row.shopId, sendCount: row.sendCount },
+        });
+      return row;
+    });
     if (!rotated) throw new AppError("NOT_FOUND"); // closed in between: the retry finds nothing to mail and stops
     return { url: inviteUrl(env().APP_URL, token), shopName: link.shopName };
   });

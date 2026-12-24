@@ -48,7 +48,7 @@ export function ShopOffersPrompt({
           }}
           data-testid="shop-offers-prompt-open"
         >
-          Get offers from {shopName}?
+          <span className="min-w-0 [overflow-wrap:anywhere]">Get offers from {shopName}?</span>
         </Button>
       ) : (
         <OffersPrompt
