@@ -247,8 +247,10 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
 - **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
   each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
-  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it: the journal says `bucket lock on <env>/<folder>/
-  holds (… HTTP 409)`. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it, then tries the canary of 29 days ago as well (a
+  rule cut to a few days; skipped while every canary is younger, or when no backup ran that night): the journal says
+  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. `the bucket lock canary … is gone though that day's dumps are
+  there` also fails the run: someone deleted it while the rule was off or shorter; check the rule, then the dumps. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
   rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
   `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
   leak).

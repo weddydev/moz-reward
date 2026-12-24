@@ -381,13 +381,58 @@ put_canary() {
   rm -f "$file"
 }
 
+# assert_delete_refused <env> <folder> <canary key> <hint>: R2 must refuse to delete it (403/409/412). A delete that goes
+# through means the lock is gone: the canary is put back and the run fails (backup:dump-failed, health.backup alerts at
+# once).
+assert_delete_refused() {
+  local env=$1 folder=$2 key=$3 hint=$4 code
+  code=$(delete_object "$key")
+  case $code in
+    403 | 409 | 412) log "bucket lock on $env/$folder/ holds (deleting $key was refused, HTTP $code)" ;;
+    2??)
+      log "bucket lock missing on $env/$folder/: deleting $key succeeded (HTTP $code); $hint (RUNBOOK §6)"
+      put_canary "$key" || log "could not put the canary $key back"
+      die "bucket lock missing on $env/$folder/"
+      ;;
+    *) die "could not check the bucket lock on $env/$folder/: deleting $key answered HTTP $code" ;;
+  esac
+}
+
+# days_before <YYYY-MM-DD> <n> → that date n days earlier (GNU date on the host, BSD date on a Mac running the tests).
+days_before() {
+  date -u -d "$1 - $2 days" +%F 2>/dev/null || date -u -j -v"-$2d" -f %F "$1" +%F
+}
+
+# check_old_canary <env> <folder> <date>: the lock still holds an object 29 days old, so a rule cut to a few days is
+# noticed too (C-232 re-review L4; the same-day canary can't show it). An S3 DELETE of a key that isn't there also answers
+# 204, so the canary is looked up first. Not there is fine only when it was never made: every canary in the folder is
+# younger (a new host or bucket), or no dump of that day exists either (the host was down that night).
+readonly LOCK_CHECK_DAYS=29
+check_old_canary() {
+  local env=$1 folder=$2 date=$3 day key list oldest dumps
+  day=$(days_before "$date" "$LOCK_CHECK_DAYS") || die "could not work out the date $LOCK_CHECK_DAYS days before $date"
+  key=$(lock_canary_key "$env" "$folder" "$day")
+  list=$(list_objects "$(lock_canary_key "$env" "$folder" "")") || die "could not list the lock canaries of $env/$folder/"
+  if xml_object "$key" <<<"$list" >/dev/null; then
+    assert_delete_refused "$env" "$folder" "$key" "the lock rule must keep objects for 30 days"
+    return 0
+  fi
+  oldest=$(grep -oE '\.lock-canary-[0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$list" | sort | sed -n 1p) || true
+  if [[ -z $oldest || ${oldest#.lock-canary-} > $day ]]; then
+    log "bucket lock on $env/$folder/: no canary is $LOCK_CHECK_DAYS days old yet, only today's was checked"
+    return 0
+  fi
+  dumps=$(list_objects "$env/dumps/$day/") || die "could not list $env/dumps/$day/"
+  [[ $dumps != *"<Contents>"* ]] ||
+    die "the bucket lock canary $key is gone though that day's dumps are there: something deleted it (RUNBOOK §6)"
+  log "bucket lock on $env/$folder/: no backup ran on $day, so there is no canary of that day to check"
+}
+
 # check_bucket_lock <env> <folder> <date>: the bucket lock rule on <env>/<folder>/ (dumps or wal) still exists.
-# Today's canary is uploaded if it isn't listed, then deleted: R2 must refuse (403/409/412). A delete that goes
-# through means the lock is gone: the canary is put back and the run fails (backup:dump-failed, health.backup
-# alerts at once). B2 is skipped: its Object Lock turns a plain DELETE into a delete marker, so a refusal isn't
-# what it answers.
+# Today's canary is uploaded if it isn't listed, then its delete must be refused, and so must the one of 29 days ago.
+# B2 is skipped: its Object Lock turns a plain DELETE into a delete marker, so a refusal isn't what it answers.
 check_bucket_lock() {
-  local env=$1 folder=$2 date=$3 key list code
+  local env=$1 folder=$2 date=$3 key list
   case $folder in
     dumps | wal) ;;
     *) die "unknown lock folder: $folder" ;;
@@ -398,16 +443,8 @@ check_bucket_lock() {
   if ! xml_object "$key" <<<"$list" >/dev/null; then
     put_canary "$key" || die "could not upload the bucket lock canary $key"
   fi
-  code=$(delete_object "$key")
-  case $code in
-    403 | 409 | 412) log "bucket lock on $env/$folder/ holds (deleting $key was refused, HTTP $code)" ;;
-    2??)
-      log "bucket lock missing on $env/$folder/: deleting $key succeeded (HTTP $code); restore the lock rule (RUNBOOK §6)"
-      put_canary "$key" || log "could not put the canary $key back"
-      die "bucket lock missing on $env/$folder/"
-      ;;
-    *) die "could not check the bucket lock on $env/$folder/: deleting $key answered HTTP $code" ;;
-  esac
+  assert_delete_refused "$env" "$folder" "$key" "restore the lock rule"
+  check_old_canary "$env" "$folder" "$date"
 }
 
 # heartbeat <env> <name>: through record_backup_heartbeat (0016), as the superuser over the socket.

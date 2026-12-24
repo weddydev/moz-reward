@@ -379,18 +379,33 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
   });
 
   // check_bucket_lock with curl stubbed: listing (canary listed or not), PUT and DELETE are logged to stdout and the
-  // DELETE answers with the given HTTP status.
+  // DELETE answers with the given HTTP status (`oldCode` for the canary of 29 days ago, 18 Nov). `older`: the dates of
+  // the other canaries in the folder; `oldDumps`: dumps of 18 Nov are there.
   const lockCheck = (
     deleteCode: string,
-    opts: { provider?: "r2" | "b2"; listed?: boolean; folder?: "dumps" | "wal" } = {},
+    opts: {
+      provider?: "r2" | "b2";
+      listed?: boolean;
+      folder?: "dumps" | "wal";
+      older?: string[];
+      oldCode?: string;
+      oldDumps?: boolean;
+    } = {},
   ): Run => {
     const work = mkdtempSync(path.join(tmp, "lock-")).replaceAll("\\", "/");
     const folder = opts.folder ?? "dumps";
     const canary = `staging/${folder}/.lock-canary-2026-12-17`;
-    const listing = opts.listed ? listXml([{ key: canary, size: 66, etag: MD5 }]) : listXml([]);
+    const xml = (keys: string[]): string =>
+      listXml(keys.map((key) => ({ key, size: 66, etag: MD5 })));
+    const listing = xml(opts.listed ? [canary] : []);
+    const all = xml([
+      ...(opts.older ?? []).map((d) => `staging/${folder}/.lock-canary-${d}`),
+      canary,
+    ]);
+    const dumps = xml(opts.oldDumps ? ["staging/dumps/2026-11-18/moz-1.dump.gpg"] : []);
     return run(
       `WORK="$1"; S3_PROVIDER=${opts.provider ?? "r2"}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
-       LISTING=$2 CODE=$3
+       LISTING=$2 CODE=$3 ALL=$5 DUMPS=$6 OLDCODE=$7
        s3() {
          local a prev="" method=GET url=""
          for a in "$@"; do
@@ -401,12 +416,19 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
          done
          echo "$method \${url#https://e.example/}" >>"$WORK/log"
          case $method in
-           GET) printf '%s' "$LISTING" ;;
-           DELETE) printf '%s' "$CODE"; [[ $CODE == 2* ]] ;;
+           GET)
+             case $url in
+               *.lock-canary-) printf '%s' "$ALL" ;;
+               *2026-11-18%2F) printf '%s' "$DUMPS" ;;
+               *) printf '%s' "$LISTING" ;;
+             esac ;;
+           DELETE)
+             [[ $url != *2026-11-18 ]] || CODE=$OLDCODE
+             printf '%s' "$CODE"; [[ $CODE == 2* ]] ;;
          esac
        }
        rc=0; (check_bucket_lock staging "$4" 2026-12-17) || rc=$?; cat "$WORK/log" 2>/dev/null || true; exit "$rc"`,
-      [work, listing, deleteCode, folder],
+      [work, listing, deleteCode, folder, all, dumps, opts.oldCode ?? "409"],
     );
   };
 
@@ -419,6 +441,7 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
           "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-2026-12-17",
           "PUT b/staging/dumps/.lock-canary-2026-12-17",
           "DELETE b/staging/dumps/.lock-canary-2026-12-17",
+          "GET b?list-type=2&prefix=staging%2Fdumps%2F.lock-canary-",
           "",
         ].join("\n"),
       );
@@ -464,6 +487,7 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
         "GET b?list-type=2&prefix=staging%2Fwal%2F.lock-canary-2026-12-17",
         "PUT b/staging/wal/.lock-canary-2026-12-17",
         "DELETE b/staging/wal/.lock-canary-2026-12-17",
+        "GET b?list-type=2&prefix=staging%2Fwal%2F.lock-canary-",
         "",
       ].join("\n"),
     );
@@ -475,6 +499,48 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("bucket lock missing on staging/wal/");
     expect(r.stdout).toContain("PUT b/staging/wal/.lock-canary-2026-12-17");
+  });
+
+  it("[P5-12] R2 bucket lock: the canary of 29 days ago must be refused too (a rule cut to a few days)", () => {
+    for (const folder of ["dumps", "wal"] as const) {
+      const old = `staging/${folder}/.lock-canary-2026-11-18`;
+      const older = ["2026-11-14", "2026-11-18", "2026-12-16"];
+      const ok = lockCheck("409", { listed: true, folder, older });
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(ok.stderr).toContain(`deleting ${old} was refused, HTTP 409`);
+      const cut = lockCheck("409", { listed: true, folder, older, oldCode: "204" });
+      expect(cut.status).toBe(1);
+      expect(cut.stderr).toContain(`bucket lock missing on staging/${folder}/: deleting ${old}`);
+      // Put back, so the run repeated after the rule is restored finds it again.
+      expect(cut.stdout.trim().split("\n").slice(-2)).toEqual([`DELETE b/${old}`, `PUT b/${old}`]);
+      const unknown = lockCheck("409", { listed: true, folder, older, oldCode: "500" });
+      expect(unknown.status).toBe(1);
+      expect(unknown.stderr).toContain(`deleting ${old} answered HTTP 500`);
+    }
+  });
+
+  it("[P5-12] R2 bucket lock: no canary of 29 days ago is fine on a new host, and on one that was down that night", () => {
+    // New: every canary is younger, whatever dumps there are (the wal/ canary started later than the dumps).
+    const fresh = lockCheck("409", { listed: true, older: ["2026-11-19"], oldDumps: true });
+    expect(fresh.status, fresh.stderr).toBe(0);
+    expect(fresh.stdout).not.toContain("2026-11-18");
+    expect(fresh.stderr).toContain("no canary is 29 days old yet");
+    // Restored after an outage: older canaries, but nothing at all was stored that night.
+    const down = lockCheck("409", { listed: true, older: ["2026-11-15"] });
+    expect(down.status, down.stderr).toBe(0);
+    expect(down.stdout).not.toContain("DELETE b/staging/dumps/.lock-canary-2026-11-18");
+    expect(down.stderr).toContain("no backup ran on 2026-11-18");
+  });
+
+  it("[P5-12] R2 bucket lock: a canary of 29 days ago that is gone while that day's dumps are there fails the run", () => {
+    const r = lockCheck("409", {
+      listed: true,
+      folder: "wal",
+      older: ["2026-11-15"],
+      oldDumps: true,
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("staging/wal/.lock-canary-2026-11-18 is gone");
   });
 
   it("[P5-12] bucket lock: only dumps and wal are lock folders; anything else is refused", () => {
