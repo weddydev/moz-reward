@@ -157,6 +157,16 @@ const uploadRow = async (id: string) => {
   return r;
 };
 
+/** A refused approval leaves the request waiting, no receipt, and the photo unclaimed. */
+async function expectNothingWritten(w: World, requestId: string, photo: string): Promise<void> {
+  const [req] = await db().select().from(pointRequests).where(eq(pointRequests.id, requestId));
+  expect(req?.status).toBe("pending");
+  expect(
+    await db().select({ id: receipts.id }).from(receipts).where(eq(receipts.shopId, w.shop.id)),
+  ).toEqual([]);
+  expect((await uploadRow(photo))?.attachedAt).toBeNull();
+}
+
 describe("[P2-05] C-96 receipt photo on the approve form", () => {
   it("[P2-05] staff approve with their photo: the receipt names it, the upload is claimed, the team reads it back", async () => {
     const w = await world();
@@ -269,6 +279,44 @@ describe("[P2-05] C-96 receipt photo on the approve form", () => {
     // Still decidable without a photo.
     expect((await approve(w.staff, requestId, null)).outcome).toBe("approved");
   });
+
+  it("[P5-14] a teammate's photo is refused and the approval writes nothing; the uploader's own approval works", async () => {
+    const w = await world();
+    const photo = await receiptUpload(w.staff);
+    const requestId = await pendingRequest(w);
+    // The owner too: an award routed to them takes a photo of their own.
+    expect(await refusal(() => approve(w.owner, requestId, photo))).toBe(
+      `VALIDATION: ${RECEIPT_PHOTO_UNUSABLE}`,
+    );
+    await expectNothingWritten(w, requestId, photo);
+    const result = await approve(w.staff, requestId, photo);
+    if (result.outcome !== "approved") throw new Error(result.outcome);
+    expect((await receiptRow(result.receiptId))?.photoUploadId).toBe(photo);
+  });
+
+  it("[P5-14] a photo processed 21 hours ago is refused, 19 hours is taken (the sweep deletes unused ones after 24)", async () => {
+    const w = await world();
+    const photo = await receiptUpload(w.staff);
+    await runImageJob({ uploadId: photo }, w.staff);
+    const processedHoursAgo = (h: number) =>
+      db()
+        .update(uploads)
+        .set({ processedAt: new Date(Date.now() - h * 60 * 60_000) })
+        .where(eq(uploads.id, photo));
+    const requestId = await pendingRequest(w);
+
+    await processedHoursAgo(21);
+    expect(await refusal(() => approve(w.staff, requestId, photo))).toBe(
+      `VALIDATION: ${RECEIPT_PHOTO_UNUSABLE}`,
+    );
+    await expectNothingWritten(w, requestId, photo);
+
+    await processedHoursAgo(19);
+    const result = await approve(w.staff, requestId, photo);
+    if (result.outcome !== "approved") throw new Error(result.outcome);
+    expect((await receiptRow(result.receiptId))?.photoUploadId).toBe(photo);
+    expect(await uploadRow(photo)).toMatchObject({ status: "ready" });
+  }, 30_000);
 
   it("[P2-05] an award routed to the owner keeps no photo (the owner may add their own when deciding)", async () => {
     const w = await world();

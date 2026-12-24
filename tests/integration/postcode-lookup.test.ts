@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { lookupPostcode, type PostcodeProvider } from "@/server/integrations/postcodes";
 
-const key = (postcode: string): string => cacheKey(`postcode:v1:${postcode}`);
+const key = (postcode: string): string => cacheKey(`postcode:v2:${postcode}`);
 
 /** A provider that answers once per postcode from `answers`; `down` makes it throw (postcodes.io unavailable). */
 function provider(answers: Record<string, { lat: number; lng: number } | null>, down = false) {

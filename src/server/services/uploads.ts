@@ -32,6 +32,7 @@ import {
   countLooseBanners,
   countOpenUploads,
   insertIssuedUpload,
+  lockUploadStarts,
   markSubmitted,
   readUpload,
   type UploaderScope,
@@ -129,7 +130,8 @@ export type IssuedUpload = {
 
 /**
  * Who may start an upload of `purpose` for the scoped shop, under its plan, with room among its open uploads
- * (shared by the browser's issue and the banner builder's render, P3-04).
+ * (shared by the browser's issue and the banner builder's render, P3-04). The caller inserts the row in the same
+ * transaction, under the lock taken here, so the limits hold when requests arrive together.
  */
 export async function admitUpload(
   scope: ShopScope,
@@ -147,6 +149,8 @@ export async function admitUpload(
     // P2-10: shop photos are dashboard edits (read-only while restricted); a receipt photo goes with an award.
     if (purpose !== "receipt") await assertPlanAllows(scope, tx, "dashboard-edit");
   }
+  // The counts below and the caller's insert are one step per shop: requests that arrive together queue here.
+  await lockUploadStarts(scope, tx);
   const since = new Date(Date.now() - OPEN_WINDOW_MS);
   if ((await countOpenUploads(scope, since, tx)) >= OPEN_UPLOADS_MAX)
     throw new AppError("LIMIT_REACHED", TOO_MANY_OPEN);
@@ -197,8 +201,8 @@ export async function issueUpload(
  * nothing issued).
  * Three steps, so the quota's Redis call never runs inside a database transaction (P4-A close C8, as listings.ts
  * keeps network calls out of transactions): the walls in one transaction, then the quota (counted only
- * when every wall passed), then the row in a second transaction. The open-uploads count was never a lock, so the
- * split adds no race the single transaction didn't have; the route's per-user limit caps it.
+ * when every wall passed), then the row in a second transaction. The open-uploads count takes no lock here
+ * (DECISIONS 24 Dec): the quota is atomic and the route's per-user limit caps what requests at once could add.
  * The row is the customer's own (`owner_user_id`, no shop; RLS `uploads_owner_insert`); the image job processes it
  * into the private bucket, and a listing's photos are published only while it is active (`listing-photos.ts`).
  */
@@ -281,7 +285,9 @@ export type UploadState = {
 export async function submitUpload(scope: UploaderScope, uploadId: string): Promise<UploadState> {
   const row = await readUpload(scope, uploadId);
   // A rendered banner (P3-04) has no browser PUT: the worker submits it, never this route (step C review L4).
-  if (!row || row.renderSpec !== null) throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
+  // Only the person who started the upload submits it: the job runs as them, and refuses anyone else's submit.
+  if (!row || row.renderSpec !== null || row.requestedBy !== scope.userId)
+    throw new AppError("NOT_FOUND", UPLOAD_NOT_FOUND);
   if (row.status !== "issued") return stateOf(row);
   const head = await incomingStorage.head(incomingKeyOf(row));
   if (!head?.etag || head.size !== row.size) throw new AppError("VALIDATION", NOT_RECEIVED);

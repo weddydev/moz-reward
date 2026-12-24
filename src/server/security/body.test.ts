@@ -23,6 +23,34 @@ describe("[P5-14] request bodies are read with a counted cap (C-231, SECURITY §
     expect(big.sent()).toBe(0);
   });
 
+  it("a provider's answer over the cap by its declared length is cancelled, so its connection is freed at once", async () => {
+    const big = chunkedBody(100_000);
+    const res = new Response(big.init.body, { headers: { "content-length": "100000" } });
+    await expect(readBody(res, 4096)).rejects.toMatchObject(tooLarge);
+    expect(big.sent()).toBe(0);
+    expect(big.cancelled()).toBe(true);
+  });
+
+  it.each([{ "content-length": "100000" }, {}])(
+    "a cancel that fails or never ends doesn't replace the refusal (%j)",
+    async (headers) => {
+      for (const cancel of [
+        () => Promise.reject(new Error("socket gone")),
+        () => new Promise<void>(() => {}),
+      ]) {
+        const body = new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            controller.enqueue(new Uint8Array(8192));
+          },
+          cancel,
+        });
+        await expect(readBody(new Response(body, { headers }), 4096)).rejects.toMatchObject(
+          tooLarge,
+        );
+      }
+    },
+  );
+
   it("over the cap with no declared length, or a wrong one: stops at the cap and cancels the rest", async () => {
     for (const headers of [{}, { "content-length": "10" }, { "content-length": "nonsense" }]) {
       const big = chunkedBody(100_000);

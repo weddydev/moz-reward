@@ -3,6 +3,7 @@ import { normalisePostcode } from "@/lib/postcode";
 import { cached } from "@/server/cache";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
+import { readBody } from "@/server/security/body";
 
 export type PostcodeResult = { postcode: string; lat: number; lng: number; district: string };
 
@@ -45,17 +46,27 @@ export const POSTCODE_TIMEOUT_MS = 3_000;
 
 type PostcodesIoBody = {
   result?: {
-    postcode?: unknown;
     latitude?: unknown;
     longitude?: unknown;
     admin_district?: unknown;
   };
 };
 
+/** Real answers are 1–3 KB; anything past this is not an answer (the lookup says "unavailable"). */
+export const POSTCODE_BODY_MAX_BYTES = 64 * 1024;
+
+/** The answer's `result`, read under the cap. Throws when it is too large or isn't JSON. */
+async function readResult(res: Response): Promise<PostcodesIoBody["result"]> {
+  const body = await readBody(res, POSTCODE_BODY_MAX_BYTES);
+  return (JSON.parse(body.toString("utf8")) as PostcodesIoBody).result;
+}
+
 /**
  * postcodes.io (free, no key, Open Government Licence data): `GET /postcodes/<postcode>` → 200 with the centre,
  * 404 when the postcode doesn't exist. A postcode with no grid reference (lat/lng null) counts as not found: the
- * owner drops the pin by hand. Anything else (timeout, 5xx, a body we can't read) throws: "unavailable".
+ * owner drops the pin by hand. Anything else (timeout, 5xx, a body we can't read or over the cap) throws:
+ * "unavailable". The postcode returned is the one asked for (already normalised), never the provider's text: callers
+ * store it.
  */
 export function createPostcodesIoProvider(
   opts: { fetch?: typeof fetch; timeoutMs?: number } = {},
@@ -71,11 +82,11 @@ export function createPostcodesIoProvider(
       });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`postcodes.io responded ${String(res.status)}`);
-      const r = ((await res.json()) as PostcodesIoBody).result;
+      const r = await readResult(res);
       const { latitude: lat, longitude: lng } = r ?? {};
       if (typeof lat !== "number" || typeof lng !== "number") return null;
       return {
-        postcode: typeof r?.postcode === "string" ? r.postcode : postcode,
+        postcode,
         lat,
         lng,
         district: typeof r?.admin_district === "string" ? r.admin_district : "",
@@ -102,7 +113,8 @@ export async function lookupPostcode(
   const postcode = normalisePostcode(input);
   if (!postcode) return { kind: "invalid" };
   try {
-    const result = await cached(`postcode:v1:${postcode}`, POSTCODE_CACHE_TTL_SEC, () =>
+    // v2: answers cached under v1 may hold the provider's own postcode text.
+    const result = await cached(`postcode:v2:${postcode}`, POSTCODE_CACHE_TTL_SEC, () =>
       provider.lookup(postcode),
     );
     return result ? { kind: "found", result } : { kind: "not_found" };
@@ -184,7 +196,7 @@ export function createPostcodesIoOutcodeProvider(
       });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`postcodes.io responded ${String(res.status)}`);
-      const r = ((await res.json()) as PostcodesIoBody).result;
+      const r = await readResult(res);
       const { latitude: lat, longitude: lng } = r ?? {};
       return typeof lat === "number" && typeof lng === "number" ? { lat, lng } : null;
     },

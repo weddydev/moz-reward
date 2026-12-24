@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import sharp, { type Sharp } from "sharp";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { BANNER_SPEC } from "@/lib/offers/banner-spec";
 import {
   GALLERY_MAX,
   incomingKeyOf,
@@ -19,7 +20,7 @@ import { incomingStorage, privateStorage, storage } from "@/server/integrations/
 import { runImageJob, sweepUploads } from "@/server/jobs/images-job";
 import { publishIn, writeVariants } from "@/server/jobs/images-pipeline";
 import { transaction, withScope } from "@/server/repos/_base";
-import { lockUploadForJob } from "@/server/repos/uploads";
+import { lockUploadForJob, markSubmitted } from "@/server/repos/uploads";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   GALLERY_FULL,
@@ -29,6 +30,7 @@ import {
   OPEN_UPLOADS_MAX,
   OWNER_PHOTOS,
   readUploadState,
+  renderBannerUpload,
   submitUpload,
   TOO_MANY_OPEN,
   UPLOAD_NOT_FOUND,
@@ -413,6 +415,48 @@ describe("[P2-05] uploads: who may do what (service)", () => {
     );
   });
 
+  it("[P5-14] a teammate can't submit another member's upload: NOT_FOUND, nothing changes, the uploader's own submit works", async () => {
+    const t = await team();
+    const colleague = await makeUser();
+    await makeStaff(t.shopId, colleague.id, "staff");
+    const teammate = mintShopScope({ userId: colleague.id, shopId: t.shopId, role: "staff" });
+    const jobsOf = (id: string) =>
+      db()
+        .select({ id: outbox.id })
+        .from(outbox)
+        .where(sql`${outbox.payload}->'data'->>'uploadId' = ${id}`);
+    const refused = `NOT_FOUND: ${UPLOAD_NOT_FOUND}`;
+    const body = await gradient(100, 100).jpeg().toBuffer();
+    const issued = await issue(t.staff, "receipt", body);
+    await put(issued, body);
+
+    // The owner is refused like any other teammate, though both may read its state.
+    for (const scope of [teammate, t.owner]) {
+      expect(await codeOf(() => submitUpload(scope, issued.uploadId))).toBe(refused);
+      expect((await readUploadState(scope, issued.uploadId)).status).toBe("issued");
+      // The write refuses them too, not only the service's first read.
+      expect(
+        await transaction(scope, (tx) => markSubmitted(scope, issued.uploadId, '"e"', tx)),
+      ).toBe(false);
+    }
+    expect(await row(issued.uploadId)).toMatchObject({ status: "issued", etag: null });
+    expect(await jobsOf(issued.uploadId)).toEqual([]);
+
+    expect((await submitUpload(t.staff, issued.uploadId)).status).toBe("submitted");
+    expect(await jobsOf(issued.uploadId)).toHaveLength(1);
+    // A submitted upload answers its uploader's repeat, and still nobody else.
+    expect((await submitUpload(t.staff, issued.uploadId)).status).toBe("submitted");
+    expect(await codeOf(() => submitUpload(t.owner, issued.uploadId))).toBe(refused);
+    expect(await runImageJob({ uploadId: issued.uploadId }, t.staff)).not.toHaveProperty("skipped");
+    expect(await row(issued.uploadId)).toMatchObject({ status: "ready" });
+
+    // A row that names nobody is nobody's.
+    const nobody = await issue(t.staff, "receipt", body);
+    await put(nobody, body);
+    await db().update(uploads).set({ requestedBy: null }).where(eq(uploads.id, nobody.uploadId));
+    expect(await codeOf(() => submitUpload(t.staff, nobody.uploadId))).toBe(refused);
+  }, 30_000);
+
   it("submit: refused before the PUT; a repeat answers the same state with one job; refused an hour past expiry", async () => {
     const t = await team();
     const body = await gradient(100, 100).jpeg().toBuffer();
@@ -447,6 +491,62 @@ describe("[P2-05] uploads: who may do what (service)", () => {
       `LIMIT_REACHED: ${TOO_MANY_OPEN}`,
     );
   });
+
+  it.each(["upload", "banner render"] as const)(
+    "[P5-14] two starts at once can't both take the shop's last place (the second an %s); another shop never waits",
+    async (second) => {
+      const [t, other] = await Promise.all([team(), team()]);
+      const body = Buffer.alloc(10);
+      for (let i = 0; i < OPEN_UPLOADS_MAX - 1; i++) await issue(t.staff, "receipt", body);
+      const spec = BANNER_SPEC.parse({
+        template: "vault",
+        headline: "20% off",
+        subtext: "All week.",
+        style: "display",
+        align: "left",
+        colour: "gold-bright",
+      });
+      const start = () =>
+        codeOf(() =>
+          second === "upload"
+            ? issue(t.owner, "receipt", body)
+            : transaction(t.owner, (tx) => renderBannerUpload(t.owner, spec, tx)),
+        );
+      const input = { purpose: "receipt", contentType: "image/jpeg", size: 10 } as const;
+      const waiting = async () => {
+        const [w] = await db().execute<{ n: number }>(
+          sql`select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock' and wait_event = 'advisory'`,
+        );
+        return w?.n ?? 0;
+      };
+
+      // A start that rolls back gives its place, and the lock, back.
+      await expect(
+        transaction(t.staff, async (tx) => {
+          await issueUpload(t.staff, { ...input, shopId: t.shopId }, tx);
+          throw new Error("rolled back");
+        }),
+      ).rejects.toThrow("rolled back");
+
+      let late: ReturnType<typeof start> | undefined;
+      await transaction(t.staff, async (tx) => {
+        await issueUpload(t.staff, { ...input, shopId: t.shopId }, tx); // the 20th, not committed yet
+        late = start();
+        const deadline = Date.now() + 10_000;
+        while ((await waiting()) === 0) {
+          if (Date.now() > deadline) throw new Error("the second start never waited for the first");
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        expect((await issue(other.owner, "receipt", body)).uploadId).toBeTruthy();
+      });
+      expect(await late).toBe(`LIMIT_REACHED: ${TOO_MANY_OPEN}`);
+      expect(
+        await db().select({ id: uploads.id }).from(uploads).where(eq(uploads.shopId, t.shopId)),
+      ).toHaveLength(OPEN_UPLOADS_MAX);
+    },
+    30_000,
+  );
 
   it(`the gallery holds ${String(GALLERY_MAX)}: uploads on their way count; the job refuses one when it is full`, async () => {
     const t = await team();

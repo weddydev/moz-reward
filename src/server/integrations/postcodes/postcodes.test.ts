@@ -1,14 +1,49 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createPostcodesIoOutcodeProvider,
   createPostcodesIoProvider,
   fixtureOutcodeProvider,
+  lookupPostcode,
   OUTCODE_UNAVAILABLE_FIXTURE,
+  lookupPostcodePrivately,
+  POSTCODE_BODY_MAX_BYTES,
   POSTCODE_TIMEOUT_MS,
 } from "./index";
 
+/** The shared cache, held in memory: what a lookup reads and stores, by key. */
+const cache = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/server/cache", () => ({
+  cached: async (key: string, _ttlSec: number, loader: () => Promise<unknown>) => {
+    if (!cache.has(key)) cache.set(key, await loader());
+    return cache.get(key);
+  },
+}));
+afterEach(() => {
+  cache.clear();
+});
+
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+/** A valid answer padded far past the cap: its size declared up front, or sent in chunks with no Content-Length. */
+function oversized(result: unknown, declared: boolean): { res: Response; sent: () => number } {
+  const pad = "x".repeat(4 * POSTCODE_BODY_MAX_BYTES);
+  const bytes = new TextEncoder().encode(JSON.stringify({ status: 200, result, pad }));
+  let sent = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (sent >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const chunk = bytes.slice(sent, sent + 8_192);
+      sent += chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  });
+  const init = declared ? { headers: { "content-length": String(bytes.byteLength) } } : {};
+  return { res: new Response(stream, init), sent: () => sent };
+}
 
 describe("[P2-05] postcodes.io provider", () => {
   it("returns the postcode's centre and district, asking for the normalised postcode with a 3 s timeout", async () => {
@@ -66,6 +101,69 @@ describe("[P2-05] postcodes.io provider", () => {
     });
     await expect(garbled.lookup("NW1 7JR")).rejects.toThrow();
   });
+
+  it.each(["LE1 5WW", "nw17jr", "<b>NW1</b>", "", null, 7])(
+    "[P5-14] the postcode is the one asked for, whatever the answer says (%j)",
+    async (postcode) => {
+      const p = createPostcodesIoProvider({
+        fetch: async () =>
+          json(200, { result: { postcode, latitude: 51.5, longitude: -0.1, admin_district: "C" } }),
+      });
+      await expect(p.lookup("NW1 7JR")).resolves.toEqual({
+        postcode: "NW1 7JR",
+        lat: 51.5,
+        lng: -0.1,
+        district: "C",
+      });
+    },
+  );
+
+  it("[P5-14] an answer cached before the postcode rule (the provider's text, under the v1 key) isn't read", async () => {
+    const centre = { lat: 51.5, lng: -0.1, district: "Camden" };
+    cache.set("postcode:v1:NW1 7JR", { postcode: "<b>NW1</b>", ...centre });
+    const lookup = vi.fn(async (postcode: string) => ({ postcode, ...centre }));
+    for (let i = 0; i < 2; i++)
+      await expect(lookupPostcode("nw17jr", { lookup })).resolves.toEqual({
+        kind: "found",
+        result: { postcode: "NW1 7JR", ...centre },
+      });
+    expect(lookup).toHaveBeenCalledTimes(1); // the second one came from the new key
+  });
+
+  it.each([true, false])(
+    "[P5-14] an answer over 64 KB throws and isn't read to the end (Content-Length: %s): the lookup is unavailable",
+    async (declared) => {
+      const result = { latitude: 51.5, longitude: -0.1, admin_district: "Camden" };
+      const big = oversized(result, declared);
+      const p = createPostcodesIoProvider({ fetch: async () => big.res });
+      await expect(p.lookup("NW1 7JR")).rejects.toThrow();
+      expect(big.sent()).toBeLessThan(2 * POSTCODE_BODY_MAX_BYTES);
+      const again = createPostcodesIoProvider({
+        fetch: async () => oversized(result, declared).res,
+      });
+      await expect(lookupPostcodePrivately("NW1 7JR", again)).resolves.toEqual({
+        kind: "unavailable",
+      });
+    },
+  );
+
+  it("[P5-14] the timeout still covers the body: an answer that stalls half way throws", async () => {
+    const p = createPostcodesIoProvider({
+      timeoutMs: 20,
+      fetch: async (_url, init) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"result":'));
+              init?.signal?.addEventListener("abort", () => {
+                controller.error(new Error("aborted"));
+              });
+            },
+          }),
+        ),
+    });
+    await expect(p.lookup("NW1 7JR")).rejects.toThrow("aborted");
+  });
 });
 
 describe("[P4-01] postcodes.io outcode (postcode district) provider", () => {
@@ -98,6 +196,17 @@ describe("[P4-01] postcodes.io outcode (postcode district) provider", () => {
       }).lookupOutcode("NW1"),
     ).rejects.toThrow();
   });
+
+  it.each([true, false])(
+    "[P5-14] an answer over 64 KB throws and isn't read to the end (Content-Length: %s)",
+    async (declared) => {
+      const big = oversized({ latitude: 51.5, longitude: -0.1 }, declared);
+      await expect(
+        createPostcodesIoOutcodeProvider({ fetch: async () => big.res }).lookupOutcode("NW1"),
+      ).rejects.toThrow();
+      expect(big.sent()).toBeLessThan(2 * POSTCODE_BODY_MAX_BYTES);
+    },
+  );
 
   it("the fixture knows the demo districts, refuses unknown ones and stands ZZ1 in for an outage", async () => {
     await expect(fixtureOutcodeProvider.lookupOutcode("NW1")).resolves.toMatchObject({
