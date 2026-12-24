@@ -51,6 +51,8 @@ Everything that landed overnight is on staging, and the pages we checked there w
 - Former shop workers can sign in to their own customer account only with their old password; email link and Google are refused. Allow both once they are on no shop team, have no admin role and no two-step left? It loosens a sign-in rule, so going with: no change until you say yes
 - Forgotten password, the choices we made (`docs/plans/fu-A-pwreset.md`, DECISIONS 24 Dec): admins can't reset by email, another admin owner sends them the link; the link lasts 30 minutes and works once; a two-step reset is held back for 72 h after a password reset, and the other way round; other owners are told when a link is used, not when it is sent. Going with: these
 - What stays possible there: someone who holds a person's mailbox and also fools (or is) an admin owner could take over an account after 72 h. Acceptable? Going with: yes, with alerts to both developers. Keep two admin owners, or nobody can help the only one
+- Finished upload records (who asked for an upload and what became of it) are kept for ever and COMPLIANCE names no period (FOLLOWUPS, P2-05): delete them 30 days after they finish? Suggested: yes. Going with: nothing changes until you say so
+- Moderation records are deleted 2 years after the **first** decision, even if an appeal came later or is still open: count from the last decision instead, and never during an open appeal? Suggested: yes; nothing is due before late 2028. Going with: nothing changes until you say so
 ### Awaiting sign-off
 - none
 
