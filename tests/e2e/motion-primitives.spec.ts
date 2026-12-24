@@ -31,6 +31,15 @@ async function clickAndRead(page: Page, buttonText: string, selector: string): P
         (b) => b.textContent.trim() === buttonText,
       );
       if (!button) throw new Error(`no button "${buttonText}"`);
+      // WebKit starts no CSS animation while a stylesheet is still loading (`link.sheet` is null): the new items
+      // read "0 animations" when a late chunk's styles were on their way (KI-397). Nothing between this wait and
+      // the click gives another one the time to start.
+      const loading = (): boolean =>
+        [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].some(
+          (l) => !l.sheet,
+        );
+      for (const end = performance.now() + 15_000; loading() && performance.now() < end;)
+        await new Promise((r) => setTimeout(r, 20));
       // Only elements the click puts on the page count: the stagger demo already shows a list, and "8 items" swaps
       // it for a new one, so an old item (its fade long over) must never be read as "no animation" (P3-D close,
       // CI 47733386354 iphone14).
