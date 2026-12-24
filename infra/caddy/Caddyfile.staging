@@ -1,5 +1,6 @@
-# Staging Caddy (P0-15 C1b; T-5, DECISIONS 14 Nov "Origin lock without the Tunnel until launch"): Cloudflare's
-# proxy reaches this server directly on 443. Three walls: the host firewall admits only Cloudflare's IP ranges
+# Staging Caddy (P0-15 C1b; T-5; P5-12 step F). Two ways in until step F ends: Cloudflare's proxy on the published 443
+# (DECISIONS 14 Nov "Origin lock without the Tunnel until launch") and staging's own Tunnel on port 80 of the internal
+# `edge` network. The 443 has three walls: the host firewall admits only Cloudflare's IP ranges
 # (moz-origin-firewall), TLS requires Cloudflare's origin-pull client certificate (Authenticated Origin Pulls),
 # and (until DR, T-23) basic auth covered everything. The server certificate is the Cloudflare Origin CA certificate (SSL Full
 # strict). No Umami on staging. Env (root-only caddy.env, written by `moz-deploy`): APP_HOST, BASIC_AUTH_USER,
@@ -36,18 +37,13 @@
 
 import common.caddy
 
-# One site for every name on 443, so the client-certificate requirement applies to every handshake; requests for
-# any host other than APP_HOST get a 404. The app takes the visitor's IP from CF-Connecting-IP, which Cloudflare
-# always sets and only Cloudflare can send here (no trusted_proxies needed: Caddy's own client_ip is never logged).
-https://:443 {
+# Everything both listeners do (P5-12 step F, R9): one body, so the published 443 and the Tunnel can't drift apart. They
+# differ only in listener, TLS and the client certificate. Requests for any host other than APP_HOST get a 404. The app
+# takes the visitor's IP from CF-Connecting-IP, which Cloudflare always sets and only Cloudflare can send here. No
+# `trusted_proxies` (R1): with it a client's own X-Forwarded-Host would reach the app, and Next's Server Action origin
+# check reads that header before Host.
+(staging_site) {
 	import access_log
-	tls /etc/caddy/tls/origin.crt /etc/caddy/tls/origin.key {
-		protocols tls1.2 tls1.3
-		client_auth {
-			mode require_and_verify
-			trust_pool file /etc/caddy/cloudflare-origin-pull-ca.pem
-		}
-	}
 
 	# UptimeRobot (1a, human 16 Nov): the three status-only health URLs skip basic auth, as in production. Matched
 	# on the RAW request URI, exactly and case-sensitively, with no query: the `path` matcher compares a decoded,
@@ -101,4 +97,23 @@ https://:443 {
 	handle {
 		respond 404
 	}
+}
+
+# Listener 1, until release 2 of step F: Cloudflare's proxy on the published 443. One site for every name, so the
+# client-certificate requirement applies to every handshake.
+https://:443 {
+	tls /etc/caddy/tls/origin.crt /etc/caddy/tls/origin.key {
+		protocols tls1.2 tls1.3
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/cloudflare-origin-pull-ca.pem
+		}
+	}
+	import staging_site
+}
+
+# Listener 2: the Tunnel. cloudflared is the only client, over the internal `edge` network (staging.yml); port 80 is
+# never published, and moz-origin-firewall drops anything but 443 towards the ingress bridge.
+http://:80 {
+	import staging_site
 }

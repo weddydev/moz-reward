@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import tls from "node:tls";
@@ -14,11 +15,16 @@ import { findBash } from "../../scripts/lib/find-bash";
  * Host ≠ SNI → 421, another name → 404, the app's name → the app (echo upstream). DR-02 (T-23, human 17 Dec 2026):
  * staging has no basic auth while it is the client demo environment, so every app path reaches the app, and only
  * the three health URLs pass a Bearer token on; every other Authorization header is stripped. The host firewall (moz-origin-firewall) is tested separately.
+ *
+ * P5-12 step F: the second listener, plain HTTP on 80 for the Tunnel (`cloudflared` on the internal `edge` network),
+ * must do exactly what the 443 does (R9), and no X-Forwarded-Host a client sends may reach the app on either, nor
+ * through Caddyfile.production, which runs here too (R1).
  */
 const root = path.resolve(import.meta.dirname, "..", "..");
 const CADDY =
   "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
 const NAME = `moz-caddy-mtls-${String(process.pid)}`;
+const PROD = `${NAME}-prod`;
 // An echo upstream answering for web-1/web-2: its body shows the Authorization header the app would receive.
 const NET = `${NAME}-net`;
 const UP = `${NAME}-up`;
@@ -31,6 +37,9 @@ const bash = findBash();
 
 let dir = "";
 let port = 0;
+/** The Tunnel listeners (port 80): staging's and production's. */
+let tunnelPort = 0;
+let productionPort = 0;
 const file = (name: string): string => readFileSync(path.join(dir, name), "utf8");
 
 function docker(args: string[], input?: string): string {
@@ -63,7 +72,7 @@ leaf client pull-ca "extendedKeyUsage=clientAuth"
 leaf stranger other-ca "extendedKeyUsage=clientAuth"
 mkdir tls logs up
 cp origin.crt origin.key tls/
-printf '%s\n' ':3000 {' '	respond "auth=[{header.Authorization}] uri=[{uri}] rid=[{header.X-Request-Id}]" 200' '}' > up/Caddyfile
+printf '%s\n' ':3000 {' '	respond "auth=[{header.Authorization}] uri=[{uri}] xfh=[{header.X-Forwarded-Host}] rid=[{header.X-Request-Id}]" 200' '}' > up/Caddyfile
 if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     ],
     { encoding: "utf8" },
@@ -92,6 +101,8 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     NET,
     "-p",
     "127.0.0.1::443",
+    "-p",
+    "127.0.0.1::80",
     "-e",
     `APP_HOST=${APP}`,
     "-e",
@@ -110,17 +121,36 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
   ]);
   const cp = (src: string, dest: string): string => docker(["cp", src, `${NAME}:${dest}`]);
   cp(path.join(root, "infra/caddy/Caddyfile.staging"), "/etc/caddy/Caddyfile");
-  cp(path.join(root, "infra/caddy/common.caddy"), "/etc/caddy/common.caddy");
+  // The real snippets, with a 1 MiB roll instead of 50 so a test can see the shared log roll.
+  const common = readFileSync(path.join(root, "infra/caddy/common.caddy"), "utf8");
+  if (!common.includes("roll_size 50MiB"))
+    throw new Error("common.caddy: roll_size 50MiB not found");
+  writeFileSync(
+    path.join(dir, "common.caddy"),
+    common.replace("roll_size 50MiB", "roll_size 1MiB"),
+  );
+  cp(path.join(dir, "common.caddy"), "/etc/caddy/common.caddy");
   cp(path.join(dir, "pull-ca.crt"), "/etc/caddy/cloudflare-origin-pull-ca.pem");
   // Directories copy in whole (created in the container): origin.crt + origin.key, and an empty log dir.
   cp(path.join(dir, "tls"), "/etc/caddy/tls");
   cp(path.join(dir, "logs"), "/var/log/caddy");
   docker(["start", NAME]);
   port = Number(docker(["port", NAME, "443/tcp"]).split(":").pop());
+  tunnelPort = Number(docker(["port", NAME, "80/tcp"]).split(":").pop());
+  docker(["create", "--name", PROD, "--network", NET, "-p", "127.0.0.1::80", "-e", `APP_HOST=${APP}`, "-e", "UMAMI_HOST=stats.test", "-e", "MAINTENANCE=off", CADDY, "caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]); // prettier-ignore
+  docker([
+    "cp",
+    path.join(root, "infra/caddy/Caddyfile.production"),
+    `${PROD}:/etc/caddy/Caddyfile`,
+  ]);
+  docker(["cp", path.join(root, "infra/caddy/common.caddy"), `${PROD}:/etc/caddy/common.caddy`]);
+  docker(["cp", path.join(dir, "logs"), `${PROD}:/var/log/caddy`]);
+  docker(["start", PROD]);
+  productionPort = Number(docker(["port", PROD, "80/tcp"]).split(":").pop());
 }, 120_000);
 
 afterAll(() => {
-  spawnSync("docker", ["rm", "-f", NAME, UP]);
+  spawnSync("docker", ["rm", "-f", NAME, PROD, UP]);
   spawnSync("docker", ["network", "rm", NET]);
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
@@ -129,10 +159,14 @@ afterAll(() => {
 const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const echoed = (auth: string, uri: string): unknown =>
   expect.stringMatching(
-    new RegExp(String.raw`^auth=\[${esc(auth)}\] uri=\[${esc(uri)}\] rid=\[[0-9a-f-]{36}\]$`),
+    new RegExp(
+      String.raw`^auth=\[${esc(auth)}\] uri=\[${esc(uri)}\] xfh=\[${esc(APP)}\] rid=\[[0-9a-f-]{36}\]$`,
+    ),
   );
 /** The app got the request with no Authorization header at all (whatever URI Caddy passed on). */
-const strippedAuth: unknown = expect.stringMatching(/^auth=\[\] uri=\[.*\] rid=\[[0-9a-f-]{36}\]$/);
+const strippedAuth: unknown = expect.stringMatching(
+  /^auth=\[\] uri=\[.*\] xfh=\[app\.test\] rid=\[[0-9a-f-]{36}\]$/,
+);
 /** DR-02: what a client sends that must never reach the app outside the health URLs. */
 const CREDENTIALS: (string | string[] | undefined)[] = [
   undefined,
@@ -399,4 +433,140 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     });
     expect(outcome).not.toBe("connected");
   });
+});
+
+type Answer = { status: number; headers: http.IncomingHttpHeaders; body: string };
+type Ask = {
+  path?: string;
+  method?: string;
+  host?: string;
+  headers?: Record<string, string | string[]>;
+};
+/** One request to a listener: the published 443 (Cloudflare's client certificate) or a Tunnel listener's port. */
+function ask(to: "443" | number, o: Ask = {}, attempt = 0): Promise<Answer> {
+  const host = o.host ?? APP;
+  const options = {
+    host: "127.0.0.1",
+    path: o.path ?? "/",
+    method: o.method ?? "GET",
+    headers: { Host: host, ...o.headers },
+    agent: false as const,
+    timeout: 10_000,
+  };
+  return new Promise((resolve, reject) => {
+    const answer = (res: http.IncomingMessage): void => {
+      let body = "";
+      res.setEncoding("utf8");
+      res.on("data", (c: string) => (body += c));
+      res.on("end", () => {
+        resolve({ status: res.statusCode ?? 0, headers: res.headers, body });
+      });
+    };
+    const req =
+      to === "443"
+        ? https.request(
+            {
+              ...options,
+              port,
+              servername: host,
+              ca: file("origin-ca.crt"),
+              checkServerIdentity: () => undefined,
+              cert: file("client.crt"),
+              key: file("client.key"),
+            },
+            answer,
+          )
+        : http.request({ ...options, port: to }, answer);
+    req.on("error", (err: NodeJS.ErrnoException) => {
+      // Caddy may still be starting.
+      if ((err.code === "ECONNREFUSED" || err.code === "ECONNRESET") && attempt < 20)
+        setTimeout(() => {
+          ask(to, o, attempt + 1).then(resolve, reject);
+        }, 250);
+      else reject(err);
+    });
+    req.end();
+  });
+}
+
+describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", () => {
+  /** What must be equal on both listeners: everything but the clock and the per-request id. */
+  const comparable = (a: Answer): unknown => {
+    const headers = Object.entries(a.headers).filter(([name]) => name !== "date");
+    return { ...a, headers, body: a.body.replace(/rid=\[[0-9a-f-]{36}\]/, "rid=[id]") };
+  };
+
+  it.each<[string, Ask, number]>([
+    ["a health URL", { path: "/api/health/ready" }, 200],
+    [
+      "a health URL with its token",
+      { path: "/api/health/live", headers: { Authorization: "Bearer health-token-x" } },
+      200,
+    ],
+    ["a PWA install file", { path: "/manifest.webmanifest" }, 200],
+    ["the app", { path: "/wallet?x=1" }, 200],
+    ["a POST to the app", { path: "/sign-in", method: "POST" }, 200],
+    ["Umami's paths", { path: "/u/" }, 404],
+    ["the tracker script", { path: "/u/script.js" }, 404],
+    ["another host", { host: "other.test" }, 404],
+    ["another host's health URL", { host: "other.test", path: "/api/health/ready" }, 404],
+  ])(
+    "[P5-12] %s: the same status, headers and forwarded request as on 443 (R9)",
+    async (_label, what, status) => {
+      const [direct, tunnel] = [await ask("443", what), await ask(tunnelPort, what)];
+      expect(tunnel.status).toBe(status);
+      expect(comparable(tunnel)).toEqual(comparable(direct));
+      if (status !== 200) return;
+      expect(tunnel.headers.server).toBeUndefined();
+      expect(tunnel.headers["x-robots-tag"]).toBe("noindex, nofollow");
+    },
+    30_000,
+  );
+
+  it.each([
+    ["staging's 443", (): "443" | number => "443"],
+    ["staging's Tunnel listener", (): "443" | number => tunnelPort],
+    ["production's Tunnel listener", (): "443" | number => productionPort],
+  ])(
+    "[P5-12] %s: a client's X-Forwarded-Host and X-Request-Id never reach the app (R1, C-23)",
+    async (_label, to) => {
+      for (const forged of ["evil.example", ["evil.example", APP]]) {
+        const { status, body } = await ask(to(), {
+          path: "/sign-in",
+          method: "POST",
+          headers: { "X-Forwarded-Host": forged, "X-Request-Id": "chosen-by-client" },
+        });
+        expect(status).toBe(200);
+        expect(body).toContain(`xfh=[${APP}]`);
+        expect(body).toMatch(/rid=\[[0-9a-f-]{36}\]$/);
+      }
+    },
+    30_000,
+  );
+
+  it("[P5-12] the Tunnel listener strips credentials outside the health URLs (T-23), like 443", async () => {
+    for (const authorization of CREDENTIALS) {
+      const headers = authorization ? { Authorization: authorization } : {};
+      expect((await ask(tunnelPort, { path: "/wallet", headers })).body).toEqual(strippedAuth);
+    }
+  });
+
+  it("[P5-12] both listeners write one access log, and it still rolls (R9)", async () => {
+    const log = (cmd: string): string => docker(["exec", NAME, "sh", "-c", cmd]);
+    await ask("443", { path: "/seen-on-443?secret=1" });
+    await ask(tunnelPort, { path: "/seen-on-tunnel?secret=1" });
+    const lines = log("cat /var/log/caddy/*.log");
+    expect(lines).toMatch(/"uri":"\/seen-on-443"/);
+    expect(lines).toMatch(/"uri":"\/seen-on-tunnel"/);
+    expect(lines).not.toContain("secret=1");
+    // 1 MiB of long paths, half on each listener: the older lines move to a second file, nothing is lost.
+    const long = "x".repeat(8000);
+    for (let i = 0; i < 150; i++)
+      await ask(i % 2 ? "443" : tunnelPort, { path: `/${long}${String(i)}` });
+    expect(Number(log("ls /var/log/caddy | wc -l"))).toBeGreaterThan(1);
+    const kept = log(
+      "for f in /var/log/caddy/*; do case $f in *.gz) gunzip -c $f;; *) cat $f;; esac; done | grep -c xxxx",
+    );
+    expect(Number(kept)).toBe(150);
+  }, 60_000);
 });
