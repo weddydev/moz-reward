@@ -121,14 +121,52 @@ describe("[P5-14] choosing a new password from the emailed link", () => {
     expect(screen.getByTestId("password-link-dead")).toBeInTheDocument();
   });
 
+  /** The browser's own steps for a fragment opened on the page; `now`: the address by the time the event arrives. */
+  function follow(hash: string, now = hash): void {
+    const page = "/staff/reset-password";
+    act(() => {
+      window.history.replaceState(null, "", `${page}${now}`);
+      window.dispatchEvent(
+        new HashChangeEvent("hashchange", { newURL: `${window.location.origin}${page}${hash}` }),
+      );
+    });
+  }
+
   it("another link opened on the same page takes over", () => {
     open("#nonsense");
-    act(() => {
-      window.history.replaceState(null, "", `/staff/reset-password#${TOKEN}`);
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-    });
+    follow(`#${TOKEN}`);
     expect(window.location.hash).toBe("");
     expect(field()).toBeInTheDocument();
+  });
+
+  it("the other link is the one the event names, even when the address has moved on", () => {
+    open("#nonsense");
+    follow(`#${TOKEN}`, "");
+    expect(field()).toBeInTheDocument();
+  });
+
+  it("a link to a part of the page (the skip link) is no other link: the form and what was typed stay", () => {
+    const main = Object.assign(document.createElement("main"), { id: "main" });
+    document.body.append(main);
+    try {
+      open(`#${TOKEN}`);
+      fireEvent.change(field(), { target: { value: GOOD } });
+      follow("#main");
+      expect(field()).toHaveValue(GOOD);
+      expect(window.location.hash).toBe("#main");
+    } finally {
+      main.remove();
+    }
+  });
+
+  it("a broken link opened over a good one: the message has the focus; one the page came with leaves it alone", () => {
+    open("#nonsense");
+    expect(screen.getByTestId("password-link-dead")).not.toHaveFocus();
+    cleanup();
+    open(`#${TOKEN}`);
+    field().focus();
+    follow("#nonsense");
+    expect(screen.getByTestId("password-link-dead")).toHaveFocus();
   });
 
   it.each([
