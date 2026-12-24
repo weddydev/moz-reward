@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (17:51 IST) — lane A — fu-A-privacy landed (uploads, postcodes, erasure of a team reporter's id)
+- An upload can be used only by the account that started it and only while fresh; the open-upload limit holds when several start at once; a postcode lookup keeps the postcode asked for and reads at most 64 KB; erasing an account cuts its id from moderation reports also without a customer profile (migration 0157, with a backfill).
+- `gate:task P5-14` PASS on `de9b1e44e` (unit 7040, int 8940, E2E 68); rebased onto `fu-B-flakes4` (tests and notes only; our code identical by range-diff), CI 51579310527 green on `95acd3479`. Security review PASS; the reviewer's own small findings (`d52e5d042`) are for the sub-phase close review.
+- NOT VERIFIED at landing: main CI, Deploy, staging (a visit with a receipt photo, a postcode in Settings).
+
 ## 2026-12-24 (15:51 IST) — lane B — fu-B-flakes4 landed (four flaky tests)
 - `f6358913`: "[PD-02] loops sleep" and the slider drag wait 15 s for slow WebKit (KI-10); the member card's spring back is recorded as it starts (KI-394); the review sheet's lazy age form is loaded before its tests (KI-395). WebKit under load: 6/12 and 17/20 red before, all green after. No app code changed.
 - `gate:task PD-02 PD-06 P3-02` never passed in one run (slow laptop, asleep 14:05–14:37), settled by parts (KI-390): unit 7035; int 8925 passed, 5 on time limits, their files green alone (110 tests); release check, bundle, lint:sh, sast green; no @perf test has these IDs.
