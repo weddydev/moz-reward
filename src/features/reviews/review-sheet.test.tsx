@@ -113,6 +113,11 @@ const fetchDraft = vi.fn<typeof fetch>();
 const answer = (body: object, status = 200) => Response.json(body, { status });
 
 describe("[P3-02] review help before the 18+ answer (human, 23 Dec 2026)", () => {
+  // The form is a lazy chunk: on a busy machine its first load alone outlasted findBy's 1 s (KI-395).
+  beforeAll(async () => {
+    await import("@/features/age/AgeCheck");
+  });
+
   const TODAY = { month: 12, year: 2026 };
   const answerAge = async (year: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm your age" }));

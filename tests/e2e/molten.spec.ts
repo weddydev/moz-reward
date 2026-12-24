@@ -10,6 +10,8 @@ const EDGE_INSET = EDGE.offset;
  */
 const card = (page: Page) => page.locator('[data-parity="language"] .m-placed').first();
 const seam = (page: Page) => card(page).locator("svg.m-seam");
+/** The pause comes with the next drawn frame, which a frame-starved Linux WebKit held back up to 11 s (KI-10). */
+const SETTLE = { timeout: 15_000 };
 
 async function openMolten(page: Page): Promise<void> {
   await page.goto("/dev/molten");
@@ -176,15 +178,16 @@ test("[PD-02] lite tier (≤ 4 cores): no light glide, the gem stays", async ({ 
 test("[PD-02] loops sleep: a card off screen and the background in a hidden tab pause", async ({
   page,
 }) => {
+  test.setTimeout(60_000); // two waits that a slow WebKit may stretch (SETTLE)
   await page.setViewportSize({ width: 390, height: 600 });
   await openMolten(page);
   // The first language card is below the fold at first? Scroll it fully away to be sure.
   await card(page).evaluate((el) => {
     window.scrollTo(0, el.getBoundingClientRect().bottom + window.scrollY + 2000);
   });
-  await expect(card(page)).toHaveAttribute("data-paused");
+  await expect(card(page)).toHaveAttribute("data-paused", SETTLE);
   await card(page).scrollIntoViewIfNeeded();
-  await expect(card(page)).not.toHaveAttribute("data-paused");
+  await expect(card(page)).not.toHaveAttribute("data-paused", SETTLE);
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     document.dispatchEvent(new Event("visibilitychange"));
