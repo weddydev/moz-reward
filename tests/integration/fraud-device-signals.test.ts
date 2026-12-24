@@ -97,12 +97,19 @@ const flagsFor = (receiptId: string) =>
     .from(fraudFlags)
     .where(and(eq(fraudFlags.entity, "receipt"), eq(fraudFlags.entityId, receiptId)));
 
-/** A sign-in on `headers` (the auth hook's capture), settled. */
+/**
+ * A sign-in on `headers` (the auth hook's capture), settled. A capture gives up after 200 ms by design (S5), and on a
+ * loaded machine this setup hit that bound and left no signal (KI-291): one that timed out is taken again.
+ */
 async function signIn(userId: string, headers: Headers): Promise<void> {
   setDeviceTestContext({ trusted: "caddy" });
   // A full sign-in: a team member has passed the second factor (a customer has none).
-  scheduleSignInSignal(userId, headers, { mfaVerified: true });
-  await settleDeviceSignals();
+  for (let tries = 1; ; tries++) {
+    scheduleSignInSignal(userId, headers, { mfaVerified: true });
+    const outcomes = await settleDeviceSignals();
+    if (!outcomes.includes("timeout")) return;
+    if (tries === 5) throw new Error("the sign-in's device signal timed out five times");
+  }
 }
 
 /** A staff member with a password and an enrolled authenticator app (no device signal left behind). */
