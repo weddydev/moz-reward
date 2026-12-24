@@ -9,6 +9,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - `f6358913`: "[PD-02] loops sleep" and the slider drag wait 15 s for slow WebKit (KI-10); the member card's spring back is recorded as it starts (KI-394); the review sheet's lazy age form is loaded before its tests (KI-395). WebKit under load: 6/12 and 17/20 red before, all green after. No app code changed.
 - `gate:task PD-02 PD-06 P3-02` never passed in one run (slow laptop, asleep 14:05–14:37), settled by parts (KI-390): unit 7035; int 8925 passed, 5 on time limits, their files green alone (110 tests); release check, bundle, lint:sh, sast green; no @perf test has these IDs.
 - E2E 96 passed and 1 out of time, parity 77 and 1 out of time (load average about 30), each 5/5 alone. CI 51546654040 green, integration, perf and Chromium parity included.
+- On staging 16:27: main CI 51564662282, Deploy 51569494815, 30 paths as before. NOT VERIFIED: the VPS's memory beside the website (no SSH from this laptop).
 
 ## 2026-12-24 (14:02 IST) — lane A — autopilot off, checkpoint (talha.syed's word)
 - `wip/fu-A-privacy` `de9b1e44e` pushed: rebased onto the 13:25 landing (range-diff: nothing lost), `gate:task P5-14` PASS (unit 7040, int 8940, E2E 68). CI 51546085743 running.
