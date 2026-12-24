@@ -247,6 +247,9 @@ install_file "$FILES/sudoers/moz-deploy" /etc/sudoers.d/moz-deploy 0440
 visudo -cq || die "the sudoers configuration is invalid"
 
 # --- 6. The root helper and its directories -----------------------------------------------------------------------
+# The firewall script first: moz-deploy asks it for its mode (P5-12 step F), so an interrupted run never leaves a new
+# moz-deploy beside a firewall script that doesn't know the question.
+install_file "$HERE/moz-origin-firewall" /usr/local/sbin/moz-origin-firewall 0755
 install_file "$HERE/moz-deploy" "$HELPER" 0755
 ensure_dir /etc/moz 0700 root:root
 ensure_dir /var/lib/moz 0755 root:root
@@ -271,10 +274,10 @@ for unit in moz-backup@.service moz-backup@.timer moz-basebackup@.service moz-ba
   if ((LAST_CHANGED)); then units_changed=1; fi
 done
 
-# Staging origin lock (P0-15 C1b): the script, the seed list it falls back to before its first refresh, the
+# Staging origin lock (P0-15 C1b): the script (installed above), the seed list it falls back to before its first refresh, the
 # docker.service drop-in (apply before dockerd, check after) and the daily refresh timer. Applied here too, so
-# the lock holds before the first staging release publishes 443.
-install_file "$HERE/moz-origin-firewall" /usr/local/sbin/moz-origin-firewall 0755
+# the lock holds before the first staging release publishes 443. The mode (open or closed, P5-12 step F) is the host's:
+# `apply` and `check` keep whichever is set.
 install_file "$FILES/cloudflare-ips-v4.txt" /etc/moz/cloudflare-ips-v4.seed 0644
 install_file "$FILES/systemd/docker-moz-origin.conf" /etc/systemd/system/docker.service.d/moz-origin.conf 0644
 if ((LAST_CHANGED)); then units_changed=1; fi
