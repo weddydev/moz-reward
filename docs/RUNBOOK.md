@@ -186,6 +186,12 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 "… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
 "WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
 (step 5). Either way: run `sudo moz-backup wal-on <env>`.
+**Files someone added with the host's backup token** can't stop a restore to a time before they were added: later WAL and
+base backups don't count, and what was put into a base backup's folder after it finished is left out (the WARNING "…
+objects were added to base backup …" names it: treat it as a leaked token, §57). Files added *before* the target can stop
+it, always with an error or a WARNING, never by restoring less in silence: a made-up base backup is chosen as the newest
+and fails ("… is missing from the archive"), more than 100 of them give "only the newest 100 are looked at". Then pick a
+`--target-time` before the first of them was uploaded (the bucket's Last Modified).
 "No base backup … finished before …": run `sudo moz-backup base <env>` on the host, or pick a later time.
 - Never `gpg --decrypt` a wal-g object by hand: wal-g writes text-mode literal packets and gpg rewrites their line
   endings, which corrupts the zstd stream. `gpg --output - --unwrap` keeps the bytes; backup:verify does this.

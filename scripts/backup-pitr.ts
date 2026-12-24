@@ -23,7 +23,10 @@
  * can upload objects validly encrypted to the public key. So object keys are matched against an allowlist and
  * never used as paths (local and container names are built here), sizes are capped, the timeline is pinned to
  * the base backup's, the oldest version of each key is used, and the server log is parsed for two known lines
- * only, never printed (it can quote row values).
+ * only, never printed (it can quote row values). Nothing added after the target can stop a restore to it: sentinels
+ * and WAL count by upload time, and what is added to a base backup after its sentinel (which wal-g uploads last) is
+ * left out. Something added BEFORE the target can still stop the restore, always with an error or a WARNING, never by
+ * quietly choosing less: restore to a time before it was added (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -57,7 +60,9 @@ export const WAL_SLACK_MS = 30 * 60_000;
 export const MAX_OBJECTS = 30_000;
 export const MAX_BYTES = 8 * 1024 ** 3;
 const MAX_LISTED = 200_000;
-const MAX_SENTINELS = 100;
+export const MAX_SENTINELS = 100;
+/** An upload to a base backup this long after its stop sentinel was not made by wal-g (its sentinel goes up last). */
+export const BASE_SLACK_MS = 5_000;
 const MAX_JSON_BYTES = 1024 * 1024;
 /** A WAL segment is 16 MiB before compression. */
 const MAX_WAL_PLAIN = 64 * 1024 * 1024;
@@ -179,6 +184,23 @@ export function chooseBase(candidates: BaseCandidate[], target: Date): BaseCandi
   return best;
 }
 
+/**
+ * The stop sentinels uploaded by the target, newest first, at most MAX_SENTINELS, and how many more there are. Later
+ * ones are dropped before the cut, so a flood of them can't push out the genuine ones.
+ */
+export function sentinelsBefore(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  target: Date,
+): { newest: Version[]; left: number } {
+  const time = (v: Version) => v.lastModified?.getTime() ?? Infinity;
+  const all = [...objects.values()]
+    .filter((v) => sentinelBase(v.key, env) && time(v) <= target.getTime())
+    .sort((a, b) => time(b) - time(a));
+  const newest = all.slice(0, MAX_SENTINELS);
+  return { newest, left: all.length - newest.length };
+}
+
 export type Kind = "json" | "data" | "wal";
 
 export interface Selected extends Version {
@@ -207,9 +229,42 @@ export function walFile(name: string): { tli: string; segno: string; name: strin
 }
 
 /**
- * What the restore needs from the base backup's own WAL folder: its files and sentinel, and its timeline's WAL from
- * its start segment up to WAL_SLACK_MS after the target. Throws on an unknown file in the base backup, a missing start segment, or
- * more than MAX_OBJECTS / MAX_BYTES.
+ * The keys in a base backup's folder uploaded after its stop sentinel. wal-g uploads the sentinel last, so it made
+ * none of them: someone with the host's token did.
+ */
+export function addedToBase(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  folder: string,
+  base: string,
+): Set<string> {
+  const root = `${archiveRoot(env, folder)}basebackups_005/${base}`;
+  const finished = objects.get(`${root}_backup_stop_sentinel.json`)?.lastModified?.getTime();
+  if (finished === undefined) return new Set();
+  return new Set(
+    [...objects.values()]
+      .filter((v) => v.key.startsWith(`${root}/`))
+      .filter((v) => (v.lastModified?.getTime() ?? 0) > finished + BASE_SLACK_MS)
+      .map((v) => v.key),
+  );
+}
+
+/**
+ * The data partitions `files_metadata.json` lists that aren't among the selected names; null when it lists none.
+ * wal-g restores whatever partitions are there and doesn't report a missing one.
+ */
+export function missingParts(filesMetadata: unknown, names: string[]): string[] | null {
+  const sets = (filesMetadata as { TarFileSets?: unknown } | null)?.TarFileSets;
+  if (typeof sets !== "object" || sets === null) return null;
+  const listed = Object.keys(sets);
+  if (listed.length === 0) return null;
+  return listed.filter((part) => !names.some((n) => n.endsWith(`/tar_partitions/${part}`)));
+}
+
+/**
+ * What the restore needs from the base backup's own WAL folder: its files and sentinel (without what was added after
+ * it), and its timeline's WAL from its start segment up to WAL_SLACK_MS after the target. Throws on an unknown file in
+ * the base backup, a missing file or start segment, or more than MAX_OBJECTS / MAX_BYTES.
  */
 export function selectObjects(
   objects: Map<string, Version>,
@@ -225,6 +280,7 @@ export function selectObjects(
   const walDir = `${root}wal_005/`;
   const sentinel = `${root}basebackups_005/${base}_backup_stop_sentinel.json`;
   const limit = target.getTime() + WAL_SLACK_MS;
+  const added = addedToBase(objects, env, folder, base);
   const selected: Selected[] = [];
   for (const [key, v] of objects) {
     if (key === sentinel) {
@@ -234,6 +290,8 @@ export function selectObjects(
         name: sentinel,
       });
     } else if (key.startsWith(baseDir)) {
+      if (added.has(key)) continue;
+      if (!v.lastModified) fail(`${printable(key)} has no upload time in the listing`);
       const file = baseFile(key.slice(baseDir.length));
       if (!file) fail(`unexpected object in base backup ${base}: ${printable(key)}`);
       else
@@ -252,7 +310,13 @@ export function selectObjects(
     }
   }
   const names = new Set(selected.map((s) => s.name));
-  const need = [`${baseDir}tar_partitions/pg_control.tar.zst`, `${walDir}${tli}${startSeg}.zst`];
+  const need = [
+    sentinel,
+    `${baseDir}metadata.json`,
+    `${baseDir}files_metadata.json`,
+    `${baseDir}tar_partitions/pg_control.tar.zst`,
+    `${walDir}${tli}${startSeg}.zst`,
+  ];
   for (const n of need) if (!names.has(n)) fail(`${n} is missing from the archive`);
   if (!selected.some((s) => /\/part_\d+\.tar\.zst$/.test(s.name))) {
     fail(`base backup ${base} has no data partition`);
@@ -838,10 +902,12 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned),
       );
 
-      const sentinels = [...objects.values()]
-        .filter((v) => sentinelBase(v.key, o.env))
-        .sort((a, b) => (b.lastModified?.getTime() ?? 0) - (a.lastModified?.getTime() ?? 0))
-        .slice(0, MAX_SENTINELS);
+      const { newest: sentinels, left } = sentinelsBefore(objects, o.env, until);
+      if (left > 0) {
+        log(
+          `WARNING: ${String(sentinels.length + left)} base backups say they finished before ${until.toISOString()}: only the newest ${String(MAX_SENTINELS)} are looked at. wal-g makes about one a week: someone may have added them (RUNBOOK §6)`,
+        );
+      }
       const candidates: BaseCandidate[] = [];
       for (const v of sentinels) {
         const where = sentinelBase(v.key, o.env);
@@ -852,6 +918,12 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         chooseBase(candidates, until) ??
         fail(`no base backup under ${o.env}/wal/ finished before ${until.toISOString()}`);
       const archive = archiveRoot(o.env, chosen.folder);
+      const added = addedToBase(objects, o.env, chosen.folder, chosen.base).size;
+      if (added > 0) {
+        log(
+          `WARNING: ${String(added)} objects were added to base backup ${chosen.base} after it finished: left out. wal-g doesn't do that: someone used the host's backup token (RUNBOOK §6, §57)`,
+        );
+      }
       const selected = selectObjects(objects, o.env, chosen.folder, chosen.base, until);
       const bytes = selected.reduce((sum, s) => sum + s.size, 0);
       const walCount = selected.filter((s) => s.kind === "wal").length;
@@ -891,6 +963,13 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           fail(`${printable(s.key)} is not an OpenPGP message`);
         }
       });
+      const listing = selected.findIndex((s) => s.name.endsWith("/files_metadata.json"));
+      const missing =
+        missingParts(JSON.parse(readFileSync(files[listing] ?? "", "utf8")), selected.map((s) => s.name)) ??
+        fail(`the files_metadata.json of base backup ${chosen.base} lists no data partitions`); // prettier-ignore
+      if (missing.length > 0) {
+        fail(`base backup ${chosen.base} has no ${printable(missing[0] ?? "")}, which its files_metadata.json lists`); // prettier-ignore
+      }
       log(`downloaded ${String(selected.length)} objects; every data object is OpenPGP ciphertext`);
 
       importPinnedKey(home, o.keyFile, o.constants.fingerprint);
