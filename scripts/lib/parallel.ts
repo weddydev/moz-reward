@@ -137,7 +137,11 @@ export function setKey(text: string, name: string, value: string): string {
   return lines.join("\n");
 }
 
+/** Refuses a cell with a `|` or a control character: some are free text, and either would break or forge a row. */
 export function addRow(text: string, heading: string, cells: string[]): string {
+  const bad = cells.find((c) => /[|\p{Cc}]/u.test(c));
+  if (bad !== undefined)
+    throw new Error(`a table cell can't hold "|" or a control character: ${JSON.stringify(bad)}`);
   const lines = text.split("\n");
   const start = lines.findIndex((l) => l.trim() === `## ${heading}`);
   if (start < 0) throw new Error(`PARALLEL.md has no "## ${heading}" section`);
@@ -214,6 +218,13 @@ export function parseItem(raw: string): Item {
   if (m) return { raw: s, kind: "brief", id: s, phase: m[1] ?? "" };
   return { raw: s, kind: "process", id: s, phase: "" };
 }
+
+/**
+ * Whether `raw` is a well-formed ad-hoc item of lane `laneId`: `fix-…` (either lane) or `fu-<lane>-…`. Such an item may
+ * live in Claims without a Queue line (KI-249).
+ */
+export const adhocFor = (raw: string, laneId: string): boolean =>
+  /^fix(?:-[a-z0-9]+)+$/.test(raw) || /^fu-([AB])(?:-[a-z0-9]+)+$/.exec(raw)?.[1] === laneId;
 
 /** Tasks per sub-phase from PHASES.md (`**P2-B · …**` headings), in order. */
 export function subphaseTasks(phasesMd: string): Map<string, { id: string; title: string }[]> {

@@ -1,6 +1,6 @@
 import "../../../scripts/load-env";
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, like, notExists } from "drizzle-orm";
 import {
   CONTENT_SETTING_DEFAULTS,
   CONTENT_SETTING_DESCRIPTIONS,
@@ -10,10 +10,11 @@ import {
 import { isDirectRun } from "@/lib/is-direct-run";
 import { env } from "@/server/env";
 import { purposeKey } from "@/server/security/keys";
+import { recordAudit } from "@/server/services/audit";
 import { FLAGS } from "@/server/services/flags";
 import { type Database, dbAs, setDbProcess } from "./client";
 import { demoEmailBase, privilegedTotpCheck, resetDemo, runDemoSeed } from "./demo-seed";
-import { contentSettings, featureFlags, gamePlatformSettings } from "./schema";
+import { auditLogs, contentSettings, featureFlags, gamePlatformSettings } from "./schema";
 
 /**
  * `pnpm db:seed` (P0-03): idempotent baseline data every environment except production needs. Inserts only
@@ -46,26 +47,52 @@ export function seedPlan(): {
 
 /**
  * fix-qa-1212 Customer 5 (human, 12 Dec; H-65): on staging the seed turns review help on, so the demo shows "Help me
- * write it ✦". Only while no admin has set the flag (`updated_by` NULL): an admin's off stays off. Never anywhere
- * else: production keeps it off until launch (H-65), and local/test start from the baseline.
+ * write it ✦". Only while no admin has set the flag: `updated_by` is NULL and, as that is also what deleting the admin's
+ * account leaves, no admin's switch is in the audit log. An admin's off stays off. Never anywhere
+ * else: production keeps it off until launch (H-65), and local/test start from the baseline. The switch and its audit row
+ * (`feature_flag.set`, by the system) commit together.
  */
 export async function seedStagingReviewHelp(
   database: Database,
   appEnv: string | undefined,
 ): Promise<boolean> {
   if (appEnv !== "staging") return false;
-  const turned = await database
-    .update(featureFlags)
-    .set({ enabled: true })
-    .where(
-      and(
-        eq(featureFlags.key, "ai_review_help"),
-        eq(featureFlags.enabled, false),
-        isNull(featureFlags.updatedBy),
-      ),
-    )
-    .returning({ key: featureFlags.key });
-  return turned.length > 0;
+  return database.transaction(async (tx) => {
+    const turned = await tx
+      .update(featureFlags)
+      .set({ enabled: true })
+      .where(
+        and(
+          eq(featureFlags.key, "ai_review_help"),
+          eq(featureFlags.enabled, false),
+          isNull(featureFlags.updatedBy),
+          notExists(
+            tx
+              .select({ id: auditLogs.id })
+              .from(auditLogs)
+              .where(
+                and(
+                  eq(auditLogs.entity, "feature_flag"),
+                  eq(auditLogs.entityId, "ai_review_help"),
+                  eq(auditLogs.action, "feature_flag.set"),
+                  like(auditLogs.actorRole, "admin:%"),
+                ),
+              ),
+          ),
+        ),
+      )
+      .returning({ key: featureFlags.key });
+    if (turned.length === 0) return false;
+    await recordAudit(tx, {
+      actorId: null,
+      actorRole: "system",
+      action: "feature_flag.set",
+      entity: "feature_flag",
+      entityId: "ai_review_help",
+      meta: { enabled: true, source: "db:seed" },
+    });
+    return true;
+  });
 }
 
 export function assertSeedAllowed(appEnv: string | undefined): void {

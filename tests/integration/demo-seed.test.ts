@@ -36,6 +36,7 @@ import {
   DEMO_ACCOUNTS,
   DEMO_FRIENDS,
   DEMO_SELLERS,
+  DEMO_SOCIAL_LINKS,
   DEMO_SHOPS,
   DemoListingsHeld,
   type DemoSeedConfig,
@@ -875,6 +876,26 @@ describe("[P3-14] demo seed: everything Demo 4 and the phase gate show", () => {
       (await db().select({ p: shops.googlePlaceId }).from(shops).where(eq(shops.id, id)))[0]?.p;
     expect(await placeOf(brewShop.id)).toBe(brewShop.googlePlaceId);
     expect(await placeOf(patel.id)).toBe(OWNERS);
+  });
+
+  it("[P5-14] the demo social links come with a new demo shop only: links an owner cleared or changed stay so on a re-run; --reset brings them back", async () => {
+    await resetDemo(dbAs("system"));
+    await seed();
+    const brewId = DEMO_SHOPS[0].id;
+    const bakeId = DEMO_SHOPS[3].id;
+    const linksOf = async (id: (typeof DEMO_SHOPS)[number]["id"]) =>
+      (await db().select({ l: shops.socialLinks }).from(shops).where(eq(shops.id, id)))[0]?.l;
+    expect(await linksOf(brewId)).toEqual(DEMO_SOCIAL_LINKS[brewId]);
+    expect(await linksOf(bakeId)).toEqual(DEMO_SOCIAL_LINKS[bakeId]);
+    const own = { website: "https://example.org/" };
+    await db().update(shops).set({ socialLinks: {} }).where(eq(shops.id, brewId));
+    await db().update(shops).set({ socialLinks: own }).where(eq(shops.id, bakeId));
+    await seed();
+    expect(await linksOf(brewId)).toEqual({});
+    expect(await linksOf(bakeId)).toEqual(own);
+    await resetDemo(dbAs("system"));
+    await seed();
+    expect(await linksOf(brewId)).toEqual(DEMO_SOCIAL_LINKS[brewId]);
   });
 });
 

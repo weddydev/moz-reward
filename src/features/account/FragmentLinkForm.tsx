@@ -3,10 +3,26 @@
 import { useEffect, useRef, useState } from "react";
 import { primaryButtonClass } from "@/features/auth/AuthCard";
 import { type LinkFragment, parseLinkFragment } from "@/lib/link-fragment";
+import { namesPagePart } from "@/lib/names-page-part";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** How long the download page waits before a second press may fetch the file again (one press = one download). */
 const AGAIN_MS = 5_000;
+
+/**
+ * Takes the fragment out of the address bar, twice (KI-282): at once, under this entry's own state, which Next's router
+ * doesn't notice; then, once the router listens (its effects run after the page's), as a change of address it does
+ * notice. It holds its own copy of the address from the load, token included, and would write that back with its next
+ * update, such as a refresh.
+ */
+function dropFragment(): void {
+  const clean = `${window.location.pathname}${window.location.search}`;
+  window.history.replaceState(window.history.state, "", clean);
+  queueMicrotask(() => {
+    if (window.location.pathname + window.location.search !== clean) return;
+    window.history.replaceState(null, "", clean);
+  });
+}
 
 /**
  * The form behind an emailed P2-13 link (account recovery confirm/cancel, the DSAR download). The link carries
@@ -35,20 +51,39 @@ export function FragmentLinkForm({
   repeatable?: boolean;
   missing: React.ReactNode;
 }): React.JSX.Element {
-  // Read once, on the client, before the effect below drops the fragment; undefined in the server render and the
+  // Read on the client, before the effect below drops the fragment; undefined in the server render and the
   // hydration render (useHydrated), so both agree, then the value read.
   const hydrated = useHydrated();
-  const [read] = useState<LinkFragment | null | undefined>(() =>
+  const [read, setRead] = useState<LinkFragment | null | undefined>(() =>
     typeof window === "undefined" ? undefined : parseLinkFragment(window.location.hash),
   );
   const link = hydrated ? read : undefined;
+  /** Another link was opened over the one the page came with. */
+  const [replaced, setReplaced] = useState(false);
+  const message = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
   const sent = useRef(false);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Another link opened in the same tab changes only the fragment, without a load: it takes this one's place, ready
+  // for its own press, or shows `missing` if it can't be used. A link to a part of this page (the skip link) is no such
+  // link. The event's address is read, not the bar's, which may have moved on by the time the event arrives.
   useEffect(() => {
-    const { hash, pathname, search } = window.location;
-    if (hash) window.history.replaceState(window.history.state, "", `${pathname}${search}`);
+    if (window.location.hash) dropFragment();
+    const onHash = (e: HashChangeEvent): void => {
+      const { hash } = new URL(e.newURL);
+      if (!hash || namesPagePart(hash)) return;
+      setRead(parseLinkFragment(hash));
+      setReplaced(true);
+      dropFragment();
+      clearTimeout(again.current);
+      sent.current = false;
+      setPending(false);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+    };
   }, []);
 
   // Back after a refused POST restores this page from the back-forward cache: allow a new press.
@@ -65,7 +100,18 @@ export function FragmentLinkForm({
     };
   }, []);
 
-  if (link === null) return <>{missing}</>;
+  // The message took the place of the form, focus and all: focused, it is also read out.
+  useEffect(() => {
+    if (replaced && link === null) message.current?.focus();
+  }, [replaced, link]);
+
+  if (link === null) {
+    return (
+      <div ref={message} tabIndex={-1} className="outline-none" data-testid="link-unusable">
+        {missing}
+      </div>
+    );
+  }
   return (
     <form
       method="post"

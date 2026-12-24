@@ -5,6 +5,7 @@
  *                                        (pre-push). --land: also judge whether this branch may land now.
  *   next                                 What this lane does next (continue / start / fallback / idle).
  *   claim <item> [areas…]                Claim a queue item (the push to main is the lock).
+ *                                        --adhoc: a fix-… or fu-<own lane>-… item that is in no queue (KI-249).
  *   release <item>                       Drop a claim without finishing it.
  *   done <item>                          Finished and on main: claim removed, landing slot freed.
  *   slot take <item> | slot free         The landing slot (one main push at a time).
@@ -30,6 +31,7 @@ import path from "node:path";
 import { demoEnd, demoStart, type DemoDeps } from "./lib/demo";
 import {
   addRow,
+  adhocFor,
   describeNext,
   type Finding,
   heldBy,
@@ -583,13 +585,19 @@ const fail = (why: string): never => {
   throw new Error(why);
 };
 
-export function claimEdit(item: string, areas: string): Edit {
+/** `adhoc`: the item may be in no queue when it is an ad-hoc one of this lane (`adhocFor`); every other check stays. */
+export function claimEdit(item: string, areas: string, adhoc = false): Edit {
   return (ctx) => {
     const { state, me } = ctx;
     if (state.mode !== "parallel") fail("parallel mode is off");
     const all = [...state.queues.entries()];
-    const owner = all.find(([, q]) => q.includes(item))?.[0];
-    if (!owner) fail(`${item} is in no lane queue (PARALLEL.md "## Queues")`);
+    const mayAdhoc = adhocFor(item, me.id);
+    const owner =
+      all.find(([, q]) => q.includes(item))?.[0] ?? (adhoc && mayAdhoc ? me.id : undefined);
+    if (!owner)
+      fail(
+        `${item} is in no lane queue (PARALLEL.md "## Queues")${mayAdhoc ? "; an ad-hoc item is claimed with --adhoc" : ""}`,
+      );
     if (isDone(parseItem(item), ctx.phasesMd, state.done)) fail(`${item} is already done`);
     const taken = state.claims.find((c) => c.item === item);
     if (taken) {
@@ -686,8 +694,8 @@ function run(argv: string[]): number | Promise<number> {
     }
     case "claim": {
       const [item, ...areas] = args;
-      if (!item) fail("usage: pnpm parallel claim <item> [areas…]");
-      commitToMain(claimEdit(item ?? "", areas.join(" ")));
+      if (!item) fail("usage: pnpm parallel claim <item> [areas…] [--adhoc]");
+      commitToMain(claimEdit(item ?? "", areas.join(" "), flags.has("--adhoc")));
       return 0;
     }
     case "release":

@@ -543,6 +543,12 @@ test("[fix-qa-1212] [J5] a visitor rates without signing in; sending privately a
   expect(res.status()).toBe(200);
   const shop = { name, ...((await res.json()) as { shopId: string; shopCode: string }) };
   await stubGoogle(page, "allowed");
+  // Nothing a visitor taps or chooses leaves the page: no POST and no Server Action, from the load to the end.
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" || r.headers()["next-action"] !== undefined)
+      sent.push(`${r.method()} ${r.url()}`);
+  });
   await page.goto(`/s/${shop.shopCode}`);
   await hydrated(page);
   await page.getByTestId("landing-rate").click();
@@ -568,6 +574,7 @@ test("[fix-qa-1212] [J5] a visitor rates without signing in; sending privately a
     "href",
     `/sign-in?returnTo=${encodeURIComponent(`/shops/${shop.shopId}?rate=1`)}`,
   );
-  // Nothing about a visitor's rating is kept on the device.
+  // Nothing about a visitor's rating is kept on the device, and nothing was sent.
   expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
+  expect(sent).toEqual([]);
 });

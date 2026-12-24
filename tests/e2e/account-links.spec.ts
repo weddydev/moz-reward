@@ -52,6 +52,37 @@ async function openLink(page: Page, path: string, id: string, token: string): Pr
   expect(page.url()).not.toContain(token);
 }
 
+/** A router refresh, as any code on the page may ask for, waited out until its answer is in. */
+async function refreshRouter(page: Page): Promise<void> {
+  const answer = page.waitForResponse((r) => r.request().headers()["rsc"] === "1");
+  await page.evaluate(() => {
+    (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh();
+  });
+  await (await answer).finished();
+}
+
+/**
+ * Follows the skip link by keyboard, and waits until the page has dealt with the change of fragment: the event comes a
+ * moment after the address changes, so without this a test can finish on the page as it was before.
+ */
+async function followSkipLink(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.followed;
+    // Added after the page's own listener, so it runs after it; the wait leaves React time to draw. The event says where
+    // the link led: just after a load, Next's router may still write its clean address over `#main` (slow WebKit).
+    const followed = (e: HashChangeEvent): void => {
+      setTimeout(() => {
+        document.documentElement.dataset.followed = new URL(e.newURL).hash;
+      }, 250);
+    };
+    window.addEventListener("hashchange", followed, { once: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-followed", "#main");
+}
+
 async function readyExport(
   page: Page,
   email: string,
@@ -125,6 +156,130 @@ test.describe("[P2-13] emailed link pages", () => {
     // An unknown word shows the neutral page.
     await page.goto("/account/recovery/cancel?result=approved");
     await expect(page.getByTestId("link-missing")).toBeVisible();
+  });
+
+  test("[P5-14] a router refresh doesn't bring the link's token back to the address bar; the form keeps it (KI-282)", async ({
+    page,
+  }) => {
+    for (const path of [
+      "/account/recovery/cancel",
+      "/account/recovery/confirm",
+      "/my-data/download",
+    ]) {
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      // Every address the page shows from here on, so a token that comes back for a moment is seen too.
+      await page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { __seen: string[] }).__seen = seen;
+        const look = (): void => {
+          seen.push(window.location.href);
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await refreshRouter(page);
+      // The router writes its address when it draws the answer: a second round trip ends after the first is drawn.
+      await refreshRouter(page);
+      expect(new URL(page.url()).hash, path).toBe("");
+      const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+      expect(seen.filter((href) => href.includes("#"))).toEqual([]);
+      await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+      await expect(page.locator('input[name="token"]')).toHaveValue(UNKNOWN_TOKEN);
+    }
+  });
+
+  test("[P5-14] a link opened in the same tab is read without a load: a second one, one after a missing one, a broken one", async ({
+    page,
+  }) => {
+    const second = { id: "1c7a4d2f-9a6b-4e3c-8d8f-2b3c4d5e6f70", token: "B".repeat(43) };
+    const idOf = page.locator('input[name="recoveryId"], input[name="requestId"]');
+    const tokenOf = page.locator('input[name="token"]');
+    for (const path of [
+      "/account/recovery/cancel",
+      "/account/recovery/confirm",
+      "/my-data/download",
+    ]) {
+      // A link over another one: only the fragment changes, so the page stays where it is.
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      await expect(tokenOf).toHaveValue(UNKNOWN_TOKEN);
+      await page.evaluate(() => {
+        document.documentElement.dataset.sameDocument = "";
+      });
+      await page.goto(`${path}#${second.id}.${second.token}`);
+      await expect(tokenOf, path).toHaveValue(second.token);
+      await expect(idOf).toHaveValue(second.id);
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+      // The router doesn't bring this one's token back either (KI-282).
+      await refreshRouter(page);
+      await refreshRouter(page);
+      expect(page.url(), path).not.toContain("#");
+      await expect(tokenOf).toHaveValue(second.token);
+
+      // One that can't be used: neither it nor the link before it can be sent.
+      await page.goto(`${path}#${ID}.short`);
+      await expect(page.getByTestId("link-missing")).toBeVisible();
+      await expect(page.getByTestId("link-submit")).toHaveCount(0);
+      // The button that had the focus is gone: the message takes it, so it is also read out.
+      await expect(page.getByTestId("link-unusable")).toBeFocused();
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+
+      // A link after "this link doesn't work": the button is there.
+      await page.goto(`${path}#${ID}.${UNKNOWN_TOKEN}`);
+      await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+      await expect(tokenOf).toHaveValue(UNKNOWN_TOKEN);
+      await expect.poll(() => new URL(page.url()).hash).toBe("");
+      await expect(page.locator("html")).toHaveAttribute("data-same-document", "");
+    }
+  });
+
+  test("[P5-14] the skip link keeps the link's token: the button is next, and still sends it", async ({
+    page,
+  }) => {
+    for (const [path, answer] of [
+      ["/account/recovery/cancel", /\/account\/recovery\/cancel\?result=invalid$/],
+      ["/account/recovery/confirm", /\/account\/recovery\/confirm\?result=invalid$/],
+      ["/my-data/download", /\/my-data\/download\?data=expired$/],
+    ] as const) {
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      await followSkipLink(page);
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId("link-submit"), path).toBeFocused();
+      await expect(page.locator('input[name="token"]')).toHaveValue(UNKNOWN_TOKEN);
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(answer);
+    }
+  });
+
+  test("[P5-14] a second link in the same tab can be pressed at once, even while the first one's press is on its way", async ({
+    page,
+  }) => {
+    await openLink(page, "/my-data/download", ID, UNKNOWN_TOKEN);
+    // Each form the page lets go is noted and held back, as a request on its way (the page stays, as for a download).
+    await page.evaluate(() => {
+      const sent: string[] = [];
+      (window as unknown as { __sent: string[] }).__sent = sent;
+      window.addEventListener("submit", (e) => {
+        if (e.defaultPrevented) return;
+        e.preventDefault();
+        const token = new FormData(e.target as HTMLFormElement).get("token");
+        sent.push(typeof token === "string" ? token : "none");
+      });
+    });
+    const sent = () => page.evaluate(() => (window as unknown as { __sent: string[] }).__sent);
+    const button = page.getByTestId("link-submit");
+    await button.click();
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    // One press = one request.
+    await button.click({ force: true });
+    expect(await sent()).toEqual([UNKNOWN_TOKEN]);
+
+    const second = "B".repeat(43);
+    await page.goto(`/my-data/download#${ID}.${second}`);
+    await expect(page.locator('input[name="token"]')).toHaveValue(second);
+    await expect(button).toHaveAttribute("aria-disabled", "false");
+    await expect(page.getByTestId("link-pending-hint")).toHaveText("");
+    await button.click();
+    expect(await sent()).toEqual([UNKNOWN_TOKEN, second]);
   });
 
   test("the data download link downloads the zip with no session; a wrong token goes back with 'expired'", async ({

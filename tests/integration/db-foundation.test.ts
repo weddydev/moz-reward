@@ -1,9 +1,9 @@
-import { eq, type SQL, sql } from "drizzle-orm";
+import { and, eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopCode } from "@/lib/brand";
 import { MARKETPLACE_CATEGORIES_DEFAULT } from "@/lib/content-settings";
 import { newId } from "@/lib/id";
-import { testOwnerDb as db } from "@/server/db/client";
+import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { runMigrations } from "@/server/db/migrate";
 import { auditLogs, contentSettings, featureFlags, shops, users } from "@/server/db/schema";
 import { runSeed, seedStagingReviewHelp } from "@/server/db/seed";
@@ -369,13 +369,22 @@ describe("[P0-03] seed", () => {
         .update(featureFlags)
         .set({ enabled: false, updatedBy: null })
         .where(eq(featureFlags.key, "ai_review_help"));
+    // SECURITY §12: the switch leaves one audit row, by the system.
+    const seedAudits = () =>
+      db()
+        .select()
+        .from(auditLogs)
+        .where(and(eq(auditLogs.entityId, "ai_review_help"), eq(auditLogs.actorRole, "system")));
     try {
       await reset();
+      const before = (await seedAudits()).length;
       for (const appEnv of ["local", "test", "production", undefined]) {
         expect(await seedStagingReviewHelp(db(), appEnv)).toBe(false);
         expect((await flag())?.enabled).toBe(false);
       }
-      expect(await seedStagingReviewHelp(db(), "staging")).toBe(true);
+      expect(await seedAudits()).toHaveLength(before);
+      // As the seed runs: moz_worker, so its grants cover the switch and the audit row.
+      expect(await seedStagingReviewHelp(dbAs("system"), "staging")).toBe(true);
       expect((await flag())?.enabled).toBe(true);
       expect(await seedStagingReviewHelp(db(), "staging")).toBe(false); // already on
 
@@ -386,8 +395,55 @@ describe("[P0-03] seed", () => {
         .where(eq(featureFlags.key, "ai_review_help"));
       expect(await seedStagingReviewHelp(db(), "staging")).toBe(false);
       expect((await flag())?.enabled).toBe(false);
+
+      const rows = await seedAudits();
+      expect(rows).toHaveLength(before + 1); // only the run that switched it on
+      expect(rows.find((r) => r.meta.source === "db:seed")).toMatchObject({
+        actorId: null,
+        action: "feature_flag.set",
+        entity: "feature_flag",
+        meta: { enabled: true, source: "db:seed" },
+      });
     } finally {
       await reset();
+    }
+  });
+
+  it("[P5-14] staging's seed leaves review help off when an admin switched it, even once that admin's account is deleted", async () => {
+    await runSeed(db());
+    const key = "ai_review_help";
+    const flag = async () =>
+      (await db().select().from(featureFlags).where(eq(featureFlags.key, key)))[0];
+    const switchOff = (updatedBy: string | null) =>
+      db().update(featureFlags).set({ enabled: false, updatedBy }).where(eq(featureFlags.key, key));
+    const record = (actorId: string | null, actorRole: string, entityId: string) =>
+      db()
+        .insert(auditLogs)
+        .values({
+          actorId,
+          actorRole,
+          action: "feature_flag.set",
+          entity: "feature_flag",
+          entityId,
+          meta: { enabled: false },
+        });
+    const seedRun = () => seedStagingReviewHelp(dbAs("system"), "staging");
+    try {
+      const admin = await makeUser();
+      // Another flag's switch, and the seed's own row for this one, are no admin's word on it.
+      await record(admin.id, "admin:owner", "game_rewards");
+      await record(null, "system", key);
+      await switchOff(null);
+      expect(await seedRun()).toBe(true);
+
+      await switchOff(admin.id);
+      await record(admin.id, "admin:owner", key);
+      await db().delete(users).where(eq(users.id, admin.id));
+      expect(await flag()).toMatchObject({ enabled: false, updatedBy: null });
+      expect(await seedRun()).toBe(false);
+      expect((await flag())?.enabled).toBe(false);
+    } finally {
+      await switchOff(null);
     }
   });
 
