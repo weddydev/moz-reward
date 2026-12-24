@@ -231,8 +231,12 @@ test("[P5-05] the game's start screen and leaderboard link the Game Rules, which
       return box ? Math.min(box.width, box.height) : 0;
     })
     .toBeGreaterThanOrEqual(44);
-  await rules.focus();
-  await expect(rules).toBeFocused();
+  // For the same reason the focus is asked again when the link it was on has just been replaced (flaky on WebKit, CI
+  // 51470233413). `data-hydrated` wouldn't do: the page can hydrate after the root layout sets it.
+  await expect(async () => {
+    await rules.focus();
+    await expect(rules).toBeFocused({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   for (const size of [
     { width: 320, height: 640 },
     { width: 390, height: 844 },
