@@ -39,7 +39,7 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 - fu-A-p6low2 and fu-A-cispeed landed together — CI 51373536272 green on `4889c6f7` (faster CI, honest sign-out, two dependency fixes)
 - fu-A-p6low, fu-A-p512host, fu-A-rehash landed together — merge on main `61567cbb`, CI 51347081129 green on `b9251d92`
 ### Parked (needs you)
-- none
+- fu-A-pwreset, "forgotten password" for shop staff and admins: built, reviewed, gate PASS on `96f02422` (only specs and notes changed since), CI 51484582506 green on `8eeedf30`; not landed. You: H-116, confirm that click tracking is off in Resend and Brevo (with it on, the mail company's link wrapper sees the reset link). Say "H-116 done" and it lands
 ### Decisions to review
 - CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
 ### Questions
@@ -47,7 +47,8 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 - The same plan: is one approver enough, or a second person or a waiting time? Going with: one approver, no wait (accepted by the security check, with daily caps, an alert to both developers every time, and no way in with the password alone)
 - Is ringing the shop back on its application's phone number an acceptable identity check for the client's team? Going with: yes
 - Former shop workers can sign in to their own customer account only with their old password; email link and Google are refused. Allow both once they are on no shop team, have no admin role and no two-step left? It loosens a sign-in rule, so going with: no change until you say yes
-- Forgotten-password reset for shop staff and admins was never built (FOLLOWUPS): before launch? Going with: yes, as its own item
+- Forgotten password, the choices we made (`docs/plans/fu-A-pwreset.md`, DECISIONS 24 Dec): admins can't reset by email, another admin owner sends them the link; the link lasts 30 minutes and works once; a two-step reset is held back for 72 h after a password reset, and the other way round; other owners are told when a link is used, not when it is sent. Going with: these
+- What stays possible there: someone who holds a person's mailbox and also fools (or is) an admin owner could take over an account after 72 h. Acceptable? Going with: yes, with alerts to both developers. Keep two admin owners, or nobody can help the only one
 ### Awaiting sign-off
 - none
 
