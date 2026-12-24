@@ -12,8 +12,8 @@
 # MOZ_TAG, MOZ_IMAGE and MOZ_INFRA change with every release, so a service that names one is recreated by every release.
 # Postgres and both Redis never do (KI-292: the queue reloaded for 107 s per deploy): their settings are written here.
 # Nor does Caddy (KI-293: every deploy cut the site off for seconds): its files are in an image named after their content.
-# Rules (checked by infra/compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: until
-# launch the staging origin is locked by firewall + origin-pull certificate instead of the Tunnel, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
+# Rules (checked by scripts/infra-compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: beside
+# its Tunnel until release 2 of P5-12 step F, locked by firewall + origin-pull certificate, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
 
 x-hardened: &hardened
   restart: unless-stopped
@@ -85,8 +85,8 @@ services:
       - ${MOZ_DATA:?}/caddy-logs:/var/log/caddy
     tmpfs:
       - /tmp:size=16m,mode=1777
-    # Each environment adds how Cloudflare reaches it: production the Tunnel (edge network), staging a published
-    # 443 on the ingress network (staging.yml, T-5).
+    # Each environment adds how Cloudflare reaches it: the Tunnel (edge network), and on staging also a published 443
+    # on the ingress network (staging.yml, T-5).
     networks: [app]
     depends_on: [web-1, web-2]
 

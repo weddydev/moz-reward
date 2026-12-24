@@ -4,8 +4,8 @@
 # Change this file and RESOURCES.md together (infra/compose.test.ts compares them).
 
 services:
-  # Production only: the Tunnel is production's origin lock (SECURITY §11). Staging uses Cloudflare's proxy until
-  # launch (T-5, staging.yml). Hardening spelled out: YAML anchors in compose.yml don't reach this file.
+  # The Tunnel is production's origin lock (SECURITY §11); staging has its own (staging.yml, P5-12 step F). Hardening
+  # spelled out: YAML anchors in compose.yml don't reach this file.
   cloudflared:
     restart: unless-stopped
     init: true
@@ -16,10 +16,22 @@ services:
     image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
     # Remote-managed tunnel: ingress (hostname → http://caddy:80, catch-all 404) lives in the Cloudflare
     # dashboard. TUNNEL_TOKEN comes from the root-only env file.
-    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:2000", "run"]
+    # Log level fatal (R6): a failed or cancelled request is logged at error level with its full URL (connection/
+    # quic_connection.go, "Request failed" dest=…), which can hold a sign-in or invite token. Never info, never debug.
+    # A tunnel that can't start still says why on exit.
+    command:
+      ["tunnel", "--no-autoupdate", "--loglevel", "fatal", "--metrics", "127.0.0.1:2000", "run"]
     env_file: [{ path: "${MOZ_ETC:?}/env/cloudflared.env", required: true }]
     user: "65532:65532"
     networks: [edge, tunnel_egress]
+    # Healthy = at least one live connection to Cloudflare's edge, so `up --wait` fails on a bad or revoked token.
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     depends_on: [caddy]
     mem_limit: 128m
     memswap_limit: 128m
