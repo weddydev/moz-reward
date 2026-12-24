@@ -37,3 +37,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | .github/workflows/ | A | fu-A-pwreset | 2026-12-23 23:54 |
 | src/proxy.ts | A | fu-A-pwreset | 2026-12-24 02:07 |
+| tests/e2e/visual-screens.spec.ts-snapshots/screen-03-wallet-iphone14-linux.png | A | fu-A-p511low2 | 2026-12-25 03:11 |
