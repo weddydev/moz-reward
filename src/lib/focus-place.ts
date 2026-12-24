@@ -55,9 +55,23 @@ export function trackFocus(onEnter?: (el: Element, from: Place | null) => void):
 
 let early: FocusTrack | null = null;
 
+const PRESSES = ["pointerdown", "keydown"] as const;
+
+/**
+ * A new press once the control has gone: the person has moved on, and a watcher that arrives after it must not pull
+ * them back. The press that took the control away came while it was still there; a key held down is that same press.
+ */
+function onPress(e: Event): void {
+  if (!early?.used || early.used.el.isConnected) return;
+  if (!(e instanceof KeyboardEvent && e.repeat)) early.used = null;
+}
+
 /** Remembers the control in use until `keepFocus` takes over. Called once the page works. */
 export function rememberFocus(): void {
-  early ??= trackFocus();
+  if (early) return;
+  early = trackFocus();
+  for (const type of PRESSES)
+    document.addEventListener(type, onPress, { capture: true, passive: true });
 }
 
 /** What was in use when `keepFocus` starts; it follows the focus itself from here on. */
@@ -65,5 +79,6 @@ export function takeRemembered(): Place | null {
   const used = early?.used ?? null;
   early?.stop();
   early = null;
+  for (const type of PRESSES) document.removeEventListener(type, onPress, true);
   return used;
 }

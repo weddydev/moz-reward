@@ -159,6 +159,47 @@ it("[P5-14] before the watcher arrives: a control left on purpose, or focus plac
   }
 });
 
+const press = (type: "pointerdown" | "keydown", init: KeyboardEventInit = {}): void => {
+  const at = document.activeElement ?? document.body;
+  at.dispatchEvent(
+    type === "keydown"
+      ? new KeyboardEvent(type, { bubbles: true, ...init })
+      : new MouseEvent(type, { bubbles: true }),
+  );
+};
+
+it.each(["pointerdown", "keydown"] as const)(
+  "[P5-14] the control has gone and the person has moved on (%s) before the watcher arrives: nothing is pulled back",
+  async (type) => {
+    stop();
+    rememberFocus();
+    el("ask").focus();
+    press(type);
+    el("slot").innerHTML = "<p>Request sent</p>";
+    await seen();
+    press(type);
+    stop = keepFocus();
+    await seen();
+    expect(document.activeElement).toBe(document.body);
+  },
+);
+
+it.each(["pointerdown", "keydown"] as const)(
+  "[P5-14] the press that takes the control away (%s), also a key still held down, doesn't forget its place",
+  async (type) => {
+    stop();
+    rememberFocus();
+    el("ask").focus();
+    press(type);
+    el("slot").innerHTML = "<p>Request sent</p>";
+    await seen();
+    // Enter held a moment too long: the same press, not a new one.
+    if (type === "keydown") press(type, { key: "Enter", repeat: true });
+    stop = keepFocus();
+    expect(document.activeElement).toBe(el("slot"));
+  },
+);
+
 it("[P5-14] a control that goes while the person is in another window: their place is kept", async () => {
   el("ask").focus();
   leaveWindow();
