@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { FLAG_STOP } from "@/lib/flag-switches";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole } from "@/server/authz";
 import { requestLogger } from "@/server/log";
@@ -8,8 +9,8 @@ import { FLAG_KEYS, type FlagChange, setFlag } from "@/server/services/flags";
 
 /**
  * Super admin → Content settings: set a feature flag to the value asked for (never "the other one", so a repeated send
- * changes nothing). `base` is the version the page showed: starting something again from an old page is refused, a stop
- * never is (`setFlag`). The reference action for the template
+ * changes nothing). `base` is the version the page showed (null: nothing stored yet): starting something again
+ * needs it, and is refused from an old page; a stop needs none and never is (`setFlag`). The reference action for the template
  * (P0-07): every step is used — session, strict schema, admin-owner policy, rate limit, transaction,
  * audit row in the same transaction, an after-commit side effect, typed Result.
  */
@@ -21,7 +22,11 @@ export const setFeatureFlag = defineAction({
       enabled: z.boolean(),
       base: z.string().max(40).nullable().optional(),
     })
-    .strict(),
+    .strict()
+    .refine(({ key, enabled, base }) => enabled === FLAG_STOP[key] || base !== undefined, {
+      path: ["base"],
+      error: "Reload the page, then try again.",
+    }),
   authorize: (_input, p) => requireAdminRole(["owner"], p),
   // Open: flags are kill switches, and an admin must be able to flip one during a Redis outage.
   rateLimit: { max: 30, windowSec: 60, failMode: "open" },

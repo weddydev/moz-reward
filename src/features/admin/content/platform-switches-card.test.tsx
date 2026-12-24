@@ -2,7 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as actions from "@/features/flags/actions";
-import { FLAG_STALE_MESSAGE, type FlagState, PLATFORM_SWITCH_KEYS } from "@/lib/flag-switches";
+import {
+  FLAG_STALE_MESSAGE,
+  FLAG_STOP,
+  type FlagState,
+  PLATFORM_SWITCH_KEYS,
+} from "@/lib/flag-switches";
 import { PlatformSwitchesCard } from "./PlatformSwitchesCard";
 
 const toastMock = vi.hoisted(() => vi.fn());
@@ -165,9 +170,41 @@ describe("[P5-14] platform switches card", () => {
     expect(state("game_rewards")).toHaveTextContent("off");
     expect(toggle("game_rewards")).toBeDisabled();
     expect(screen.getByTestId("flag-note-game_rewards")).toHaveTextContent(
-      "nothing is paid while the stored setting is off",
+      "nothing is paid for new games while the stored setting is off",
     );
   });
+
+  it.each([
+    ["game_rewards", true, true, /bonuses already waiting may still be paid/],
+    ["game_rewards", false, true, /new games earn nothing.*also stops the background worker/],
+    ["broadcasts_paused", false, false, /only the background worker sends broadcasts/],
+    ["broadcasts_paused", true, false, /only the background worker sends broadcasts/],
+  ] as const)(
+    "[P5-14] %s with the web server's setting %s: a stop that would work can still be pressed",
+    async (key, env, stored, words) => {
+      const stop = FLAG_STOP[key];
+      vi.mocked(actions.setFeatureFlag).mockResolvedValue(answer(key, stop, "next"));
+      render(
+        <PlatformSwitchesCard flags={flags({ [key]: { env, stored, on: false } })} editable />,
+      );
+      await waitFor(() => {
+        expect(toggle(key)).toBeEnabled();
+      });
+      expect(toggle(key)).toHaveAttribute("aria-checked", String(stored));
+      expect(screen.getByTestId(`flag-note-${key}`)).toHaveTextContent(words);
+      fireEvent.click(toggle(key));
+      fireEvent.click(confirm(key));
+      // Stopped: starting again waits for the server's setting to go.
+      await waitFor(() => {
+        expect(toggle(key)).toBeDisabled();
+      });
+      expect(actions.setFeatureFlag).toHaveBeenCalledExactlyOnceWith({
+        key,
+        enabled: stop,
+        base: `${key}-1`,
+      });
+    },
+  );
 
   it("[P5-14] a legal page isn't live: off stays locked with the reason; one left on can still be turned off", async () => {
     const problem = "The marketplace can't be turned on until its legal pages are live.";

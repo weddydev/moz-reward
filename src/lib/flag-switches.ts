@@ -45,14 +45,24 @@ export type FlagState = {
 };
 
 /**
+ * Flags someone else than the web server reads, by the stored value, so its environment alone doesn't settle them: the
+ * database reads its own row when a game starts (`game_session_begin`: an environment "true" over a stored off pays
+ * nothing), and only the worker, with an environment of its own, reads the broadcast pause. Stopping them in the
+ * database works whatever this server's environment says.
+ */
+export const STORED_DECIDES_TOO: ReadonlySet<FlagSwitchKey> = new Set([
+  "game_rewards",
+  "broadcasts_paused",
+]);
+
+/**
  * What is in effect. A legal page that isn't live wins over everything, then the environment, then the stored value.
- * Game rewards need the stored value on as well: the database reads its own row when a game starts
- * (`game_session_begin`), so an environment "true" over a stored off pays nothing.
+ * Two flags are only called on when the stored value is on as well (`STORED_DECIDES_TOO`).
  */
 export function flagInEffect(f: Omit<FlagState, "on" | "version">): boolean {
   if (f.problem !== null) return false;
   const on = f.env ?? f.stored ?? false;
-  return f.key === "game_rewards" ? on && f.stored === true : on;
+  return STORED_DECIDES_TOO.has(f.key) ? on && f.stored === true : on;
 }
 
 /** The environment variable that overrides a flag (its name only; the page never shows anything else of it). */

@@ -8,7 +8,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { pgError } from "@/server/db/pg-error";
 import { auditLogs, contentSettings, featureFlags } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
-import { isEnabled } from "@/server/services/flags";
+import { isEnabled, readFlagStates } from "@/server/services/flags";
 import { readReviewHelpCard, reviewHelpDailyPerUser } from "@/server/services/review-help-daily";
 import { makeActor, makeUser } from "@/server/testing/factories";
 import { makeAdmin } from "../fixtures/factories";
@@ -25,7 +25,8 @@ const stored = async (): Promise<unknown> =>
   (await db().select().from(contentSettings).where(eq(contentSettings.key, KEY)))[0]?.value;
 const toggle = async (enabled: boolean) => {
   const admin = await principal();
-  return runAsPrincipal(admin, () => setFeatureFlag({ key: FLAG, enabled }));
+  const base = (await readFlagStates([FLAG]))[0]?.version ?? null;
+  return runAsPrincipal(admin, () => setFeatureFlag({ key: FLAG, enabled, base }));
 };
 
 beforeEach(async () => {

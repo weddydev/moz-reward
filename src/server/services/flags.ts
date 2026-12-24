@@ -159,7 +159,8 @@ export type FlagChange = {
  * audit row in the same transaction. Turning the Market (P4-05) or game rewards (C-308) on in production while a legal
  * page it needs isn't live is refused with the reason; turning it off is always allowed.
  * `base` is the version the admin's page showed (null: no row yet). Starting something again (`FLAG_STOP`) is refused
- * when the row has changed since; a stop never is. Without a `base` nothing is compared.
+ * when the row has changed since; a stop never is. Without a `base` nothing is compared: the action never lets a start
+ * through without one.
  */
 // admin-scope: a write of a global switch (no shop rows), audited by the calling action
 export async function setFlag(

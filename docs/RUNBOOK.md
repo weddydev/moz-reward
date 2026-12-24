@@ -1246,8 +1246,8 @@ with a forged-score reason). Grading: `src/lib/fraud/severity.ts`.
   `INSERT INTO feature_flags (key, enabled, description) VALUES ('game_rewards', false, 'Shop rewards for Stack the
   Gold scores') ON CONFLICT (key) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now();` (and `'game_paused',
   true`). Or `FLAG_GAME_REWARDS=false` / `FLAG_GAME_PAUSED=true` in the web and worker environment files and a
-  restart of both (the environment wins over the database, and the page then shows the switch locked). Neither leaves
-  an admin audit row: note who, when and why. `FLAG_GAME_REWARDS=true` can't turn rewards on over a stored "off".
+  restart of both (the environment wins over the database, and the page then says so; game rewards can
+  still be stopped there, everything else about that switch is locked). Neither leaves an admin audit row: note who, when and why. `FLAG_GAME_REWARDS=true` can't turn rewards on over a stored "off".
 - **2. Clean the boards:** decide the game flags in `/admin/fraud` (§38): **Void the game** on each forged session
   takes it off the weekly board and recomputes that player's best. There is no button that resets a whole board;
   each board starts again every London Monday.

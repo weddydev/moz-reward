@@ -5,7 +5,7 @@ import { FLAG_STOP } from "@/lib/flag-switches";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs } from "@/server/db/schema";
-import { FLAG_KEYS } from "@/server/services/flags";
+import { FLAG_KEYS, readFlagStates } from "@/server/services/flags";
 import { readPlatformSwitches } from "@/server/services/platform-switches";
 import { adminServiceResult, authzMatrix, world } from "./harness";
 
@@ -29,8 +29,9 @@ authzMatrix("service readPlatformSwitches (/admin/content)", {
 
 it("[P0-07] setFeatureFlag writes an audit entry", async () => {
   const w = await world();
+  const base = (await readFlagStates(["game_rewards"]))[0]?.version ?? null;
   const res = await runAsPrincipal(w.principals.admin_owner, () =>
-    setFeatureFlag({ key: "game_rewards", enabled: true }),
+    setFeatureFlag({ key: "game_rewards", enabled: true, base }),
   );
   expect(res).toMatchObject({ ok: true, data: { key: "game_rewards", enabled: true } });
   const rows = await db().select().from(auditLogs).where(eq(auditLogs.entityId, "game_rewards"));
@@ -44,7 +45,7 @@ it("[P0-07] setFeatureFlag writes an audit entry", async () => {
 it("[P0-07] setFeatureFlag rejects unknown flags", async () => {
   const w = await world();
   const res = await runAsPrincipal(w.principals.admin_owner, () =>
-    setFeatureFlag({ key: "free_money", enabled: true }),
+    setFeatureFlag({ key: "free_money", enabled: true, base: null }),
   );
   expect(res.ok).toBe(false);
   if (!res.ok) expect(res.error.code).toBe("VALIDATION");

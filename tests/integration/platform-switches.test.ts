@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LEGAL_PAGES } from "@/content/legal";
 import { setFeatureFlag } from "@/features/flags/actions";
@@ -8,6 +8,7 @@ import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, featureFlags } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
+import { transaction } from "@/server/repos/_base";
 import { type FlagKey, isEnabled, setFlag } from "@/server/services/flags";
 import { readPlatformSwitches } from "@/server/services/platform-switches";
 import { readReviewHelpCard } from "@/server/services/review-help-daily";
@@ -234,5 +235,43 @@ describe("[P5-14] two owners, one switch", () => {
       expect(await set(a, { key, enabled: false, base: null })).toMatchObject(stale);
       expect(await storedOf(key)).toBe(true);
     }
+  });
+
+  it("[P5-14] starting something without saying which version was seen is refused; a stop needs none", async () => {
+    const a = await owner();
+    for (const [key, start] of [
+      ["marketplace", true],
+      ["game_paused", false],
+    ] as const) {
+      expect(await set(a, { key, enabled: start })).toMatchObject({
+        ok: false,
+        error: { code: "VALIDATION" },
+      });
+      expect(await storedOf(key)).toBeUndefined();
+      expect(await set(a, { key, enabled: !start })).toMatchObject({ ok: true });
+    }
+  });
+
+  it("[P5-14] the first row written by two owners at once: the second start is refused, not laid over the stop", async () => {
+    const [a, b] = [await owner(), await owner()];
+    let late: Promise<unknown> = Promise.resolve();
+    await transaction(a.scope, async (tx) => {
+      await setFlag(a.scope, { key: "marketplace", enabled: false, base: null }, tx);
+      // B sees no row yet (A hasn't committed) and waits on A's insert.
+      late = set(b, { key: "marketplace", enabled: true, base: null });
+      await vi.waitFor(
+        async () => {
+          const [row] = await db().execute<{ n: number }>(
+            sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+                   AND query ILIKE 'insert into "feature_flags"%'`,
+          );
+          expect(row?.n).toBe(1);
+        },
+        { timeout: 5_000, interval: 25 },
+      );
+    });
+    expect(await late).toMatchObject(stale);
+    expect(await storedOf("marketplace")).toBe(false);
   });
 });

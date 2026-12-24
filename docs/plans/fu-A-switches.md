@@ -12,7 +12,10 @@ migration 0133); its follow-up line is stale. It is not widened: erasure, DSAR, 
    reads off in that case too, as `marketplace` does (covers SQL and env).
 3. The server gives the card the stored value, the value in effect and the reason (env or legal page). An env override disables the
    switch and says so; it is the web process's env, the worker has its own: the card says that. `ReviewHelpCard` gets the same fix (it
-   says "on" under `FLAG_AI_REVIEW_HELP=false`).
+   says "on" under `FLAG_AI_REVIEW_HELP=false`). **Amended after the security review (24 Dec):** a stop that would work is
+   never locked. `game_rewards` (the database reads its own row when a game starts) and `broadcasts_paused` (only the
+   worker reads it) can be stopped whatever this server's environment says; starting them again stays locked, and the
+   note says what the setting does.
 4. `FLAG_GAME_REWARDS=true` over a stored "off" pays nothing (`game_session_begin` reads the row): never shown as "on".
 5. The confirmation says what is lost. Rewards off: bonuses still waiting are refused for good. Game paused: a game in progress can't
    submit its score. Market off: its pages answer not found; appeals stay open.
