@@ -9,7 +9,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - Tests and notes only. DI-03 dashboard: each page is fully shown before it is read (KI-322; 64/64 on CI's WebKit). AC5 reduced motion: WebKit starts no CSS animation while a stylesheet loads (KI-397; forced: old helper 0 of 8 in 20/20 tries, new 8 of 8).
 - `redact`, `sentry-scrub`, `matcher` speed tests measure CPU time (KI-396); the first two still fail on the slow code before `f977e022`, the matcher's inputs tried (4 of 8) weren't slow there.
 - CI 51633474998 green on `eb725654`. `gate:task P0-10 DI-03 P5-14` settled by parts (KI-390): unit 7056, int 8943 + 1 timed out (announcements "two workers at once", 33/33 alone), release check, sast, lint:sh, build, bundle green, E2E 157/0; no @perf test has these IDs.
-- A first E2E run (64 failed) is void: it used a build of 22 Dec, because the browser step alone doesn't build.
+- A first E2E run (64 failed) is void: it used a build of 22 Dec, because the browser step alone doesn't build. On staging 00:18: main CI 51642420868, Deploy 51645903355, 30 paths as before. NOT VERIFIED: signed-in pages, Sentry.
 
 ## 2026-12-24 (19:23 IST) — lane A — fu-A-p6low4 landed (sign-in refusals, mail audit, long names, happy-hour clock)
 - Refused sign-in requests (foreign origin, bad OAuth state) log a warning instead of a Sentry error; the invite and second-factor mails audit `…_link_made` with the link and `…_sent` only once the provider took it; long shop names wrap on the offers cards; the Overview's happy-hour card names London time at a shop outside the UK.
