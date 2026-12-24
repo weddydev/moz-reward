@@ -4,6 +4,7 @@ import {
   approveRequestAction,
   ownerApproveAction,
   rejectRequestAction,
+  reverseAwardAction,
   scanAwardAction,
 } from "@/features/requests/actions";
 import { SHOP_BUSY } from "@/features/requests/db-errors";
@@ -14,6 +15,7 @@ import { DB_POOL_MAX, dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
   ledgerEntries,
+  memberships,
   notifications,
   pointRequests,
   receipts,
@@ -307,6 +309,61 @@ describe("[P2-16] C-209: a decision queued on a busy shop answers busy, never IN
         error: { code: "UNAVAILABLE", message: ERROR_MESSAGES.UNAVAILABLE },
       });
       expect((await written(w, requestId)).status).toBe("pending");
+    },
+    SLOW,
+  );
+
+  it(
+    "[P5-11] C-209: a reversal whose membership row stays locked past the 5 s statement timeout → busy with the default copy, nothing reversed; the retry reverses once",
+    async () => {
+      const w = await world();
+      const requestId = await pendingRequest(w);
+      const award = await runAsPrincipal(w.principals.staff, () =>
+        approveRequestAction({ shopId: w.shop.id, requestId, amountPence: 450 }),
+      );
+      if (!award.ok || award.data.outcome !== "approved") throw new Error(JSON.stringify(award));
+      const [receipt] = await db()
+        .select({ id: receipts.id })
+        .from(receipts)
+        .where(eq(receipts.requestId, requestId));
+      if (!receipt) throw new Error("no receipt");
+      const input = { shopId: w.shop.id, receiptId: receipt.id, reason: "mistake" as const };
+      const state = async () => ({
+        reversals: (
+          await db()
+            .select({ points: ledgerEntries.points })
+            .from(ledgerEntries)
+            .where(and(eq(ledgerEntries.receiptId, receipt.id), eq(ledgerEntries.type, "reversal")))
+        ).map((r) => r.points),
+        balance: (
+          await db()
+            .select({ n: memberships.progressGold })
+            .from(memberships)
+            .where(eq(memberships.id, w.member.id))
+        )[0]?.n,
+        written: await written(w, requestId),
+      });
+      const before = await state();
+      expect(before).toMatchObject({ reversals: [], balance: 45 });
+
+      const release = await hold(
+        sql`SELECT 1 FROM memberships WHERE id = ${w.member.id} FOR UPDATE`,
+      );
+      let busy;
+      try {
+        busy = await runAsPrincipal(w.principals.owner, () => reverseAwardAction(input));
+      } finally {
+        await release();
+      }
+      expect(busy).toEqual({
+        ok: false,
+        error: { code: "UNAVAILABLE", message: ERROR_MESSAGES.UNAVAILABLE },
+      });
+      expect(await state()).toEqual(before);
+
+      const retry = await runAsPrincipal(w.principals.owner, () => reverseAwardAction(input));
+      expect(retry.ok, JSON.stringify(retry)).toBe(true);
+      expect(await state()).toMatchObject({ reversals: [-45], balance: 0 });
     },
     SLOW,
   );
