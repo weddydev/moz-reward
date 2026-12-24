@@ -35,7 +35,7 @@ export function ResetPasswordForm(): React.JSX.Element {
   }
   if (link.kind === "broken" || (link.kind === "ready" && link.token === dead)) {
     return (
-      <NoLink testId="password-link-dead" focus={link.kind === "ready"}>
+      <NoLink testId="password-link-dead" focus={link.kind === "ready" || link.replaced}>
         {PASSWORD_RESET_MESSAGES.dead}
       </NoLink>
     );
@@ -50,7 +50,7 @@ function NoLink({
   children,
 }: {
   testId: string;
-  /** It replaced the form someone had just sent. */
+  /** It replaced the form: someone had just sent it, or opened a broken link over it. */
   focus?: boolean;
   children: React.ReactNode;
 }): React.JSX.Element {

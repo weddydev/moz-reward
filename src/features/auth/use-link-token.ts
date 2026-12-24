@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
+import { namesPagePart } from "@/lib/names-page-part";
 import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { useHydrated } from "@/lib/use-hydrated";
 
-/** `waiting` until the browser has the page; `missing`: no fragment (a reload after it was read); `broken`: not a token. */
+/**
+ * `waiting` until the browser has the page; `missing`: no fragment (a reload after it was read); `broken`: not a token
+ * (`replaced`: opened over what the page showed, so whatever had the focus may be gone).
+ */
 export type LinkToken =
-  { kind: "waiting" } | { kind: "missing" } | { kind: "broken" } | { kind: "ready"; token: string };
+  | { kind: "waiting" }
+  | { kind: "missing" }
+  | { kind: "broken"; replaced: boolean }
+  | { kind: "ready"; token: string };
 
 const WAITING: LinkToken = { kind: "waiting" };
 
-function readFragment(): LinkToken {
-  const token = window.location.hash.slice(1);
+function readFragment(hash: string, replaced = false): LinkToken {
+  const token = hash.slice(1);
   if (!token) return { kind: "missing" };
-  return isInviteTokenShaped(token) ? { kind: "ready", token } : { kind: "broken" };
+  return isInviteTokenShaped(token) ? { kind: "ready", token } : { kind: "broken", replaced };
 }
 
 /**
@@ -32,18 +39,20 @@ function dropFragment(): void {
 /**
  * The token of an emailed link that ends in `#<token>` (P5-14): read once, in the browser only (a fragment reaches no
  * server, log or Referer), and kept in memory, never in the page. A second link opened in the same tab changes the
- * fragment without a load, so that one is read too.
+ * fragment without a load, so that one is read too, from the event's own address (the bar's may have moved on by then).
+ * A link to a part of this page (the skip link) is left alone.
  */
 export function useLinkToken(): LinkToken {
   const hydrated = useHydrated();
   const [link, setLink] = useState<LinkToken>(() =>
-    typeof window === "undefined" ? WAITING : readFragment(),
+    typeof window === "undefined" ? WAITING : readFragment(window.location.hash),
   );
   useEffect(() => {
     if (window.location.hash) dropFragment();
-    const onHash = (): void => {
-      if (!window.location.hash) return;
-      setLink(readFragment());
+    const onHash = (e: HashChangeEvent): void => {
+      const { hash } = new URL(e.newURL);
+      if (!hash || namesPagePart(hash)) return;
+      setLink(readFragment(hash, true));
       dropFragment();
     };
     window.addEventListener("hashchange", onHash);

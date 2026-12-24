@@ -349,8 +349,36 @@ test.describe("[P5-14] a forgotten password", () => {
     await page.goto("about:blank");
     await page.goto("/staff/reset-password#broken");
     await expect(page.getByTestId("password-link-dead")).toBeVisible();
+    // A broken one opened over a good one: the form is gone, so the message has the focus.
+    await openLink(page, `/staff/reset-password#${UNKNOWN_TOKEN}`);
+    await page.goto("/staff/reset-password#broken");
+    await expect(page.getByTestId("password-link-dead")).toBeFocused();
     await page.getByRole("link", { name: "Ask for a new link" }).click();
     await expect(page).toHaveURL(/\/staff\/forgot-password$/);
+  });
+
+  test("the skip link keeps the link's token: the fields are next, and the form still sends", async ({
+    page,
+  }) => {
+    await openLink(page, `/staff/reset-password#${UNKNOWN_TOKEN}`);
+    await page.evaluate(() => {
+      // Added after the page's own listener, so it runs after it; the wait leaves React time to draw. The event comes a
+      // moment after the address changes: without this the test can finish on the page as it was before.
+      const done = (): void => {
+        document.documentElement.dataset.followed = "";
+      };
+      window.addEventListener("hashchange", () => setTimeout(done, 250), { once: true });
+    });
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("html")).toHaveAttribute("data-followed", "");
+    expect(new URL(page.url()).hash).toBe("#main");
+    await page.keyboard.press("Tab");
+    await expect(page.getByLabel("New password")).toBeFocused();
+    // The token went with the form: the server's answer is a dead link's, not the page's "open the link again".
+    await choose(page, NEW_PASSWORD);
+    await expect(page.getByTestId("password-link-dead")).toBeVisible();
   });
 
   test("the sign-in page says the password is changed, even to a browser signed in as someone else", async ({
