@@ -1,18 +1,49 @@
-# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.3 GB, cpus 1.5 in total) so it
+# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.4 GB, cpus 1.5 in total) so it
 # can never starve production. memswap_limit = mem_limit: staging containers never swap (AC7).
 # Change this file and RESOURCES.md together (infra/compose.test.ts compares them).
 
 services:
-  # Until launch, Cloudflare's proxy reaches staging directly (T-5, DECISIONS 14 Nov): Caddy publishes 443 on IPv4
-  # TCP only. The host firewall (moz-origin-firewall, DOCKER-USER) admits only Cloudflare's ranges to the ingress
-  # bridge, and Caddy requires Cloudflare's origin-pull client certificate. The only `ports:` in the stacks.
+  # P5-12 step F, release 1: staging's own Tunnel beside the published 443 (docs/plans/p5-12-f.md). The same image and
+  # hardening as production's (production.yml; infra-compose.test.ts compares them), its own token, CPU-limited.
+  cloudflared:
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    image: cloudflare/cloudflared:2026.10.7@sha256:4955524aeaa379e154023d5a027c250f7b35041a2e7e950cf13f144bc9b9c5ba
+    # Log level and healthcheck: see production.yml.
+    command:
+      ["tunnel", "--no-autoupdate", "--loglevel", "fatal", "--metrics", "127.0.0.1:2000", "run"]
+    env_file: [{ path: "${MOZ_ETC:?}/env/cloudflared.env", required: true }]
+    user: "65532:65532"
+    networks: [edge, tunnel_egress]
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+    depends_on: [caddy]
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.1
+
+  # Until release 2 of step F, Cloudflare's proxy also reaches staging directly (T-5, DECISIONS 14 Nov): Caddy publishes
+  # 443 on IPv4 TCP only. The host firewall (moz-origin-firewall, DOCKER-USER) admits only Cloudflare's ranges to the
+  # ingress bridge, and Caddy requires Cloudflare's origin-pull client certificate. The only `ports:` in the stacks:
+  # moz-deploy reads this file and takes exactly this entry or none (release 2 drops it and `ingress`).
   caddy:
     mem_limit: 64m
     memswap_limit: 64m
     cpus: 0.05
     ports:
       - "0.0.0.0:443:443/tcp"
-    networks: [ingress, app]
+    # `ingress` stays Caddy's only network that isn't internal, so the published port can't land on another bridge than
+    # the one the firewall matches (R7).
+    networks: [ingress, app, edge]
     volumes:
       - ${MOZ_INFRA:?}/caddy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
       - ${MOZ_INFRA:?}/caddy/cloudflare-origin-pull-ca.pem:/etc/caddy/cloudflare-origin-pull-ca.pem:ro
@@ -26,14 +57,14 @@ services:
   web-1:
     mem_limit: 512m
     memswap_limit: 512m
-    cpus: 0.4
+    cpus: 0.375
     env_file: &load-test-env [{ path: "${MOZ_ETC:?}/env/load-test.env", required: false }]
     environment: &web-env
       NODE_OPTIONS: --max-old-space-size=384
   web-2:
     mem_limit: 512m
     memswap_limit: 512m
-    cpus: 0.4
+    cpus: 0.375
     env_file: *load-test-env
     environment: *web-env
 
@@ -98,3 +129,8 @@ networks:
     driver_opts:
       com.docker.network.bridge.name: moz-stg-in
       com.docker.network.bridge.enable_ip_masquerade: "false"
+  # cloudflared ↔ Caddy only.
+  edge:
+    internal: true
+  # cloudflared → Cloudflare.
+  tunnel_egress: {}

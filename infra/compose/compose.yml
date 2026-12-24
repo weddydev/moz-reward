@@ -9,8 +9,8 @@
 #   MOZ_ETC       /etc/moz/<env>      root-only env files, TLS material, ACL files, Postgres superuser password
 #   MOZ_DATA      /var/lib/moz/<env>  Caddy access logs (System page aggregation, C-35)
 #   MOZ_INFRA     the release's infra/ directory (configs are read-only bind mounts)
-# Rules (checked by infra/compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: until
-# launch the staging origin is locked by firewall + origin-pull certificate instead of the Tunnel, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
+# Rules (checked by scripts/infra-compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: beside
+# its Tunnel until release 2 of P5-12 step F, locked by firewall + origin-pull certificate, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
 
 x-hardened: &hardened
   restart: unless-stopped
@@ -81,8 +81,8 @@ services:
       - ${MOZ_DATA:?}/caddy-logs:/var/log/caddy
     tmpfs:
       - /tmp:size=16m,mode=1777
-    # Each environment adds how Cloudflare reaches it: production the Tunnel (edge network), staging a published
-    # 443 on the ingress network (staging.yml, T-5).
+    # Each environment adds how Cloudflare reaches it: the Tunnel (edge network), and on staging also a published 443
+    # on the ingress network (staging.yml, T-5).
     networks: [app]
     depends_on: [web-1, web-2]
 

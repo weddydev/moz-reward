@@ -100,21 +100,63 @@ describe("[P0-15] compose stacks", () => {
       string,
       { driver_opts?: Record<string, string> }
     >;
-    expect(Object.keys(nets)).toEqual(["ingress"]);
+    expect(Object.keys(nets)).toEqual(["ingress", "edge", "tunnel_egress"]);
     expect(nets.ingress?.driver_opts).toEqual({
       "com.docker.network.bridge.name": "moz-stg-in",
       "com.docker.network.bridge.enable_ip_masquerade": "false",
     });
     expect(read("infra/host/moz-origin-firewall")).toContain("readonly BRIDGE=moz-stg-in");
-    expect(stack("staging").caddy?.networks).toEqual(["ingress", "app"]);
+    // Release 1 of P5-12 step F; release 2 makes it ["edge", "app"] and drops the ports above and this bridge.
+    expect(stack("staging").caddy?.networks).toEqual(["ingress", "app", "edge"]);
   });
 
-  it("[P0-15] the Tunnel (cloudflared) runs in production only; staging has no Tunnel until launch (T-5)", () => {
+  it("[P5-12] both envs run their own Tunnel: one image, one hardening, only the CPU limit differs (step F)", () => {
     expect(base.services.cloudflared).toBeUndefined();
-    expect(load("infra/compose/staging.yml").services.cloudflared).toBeUndefined();
-    const prod = stack("production");
-    expect(prod.cloudflared?.networks).toEqual(["edge", "tunnel_egress"]);
-    expect(prod.caddy?.networks).toEqual(["edge", "app"]);
+    const { cpus, ...staging } = stack("staging").cloudflared ?? {};
+    const production = stack("production").cloudflared ?? {};
+    expect(staging).toEqual(production);
+    expect(cpus).toBe(0.1);
+    expect(production.networks).toEqual(["edge", "tunnel_egress"]);
+    expect(production.env_file).toEqual([
+      { path: "${MOZ_ETC:?}/env/cloudflared.env", required: true },
+    ]);
+    expect(stack("production").caddy?.networks).toEqual(["edge", "app"]);
+    for (const env of ENVS) {
+      const file = load(`infra/compose/${env}.yml`);
+      expect(file.networks?.edge, env).toEqual({ internal: true });
+      // Nothing else joins the tunnel's networks: `edge` is cloudflared and Caddy, `tunnel_egress` cloudflared alone.
+      const on = (net: string): string[] =>
+        Object.entries(stack(env))
+          .filter(([, svc]) => svc.networks?.includes(net))
+          .map(([name]) => name)
+          .sort();
+      expect(on("edge"), env).toEqual(["caddy", "cloudflared"]);
+      expect(on("tunnel_egress"), env).toEqual(["cloudflared"]);
+    }
+  });
+
+  it("[P5-12] the Tunnel logs no request URL (R6) and is healthy only when connected (R8)", () => {
+    for (const env of ENVS) {
+      const { command, healthcheck } = stack(env).cloudflared ?? {};
+      // At error level cloudflared logs a failed request's whole URL; nothing but `fatal` keeps it out.
+      expect(command, env).toEqual([
+        "tunnel",
+        "--no-autoupdate",
+        "--loglevel",
+        "fatal",
+        "--metrics",
+        "127.0.0.1:2000",
+        "run",
+      ]);
+      expect((healthcheck as { test: string[] }).test, env).toEqual([
+        "CMD",
+        "cloudflared",
+        "tunnel",
+        "--metrics",
+        "127.0.0.1:2000",
+        "ready",
+      ]);
+    }
   });
 
   it("[P0-15] the origin certificate's key (caddy-tls) is mounted into staging's Caddy only, read-only", () => {
@@ -170,7 +212,8 @@ describe("[P0-15] compose stacks", () => {
       }
       expect(services.postgres?.networks?.filter((n) => !internal(n))).toEqual(["pg_egress"]);
       // Caddy's only non-internal network is how Cloudflare reaches it: none in production (the Tunnel's edge
-      // network is internal), the ingress bridge on staging (no masquerade, firewalled to Cloudflare's ranges).
+      // network is internal), the ingress bridge on staging (no masquerade, firewalled to Cloudflare's ranges): with
+      // a second one Docker could publish the 443 on a bridge the firewall doesn't match (P5-12 step F, R7).
       expect(services.caddy?.networks?.filter((n) => !internal(n))).toEqual(
         env === "staging" ? ["ingress"] : [],
       );
