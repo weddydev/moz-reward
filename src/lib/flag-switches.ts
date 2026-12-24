@@ -38,7 +38,7 @@ export type FlagState = {
   env: boolean | null;
   /** Why it can't be on here (a legal page missing or still a draft), whatever is stored or set; else null. */
   problem: string | null;
-  /** What is in effect on this server. */
+  /** What is in effect on this server; for the broadcast pause, which only the worker reads, the stored value. */
   on: boolean;
   /** The stored row's version (`updated_at`), sent back when turning it on; null without a row. */
   version: string | null;
@@ -57,10 +57,12 @@ export const STORED_DECIDES_TOO: ReadonlySet<FlagSwitchKey> = new Set([
 
 /**
  * What is in effect. A legal page that isn't live wins over everything, then the environment, then the stored value.
- * Two flags are only called on when the stored value is on as well (`STORED_DECIDES_TOO`).
+ * Game rewards are only called on when the stored value is on as well (`STORED_DECIDES_TOO`). The broadcast pause is
+ * the stored value alone: this server never reads it, so its own setting must not hide a pause that works.
  */
 export function flagInEffect(f: Omit<FlagState, "on" | "version">): boolean {
   if (f.problem !== null) return false;
+  if (f.key === "broadcasts_paused") return f.stored === true;
   const on = f.env ?? f.stored ?? false;
   return STORED_DECIDES_TOO.has(f.key) ? on && f.stored === true : on;
 }

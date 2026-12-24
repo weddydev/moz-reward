@@ -26,9 +26,10 @@ describe("[P5-14] what is in effect for a flag", () => {
     [{ key: "game_rewards", stored: true, env: true }, true],
     [{ key: "game_rewards", stored: true, env: false }, false],
     [{ key: "game_rewards", stored: true }, true],
-    // Only the worker reads this one: the web server's "true" doesn't mean broadcasts have stopped.
+    // Only the worker reads this one, so this server's setting says nothing: the stored value is shown.
     [{ key: "broadcasts_paused", stored: false, env: true }, false],
-    [{ key: "broadcasts_paused", stored: true, env: false }, false],
+    [{ key: "broadcasts_paused", stored: null, env: true }, false],
+    [{ key: "broadcasts_paused", stored: true, env: false }, true],
     [{ key: "broadcasts_paused", stored: true, env: true }, true],
     [{ key: "game_paused", stored: false, env: true }, true],
   ] as const)("[P5-14] %j → %s", (over, on) => {

@@ -175,7 +175,7 @@ describe("[P5-14] platform switches card", () => {
   });
 
   it.each([
-    ["game_rewards", true, true, /bonuses already waiting may still be paid/],
+    ["game_rewards", true, true, /background worker pays.*if it has the same setting of its own/],
     ["game_rewards", false, true, /new games earn nothing.*also stops the background worker/],
     ["broadcasts_paused", false, false, /only the background worker sends broadcasts/],
     ["broadcasts_paused", true, false, /only the background worker sends broadcasts/],
@@ -198,6 +198,9 @@ describe("[P5-14] platform switches card", () => {
       await waitFor(() => {
         expect(toggle(key)).toBeDisabled();
       });
+      // The state says the stop too, whatever this server's own setting is.
+      expect(toggle(key)).toHaveAttribute("aria-checked", String(stop));
+      expect(state(key)).toHaveTextContent(key === "broadcasts_paused" ? /^paused$/ : /^off$/);
       expect(actions.setFeatureFlag).toHaveBeenCalledExactlyOnceWith({
         key,
         enabled: stop,

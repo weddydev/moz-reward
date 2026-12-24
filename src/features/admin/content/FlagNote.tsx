@@ -20,7 +20,7 @@ export function flagNote(flag: FlagState): string | null {
     }`;
   if (flag.key === "game_rewards" && canStop(flag))
     return flag.env
-      ? `This server sets ${name}. Turning this off still stops new games from earning, but bonuses already waiting may still be paid until that setting is removed.`
+      ? `This server sets ${name}. Turning this off still stops new games from earning, but the background worker pays the bonuses already waiting, and if it has the same setting of its own it goes on paying them until that one is removed.`
       : `This server sets ${name}, so new games earn nothing. ${stored} Turning it off here also stops the background worker.`;
   if (flag.key === "game_rewards" && flag.env)
     return `This server sets ${name}, but nothing is paid for new games while the stored setting is off. Remove it there to use this switch.`;
