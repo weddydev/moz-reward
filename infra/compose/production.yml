@@ -19,8 +19,8 @@ services:
     # Log level fatal (R6): a failed or cancelled request is logged at error level with its full URL (connection/
     # quic_connection.go, "Request failed" dest=…), which can hold a sign-in or invite token. Never info, never debug.
     # A tunnel that can't start still says why on exit.
-    command:
-      ["tunnel", "--no-autoupdate", "--loglevel", "fatal", "--metrics", "127.0.0.1:2000", "run"]
+    # prettier-ignore
+    command: ["tunnel", "--no-autoupdate", "--loglevel", "fatal", "--metrics", "127.0.0.1:2000", "--management-diagnostics=false", "run"]
     env_file: [{ path: "${MOZ_ETC:?}/env/cloudflared.env", required: true }]
     user: "65532:65532"
     networks: [edge, tunnel_egress]

@@ -146,6 +146,8 @@ describe("[P0-15] compose stacks", () => {
         "fatal",
         "--metrics",
         "127.0.0.1:2000",
+        // On by default: metrics and pprof for anyone signed in to the Cloudflare account.
+        "--management-diagnostics=false",
         "run",
       ]);
       expect((healthcheck as { test: string[] }).test, env).toEqual([

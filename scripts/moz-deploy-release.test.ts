@@ -45,6 +45,10 @@ compose() {
   for last; do :; done
   if [[ $1 == up ]]; then
     # P5-12 step F: the container and its health, whatever its release: a started one is connected unless FAIL says so.
+    # A token file that says \`revoked\` never connects, whatever the release (review 24 Dec, finding 1).
+    if [[ $last == cloudflared ]] && grep -qs revoked "$T/etc/$env/env/cloudflared.env"; then
+      echo unhealthy >"$T/tunnel"; return 1
+    fi
     if [[ $last == cloudflared ]]; then if has_fail "up:$sha:$last"; then echo unhealthy >"$T/tunnel"; else echo healthy >"$T/tunnel"; fi; fi
     ! has_fail "up:$sha:$last"; return
   fi
@@ -136,9 +140,10 @@ const setKind = (sha: string, kind: Kind): void => {
 const setMode = (mode: "open" | "closed"): void => {
   writeFileSync(path.join(t, "mode"), `${mode}\n`);
 };
-const setToken = (): void => {
-  mkdirSync(path.join(t, "etc", "staging", "env"), { recursive: true });
-  writeFileSync(path.join(t, "etc", "staging", "env", "cloudflared.env"), "TUNNEL_TOKEN='x'\n");
+const tokenFile = (): string => path.join(t, "etc", "staging", "env", "cloudflared.env");
+const setToken = (token = "x"): void => {
+  mkdirSync(path.dirname(tokenFile()), { recursive: true });
+  writeFileSync(tokenFile(), `TUNNEL_TOKEN='${token}'\n`);
 };
 /** cloudflared's container as the last release left it: its health, or none. */
 const setTunnel = (health: string | null): void => {
@@ -495,6 +500,53 @@ describe(
         expect(release("staging", "previous")).toBe(OLDER);
       },
     );
+
+    it("[P5-12] a new token that doesn't connect is taken back with the release: the last one that did serves again", () => {
+      setKind(PREV, "both");
+      setKind(SHA, "both");
+      setToken("good");
+      setRelease("staging", OLDER);
+      expect(run(`cmd_release staging ${PREV}`).status).toBe(0);
+      // CI writes the new token before the release (write-env), so the host's file is already the bad one.
+      setToken("revoked");
+      const r = run(`cmd_release staging ${SHA}`);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toMatch(/Tunnel did not connect/);
+      expect(r.stderr).toMatch(/put back .*last Tunnel token that connected/);
+      expect(r.stderr).not.toContain("good");
+      expect(readFileSync(tokenFile(), "utf8")).toBe("TUNNEL_TOKEN='good'\n");
+      expect(readFileSync(path.join(t, "tunnel"), "utf8")).toBe("healthy\n");
+      expect(release("staging", "current")).toBe(PREV);
+    });
+
+    it("[P5-12] only a release that passed every check makes its token the one to go back to", () => {
+      setKind(PREV, "both");
+      setKind(SHA, "both");
+      setToken("good");
+      setRelease("staging", OLDER);
+      expect(run(`cmd_release staging ${PREV}`).status).toBe(0);
+      setToken("connects-but-listener-fails");
+      expect(run(`cmd_release staging ${SHA}`, "listener").status).toBe(1);
+      expect(readFileSync(tokenFile(), "utf8")).toBe("TUNNEL_TOKEN='good'\n");
+      setToken("rotated");
+      expect(run(`cmd_release staging ${SHA}`).status).toBe(0);
+      expect(readFileSync(tokenFile(), "utf8")).toBe("TUNNEL_TOKEN='rotated'\n");
+      setToken("revoked");
+      expect(run(`cmd_release staging ${OLDER}`).status).toBe(0); // no Tunnel in it: the token isn't asked
+      setKind(OLDER, "both");
+      expect(run(`cmd_release staging ${OLDER}`).status).toBe(1);
+      expect(readFileSync(tokenFile(), "utf8")).toBe("TUNNEL_TOKEN='rotated'\n");
+    });
+
+    it("[P5-12] the published ports are never called checked when the containers can't be listed (R16)", () => {
+      const real = `eval "$("$BASH" -c 'source "$1"; declare -f check_published_ports' _ "$1")"`;
+      for (const broken of ["compose() { return 1; }", "compose() { :; }"]) {
+        const r = run(`${real}; ${broken}; check_published_ports staging ${SHA}`);
+        expect(r.status, broken).toBe(1);
+        expect(r.stderr).toMatch(/could not list staging's containers/);
+        expect(r.stderr).not.toMatch(/ports checked/);
+      }
+    });
 
     it("[P5-12] a failed rollback to a release from before the Tunnel brings the Tunnel back", () => {
       setRelease("staging", PREV, SHA);

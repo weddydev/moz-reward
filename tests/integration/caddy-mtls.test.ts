@@ -578,4 +578,24 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     );
     expect(Number(kept)).toBe(150);
   }, 60_000);
+
+  it("[P5-12] with the app away, neither Caddy leaves a link's token, a cookie or an address in its own log", async () => {
+    docker(["stop", "-t", "1", UP]);
+    try {
+      const headers = { Cookie: "session=marker-cookie", "CF-Connecting-IP": "203.0.113.77" };
+      for (const to of ["443", tunnelPort, productionPort] as const)
+        expect(
+          (await ask(to, { path: "/sign-in/confirm?token=marker-token", headers })).status,
+        ).toBeGreaterThanOrEqual(502);
+    } finally {
+      docker(["start", UP]);
+    }
+    for (const name of [NAME, PROD]) {
+      const { stdout, stderr } = spawnSync("docker", ["logs", name], { encoding: "utf8" });
+      const own = stdout + stderr;
+      expect(own, name).toContain("/sign-in/confirm"); // the error itself is still there to read
+      for (const secret of ["marker-token", "marker-cookie", "203.0.113.77", "remote_ip"])
+        expect(own, `${name}: ${secret}`).not.toContain(secret);
+    }
+  }, 90_000);
 });

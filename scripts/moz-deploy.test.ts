@@ -84,6 +84,11 @@ describe("[P0-15] moz-deploy request validation", () => {
     ["seed-reset staging", "developer/timer-only command (weekly demo reset, C-38)"],
     ["pin-backup staging", "developer-only command: CI can never move the backup endpoint"],
     ["pin-backup production", "developer-only command: CI can never move the backup endpoint"],
+    [
+      "pin-tunnel staging",
+      "developer-only command: CI can never move an environment to another tunnel",
+    ],
+    ["pin-tunnel production", "developer-only command, production too"],
     ["deploy staging", "unknown command"],
     [`release dev ${SHA}`, "unknown environment"],
     [`release staging ${SHA.toUpperCase()}`, "upper-case SHA"],
@@ -126,6 +131,8 @@ describe("[P0-15] moz-deploy request validation", () => {
     "seed-reset staging",
     "pin-backup staging",
     "pin-backup production",
+    "pin-tunnel staging",
+    "pin-tunnel production",
     `release staging ${SHA}`,
   ])("[P0-15] a developer may run %s", (request) => {
     expect(check("admin", request).status).toBe(0);
@@ -142,6 +149,8 @@ describe("[P0-15] moz-deploy request validation", () => {
     "seed-reset staging now",
     "pin-backup",
     "pin-backup staging now",
+    "pin-tunnel",
+    "pin-tunnel staging now",
   ])("[P0-15] a developer is refused %j", (request) => {
     expect(check("admin", request).status).toBe(EX_USAGE);
   });
@@ -1014,6 +1023,55 @@ describe.skipIf(process.platform === "win32")(
         expect(r.stderr).toMatch(/not a Cloudflare Tunnel token/);
         expect(existsSync(file("env/cloudflared.env"))).toBe(false);
       }
+    });
+
+    const OTHER_TUNNEL = "77777777-2222-4333-8444-555555555555";
+    const pinTunnel = (id: string): Run => host("cmd_pin_tunnel staging", `${id}\n`);
+
+    it("[P5-12] step F: the first token pins its tunnel (0600); a third tunnel's token is refused, printing nothing", () => {
+      expect(tunnel("staging", tunnelToken(STAGING_TUNNEL)).status).toBe(0);
+      expect(text("tunnel-id")).toBe(`${STAGING_TUNNEL}\n`);
+      expect(mode("tunnel-id")).toBe(0o600);
+      const before = text("env/cloudflared.env");
+      const token = tunnelToken(OTHER_TUNNEL);
+      const r = tunnel("staging", token);
+      expect(r.status).toBe(EX_INPUT);
+      expect(r.stderr).toContain("pin-tunnel staging");
+      for (const v of [token, OTHER_TUNNEL, STAGING_TUNNEL])
+        expect(r.stdout + r.stderr).not.toContain(v);
+      expect(text("env/cloudflared.env")).toBe(before);
+      expect(text("tunnel-id")).toBe(`${STAGING_TUNNEL}\n`);
+    });
+
+    it("[P5-12] step F: a host that already has a token pins that tunnel, not what the next write sends", () => {
+      writeFileSync(file("env/cloudflared.env"), `TUNNEL_TOKEN='${tunnelToken(STAGING_TUNNEL)}'\n`);
+      expect(tunnel("staging", tunnelToken(OTHER_TUNNEL)).status).toBe(EX_INPUT);
+      expect(text("tunnel-id")).toBe(`${STAGING_TUNNEL}\n`);
+      expect(tunnel("staging", tunnelToken(STAGING_TUNNEL, "bmV3")).status).toBe(0);
+    });
+
+    it("[P5-12] step F: an unreadable tunnel pin refuses every token", () => {
+      for (const bad of ["", "nonsense\n", `${STAGING_TUNNEL}\n${OTHER_TUNNEL}\n`]) {
+        writeFileSync(file("tunnel-id"), bad);
+        const r = tunnel("staging", tunnelToken(STAGING_TUNNEL));
+        expect(r.status, JSON.stringify(bad)).toBe(EX_INPUT);
+        expect(existsSync(file("env/cloudflared.env"))).toBe(false);
+      }
+    });
+
+    it("[P5-12] step F: pin-tunnel moves to a re-created tunnel; it takes only a tunnel id and keeps the pin otherwise", () => {
+      expect(tunnel("staging", tunnelToken(STAGING_TUNNEL)).status).toBe(0);
+      expect(pinTunnel(STAGING_TUNNEL).stderr).toMatch(/unchanged/);
+      for (const bad of ["", "x", `${OTHER_TUNNEL}/x`, OTHER_TUNNEL.slice(1)]) {
+        expect(pinTunnel(bad).status, bad).toBe(EX_INPUT);
+        expect(text("tunnel-id")).toBe(`${STAGING_TUNNEL}\n`);
+      }
+      const moved = pinTunnel(OTHER_TUNNEL);
+      expect(moved.status).toBe(0);
+      expect(moved.stderr).toMatch(/changed/);
+      expect(mode("tunnel-id")).toBe(0o600);
+      expect(tunnel("staging", tunnelToken(STAGING_TUNNEL)).status).toBe(EX_INPUT);
+      expect(tunnel("staging", tunnelToken(OTHER_TUNNEL)).status).toBe(0);
     });
 
     const pin = (endpoint: string): Run => host("cmd_pin_backup staging", `${endpoint}\n`);

@@ -322,8 +322,8 @@ cmd_check() {
   log "ok (open: $returns ranges)"
 }
 
-# tunnel_ready → exit 0 if closing cuts nobody off: staging's Tunnel is connected, or its Caddy isn't running (a
-# rebuilt host before its first release).
+# tunnel_ready → exit 0 if there is another way in: staging's Tunnel is connected, or its Caddy isn't running (a rebuilt
+# host before its first release). Whether the hostname uses the Tunnel can't be seen from here (RUNBOOK §54 step 5).
 tunnel_ready() {
   local caddy health
   caddy=$(docker ps -q --filter "name=^moz-$HEARTBEAT_ENV-caddy-1$") || return 1
