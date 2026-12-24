@@ -313,10 +313,12 @@ describe("[P5-12] objects someone with the host's backup token added to the buck
     const part = (n: number) => `part_${String(n)}.tar.zst`;
     const have = Array.from({ length: 20_000 }, (_, i) => `${dir}/tar_partitions/${part(i)}`);
     const sets = { TarFileSets: Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [part(15_000 + i), []])) }; // prettier-ignore
-    const begun = performance.now();
+    // CPU time, not the clock: a busy laptop's other test workers don't count (KI-396).
+    const begun = process.cpuUsage();
     expect(missingParts(sets, have)).toHaveLength(5_000);
+    const { user, system } = process.cpuUsage(begun);
     // About 5 ms with a set; comparing every pair took many seconds.
-    expect(performance.now() - begun).toBeLessThan(1_000);
+    expect((user + system) / 1_000).toBeLessThan(1_000);
   });
 
   it("[P5-12] a JSON file over the limit is refused from its listed size, before anything is downloaded", () => {
