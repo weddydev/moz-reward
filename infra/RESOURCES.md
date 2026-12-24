@@ -30,7 +30,8 @@ Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20)
 ## CPU
 
 - Production: no CPU limits (it owns the host).
-- Staging: `cpus` 1.5 in total across its containers (web 0.4 each, worker 0.25, postgres 0.25, caddy/redis-queue/redis-cache 0.05 each; `infra/compose/staging.yml`); k6 smoke against staging never runs while production serves real users.
+- Staging: `cpus` 1.65 in total across its containers (web 0.4 each, worker 0.25, postgres 0.25, redis-queue 0.25, caddy/redis-cache 0.05 each; `infra/compose/staging.yml`); k6 smoke against staging never runs while production serves real users.
+- redis-queue has 0.25 (0.05 until 25 Dec 2026, KI-292) for its restarts: it answers only once its append-only file is loaded. Measured locally with a 47 MB BullMQ file: 74 s at 0.05 (107 s on staging), 13 s at 0.25, 6.5 s at 0.5. The file is now rewritten from 4 MB (`infra/compose/compose.yml`): 4 MB loads in 1.1 s and 8 MB in 2.1 s at 0.25. The share is a cap, not a reservation: production keeps the host when it is busy.
 
 ## Disk (200 GB)
 
