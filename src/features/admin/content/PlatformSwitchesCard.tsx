@@ -172,7 +172,7 @@ export function PlatformSwitchesCard({
   return (
     <SettingsCard
       title="Platform switches"
-      description="Turn a part of Moz Rewards off for everyone, at once. A FLAG_ setting on a server wins over these. What you see here is the web server's; the background worker, which pays game bonuses and sends broadcasts, has its own."
+      description="Turn a part of Moz Rewards off for everyone, at once. A server's own setting wins over a switch and locks it. This page sees the web server's settings only: the background worker, which pays game bonuses and sends broadcasts, has its own."
       testId="platform-switches"
     >
       {editable ? (
