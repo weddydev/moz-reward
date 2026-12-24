@@ -20,7 +20,6 @@ const REVIEWED: Readonly<Record<string, string>> = {
     "parses what readBody returned",
   "src/server/auth/link-confirm.ts: res.clone().json()": "our own auth handler's answer",
   "src/server/security/turnstile.ts: res.json()": "Cloudflare's answer",
-  "src/server/integrations/postcodes/index.ts: res.json()": "postcodes.io's answer",
   "src/server/integrations/breach/index.ts: res.text()": "the breached-password service's answer",
   "src/server/ops/provider-usage.ts: res.json()": "a provider's usage answer",
   "src/server/share-cards/render.tsx: res.arrayBuffer()": "our own image renderer's answer",
@@ -37,11 +36,14 @@ function label(node: ts.Expression): string {
   return node.getText().replace(/\s+/g, " ");
 }
 
-/** `Request` or `NextRequest`, alone or in a union (`Request | undefined`). */
-const isRequestType = (type: ts.TypeNode): boolean =>
-  ts.isUnionTypeNode(type)
-    ? type.types.some(isRequestType)
-    : ts.isTypeReferenceNode(type) && /^(Next)?Request$/.test(type.typeName.getText());
+/** `Request` or `NextRequest`, alone, in a union (`Request | undefined`) or picked from (`Pick<Request, "body">`). */
+const isRequestType = (type: ts.TypeNode): boolean => {
+  if (ts.isUnionTypeNode(type)) return type.types.some(isRequestType);
+  if (!ts.isTypeReferenceNode(type)) return false;
+  const name = type.typeName.getText();
+  if (name === "Pick" || name === "Omit") return type.typeArguments?.some(isRequestType) ?? false;
+  return /^(Next)?Request$/.test(name);
+};
 
 /**
  * False only when the file can't hold a finding, so it isn't parsed (parsing all of `src` passed 5 s on CI). A finding
@@ -157,6 +159,7 @@ describe("[P5-14] request bodies are read through readBody (C-231, SECURITY §4)
     ["destructuring", "const f = (r: Request) => { const { body } = r; };", ["{ body } = r"]],
     ["an untyped receiver", "const f = (x) => x.arrayBuffer();", ["x.arrayBuffer()"]],
     ["an optional request", "const f = (r?: Request | null) => r?.text();", ["r.text()"]],
+    ["a picked request", 'const f = (r: Pick<Request, "body">) => r.body;', ["r.body"]],
     ["parsed input", "const f = (ctx: { request?: Request; body: B }) => ctx.body;", []],
     ["readBody", "const f = (r: Request) => readBody(r, 64);", []],
   ])("guard: finds %s", (_what, source, expected) => {
