@@ -20,6 +20,8 @@ import { expect, test } from "./support/test";
  */
 // /dev/ui and /dev/molten are long: same limit as the other gallery specs (the guard's closing axe scan).
 test.describe.configure({ timeout: 60_000 });
+/** A frame-starved Linux WebKit draws, or takes a mouse move, only after up to 11 s (KI-10). */
+const SETTLE = { timeout: 15_000 };
 
 async function open(page: Page, path = "/dev/molten"): Promise<void> {
   await page.goto(path);
@@ -520,7 +522,7 @@ async function sliderAtRest(page: Page): Promise<void> {
         sliderTile(page).evaluate(
           (t) => new DOMMatrixReadOnly(getComputedStyle(t).transform).isIdentity,
         ),
-      { timeout: 5_000 },
+      SETTLE,
     )
     .toBe(true);
 }
@@ -644,7 +646,7 @@ async function pointerOverSlider(
         return verdict;
       },
       {
-        timeout: 5_000,
+        ...SETTLE,
         message: "the pointer is over the slider's input and the page has not scrolled",
       },
     )
@@ -660,6 +662,7 @@ test("[PD-06] slider drag: the coin follows the pointer, the fill grows, the bub
   browserName,
 }) => {
   test.skip(isMobile, "a mouse drag; touch drags are the browser's own range input");
+  test.slow(browserName === "webkit", "CPU-rendered WebKit: one mouse move took up to 7 s (KI-10)");
   await recordAnimations(page);
   await open(page);
   await sliderAtRest(page);
@@ -858,7 +861,7 @@ async function cardAtRest(page: Page): Promise<void> {
         cardTile(page).evaluate(
           (t) => new DOMMatrixReadOnly(getComputedStyle(t).transform).isIdentity,
         ),
-      { timeout: 5_000 },
+      SETTLE,
     )
     .toBe(true);
 }
@@ -1028,13 +1031,14 @@ test("[PD-06] member card: a mouse tilts it and lights the glare; leaving fast s
   browserName,
 }) => {
   test.skip(isMobile, "a mouse over the card; touch screens sway instead (next test)");
+  test.slow(browserName === "webkit", "CPU-rendered WebKit: one mouse move took up to 7 s (KI-10)");
   await recordAnimations(page);
   await open(page);
   await cardAtRest(page);
   const card = memberCard(page);
   const box = await card.boundingBox();
   if (!box) throw new Error("no card box");
-  const stopSweeping = await sweepOnStyleWrites(card);
+  await sweepOnStyleWrites(card);
   await clearAnimations(page);
   /** The lean the card asks for (its `--rx` / `--ry`, written on the next frame after the pointer moves). */
   const asked = (): Promise<{ rx: number; ry: number }> =>
@@ -1087,11 +1091,10 @@ test("[PD-06] member card: a mouse tilts it and lights the glare; leaving fast s
   // The follow has finished (every engine; an end state, not a frame). Leaving while it still runs makes the
   // return a reversal, which the browser shortens below 0.7 s by design (CSS Transitions "reversing"; CI
   // WebKit, frame-starved, still had it running: spec-repeat 45799468410, 4 of 10).
-  await expect.poll(() => running(card), { timeout: 5_000 }).toBe(0);
+  await expect.poll(() => running(card), SETTLE).toBe(0);
   // Out in one jump (a fast exit): it asks for upright, springs back (0.7 s spring started) and the glare fades.
-  // Read without the per-write sweep: the card writes its angles and React drops `.live` a moment apart, and a
-  // flush between them would start the return on the 120 ms follow instead of the spring.
-  await stopSweeping();
+  // The per-write sweep stays on: a slow WebKit held the mouse move below for over a second, so the spring had
+  // ended before the first read (KI-394). The card drops `.live` and writes its angles in one task, before the sweep.
   await clearAnimations(page);
   await page.mouse.move(box.x + box.width + 300, box.y - 200);
   await expect(card).not.toHaveClass(/\blive\b/);
@@ -1110,13 +1113,10 @@ test("[PD-06] member card: a mouse tilts it and lights the glare; leaving fast s
   // Ended upright (the end state, polled on every engine: a frame-starved Linux WebKit reports the spring done
   // while the drawn angle is the last frame's, KI-10).
   await expect
-    .poll(
-      async () => {
-        const rest = await cardAngles(page);
-        return Math.abs(rest.rx) + Math.abs(rest.ry);
-      },
-      { timeout: 5_000 },
-    )
+    .poll(async () => {
+      const rest = await cardAngles(page);
+      return Math.abs(rest.rx) + Math.abs(rest.ry);
+    }, SETTLE)
     .toBeLessThan(0.5);
   // A fine pointer never sways.
   await expect(card).not.toHaveClass(/\bidle\b/);
