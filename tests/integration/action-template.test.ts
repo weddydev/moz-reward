@@ -26,7 +26,10 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
     const res = await runAsPrincipal(admin, () =>
       setFeatureFlag({ key: "google_business_replies", enabled: true }),
     );
-    expect(res).toEqual({ ok: true, data: { key: "google_business_replies", enabled: true } });
+    expect(res).toMatchObject({
+      ok: true,
+      data: { key: "google_business_replies", enabled: true },
+    });
     expect((await flagRow("google_business_replies"))?.enabled).toBe(true);
     const audit = await db()
       .select()

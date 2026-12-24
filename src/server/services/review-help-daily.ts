@@ -1,4 +1,5 @@
 import "server-only";
+import type { FlagState } from "@/lib/flag-switches";
 import { parseReviewHelpDaily, REVIEW_HELP_DAILY, reviewHelpDailyInput } from "@/lib/review-help";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -6,7 +7,7 @@ import { PG, pgError } from "@/server/db/pg-error";
 import { AppError, validationError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { findReviewHelpDaily, upsertReviewHelpDaily } from "@/server/repos/review-help-daily";
-import { isEnabled } from "./flags";
+import { readFlagStates } from "./flags";
 
 const DAILY_READ = publicScope(
   "review help's daily number is global configuration, readable by every request",
@@ -18,7 +19,8 @@ export async function reviewHelpDailyPerUser(): Promise<number> {
 }
 
 export type ReviewHelpCard = {
-  enabled: boolean;
+  /** The switch: stored, in effect, and the environment's "off" when it wins. */
+  flag: FlagState;
   perUser: number;
   stored: boolean;
   editable: boolean;
@@ -30,13 +32,14 @@ const READERS = new Set(["owner", "moderator"]);
 // admin-scope: global configuration with no shop rows; reading it isn't an admin.read of anyone's data
 export async function readReviewHelpCard(scope: AdminScope): Promise<ReviewHelpCard> {
   if (!READERS.has(scope.role)) throw new AppError("FORBIDDEN");
-  const [enabled, stored] = await Promise.all([
-    isEnabled("ai_review_help"),
+  const [[flag], stored] = await Promise.all([
+    readFlagStates(["ai_review_help"]),
     transaction(scope, (tx) => findReviewHelpDaily(scope, tx)),
   ]);
+  if (!flag) throw new AppError("INTERNAL");
   const perUser = parseReviewHelpDaily(stored);
   return {
-    enabled,
+    flag,
     perUser,
     stored: stored !== undefined && perUser === stored,
     editable: scope.role === "owner",

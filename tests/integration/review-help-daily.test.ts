@@ -145,14 +145,22 @@ describe("[P3-02b] drafts per customer per day", () => {
       await makeAdmin(user.id, role);
       return readReviewHelpCard(mintAdminScope({ userId: user.id, role }));
     };
+    const flag = {
+      key: FLAG,
+      stored: true,
+      env: null,
+      problem: null,
+      on: true,
+      version: expect.any(String) as string,
+    };
     expect(await card("owner")).toEqual({
-      enabled: true,
+      flag,
       perUser: 8,
       stored: true,
       editable: true,
     });
     expect(await card("moderator")).toEqual({
-      enabled: true,
+      flag,
       perUser: 8,
       stored: true,
       editable: false,

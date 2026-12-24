@@ -51,6 +51,8 @@ export function Switch({
     const el = track.current;
     const coin = el?.querySelector(".m-tgl-coin");
     if (!el || !coin) return;
+    // Nothing to celebrate when it didn't turn on after all: the press only asked (a confirmation) or was refused.
+    if (el.closest("button")?.getAttribute("aria-checked") !== "true") return;
     const r = coin.getBoundingClientRect();
     burst(r.left + r.width / 2, r.top + r.height / 2, {
       type: "spark",

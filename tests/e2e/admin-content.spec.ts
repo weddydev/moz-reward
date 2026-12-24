@@ -219,3 +219,66 @@ test("[P4-09] P4-C close QA (WCAG 2.4.11): at 320 the keyboard reaches the label
   await expectTabFocusClearOfDock(page.getByTestId("content-categories-label").first());
   await expectTabFocusClearOfDock(page.getByTestId("content-chips-label").first(), 200);
 });
+
+test("[P5-14] an owner switches the Market off and on from the page, and a moderator only reads it", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.skip(
+    test.info().project.name !== "desktop1440",
+    "one stored switch for the whole run: one project changes it",
+  );
+  test.setTimeout(120_000);
+  const row = page.getByTestId("platform-switch-marketplace");
+  const market = row.getByRole("switch", { name: "Market" });
+  const state = page.getByTestId("platform-switch-state-marketplace");
+  const change = async (to: "on" | "off"): Promise<void> => {
+    await market.click();
+    const dialog = page.getByRole("dialog", { name: `Turn the Market ${to}?` });
+    await expect(dialog).toBeVisible();
+    if (to === "off") {
+      await expect(dialog).toContainText("Appeals stay open");
+      await expect(state).toHaveText("on"); // nothing is sent before the yes
+      await shoot("platform-switches-confirm-off", { fullPage: false });
+    }
+    await dialog.getByTestId("platform-switch-marketplace-confirm").click();
+    await expect(page.getByText(`The Market is ${to}.`).first()).toBeVisible({
+      timeout: SERVER_MS,
+    });
+    await expect(dialog).toBeHidden();
+    await openContent(page);
+    await expect(state).toHaveText(to);
+    await expect(market).toHaveAttribute("aria-checked", String(to === "on"));
+  };
+
+  await signInAs("admin_owner");
+  // The run's environment keeps the Market on for every other spec, so for this page it is locked and says why.
+  await openContent(page);
+  await expect(state).toHaveText("on");
+  await expect(market).toBeDisabled();
+  await expect(row).toContainText("FLAG_MARKETPLACE=true");
+
+  // From here this browser reads the stored switch (src/server/services/flags-request.ts); nobody else's Market moves.
+  await page.setExtraHTTPHeaders({ ...testApiHeaders(), "x-test-flags-stored": "marketplace" });
+  await openContent(page);
+  if ((await state.textContent()) === "off") await change("on");
+  await change("off");
+  await change("on");
+
+  const card = page.getByTestId("platform-switches");
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await openContent(page);
+    await noHorizontalScroll(page);
+    await card.scrollIntoViewIfNeeded();
+    await shoot(`platform-switches-${String(width)}`, { fullPage: true });
+  }
+
+  await signInAs("admin_moderator");
+  await openContent(page);
+  await expect(card.getByTestId("platform-switches-read-only")).toBeVisible();
+  await expect(card.getByRole("switch")).toHaveCount(0);
+  await expect(state).toHaveText("on");
+  await shoot("platform-switches-moderator", { fullPage: true });
+});

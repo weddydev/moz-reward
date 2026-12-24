@@ -103,6 +103,10 @@ is never the only protection. Each admin has exactly one role.
 - **Content settings** (`/admin/content`, owner and moderator): marketplace categories, prohibited keywords, review
   chips, banner templates, game settings; the platform cap on a single award and review help (owner only). Changes
   are audited.
+- **Platform switches** (on the same page; the owner sets them, a moderator sees them): turn the **Market** or **game
+  rewards** off, or pause **Stack the Gold** or **broadcasts**, for everyone at once. Each asks first and says what is
+  lost: with game rewards off, bonuses still waiting are refused for good. A locked switch says why (the server's own
+  setting, or a legal page that isn't live yet). RUNBOOK §39, §44, §45.
 - **Never** create anything that gives a reward for a review or hides "Post on Google" for low stars: every star
   rating gets the same two choices (COMPLIANCE §1).
 
@@ -111,7 +115,7 @@ is never the only protection. Each admin has exactly one role.
 - **Broadcasts** (`/admin/broadcasts`): a banner, inbox message and push to the staff of every shop whose plan is
   active (never email).
   Schedule or "Send now"; each one alerts the developers (`broadcast.scheduled`) as a safety net. Cancel while it's
-  ahead; emergency stop while sending (RUNBOOK §39).
+  ahead; emergency stop while sending (Content settings → Pause broadcasts; RUNBOOK §39).
 - **Audit log** (`/admin/audit`): every admin, staff and security action, filterable by actor, action, entity and
   date; CSV export (step-up, up to 92 days). Who looked at a shop: RUNBOOK §30.
 - **Team** (`/admin/team`): invite admins, set roles, see each person's two-step status, remove access the same day

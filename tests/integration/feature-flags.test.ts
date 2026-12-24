@@ -28,7 +28,11 @@ describe("[P0-14] feature flags service against the real DB", () => {
     await db().delete(featureFlags).where(eq(featureFlags.key, KEY));
     const scope = await adminScope();
 
-    expect(await setFlag(scope, { key: KEY, enabled: true })).toEqual({ key: KEY, enabled: true });
+    expect(await setFlag(scope, { key: KEY, enabled: true })).toMatchObject({
+      key: KEY,
+      enabled: true,
+      from: null,
+    });
     expect(await isEnabled(KEY)).toBe(true);
 
     const other = await adminScope();

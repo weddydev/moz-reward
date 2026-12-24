@@ -12,10 +12,21 @@ import { type FlagKey, isEnabled } from "./flags";
  */
 export const TEST_FLAGS_HEADER = "x-test-flags";
 
-/** The flags the header turns on for this request (`tokenOk`: the test-API walls passed). Pure, for its unit test. */
-export function forcedOnByTest(h: Headers, tokenOk: boolean): ReadonlySet<string> {
+/**
+ * fu-A-switches, behind the same two walls: flags the admin card reads for this request as if the server's environment
+ * set nothing. The E2E run forces the Market on for everyone (`FLAG_MARKETPLACE`), so its switch would be locked there;
+ * with this an owner can switch the stored value off and on while every other spec keeps its Market.
+ */
+export const TEST_STORED_FLAGS_HEADER = "x-test-flags-stored";
+
+/** The flags a test header names for this request (`tokenOk`: the test-API walls passed). Pure, for its unit test. */
+export function forcedOnByTest(
+  h: Headers,
+  tokenOk: boolean,
+  header: string = TEST_FLAGS_HEADER,
+): ReadonlySet<string> {
   if (!tokenOk) return new Set();
-  const raw = h.get(TEST_FLAGS_HEADER);
+  const raw = h.get(header);
   if (!raw || raw.length > 200) return new Set();
   return new Set(
     raw
@@ -33,4 +44,13 @@ export async function isEnabledForRequest(key: FlagKey): Promise<boolean> {
     // Outside a request: the flag as stored.
   }
   return isEnabled(key);
+}
+
+export async function storedFlagsForRequest(): Promise<ReadonlySet<string>> {
+  try {
+    const h = await requestHeaders();
+    return forcedOnByTest(h, testTokenPresent(h), TEST_STORED_FLAGS_HEADER);
+  } catch {
+    return new Set(); // Outside a request.
+  }
 }
