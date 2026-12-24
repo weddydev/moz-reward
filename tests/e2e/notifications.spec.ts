@@ -522,8 +522,9 @@ test.describe("[P5-11] notifications on an iPhone (D14)", () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/wallet");
       const explainer = page.getByTestId("push-explainer");
-      await expect(explainer.getByRole("heading")).toHaveText("Get notifications on your iPhone");
-      await expect(explainer.getByRole("listitem")).toHaveCount(3);
+      await expect(explainer.getByRole("heading")).toHaveText("Get notifications on this device");
+      // Safari's own steps, as in the install guide.
+      await expect(explainer.getByRole("listitem")).toHaveCount(4);
       await expect(explainer.getByTestId("push-turn-on")).toHaveCount(0);
       await explainer.scrollIntoViewIfNeeded();
       await shoot(`push-explainer-ios-tab-${String(width)}`, { fullPage: false });
@@ -540,6 +541,33 @@ test.describe("[P5-11] notifications on an iPhone (D14)", () => {
       await shoot(`push-settings-ios-tab-${String(width)}`, { fullPage: false });
     }
     expect(await asks(page)).toBe(0);
+  });
+
+  test.describe("another browser", () => {
+    test.use({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1",
+    });
+
+    test("[P5-11] in Chrome on an iPhone the steps start with opening the page in Safari", async ({
+      page,
+      signInAs,
+      shoot,
+    }) => {
+      test.setTimeout(90_000);
+      const me = await signInAs("customer", { profile: true });
+      await memberShop(page, me.userId, 1);
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/wallet");
+        const explainer = page.getByTestId("push-explainer");
+        const steps = explainer.getByRole("listitem");
+        await expect(steps).toHaveCount(5);
+        await expect(steps.first()).toHaveText("Open this page in Safari.");
+        await explainer.scrollIntoViewIfNeeded();
+        await shoot(`push-explainer-ios-chrome-${String(width)}`, { fullPage: false });
+      }
+    });
   });
 
   test("[P5-11] in the installed app the Wallet offers to turn them on, and asks nothing by itself", async ({

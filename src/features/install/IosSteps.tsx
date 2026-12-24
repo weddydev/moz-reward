@@ -1,5 +1,6 @@
 import { Crown, Share, SquarePlus } from "lucide-react";
 import { Icon } from "@/components/ui/Icon";
+import { IOS_ADD, IOS_KEEP, IOS_OPEN, IOS_SHARE } from "./ios-words";
 import "./install.css";
 
 function Step({
@@ -44,11 +45,10 @@ export function IosSteps({
   return (
     <ol className={className ?? "text-body flex flex-col gap-4"} data-testid={testId}>
       <Step n={0} picture={<Icon icon={Share} size={24} className="install-share" />}>
-        Tap <strong>Share</strong> in Safari&apos;s toolbar. Can&apos;t see it? Tap{" "}
-        <strong>•••</strong> first.
+        {IOS_SHARE}
       </Step>
       <Step n={1} picture={<Icon icon={SquarePlus} size={24} className="install-add" />}>
-        Scroll down and tap <strong>Add to Home Screen</strong>.
+        {IOS_ADD}
       </Step>
       <Step
         n={2}
@@ -59,11 +59,11 @@ export function IosSteps({
           </span>
         }
       >
-        Keep <strong>Open as Web App</strong> on if you see it, then tap <strong>Add</strong>.
+        {IOS_KEEP}
       </Step>
       {open ? (
         <Step n={3} picture={<Icon icon={Crown} size={24} className="install-icon" />}>
-          Open <strong>Moz Rewards</strong> from your home screen.
+          {IOS_OPEN}.
         </Step>
       ) : null}
     </ol>
