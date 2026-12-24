@@ -19,7 +19,7 @@ import { expect, test } from "./support/test";
  * screens for inspection. Pixel and motion parity: tests/parity.
  */
 // /dev/ui and /dev/molten are long: same limit as the other gallery specs (the guard's closing axe scan).
-test.describe.configure({ timeout: 60_000 });
+test.describe.configure({ timeout: 120_000 }); // several taps per test, each up to 7 s on a slow WebKit (KI-10)
 /** A frame-starved Linux WebKit draws, or takes a mouse move, only after up to 11 s (KI-10). */
 const SETTLE = { timeout: 15_000 };
 
@@ -83,7 +83,7 @@ test("[PD-06] tabs keyboard: arrows wrap and move focus, Home/End jump, one tab 
   const panel = page.getByRole("tabpanel").filter({ hasText: "live drops near Camden" });
   await expect(panel.locator('[aria-hidden="true"]')).toHaveText("12");
   await expect(panel.locator(".sr-only")).toHaveText("12");
-  await expect.poll(() => pillOn(list), { timeout: 5_000 }).toBeLessThan(PILL_PX);
+  await expect.poll(() => pillOn(list), SETTLE).toBeLessThan(PILL_PX);
   // Tab moves out of the tablist to the panel (focusable), not to the next tab.
   await page.keyboard.press("Tab");
   await expect(panel).toBeFocused();
@@ -116,7 +116,7 @@ test("[P4-10] tab panels clip sideways only while the panel slides, so cards' li
   await expect.poll(clips).toContain("clip");
   // Rapid switching: the last slide's end takes the clip off (an earlier, cancelled one never leaves it on).
   for (const name of ["Offers", "Wallet", "Market"]) await list.getByRole("tab", { name }).click();
-  await expect(panels).not.toHaveAttribute("data-sliding", /.*/, { timeout: 5_000 });
+  await expect(panels).not.toHaveAttribute("data-sliding", /.*/, SETTLE);
   await expect.poll(clipX).toBe("visible");
 });
 
@@ -131,7 +131,7 @@ test("[PD-06] tabs rapid switching retargets, never queues: the pill and panel e
   const panel = page.getByRole("tabpanel").filter({ hasText: "new listings this week" });
   // At most one slide at a time on the panel.
   expect(await running(panel)).toBeLessThanOrEqual(1);
-  await expect.poll(() => pillOn(list), { timeout: 5_000 }).toBeLessThan(PILL_PX);
+  await expect.poll(() => pillOn(list), SETTLE).toBeLessThan(PILL_PX);
   await expect(panel.locator('[aria-hidden="true"]')).toHaveText("48");
 });
 
@@ -158,7 +158,7 @@ test("[PD-06] many tabs scroll inside their own row and keep the chosen one in v
       return r.left >= box.left - 1 && r.right <= box.right + 1;
     });
   await expect.poll(inView).toBe(true);
-  await expect.poll(() => pillOn(list), { timeout: 5_000 }).toBeLessThan(PILL_PX);
+  await expect.poll(() => pillOn(list), SETTLE).toBeLessThan(PILL_PX);
   // Walking back to the first tab, every chosen tab sits 40 px clear of a fade the row shows on its side, never
   // flush under it (design review D2, 7 Dec); at either end of the row there is no fade on that side.
   const clearOfFade = (): Promise<string> =>
@@ -359,7 +359,7 @@ test("[PD-06] star rating keyboard: one tab stop, arrows move and choose without
   await expect(group.locator('[aria-checked="true"]')).toHaveCount(1);
   await expect(group.locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
   await expect(rateTile(page).locator(".m-rate-txt")).toHaveText("Great");
-  await expect.poll(() => litCount(group), { timeout: 5_000 }).toBe(4);
+  await expect.poll(() => litCount(group), SETTLE).toBe(4);
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   // No wrap above 5.
@@ -385,11 +385,9 @@ test("[PD-06] star rating rapid taps retarget, never queue: the stars end on the
   await expect(group.locator('[aria-checked="true"]')).toHaveCount(1);
   await expect(rateTile(page).locator(".m-rate-txt")).toHaveText("Good");
   // The earlier taps' ignitions were cancelled: exactly three stay lit, then and after their time has passed.
-  await expect.poll(() => litCount(group), { timeout: 5_000 }).toBe(3);
+  await expect.poll(() => litCount(group), SETTLE).toBe(3);
   // The word rises in after the last star (3 × 70 ms + 300 ms), past any 5-star ignition's 280 ms.
-  await expect
-    .poll(() => running(rateTile(page).locator(".m-rate-txt")), { timeout: 5_000 })
-    .toBe(0);
+  await expect.poll(() => running(rateTile(page).locator(".m-rate-txt")), SETTLE).toBe(0);
   expect(await litCount(group)).toBe(3);
 });
 
@@ -425,7 +423,7 @@ test("[PD-06] star rating never gates reviews: before a rating the choices are i
     // every rating. Both must end fully shown and in place; polled, not read once: Linux WebKit starved of
     // frames (about 1 a second in a container) reports the pop finished while the computed style still holds
     // the last frame drawn (CI 45068046655: "Send to the shop privately" at 0 or .98 with nothing running).
-    await expect.poll(() => runningWithin(actions), { timeout: 5_000 }).toBe(0);
+    await expect.poll(() => runningWithin(actions), SETTLE).toBe(0);
     const atRest = (t: string | undefined): boolean =>
       t === "none" || t === "matrix(1, 0, 0, 1, 0, 0)";
     await expect
@@ -434,7 +432,7 @@ test("[PD-06] star rating never gates reviews: before a rating the choices are i
           (await choiceLooks(tile)).map(
             (l) => `${l.opacity ?? ""} ${atRest(l.transform) ? "in place" : (l.transform ?? "")}`,
           ),
-        { timeout: 5_000 },
+        SETTLE,
       )
       .toEqual(["1 in place", "1 in place"]);
     const looks = await choiceLooks(tile);
@@ -490,7 +488,7 @@ test("[PD-06] targets ≥ 44 px: every tab, the text field, each star and both r
         rateTile(page).evaluate(
           (t) => new DOMMatrixReadOnly(getComputedStyle(t).transform).isIdentity,
         ),
-      { timeout: 5_000 },
+      SETTLE,
     )
     .toBe(true);
   const stars = await rating(page).getByRole("radio").all();
@@ -924,7 +922,7 @@ const shownFace = (page: Page): Promise<{ hit: string; awayHidden: boolean }> =>
  */
 async function settledOn(page: Page, face: "front" | "back"): Promise<void> {
   await expect(memberCard(page)).toHaveAttribute("data-face", face);
-  await expect.poll(() => running(memberCard(page)), { timeout: 5_000 }).toBe(0);
+  await expect.poll(() => running(memberCard(page)), SETTLE).toBe(0);
   // The turn plus the card's own lean: a mouse resting on the card keeps the lean its last move set, and a move
   // the engine fires mid-turn (WebKit re-hit-tests as the card turns under a still pointer) measures the turning
   // card's perspective-skewed box, so the lean can be a little off zero (CI 45096798286: 0.87°). The lean is the
@@ -934,12 +932,10 @@ async function settledOn(page: Page, face: "front" | "back"): Promise<void> {
   const target = face === "back" ? 180 : 0;
   await expect
     .poll(async () => Math.abs((await cardAngles(page)).ry - target - (await lean())), {
-      timeout: 5_000,
+      ...SETTLE,
     })
     .toBeLessThan(0.5);
-  await expect
-    .poll(() => shownFace(page), { timeout: 5_000 })
-    .toEqual({ hit: face, awayHidden: true });
+  await expect.poll(() => shownFace(page), SETTLE).toEqual({ hit: face, awayHidden: true });
 }
 
 test("[PD-06] member card: a click, Enter and Space turn it to the QR placeholder and back; the name says which side", async ({
@@ -955,9 +951,7 @@ test("[PD-06] member card: a click, Enter and Space turn it to the QR placeholde
   );
   // Unturned, the front is what shows and the back is hidden, on every engine (design review 23 Nov: Playwright
   // WebKit drew the back over the front, mirrored, where it draws the card flat).
-  await expect
-    .poll(() => shownFace(page), { timeout: 5_000 })
-    .toEqual({ hit: "front", awayHidden: true });
+  await expect.poll(() => shownFace(page), SETTLE).toEqual({ hit: "front", awayHidden: true });
   await expect(card.locator(".m-mface.m-back")).toBeHidden();
   await tapCard(page, hasTouch);
   await settledOn(page, "back");
@@ -1234,10 +1228,10 @@ test("[PD-06] /dev/molten PD-06 tiles at 320, 390 and 1440: no horizontal scroll
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
     await rateTile(page).scrollIntoViewIfNeeded();
     // The ignite has settled too (all four lit, no star popping), not only the choices.
-    await expect.poll(() => litCount(rating(page)), { timeout: 5_000 }).toBe(4);
-    await expect.poll(() => runningWithin(rating(page)), { timeout: 5_000 }).toBe(0);
+    await expect.poll(() => litCount(rating(page)), SETTLE).toBe(4);
+    await expect.poll(() => runningWithin(rating(page)), SETTLE).toBe(0);
     await expect
-      .poll(() => runningWithin(rateTile(page).locator(".m-rate-actions")), { timeout: 5_000 })
+      .poll(() => runningWithin(rateTile(page).locator(".m-rate-actions")), SETTLE)
       .toBe(0);
     await shoot(`molten-stars-tile-rated-${String(width)}`, { fullPage: false });
   }
