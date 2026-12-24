@@ -3457,3 +3457,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - On main and staging tonight: `fu-B-ki233` + `fu-B-p513low`, `fu-B-walletslow` (red main, KI-393), `fu-B-p513low2` (main CI 51476581687, Deploy 51482753387; staging checked 07:05: 21 pages, health, five pages in a browser, the new worker).
 - Ready, not landed: `fu-B-rulesfocus` `499b0896`, one E2E test, CI 51487340686 green; its Deploy couldn't be checked before the 09:00 stop.
 - NOT VERIFIED: Sentry for tonight's Deploys, signed-in pages on staging, notifications on a real phone.
+
+## 2026-12-25 (00:48 IST) — lane A — fu-A-p511low landed (busy answers on a database timeout, small P5-11 follow-ups)
+- Any action whose own transaction hits a statement timeout or a lock wait now answers "busy, try again in a few seconds" instead of an internal error, only when nothing can have been saved; otherwise it stays an error. Migration 0158 validates the two country checks. Tests: the staff-invite wall through `/two-factor/enable`, the reverse case, one shared `adminServiceResult`. RUNBOOK §6: after a compromise, restore from before it.
+- `gate:task P5-11` PASS on `02854e275` (unit 7046, int 8952, no E2E spec carries P5-11); rebased onto `fu-B-flakes6`; CI 51647049977 green on `b408483a7`.
+- Not on the security-review list: `actionTemplate.ts`, `repos/_base.ts`, `observability/busy.ts` go to the sub-phase close. NOT VERIFIED: the new text on a screen; staging (main CI and Deploy to come).
