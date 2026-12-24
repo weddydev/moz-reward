@@ -11,6 +11,14 @@
 #                                                for RELATED ICMP errors (path MTU); anything else DROP)
 #   DOCKER-USER 2  -i moz-stg-in, not ESTABLISHED/RELATED → DROP   (Caddy opens nothing through its bridge)
 #
+# Two modes (P5-12 step F, R2), kept in the root-only file /etc/moz/origin-firewall-mode. No file = open, as before step F;
+# a file that can't be read or says anything but `open` = closed.
+#   open     the rules above: staging is served on 443 by Cloudflare's proxy.
+#   closed   staging is served by its Tunnel only: MOZ-ORIGIN is a single DROP, and two more rules follow
+#   DOCKER-USER 3, 4  tcp whose original destination port was 443 or 80 and that Docker redirected (DNAT) → DROP
+#                     (whatever interface or bridge it uses, so a port published on another bridge is closed too; a
+#                     container's own way out to a 443 somewhere else is not redirected and passes)
+#
 # Installed root-owned at /usr/local/sbin/moz-origin-firewall by infra/host/harden.sh (never by a release or CI).
 #
 #   moz-origin-firewall apply     load the rules from the last good range list (no network needed). Run by the
@@ -22,9 +30,16 @@
 #                                 (invalid, or > 25% different from the last good one), a failed apply/check, or
 #                                 a last good list older than 7 days records host:origin-firewall-failed (an
 #                                 alert, health rule `health.origin_firewall`) and keeps the old list.
-#   moz-origin-firewall check     exit 0 only when FORWARD jumps to DOCKER-USER, our two rules are rules 1–2 of
-#                                 DOCKER-USER and MOZ-ORIGIN holds ranges and ends in DROP. moz-deploy refuses to
-#                                 start staging Caddy otherwise; the drop-in runs it after dockerd starts.
+#   moz-origin-firewall check     exit 0 only when FORWARD jumps to DOCKER-USER and the loaded rules are exactly the
+#                                 mode's: open = our two rules are rules 1–2 of DOCKER-USER and MOZ-ORIGIN holds
+#                                 ranges and ends in DROP; closed = rules 1–4 and a single DROP. Names the mode.
+#                                 moz-deploy refuses to start staging Caddy otherwise; the drop-in runs it after
+#                                 dockerd starts.
+#   moz-origin-firewall mode      prints open or closed.
+#   moz-origin-firewall close     (a developer, never CI) sets the mode, applies, checks. Refused while staging's Caddy
+#   moz-origin-firewall open      runs without a connected Tunnel, which would take staging down. Both survive apply,
+#                                 refresh, a Docker or host restart and harden.sh. Before going back to a harden.sh
+#                                 from before step F: `open` first (it doesn't know rules 3 and 4).
 #
 # The second wall is Caddy itself: it requires Cloudflare's origin-pull client certificate on every handshake, so
 # a gap here (a mistake, or the moment before the drop-in runs) still refuses everyone but Cloudflare.
@@ -55,10 +70,17 @@ readonly INBOUND=(-o "$BRIDGE" -j "$CHAIN")
 readonly OUTBOUND=(-i "$BRIDGE" -m conntrack ! --ctstate RELATED,ESTABLISHED -j DROP)
 # Last resort when the chain can't be loaded: drop everything towards Caddy (pin_top_rules removes it again).
 readonly EMERGENCY=(-o "$BRIDGE" -j DROP)
+# Closed mode only: published 443 and 80, whichever bridge Docker forwards them to (R7).
+readonly CLOSED_443=(-p tcp -m conntrack --ctstate DNAT --ctorigdstport 443 --ctdir ORIGINAL -j DROP)
+readonly CLOSED_80=(-p tcp -m conntrack --ctstate DNAT --ctorigdstport 80 --ctdir ORIGINAL -j DROP)
+readonly CI_USER=deploy
 # Fixed at install time. Not readonly only because scripts/moz-origin-firewall.test.ts sources this file and
 # points them at a temp dir.
 STATE=/var/lib/moz/cloudflare-ips-v4
 SEED=/etc/moz/cloudflare-ips-v4.seed
+MODE_FILE=/etc/moz/origin-firewall-mode
+# On /var/lib/moz: the refresh service may write nowhere else.
+LOCK=/var/lib/moz/.origin-firewall.lock
 
 log() { printf 'moz-origin-firewall: %s\n' "$*" >&2; }
 die() {
@@ -154,32 +176,58 @@ render_rules() {
   printf -- '-A %s -j DROP\nCOMMIT\n' "$CHAIN"
 }
 
-# top_rules_ok → exit 0 if DOCKER-USER's rules 1 and 2 are INBOUND and OUTBOUND, in that order.
-top_rules_ok() {
-  local rules
-  rules=$(iptables -w 10 -S DOCKER-USER 2>/dev/null | sed -n '2,3p')
-  [[ $rules == "-A DOCKER-USER ${INBOUND[*]}"$'\n'"-A DOCKER-USER ${OUTBOUND[*]}" ]]
+# read_mode → open or closed (R2): no file is open (a host from before step F); anything but `open` in it is closed.
+read_mode() {
+  local mode=""
+  if [[ ! -e $MODE_FILE && ! -L $MODE_FILE ]]; then
+    echo open
+    return 0
+  fi
+  mode=$(cat "$MODE_FILE" 2>/dev/null) || mode=""
+  if [[ $mode == open ]]; then echo open; else echo closed; fi
 }
 
-# pin_top_rules: put INBOUND and OUTBOUND at positions 1–2 of DOCKER-USER (insert first, then delete older
-# copies and any EMERGENCY rule further down, so there is never a moment without them). Every step is checked
-# explicitly: callers use it in `||` lists, where bash ignores errexit.
+# wanted_rules open|closed → our rules at the top of DOCKER-USER, as `iptables -S` prints them.
+wanted_rules() {
+  printf -- '-A DOCKER-USER %s\n' "${INBOUND[*]}" "${OUTBOUND[*]}"
+  if [[ $1 == closed ]]; then printf -- '-A DOCKER-USER %s\n' "${CLOSED_443[*]}" "${CLOSED_80[*]}"; fi
+}
+
+# top_rules_ok open|closed → exit 0 if DOCKER-USER starts with that mode's rules, in order, and holds no other rule of
+# ours further down (a closed-mode DROP left behind in open mode would cut staging off).
+top_rules_ok() {
+  local want rules rest n
+  want=$(wanted_rules "$1")
+  n=$(grep -c . <<<"$want")
+  rules=$(iptables -w 10 -S DOCKER-USER 2>/dev/null | tail -n +2) || return 1
+  [[ $(head -n "$n" <<<"$rules") == "$want" ]] || return 1
+  rest=$(tail -n +"$((n + 1))" <<<"$rules")
+  ! grep -qxF -- "$(wanted_rules closed)" <<<"$rest"
+}
+
+# pin_top_rules open|closed: put that mode's rules at the top of DOCKER-USER (insert first, then delete older copies, the
+# other mode's rules and any EMERGENCY rule further down, so there is never a moment without them). Every step is
+# checked explicitly: callers use it in `||` lists, where bash ignores errexit.
 pin_top_rules() {
-  local n spec=()
-  if ! top_rules_ok; then
+  local mode=$1 n keep=2 ours spec=()
+  if ! top_rules_ok "$mode"; then
+    if [[ $mode == closed ]]; then
+      iptables -w 10 -I DOCKER-USER 1 "${CLOSED_80[@]}" || return 1
+      iptables -w 10 -I DOCKER-USER 1 "${CLOSED_443[@]}" || return 1
+    fi
     iptables -w 10 -I DOCKER-USER 1 "${OUTBOUND[@]}" || return 1
     iptables -w 10 -I DOCKER-USER 1 "${INBOUND[@]}" || return 1
   fi
+  [[ $mode == open ]] || keep=4
+  ours=$(wanted_rules closed; printf -- '-A DOCKER-USER %s\n' "${EMERGENCY[*]}")
   mapfile -t spec < <(iptables -w 10 -S DOCKER-USER | tail -n +2)
-  # Rules 1–2 are ours; walk the rest from the bottom so the numbers stay valid while deleting.
-  for ((n = ${#spec[@]}; n >= 3; n--)); do
-    case ${spec[n - 1]} in
-      "-A DOCKER-USER ${INBOUND[*]}" | "-A DOCKER-USER ${OUTBOUND[*]}" | "-A DOCKER-USER ${EMERGENCY[*]}")
-        iptables -w 10 -D DOCKER-USER "$n" || return 1
-        ;;
-    esac
+  # The first `keep` rules are the mode's; walk the rest from the bottom so the numbers stay valid while deleting.
+  for ((n = ${#spec[@]}; n > keep; n--)); do
+    if grep -qxF -- "${spec[n - 1]}" <<<"$ours"; then
+      iptables -w 10 -D DOCKER-USER "$n" || return 1
+    fi
   done
-  top_rules_ok
+  top_rules_ok "$mode"
 }
 
 # assert_backend → exit 0 only on iptables-nft, the only variant these rules are written for.
@@ -189,32 +237,51 @@ assert_backend() {
   return 1
 }
 
-# cmd_apply: see the header. Returns 1 on any failure; every step is checked explicitly because callers use it
-# in `||` lists, where errexit is off.
+# take_lock: one change of the rules or the mode at a time, so a daily refresh that read `open` can't finish after a
+# `close` and reopen the port. Held on fd 8 until drop_lock.
+take_lock() { { exec 8>"$LOCK"; } 2>/dev/null && flock -w 30 8; }
+drop_lock() { exec 8>&-; }
+
+# cmd_apply: see the header. Without the lock it still applies: no rules at Docker's start would be worse.
 cmd_apply() {
-  local list="" ranges="" mode=open status=0
+  local status=0
+  take_lock || log "could not lock $LOCK; applying all the same"
+  load_rules || status=1
+  drop_lock
+  return "$status"
+}
+
+# load_rules: the mode's rules into iptables. Returns 1 on any failure; every step is checked explicitly because callers
+# use it in `||` lists, where errexit is off.
+load_rules() {
+  local list="" ranges="" wanted mode status=0
   assert_backend || return 1
-  if [[ -s $STATE ]]; then
-    list=$STATE
-  elif [[ -s $SEED ]]; then
-    list=$SEED
+  wanted=$(read_mode)
+  mode=$wanted
+  # Closed needs no range list; the daily refresh keeps it fresh all the same, for `open`.
+  if [[ $wanted == open ]]; then
+    if [[ -s $STATE ]]; then
+      list=$STATE
+    elif [[ -s $SEED ]]; then
+      list=$SEED
+    fi
+    if [[ -z $list ]]; then
+      log "no range list ($STATE or $SEED): failing closed"
+      status=1
+    elif ! ranges=$(valid_ranges <"$list"); then
+      log "$list is not a valid range list: failing closed"
+      ranges=""
+      status=1
+    fi
+    [[ -n $ranges ]] || mode=closed
   fi
-  if [[ -z $list ]]; then
-    log "no range list ($STATE or $SEED): failing closed"
-    status=1
-  elif ! ranges=$(valid_ranges <"$list"); then
-    log "$list is not a valid range list: failing closed"
-    ranges=""
-    status=1
-  fi
-  [[ -n $ranges ]] || mode=closed
   # Docker creates DOCKER-USER at start and keeps what it finds; at boot this runs first, so create it.
   iptables -w 10 -N DOCKER-USER 2>/dev/null || true
   if ! render_rules "$mode" <<<"$ranges" | iptables-restore -w 10 --noflush; then
     log "iptables-restore failed; $CHAIN keeps whatever it had"
     status=1
   fi
-  if ! pin_top_rules; then
+  if ! pin_top_rules "$wanted"; then
     log "could not pin the DOCKER-USER rules: dropping all traffic to $BRIDGE"
     iptables -w 10 -C DOCKER-USER "${EMERGENCY[@]}" 2>/dev/null ||
       iptables -w 10 -I DOCKER-USER 1 "${EMERGENCY[@]}" || log "could not insert the emergency DROP either"
@@ -229,18 +296,58 @@ cmd_apply() {
     [[ $mode == closed ]] && log "$CHAIN drops everything"
     return 1
   fi
-  log "applied $(grep -c . <<<"$ranges") Cloudflare ranges from $list"
+  if [[ $wanted == closed ]]; then
+    log "applied: closed (80 and 443 drop everyone, Cloudflare too)"
+  else
+    log "applied $(grep -c . <<<"$ranges") Cloudflare ranges from $list"
+  fi
 }
 
 cmd_check() {
-  local returns
+  local returns mode
   assert_backend || exit 1
+  mode=$(read_mode)
   iptables -w 10 -C FORWARD -j DOCKER-USER 2>/dev/null || die "FORWARD does not jump to DOCKER-USER"
-  top_rules_ok || die "DOCKER-USER rules 1–2 are not the $BRIDGE rules"
+  if [[ $mode == closed ]]; then
+    top_rules_ok closed || die "DOCKER-USER rules 1–4 are not the closed rules (mode: closed)"
+    [[ $(iptables -w 10 -S "$CHAIN" 2>/dev/null | tail -n +2) == "-A $CHAIN -j DROP" ]] ||
+      die "$CHAIN is not a single DROP (mode: closed)"
+    log "ok (closed: 80 and 443 drop everyone)"
+    return 0
+  fi
+  top_rules_ok open || die "DOCKER-USER rules 1–2 are not the $BRIDGE rules, or a closed-mode rule is left"
   returns=$(iptables -w 10 -S "$CHAIN" 2>/dev/null | grep -c -- '--dport 443 -j RETURN$' || true)
   ((returns >= MIN_RANGES)) || die "$CHAIN has $returns ranges"
   iptables -w 10 -S "$CHAIN" | tail -n1 | grep -qx -- "-A $CHAIN -j DROP" || die "$CHAIN does not end in DROP"
-  log "ok ($returns ranges)"
+  log "ok (open: $returns ranges)"
+}
+
+# tunnel_ready → exit 0 if closing cuts nobody off: staging's Tunnel is connected, or its Caddy isn't running (a
+# rebuilt host before its first release).
+tunnel_ready() {
+  local caddy health
+  caddy=$(docker ps -q --filter "name=^moz-$HEARTBEAT_ENV-caddy-1$") || return 1
+  [[ -n $caddy ]] || return 0
+  health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "moz-$HEARTBEAT_ENV-cloudflared-1" 2>/dev/null) || return 1
+  [[ $health == healthy ]]
+}
+
+# cmd_set_mode open|closed (developers only): the mode file, then its rules, then the check.
+cmd_set_mode() {
+  local mode=$1 tmp
+  [[ ${SUDO_USER:-} != "$CI_USER" ]] || die "$mode mode is set by a developer, never by CI"
+  if [[ $mode == closed ]]; then
+    tunnel_ready || die "not closed: staging's Caddy is running and its Tunnel is not connected, so staging would go" \
+      "down (RUNBOOK §54)"
+  fi
+  take_lock || die "another moz-origin-firewall is running (or $LOCK can't be opened): nothing was changed"
+  tmp=$(mktemp "$(dirname "$MODE_FILE")/.origin-firewall-mode.XXXXXX")
+  printf '%s\n' "$mode" >"$tmp"
+  chmod 0600 "$tmp"
+  mv -f "$tmp" "$MODE_FILE"
+  load_rules || die "the mode is $mode, but its rules did not load: run 'sudo moz-origin-firewall apply'"
+  drop_lock
+  cmd_check
 }
 
 # fetch_ranges → Cloudflare's IPv4 CIDRs from its API (JSON `result.ipv4_cidrs`), or exit 1.
@@ -321,8 +428,11 @@ main() {
     apply) cmd_apply || exit 1 ;;
     refresh) cmd_refresh ;;
     check) cmd_check ;;
+    mode) read_mode ;;
+    close) cmd_set_mode closed ;;
+    open) cmd_set_mode open ;;
     *)
-      log "usage: moz-origin-firewall apply|refresh|check"
+      log "usage: moz-origin-firewall apply|refresh|check|mode|close|open"
       exit "$EX_USAGE"
       ;;
   esac
