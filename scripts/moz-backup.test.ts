@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -390,10 +398,15 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
       older?: string[];
       oldCode?: string;
       oldDumps?: boolean;
+      /** The first canary's date the host has on record. */
+      first?: string;
     } = {},
-  ): Run => {
+  ): Run & { first: string | null } => {
     const work = mkdtempSync(path.join(tmp, "lock-")).replaceAll("\\", "/");
     const folder = opts.folder ?? "dumps";
+    const record = path.join(work, "staging", `first-lock-canary-${folder}`);
+    mkdirSync(path.dirname(record));
+    if (opts.first !== undefined) writeFileSync(record, `${opts.first}\n`);
     const canary = `staging/${folder}/.lock-canary-2026-12-17`;
     const xml = (keys: string[]): string =>
       listXml(keys.map((key) => ({ key, size: 66, etag: MD5 })));
@@ -403,8 +416,8 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
       canary,
     ]);
     const dumps = xml(opts.oldDumps ? ["staging/dumps/2026-11-18/moz-1.dump.gpg"] : []);
-    return run(
-      `WORK="$1"; S3_PROVIDER=${opts.provider ?? "r2"}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
+    const r = run(
+      `WORK="$1" MOZ_DATA_ROOT="$1"; S3_PROVIDER=${opts.provider ?? "r2"}; S3_ENDPOINT=https://e.example; S3_BUCKET=b
        LISTING=$2 CODE=$3 ALL=$5 DUMPS=$6 OLDCODE=$7
        s3() {
          local a prev="" method=GET url=""
@@ -430,6 +443,7 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
        rc=0; (check_bucket_lock staging "$4" 2026-12-17) || rc=$?; cat "$WORK/log" 2>/dev/null || true; exit "$rc"`,
       [work, listing, deleteCode, folder, all, dumps, opts.oldCode ?? "409"],
     );
+    return { ...r, first: existsSync(record) ? readFileSync(record, "utf8").trim() : null };
   };
 
   it("[P5-12] R2 bucket lock: uploads a missing canary, a refused delete (403/409/412) passes", () => {
@@ -541,6 +555,33 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("staging/wal/.lock-canary-2026-11-18 is gone");
+    expect(r.stderr).toContain("something deleted it, or that night's run was cut off");
+  });
+
+  it("[P5-12] R2 bucket lock: the host remembers its first canary, so deleting every old one is noticed too", () => {
+    // Recorded once: the oldest one listed (a host from before the record), else today's.
+    expect(lockCheck("409", { listed: true, older: ["2026-11-15", "2026-12-16"] }).first).toBe(
+      "2026-11-15",
+    );
+    expect(lockCheck("409").first).toBe("2026-12-17");
+    const kept = lockCheck("409", { listed: true, older: ["2026-11-20"], first: "2026-11-10" });
+    expect(kept.first).toBe("2026-11-10");
+    // Every canary younger than 29 days, but the host uploaded some earlier and that day's dumps are there.
+    const gone = lockCheck("409", { listed: true, first: "2026-11-10", oldDumps: true });
+    expect(gone.status).toBe(1);
+    expect(gone.stderr).toContain("staging/dumps/.lock-canary-2026-11-18 is gone");
+    // The first one is younger than 29 days: still a new host. A broken record is replaced, never trusted.
+    for (const first of ["2026-11-19", "garbage", ""]) {
+      const fresh = lockCheck("409", {
+        listed: true,
+        older: ["2026-11-19"],
+        oldDumps: true,
+        first,
+      });
+      expect(fresh.status, fresh.stderr).toBe(0);
+      expect(fresh.first).toBe("2026-11-19");
+      expect(fresh.stderr).toContain("no canary is 29 days old yet");
+    }
   });
 
   it("[P5-12] bucket lock: only dumps and wal are lock folders; anything else is refused", () => {
@@ -972,6 +1013,57 @@ describe.skipIf(process.platform === "win32")(
       expect(gone.stderr).toContain("bucket lock missing on staging/wal/");
     });
 
+    /** `run <env>` on R2 with an empty bucket; PUTs, dumps and warnings are in stderr, in order. */
+    const nightly = (env: string, stubs: string): Run =>
+      run(
+        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2" DUMPED=0
+       load_creds() { S3_PROVIDER=r2; }; check_key() { KEY_EXPIRES=0; }
+       backup_db() { DUMPED=1; echo "dump $2" >&2; }
+       heartbeat() { echo "heartbeat $2"; }
+       list_objects() { echo "<ListBucketResult></ListBucketResult>"; }
+       put_object() { echo "put $2" >&2; }
+       delete_object() { echo 409; }
+       record_metrics() { :; }; drill_due() { false; }
+       ${stubs}
+       dispatch run ${env}`,
+        [mkdtempSync(path.join(tmp, "etc-")), mkdtempSync(path.join(tmp, "data-"))].map((d) =>
+          d.replaceAll("\\", "/"),
+        ),
+      );
+
+    it("[P5-12] run: both canaries are uploaded before the first dump, so a night cut off after it has them", () => {
+      const cut = nightly(
+        "production",
+        `backup_db() { echo "dump $2" >&2; [[ $2 != umami ]] || die "cut off"; }`,
+      );
+      expect(cut.status).toBe(1);
+      expect(cut.stdout).toBe("heartbeat dump-failed\n");
+      const steps = cut.stderr.split("\n").filter((l) => /^(put|dump) /.test(l));
+      expect(steps.map((l) => l.replace(/\d{4}-\d{2}-\d{2}$/, "<today>"))).toEqual([
+        "put production/dumps/.lock-canary-<today>",
+        "put production/wal/.lock-canary-<today>",
+        "dump moz",
+        "dump umami",
+      ]);
+    });
+
+    it.each([
+      ["the upload fails", `put_object() { ((DUMPED)) || return 1; echo "put $2" >&2; }`],
+      ["the listing fails", `list_objects() { ((DUMPED)) || return 1; echo "<x></x>"; }`],
+      ["the upload dies", `put_object() { ((DUMPED)) || die "odd answer"; echo "put $2" >&2; }`],
+    ])("[P5-12] run: %s before the dumps: only a warning; the check after them decides", (_what, stub) => {
+      const ok = nightly("staging", stub);
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(ok.stdout).toBe("heartbeat dump\n");
+      expect(ok.stderr.match(/WARNING: no bucket lock canary in staging\/(dumps|wal)\/ yet/g)).toHaveLength(2);
+      expect(ok.stderr.indexOf("WARNING")).toBeLessThan(ok.stderr.indexOf("dump moz"));
+      expect(ok.stderr.indexOf("put staging/dumps/")).toBeGreaterThan(ok.stderr.indexOf("dump moz"));
+      // Still failing after the dumps: the run fails, as before.
+      const bad = nightly("staging", "put_object() { return 1; }");
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toBe("heartbeat dump-failed\n");
+      expect(bad.stderr).toContain("could not upload the bucket lock canary staging/dumps/");
+    }); // prettier-ignore
     it("[P0-15] the base-backup timer fires Sundays 03:30 London time; its service runs moz-backup base", () => {
       const dir = path.join(root, "infra", "host", "files", "systemd");
       const svc = readFileSync(path.join(dir, "moz-basebackup@.service"), "utf8");

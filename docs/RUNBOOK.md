@@ -255,9 +255,15 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
   each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
   a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it, then tries the canary of 29 days ago as well (a
-  rule cut to a few days; skipped while every canary is younger, or when no backup ran that night): the journal says
+  rule cut to a few days; skipped while the first canary, whose date is in `/var/lib/moz/<env>/first-lock-canary-<folder>`,
+  is younger, or when no backup ran that night): the journal says
   `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. `the bucket lock canary … is gone though that day's dumps are
-  there` also fails the run: someone deleted it while the rule was off or shorter; check the rule, then the dumps. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  there` also fails the run: someone deleted it while the rule was off or shorter, or that night's run was cut off before
+  it was uploaded. Check the rule, then the dumps, then that night's journal (`sudo journalctl -u moz-backup@<env>
+  --since <date>`): a run that failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next
+  UTC day's run passes again; without that, treat it as a deletion. **A green re-run doesn't prove the 30 days:** when the
+  old canary's delete goes through, it is put back as a new object, which any rule protects. Read the 30 days in the
+  dashboard. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
   rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
   `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
   leak).

@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-25 — What a restore does with objects someone added to the bucket (P5-12, fu-A-p512fix, lane A, autopilot)
+
+Decision: (1) an object in a base backup's folder uploaded more than 5 s after its stop sentinel is left out with a WARNING (wal-g 3.0.9 uploads the sentinel last: its source, and a test against MinIO); 5 s covers clocks that differ between storage nodes. (2) Every partition `files_metadata.json` lists must be there: wal-g restores without a missing one and says nothing. (3) A sentinel added before the target is not worked around: it is chosen and fails, and the operator picks an earlier target. (4) The host keeps the date of its first lock canary (`first-lock-canary-<folder>`), so deleting every old canary no longer looks like a new host.
+Why: the backup token can add keys, and one junk key per base backup blocked every restore. Falling back to an older base backup by itself would hide that something is wrong.
+Consequence / revisit when: a wal-g upgrade must keep "sentinel last" and `TarFileSets` (`tests/integration/backup-pitr.test.ts` checks both). A rebuilt host starts its first-canary record from the oldest canary in the bucket.
+
 ## 2026-12-24 — A database timeout answers busy only when nothing of the action can be saved (P5-11, C-209, fu-A-p511low, lane A, autopilot)
 Decision: (1) `actionTemplate.ts` answers a lock wait (55P03) or statement timeout (57014) as `UNAVAILABLE` for every action and route that runs in the template's transaction, when the error came before COMMIT and no repository call in it used another connection (`wasRolledBackWhole`, `repos/_base.ts`; a separate read counts too, since it can't be told from a write). Everything else stays `INTERNAL`: an error at COMMIT, an action without the template's transaction, separate work. (2) Each action is its own Sentry warning (at most one per shop per 5 min); 20 busy answers in 5 min still raise `error.unexpected`. (3) The busy copy says "try again in a few seconds"; `retryAfterSec` is not added to action results, since no client backs off by itself.
 Why: under load a member saw "Something went wrong" and we got an error alert for work that was cleanly rolled back; a wrong "busy" would invite a double action, so doubt means `INTERNAL`.
