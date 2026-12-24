@@ -5,11 +5,16 @@ import path from "node:path";
 import { ListObjectsV2Command, ListObjectVersionsCommand } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "vitest";
 import {
+  BASE_SLACK_MS,
   baseFile,
   chooseBase,
+  inArchive,
   lastReplayed,
   listWalObjects,
   LiteralBody,
+  MAX_SENTINELS,
+  missingParts,
+  newerWalElsewhere,
   oldestVersions,
   parseSentinel,
   pgTime,
@@ -17,9 +22,10 @@ import {
   restoreVolume,
   selectObjects,
   sentinelBase,
+  sentinelsBefore,
   stoppedAt,
-  tarHeader,
   targetSettings,
+  tarHeader,
   type Version,
   WAL_SLACK_MS,
   walFile,
@@ -88,6 +94,173 @@ describe("[P5-12] restoring a lost host's database (step K): pure parts", () => 
   });
 });
 
+describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
+  const F1 = "7588261234567890123-20261224T190000Z";
+  const F2 = "7588261234567890123-20261225T030000Z";
+  const inFolder = (folder: string, list: Version[]) =>
+    list.map((x) => ({ ...x, key: x.key.replace("staging/wal/", `staging/wal/${folder}/`) }));
+
+  it("[P5-12] reads both layouts; anything else under <env>/wal/ is not part of an archive", () => {
+    expect(inArchive("staging/wal/wal_005/x", "staging")).toEqual({ folder: "", rest: "wal_005/x" }); // prettier-ignore
+    expect(inArchive(`staging/wal/${F1}/wal_005/x`, "staging")).toEqual({ folder: F1, rest: "wal_005/x" }); // prettier-ignore
+    expect(sentinelBase(`staging/wal/${F1}/basebackups_005/${BASE}_backup_stop_sentinel.json`, "staging")).toEqual({ folder: F1, base: BASE }); // prettier-ignore
+    for (const bad of [
+      `production/wal/${F1}/wal_005/x`,
+      "staging/wal/.lock-canary-2026-12-24",
+      "staging/wal/7588261234567890123/wal_005/x",
+      "staging/wal/758826-20261224T190000Z/wal_005/x",
+      `staging/wal/../${F1}/wal_005/x`,
+      `staging/wal/${F1}/../wal_005/x`,
+      `staging/wal/${F1}/${F2}/wal_005/x`,
+    ]) {
+      expect(inArchive(bad, "staging"), bad).toBeNull();
+    }
+  });
+
+  it("[P5-12] takes the base backup's files and WAL only from its own folder, under that folder's name", () => {
+    const other = v("staging/wal/wal_005/000000010000000000000006.zst");
+    const list = [
+      ...baseObjects(),
+      other,
+      ...inFolder(F1, baseObjects()),
+      ...inFolder(F2, [other]),
+    ];
+    const names = selectObjects(asMap(list), "staging", F1, BASE, target).map((s) => s.name);
+    expect(names).toHaveLength(baseObjects().length);
+    expect(names.every((n) => n.startsWith(`staging/wal/${F1}/`))).toBe(true);
+    const old = selectObjects(asMap(list), "staging", "", BASE, target).map((s) => s.name);
+    expect(old).toHaveLength(baseObjects().length + 1);
+    expect(old.some((n) => n.includes(F1) || n.includes(F2))).toBe(false);
+    // The same segment in another folder doesn't stand in for a missing one.
+    const short = list.filter((x) => x.key !== `staging/wal/${F1}/wal_005/${BASE.slice(5)}.zst`);
+    expect(() => selectObjects(asMap(short), "staging", F1, BASE, target)).toThrow(/000000010000000000000005\.zst is missing/); // prettier-ignore
+  });
+
+  it("[P5-12] names newer WAL in another folder, and nothing when the chosen folder has the newest", () => {
+    const seg = (folder: string, n: number, ms: number) =>
+      v(`staging/wal/${folder === "" ? "" : `${folder}/`}wal_005/00000001000000000000000${String(n)}.zst`, at(ms)); // prettier-ignore
+    const list = asMap([
+      seg("", 5, -90_000),
+      seg(F1, 6, -60_000),
+      seg(F2, 7, -30_000),
+      seg(F2, 8, -10_000),
+      seg(F2, 9, 5_000),
+      v(`staging/wal/${F2}/wal_005/00000002.history.zst`, at(-1_000)),
+    ]);
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", target)).toEqual([
+      { folder: F2, segments: 2, from: at(-30_000), to: at(-10_000) },
+    ]);
+    expect(newerWalElsewhere(list, "staging", F2, "00000001", target)).toEqual([]);
+    expect(newerWalElsewhere(list, "staging", "", "00000001", at(-70_000))).toEqual([]);
+    expect(newerWalElsewhere(list, "production", "", "00000001", target)).toEqual([]);
+  });
+
+  it("[P5-12] names newer WAL of another timeline in the same folder (a restore on the same host, no base backup since)", () => {
+    const seg = (tli: string, n: number, ms: number) =>
+      v(`staging/wal/${F1}/wal_005/0000000${tli}000000000000000${String(n)}.zst`, at(ms));
+    const list = asMap([
+      seg("1", 5, -90_000),
+      seg("1", 6, -60_000),
+      seg("2", 6, -50_000),
+      seg("2", 7, -20_000),
+      seg("2", 8, 5_000), // after the target
+      v(`staging/wal/${F1}/wal_005/00000002.history.zst`, at(-55_000)),
+    ]);
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", target)).toEqual([
+      { folder: F1, timeline: "00000002", segments: 2, from: at(-50_000), to: at(-20_000) },
+    ]);
+    // The base backup `wal-on` (or Sunday) takes after the restore is on timeline 2: nothing is lost any more.
+    expect(newerWalElsewhere(list, "staging", F1, "00000002", target)).toEqual([]);
+    // A restore to a time before the new timeline loses nothing either.
+    expect(newerWalElsewhere(list, "staging", F1, "00000001", at(-55_000))).toEqual([]);
+    // Timeline 2 is newer than timeline 1's last segment, also when the other folder is compared.
+    const moved = asMap([...list.values(), v(`staging/wal/${F2}/wal_005/000000020000000000000007.zst`, at(-55_000))]); // prettier-ignore
+    expect(newerWalElsewhere(moved, "staging", F1, "00000001", target).map((w) => w.folder)).toEqual([F1, F2]); // prettier-ignore
+  });
+});
+
+describe("[P5-12] objects someone with the host's backup token added to the bucket", () => {
+  const dir = `staging/wal/basebackups_005/${BASE}`;
+  const late = at(-60_000 + BASE_SLACK_MS + 1_000);
+  const names = (list: Version[]) =>
+    selectObjects(asMap(list), "staging", "", BASE, target).map((s) => s.name);
+
+  it("[P5-12] an object added to a base backup's folder after its stop sentinel is left out, whatever its name", () => {
+    const planted = ["x.json", "tar_partitions/part_999.tar.zst", "tar_partitions/junk"].map((n) =>
+      v(`${dir}/${n}`, late),
+    );
+    expect(names([...baseObjects(), ...planted])).toEqual(names(baseObjects()));
+  });
+
+  it("[P5-12] an unknown object from before the sentinel still fails; the clocks may differ by a few seconds", () => {
+    const within = at(-60_000 + BASE_SLACK_MS);
+    for (const when of [at(-61_000), within])
+      expect(() => names([...baseObjects(), v(`${dir}/x.json`, when)])).toThrow(/unexpected object in base backup/); // prettier-ignore
+    const own = baseObjects().map((x) => (x.key === `${dir}/metadata.json` ? { ...x, lastModified: within } : x)); // prettier-ignore
+    expect(names(own)).toEqual(names(baseObjects()));
+  });
+
+  it("[P5-12] an added object never stands in for a missing one: the base backup stays incomplete", () => {
+    for (const [file, message] of [
+      ["tar_partitions/pg_control.tar.zst", /pg_control\.tar\.zst is missing from the archive/],
+      ["files_metadata.json", /files_metadata\.json is missing from the archive/],
+      ["metadata.json", /\/metadata\.json is missing from the archive/],
+      ["tar_partitions/part_001.tar.zst", /has no data partition/],
+    ] as const) {
+      const list = baseObjects().map((x) => (x.key === `${dir}/${file}` ? { ...x, lastModified: late } : x)); // prettier-ignore
+      expect(() => names(list), file).toThrow(message);
+    }
+    const noSentinel = baseObjects().filter((x) => !x.key.endsWith("_sentinel.json"));
+    expect(() => names(noSentinel)).toThrow(/stop_sentinel\.json is missing from the archive/);
+    const noTime = baseObjects().map((x) => (x.key.includes("part_001") ? { ...x, lastModified: undefined } : x)); // prettier-ignore
+    expect(() => names(noTime)).toThrow(/no upload time/);
+  });
+
+  it("[P5-12] names the partitions wal-g listed that were not selected (wal-g itself restores without them)", () => {
+    const have = names(baseObjects());
+    const sets = (...tars: string[]) => ({ TarFileSets: Object.fromEntries(tars.map((t) => [t, ["/base/1"]])) }); // prettier-ignore
+    expect(missingParts(sets("part_001.tar.zst", "backup_label.tar.zst"), have)).toEqual([]);
+    expect(missingParts(sets("part_001.tar.zst", "part_002.tar.zst"), have)).toEqual([
+      "part_002.tar.zst",
+    ]);
+    for (const none of [
+      null,
+      [],
+      {},
+      { TarFileSets: null },
+      { TarFileSets: {} },
+      { TarFileSets: [] },
+    ])
+      // prettier-ignore
+      expect(missingParts(none, have)).toBeNull();
+  });
+
+  const sentinel = (n: number, when: Date) =>
+    v(`staging/wal/basebackups_005/base_00000001${n.toString(16).toUpperCase().padStart(16, "0")}_backup_stop_sentinel.json`, when); // prettier-ignore
+
+  it("[P5-12] sentinels added after the target never push out the genuine one", () => {
+    const planted = Array.from({ length: MAX_SENTINELS + 50 }, (_, i) => sentinel(1000 + i, at(1_000 + i))); // prettier-ignore
+    const genuine = sentinel(5, at(-60_000));
+    const noTime = { ...sentinel(6, at(0)), lastModified: undefined };
+    const got = sentinelsBefore(asMap([...planted, genuine, noTime]), "staging", target);
+    expect(got).toEqual({ newest: [genuine], left: 0 });
+  });
+
+  it("[P5-12] more sentinels from before the target than are read are counted, never dropped in silence", () => {
+    const planted = Array.from({ length: MAX_SENTINELS }, (_, i) => sentinel(1000 + i, at(-30_000 - i))); // prettier-ignore
+    const got = sentinelsBefore(asMap([...planted, sentinel(5, at(-60_000))]), "staging", target);
+    expect(got.newest).toHaveLength(MAX_SENTINELS);
+    expect(got.newest[0]?.lastModified).toEqual(at(-30_000));
+    expect(got.left).toBe(1);
+  });
+
+  it("[P5-12] a sentinel added before the target without a base backup of its own fails the run, it is never restored from", () => {
+    const planted = sentinel(1000, at(-1_000));
+    const base = sentinelBase(planted.key, "staging")?.base ?? "";
+    expect(() => selectObjects(asMap([...baseObjects(), planted]), "staging", "", base, target)).toThrow(/is missing from the archive/); // prettier-ignore
+  });
+});
+
 describe("[P0-15] backup:verify --wal pure parts", () => {
   it("[P0-15] takes the oldest version of each key and names the keys that were overwritten", () => {
     const { objects, overwritten } = oldestVersions([
@@ -100,7 +273,7 @@ describe("[P0-15] backup:verify --wal pure parts", () => {
   });
 
   it("[P0-15] recognises only this environment's stop sentinels", () => {
-    expect(sentinelBase(`staging/wal/basebackups_005/${BASE}_backup_stop_sentinel.json`, "staging")).toBe(BASE); // prettier-ignore
+    expect(sentinelBase(`staging/wal/basebackups_005/${BASE}_backup_stop_sentinel.json`, "staging")).toEqual({ folder: "", base: BASE }); // prettier-ignore
     expect(sentinelBase(`production/wal/basebackups_005/${BASE}_backup_stop_sentinel.json`, "staging")).toBeNull(); // prettier-ignore
     expect(sentinelBase(`staging/wal/basebackups_005/base_../x_backup_stop_sentinel.json`, "staging")).toBeNull(); // prettier-ignore
   });
@@ -115,6 +288,7 @@ describe("[P0-15] backup:verify --wal pure parts", () => {
 
   it("[P0-15] chooses the newest base backup that finished and was uploaded before the target", () => {
     const c = (base: string, finish: number, uploaded: number | null) => ({
+      folder: "",
       base,
       finish: at(finish),
       uncompressedBytes: 0,
@@ -155,7 +329,7 @@ describe("[P0-15] backup:verify --wal pure parts", () => {
       ),
       v("production/wal/wal_005/000000010000000000000006.zst"),
     ];
-    const names = selectObjects(asMap(list), "staging", BASE, target).map((s) => s.name);
+    const names = selectObjects(asMap(list), "staging", "", BASE, target).map((s) => s.name);
     expect(names).toEqual([
       `staging/wal/basebackups_005/${BASE}/files_metadata.json`,
       `staging/wal/basebackups_005/${BASE}/metadata.json`,
@@ -169,14 +343,14 @@ describe("[P0-15] backup:verify --wal pure parts", () => {
   });
 
   it("[P0-15] fails on an unknown object inside the base backup, a missing start segment or pg_control, or too much", () => {
-    const sel = (list: Version[]) => () => selectObjects(asMap(list), "staging", BASE, target);
+    const sel = (list: Version[]) => () => selectObjects(asMap(list), "staging", "", BASE, target);
     expect(sel([...baseObjects(), v(`staging/wal/basebackups_005/${BASE}/tar_partitions/../../x`)])).toThrow(/unexpected object in base backup/); // prettier-ignore
     expect(sel(baseObjects().filter((x) => !x.key.includes("wal_005")))).toThrow(/000000010000000000000005\.zst is missing/); // prettier-ignore
     expect(sel(baseObjects().filter((x) => !x.key.includes("pg_control")))).toThrow(/pg_control\.tar\.zst is missing/); // prettier-ignore
     expect(sel(baseObjects().filter((x) => !x.key.includes("part_")))).toThrow(/has no data partition/); // prettier-ignore
     expect(sel([...baseObjects(), { key: "staging/wal/wal_005/000000010000000000000006.zst", size: 1 }])).toThrow(/no upload time/); // prettier-ignore
     expect(sel([...baseObjects(), v("staging/wal/wal_005/000000010000000000000006.zst", at(0), 9 * 1024 ** 3)])).toThrow(/bytes to fetch, more than/); // prettier-ignore
-    expect(() => selectObjects(asMap(baseObjects()), "staging", "base_../x", target)).toThrow(/not a base backup name/); // prettier-ignore
+    expect(() => selectObjects(asMap(baseObjects()), "staging", "", "base_../x", target)).toThrow(/not a base backup name/); // prettier-ignore
   });
 
   it("[P0-15] passes the target to Postgres re-formatted from the parsed instant", () => {

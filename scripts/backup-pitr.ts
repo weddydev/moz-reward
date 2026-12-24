@@ -3,6 +3,10 @@
  * the WAL archive in R2 (B2 until H-102, T-1) restores the database to a point in time. The host never holds the
  * private key, so like the dump verify (D3) this runs only here.
  *
+ * The archive is one folder per `moz-backup wal-on`, `<env>/wal/<cluster id>-<UTC stamp>/` (P5-12 step H), or
+ * `<env>/wal/` itself (before that). A base backup is only ever replayed with the WAL of its own folder; newer WAL
+ * in another folder is named (and fails a proof to the latest), and the restored cluster's id must be the folder's.
+ *
  * Steps: list every object under `<env>/wal/` (B2: every version; R2 has none) with the read-only restore key;
  * take the newest base backup whose
  * stop sentinel finished (and was uploaded) before the target; select that backup's files and the WAL segments
@@ -19,7 +23,10 @@
  * can upload objects validly encrypted to the public key. So object keys are matched against an allowlist and
  * never used as paths (local and container names are built here), sizes are capped, the timeline is pinned to
  * the base backup's, the oldest version of each key is used, and the server log is parsed for two known lines
- * only, never printed (it can quote row values).
+ * only, never printed (it can quote row values). Nothing added more than WAL_SLACK_MS after the target can stop a
+ * restore to it: sentinels and WAL count by upload time, and what is added to a base backup after its sentinel (which
+ * wal-g uploads last) is left out. Something added earlier can still stop the restore, always with an error or a
+ * WARNING, never by quietly choosing less: restore to a time well before it was added (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -53,7 +60,9 @@ export const WAL_SLACK_MS = 30 * 60_000;
 export const MAX_OBJECTS = 30_000;
 export const MAX_BYTES = 8 * 1024 ** 3;
 const MAX_LISTED = 200_000;
-const MAX_SENTINELS = 100;
+export const MAX_SENTINELS = 100;
+/** An upload to a base backup this long after its stop sentinel was not made by wal-g (its sentinel goes up last). */
+export const BASE_SLACK_MS = 5_000;
 const MAX_JSON_BYTES = 1024 * 1024;
 /** A WAL segment is 16 MiB before compression. */
 const MAX_WAL_PLAIN = 64 * 1024 * 1024;
@@ -103,10 +112,28 @@ export function oldestVersions(versions: Version[]): {
 
 const BASE = /^base_([0-9A-F]{8})([0-9A-F]{16})$/;
 
-/** `<env>/wal/basebackups_005/base_<24 hex>_backup_stop_sentinel.json` → the base backup's name. */
-export function sentinelBase(key: string, env: BackupEnv): string | null {
-  const m = /^(staging|production)\/wal\/basebackups_005\/(base_[0-9A-F]{24})_backup_stop_sentinel\.json$/.exec(key); // prettier-ignore
-  return m?.[1] === env ? (m[2] ?? null) : null;
+/**
+ * A key under `<env>/wal/` → its WAL folder and the rest. The folder is `<cluster id>-<UTC stamp>` as `moz-backup
+ * wal-on` names it (rebuilt from the parsed parts), or "" for `<env>/wal/` itself. Anything else there is ignored.
+ */
+export function inArchive(key: string, env: BackupEnv): { folder: string; rest: string } | null {
+  const m = /^(staging|production)\/wal\/(?:([0-9]{10,20})-([0-9]{8}T[0-9]{6}Z)\/)?((?:wal_005|basebackups_005)\/.*)$/.exec(key); // prettier-ignore
+  if (m?.[1] !== env) return null;
+  const [, , id, stamp, rest = ""] = m;
+  return { folder: id && stamp ? `${id}-${stamp}` : "", rest };
+}
+
+/** Where a WAL folder's objects are: `<env>/wal/<folder>/`, or `<env>/wal/` for "". */
+const archiveRoot = (env: BackupEnv, folder: string): string =>
+  folder === "" ? `${env}/wal/` : `${env}/wal/${folder}/`;
+
+/** `…/basebackups_005/base_<24 hex>_backup_stop_sentinel.json` → its WAL folder and the base backup's name. */
+export function sentinelBase(key: string, env: BackupEnv): { folder: string; base: string } | null {
+  const at = inArchive(key, env);
+  const m = /^basebackups_005\/(base_[0-9A-F]{24})_backup_stop_sentinel\.json$/.exec(
+    at?.rest ?? "",
+  );
+  return at && m?.[1] ? { folder: at.folder, base: m[1] } : null;
 }
 
 export interface Sentinel {
@@ -137,6 +164,8 @@ export function parseSentinel(text: string): Sentinel | null {
 }
 
 export interface BaseCandidate extends Sentinel {
+  /** The WAL folder it is in ("" = `<env>/wal/` itself). */
+  folder: string;
   base: string;
   lastModified?: Date | undefined;
 }
@@ -153,6 +182,23 @@ export function chooseBase(candidates: BaseCandidate[], target: Date): BaseCandi
     if (!best || c.finish > best.finish) best = c;
   }
   return best;
+}
+
+/**
+ * The stop sentinels uploaded by the target, newest first, at most MAX_SENTINELS, and how many more there are. Later
+ * ones are dropped before the cut, so a flood of them can't push out the genuine ones.
+ */
+export function sentinelsBefore(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  target: Date,
+): { newest: Version[]; left: number } {
+  const time = (v: Version) => v.lastModified?.getTime() ?? Infinity;
+  const all = [...objects.values()]
+    .filter((v) => sentinelBase(v.key, env) && time(v) <= target.getTime())
+    .sort((a, b) => time(b) - time(a));
+  const newest = all.slice(0, MAX_SENTINELS);
+  return { newest, left: all.length - newest.length };
 }
 
 export type Kind = "json" | "data" | "wal";
@@ -183,39 +229,76 @@ export function walFile(name: string): { tli: string; segno: string; name: strin
 }
 
 /**
- * What the restore needs: the base backup's files and sentinel, and its timeline's WAL from its start segment
- * up to WAL_SLACK_MS after the target. Throws on an unknown file in the base backup, a missing start segment, or
- * more than MAX_OBJECTS / MAX_BYTES.
+ * The keys in a base backup's folder uploaded after its stop sentinel. wal-g uploads the sentinel last, so it made
+ * none of them: someone with the host's token did.
+ */
+export function addedToBase(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  folder: string,
+  base: string,
+): Set<string> {
+  const root = `${archiveRoot(env, folder)}basebackups_005/${base}`;
+  const finished = objects.get(`${root}_backup_stop_sentinel.json`)?.lastModified?.getTime();
+  if (finished === undefined) return new Set();
+  return new Set(
+    [...objects.values()]
+      .filter((v) => v.key.startsWith(`${root}/`))
+      .filter((v) => (v.lastModified?.getTime() ?? 0) > finished + BASE_SLACK_MS)
+      .map((v) => v.key),
+  );
+}
+
+/**
+ * The data partitions `files_metadata.json` lists that aren't among the selected names; null when it lists none.
+ * wal-g restores whatever partitions are there and doesn't report a missing one.
+ */
+export function missingParts(filesMetadata: unknown, names: string[]): string[] | null {
+  const sets = (filesMetadata as { TarFileSets?: unknown } | null)?.TarFileSets;
+  if (typeof sets !== "object" || sets === null) return null;
+  const listed = Object.keys(sets);
+  if (listed.length === 0) return null;
+  return listed.filter((part) => !names.some((n) => n.endsWith(`/tar_partitions/${part}`)));
+}
+
+/**
+ * What the restore needs from the base backup's own WAL folder: its files and sentinel (without what was added after
+ * it), and its timeline's WAL from its start segment up to WAL_SLACK_MS after the target. Throws on an unknown file in
+ * the base backup, a missing file or start segment, or more than MAX_OBJECTS / MAX_BYTES.
  */
 export function selectObjects(
   objects: Map<string, Version>,
   env: BackupEnv,
+  folder: string,
   base: string,
   target: Date,
 ): Selected[] {
   const m = BASE.exec(base) ?? fail(`not a base backup name: ${printable(base)}`);
   const [, tli = "", startSeg = ""] = m;
-  const root = `${env}/wal/`;
+  const root = archiveRoot(env, folder);
   const baseDir = `${root}basebackups_005/${base}/`;
   const walDir = `${root}wal_005/`;
   const sentinel = `${root}basebackups_005/${base}_backup_stop_sentinel.json`;
   const limit = target.getTime() + WAL_SLACK_MS;
+  const added = addedToBase(objects, env, folder, base);
   const selected: Selected[] = [];
   for (const [key, v] of objects) {
     if (key === sentinel) {
       selected.push({
         ...v,
         kind: "json",
-        name: `${env}/wal/basebackups_005/${base}_backup_stop_sentinel.json`,
+        name: sentinel,
       });
     } else if (key.startsWith(baseDir)) {
+      if (added.has(key)) continue;
+      if (!v.lastModified) fail(`${printable(key)} has no upload time in the listing`);
       const file = baseFile(key.slice(baseDir.length));
       if (!file) fail(`unexpected object in base backup ${base}: ${printable(key)}`);
       else
         selected.push({
           ...v,
           kind: file.kind,
-          name: `${env}/wal/basebackups_005/${base}/${file.name}`,
+          name: `${baseDir}${file.name}`,
         });
     } else if (key.startsWith(walDir)) {
       const wal = walFile(key.slice(walDir.length));
@@ -223,13 +306,16 @@ export function selectObjects(
       if (!wal || wal.tli !== tli || wal.segno < startSeg) continue;
       if (!v.lastModified) fail(`${printable(key)} has no upload time in the listing`);
       if ((v.lastModified?.getTime() ?? Infinity) > limit) continue;
-      selected.push({ ...v, kind: "wal", name: `${env}/wal/wal_005/${wal.name}` });
+      selected.push({ ...v, kind: "wal", name: `${walDir}${wal.name}` });
     }
   }
   const names = new Set(selected.map((s) => s.name));
   const need = [
-    `${env}/wal/basebackups_005/${base}/tar_partitions/pg_control.tar.zst`,
-    `${env}/wal/wal_005/${tli}${startSeg}.zst`,
+    sentinel,
+    `${baseDir}metadata.json`,
+    `${baseDir}files_metadata.json`,
+    `${baseDir}tar_partitions/pg_control.tar.zst`,
+    `${walDir}${tli}${startSeg}.zst`,
   ];
   for (const n of need) if (!names.has(n)) fail(`${n} is missing from the archive`);
   if (!selected.some((s) => /\/part_\d+\.tar\.zst$/.test(s.name))) {
@@ -243,6 +329,58 @@ export function selectObjects(
   const bytes = selected.reduce((sum, s) => sum + s.size, 0);
   if (bytes > MAX_BYTES) fail(`${String(bytes)} bytes to fetch, more than ${String(MAX_BYTES)}`);
   return selected.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+export interface OtherWal {
+  folder: string;
+  /** Set when it is the chosen folder's WAL of another timeline. */
+  timeline?: string;
+  segments: number;
+  from: Date;
+  to: Date;
+}
+
+/**
+ * WAL segments a restore from the chosen base backup doesn't contain: uploaded (by `until`) after the last one of its
+ * own folder and timeline, to another folder or, on another timeline, to the same one. Another folder: a base backup
+ * failed after a `wal-on`, or an older Postgres image went back to `<env>/wal/`. Another timeline: the database was
+ * restored on the same host and no base backup was taken since.
+ */
+export function newerWalElsewhere(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  folder: string,
+  tli: string,
+  until: Date,
+): OtherWal[] {
+  const uploads = new Map<string, { folder: string; tli: string; times: number[] }>();
+  for (const v of objects.values()) {
+    const at = inArchive(v.key, env);
+    const uploaded = v.lastModified?.getTime();
+    if (!at?.rest.startsWith("wal_005/")) continue;
+    const wal = walFile(at.rest.slice("wal_005/".length));
+    if (!wal || uploaded === undefined || uploaded > until.getTime()) continue;
+    // One entry per other folder; the chosen folder has one per timeline.
+    const timeline = at.folder === folder ? wal.tli : "";
+    const key = `${at.folder}/${timeline}`;
+    const entry = uploads.get(key) ?? { folder: at.folder, tli: timeline, times: [] };
+    entry.times.push(uploaded);
+    uploads.set(key, entry);
+  }
+  const newest = (list: number[]) => list.reduce((a, b) => Math.max(a, b), 0);
+  const own = `${folder}/${tli}`;
+  const last = newest(uploads.get(own)?.times ?? []);
+  return [...uploads]
+    .filter(([key]) => key !== own)
+    .map(([, u]) => ({ ...u, later: u.times.filter((t) => t > last) }))
+    .filter(({ later }) => later.length > 0)
+    .map(({ folder: other, tli: timeline, later }) => ({
+      folder: other,
+      ...(timeline === "" ? {} : { timeline }),
+      segments: later.length,
+      from: new Date(later.reduce((a, b) => Math.min(a, b))),
+      to: new Date(newest(later)),
+    }));
 }
 
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
@@ -764,30 +902,44 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned),
       );
 
-      const sentinels = [...objects.values()]
-        .filter((v) => sentinelBase(v.key, o.env))
-        .sort((a, b) => (b.lastModified?.getTime() ?? 0) - (a.lastModified?.getTime() ?? 0))
-        .slice(0, MAX_SENTINELS);
+      const { newest: sentinels, left } = sentinelsBefore(objects, o.env, until);
+      if (left > 0) {
+        log(
+          `WARNING: ${String(sentinels.length + left)} base backups say they finished before ${until.toISOString()}: only the newest ${String(MAX_SENTINELS)} are looked at. wal-g makes about one a week: someone may have added them (RUNBOOK §6)`,
+        );
+      }
       const candidates: BaseCandidate[] = [];
       for (const v of sentinels) {
+        const where = sentinelBase(v.key, o.env);
         const parsed = parseSentinel(await getText(s3, bucket, v, 64 * 1024));
-        if (parsed)
-          candidates.push({
-            ...parsed,
-            base: sentinelBase(v.key, o.env) ?? "",
-            lastModified: v.lastModified,
-          });
+        if (where && parsed) candidates.push({ ...parsed, ...where, lastModified: v.lastModified });
       }
       const chosen =
         chooseBase(candidates, until) ??
         fail(`no base backup under ${o.env}/wal/ finished before ${until.toISOString()}`);
-      const selected = selectObjects(objects, o.env, chosen.base, until);
+      const archive = archiveRoot(o.env, chosen.folder);
+      const added = addedToBase(objects, o.env, chosen.folder, chosen.base).size;
+      if (added > 0) {
+        log(
+          `WARNING: ${String(added)} objects were added to base backup ${chosen.base} after it finished: left out. wal-g doesn't do that: someone used the host's backup token (RUNBOOK §6, §57)`,
+        );
+      }
+      const selected = selectObjects(objects, o.env, chosen.folder, chosen.base, until);
       const bytes = selected.reduce((sum, s) => sum + s.size, 0);
       const walCount = selected.filter((s) => s.kind === "wal").length;
-      log(`base backup ${chosen.base} (finished ${chosen.finish.toISOString()}), ${String(walCount)} WAL files, ${String(bytes)} bytes to fetch`); // prettier-ignore
+      log(`base backup ${chosen.base} in ${archive} (finished ${chosen.finish.toISOString()}), ${String(walCount)} WAL files, ${String(bytes)} bytes to fetch`); // prettier-ignore
       const gap = walGap(selected.filter((s) => s.kind === "wal").map((s) => s.name));
       if (gap)
         log(`WARNING: WAL segment ${gap} is missing from the archive: replay cannot pass it`);
+      const tli = BASE.exec(chosen.base)?.[1] ?? "";
+      const lost = newerWalElsewhere(objects, o.env, chosen.folder, tli, until).map(
+        (w) =>
+          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use`,
+      );
+      // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would.
+      // A lost host is still restored: the loss is named, now and in the result.
+      if (lost.length > 0 && o.target === "latest" && !volume) fail(lost.join("; "));
+      for (const line of lost) log(`WARNING: ${line}`);
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));
       if (touched.length > 0) {
         log(
@@ -811,6 +963,13 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           fail(`${printable(s.key)} is not an OpenPGP message`);
         }
       });
+      const listing = selected.findIndex((s) => s.name.endsWith("/files_metadata.json"));
+      const missing =
+        missingParts(JSON.parse(readFileSync(files[listing] ?? "", "utf8")), selected.map((s) => s.name)) ??
+        fail(`the files_metadata.json of base backup ${chosen.base} lists no data partitions`); // prettier-ignore
+      if (missing.length > 0) {
+        fail(`base backup ${chosen.base} has no ${printable(missing[0] ?? "")}, which its files_metadata.json lists`); // prettier-ignore
+      }
       log(`downloaded ${String(selected.length)} objects; every data object is OpenPGP ciphertext`);
 
       importPinnedKey(home, o.keyFile, o.constants.fingerprint);
@@ -904,18 +1063,26 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         "-i",
         SAFE_PATH,
         "HOME=/tmp",
-        `WALG_FILE_PREFIX=${RESTORE}/${o.env}/wal`,
+        `WALG_FILE_PREFIX=${RESTORE}/${archive.slice(0, -1)}`,
       ];
       const fetched = dx(
         [container, ...walEnv, "wal-g", "backup-fetch", PGDATA, chosen.base],
         30 * 60_000,
       );
       if (fetched.status !== 0) fail(`wal-g could not unpack base backup ${chosen.base}`);
+      if (chosen.folder !== "") {
+        const control = dx([container, ...walEnv, "pg_controldata", PGDATA], 30_000);
+        const id = /^Database system identifier: +(\d+)$/m.exec(control.stdout || "")?.[1];
+        if (control.status !== 0 || id !== chosen.folder.split("-")[0]) {
+          fail(
+            `base backup ${chosen.base} is not from the database cluster its folder ${archive} names`,
+          );
+        }
+      }
       // Settings come from the image and the command line only: the restored auto.conf is emptied.
       const prep = dx([container, "sh", "-c", 'chmod 0700 "$1" && : > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
       if (prep.status !== 0) fail("could not prepare the restored data directory");
 
-      const tli = Number.parseInt(BASE.exec(chosen.base)?.[1] ?? "1", 16);
       const settings = [
         // PG 17 image (infra/postgres/Dockerfile): its sample config, ident file and our pg_hba (peer only).
         "config_file=/usr/share/postgresql/postgresql.conf.sample",
@@ -933,7 +1100,9 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         "timezone=UTC",
         "log_timezone=UTC",
         'restore_command=wal-g wal-fetch "%f" "%p"',
-        `recovery_target_timeline=${String(tli)}`,
+        // The base backup's own timeline. By number, any timeline after the first needs its history file, which a host
+        // rebuilt from a restore never archived (KI-287).
+        "recovery_target_timeline=current",
         ...targetSettings(o.target),
       ];
       const start = dx(
@@ -979,6 +1148,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
       ];
       log(checks[0] ?? "");
+      checks.push(...lost.map((line) => `wal_folder|warn|${line}`));
 
       const sql = readFileSync(path.join(o.repoRoot, "infra", "backup", "checks.sql"), "utf8");
       const r = dx(

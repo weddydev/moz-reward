@@ -79,6 +79,15 @@ if [[ -z "${VPS_SSH_USER:-}" ]]; then
   echo "Set VPS_SSH_USER to your own VPS admin user (one of: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ' -)); never guess it (KI-132)." >&2
   exit 2
 fi
+# It ends up in ssh's arguments and the remote shell string: only a plain Unix user name (P2-16 T security review LOW 2).
+[[ "$VPS_SSH_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || {
+  echo "VPS_SSH_USER must be a user name (lower-case letters, digits, _ and -)" >&2
+  exit 2
+}
+[[ -f infra/host/files/admins/$VPS_SSH_USER.pub ]] || {
+  echo "$VPS_SSH_USER is no VPS admin user (infra/host/files/admins has: $(ls infra/host/files/admins | sed 's/\.pub$//' | paste -sd' ' -))" >&2
+  exit 2
+}
 export VPS_SSH_USER
 if ! ssh-add -l >/dev/null 2>&1; then
   echo 'No key in ssh-agent. Run: eval "$(ssh-agent -s)" && ssh-add ~/.ssh/moz_admin   (then run this again in the same terminal)' >&2
@@ -94,7 +103,9 @@ default_user="$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env 2>/dev/
   exit 2
 }
 
-cookie_dir="$(umask 077 && mkdir -p "$HOME/.cache/moz-staging" && echo "$HOME/.cache/moz-staging")"
+# shellcheck source=lib/staging-cache-dir.sh
+source scripts/lib/staging-cache-dir.sh
+cookie_dir="$(staging_cache_dir)" || exit 2
 # Step K4 (review MEDIUM 2; KI-341): one run at a time. The lock is held on fd 9 for the whole run, children included
 # (a gate still running after its wrapper was killed keeps it), and a stopped run keeps it too. Taken before anything
 # below deletes a file or asks a question, so a refused run changes nothing. The file stays (deleting it would let a

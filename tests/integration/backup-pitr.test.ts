@@ -11,9 +11,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+  ListObjectVersionsCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { verifyPitr, type PitrOptions } from "../../scripts/backup-pitr";
+import {
+  BASE_SLACK_MS,
+  MAX_SENTINELS,
+  verifyPitr,
+  type PitrOptions,
+} from "../../scripts/backup-pitr";
 import { gpgPath } from "../../scripts/lib/backup-common";
 import { templateName } from "../support/db";
 
@@ -154,6 +165,14 @@ const admin = new S3Client({
   forcePathStyle: true,
   credentials: { accessKeyId: "moz", secretAccessKey: "moz-minio-local" },
 });
+const put = (key: string, body: Buffer | string) =>
+  admin.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body }));
+/** Removes every version of every object whose key starts with `prefix`. */
+async function purge(prefix: string): Promise<void> {
+  const page = await admin.send(new ListObjectVersionsCommand({ Bucket: BUCKET, Prefix: prefix }));
+  for (const o of [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])])
+    await admin.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: o.Key, VersionId: o.VersionId })); // prettier-ignore
+}
 const workDirs = () => readdirSync(tmpdir()).filter((f) => f.startsWith("moz-backup-pitr-"));
 const containerGone = () =>
   must("docker", ["ps", "-aq", "--filter", "name=^moz-verify-staging-pitr$"]).toString().trim() === ""; // prettier-ignore
@@ -317,6 +336,20 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     ]);
   });
 
+  it("[P5-12] wal-g uploads the stop sentinel last, and lists its data partitions in files_metadata.json", async () => {
+    const prefix = `staging/wal/basebackups_005/${baseName}`;
+    const { Contents = [] } = await admin.send(
+      new ListObjectsV2Command({ Bucket: BUCKET, Prefix: prefix }),
+    );
+    const uploaded = (o: { LastModified?: Date | undefined } | undefined) => o?.LastModified?.getTime() ?? NaN; // prettier-ignore
+    const sentinel = uploaded(Contents.find((o) => o.Key?.endsWith("_stop_sentinel.json")));
+    const rest = Contents.filter((o) => o.Key?.startsWith(`${prefix}/`));
+    expect(rest).toHaveLength(5);
+    for (const o of rest) expect(uploaded(o), o.Key).toBeLessThanOrEqual(sentinel);
+    const meta = JSON.parse(mc(`mc cat local/${BUCKET}/${prefix}/files_metadata.json`).toString()) as { TarFileSets: Record<string, string[]> }; // prettier-ignore
+    expect(Object.keys(meta.TarFileSets).filter((k) => k !== "pg_control.tar.zst").sort()).toEqual(["backup_label.tar.zst", "part_001.tar.zst"]); // prettier-ignore
+  });
+
   it("[P0-15] restores to the target time: rows before it are there, rows after are not, every check passes; an overwrite is ignored; nothing is left behind", async () => {
     // A second, later version of a segment recovery needs (what a leaked write key could upload).
     await admin.send(new PutObjectCommand({ Bucket: BUCKET, Key: `staging/wal/wal_005/${startSegment}.zst`, Body: encrypt(Buffer.from("not wal")) })); // prettier-ignore
@@ -342,6 +375,29 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(containerGone()).toBe(true);
     // No new work dir (a set difference: the run may also remove an earlier killed run's leftovers, KI-213).
     expect(workDirs().filter((d) => !before.has(d))).toEqual([]);
+  }, 600_000);
+
+  it("[P5-12] objects added later with the host's token (junk and a partition in the base backup's folder, a flood of sentinels) don't stop a restore to a time before them", async () => {
+    const dir = `staging/wal/basebackups_005/${baseName}`;
+    const flood = "staging/wal/basebackups_005/base_00000001EEEE";
+    await pause(BASE_SLACK_MS + 1_000);
+    try {
+      await put(`${dir}/junk.bin`, "x");
+      await put(`${dir}/tar_partitions/part_999.tar.zst`, tampered());
+      const claims = JSON.stringify({ FinishTime: new Date(target.getTime() - 500).toISOString() });
+      for (let i = 0; i < MAX_SENTINELS; i++)
+        await put(`${flood}${String(i).padStart(12, "0")}_backup_stop_sentinel.json`, claims);
+      const lines: string[] = [];
+      const result = await verifyPitr(opts({ log: (l) => lines.push(l), testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } })); // prettier-ignore
+      expect(result.error).toBeUndefined();
+      expect(result.testOutput).toBe("A");
+      expect(result.checks[0]).toContain(baseName);
+      expect(lines.join("\n")).toMatch(/WARNING: 2 objects were added to base backup base_[0-9A-F]{24} after it finished/); // prettier-ignore
+    } finally {
+      await purge(`${dir}/junk.bin`);
+      await purge(`${dir}/tar_partitions/part_999.tar.zst`);
+      await purge(flood);
+    }
   }, 600_000);
 
   it("[P5-12] replays to the end of the archive for a lost host, into the environment's volume, and leaves a cluster that starts on its own", async () => {
@@ -401,19 +457,49 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(result.error).toBe(`the private key is not the backup key ${FPR}`);
   }, 300_000);
 
-  it.each([
-    ["a WAL object with a flipped byte", () => `staging/wal/wal_005/${startSegment.slice(0, 8)}00000000000000F1.zst`, tampered],
-    ["a base backup partition with a flipped byte", () => `staging/wal/basebackups_005/${baseName}/tar_partitions/part_002.tar.zst`, tampered],
-  ])("[P0-15] fails on %s (the plaintext gpg already wrote is never used)", async (_what, keyOf, body) => {
-    const key = keyOf();
-    await admin.send(new PutObjectCommand({ Bucket: BUCKET, Key: key, Body: body() }));
+  it("[P0-15] fails on a WAL object with a flipped byte (the plaintext gpg already wrote is never used)", async () => {
+    const key = `staging/wal/wal_005/${startSegment.slice(0, 8)}00000000000000F1.zst`;
+    await put(key, tampered());
     try {
       const result = await verifyPitr(opts());
       expect(result.ok).toBe(false);
       expect(result.error).toBe(`gpg could not decrypt ${key}`);
       expect(containerGone()).toBe(true);
     } finally {
-      mc(`mc rm --versions --force local/${BUCKET}/${key} >/dev/null`);
+      await purge(key);
+    }
+  }, 300_000);
+
+  // Forged copies of the base backup in a folder of their own, each finished by its sentinel, so nothing in them is
+  // "added later": what is wrong inside must still fail the run.
+  it.each([
+    ["a partition with a flipped byte", "tampered", /^gpg could not decrypt staging\/wal\/\d+-20261224T180000Z\/.*\/part_001\.tar\.zst$/],
+    ["a partition missing that wal-g listed", "unlisted", /has no part_002\.tar\.zst, which its files_metadata\.json lists$/],
+  ])("[P0-15] fails on a base backup with %s", async (_what, how, error) => {
+    const id = psql("SELECT system_identifier FROM pg_control_system()");
+    const copy = `staging/wal/${id}-20261224T180000Z/`;
+    const from = `local/${BUCKET}/staging/wal`;
+    const to = `local/${BUCKET}/${copy}`;
+    const sentinel = `basebackups_005/${baseName}_backup_stop_sentinel.json`;
+    const dir = `basebackups_005/${baseName}`;
+    try {
+      mc(`mc cp --recursive ${from}/${dir}/ ${to}${dir}/ >/dev/null && mc cp --recursive ${from}/wal_005/ ${to}wal_005/ >/dev/null`); // prettier-ignore
+      if (how === "tampered") {
+        await purge(`${copy}${dir}/tar_partitions/part_001.tar.zst`);
+        await put(`${copy}${dir}/tar_partitions/part_001.tar.zst`, tampered());
+      } else {
+        const meta = JSON.parse(mc(`mc cat ${to}${dir}/files_metadata.json`).toString()) as { TarFileSets: Record<string, string[]> }; // prettier-ignore
+        meta.TarFileSets["part_002.tar.zst"] = ["/base/1/1"];
+        await purge(`${copy}${dir}/files_metadata.json`);
+        await put(`${copy}${dir}/files_metadata.json`, JSON.stringify(meta));
+      }
+      mc(`mc cp ${from}/${sentinel} ${to}${sentinel} >/dev/null`);
+      const result = await verifyPitr(opts({ target: "latest" }));
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatch(error);
+      expect(containerGone()).toBe(true);
+    } finally {
+      await purge(copy);
     }
   }, 300_000); // prettier-ignore
 
@@ -447,4 +533,80 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
       mc(`mc rm --versions --force local/${BUCKET}/${key} >/dev/null`);
     }
   }, 300_000);
+
+  it("[P5-12] restores from the WAL folder of the newest wal-on; newer WAL elsewhere fails a proof to the latest; a folder of another cluster is refused", async () => {
+    const id = psql("SELECT system_identifier FROM pg_control_system()");
+    const folder = `${id}-20261224T190000Z`;
+    const file = path.join(LEVER_DIR, "wal-folder");
+    writeFileSync(file, `${folder}\n`, { mode: 0o644 });
+    const base = sh("docker", ["exec", "-u", "postgres", PG, "/usr/local/bin/moz-walg", "backup-push"]); // prettier-ignore
+    expect(base.status, base.stderr.toString().slice(-600)).toBe(0);
+    psql("INSERT INTO pitr_probe VALUES ('C')");
+    await archiveNow();
+    const latest = opts({ target: "latest", testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } }); // prettier-ignore
+    const lines: string[] = [];
+    const good = await verifyPitr({ ...latest, log: (l) => lines.push(l) });
+    expect(good.error).toBeUndefined();
+    expect(good.testOutput).toBe("A,B,C");
+    expect(lines.join("\n")).toContain(` in staging/wal/${folder}/ (finished `);
+
+    // The same objects under another cluster's name (newer uploads, so they are chosen): the restored id gives it away.
+    const foreign = "7588269999999999999-20261224T200000Z";
+    mc(`mc cp --recursive local/${BUCKET}/staging/wal/${folder}/ local/${BUCKET}/staging/wal/${foreign}/ >/dev/null`); // prettier-ignore
+    try {
+      const refused = await verifyPitr(latest);
+      expect(refused.error).toMatch(/is not from the database cluster its folder staging\/wal\/7588269999999999999-/); // prettier-ignore
+    } finally {
+      mc(`mc rm --recursive --versions --force local/${BUCKET}/staging/wal/${foreign}/ >/dev/null`);
+    }
+
+    // An older image ignores the file: WAL goes back to staging/wal/, without a base backup of its own there.
+    rmSync(file);
+    psql("INSERT INTO pitr_probe VALUES ('D')");
+    await archiveNow();
+    const lost = await verifyPitr(latest);
+    expect(lost.ok).toBe(false);
+    expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use$/); // prettier-ignore
+    expect(containerGone()).toBe(true);
+  }, 900_000);
+
+  it("[P5-12] a host rebuilt from a restore (timeline 2, whose history file is not in the archive) can be restored again from its own backups", async () => {
+    const volume = "moz-staging_pgdata";
+    const rebuilt = `moz-pitr-rebuilt-${String(process.pid)}`;
+    const lever = path.join(T, "lever2");
+    sh("docker", ["volume", "rm", volume]);
+    try {
+      // The lost host: its last segments (the test above) went to staging/wal/, which a real restore names and survives.
+      const restored = await verifyPitr(opts({ target: "latest", intoVolume: true }));
+      expect(restored.error).toBeUndefined();
+      expect(restored.checks.some((c) => /^wal_folder\|warn\|staging\/wal\/ holds \d+ newer WAL files/.test(c))).toBe(true); // prettier-ignore
+      must("docker", ["rm", "-f", PG]);
+
+      mkdirSync(lever, { mode: 0o755 });
+      chmodSync(lever, 0o755);
+      must("docker", ["run", "-d", "--name", rebuilt, "--platform", "linux/amd64", "--network", NET, "--user", "999:999", "-v", `${volume}:/var/lib/postgresql/data`, "-v", `${CONF}:/run/moz/walg:ro`, "-v", `${lever}:/run/moz/backup-lever:ro`, "-e", "POSTGRES_PASSWORD=not-used", IMAGE, "postgres", "-c", "archive_mode=on", "-c", "archive_command=/usr/local/bin/moz-walg wal-push %p"]); // prettier-ignore
+      const inNew = (...args: string[]) =>
+        sh("docker", ["exec", "-u", "postgres", rebuilt, ...args]);
+      const sql = (q: string) =>
+        inNew("psql", "-X", "-A", "-t", "-d", "postgres", "-c", q).stdout.toString().trim();
+      await until(() => inNew("pg_isready", "-q").status === 0, "the rebuilt cluster to start");
+      const id = inNew("/usr/local/bin/moz-walg", "cluster-id").stdout.toString().trim();
+      writeFileSync(path.join(lever, "wal-folder"), `${id}-20261224T210000Z\n`, { mode: 0o644 });
+      const base = inNew("/usr/local/bin/moz-walg", "backup-push");
+      expect(base.status, base.stderr.toString().slice(-600)).toBe(0);
+      sql("INSERT INTO pitr_probe VALUES ('R')");
+      const last = sql("SELECT pg_walfile_name(pg_current_wal_lsn())");
+      expect(last.slice(0, 8)).toBe("00000002");
+      sql("SELECT pg_switch_wal()");
+      await until(() => sql("SELECT coalesce(last_archived_wal, '') FROM pg_stat_archiver") >= last, "the rebuilt cluster's WAL"); // prettier-ignore
+
+      const again = await verifyPitr(opts({ target: "latest", testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } })); // prettier-ignore
+      expect(again.error).toBeUndefined();
+      expect(again.testOutput).toBe("A,B,C,R");
+      expect(again.checks[0]).toContain("base_00000002");
+    } finally {
+      sh("docker", ["rm", "-f", rebuilt]);
+      sh("docker", ["volume", "rm", volume]);
+    }
+  }, 900_000);
 });

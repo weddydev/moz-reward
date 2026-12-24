@@ -1,7 +1,8 @@
 import "server-only";
 /**
  * Server action and route handler template (ENGINEERING §4, SECURITY §3). Every mutation runs these steps:
- *   1. authenticate   – load the session once; anonymous callers stop here unless the action is `public`
+ *   1. authenticate   – load the session once; anonymous callers stop here unless the action is `public`,
+ *                       and so does the synthetic checks' account (it may only load pages)
  *   2. validate       – strict Zod schema (lengths, ranges, enums)
  *   3. authorise      – `authorize(input, principal)` calls a require* policy and returns the scope context
  *   4. rate limit     – optional, per user (or per IP for anonymous callers) unless a key is given
@@ -31,6 +32,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import type { AuditAction } from "@/lib/audit-catalog";
 import { requestIdOr } from "@/lib/request-id";
+import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { Scope } from "@/server/authz/scope";
@@ -172,6 +174,8 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
 ): Promise<Out> {
   const principal = await currentPrincipal();
   if (!principal && !spec.public) throw new AppError("UNAUTHENTICATED");
+  // P5-12 (step D security review LOW 3): the synthetic checks only load pages, so a leaked session of theirs runs nothing.
+  if (principal?.userId === SYNTHETIC_USER_ID) throw new AppError("FORBIDDEN");
 
   const parsed = spec.input.safeParse(raw);
   if (!parsed.success) throw validationError(parsed.error);

@@ -71,6 +71,12 @@ check_origin_mtls() { [[ $1 == staging ]] || return 0; echo mtls >>"$LOG"; ! has
 check_published_ports() { echo "ports $2" >>"$LOG"; }
 docker() {
   echo "docker $*" >>"$LOG"
+  # An image without the subcommand answers 64 (P5-12 step H).
+  if [[ $* == *"moz-walg cluster-id" ]]; then
+    if has_fail cluster-id-once && [[ ! -e $T/asked ]]; then : >"$T/asked"; return 1; fi
+    if has_fail cluster-id; then return 1; fi
+    cat "$T/cluster-id" 2>/dev/null || return 64; return 0
+  fi
   case "$1 $2" in
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
@@ -175,6 +181,43 @@ describe(
       expect(release("staging", "current")).toBe(SHA);
       expect(release("staging", "previous")).toBe(PREV);
       expect(ups(r.calls, PREV)).toEqual([]);
+    });
+
+    it.each([
+      ["no WAL folder was chosen", null, null, false],
+      ["its Postgres uses the folder", "7588261234567890123", "7588261234567890123", false],
+      ["an older image ignores the folder", "7588261234567890123", null, true],
+      ["the folder is another cluster's", "7588261234567890123", "7588269999999999999", true],
+    ])(
+      "[P5-12] after a release, %s: the release stands; a folder out of use alerts (backup:base-failed)",
+      (_what, folder, running, alerts) => {
+        mkdirSync(path.join(t, "etc", "staging", "backup-lever"), { recursive: true });
+        if (folder)
+          writeFileSync(
+            path.join(t, "etc", "staging", "backup-lever", "wal-folder"),
+            `${folder}-20261224T190000Z\n`,
+          );
+        if (running) writeFileSync(path.join(t, "cluster-id"), `${running}\n`);
+        const r = run(`cmd_release staging ${SHA}`);
+        expect(r.status).toBe(0);
+        expect(release("staging", "current")).toBe(SHA);
+        expect(r.calls.some((c) => c.includes("backup:base-failed"))).toBe(alerts);
+        expect(r.stderr.includes("sudo moz-backup wal-on staging")).toBe(alerts);
+      },
+    );
+
+    it.each([
+      ["one failed answer is asked again", "cluster-id-once", false],
+      ["no answer twice alerts", "cluster-id", true],
+    ])("[P5-12] after a release, the WAL folder check: %s", (_what, fail, alerts) => {
+      const id = "7588261234567890123";
+      mkdirSync(path.join(t, "etc", "staging", "backup-lever"), { recursive: true });
+      writeFileSync(path.join(t, "etc", "staging", "backup-lever", "wal-folder"), `${id}-20261224T190000Z\n`); // prettier-ignore
+      writeFileSync(path.join(t, "cluster-id"), `${id}\n`);
+      const r = run(`WAL_FOLDER_RETRY_SECONDS=0; cmd_release staging ${SHA}`, fail);
+      expect(r.status).toBe(0);
+      expect(r.calls.filter((c) => c.endsWith("moz-walg cluster-id"))).toHaveLength(2);
+      expect(r.calls.some((c) => c.includes("backup:base-failed"))).toBe(alerts);
     });
 
     it("[P0-15] a failing migration stops before any replica is switched; the previous release stays recorded", () => {
@@ -913,6 +956,52 @@ describe(
       expect(readFileSync(helper, "utf8")).toMatch(
         /^main\(\) \{[\s\S]*^ {2}WORKER_ENV_KIND=daemon$/m,
       );
+    });
+
+    it("[P5-12] staging's synthetic login reaches Compose in its environment, never in a process argument", () => {
+      write("worker.env");
+      const bin = path.join(t, "auth-bin");
+      mkdirSync(bin, { recursive: true });
+      mkdirSync(path.join(t, "rel", "infra"), { recursive: true });
+      // Every process compose() starts is logged with its arguments; `docker` also logs the variable and its stdin.
+      writeFileSync(
+        path.join(bin, "docker"),
+        `#!/bin/bash\necho "docker $*"; echo "value=\${SYNTHETIC_BASIC_AUTH-unset}"; echo "stdin=$(cat)"\n`,
+        { mode: 0o755 },
+      );
+      const go = (call: string) =>
+        spawnSync(
+          bash,
+          [
+            "-c",
+            String.raw`source <(sed "s|^readonly SAFE_PATH=|&$MOZ_BIN:|" "$1")
+              etc_dir() { echo "$MOZ_T/etc/$1"; }
+              release_dir() { echo "$MOZ_T/rel"; }; pg_image() { echo pg; }
+              current_release() { echo ${SHA}; }; ensure_synthetic_auth() { :; }
+              secret() { printf 'p@ss "w\ord$x'; }
+              env() { printf 'env %s
+' "$@"; command env "$@"; }
+              ${call}`,
+            "_",
+            helper,
+          ],
+          {
+            encoding: "utf8",
+            input: "from-stdin",
+            env: { ...process.env, MOZ_T: t, MOZ_BIN: bin },
+          },
+        );
+      const r = go("cmd_synthetic staging ci");
+      const lines = (r.stdout + r.stderr).split("\n");
+      expect(r.status, r.stderr).toBe(0);
+      expect(lines).toContain(String.raw`value=synthetic:p@ss "w\ord$x`);
+      expect(lines).toContain("stdin=from-stdin");
+      const argv = lines.filter((l) => l.startsWith("env ") || l.startsWith("docker "));
+      expect(argv.some((l) => l.includes("-e SYNTHETIC_BASIC_AUTH worker"))).toBe(true);
+      expect(argv.join("\n")).not.toContain("p@ss");
+      // Every other call, and production's checks, have no such variable at all.
+      expect(go(`compose staging ${SHA} ps`).stdout).toContain("value=unset");
+      expect(go("cmd_synthetic production ci").stderr).toContain("value=unset");
     });
 
     it("[P5-12] before the first write-env after harden.sh (no smaller files) nothing changes", () => {

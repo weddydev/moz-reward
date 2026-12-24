@@ -51,6 +51,8 @@ So for days a new release runs with the old host scripts, and after `harden.sh` 
 
 ## 2b. Deferred to P5-12 step H (to be proven on R2)
 
+**Built 24 Dec 2026 on `wip/fu-A-walfolder` (item `fu-A-walfolder`), A and B with the design check's requirements.** The host file is `backup-lever/wal-folder`. Order for going live: (1) land alone at a quiet hour; the Deploy rebuilds the image and restarts staging's Postgres; check `pg_stat_archiver`. (2) `harden.sh` inside a freeze. (3) `sudo moz-backup wal-on staging`; check the new folder in the bucket and `last_archived_wal`. (4) `backup:verify --wal` for a time after (3), and for one before it. Steps 1 and 2 work in either order.
+
 ### A. WAL re-push (C-232 M1): narrow the window (Release)
 - **Problem:** wal-g pushes the asked-for segment and, in the background, others that are waiting. A push that was stored but not recorded is pushed again; the bucket lock refuses it and archiving stops (loudly) until `wal-off` / `wal-on`.
 - **Change:** `moz-walg` passes `WALG_UPLOAD_CONCURRENCY=1` for `wal-push`, so only the segment Postgres asked for is sent. `backup-push` keeps 2.
@@ -79,7 +81,7 @@ So for days a new release runs with the old host scripts, and after `harden.sh` 
 - **Rollout, riskiest point:** any change in `infra/postgres/` changes the image hash, so the next Deploy builds the image on the VPS and restarts staging's Postgres (seconds without a database). One landing, at a quiet hour, then check `pg_stat_archiver`.
 
 ## 3. Left out, with the reason
-- **`pg_read_all_stats` (item 8):** can't be narrowed safely without a migration. A function in `bootstrap.sql` alone would be missing locally and in CI, which don't run that file. Taking the right away also breaks a rollback: the previous release's audit export would no longer see other sessions' open transactions and could move past rows still being written, with no error. It needs 0152 or later (add the function, switch the export), then the revoke one release later. Stays with P5-14.
+- **`pg_read_all_stats` (item 8):** can't be narrowed safely without a migration. A function in `bootstrap.sql` alone would be missing locally and in CI, which don't run that file. Taking the right away also breaks a rollback: the previous release's audit export would no longer see other sessions' open transactions and could move past rows still being written, with no error. It needs 0152 or later (add the function, switch the export), then the revoke one release later. Stays with P5-14. **Corrected 25 Dec (fu-A-p512low):** the migration also needs an owner role with the stats right, which only `bootstrap.sql` can create on a server, so release 1 changes the Postgres image as well (FOLLOWUPS has the order).
 - **Rest of the P0-E line:**
   - *Env files written before the release:* fixing it means keeping and restoring older secret files on the host, and a wrong restore is worse than the problem. Releases ignore settings they don't know.
   - *Demo sign-in check before `record_release`:* a slow first sign-in (seen in the rehearsal) would then roll back a healthy staging, and the usual cause, seed data, isn't undone by a rollback. The deploy already goes red.

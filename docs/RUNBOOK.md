@@ -126,7 +126,7 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 
 *(P0-15)* When a release misbehaves and a fix isn't minutes away.
 1. `gh workflow run deploy.yml -f environment=<staging|production> -f action=rollback`. The host switches web-1, web-2 and the worker back to its **recorded previous release** (`/var/lib/moz/<env>/release-previous`; `sudo moz-deploy status <env>` prints current and previous). No rebuild: the host keeps the newest 3 images plus the current and previous release's. A rollback runs during a demo freeze too.
-2. **A second rollback flips back** to the release you just left (previous and current swap). To go further back you'd deploy that older SHA (§4 command with its `sha`), but **prefer rolling forward**: a deploy re-runs **that** release's `bootstrap.sql` (and on staging its demo seed), and an older bootstrap can undo newer grants (e.g. releases before P5-07 revoke `pg_read_all_stats` from `moz_worker`, which breaks the audit export). Only after reading the older release's `bootstrap.sql` against today's.
+2. **A second rollback flips back** to the release you just left (previous and current swap). To go further back you'd deploy that older SHA (§4 command with its `sha`), but **prefer rolling forward**: a deploy re-runs **that** release's `bootstrap.sql` (and on staging its demo seed), and an older bootstrap can undo newer grants (e.g. releases before P5-07 revoke `pg_read_all_stats` from `moz_worker`, which breaks the audit export). Only after reading the older release's `bootstrap.sql` against today's. After deploying a SHA from before the WAL folders (P5-12 step H), run `sudo moz-backup wal-on <env>` (§6 "WAL folders"; the Deploy log warns and `backup:base-failed` alerts).
 3. The rollback job runs **no smoke** of its own: check by hand (`/api/health/ready` 200, `sudo moz-deploy status <env>`, the pages the release touched; staging: the "Staging stays unbroken" checks).
 4. **Across a migration:** migrations are expand-only by default: the migration linter (`scripts/check-migrations.ts`, in `pnpm lint` and CI) refuses destructive statements (drop, rename, type change, `SET NOT NULL`, truncate, delete) unless the file carries a `-- contract:` line, and a non-concurrent index on an existing table. So the previous image runs on the new schema and the rollback needs no database step. Never roll a migration back by hand. A release is **not** backward-compatible when the previous release would break on it: any migration with a `-- contract:` line (drop/rename of something the previous release may still read), and a `VALIDATE CONSTRAINT` or a new `CHECK`/trigger that refuses rows the old code still writes (the linter doesn't catch these: read the release's migrations). Such a release says so in its commit and SESSION_LOG; if it misbehaves, **roll forward** (fix and deploy) instead of rolling back, or deploy a release older than the contract step only after checking it doesn't read what was dropped.
 5. **Worked when:** as §4, with `APP_RELEASE` back to the previous SHA. Write down why and the times in SESSION_LOG.
@@ -147,7 +147,7 @@ When data is lost or corrupted (or after §14). Targets: RPO ≤ 5 min (WAL), RT
    sudo docker exec moz-<env>-worker-1 node cli/relay.mjs --replay-since "2026-11-10T14:05:00+00:00"
    ```
    (`pnpm relay` is the same command in a local checkout; the host has no pnpm.) The worker's own sweep picks up jobs lost more than 10 min ago as soon as it runs, so a smaller number than expected is normal, and nothing runs twice: both use the outbox id as the job id. More than 24 h back needs `--force` (a typo there re-sends days of side effects).
-5. Start the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives.
+5. Start the web. **Worked when:** System page fresh with no alerts, outbox waiting = 0, a test sign-in email arrives. Then, **after any restore, run `sudo moz-backup wal-on <env>`**: a point-in-time restore continues on a new WAL timeline, which the older base backups can't use, so without a new base backup everything written until Sunday's could not be restored.
 
 **Prove a backup restores: `pnpm backup:verify` (P0-15 D3; every phase end, H-29; monthly after launch).** The
 host never holds the private key, so only this proves the uploaded dumps decrypt. On an encrypted laptop disk,
@@ -183,6 +183,15 @@ container) and the bytes go straight into a tmpfs of a scratch container with no
 base backup and Postgres replays WAL to the target and promotes; then `checks.sql`. **Worked when:** a
 `pitr|pass|…` line names the base backup and where recovery stopped, and the last line is `backup:verify: PASS`.
 "The archived WAL ends before …" means the target is too recent (or WAL was uploaded late): pick an earlier time.
+"… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
+"WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
+(step 5). Either way: run `sudo moz-backup wal-on <env>`.
+**Files someone added with the host's backup token** can't stop a restore to a time more than 30 min before they were added
+(WAL is read up to 30 min after the target): later WAL and base backups don't count, and what was put into a base backup's folder after it finished is left out (the WARNING "…
+objects were added to base backup …" names it: treat it as a leaked token, §57). Files added earlier can stop
+it, always with an error or a WARNING, never by restoring less in silence: a made-up base backup is chosen as the newest
+and fails ("… is missing from the archive"), more than 100 of them give "only the newest 100 are looked at". Then pick a
+`--target-time` more than 30 min before the first of them was uploaded (the bucket's Last Modified).
 "No base backup … finished before …": run `sudo moz-backup base <env>` on the host, or pick a later time.
 - Never `gpg --decrypt` a wal-g object by hand: wal-g writes text-mode literal packets and gpg rewrites their line
   endings, which corrupts the zstd stream. `gpg --output - --unwrap` keeps the bytes; backup:verify does this.
@@ -200,10 +209,20 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - **The bucket unreachable (R2 down) or the key pair wrong, and `pg_wal` growing** (disk alert, §12): `sudo moz-backup wal-off <env>` sets
   the lever (`/etc/moz/<env>/backup-lever/archive-off`, root-owned, mounted read-only into Postgres). Segments are
   then passed over and recycled. Point-in-time recovery has a **gap** from that moment; nightly dumps continue.
-- **As soon as the bucket works again:** `sudo moz-backup wal-on <env>`. It removes the lever and takes a base backup at
+- **As soon as the bucket works again:** `sudo moz-backup wal-on <env>`. It starts a new WAL folder, removes the lever and takes a base backup at
   once, so point-in-time recovery restarts from there. Never remove the file by hand without that backup.
 - A new environment starts with the lever set (`moz-deploy init-env`): the first deploy with the backup token
   (H-102) writes `/etc/moz/<env>/walg/walg.env`; then run `wal-on` once.
+- **WAL folders (P5-12 step H).** Every `wal-on` starts a new folder, `<env>/wal/<cluster id>-<UTC stamp>/`, so a new
+  or restored database never meets locked objects of an earlier one. The name is in
+  `/etc/moz/<env>/backup-lever/wal-folder` (root-owned; never edit it by hand). Until the first `wal-on` with this
+  `moz-backup`, there is no such file and WAL goes to `<env>/wal/` itself. A restore finds the right folder by itself
+  and never mixes two.
+  - **"WAL failing" with `moz-walg: … wal-folder is for another database cluster` (or `is malformed`, `can't be read`)**
+    in the Postgres log: the data volume was replaced. `sudo moz-backup wal-on <env>`.
+  - **"doesn't archive to its WAL folder"** in a Deploy log or the `moz-backup` journal (`backup:base-failed` alerts, and
+    again every night): an older release's Postgres image runs, which ignores the file and writes to `<env>/wal/`,
+    where no current base backup is. `sudo moz-backup wal-on <env>` now, and once more after the next newer Deploy.
 - **Moving an environment from B2 to R2 (H-102, once per environment).** The R2 bucket `moz-backups-<env>` exists
   with its 35-day lifecycle (and the `<env>/dumps/` and `<env>/wal/` lock rules, 30 days each), and `R2_BACKUP_ACCESS_KEY_ID_<ENV>` /
   `R2_BACKUP_SECRET_ACCESS_KEY_<ENV>` are set; `S3_ENDPOINT_<ENV>` is already the account's R2 endpoint. (1) Install
@@ -235,23 +254,31 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   `docker logs moz-<env>-postgres-1` (lines starting `moz-walg:`).
 - **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
   each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
-  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it: the journal says `bucket lock on <env>/<folder>/
-  holds (… HTTP 409)`. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it, then tries the canary of 29 days ago as well (a
+  rule cut to a few days; skipped while the first canary, whose date is in `/var/lib/moz/<env>/first-lock-canary-<folder>`,
+  is younger, or when no backup ran that night): the journal says
+  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. `the bucket lock canary … is gone though that day's dumps are
+  there` also fails the run: someone deleted it while the rule was off or shorter, or that night's run was cut off before
+  it was uploaded. Check the rule, then the dumps, then that night's journal (`sudo journalctl -u moz-backup@<env>
+  --since <date>`): a run that failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next
+  UTC day's run passes again; without that, treat it as a deletion. **A green re-run doesn't prove the 30 days:** when the
+  old canary's delete goes through, it is put back as a new object, which any rule protects. Read the 30 days in the
+  dashboard. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
   rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
   `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
   leak).
-- **A refused WAL re-push** (`moz-walg:` lines with a 403/409/412 on `wal_005/<segment>` in the Postgres log,
+- **A refused WAL re-push** (`moz-walg:` lines with a 403/409/412 on `…/wal_005/<segment>` in the Postgres log,
   health.backup "WAL failing"): wal-g pushed a segment R2 had already stored but whose answer never reached it (a crash
   between upload and `.done`, a network drop, or `moz-walg`'s timeout killing a hung push), and the lock refuses the
   second upload. Postgres archives in order and retries the same segment, so nothing is lost but archiving is stuck
-  and `pg_wal` grows; a base backup taken now can't finish its WAL either, so don't start one. (a) Confirm it's one
-  segment: `pg_stat_archiver.last_failed_wal` stays the same, and the bucket listing shows
-  `<env>/wal/wal_005/<that segment>.zst` with a LastModified near the first failure (the stored copy is the earlier
-  upload of the same segment). (b) `sudo moz-backup wal-off <env>` only until `last_archived_wal` is past that
-  segment (the lever passes segments over). (c) `sudo moz-backup wal-on <env>` (it takes a fresh base backup, so
-  point-in-time recovery restarts there). (d) Note the gap (from the first failure to the new base backup) in
-  SESSION_LOG. Never delete the stored segment (the lock refuses it anyway) and never remove the lock rule to get past
-  it.
+  and `pg_wal` grows. `moz-walg` uploads one segment at a time, so only the segment Postgres is asking for can be hit.
+  (a) Confirm it's one segment: `pg_stat_archiver.last_failed_wal` stays the same, and the bucket listing shows that
+  segment in the current WAL folder with a LastModified near the first failure (the stored copy is the earlier upload
+  of the same segment). (b) `sudo moz-backup wal-on <env>`: the stuck segment and all later ones go to a new folder,
+  where nothing refuses them, and the fresh base backup restarts point-in-time recovery there. (If `/etc/moz/<env>/backup-lever/wal-folder` doesn't exist afterwards, the Postgres image is older than the folders: `sudo moz-backup
+  wal-off <env>` until `last_archived_wal` is past that segment, then `wal-on` again.) (c) Note the gap (from the first
+  failure to the new base backup) in SESSION_LOG. Never delete the stored segment (the lock refuses it anyway) and
+  never remove the lock rule to get past it.
 
 ## 7. Redis loss
 

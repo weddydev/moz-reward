@@ -86,7 +86,7 @@ function run(body: string, opts: { confDir?: string; lever?: boolean } = {}): Ru
 }
 
 describe.skipIf(ON_WINDOWS)("[P0-15] moz-walg arguments", () => {
-  it("[P0-15] accepts only wal-push <path> and backup-push", () => {
+  it("[P0-15] accepts only wal-push <path>, backup-push and cluster-id", () => {
     expect(run("main").status).toBe(64);
     expect(run("main wal-push").status).toBe(64);
     expect(run("main wal-push pg_wal/000000010000000000000001 extra").status).toBe(64);
@@ -216,6 +216,78 @@ describe.skipIf(ON_WINDOWS)(
     });
   },
 );
+
+describe.skipIf(ON_WINDOWS)("[P5-12] one WAL folder per wal-on (step H, C-232 M1 + M3)", () => {
+  const ID = "7588261234567890123";
+  const SEG = "pg_wal/000000010000000000000001";
+  /** With this wal-folder file (null: none) and a pg_controldata that reports `id`. */
+  const withFolder = (folder: string | null, body: string, id = ID): Run => {
+    const dir = mkdtempSync(path.join(tmp, "folder-"));
+    if (folder !== null) writeFileSync(path.join(dir, "wal-folder"), folder);
+    writeFileSync(
+      path.join(dir, "controldata"),
+      `#!/bin/sh\necho "pg_control version number:            1700"\necho "Database system identifier:           ${id}"\n`,
+      { mode: 0o755 },
+    );
+    return run(
+      `WAL_FOLDER_FILE='${fwd(path.join(dir, "wal-folder"))}' PG_CONTROLDATA='${fwd(path.join(dir, "controldata"))}'; ${body}`,
+    );
+  };
+  const PREFIX = "WALG_S3_PREFIX=s3://mozrewards-backups-dfd829/staging/wal";
+
+  it("[P5-12] WAL and base backups go to the folder wal-on chose; without one, to the prefix itself", () => {
+    for (const push of [`cmd_wal_push ${SEG}`, "cmd_backup_push"]) {
+      expect(withFolder(`${ID}-20261224T190000Z\n`, push).stdout, push).toContain(
+        `${PREFIX}/${ID}-20261224T190000Z\n`,
+      );
+      expect(withFolder(null, push).stdout, push).toContain(`${PREFIX}\n`);
+    }
+  });
+
+  it("[P5-12] a malformed file or another cluster's folder stops both pushes: never a guess", () => {
+    const cases: Array<[string, string]> = [
+      ["", "is malformed"],
+      [ID, "is malformed"],
+      [`${ID}-20261224T190000Z/../x`, "is malformed"],
+      [`${ID}-20261224T190000Z\nx`, "is malformed"],
+      ["7588269999999999999-20261224T190000Z", "is for another database cluster"],
+    ];
+    for (const [folder, message] of cases) {
+      for (const push of [`cmd_wal_push ${SEG}`, "cmd_backup_push"]) {
+        const r = withFolder(folder, push);
+        expect(r.status, `${message}: ${push}`).toBe(1);
+        expect(r.stderr, push).toContain(message);
+        expect(r.stdout, push).not.toContain("ARGS");
+      }
+    }
+  });
+
+  it("[P5-12] an unreadable control file stops both pushes and is not called another cluster", () => {
+    for (const push of [`cmd_wal_push ${SEG}`, "cmd_backup_push"]) {
+      const r = withFolder(`${ID}-20261224T190000Z\n`, `PG_CONTROLDATA=/nonexistent; ${push}`);
+      expect(r.status, push).toBe(1);
+      expect(r.stderr).toContain("pg_controldata could not read the cluster's control file");
+      expect(r.stderr).not.toContain("another database cluster");
+      expect(r.stdout).not.toContain("ARGS");
+    }
+  });
+
+  it("[P5-12] cluster-id prints the system identifier only, and fails on anything else", () => {
+    const good = withFolder(null, "main cluster-id");
+    expect(good.status).toBe(0);
+    expect(good.stdout).toBe(`${ID}\n`);
+    expect(withFolder(null, "main cluster-id now").status).toBe(64);
+    const bad = withFolder(null, "main cluster-id", "unknown");
+    expect(bad.status).toBe(1);
+    expect(bad.stdout).toBe("");
+    expect(run("PG_CONTROLDATA=/nonexistent; main cluster-id").status).toBe(1);
+  });
+
+  it("[P5-12] wal-push uploads one segment at a time (no background uploads); a base backup keeps two", () => {
+    expect(run(`cmd_wal_push ${SEG}`).stdout).toContain("WALG_UPLOAD_CONCURRENCY=1\n");
+    expect(run("cmd_backup_push").stdout).toContain("WALG_UPLOAD_CONCURRENCY=2\n");
+  });
+});
 
 describe.skipIf(ON_WINDOWS)("[P0-15] the archive-off lever (design check HIGH 3)", () => {
   it("[P0-15] wal-push reports success without running wal-g, even with no settings at all", () => {

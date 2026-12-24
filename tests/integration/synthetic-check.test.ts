@@ -1,10 +1,14 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { z } from "zod";
 import * as authRoute from "@/app/api/auth/[...all]/route";
 import { newId } from "@/lib/id";
+import { defineAction } from "@/server/actionTemplate";
 import { resetAuthForTests } from "@/server/auth/auth";
 import { sessionFromHeaders } from "@/server/auth/session";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
+import { requireCustomer } from "@/server/authz";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { closeDbPools, type DbProcess, setDbProcess, testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, jobHeartbeats, users } from "@/server/db/schema";
 import { SYNTHETIC_HEARTBEATS } from "@/server/jobs/health-monitor";
@@ -16,7 +20,7 @@ import {
   recordSyntheticRun,
   syntheticAccountProblem,
 } from "../../scripts/lib/synthetic-session";
-import { ageUserSessions, makeShop } from "../fixtures/factories";
+import { ageUserSessions, makeShop, makeUser } from "../fixtures/factories";
 
 /**
  * P5-12 step D (DECISIONS "P5-12 step D"; design check M1, M2, M4): the synthetic checks' session. The minted cookie
@@ -90,6 +94,50 @@ describe("[P5-12] synthetic session (scripts/lib/synthetic-session.ts)", () => {
       .where(eq(users.id, SYNTHETIC_USER_ID));
     expect(user?.name).not.toBe("Renamed");
     expect((await call("POST", "/sign-out", {})).status).toBe(200);
+  });
+
+  it("[P5-12] a fresh session can read, not act: every action and Better Auth change is refused, sign-out works (LOW 3)", async () => {
+    const act = defineAction({
+      name: "test.any",
+      input: z.object({}),
+      authorize: (_input, principal) => {
+        return requireCustomer(principal);
+      },
+      handler: () => Promise.resolve("ran"),
+    });
+    const principalOf = (userId: string) =>
+      loadPrincipal({ userId, mfaVerified: false, sessionCreatedAt: new Date() });
+    const customer = await makeUser();
+    expect(await runAsPrincipal(await principalOf(customer.id), () => act({}))).toEqual({
+      ok: true,
+      data: "ran",
+    });
+    expect(await runAsPrincipal(await principalOf(SYNTHETIC_USER_ID), () => act({}))).toMatchObject(
+      { ok: false, error: { code: "FORBIDDEN" } },
+    );
+
+    const origin = process.env.APP_URL ?? "http://localhost:3000";
+    const s = await mintSyntheticSession();
+    const post = (path: string, body: unknown) =>
+      authRoute.POST(
+        new Request(`${origin}/api/auth${path}`, {
+          method: "POST",
+          headers: {
+            cookie: `${s.cookieName}=${s.cookie}`,
+            origin,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    expect((await post("/update-user", { name: "Renamed" })).status).toBe(403);
+    const [user] = await db()
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, SYNTHETIC_USER_ID));
+    expect(user?.name).toBe("Synthetic check");
+    expect((await post("/sign-out", {})).status).toBe(200);
+    expect(await countSyntheticSessions()).toBe(0);
   });
 
   it("[P5-12] a forged or unsigned cookie is not a session", async () => {

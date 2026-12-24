@@ -426,12 +426,14 @@ function createAuth() {
         }
         // P5-12 security review M1: the synthetic checks' 15-minute limit holds on Better Auth's own endpoints too
         // (else /get-session would serve it and move its expiry to 30 days, KI-329). Sign-out stays open. HTTP only:
-        // in-process reads go through sessionFromHeaders, which applies the same limit and answers null.
+        // in-process reads go through sessionFromHeaders, which applies the same limit and answers null. Inside the 15
+        // minutes it may read its session and nothing else (LOW 3: no profile change; actionTemplate refuses actions).
         if (ctx.request) {
           const current = await getSessionFromCtx(ctx);
           if (
             current?.user.id === SYNTHETIC_USER_ID &&
-            (await sessionPastRoleLimit(current.user.id, new Date(current.session.createdAt)))
+            (ctx.path !== "/get-session" ||
+              (await sessionPastRoleLimit(current.user.id, new Date(current.session.createdAt))))
           ) {
             throw new APIError("FORBIDDEN", { message: "This session has ended." });
           }
