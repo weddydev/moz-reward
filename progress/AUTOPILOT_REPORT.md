@@ -48,6 +48,10 @@ Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec; started again 08:18 o
 - Cloudflare's own analytics on staging: H-117, switch it off in the Cloudflare dashboard (5 min). Suggested answer: off, because we have our own analytics that asks first
 - One look at Sentry (project mozrewards, staging) for the night's Deploys, up to 51492725428 (about 08:10): NOT VERIFIED by us
 ### Decisions to review
+- Pages now stay up while the job queue restarts: the front server only asks for the database once an app copy has started. Trade-off: if one of the two copies alone loses the queue, about half of the sign-ins fail until it reconnects — undo: revert `f596a6030` (KI-292)
+- Staging's queue gets 0.25 of a CPU instead of 0.05, so it loads in seconds (staging total 1.65 of 4 cores) — undo: `infra/compose/staging.yml`
+- Three branches go out as one deploy after 07:00 instead of three deploys, because each deploy still interrupts the site — undo: nothing to undo
+- Human-task numbers: lane A takes H-140 to H-159, lane B H-160 to H-179 — undo: `progress/PARALLEL.md`, `scripts/lib/parallel.ts`
 - Narrower statistics right for the background worker (P5-14): waits for the next landing that restarts the database anyway, instead of going into `fu-A-walfolder` at 04:00 (that branch was already fully green) — undo: nothing to undo (FOLLOWUPS `pg_read_all_stats`)
 - The automatic test customer on staging may now only read, never act — instead of recording the risk as accepted — undo: revert `44ece2abd` (DECISIONS 25 Dec)
 - CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
