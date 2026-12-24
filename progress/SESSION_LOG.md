@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (14:02 IST) — lane A — autopilot off, checkpoint (talha.syed's word)
+- `wip/fu-A-privacy` `de9b1e44e` pushed: rebased onto the 13:25 landing (range-diff: nothing lost), `gate:task P5-14` PASS (unit 7040, int 8940, E2E 68). CI 51546085743 running.
+- `wip/P5-12-F` `8f819a5a0` pushed: release 1 of the staging tunnel; targeted tests green (Caddy and env pairings 82, compose 41, firewall 70, moz-deploy 198 + 94), firewall script run on real iptables in a container. Finding fixed on the branch: the current Caddyfile passes a forged `X-Forwarded-Host` to the app.
+- Merge steward: no fix needed; safest order privacy, then P5-12-F alone, then pwreset. Lane watcher: lane B on scope (`fu-B-flakes4`).
+- Main CI 51540393252 green on the 13:25 landing. NOT VERIFIED: its Deploy and staging (lane B checks); CI on both pushed branches; `gate:task` and security review of P5-12-F; Sentry; anything live on the tunnel.
+
 ## 2026-12-24 (13:25 IST) — lane A — fu-A-switches and fu-A-intl landed together (autopilot)
 - Admin owner switches for the Market, game rewards and the two pauses; a team account gets no push before its second step; a fraud action whose failure can't be saved is reported; non-UK shops' dates on their own clock, neutral area texts, long shop names, CRM spend.
 - `gate:task P5-14` PASS on `16a53de5f` (unit 7024, int 8930, E2E 68); CI 51534901778 green on the same commit. Security review PASS twice (1 MEDIUM and 8 LOW, all fixed).
