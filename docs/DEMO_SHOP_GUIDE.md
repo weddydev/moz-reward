@@ -28,7 +28,8 @@ Thank you for trying Moz Rewards. **This is a demo version**, so please read the
 3. They enter their name and UK mobile number once and confirm they are 13 or over. They're now a member, with a
    **Member ID** such as `K7Q-42M`.
 4. They can add Moz Rewards to their home screen so it opens like an app. On Android: Chrome's **⋮** menu,
-   then **Install app**. On iPhone: Safari's **Share** button, then **Add to Home Screen**.
+   then **Install app**. On iPhone, in Safari: **Share** (behind **•••** if you can't see it), then scroll down
+   to **Add to Home Screen**, keep **Open as Web App** on if you see it, and tap **Add**.
 
 ## 4. Giving points
 1. After paying, the customer taps **Request points** on your shop page.
