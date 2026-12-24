@@ -9,7 +9,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - `molten-fields.spec.ts`: every wait for a drawn end state is 15 s (was 5) and a test may take 120 s, for slow WebKit (KI-10). No app code, no assertion removed. CI 51587588282 green on `524b611f`.
 - `gate:task PD-06` did not pass in one run, settled by parts (KI-390). On `969a72fb` (before the rebase): unit 7035, int 8930, release check, bundle, sast, lint:sh green; E2E 67 passed, 1 failed ("slider drag", desktop1440, the laptop-only line in FOLLOWUPS).
 - On `524b611f`: the hook's check and sast green; slider drag 5/5 alone; no @perf test has this ID; parity 71 passed, 1 failed (slider tile at 1440, WebKit, load about 30), 5/5 alone.
-- That parity miss was the reference page, not ours: its gold corner trim was drawn shifted inwards (FOLLOWUPS). NOT VERIFIED yet: main CI, Deploy, staging.
+- That parity miss was the reference page, not ours: its gold corner trim was drawn shifted inwards (FOLLOWUPS). On staging 19:20: main CI 51592643593, Deploy 51597168803, 33 paths as before. NOT VERIFIED: signed-in pages, Sentry.
 
 ## 2026-12-24 (18:41 IST) — lane A — checkpoint: privacy live, P5-12 release 1 checked, fu-A-p6low4 gated
 - `wip/P5-12` `f562e0b80` (the claim's branch; `wip/P5-12-F` is old): security review PASS (2 MEDIUM, 6 LOW, fixed: the last good Tunnel token is put back, one tunnel per environment, Caddy's error log without URLs' tokens, RUNBOOK §54). CI 51581809305 green; gate: every step PASS except Linux E2E (container didn't start, KI-286), run alone after it 6/6. The fixes were not re-reviewed (no HIGH): sub-phase close.
