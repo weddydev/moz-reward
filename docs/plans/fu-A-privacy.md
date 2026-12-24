@@ -79,7 +79,7 @@ change, no retention period changed. Failing test first. Line numbers are main a
   already says; no row is deleted.
 - **Locking and order:** `SET lock_timeout = '5s'`; `CREATE TRIGGER` holds off writes to `users` until the migration commits, so the trigger comes
   first and the short backfill second (users, then reports: the order an erasure takes). Expand only: the running release works unchanged.
-- **Number:** 0157 on main today. If pwreset (0157–0159) lands first, `pnpm parallel:migrations` renumbers ours.
+- **Number:** 0157 on main today, and `wip/fu-A-pwreset` holds its own 0157–0159: see "Landing order" below.
 - **Done when:** after erasing an owner or staff member with no profile, their report has `reporter_id` NULL and keeps its reason, details, shop
   and item; other people's reports are untouched; the backfill clears an old row and a second run changes nothing.
 - **Edge cases:** an account with a profile (both triggers run, same result); several reports; one that is still open; a refused erasure
@@ -110,5 +110,8 @@ Both lines stay in FOLLOWUPS, marked "human decides".
 
 ## Order and close
 Commits: items 1 and 2, item 3, item 4, item 5. If the batch must be split: items 1–4 first (no migration), item 5 on its own.
+**Landing order:** whichever of this branch and `wip/fu-A-pwreset` lands second runs `pnpm parallel:migrations` after its rebase, in both
+orders: ours second (its 0157–0159 are on main) or pwreset second (our 0157 is on main). Otherwise the later one's older entries sit
+behind main's newest and Drizzle skips them without an error (KI-144).
 Review: `security-reviewer` on the whole diff (uploads and erasure). Gate: `gate:task P5-14`, then CI. After the Deploy: approve with a photo on
 staging, look up a postcode in Settings, check Sentry. Closing commit: delete FOLLOWUPS lines 116, 117, 118, 121, 292, 327; one DECISIONS line (item 3).

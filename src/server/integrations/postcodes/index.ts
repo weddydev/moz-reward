@@ -113,7 +113,8 @@ export async function lookupPostcode(
   const postcode = normalisePostcode(input);
   if (!postcode) return { kind: "invalid" };
   try {
-    const result = await cached(`postcode:v1:${postcode}`, POSTCODE_CACHE_TTL_SEC, () =>
+    // v2: answers cached under v1 may hold the provider's own postcode text.
+    const result = await cached(`postcode:v2:${postcode}`, POSTCODE_CACHE_TTL_SEC, () =>
       provider.lookup(postcode),
     );
     return result ? { kind: "found", result } : { kind: "not_found" };

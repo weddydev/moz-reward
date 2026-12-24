@@ -1,13 +1,26 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createPostcodesIoOutcodeProvider,
   createPostcodesIoProvider,
   fixtureOutcodeProvider,
+  lookupPostcode,
   OUTCODE_UNAVAILABLE_FIXTURE,
   lookupPostcodePrivately,
   POSTCODE_BODY_MAX_BYTES,
   POSTCODE_TIMEOUT_MS,
 } from "./index";
+
+/** The shared cache, held in memory: what a lookup reads and stores, by key. */
+const cache = vi.hoisted(() => new Map<string, unknown>());
+vi.mock("@/server/cache", () => ({
+  cached: async (key: string, _ttlSec: number, loader: () => Promise<unknown>) => {
+    if (!cache.has(key)) cache.set(key, await loader());
+    return cache.get(key);
+  },
+}));
+afterEach(() => {
+  cache.clear();
+});
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -104,6 +117,18 @@ describe("[P2-05] postcodes.io provider", () => {
       });
     },
   );
+
+  it("[P5-14] an answer cached before the postcode rule (the provider's text, under the v1 key) isn't read", async () => {
+    const centre = { lat: 51.5, lng: -0.1, district: "Camden" };
+    cache.set("postcode:v1:NW1 7JR", { postcode: "<b>NW1</b>", ...centre });
+    const lookup = vi.fn(async (postcode: string) => ({ postcode, ...centre }));
+    for (let i = 0; i < 2; i++)
+      await expect(lookupPostcode("nw17jr", { lookup })).resolves.toEqual({
+        kind: "found",
+        result: { postcode: "NW1 7JR", ...centre },
+      });
+    expect(lookup).toHaveBeenCalledTimes(1); // the second one came from the new key
+  });
 
   it.each([true, false])(
     "[P5-14] an answer over 64 KB throws and isn't read to the end (Content-Length: %s): the lookup is unavailable",
