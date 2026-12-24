@@ -991,7 +991,6 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       const prep = dx([container, "sh", "-c", 'chmod 0700 "$1" && : > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
       if (prep.status !== 0) fail("could not prepare the restored data directory");
 
-      const tli = Number.parseInt(BASE.exec(chosen.base)?.[1] ?? "1", 16);
       const settings = [
         // PG 17 image (infra/postgres/Dockerfile): its sample config, ident file and our pg_hba (peer only).
         "config_file=/usr/share/postgresql/postgresql.conf.sample",
@@ -1009,7 +1008,9 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         "timezone=UTC",
         "log_timezone=UTC",
         'restore_command=wal-g wal-fetch "%f" "%p"',
-        `recovery_target_timeline=${String(tli)}`,
+        // The base backup's own timeline. By number, any timeline after the first needs its history file, which a host
+        // rebuilt from a restore never archived (KI-287).
+        "recovery_target_timeline=current",
         ...targetSettings(o.target),
       ];
       const start = dx(

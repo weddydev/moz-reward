@@ -483,4 +483,44 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use$/); // prettier-ignore
     expect(containerGone()).toBe(true);
   }, 900_000);
+
+  it("[P5-12] a host rebuilt from a restore (timeline 2, whose history file is not in the archive) can be restored again from its own backups", async () => {
+    const volume = "moz-staging_pgdata";
+    const rebuilt = `moz-pitr-rebuilt-${String(process.pid)}`;
+    const lever = path.join(T, "lever2");
+    sh("docker", ["volume", "rm", volume]);
+    try {
+      // The lost host: its last segments (the test above) went to staging/wal/, which a real restore names and survives.
+      const restored = await verifyPitr(opts({ target: "latest", intoVolume: true }));
+      expect(restored.error).toBeUndefined();
+      expect(restored.checks.some((c) => /^wal_folder\|warn\|staging\/wal\/ holds \d+ newer WAL files/.test(c))).toBe(true); // prettier-ignore
+      must("docker", ["rm", "-f", PG]);
+
+      mkdirSync(lever, { mode: 0o755 });
+      chmodSync(lever, 0o755);
+      must("docker", ["run", "-d", "--name", rebuilt, "--platform", "linux/amd64", "--network", NET, "--user", "999:999", "-v", `${volume}:/var/lib/postgresql/data`, "-v", `${CONF}:/run/moz/walg:ro`, "-v", `${lever}:/run/moz/backup-lever:ro`, "-e", "POSTGRES_PASSWORD=not-used", IMAGE, "postgres", "-c", "archive_mode=on", "-c", "archive_command=/usr/local/bin/moz-walg wal-push %p"]); // prettier-ignore
+      const inNew = (...args: string[]) =>
+        sh("docker", ["exec", "-u", "postgres", rebuilt, ...args]);
+      const sql = (q: string) =>
+        inNew("psql", "-X", "-A", "-t", "-d", "postgres", "-c", q).stdout.toString().trim();
+      await until(() => inNew("pg_isready", "-q").status === 0, "the rebuilt cluster to start");
+      const id = inNew("/usr/local/bin/moz-walg", "cluster-id").stdout.toString().trim();
+      writeFileSync(path.join(lever, "wal-folder"), `${id}-20261224T210000Z\n`, { mode: 0o644 });
+      const base = inNew("/usr/local/bin/moz-walg", "backup-push");
+      expect(base.status, base.stderr.toString().slice(-600)).toBe(0);
+      sql("INSERT INTO pitr_probe VALUES ('R')");
+      const last = sql("SELECT pg_walfile_name(pg_current_wal_lsn())");
+      expect(last.slice(0, 8)).toBe("00000002");
+      sql("SELECT pg_switch_wal()");
+      await until(() => sql("SELECT coalesce(last_archived_wal, '') FROM pg_stat_archiver") >= last, "the rebuilt cluster's WAL"); // prettier-ignore
+
+      const again = await verifyPitr(opts({ target: "latest", testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } })); // prettier-ignore
+      expect(again.error).toBeUndefined();
+      expect(again.testOutput).toBe("A,B,C,R");
+      expect(again.checks[0]).toContain("base_00000002");
+    } finally {
+      sh("docker", ["rm", "-f", rebuilt]);
+      sh("docker", ["volume", "rm", volume]);
+    }
+  }, 900_000);
 });
