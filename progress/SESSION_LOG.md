@@ -5,6 +5,10 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-25 (00:19 IST) — lane B — checkpoint: fu-B-flakes6 on staging and checked
+- Main CI 51642420868 green, Deploy 51645903355 success; 00:18: live, ready, worker ok, 30 paths as before the deploy, six pages at phone size without a page error.
+- No claim, no unlanded branch, nothing running. Next: PD-09 if Badshah has decided, else `fu-B-flakes7` (lane B block). NOT VERIFIED: signed-in pages, Sentry.
+
 ## 2026-12-24 (23:48 IST) — lane B — fu-B-flakes6 landed (two WebKit flakes, three speed tests)
 - Tests and notes only. DI-03 dashboard: each page is fully shown before it is read (KI-322; 64/64 on CI's WebKit). AC5 reduced motion: WebKit starts no CSS animation while a stylesheet loads (KI-397; forced: old helper 0 of 8 in 20/20 tries, new 8 of 8).
 - `redact`, `sentry-scrub`, `matcher` speed tests measure CPU time (KI-396); the first two still fail on the slow code before `f977e022`, the matcher's inputs tried (4 of 8) weren't slow there.
