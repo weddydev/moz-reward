@@ -192,14 +192,14 @@ All jobs idempotent, with retries + exponential backoff and a dead-letter queue 
 
 **Production topology (H-21 answered: single VPS, free tiers).**
 - **Host:** one Hostinger KVM 4 VPS in the UK (4 vCPU, 16 GB RAM, 200 GB NVMe), Ubuntu LTS, Docker Compose. Provisioned by an idempotent hardening script in `infra/` (SECURITY §11).
-- **Edge:** Cloudflare free plan (DNS, proxy, TLS, free WAF managed rules and rate-limit rule as a backstop). The origin is reachable **only through Cloudflare Tunnel** (`cloudflared` container, one tunnel per environment); the host has no inbound 80/443. ufw default-deny; SSH key-only as a non-root deploy user.
+- **Edge:** Cloudflare free plan (DNS, proxy, TLS, free WAF managed rules and rate-limit rule as a backstop). The origin is reachable **only through Cloudflare Tunnel** (`cloudflared` container, one tunnel per environment); the host has no inbound 80/443. (Staging, until its cut-over is done, RUNBOOK §54: Cloudflare's proxy on a published 443 that only Cloudflare reaches, T-5; its Tunnel is built beside it.) ufw default-deny; SSH key-only as a non-root deploy user.
 - **Production containers** (every container has a memory limit; the budget table lives in `infra/RESOURCES.md` and must fit 16 GB with headroom):
   - `cloudflared` → `caddy` → `web-1`, `web-2` (two replicas so rolling deploys work on one host);
   - `worker` (+ outbox relay);
   - `postgres` (17 + PostGIS, pinned image with wal-g and `ca-certificates`, named volume, internal network only, never published to a host port; `shared_buffers` ≈ 2 GB). Holds the app database and Umami's own database (own role, no access to the app database);
   - `redis-queue` (BullMQ + rate limits + email counter; AOF everysec, `noeviction`) and `redis-cache` (data cache + pub/sub; `allkeys-lru`) as two containers (§12);
   - `umami`.
-- **Staging:** a separate Compose project on the same VPS at `staging.<domain>` (basic auth + `noindex`; basic auth off while staging is the client demo environment, T-23, DR-02): its own networks, volumes, Postgres, Redis containers, secrets, R2 bucket or prefix, Google OAuth client and tunnel. It shares nothing with production. It has CPU and memory limits so it can never starve production, and may be stopped after launch when not in use. Same Postgres/PostGIS image and version as production (parity).
+- **Staging:** a separate Compose project on the same VPS at `staging.<domain>` (basic auth + `noindex`; basic auth off while staging is the client demo environment, T-23, DR-02): its own networks, volumes, Postgres, Redis containers, secrets, R2 bucket or prefix, Google OAuth client and tunnel (built in P5-12 step F, in use from the cut-over). It shares nothing with production. It has CPU and memory limits so it can never starve production, and may be stopped after launch when not in use. Same Postgres/PostGIS image and version as production (parity).
 - **No pooler at launch.** The connection-budget rule (§12) is checked at boot; `SET LOCAL` keeps RLS pooler-safe, so adding PgBouncer later needs no code change (§12.2).
 
 **Targets (internal, never a client SLA).**
