@@ -1,5 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as LegalModule from "@/content/legal";
+import { LEGAL_PAGES } from "@/content/legal";
 import { playerDayId } from "@/lib/fraud/entity";
 import { boardName } from "@/lib/game/board";
 import { validatePlay } from "@/lib/game/plausibility";
@@ -48,6 +50,13 @@ import {
 } from "@/server/testing/factories";
 import { type Aim, recordGame } from "../support/game-plays";
 import { clearOfUkMidnight, todayAgo } from "../support/uk-clock";
+
+// The registry the app reads, made editable for this file (as game-settings-legal.test.ts): a test signs the Game Rules
+// off or makes them a draft again.
+vi.mock("@/content/legal", async (importOriginal) => {
+  const real = await importOriginal<typeof LegalModule>();
+  return { ...real, LEGAL_PAGES: { ...real.LEGAL_PAGES } };
+});
 
 /**
  * P4-07 step D: the Stack the Gold services and jobs over the database walls of step C (plan docs/plans/p4-07.md
@@ -574,6 +583,38 @@ describe("[P4-07] rewards", () => {
     await submit(p, claimFor(s));
     await db().update(gamePlatformSettings).set({ bonusMaxGold: 25 });
     expect(await payGameRewardJob({ sessionId: s.id }, p.scope)).toMatchObject({ paid: 25 });
+  });
+});
+
+describe("[P5-14] game rewards while the Game Rules page is a draft again (production, C-308)", () => {
+  const pages = LEGAL_PAGES as Record<string, (typeof LEGAL_PAGES)[string]>;
+  const rules = pages["game-rules"]!;
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    pages["game-rules"] = rules;
+  });
+
+  it("[P5-14] a shop with rewards already on: signed off pays; back to draft, a waiting bonus and a new play pay nothing", async () => {
+    const shop = await rewardShop(5, 10);
+    const [paid, waiting, late] = await Promise.all([player(shop), player(shop), player(shop)]);
+    const won = async (p: Player) => {
+      const s = await openSession(p, shop, "today", { threshold: 5, bonusGold: 10 });
+      await submit(p, claimFor(s));
+      return s.id;
+    };
+    const [a, b] = [await won(paid), await won(waiting)];
+
+    vi.stubEnv("APP_ENV", "production");
+    pages["game-rules"] = { ...rules, draft: false };
+    await payGameRewardJob({ sessionId: a }, paid.scope);
+    expect(await bonusRows(paid.membershipId)).toHaveLength(1);
+
+    pages["game-rules"] = { ...rules, draft: true };
+    expect(await payGameRewardJob({ sessionId: b }, waiting.scope)).toMatchObject({
+      refused: "rewards_off",
+    });
+    expect(await start(late, shop.id)).toMatchObject({ eligible: false, reason: "off" });
+    for (const p of [waiting, late]) expect(await bonusRows(p.membershipId)).toEqual([]);
   });
 });
 

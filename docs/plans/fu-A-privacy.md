@@ -11,7 +11,7 @@ change, no retention period changed. Failing test first. Line numbers are main a
 | 118 postcodes.io result and body size | holds | item 4 |
 | 327 team reporter's id kept after erasure | holds | item 5, migration |
 | 292 `issueListingUpload` for blocked or not 18+ accounts | **stale**, fixed by `2278f7fc3` | delete the line |
-| 377 game rewards after the page goes back to draft | fixed on `wip/fu-A-switches`, not yet on main | see "Game rewards" |
+| 377 game rewards after the page goes back to draft | **fixed** by `fu-A-switches`, on main | delete the line, one play test |
 | 112 terminal `uploads` rows, 328 moderation items' 2 years | hold | **human decides**, not built |
 
 ## Build
@@ -92,9 +92,8 @@ change, no retention period changed. Failing test first. Line numbers are main a
   anything is counted. Tests: `upload-quota.test.ts:327`, `:337`, `:346`.
 - **Game rewards (377):** on `wip/fu-A-switches`, `isEnabled("game_rewards")` is off while `gameRulesProblem()` answers (`flags.ts:121`). The start
   screen (`game.ts:86`), the start of a play (`game.ts:165`) and the payout (`src/server/jobs/game-reward.ts:73`) all ask it, so nothing is
-  paid. A bonus still waiting when the page goes to draft is refused for good, as the switch card says. **Left:** delete the line when that
-  branch lands. Optional there, not here (it would fail on main): one test in `game-play.test.ts` that a play under production with a
-  draft page pays nothing; today only `isEnabled` itself is tested.
+  paid. A bonus still waiting when the page goes to draft is refused for good, as the switch card says. That branch is on
+  main (24 Dec): the line is deleted, and `game-play.test.ts` proves it at play level (signed off pays; back to draft pays nothing).
 
 ## For the human (retention periods, not built)
 1. **Finished upload records (112).** Expired, rejected, failed and discarded `uploads` rows are kept forever; COMPLIANCE §2.6 has no row for them.
