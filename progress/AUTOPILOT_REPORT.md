@@ -54,7 +54,7 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 ## Lane B · Badshah
 Run: 2026-12-23 evening · started 21:02 IST · soft stop 09:00 (24 Dec) · parallel mode, phase P6 (P5-D follow-ups) · restart timer 02:11 (reset time estimated)
 ### Summary
-Running.
+Four items landed overnight and are on staging: flaky tests, what stays on a phone when someone else signs in or signs out (two parts), and a fix for main's CI, which was red from 01:50 to 04:33. Staging stayed healthy throughout; after each of our Deploys every page checked answered and the health checks passed. The signed-in pages there and a real phone were not tested. A fifth item, `fu-B-rulesfocus` (one test), is ready or landed: see Done or the lane block. Needed from you: one look at Sentry, and two answers under Questions.
 ### Done
 - `fu-B-p513low2` landed 06:19: after a sign-out, notifications still on the screen close, a saved card that can't be deleted never goes to someone else, and alerts follow the signed-in person on every page; CI 51470233413, gate PASS, security review APPROVE
 - Main's CI was red from 01:50 to 04:33: one browser test of the wallet page ran out of time on slow CI machines (KI-393). It has more time now; measured, our change didn't slow the page. CI 51454040459 green, Deploy 51458762733, staging checked 04:35
