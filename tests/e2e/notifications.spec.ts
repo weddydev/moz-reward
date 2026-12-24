@@ -1,5 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
+import { devices } from "@playwright/test";
 import { trackRsc } from "./support/rsc";
 import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -502,6 +503,74 @@ test("[P3-07] no page asks for notification permission on load", async ({ page, 
     await page.waitForLoadState("networkidle");
     expect(await asks(page), path).toBe(0);
   }
+});
+
+test.describe("[P5-11] notifications on an iPhone (D14)", () => {
+  test.use({ userAgent: devices["iPhone 14"].userAgent });
+  const WIDTHS = [320, 390];
+
+  test("[P5-11] in a Safari tab the Wallet and the settings show how to install the app, never a Turn on button", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    await watchPermission(page);
+    const me = await signInAs("customer", { profile: true });
+    await memberShop(page, me.userId, 1);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/wallet");
+      const explainer = page.getByTestId("push-explainer");
+      await expect(explainer.getByRole("heading")).toHaveText("Get notifications on your iPhone");
+      await expect(explainer.getByRole("listitem")).toHaveCount(3);
+      await expect(explainer.getByTestId("push-turn-on")).toHaveCount(0);
+      await explainer.scrollIntoViewIfNeeded();
+      await shoot(`push-explainer-ios-tab-${String(width)}`, { fullPage: false });
+
+      await page.goto("/notifications/settings");
+      const device = page.getByTestId("push-device");
+      await expect(device).toHaveAttribute("data-state", "needs-install");
+      const steps = device.getByTestId("push-install-steps");
+      await expect(steps).toContainText("Add to Home Screen");
+      // Off, the icon opens Safari and notifications stay impossible.
+      await expect(steps).toContainText("Keep Open as Web App on if you see it, then tap Add.");
+      await expect(device.getByRole("button")).toHaveCount(0);
+      await device.scrollIntoViewIfNeeded();
+      await shoot(`push-settings-ios-tab-${String(width)}`, { fullPage: false });
+    }
+    expect(await asks(page)).toBe(0);
+  });
+
+  test("[P5-11] in the installed app the Wallet offers to turn them on, and asks nothing by itself", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.setTimeout(90_000);
+    // What iOS gives the installed app and Playwright's WebKit doesn't have: standalone, and the push interfaces.
+    // Only their presence is read before a press; a real subscription is the real-device check's (C-208).
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { get: () => true });
+      const w = window as unknown as Record<string, unknown>;
+      w["PushManager"] ??= () => undefined;
+      w["Notification"] ??= () => undefined;
+    });
+    await watchPermission(page);
+    const me = await signInAs("customer", { profile: true });
+    await memberShop(page, me.userId, 1);
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/wallet");
+      const explainer = page.getByTestId("push-explainer");
+      await expect(explainer.getByRole("heading")).toHaveText("Know when your gold arrives");
+      await expect(explainer.getByTestId("push-turn-on")).toBeEnabled();
+      await expect(explainer.getByTestId("push-install-steps")).toHaveCount(0);
+      await explainer.scrollIntoViewIfNeeded();
+      await shoot(`push-explainer-ios-app-${String(width)}`, { fullPage: false });
+    }
+    expect(await asks(page)).toBe(0);
+  });
 });
 
 test.describe("[P3-07] the push flow", () => {
