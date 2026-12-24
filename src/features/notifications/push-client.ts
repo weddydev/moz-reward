@@ -138,7 +138,11 @@ export async function turnOnPush(): Promise<TurnOnResult> {
       unsubscribePush({ endpoint }),
     );
     const res = await subscribePush(subscriptionInput(sub));
-    if (!res.ok) return { ok: false, state: "off", message: res.error.message };
+    if (!res.ok) {
+      // Refused for good on this session (P5-14): kept, the browser's copy would read as "on" and never ring.
+      if (res.error.code === "MFA_REQUIRED") await sub.unsubscribe().catch(() => false);
+      return { ok: false, state: "off", message: res.error.message };
+    }
     return { ok: true };
   } catch {
     return { ok: false, state: "off", message: FAILED };
@@ -195,8 +199,11 @@ async function rebindOrRestore(key: Uint8Array<ArrayBuffer>): Promise<boolean> {
       rebind: true,
       ...(replaced === null ? {} : { previousEndpoint: replaced }),
     });
-    if (!res.ok) return false;
-    if (res.data.subscribed) return true;
+    // A team account whose second step is open gets no push here (P5-14), so whoever this subscription belongs to, it
+    // goes, as one the server holds for someone else does: the last person's pushes must not go on. Any other refusal
+    // (a limit, an error) says nothing about whose it is: it stays.
+    if (!res.ok && res.error.code !== "MFA_REQUIRED") return false;
+    if (res.ok && res.data.subscribed) return true;
     const dropped = await sub.unsubscribe().catch(() => false);
     changed();
     return dropped;
