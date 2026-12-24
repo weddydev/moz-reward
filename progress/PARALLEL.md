@@ -27,6 +27,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | P5-12 | A | wip/P5-12 | 2026-12-24 12:54 | infra/, scripts/deploy-env.mjs, deploy.yml, docs/RUNBOOK.md |
 | fu-A-p511low2 | A | wip/fu-A-p511low2 | 2026-12-25 01:40 | scripts tests/load tests/e2e src/lib/a11y-watch progress docs |
 | fu-A-p512fix2 | A | wip/fu-A-p512fix2 | 2026-12-25 03:36 | infra/host/moz-backup scripts/backup-pitr.ts docs progress |
+| fu-A-redisqueue | A | wip/fu-A-redisqueue | 2026-12-25 04:27 | infra/compose infra/redis infra/host/moz-deploy infra/RESOURCES.md scripts docs progress |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
