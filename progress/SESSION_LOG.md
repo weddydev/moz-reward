@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (19:23 IST) — lane A — fu-A-p6low4 landed (sign-in refusals, mail audit, long names, happy-hour clock)
+- Refused sign-in requests (foreign origin, bad OAuth state) log a warning instead of a Sentry error; the invite and second-factor mails audit `…_link_made` with the link and `…_sent` only once the provider took it; long shop names wrap on the offers cards; the Overview's happy-hour card names London time at a shop outside the UK.
+- `gate:task P5-14 P3-07 P3-09` PASS on `3af535671` (unit 7045, int 8944, E2E 116); rebased onto `fu-B-flakes5` (only that lane's test file added); CI 51593858254 green on `05fc8af83`. No migration.
+- Not on the security-review list: reviewed at the sub-phase close. NOT VERIFIED until the Deploy: staging, Sentry.
+
 ## 2026-12-24 (18:44 IST) — lane B — fu-B-flakes5 landed (waits for drawn states)
 - `molten-fields.spec.ts`: every wait for a drawn end state is 15 s (was 5) and a test may take 120 s, for slow WebKit (KI-10). No app code, no assertion removed. CI 51587588282 green on `524b611f`.
 - `gate:task PD-06` did not pass in one run, settled by parts (KI-390). On `969a72fb` (before the rebase): unit 7035, int 8930, release check, bundle, sast, lint:sh green; E2E 67 passed, 1 failed ("slider drag", desktop1440, the laptop-only line in FOLLOWUPS).
