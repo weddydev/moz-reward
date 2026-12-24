@@ -186,13 +186,26 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 "The archived WAL ends before …" means the target is too recent (or WAL was uploaded late): pick an earlier time.
 "… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
 "WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
-(step 5). Either way: run `sudo moz-backup wal-on <env>`.
+(step 5); if nobody restored it, somebody added that file with the host's backup token: treat it as a leaked token (§57).
+Otherwise run `sudo moz-backup wal-on <env>`. That needs the running database: when its host is lost,
+`wal-on` can't bring that WAL back, and what it held is lost (the nightly dumps may be newer than the point restored to).
+"… holds WAL up to …, further than …" ("goes further"): the newest base backup's folder ends before an older folder of the
+same database, which `wal-on` never causes. A proof fails on it; a real restore goes on with a WARNING. Unless you restored
+this database twice from the same backup (then the older folder is the first restore's, and it stops once the new one has
+caught up or the old one is 35 days old), it is a copy somebody made with the host's backup token: §57, and restore as
+below.
 **Files someone added with the host's backup token** can't stop a restore to a time more than 30 min before they were added
 (WAL is read up to 30 min after the target): later WAL and base backups don't count, and what was put into a base backup's folder after it finished is left out (the WARNING "…
-objects were added to base backup …" names it: treat it as a leaked token, §57). Files added earlier can stop
-it, always with an error or a WARNING, never by restoring less in silence: a made-up base backup is chosen as the newest
+objects were added to base backup …" names it: treat it as a leaked token, §57; files added more than 30 min after the
+target aren't looked at, so there is no WARNING for those). Files added earlier can stop
+it with an error: a made-up base backup is chosen as the newest
 and fails ("… is missing from the archive"), more than 100 of them give "only the newest 100 are looked at". Then pick a
 `--target-time` more than 30 min before the first of them was uploaded (the bucket's Last Modified).
+**A complete copy or forgery can PASS.** With the token, somebody can copy an older base backup and its first WAL files into
+a newer folder, or build a whole one: `latest` takes the newest, so the restore can be silently older or hold their
+changes. The "goes further" line catches a plain copy, not one that fakes the later WAL files too. So if the token may have
+leaked, never use `latest`: pick a `--target-time` before the leak, and always check that the time of the last commit
+(the `pitr|pass|…` line) is when you expect it.
 **"Too many objects":** "more than 200000 objects under `<env>/wal/` from before …" or "more than 2000 pages of objects …":
 35 days of WAL is about 50,000 objects, so someone filled the folder with the host's backup token (§57: replace the
 token, or it goes on). The lock keeps the added keys for 30 days, so don't try to delete them. The first message: pick a
@@ -392,7 +405,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
    ```
    pbpaste | pnpm exec tsx scripts/restore-host.ts --ssh <you>@<new ip> --env <env> --key-file - --target-time latest
    ```
-   `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment. It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
+   `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment, and always when the backup token may have leaked (§6 "A complete copy or forgery can PASS"). It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
 5. Deploy the commit from step 3 (§4: production by its tag; staging after `gh variable set STAGING_DEPLOY_PAUSED --body false`, by hand with its SHA). The release sets the new host's database passwords, runs any migration still missing and starts web, worker and edge.
 6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes. If `BLIND_INDEX_KEY` was rotated after the restore point, run `keys:rehash` too (§62 step 5).
 7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare.

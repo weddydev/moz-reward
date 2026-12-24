@@ -8,6 +8,7 @@ import {
   BASE_SLACK_MS,
   baseFile,
   chooseBase,
+  higherWalElsewhere,
   inArchive,
   lastReplayed,
   listWalObjects,
@@ -179,6 +180,43 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
     // Timeline 2 is newer than timeline 1's last segment, also when the other folder is compared.
     const moved = asMap([...list.values(), v(`staging/wal/${F2}/wal_005/000000020000000000000007.zst`, at(-55_000))]); // prettier-ignore
     expect(newerWalElsewhere(moved, "staging", F1, "00000001", target).map((w) => w.folder)).toEqual([F1, F2]); // prettier-ignore
+  });
+
+  describe("[P5-12] a copy of an older base backup and its first WAL under a newer folder name", () => {
+    const seg = (folder: string, name: string, ms: number) =>
+      v(`staging/wal/${folder === "" ? "" : `${folder}/`}wal_005/${name}.zst`, at(ms));
+    const s1 = (n: number) => `0000000100000000000000${n.toString(16).toUpperCase().padStart(2, "0")}`; // prettier-ignore
+    const higher = (list: Version[], folder: string, until = target) =>
+      higherWalElsewhere(asMap(list), "staging", folder, until);
+
+    it("[P5-12] names the folder whose WAL goes further, though every file of it was uploaded earlier", () => {
+      const genuine = [seg(F1, s1(5), -90_000), seg(F1, s1(0x30), -60_000)];
+      const copy = [seg(F2, s1(5), -30_000), seg(F2, s1(6), -29_000)];
+      const list = [...genuine, ...copy];
+      // By upload time alone nothing is newer than the copy: a restore to the latest was older in silence.
+      expect(newerWalElsewhere(asMap(list), "staging", F2, "00000001", target)).toEqual([]);
+      expect(higher(list, F2)).toEqual([{ folder: F1, last: s1(0x30), own: s1(6) }]);
+      // The genuine folder is the furthest: nothing to say when it is the one chosen.
+      expect(higher(list, F1)).toEqual([]);
+      // Elsewhere only what was there by the target counts; the chosen folder's first segment may come just after it.
+      expect(higher(list, F2, at(-70_000))).toEqual([]);
+    });
+
+    it("[P5-12] a folder without a cluster id (WAL from before the folders) counts, on either side; another cluster doesn't", () => {
+      const other = "7588269999999999999-20261224T200000Z";
+      const list = [seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000), seg(other, s1(0x40), -80_000)]; // prettier-ignore
+      expect(higher(list, F2)).toEqual([{ folder: "", last: s1(0x30), own: s1(6) }]);
+      const into = [seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)];
+      expect(higher(into, "")).toEqual([{ folder: F1, last: s1(0x30), own: s1(6) }]);
+    });
+
+    it("[P5-12] a later timeline is further than any segment of an earlier one (wal-on after a restore is no copy)", () => {
+      const t2 = (n: number) => s1(n).replace(/^00000001/, "00000002");
+      const afterRestore = [seg(F1, s1(0x30), -90_000), seg(F2, t2(0x10), -30_000)];
+      expect(higher(afterRestore, F2)).toEqual([]);
+      const copyOfOld = [seg(F1, t2(0x10), -90_000), seg(F2, s1(0x30), -30_000)];
+      expect(higher(copyOfOld, F2)).toEqual([{ folder: F1, last: t2(0x10), own: s1(0x30) }]);
+    });
   });
 });
 

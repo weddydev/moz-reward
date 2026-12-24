@@ -560,13 +560,42 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
       mc(`mc rm --recursive --versions --force local/${BUCKET}/staging/wal/${foreign}/ >/dev/null`);
     }
 
+    // The host's token copies the base backup and its first WAL files into a newer folder of the same cluster: by upload
+    // time nothing is newer than the copy. A proof fails on it; a lost host is still restored, with the warning.
+    psql("CREATE TABLE pitr_later ()");
+    await archiveNow();
+    const copy = `${id}-20261224T203000Z`;
+    const at = (f: string) => `local/${BUCKET}/staging/wal/${f}`;
+    // From the base backup's start segment (the folder also holds the one before it): that one, and the one with C.
+    const start = /base_([0-9A-F]{24})/.exec(mc(`mc ls ${at(folder)}/basebackups_005/`).toString())?.[1] ?? ""; // prettier-ignore
+    const segments = [...mc(`mc ls ${at(folder)}/wal_005/`).toString().matchAll(/ ([0-9A-F]{24})\.zst$/gm)].map((m) => m[1] ?? "").filter((s) => s >= start).sort(); // prettier-ignore
+    const [first = "", second = ""] = segments;
+    expect(first).toBe(start);
+    expect(segments.length).toBeGreaterThan(2);
+    const wal = [first, second].map((s) => `${at(folder)}/wal_005/${s}.zst`).join(" ");
+    mc(`mc cp --recursive ${at(folder)}/basebackups_005/ ${at(copy)}/basebackups_005/ >/dev/null && mc cp ${wal} ${at(copy)}/wal_005/ >/dev/null`); // prettier-ignore
+    const volume = "moz-staging_pgdata";
+    sh("docker", ["volume", "rm", volume]);
+    try {
+      const proof = await verifyPitr(latest);
+      expect(proof.ok).toBe(false);
+      expect(proof.error).toMatch(new RegExp(`^staging/wal/${folder}/ holds WAL up to ${segments.at(-1) ?? ""}, further than ${second} in the newest base backup's folder staging/wal/${copy}/`)); // prettier-ignore
+      const real = await verifyPitr({ ...latest, intoVolume: true, testQuery: { db: "postgres", sql: "SELECT to_regclass('pitr_later') IS NULL" } }); // prettier-ignore
+      expect(real.error).toBeUndefined();
+      expect(real.testOutput).toBe("t"); // the later table is lost without an error: why it is named
+      expect(real.checks.some((c) => c.startsWith(`wal_folder|warn|staging/wal/${folder}/ holds WAL up to `))).toBe(true); // prettier-ignore
+    } finally {
+      sh("docker", ["volume", "rm", volume]);
+      mc(`mc rm --recursive --versions --force ${at(copy)}/ >/dev/null`);
+    }
+
     // An older image ignores the file: WAL goes back to staging/wal/, without a base backup of its own there.
     rmSync(file);
     psql("INSERT INTO pitr_probe VALUES ('D')");
     await archiveNow();
     const lost = await verifyPitr(latest);
     expect(lost.ok).toBe(false);
-    expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use$/); // prettier-ignore
+    expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on staging' on its host/); // prettier-ignore
     expect(containerGone()).toBe(true);
   }, 900_000);
 

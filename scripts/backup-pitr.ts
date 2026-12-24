@@ -23,10 +23,14 @@
  * can upload objects validly encrypted to the public key. So object keys are matched against an allowlist and
  * never used as paths (local and container names are built here), sizes are capped, the timeline is pinned to
  * the base backup's, the oldest version of each key is used, and the server log is parsed for two known lines
- * only, never printed (it can quote row values). Nothing added more than WAL_SLACK_MS after the target can stop a
- * restore to it: sentinels and WAL count by upload time, and what is added to a base backup after its sentinel (which
- * wal-g uploads last) is left out. Something added earlier can still stop the restore, always with an error or a
- * WARNING, never by quietly choosing less: restore to a time well before it was added (RUNBOOK §6).
+ * only, never printed (it can quote row values). What is added more than WAL_SLACK_MS after the target counts for
+ * nothing (only MAX_PAGES of it stop the listing): objects count by upload time, and what is added to a base backup
+ * after its sentinel (which wal-g uploads last) is left out. What is added earlier can stop the restore, with an error.
+ *
+ * It can also PASS and give back older or changed data: whoever holds the token can copy a genuine base backup with its
+ * first WAL files into a newer folder, or forge a complete one, and `latest` takes the newest. WAL that goes further in
+ * another folder is named (higherWalElsewhere; a proof fails on it), but a forger can fake that too. After a possible
+ * leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -390,6 +394,44 @@ export function newerWalElsewhere(
       from: new Date(later.reduce((a, b) => Math.min(a, b))),
       to: new Date(newest(later)),
     }));
+}
+
+export interface HigherWal {
+  folder: string;
+  /** The last segment there (timeline + segment number), and the last one in the chosen folder. */
+  last: string;
+  own: string;
+}
+
+/**
+ * The folders of the same database cluster whose WAL (uploaded by `until`) goes further than the chosen folder's: a
+ * later segment, or a later timeline. Every `wal-on` goes on where the folder before it stopped, so the chosen, newest
+ * one should be the furthest; a copy of an older base backup and its first WAL files is not. The chosen folder counts
+ * with all that is listed (its first segments can be uploaded just after `until`). A folder without a cluster id ("")
+ * counts as the same cluster.
+ */
+export function higherWalElsewhere(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  folder: string,
+  until: Date,
+): HigherWal[] {
+  const last = new Map<string, string>();
+  for (const v of objects.values()) {
+    const at = inArchive(v.key, env);
+    if (!at?.rest.startsWith("wal_005/")) continue;
+    const wal = walFile(at.rest.slice("wal_005/".length));
+    if (!wal) continue;
+    if (at.folder !== folder && (v.lastModified?.getTime() ?? Infinity) > until.getTime()) continue;
+    const segment = `${wal.tli}${wal.segno}`;
+    if (segment > (last.get(at.folder) ?? "")) last.set(at.folder, segment);
+  }
+  const cluster = (f: string) => f.split("-")[0] ?? "";
+  const own = last.get(folder) ?? "";
+  return [...last]
+    .filter(([other, segment]) => other !== folder && segment > own)
+    .filter(([other]) => other === "" || folder === "" || cluster(other) === cluster(folder))
+    .map(([other, segment]) => ({ folder: other, last: segment, own }));
 }
 
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
@@ -977,14 +1019,23 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       if (gap)
         log(`WARNING: WAL segment ${gap} is missing from the archive: replay cannot pass it`);
       const tli = BASE.exec(chosen.base)?.[1] ?? "";
-      const lost = newerWalElsewhere(objects, o.env, chosen.folder, tli, until).map(
+      const newer = newerWalElsewhere(objects, o.env, chosen.folder, tli, until);
+      const lost = newer.map(
         (w) =>
-          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use`,
+          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on ${o.env}' on its host (RUNBOOK §6)`,
       );
-      // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would.
-      // A lost host is still restored: the loss is named, now and in the result.
-      if (lost.length > 0 && o.target === "latest" && !volume) fail(lost.join("; "));
-      for (const line of lost) log(`WARNING: ${line}`);
+      const further = higherWalElsewhere(objects, o.env, chosen.folder, until)
+        .filter((h) => !newer.some((w) => w.folder === h.folder))
+        .map(
+          (h) =>
+            `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}: it may be a copy of an older backup, made with the host's backup token (RUNBOOK §6 "goes further")`,
+        );
+      // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would. A
+      // base backup that may be a copy proves nothing at any time. A lost host is still restored: both are named, now
+      // and in the result.
+      const refused = [...(o.target === "latest" ? lost : []), ...further];
+      if (refused.length > 0 && !volume) fail(refused.join("; "));
+      for (const line of [...lost, ...further]) log(`WARNING: ${line}`);
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));
       if (touched.length > 0) {
         log(
@@ -1191,7 +1242,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
       ];
       log(checks[0] ?? "");
-      checks.push(...lost.map((line) => `wal_folder|warn|${line}`));
+      checks.push(...[...lost, ...further].map((line) => `wal_folder|warn|${line}`));
 
       const sql = readFileSync(path.join(o.repoRoot, "infra", "backup", "checks.sql"), "utf8");
       const r = dx(
