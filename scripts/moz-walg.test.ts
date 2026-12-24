@@ -262,6 +262,16 @@ describe.skipIf(ON_WINDOWS)("[P5-12] one WAL folder per wal-on (step H, C-232 M1
     }
   });
 
+  it("[P5-12] an unreadable control file stops both pushes and is not called another cluster", () => {
+    for (const push of [`cmd_wal_push ${SEG}`, "cmd_backup_push"]) {
+      const r = withFolder(`${ID}-20261224T190000Z\n`, `PG_CONTROLDATA=/nonexistent; ${push}`);
+      expect(r.status, push).toBe(1);
+      expect(r.stderr).toContain("pg_controldata could not read the cluster's control file");
+      expect(r.stderr).not.toContain("another database cluster");
+      expect(r.stdout).not.toContain("ARGS");
+    }
+  });
+
   it("[P5-12] cluster-id prints the system identifier only, and fails on anything else", () => {
     const good = withFolder(null, "main cluster-id");
     expect(good.status).toBe(0);

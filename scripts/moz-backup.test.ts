@@ -761,7 +761,7 @@ describe.skipIf(process.platform === "win32")(
     /** \`cmd\` with wal-g's settings and the lever in place; \`cluster-id\` prints \`id\` and exits \`rc\`. */
     const folderRun = (
       cmd: string,
-      o: { rc?: number; id?: string; folder?: string; base?: number },
+      o: { rc?: number; id?: string; folder?: string; base?: number; fails?: number },
     ): Run & { folder: string | null; leverSet: boolean } => {
       const etc = mkdtempSync(path.join(tmp, "etc-"));
       const dir = path.join(etc, "staging", "backup-lever");
@@ -771,11 +771,17 @@ describe.skipIf(process.platform === "win32")(
       writeFileSync(path.join(dir, "archive-off"), "");
       if (o.folder !== undefined) writeFileSync(path.join(dir, "wal-folder"), `${o.folder}\n`);
       const r = run(
-        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2" RC="$3" ID="$4" BASE="$5"
+        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2" RC="$3" ID="$4" BASE="$5" FAILS="$6" ASKED="$2/asked"
+       sleep() { echo "sleep" >&2; }
        heartbeat() { echo "heartbeat $2"; }
        load_creds() { :; }; check_key() { :; }; backup_db() { :; }; check_bucket_lock() { :; }
        record_metrics() { :; }; drill_due() { return 1; }
-       walg_exec() { if [[ $2 == cluster-id ]]; then echo "$ID"; return "$RC"; fi; echo "walg $*"; return "$BASE"; }
+       walg_exec() {
+         if [[ $2 == cluster-id ]]; then
+           echo x >>"$ASKED"; (($(wc -l <"$ASKED") > FAILS)) || return 1
+           echo "$ID"; return "$RC"
+         fi; echo "walg $*"; return "$BASE"
+       }
        dispatch ${cmd} staging`,
         [
           etc.replaceAll("\\", "/"),
@@ -783,6 +789,7 @@ describe.skipIf(process.platform === "win32")(
           String(o.rc ?? 0),
           o.id ?? ID,
           String(o.base ?? 0),
+          String(o.fails ?? 0),
         ],
       );
       const files = readdirSync(dir);
@@ -848,6 +855,22 @@ describe.skipIf(process.platform === "win32")(
         }
       },
     );
+
+    it("[P5-12] one failed answer about the cluster is asked again; an old image or another cluster alerts at once", () => {
+      const folder = `${ID}-20250101T000000Z`;
+      const sleeps = (r: Run) => r.stderr.split("\n").filter((l) => l === "sleep").length;
+      const once = folderRun("run", { folder, fails: 1 });
+      expect(once.stdout).toBe("heartbeat dump\n");
+      expect(sleeps(once)).toBe(1);
+      const twice = folderRun("run", { folder, fails: 2 });
+      expect(twice.stdout).toBe("heartbeat dump\nheartbeat base-failed\n");
+      expect(sleeps(twice)).toBe(1);
+      for (const o of [{ rc: 64, id: "" }, { id: "7588269999999999999" }]) {
+        const r = folderRun("run", { folder, ...o });
+        expect(r.stdout).toBe("heartbeat dump\nheartbeat base-failed\n");
+        expect(sleeps(r)).toBe(0);
+      }
+    });
 
     it("[P0-15] wal-on refuses before the deploy has written wal-g's settings (H-42), keeping the lever", () => {
       const r = dispatch("wal-on");

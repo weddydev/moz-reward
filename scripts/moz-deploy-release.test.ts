@@ -72,7 +72,11 @@ check_published_ports() { echo "ports $2" >>"$LOG"; }
 docker() {
   echo "docker $*" >>"$LOG"
   # An image without the subcommand answers 64 (P5-12 step H).
-  if [[ $* == *"moz-walg cluster-id" ]]; then cat "$T/cluster-id" 2>/dev/null || return 64; return 0; fi
+  if [[ $* == *"moz-walg cluster-id" ]]; then
+    if has_fail cluster-id-once && [[ ! -e $T/asked ]]; then : >"$T/asked"; return 1; fi
+    if has_fail cluster-id; then return 1; fi
+    cat "$T/cluster-id" 2>/dev/null || return 64; return 0
+  fi
   case "$1 $2" in
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
@@ -201,6 +205,20 @@ describe(
         expect(r.stderr.includes("sudo moz-backup wal-on staging")).toBe(alerts);
       },
     );
+
+    it.each([
+      ["one failed answer is asked again", "cluster-id-once", false],
+      ["no answer twice alerts", "cluster-id", true],
+    ])("[P5-12] after a release, the WAL folder check: %s", (_what, fail, alerts) => {
+      const id = "7588261234567890123";
+      mkdirSync(path.join(t, "etc", "staging", "backup-lever"), { recursive: true });
+      writeFileSync(path.join(t, "etc", "staging", "backup-lever", "wal-folder"), `${id}-20261224T190000Z\n`); // prettier-ignore
+      writeFileSync(path.join(t, "cluster-id"), `${id}\n`);
+      const r = run(`WAL_FOLDER_RETRY_SECONDS=0; cmd_release staging ${SHA}`, fail);
+      expect(r.status).toBe(0);
+      expect(r.calls.filter((c) => c.endsWith("moz-walg cluster-id"))).toHaveLength(2);
+      expect(r.calls.some((c) => c.includes("backup:base-failed"))).toBe(alerts);
+    });
 
     it("[P0-15] a failing migration stops before any replica is switched; the previous release stays recorded", () => {
       setRelease("staging", PREV);

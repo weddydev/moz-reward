@@ -68,6 +68,8 @@ UPLOAD_MAX_SECONDS=3600
 DRILL_MEMORY=1536m
 DRILL_TMPFS=1g
 DRILL_READY_SECONDS=180
+# How long check_wal_folder waits before it asks the container a second time.
+WAL_FOLDER_RETRY_SECONDS=5
 
 STAGE=""
 RUN_ENV=""
@@ -729,14 +731,22 @@ start_wal_folder() {
 
 # check_wal_folder <env>: a folder is chosen, but the running Postgres can't be using it: an older image ignores the
 # file (WAL then goes to <env>/wal/, which has no current base backup), or the cluster is another one. moz-deploy
-# checks the same after every release.
+# checks the same after every release. No answer (a brief docker failure) is asked once more; exit 64 or another id is
+# an answer.
 check_wal_folder() {
-  local env=$1 file id
+  local env=$1 file id rc try
   file=$(wal_folder_file "$env")
   [[ -e $file ]] || return 0
-  if id=$(walg_exec "$env" cluster-id 2>/dev/null) && [[ $id =~ ^[0-9]{10,20}$ && $(cat "$file") == "$id"-* ]]; then
-    return 0
-  fi
+  for try in 1 2; do
+    rc=0
+    id=$(walg_exec "$env" cluster-id 2>/dev/null) || rc=$?
+    if ((rc == 0)) && [[ $id =~ ^[0-9]{10,20}$ ]]; then
+      [[ $(cat "$file") != "$id"-* ]] || return 0
+      break
+    fi
+    ((rc != EX_USAGE && try == 1)) || break
+    sleep "$WAL_FOLDER_RETRY_SECONDS"
+  done
   log "WARNING: the running Postgres doesn't archive to its WAL folder: run 'moz-backup wal-on $env' (RUNBOOK §6)"
   heartbeat "$env" base-failed || log "could not record backup:base-failed"
 }

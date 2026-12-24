@@ -106,12 +106,13 @@ cluster_id() {
 
 # use_folder: adds the folder `moz-backup wal-on` chose to the prefix, only when it was made for this cluster.
 use_folder() {
-  local folder id
+  local folder id now
   [[ -e $WAL_FOLDER_FILE || -L $WAL_FOLDER_FILE ]] || return 0
   folder=$(cat "$WAL_FOLDER_FILE" 2>/dev/null) || die "$WAL_FOLDER_FILE can't be read (run moz-backup wal-on)"
   [[ $folder =~ ^([0-9]{10,20})-[0-9]{8}T[0-9]{6}Z$ ]] || die "$WAL_FOLDER_FILE is malformed (run moz-backup wal-on)"
   id=${BASH_REMATCH[1]}
-  [[ $(cluster_id) == "$id" ]] || die "$WAL_FOLDER_FILE is for another database cluster (run moz-backup wal-on)"
+  now=$(cluster_id) || die "could not read this database cluster's id to check $WAL_FOLDER_FILE"
+  [[ $now == "$id" ]] || die "$WAL_FOLDER_FILE is for another database cluster (run moz-backup wal-on)"
   W_PREFIX=$W_PREFIX/$folder
 }
 

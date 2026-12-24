@@ -46,6 +46,8 @@ readonly MAX_ENV_BYTES=65536
 readonly WAIT_SECONDS=180
 # How long the host mTLS probe waits for a just-started Caddy to listen (not readonly: the tests shorten it).
 MTLS_WAIT_SECONDS=30
+# How long check_wal_folder waits before it asks the container a second time.
+WAL_FOLDER_RETRY_SECONDS=5
 # Where harden.sh installs the units init-env enables (not readonly: the tests point it at a temporary directory).
 SYSTEMD_DIR=/etc/systemd/system
 readonly EX_USAGE=64
@@ -1039,15 +1041,22 @@ record_release() {
 # check_wal_folder <env>: `moz-backup wal-on` chose a WAL folder, but the Postgres this release runs can't be using it
 # (an older SHA brings back an image that ignores the file; or the cluster is another one). The release stands; the
 # base-failed heartbeat makes health.backup alert at once. The same check as infra/host/moz-backup's, which can't be
-# called here: it waits for the lock this command holds.
+# called here: it waits for the lock this command holds. No answer (a brief docker failure) is asked once more; exit 64
+# or another id is an answer.
 check_wal_folder() {
-  local env=$1 file id
+  local env=$1 file id rc try
   file=$(etc_dir "$env")/backup-lever/wal-folder
   [[ -e $file ]] || return 0
-  if id=$(docker exec -u postgres "moz-$env-postgres-1" /usr/local/bin/moz-walg cluster-id 2>/dev/null) &&
-    [[ $id =~ ^[0-9]{10,20}$ && $(cat "$file") == "$id"-* ]]; then
-    return 0
-  fi
+  for try in 1 2; do
+    rc=0
+    id=$(docker exec -u postgres "moz-$env-postgres-1" /usr/local/bin/moz-walg cluster-id 2>/dev/null) || rc=$?
+    if ((rc == 0)) && [[ $id =~ ^[0-9]{10,20}$ ]]; then
+      [[ $(cat "$file") != "$id"-* ]] || return 0
+      break
+    fi
+    ((rc != EX_USAGE && try == 1)) || break
+    sleep "$WAL_FOLDER_RETRY_SECONDS"
+  done
   log "WARNING: this release's Postgres doesn't archive to its WAL folder: run 'sudo moz-backup wal-on $env' (RUNBOOK §6)"
   psql_super "$env" -d moz -c "SELECT public.record_backup_heartbeat('backup:base-failed')" </dev/null >/dev/null ||
     log "WARNING: could not record backup:base-failed"
