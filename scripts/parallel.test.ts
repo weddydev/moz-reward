@@ -200,6 +200,21 @@ describe("[PX-01] PARALLEL.md parsing and edits", () => {
     expect(parseParallel(back).locks).toEqual([]);
   });
 
+  it("[P5-14] refuses a `|` or a control character in any cell of a claim or a lock: it would break or forge a row", () => {
+    for (const bad of ["a | b", "a\n| x | A |", "a\r", "a\tb", "a\u0000", "a\u0085"]) {
+      for (const cells of [
+        [bad, "A", "P2-10", "t"],
+        ["src/proxy.ts", "A", bad, "t"],
+      ])
+        expect(() => addRow(PARALLEL, "Shared-file locks", cells), JSON.stringify(bad)).toThrow(
+          /can't hold/,
+        );
+      expect(() => addRow(PARALLEL, "Claims", ["P2-10", "A", "wip/P2-10", "t", bad])).toThrow(
+        /can't hold/,
+      );
+    }
+  });
+
   it("refuses to set a key the file doesn't have", () => {
     expect(() => setKey(PARALLEL, "Nope", "x")).toThrow(/no "Nope:" line/);
   });
@@ -432,7 +447,7 @@ describe("[P5-14] claiming an ad-hoc item that is in no queue (KI-249)", () => {
     ])
       for (const item of ["P2-10", "fu-A-x"])
         expect(() => claimEdit(item, bad, true)(as("A")), JSON.stringify(bad)).toThrow(
-          /areas can't hold/,
+          /can't hold/,
         );
     expect(
       claimsAfter(claimEdit("P2-10", "src/a* scripts, tests — e2e", false)(as("A")).text),

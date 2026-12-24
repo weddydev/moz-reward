@@ -137,7 +137,11 @@ export function setKey(text: string, name: string, value: string): string {
   return lines.join("\n");
 }
 
+/** Refuses a cell with a `|` or a control character: some are free text, and either would break or forge a row. */
 export function addRow(text: string, heading: string, cells: string[]): string {
+  const bad = cells.find((c) => /[|\p{Cc}]/u.test(c));
+  if (bad !== undefined)
+    throw new Error(`a table cell can't hold "|" or a control character: ${JSON.stringify(bad)}`);
   const lines = text.split("\n");
   const start = lines.findIndex((l) => l.trim() === `## ${heading}`);
   if (start < 0) throw new Error(`PARALLEL.md has no "## ${heading}" section`);

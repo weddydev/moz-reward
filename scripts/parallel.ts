@@ -590,8 +590,6 @@ export function claimEdit(item: string, areas: string, adhoc = false): Edit {
   return (ctx) => {
     const { state, me } = ctx;
     if (state.mode !== "parallel") fail("parallel mode is off");
-    // Free text in a table cell: either would break the row or forge another one.
-    if (/[|\p{Cc}]/u.test(areas)) fail('the areas can\'t hold "|" or a control character');
     const all = [...state.queues.entries()];
     const mayAdhoc = adhocFor(item, me.id);
     const owner =
