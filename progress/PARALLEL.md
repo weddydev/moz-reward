@@ -11,7 +11,7 @@ Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 ## Lanes
 | Lane | Developer | Match | IDs |
 |---|---|---|---|
-| A | talha.syed | talha | C-200–299, KI-200–299, H-60–79, H-100–119, T-20–29 |
+| A | talha.syed | talha | C-200–299, KI-200–299, H-60–79, H-100–119, H-140–159, T-20–29 |
 | B | Badshah | badeshah | C-300–399, KI-300–399, H-80–99, H-120–139, T-30–39 |
 
 ## Queues
