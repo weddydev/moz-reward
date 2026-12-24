@@ -332,14 +332,15 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 **Owner:** developers.
 
 *(P0-15)* Site unreachable from outside, UptimeRobot alerts, but the containers are healthy on the host.
-1. `docker compose logs cloudflared`; Cloudflare dashboard → Zero Trust → Tunnels: connector status.
-2. Restart `cloudflared`. If the tunnel token was revoked or leaked: create a new token, update the GitHub secret, redeploy (§9).
+1. `sudo docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' moz-<env>-cloudflared-1` (healthy = connected to Cloudflare); Cloudflare dashboard → Zero Trust → Tunnels: connector status. The container logs only fatal errors on purpose: at error level cloudflared writes a failed request's whole URL, sign-in token included. Never raise the level on a host that serves people.
+2. Restart `cloudflared` (`sudo docker restart moz-<env>-cloudflared-1`). If the tunnel token was revoked or leaked: create a new token, update the GitHub secret, redeploy (§9).
 3. **Worked when:** `https://<domain>/api/health/live` is 200 from outside and UptimeRobot recovers.
 
-**Staging until launch (T-5, C-44): no Tunnel; Cloudflare's proxy reaches Caddy on the VPS's 443.** Three walls: `moz-origin-firewall` (only Cloudflare's IPv4 ranges reach the ingress bridge), Authenticated Origin Pulls (Caddy requires Cloudflare's origin-pull client certificate) and basic auth.
+**Staging's published 443 (T-5, C-44), until its cut-over to the Tunnel is finished (§54):** Cloudflare's proxy reaches Caddy on the VPS's 443. Three walls: `moz-origin-firewall` (only Cloudflare's IPv4 ranges reach the ingress bridge), Authenticated Origin Pulls (Caddy requires Cloudflare's origin-pull client certificate) and basic auth.
 - **Cloudflare settings that must stay:** DNS `staging` = **proxied A record only** (orange cloud; no AAAA: Docker publishes 443 on IPv4 only); SSL/TLS mode **Full (strict)**; **Authenticated Origin Pulls on** (zone level). Check them after any DNS or SSL change.
 - **Symptoms:** 526 = Cloudflare doesn't accept the origin certificate (expired, wrong host, or mode not Full strict); 525/handshake errors = Caddy refused Cloudflare's client certificate (AOP off, or Cloudflare rotated its origin-pull CA: replace `infra/caddy/cloudflare-origin-pull-ca.pem` and redeploy); 522/timeouts = the firewall drops Cloudflare (`sudo moz-origin-firewall check`; System page "Origin firewall"; `journalctl -u moz-origin-firewall-refresh`).
 - **Origin certificate renewal** (System page "Origin certificate" turns red, and health.origin_firewall alerts, 30 days before expiry): Cloudflare → SSL/TLS → Origin Server → create a certificate for the staging host (ECC, 15 years), put the certificate and key in the GitHub secrets `CLOUDFLARE_ORIGIN_CERT_STAGING` / `CLOUDFLARE_ORIGIN_KEY_STAGING` (human, H-40 steps), redeploy staging. `write-env staging origin-tls` validates the pair, installs it and recreates Caddy.
+- **The firewall's mode** (§54): `sudo moz-origin-firewall mode` → `open` (Cloudflare's ranges reach 443) or `closed` (nobody does, staging is served by its Tunnel). Closed while DNS still points at the VPS = 522 for everyone: `sudo moz-origin-firewall open`.
 - **Worked when:** the deploy's smoke (200 via the hostname) and its direct-IP probes (curl exit 28 on 443 and 80) both pass.
 
 ## 14. Full VPS rebuild
@@ -358,7 +359,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
    `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment. It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
 5. Deploy the commit from step 3 (§4: production by its tag; staging after `gh variable set STAGING_DEPLOY_PAUSED --body false`, by hand with its SHA). The release sets the new host's database passwords, runs any migration still missing and starts web, worker and edge.
 6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes. If `BLIND_INDEX_KEY` was rotated after the restore point, run `keys:rehash` too (§62 step 5).
-7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare.
+7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare. Staging after it, when its release publishes no 443: `sudo moz-origin-firewall close` on the new host before step 5, or the release is refused.
 8. Backups are off on a new host until you switch them on: `sudo moz-backup wal-on <env>` (it takes a base backup), then `sudo moz-backup run <env>`.
 9. **Worked when:** §4's checks pass from outside, `sudo docker exec moz-<env>-worker-1 node cli/integrity-check.mjs` reports no open issue, and the System page shows a fresh dump, base backup and WAL archive. Tell the client what was lost (from the restore point to the failure).
 
@@ -1423,18 +1424,26 @@ The human chose to keep the automatic reboot (16 Dec 2026, DECISIONS "P5-12 star
 **Alert:** none (a planned change, T-5).
 **Owner:** developers.
 
-Until the cut-over, staging is reached by Cloudflare's proxy on the VPS's published 443 (three walls, §13); production has no public origin at all. After it, **both reach Caddy only through `cloudflared`**: no published port, 80 and 443 closed to everyone (SECURITY §11). Done once, in P5-12 step F, inside `pnpm parallel staging freeze`; kept here for a rebuild (§14) or a tunnel that has to be re-created.
+Staging moves from the VPS's published 443 (three walls, §13) to its own Tunnel in **two releases with the hostname in between**, so it is reachable at every moment and each step has a way back (P5-12 step F, `docs/plans/p5-12-f.md`). Production has no other way in than its Tunnel. Done once, inside `pnpm parallel staging freeze`, at a quiet hour; kept for a rebuild (§14) or a tunnel that has to be re-created.
 
-**Before:** H-110 done (Zero Trust Free plan; tunnels `moz-production` and `moz-staging`, each with one public hostname → `http://caddy:80`, catch-all 404; tokens as the GitHub secrets `CLOUDFLARE_TUNNEL_TOKEN_PRODUCTION` / `_STAGING`; Umami behind Access). Note the current staging release and Deploy run (the way back).
+**Tunnels (H-110):** one per environment, each with its own token (GitHub secrets `CLOUDFLARE_TUNNEL_TOKEN_STAGING` / `_PRODUCTION`; `moz-deploy` refuses a token of the other's tunnel). `moz-production` has **two** hostnames, both → `http://caddy:80`: `app.mozrewards.com` and `stats.mozrewards.com` (Umami, behind Access). `moz-staging` has one, `staging.mozrewards.com` → `http://caddy:80`, **added only at step 4**. Catch-all 404 on both.
 
-1. **Staging first.** Deploy staging with its tunnel (the release that drops staging's published 443 and starts `cloudflared`). Adding the public hostname in the dashboard makes Cloudflare point `staging` at the tunnel (a proxied CNAME to `<tunnel id>.cfargotunnel.com`); check it in DNS, and that no A record for `staging` is left.
-2. Zero Trust → Networks → Tunnels: `moz-staging` **Healthy**, connectors on the VPS. `curl -u <staging login> https://staging.mozrewards.com/api/health/ready` → 200; the deploy's smoke and one `sudo moz-deploy synthetic staging` pass (§52).
-3. **Close the origin:** `sudo moz-origin-firewall check` (System page "Origin firewall") reports 80/443 closed; from a laptop, `curl -m 10 https://<VPS IP>` and `curl -m 10 http://<VPS IP>` both time out (exit 28), and an outside port scan of 80/443 shows them filtered.
-4. **Cache:** `curl -sI` on `/`, `/sign-in`, `/wallet` shows `cf-cache-status` absent or `DYNAMIC`/`BYPASS`, **never `HIT`** on HTML (nonce CSP, §10); static files and `cdn.` may be HIT.
-5. **Then production** the same way: maintenance page through the tunnel (503 + `Retry-After`), `moz-production` Healthy, origin closed, cache check.
-6. **Afterwards:** Authenticated Origin Pulls and the staging origin certificate (§13) are no longer the walls; leave AOP on until the TEMPORARY T-5 line is closed and SECURITY §11 says what replaced it. Close T-5 and C-44 with the evidence (step F).
+**Before:** write down the current staging release and Deploy run, the DNS record as it is (`staging` = proxied A → the VPS IPv4), and the undo of each step below.
 
-**If the tunnel won't come up** (step 2 fails): roll staging back to the noted release (§5) and put the DNS record back as a **proxied A record** to the VPS IPv4 (no AAAA); §13's three walls apply again. Production simply stays on the maintenance page. **Worked when:** steps 2–4 pass for both environments and UptimeRobot is green.
+1. **Token:** `CLOUDFLARE_TUNNEL_TOKEN_STAGING` is set. Without it a Deploy stops at "env files" with nothing written and staging keeps running its release.
+2. **Host scripts first:** `harden.sh` from the new checkout (an older `moz-deploy` refuses the new role, so the Deploy would stop there, staging untouched). `sudo moz-origin-firewall mode` → `open`. *Undo:* `sudo moz-origin-firewall open`, **then** `harden.sh` from the old checkout (the old firewall script doesn't know the closed mode's two extra rules and would leave them).
+3. **Release 1, the Tunnel beside 443. Deploy it twice** (two commits), so that the current *and* the previous release have the Tunnel: from here on a rollback to a release without one would cut staging off. The release passes only with a connected Tunnel. *Undo:* roll back (§5).
+4. **The hostname (human):** Cloudflare → DNS → edit the `staging` record **in place** from A to CNAME, target `<moz-staging's tunnel id>.cfargotunnel.com`, proxied; and the hostname on the tunnel. Never delete it first and add it again: in between, resolvers cache "no such name". 443 still answers, so *undo:* edit the same record back to the proxied A record.
+5. **Check, still open:** `https://staging.mozrewards.com/api/health/ready` → 200, one `sudo moz-deploy synthetic staging` (§52), the live checks of the plan. `http://staging…` answers with a redirect to https ("Always Use HTTPS").
+6. **Close the origin:** `sudo moz-origin-firewall close` (refused while the Tunnel isn't connected), `sudo moz-origin-firewall check` → `ok (closed: …)`, and staging still answers. The mode is the host's: it survives restarts, the daily refresh and `harden.sh`; no file means open, an unreadable one closed. *Undo:* `sudo moz-origin-firewall open`.
+7. **Release 2 drops 443.** `moz-deploy` takes it only with the firewall closed and the Tunnel connected. *Undo:* roll back to release 1 (443 published but dropped; the Tunnel serves).
+8. **Proof that the origin is closed.** From a laptop `curl -m 10 https://<VPS IP>` and `http://<VPS IP>` time out (exit 28), but they did before too (only Cloudflare got through), so that alone shows nothing. The evidence is all four: `sudo docker ps --format '{{.Names}} {{.Ports}}'` shows no published port, `sudo ss -Htln 'sport = :443'` is empty, the firewall's `check` says closed, and the outside probe.
+9. **Cache:** `curl -sI` on `/`, `/sign-in`, `/wallet` shows `cf-cache-status` absent or `DYNAMIC`/`BYPASS`, **never `HIT`** on HTML (nonce CSP, §10); static files and `cdn.` may be HIT.
+10. **Afterwards:** keep the origin certificate, its expiry record and Authenticated Origin Pulls while the current **or** the previous release publishes 443. Then retire together: the `origin-tls` role, the certificate files, the metric and its alert. Close T-5 and C-44 with the evidence.
+
+**Production** doesn't wait for any of this: maintenance page through its Tunnel (503 + `Retry-After`), `moz-production` Healthy, no published port, cache check.
+
+**If staging stops answering:** after step 4, edit the DNS record back to the proxied A record; after step 6, first `sudo moz-origin-firewall open`; after step 7, first roll back to release 1. In that order from the latest step backwards. **Worked when:** steps 5, 8 and 9 pass and UptimeRobot is green.
 
 ## 55. A deploy while a backup runs (and the other way round)
 

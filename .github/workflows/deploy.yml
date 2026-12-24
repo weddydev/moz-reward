@@ -330,6 +330,12 @@ jobs:
           done
           release=$(curl -fsS --netrc-file "$netrc" -D - -o /dev/null "https://$host/api/health/live" | tr -d '\r' | sed -n 's/^x-app-release: //Ip')
           echo "live; release header: ${release:-not exposed}"
+          # P5-12 step F, R14: plain http is sent to https at Cloudflare. Warns until release 2 (DECISIONS 24 Dec).
+          redirect=$(curl -sS -o /dev/null --max-time 15 -w '%{http_code} %{redirect_url}' "http://$host/" || true)
+          case "$redirect" in
+            "301 https://$host/" | "308 https://$host/") echo "http is redirected to https" ;;
+            *) echo "::warning::http://$host/ answered '$redirect', expected a redirect to https (Cloudflare: Always Use HTTPS)" ;;
+          esac
           rm -f "$netrc"
 
       # Through Cloudflare and basic auth, as a visitor arrives (the release itself already ran the demo sign-in

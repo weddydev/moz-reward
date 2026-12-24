@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-24 — Staging's Tunnel, release 1: the choices made while building it (P5-12 step F)
+
+Decision: (1) no firewall mode file = open, so a host from before step F keeps working; an unreadable or unknown one = closed. (2) Closed mode's extra rules match any connection Docker redirected (`ctstate DNAT`, original port 443 or 80), not an interface name: right before the network is up at boot, and for any bridge. (3) cloudflared logs at `fatal` on both environments. (4) Staging's web replicas give 0.025 CPU each (0.4 → 0.375) for the Tunnel's 0.1; the total stays 1.5. (5) The Tunnel starts before Caddy, so a bad token stops a release with Caddy untouched. (6) The http → https check in the staging smoke only warns until release 2.
+Why: (3) at error level it logs a failed request's whole URL (cloudflared 2026.10.7, `connection/quic_connection.go`). (6) nobody has checked yet that "Always Use HTTPS" is on for the zone, and a red smoke would block every staging deploy.
+Consequence / revisit when: `docker stats` after the first Tunnel release shows web or cloudflared throttled; release 2 makes the redirect check fail the deploy.
+
 ## 2026-12-23 — P6-01: the UK demo shops start fresh on production (human Badshah, 19:21 IST)
 
 Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.
