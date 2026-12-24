@@ -1,13 +1,10 @@
 import { beforeAll, vi } from "vitest";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
-import { requireAdminRole } from "@/server/authz";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
-import type { AdminScope } from "@/server/authz/scope";
-import { isAppError } from "@/server/errors";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { readCreditNotesPage } from "@/server/services/credit-notes";
-import { authzMatrix, type Role, ROLES, VIEWING_AS, world } from "./harness";
+import { adminServiceResult, authzMatrix, type Role, ROLES, VIEWING_AS, world } from "./harness";
 import { currentTotp, giveAuthenticators } from "../support/authenticator";
 import { setSettings } from "../support/billing";
 
@@ -50,21 +47,6 @@ beforeAll(async () => {
 async function withSession<T>(fn: () => Promise<T>): Promise<T> {
   const p = await currentPrincipal();
   return runAsPrincipal(p ? { ...p, sessionId: newId() } : null, fn);
-}
-
-/** A service read behind the admin gate the page uses (any admin role), as an action-shaped result. */
-async function adminService(run: (scope: AdminScope) => Promise<unknown>) {
-  try {
-    const scope = await requireAdminRole(
-      ["owner", "support", "moderator", "finance"],
-      await currentPrincipal(),
-    );
-    return { ok: true as const, data: await run(scope) };
-  } catch (err) {
-    if (isAppError(err))
-      return { ok: false as const, error: { code: err.code, message: err.message } };
-    throw err;
-  }
 }
 
 async function asResult(res: Response): Promise<ActionResult<unknown>> {
@@ -114,5 +96,5 @@ authzMatrix("GET /api/admin/credit-notes/[id]", {
 
 authzMatrix("service readCreditNotesPage (credit notes on Plans & payments)", {
   allow: ISSUERS,
-  run: () => adminService((scope) => readCreditNotesPage(scope)),
+  run: () => adminServiceResult((scope) => readCreditNotesPage(scope)),
 });

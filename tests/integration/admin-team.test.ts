@@ -1252,7 +1252,7 @@ describe("[P2-15] C-123: an admin's second factor is enrolled only under an open
     expect(await privilegedKind(user?.id ?? "")).toBe("admin");
   });
 
-  it("L-1: a reset admin enrols only under their re-enrolment invite, never under an open staff invite to the same address", async () => {
+  it("[P5-11] L-1: a reset admin enrols only under their re-enrolment invite, never under an open staff invite to the same address", async () => {
     const { scope: owner } = await newAdmin("owner");
     const admin = await newAdmin("support");
     const shop = await makeShop();
@@ -1280,6 +1280,22 @@ describe("[P2-15] C-123: an admin's second factor is enrolled only under an open
     // No factor now: the targeted re-enrolment invite allows enrolment, the staff invite doesn't (unusable for an admin).
     expect(await inviteAllowsEnrolment(reenrol, who)).toBe(true);
     expect(await inviteAllowsEnrolment(staffToken, who)).toBe(false);
+    // The same through the auth hook (P5-11, fu-B-p2c review LOW 4): their password session holding the staff-invite
+    // cookie starts no enrolment and leaves no authenticator row; the same session under the re-enrolment cookie does.
+    const signIn = await handler(
+      "/sign-in/email",
+      new Headers({ origin: "http://localhost:3000" }),
+      { email: who.email, password: TEST_PASSWORD },
+    );
+    expect(signIn.status).toBe(200);
+    const cookies = cookieHeaderFrom(signIn);
+    const enable = (token: string) =>
+      handler("/two-factor/enable", withInvite(cookies, token), { password: TEST_PASSWORD });
+    const factors = () => db().select().from(twoFactors).where(eq(twoFactors.userId, who.id));
+    expect((await enable(staffToken)).status).toBe(403);
+    expect(await factors()).toHaveLength(0);
+    expect((await enable(reenrol)).status).toBe(200);
+    expect(await factors()).toHaveLength(1);
     // Removed admin: still an admin row, so the staff invite stays unusable; the re-enrolment invite closes too.
     await db()
       .update(adminMembers)
