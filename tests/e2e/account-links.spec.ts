@@ -68,17 +68,19 @@ async function refreshRouter(page: Page): Promise<void> {
 async function followSkipLink(page: Page): Promise<void> {
   await page.evaluate(() => {
     delete document.documentElement.dataset.followed;
-    const done = (): void => {
-      document.documentElement.dataset.followed = "";
+    // Added after the page's own listener, so it runs after it; the wait leaves React time to draw. The event says where
+    // the link led: just after a load, Next's router may still write its clean address over `#main` (slow WebKit).
+    const followed = (e: HashChangeEvent): void => {
+      setTimeout(() => {
+        document.documentElement.dataset.followed = new URL(e.newURL).hash;
+      }, 250);
     };
-    // Added after the page's own listener, so it runs after it; the wait leaves React time to draw.
-    window.addEventListener("hashchange", () => setTimeout(done, 250), { once: true });
+    window.addEventListener("hashchange", followed, { once: true });
   });
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.locator("html")).toHaveAttribute("data-followed", "");
-  expect(new URL(page.url()).hash).toBe("#main");
+  await expect(page.locator("html")).toHaveAttribute("data-followed", "#main");
 }
 
 async function readyExport(
