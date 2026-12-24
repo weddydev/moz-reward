@@ -86,7 +86,7 @@ test.describe("[P5-14] a forgotten password", () => {
     mail,
   }) => {
     // Two devices, a mail and two sign-ins: Linux WebKit needs the room (KI-10).
-    test.setTimeout(180_000);
+    test.setTimeout(240_000); // 2.6 min on a busy Linux WebKit (KI-393)
     const owner = await signInAs("owner", { totp: true });
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/dashboard$/);
@@ -241,7 +241,7 @@ test.describe("[P5-14] a forgotten password", () => {
     signInAs,
     mail,
   }) => {
-    test.setTimeout(120_000); // two devices, a mail and two forms (KI-10)
+    test.setTimeout(240_000); // two devices, a mail and two forms; 2 min on a busy Linux WebKit (KI-10, KI-393)
     const owner = await signInAs("owner", { totp: true });
     await signInAs("staff"); // this browser is now a colleague's
     await page.goto("/dashboard");
@@ -258,7 +258,7 @@ test.describe("[P5-14] a forgotten password", () => {
       const asks = await thief.newPage();
       await asks.goto("/staff/forgot-password");
       await ask(asks, owner.email);
-      await expect(asks.getByTestId("password-link-sent")).toBeVisible();
+      await expect(asks.getByTestId("password-link-sent")).toBeVisible({ timeout: 15_000 });
       await mailLink(asks, owner.email);
       const link = mail.firstLink((await mail.latestTo(owner.email)).text) ?? "";
       await asks.close();
@@ -298,7 +298,7 @@ test.describe("[P5-14] a forgotten password", () => {
     const email = uniqueEmail("e2e-pwreset-often");
     for (let i = 0; i < 3; i += 1) {
       await ask(page, email);
-      await expect(page.getByTestId("password-link-sent")).toBeVisible();
+      await expect(page.getByTestId("password-link-sent")).toBeVisible({ timeout: 15_000 });
       if (i === 0) await shootWidths(page, "sent");
       await page.getByRole("button", { name: "Ask again" }).click();
       await expect(field).toBeFocused();
@@ -459,6 +459,7 @@ test.describe("[P5-14] a forgotten password, offline", () => {
   });
 
   test("both forms say so and can be sent again", async ({ page, context }) => {
+    test.slow(); // two pages, each offline and back: 20 s and more on Linux WebKit (KI-393)
     const settled = async (): Promise<void> => {
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await expect(page.locator("html")).not.toHaveAttribute("data-monitoring", "loading");
@@ -473,7 +474,7 @@ test.describe("[P5-14] a forgotten password, offline", () => {
     await expect(alert).toHaveText(/offline|couldn't reach/i);
     await context.setOffline(false);
     await page.getByRole("button", { name: SEND }).click();
-    await expect(page.getByTestId("password-link-sent")).toBeVisible();
+    await expect(page.getByTestId("password-link-sent")).toBeVisible({ timeout: 15_000 });
 
     await openLink(page, `/staff/reset-password#${UNKNOWN_TOKEN}`);
     await settled();
@@ -483,6 +484,6 @@ test.describe("[P5-14] a forgotten password, offline", () => {
     await shootWidths(page, "choose-offline");
     await context.setOffline(false);
     await page.getByRole("button", { name: SAVE }).click();
-    await expect(page.getByTestId("password-link-dead")).toBeVisible();
+    await expect(page.getByTestId("password-link-dead")).toBeVisible({ timeout: 15_000 });
   });
 });
