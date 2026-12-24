@@ -107,6 +107,10 @@ export const TRIGGERS: Record<string, Trigger> = {
 export async function fire(page: Page, part: string): Promise<void> {
   const trigger = TRIGGERS[part];
   if (!trigger) throw new Error(`no trigger for ${part}`);
+  // What the timers of `runFor` start is born after the pause below and would run on real time until the second
+  // one: on a slow machine the first star's 480 ms pop was over by then and gone (KI-225).
+  const hold = trigger.runFor !== undefined;
+  if (hold) await holdNew(page, true);
   await page.evaluate(
     ({ name, t }) => {
       const root = document.querySelector(`[data-parity="${name}"]`);
@@ -165,6 +169,7 @@ export async function fire(page: Page, part: string): Promise<void> {
       for (const a of document.getAnimations()) if (a.timeline === document.timeline) a.pause();
     });
   }
+  if (hold) await holdNew(page, false);
 }
 
 export async function openForMotion(
