@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { primaryButtonClass } from "@/features/auth/AuthCard";
 import { type LinkFragment, parseLinkFragment } from "@/lib/link-fragment";
+import { namesPagePart } from "@/lib/names-page-part";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** How long the download page waits before a second press may fetch the file again (one press = one download). */
@@ -57,17 +58,23 @@ export function FragmentLinkForm({
     typeof window === "undefined" ? undefined : parseLinkFragment(window.location.hash),
   );
   const link = hydrated ? read : undefined;
+  /** Another link was opened over the one the page came with. */
+  const [replaced, setReplaced] = useState(false);
+  const message = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
   const sent = useRef(false);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Another link opened in the same tab changes only the fragment, without a load: it takes this one's place, ready
-  // for its own press, or shows `missing` if it can't be used.
+  // for its own press, or shows `missing` if it can't be used. A link to a part of this page (the skip link) is no such
+  // link. The event's address is read, not the bar's, which may have moved on by the time the event arrives.
   useEffect(() => {
     if (window.location.hash) dropFragment();
-    const onHash = (): void => {
-      if (!window.location.hash) return;
-      setRead(parseLinkFragment(window.location.hash));
+    const onHash = (e: HashChangeEvent): void => {
+      const { hash } = new URL(e.newURL);
+      if (!hash || namesPagePart(hash)) return;
+      setRead(parseLinkFragment(hash));
+      setReplaced(true);
       dropFragment();
       clearTimeout(again.current);
       sent.current = false;
@@ -93,7 +100,18 @@ export function FragmentLinkForm({
     };
   }, []);
 
-  if (link === null) return <>{missing}</>;
+  // The message took the place of the form, focus and all: focused, it is also read out.
+  useEffect(() => {
+    if (replaced && link === null) message.current?.focus();
+  }, [replaced, link]);
+
+  if (link === null) {
+    return (
+      <div ref={message} tabIndex={-1} className="outline-none" data-testid="link-unusable">
+        {missing}
+      </div>
+    );
+  }
   return (
     <form
       method="post"

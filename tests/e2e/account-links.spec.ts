@@ -61,6 +61,26 @@ async function refreshRouter(page: Page): Promise<void> {
   await (await answer).finished();
 }
 
+/**
+ * Follows the skip link by keyboard, and waits until the page has dealt with the change of fragment: the event comes a
+ * moment after the address changes, so without this a test can finish on the page as it was before.
+ */
+async function followSkipLink(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.followed;
+    const done = (): void => {
+      document.documentElement.dataset.followed = "";
+    };
+    // Added after the page's own listener, so it runs after it; the wait leaves React time to draw.
+    window.addEventListener("hashchange", () => setTimeout(done, 250), { once: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-followed", "");
+  expect(new URL(page.url()).hash).toBe("#main");
+}
+
 async function readyExport(
   page: Page,
   email: string,
@@ -197,6 +217,8 @@ test.describe("[P2-13] emailed link pages", () => {
       await page.goto(`${path}#${ID}.short`);
       await expect(page.getByTestId("link-missing")).toBeVisible();
       await expect(page.getByTestId("link-submit")).toHaveCount(0);
+      // The button that had the focus is gone: the message takes it, so it is also read out.
+      await expect(page.getByTestId("link-unusable")).toBeFocused();
       await expect.poll(() => new URL(page.url()).hash).toBe("");
 
       // A link after "this link doesn't work": the button is there.
@@ -205,6 +227,24 @@ test.describe("[P2-13] emailed link pages", () => {
       await expect(tokenOf).toHaveValue(UNKNOWN_TOKEN);
       await expect.poll(() => new URL(page.url()).hash).toBe("");
       await expect(page.locator("html")).toHaveAttribute("data-same-document", "");
+    }
+  });
+
+  test("[P5-14] the skip link keeps the link's token: the button is next, and still sends it", async ({
+    page,
+  }) => {
+    for (const [path, answer] of [
+      ["/account/recovery/cancel", /\/account\/recovery\/cancel\?result=invalid$/],
+      ["/account/recovery/confirm", /\/account\/recovery\/confirm\?result=invalid$/],
+      ["/my-data/download", /\/my-data\/download\?data=expired$/],
+    ] as const) {
+      await openLink(page, path, ID, UNKNOWN_TOKEN);
+      await followSkipLink(page);
+      await page.keyboard.press("Tab");
+      await expect(page.getByTestId("link-submit"), path).toBeFocused();
+      await expect(page.locator('input[name="token"]')).toHaveValue(UNKNOWN_TOKEN);
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(answer);
     }
   });
 
