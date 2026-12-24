@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (18:41 IST) — lane A — checkpoint: privacy live, P5-12 release 1 checked, fu-A-p6low4 gated
+- `wip/P5-12` `f562e0b80` (the claim's branch; `wip/P5-12-F` is old): security review PASS (2 MEDIUM, 6 LOW, fixed: the last good Tunnel token is put back, one tunnel per environment, Caddy's error log without URLs' tokens, RUNBOOK §54). CI 51581809305 green; gate: every step PASS except Linux E2E (container didn't start, KI-286), run alone after it 6/6. The fixes were not re-reviewed (no HIGH): sub-phase close.
+- `wip/fu-A-p6low4` `3af535671`: `gate:task P5-14 P3-07 P3-09` PASS (unit 7045, int 8944, E2E 116); CI 51589234000 running.
+- H-110 corrected: the staging tunnel gets no hostname; new step (6), the Cloudflare account's members.
+- Next: land `fu-A-p6low4`; then P5-12 step H (`docs/plans/fu-A-p512host.md` §2b). NOT VERIFIED: receipt photo and postcode on staging, Sentry, anything live on the tunnel.
+
 ## 2026-12-24 (17:51 IST) — lane A — fu-A-privacy landed (uploads, postcodes, erasure of a team reporter's id)
 - An upload can be used only by the account that started it and only while fresh; the open-upload limit holds when several start at once; a postcode lookup keeps the postcode asked for and reads at most 64 KB; erasing an account cuts its id from moderation reports also without a customer profile (migration 0157, with a backfill).
 - `gate:task P5-14` PASS on `de9b1e44e` (unit 7040, int 8940, E2E 68); rebased onto `fu-B-flakes4` (tests and notes only; our code identical by range-diff), CI 51579310527 green on `95acd3479`. Security review PASS; the reviewer's own small findings (`d52e5d042`) are for the sub-phase close review.
