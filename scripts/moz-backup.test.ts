@@ -1087,6 +1087,23 @@ describe.skipIf(process.platform === "win32")(
       expect(bad.stdout).toBe("heartbeat dump-failed\n");
       expect(bad.stderr).toContain("could not upload the bucket lock canary staging/dumps/");
     }); // prettier-ignore
+
+    it("[P5-12] run: a stalled bucket holds the dumps up for a minute per request, not an hour; later uploads keep their limit", () => {
+      const r = nightly(
+        "staging",
+        `put_object() { echo "put $2 max $UPLOAD_MAX_SECONDS" >&2; ((DUMPED)); }
+         list_objects() { echo "list max $LIST_MAX_SECONDS" >&2; echo "<x></x>"; }`,
+      );
+      expect(r.status, r.stderr).toBe(0);
+      const [before = "", after = ""] = r.stderr.split("dump moz\n");
+      expect(before.match(/max \d+/g)).toEqual(["max 60", "max 60", "max 60", "max 60"]);
+      expect(new Set(after.match(/max \d+/g))).toEqual(new Set(["max 120", "max 3600"]));
+      // The limits reach curl.
+      const s3 = run(
+        `s3() { echo "$*"; }; S3_ENDPOINT=e S3_BUCKET=b LIST_MAX_SECONDS=7; list_objects k`,
+      );
+      expect(s3.stdout).toContain("--max-time 7 ");
+    });
     it("[P0-15] the base-backup timer fires Sundays 03:30 London time; its service runs moz-backup base", () => {
       const dir = path.join(root, "infra", "host", "files", "systemd");
       const svc = readFileSync(path.join(dir, "moz-basebackup@.service"), "utf8");
