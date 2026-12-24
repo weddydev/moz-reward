@@ -8,7 +8,8 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ## 2026-12-24 (08:37 IST) — lane B — fu-B-rulesfocus landed (a flaky test)
 - `499b0896`: `legal-pages.spec.ts:235` [P5-05] asks for the focus again until the Game Rules link that stays has it; 16/16 on the laptop, CI 51487340686 green. `gate:task P5-05` PASS on `b3e7b1c5`, before the rebase; since the rebase main has gained only progress files.
 - Sentry after the night's Deploys looked at by Badshah (08:33): no real fault.
-- NOT VERIFIED yet: this merge's main CI and Deploy.
+- On staging 09:15: main CI 51497648684, Deploy 51501817231; 30 pages and health addresses, the same statuses as before it. No app code changed.
+- Badshah's answers (09:10): no human task finished since; a staff phone's alerts after the 12-hour sign-in and the UK quiet hours for shops abroad both stay as they are.
 
 ## 2026-12-24 (08:15 IST) — lane A — fu-A-p6low3 on staging; autopilot run ended
 - Main CI 51485252707 green on `58c392fa`; Deploy 51492725428 (`508b5f0f`, contains `e4cc802e`). Staging 08:14: live, ready and worker 200; 5 pages in a browser and 21 links answered 200 or 307; no console or page error.

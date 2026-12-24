@@ -67,7 +67,7 @@ Four items landed overnight and are on staging: flaky tests, what stays on a pho
 ### Decisions to review
 - `fu-B-flakes2` joins `fu-B-ki233`: one branch, one CI, one Deploy (lane A's advice, 20:55), built on lane A's `fu-A-p6low` so its CI run still counts after that lands — undo: none needed, tests only
 ### Questions
-- A staff member's sign-in lasts 12 hours (an admin's 2), but their phone goes on getting the shop's alerts ("An award of 50 gold is waiting for you") for up to 30 days after the last sign-in, unless they open the app signed out. It has always worked this way. Stop the alerts when the sign-in runs out? — went with: leave it for now, because owners would then miss alerts 12 hours after signing in; my suggestion is to keep it for owners and stop it for staff who were removed (that part already works)
-- Carried from 22 Dec: announcement pushes keep UK quiet hours, so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India. Change it? — went with: leave it, as the DI plan says
+- A staff member's sign-in lasts 12 hours (an admin's 2), but their phone goes on getting the shop's alerts ("An award of 50 gold is waiting for you") for up to 30 days after the last sign-in, unless they open the app signed out. It has always worked this way. Stop the alerts when the sign-in runs out? — **answered 24 Dec 09:10 (Badshah): leave it.** went with: leave it for now, because owners would then miss alerts 12 hours after signing in; my suggestion is to keep it for owners and stop it for staff who were removed (that part already works)
+- Carried from 22 Dec: announcement pushes keep UK quiet hours, so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India. Change it? — **answered 24 Dec 09:10 (Badshah): leave it.** went with: leave it, as the DI plan says
 ### Awaiting sign-off
 - none
