@@ -25,9 +25,19 @@
 			idle 2m
 		}
 	}
+	# Caddy's own errors (a 502 while the app is away) name the request too: the same rules as the access log, or a
+	# sign-in or invite link's token would stay in `docker logs` (security review, 24 Dec).
 	log default {
 		output stderr
-		format json
+		format filter {
+			wrap json
+			request>uri regexp "\?.*$" ""
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>tls delete
+		}
 		level WARN
 	}
 }
