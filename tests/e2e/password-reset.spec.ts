@@ -364,16 +364,19 @@ test.describe("[P5-14] a forgotten password", () => {
     await page.evaluate(() => {
       // Added after the page's own listener, so it runs after it; the wait leaves React time to draw. The event comes a
       // moment after the address changes: without this the test can finish on the page as it was before.
-      const done = (): void => {
-        document.documentElement.dataset.followed = "";
+      // Added after the page's own listener, so it runs after it; the wait leaves React time to draw. The event says
+      // where the link led: just after a load, Next's router may still write its clean address over `#main`.
+      const followed = (e: HashChangeEvent): void => {
+        setTimeout(() => {
+          document.documentElement.dataset.followed = new URL(e.newURL).hash;
+        }, 250);
       };
-      window.addEventListener("hashchange", () => setTimeout(done, 250), { once: true });
+      window.addEventListener("hashchange", followed, { once: true });
     });
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(page.locator("html")).toHaveAttribute("data-followed", "");
-    expect(new URL(page.url()).hash).toBe("#main");
+    await expect(page.locator("html")).toHaveAttribute("data-followed", "#main");
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("New password")).toBeFocused();
     // The token went with the form: the server's answer is a dead link's, not the page's "open the link again".
