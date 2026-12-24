@@ -10,6 +10,7 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 - `gate:task PD-06` PASS 11:03 (unit 6976, int 8806, E2E 68, parity 72); CI 51520816552 green, two unrelated WebKit flakes logged in FOLLOWUPS. No app code changed.
 - PD-09 convergence: cause measured (start-up of the framework in the first 300 ms of the window), three options with Badshah; nothing changed yet.
 - `fu-B-flakes4` (`defde41b`): "[PD-02] loops sleep" waited 5 s for a frame that slow WebKit drew after up to 11 s.
+- On staging 12:22: main CI 51525204127, Deploy 51529137503; 30 paths, the same statuses as before it.
 
 ## 2026-12-24 (08:37 IST) — lane B — fu-B-rulesfocus landed (a flaky test)
 - `499b0896`: `legal-pages.spec.ts:235` [P5-05] asks for the focus again until the Game Rules link that stays has it; 16/16 on the laptop, CI 51487340686 green. `gate:task P5-05` PASS on `b3e7b1c5`, before the rebase; since the rebase main has gained only progress files.
