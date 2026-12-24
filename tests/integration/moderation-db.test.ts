@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { eq, type SQL, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -22,6 +22,8 @@ import {
   moderationReports,
   moderationSnapshots,
   sellerStrikes,
+  shopStaff,
+  users,
 } from "@/server/db/schema";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
 import { withScope } from "@/server/repos/_base";
@@ -1020,6 +1022,130 @@ describe("[P4-04] records: reads, append-only actions, retention, erasure (D9)",
     expect(
       await db().select().from(moderationActions).where(eq(moderationActions.itemId, r.item_id!)),
     ).toHaveLength(1);
+  });
+
+  /** A team member's report on their own shop's feedback; `profile` also makes them a customer. */
+  async function teamReport(
+    o: { role?: "owner" | "staff"; profile?: boolean; shopId?: string; userId?: string } = {},
+  ) {
+    const role = o.role ?? "staff";
+    const shopId = o.shopId ?? (await makeShop({ status: "active" })).id;
+    const userId = o.userId ?? (await makeUser({ password: null })).id;
+    if (!o.userId) {
+      await makeStaff(shopId, userId, role);
+      if (o.profile) await makeCustomerProfile(userId);
+    }
+    const author = await customer();
+    const m = await makeMembership(author.id, shopId);
+    const [fb] = await db()
+      .insert(feedback)
+      .values({
+        shopId,
+        membershipId: m.id,
+        stars: 1,
+        note: "Rude words",
+        idempotencyKey: newId(),
+      })
+      .returning();
+    const got = await report(
+      mintShopScope({ userId, shopId, role }),
+      "feedback",
+      fb!.id,
+      "abusive",
+      "Names a colleague",
+    );
+    expect(got.outcome).toBe("ok");
+    return { userId, shopId, reportId: got.report_id!, itemId: got.item_id! };
+  }
+  const reportRow = async (id: string) =>
+    (await db().select().from(moderationReports).where(eq(moderationReports.id, id)))[0]!;
+  /** Support opens the request, an admin owner erases (a team account can't delete itself); `before` runs in between. */
+  async function eraseAccount(userId: string, before?: () => Promise<unknown>) {
+    const opened = await openCustomerDataRequest(await adminScope("support"), {
+      userId,
+      kind: "deletion",
+      ip: "203.0.113.42",
+    });
+    await before?.();
+    return runCustomerEraseJob({ requestId: opened.request.id }, await adminScope("owner"));
+  }
+
+  it("[P5-14] erasure cuts a team reporter's id when they have no customer profile: every report, nothing else", async () => {
+    const first = await teamReport();
+    const second = await teamReport({ userId: first.userId, shopId: first.shopId });
+    const colleague = await teamReport({ shopId: first.shopId, role: "owner" });
+    // One already decided, one still open.
+    await decide(await adminScope("moderator"), first.itemId, "dismiss", null);
+    const before = await Promise.all([first, second].map((r) => reportRow(r.reportId)));
+    expect(before.map((r) => [r.reporterId, r.status])).toEqual([
+      [first.userId, "dismissed"],
+      [first.userId, "open"],
+    ]);
+
+    expect(await eraseAccount(first.userId)).toMatchObject({ erased: true });
+    for (const was of before) expect(await reportRow(was.id)).toEqual({ ...was, reporterId: null });
+    expect(await reportRow(colleague.reportId)).toMatchObject({ reporterId: colleague.userId });
+  });
+
+  it("[P5-14] an owner's id is cut too, with a customer profile or without", async () => {
+    for (const profile of [false, true]) {
+      const r = await teamReport({ role: "owner", profile });
+      await makeStaff(r.shopId, (await makeUser()).id, "owner"); // not the sole owner
+      expect(await eraseAccount(r.userId)).toMatchObject({ erased: true });
+      expect(await reportRow(r.reportId)).toMatchObject({
+        reporterId: null,
+        reporterShopId: r.shopId,
+        reason: "abusive",
+        details: "Names a colleague",
+        itemId: r.itemId,
+      });
+    }
+  });
+
+  it("[P5-14] a refused erasure (the shop's only owner by then) cuts nothing", async () => {
+    const r = await teamReport({ role: "owner" });
+    const partner = await makeStaff(r.shopId, (await makeUser()).id, "owner");
+    expect(
+      await eraseAccount(r.userId, () =>
+        db().delete(shopStaff).where(eq(shopStaff.id, partner.id)),
+      ),
+    ).toMatchObject({ refused: "sole_owner" });
+    expect(await reportRow(r.reportId)).toMatchObject({ reporterId: r.userId });
+  });
+
+  it("[P5-14] the migration's backfill cuts the ids past erasures left, once, and nobody else's", async () => {
+    const left = await teamReport();
+    const live = await teamReport();
+    // An account erased before the trigger existed.
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`ALTER TABLE users DISABLE TRIGGER users_erase_moderation_reports`);
+      await tx.update(users).set({ erasedAt: new Date() }).where(eq(users.id, left.userId));
+      await tx.execute(sql`ALTER TABLE users ENABLE TRIGGER users_erase_moderation_reports`);
+    });
+    const was = await reportRow(left.reportId);
+    expect(was.reporterId).toBe(left.userId);
+
+    const name = readdirSync("drizzle").find((f) => f.endsWith("_p5_14_erase_team_reporter.sql"));
+    const file = readFileSync(path.join("drizzle", name!), "utf8");
+    const statements = file
+      .slice(file.indexOf("-- backfill:begin"), file.indexOf("-- backfill:end"))
+      .split("--> statement-breakpoint")
+      .map((t) => t.replace(/^--.*$/gm, "").trim())
+      .filter((t) => t !== "");
+    expect(statements).toHaveLength(3);
+    const backfill = () =>
+      db().transaction(async (tx) => {
+        await tx.execute(sql.raw(statements[0]!));
+        const cut = (await tx.execute(
+          sql.raw(`${statements[1]!.replace(/;$/, "")} RETURNING r.reporter_id`),
+        )) as unknown as unknown[];
+        await tx.execute(sql.raw(statements[2]!));
+        return cut.length;
+      });
+    expect(await backfill()).toBe(1);
+    expect(await reportRow(left.reportId)).toEqual({ ...was, reporterId: null });
+    expect(await reportRow(live.reportId)).toMatchObject({ reporterId: live.userId });
+    expect(await backfill()).toBe(0);
   });
 
   it('[P5-06] erasure keeps the seller\'s appeal record but replaces its words with "[erased]" (COMPLIANCE §2.6)', async () => {
