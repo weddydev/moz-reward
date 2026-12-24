@@ -13,10 +13,12 @@ import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  accounts,
   marketingPushLedger,
   pushDeliveries,
   pushSubscriptions,
   sessions,
+  shopStaff,
 } from "@/server/db/schema";
 import { transaction, withScope } from "@/server/repos/_base";
 import { listOwnPushDevices } from "@/server/repos/push-subscriptions";
@@ -28,7 +30,7 @@ import {
   subscribeToPush,
   unsubscribeFromPush,
 } from "@/server/services/push-subscriptions";
-import { makeUser } from "@/server/testing/factories";
+import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 import type * as NextHeaders from "next/headers";
 
 /**
@@ -670,5 +672,82 @@ describe("[P5-02] push restored after the phone cleared the site's storage (plan
       ok: false,
     });
     expect(await rowsOf(a.userId)).toEqual(before);
+  });
+});
+
+describe("[P5-14] push for a team account whose second step is still open (fu-B-p513low2 LOW 1 and 2)", () => {
+  const PASSWORD_ONLY = {
+    ok: false,
+    error: { code: "MFA_REQUIRED", message: expect.stringContaining("two-step") as string },
+  };
+  /** The account as its password alone leaves it: signed in, second step open. */
+  async function passwordOnly(make: (userId: string) => Promise<unknown>) {
+    const user = await makeUser({ password: null });
+    await make(user.id);
+    const sessionId = await session(user.id);
+    const base = { userId: user.id, sessionCreatedAt: new Date(), sessionId };
+    return {
+      userId: user.id,
+      sessionId,
+      scope: mintCustomerScope({ userId: user.id }),
+      open: await loadPrincipal({ ...base, mfaVerified: false }),
+      verified: await loadPrincipal({ ...base, mfaVerified: true }),
+    };
+  }
+  const suspended = async (userId: string): Promise<void> => {
+    const shop = await makeShop();
+    await makeStaff(shop.id, userId);
+    await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.userId, userId));
+  };
+
+  it("[P5-14] an active owner, a suspended member and a password with no role yet are refused; nothing is stored", async () => {
+    const accountsOf = [
+      await passwordOnly(async (id) => makeStaff((await makeShop()).id, id, "owner")),
+      await passwordOnly(suspended),
+      await passwordOnly((id) =>
+        db().insert(accounts).values({ userId: id, providerId: "credential", accountId: id }),
+      ),
+    ];
+    for (const a of accountsOf) {
+      expect(await runAsPrincipal(a.open, () => subscribePush(sub()))).toMatchObject(PASSWORD_ONLY);
+      expect(
+        await runAsPrincipal(a.open, () => subscribePush({ ...sub(), rebind: true })),
+      ).toMatchObject(PASSWORD_ONLY);
+      expect(await runAsPrincipal(a.open, () => pushRestorable({}))).toMatchObject(PASSWORD_ONLY);
+      expect(await rowsOf(a.userId)).toEqual([]);
+    }
+  });
+
+  it("[P5-14] a session's own push cookie doesn't open restorePush either; turning push off always works", async () => {
+    const a = await passwordOnly(suspended);
+    const s = sub();
+    // The cookie is this very session's: with the second step done the restore would go through.
+    expect(await runAsPrincipal(a.verified, () => subscribePush(s))).toMatchObject({ ok: true });
+    const before = await rowsOf(a.userId);
+    expect(await runAsPrincipal(a.open, () => restorePush(sub()))).toMatchObject(PASSWORD_ONLY);
+    expect(await rowsOf(a.userId)).toEqual(before);
+    expect(await runAsPrincipal(a.verified, () => restorePush(sub()))).toMatchObject({ ok: true });
+    expect(await runAsPrincipal(a.open, () => unsubscribePush({}))).toEqual({
+      ok: true,
+      data: { removed: true },
+    });
+    expect(await rowsOf(a.userId)).toEqual([]);
+  });
+
+  it("[P5-14] a customer has no second step: subscribe, re-bind and restore go on as before", async () => {
+    const c = await passwordOnly(() => Promise.resolve());
+    const s = sub();
+    expect(await runAsPrincipal(c.open, () => subscribePush(s))).toMatchObject({ ok: true });
+    expect(await runAsPrincipal(c.open, () => subscribePush({ ...s, rebind: true }))).toMatchObject(
+      {
+        ok: true,
+        data: { subscribed: true },
+      },
+    );
+    expect(await runAsPrincipal(c.open, () => pushRestorable({}))).toEqual({
+      ok: true,
+      data: { restorable: true },
+    });
+    expect(await runAsPrincipal(c.open, () => restorePush(sub()))).toMatchObject({ ok: true });
   });
 });

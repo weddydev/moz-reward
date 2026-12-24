@@ -16,7 +16,7 @@ vi.mock("next/headers", async (importOriginal) => ({
 }));
 
 /**
- * P3-07 (security design MUSTs 6–8): any signed-in user may subscribe or unsubscribe their own browser (customers, and
+ * P3-07 (security design MUSTs 6–8): any signed-in user may subscribe (a team account once its second step is done) or unsubscribe their own browser (customers, and
  * shop teams for their own transactional pushes); anonymous callers are denied. The user and session come from the
  * request. The matrix's principals carry no session id, so a subscribe there answers NOT_FOUND ("sign in again") after
  * the policy let it through; the walls themselves are in tests/integration/push-subscriptions.test.ts.
@@ -36,6 +36,13 @@ const SIGNED_IN: Role[] = [
   "admin_owner_no_mfa",
 ];
 
+/**
+ * fu-B-p513low2 LOW 1 and 2: getting push on needs a team account's second step (the password alone must not tie push
+ * to its session); turning push off stays open to everyone signed in.
+ */
+const NO_SECOND_STEP: Role[] = ["owner_own_shop_no_mfa", "admin_owner_no_mfa"];
+const VERIFIED = SIGNED_IN.filter((r) => !NO_SECOND_STEP.includes(r));
+
 const subscription = () => {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
@@ -49,7 +56,7 @@ const subscription = () => {
 };
 
 authzMatrix("subscribePush", {
-  allow: SIGNED_IN,
+  allow: VERIFIED,
   allowCodes: ["NOT_FOUND"],
   run: () => subscribePush(subscription()),
 });
@@ -60,7 +67,7 @@ authzMatrix("unsubscribePush", {
 });
 
 authzMatrix("pushRestorable", {
-  allow: SIGNED_IN,
+  allow: VERIFIED,
   run: () => pushRestorable({}),
 });
 

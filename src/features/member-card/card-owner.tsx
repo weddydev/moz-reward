@@ -9,8 +9,10 @@ import { CardCacheGuard } from "./CardCacheGuard";
  * Root layout part (streams after the shell), so on every page: tells the browser whose member card may stay cached,
  * and on a signed-in one ties this browser's push subscription to the session (P3-07 MUST 7; every page since P5-14:
  * whoever had the phone before must not go on getting pushes because the new person only opens admin or public pages).
- * It is the signed-in user's own subscription also while an admin views a shop. An account whose second step is still
- * open gets no push tied to it: the password alone must not renew a team member's pushes.
+ * It is the signed-in user's own subscription also while an admin views a shop. A team account whose second step is
+ * still open isn't asked to re-bind here; that only saves the call. The rule itself is the server's (`requirePushAccount`,
+ * push-actions.ts), which also refuses the accounts this can't tell from a customer's: a suspended or former member and
+ * someone still enrolling have no active role on the principal, and looking their role up on every page isn't worth it.
  * A request without a session cookie costs no query. A failed session read keeps the cache (owner unknown: no guard).
  */
 export async function CardOwnerGuard(): Promise<React.JSX.Element | null> {

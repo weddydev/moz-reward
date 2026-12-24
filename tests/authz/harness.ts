@@ -138,7 +138,8 @@ async function buildWorld(): Promise<World> {
   const user = async () => (await makeUser()).id;
 
   const ids = {
-    customer: await user(),
+    // Like a real customer: no password (only team accounts have one, `privilegedKind`).
+    customer: (await makeUser({ password: null })).id,
     staffB: await user(),
     ownerB: await user(),
     staffA: await user(),
