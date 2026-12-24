@@ -386,12 +386,14 @@ put_canary() {
   rm -f "$file"
 }
 
-# ensure_canary <env> <folder> <date>: that day's canary is in the bucket; uploaded when it isn't listed.
+# ensure_canary <env> <folder> <date>: that day's canary is in the bucket (uploaded when it isn't listed) and on this
+# host's record.
 ensure_canary() {
   local key list
   key=$(lock_canary_key "$1" "$2" "$3")
   list=$(list_objects "$key") || { log "could not list $key"; return 1; }
-  xml_object "$key" <<<"$list" >/dev/null || put_canary "$key"
+  xml_object "$key" <<<"$list" >/dev/null || put_canary "$key" || return 1
+  record_canaries "$1" "$2" "$3" "$3"
 }
 
 # early_canaries <env> <date>: both canaries go up before the night's first dump, so a run cut off half-way leaves no
@@ -431,44 +433,81 @@ days_before() {
   date -u -d "$1 - $2 days" +%F 2>/dev/null || date -u -j -v"-$2d" -f %F "$1" +%F
 }
 
-# check_old_canary <env> <folder> <date>: the lock still holds an object 29 days old, so a rule cut to a few days is
-# noticed too (C-232 re-review L4; the same-day canary can't show it). An S3 DELETE of a key that isn't there also answers
-# 204, so the canary is looked up first. Not there is fine only when it was never made: the first canary is younger (a new
-# host or bucket), or no dump of that day exists either (the host was down that night).
-readonly LOCK_CHECK_DAYS=29
-# The date of the folder's first canary, kept on the host: the bucket alone can't tell "new" from "all old ones deleted".
-first_canary_file() { echo "$MOZ_DATA_ROOT/$1/first-lock-canary-$2"; }
-# first_canary <env> <folder> <date of the oldest one listed, or empty> → the recorded date, recorded now if there is
-# none.
-first_canary() {
-  local file first
-  file=$(first_canary_file "$1" "$2")
-  first=$(cat "$file" 2>/dev/null) || first=""
-  if [[ ! $first =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-    first=$3
-    [[ -z $first ]] || printf '%s\n' "$first" >"$file" || log "WARNING: could not write $file"
-  fi
-  printf '%s\n' "$first"
+# The dates of the canaries this host knows it uploaded, one per line, per folder. The bucket alone can't tell "never
+# made" (a new host, a night without a backup) from "made and deleted". Kept for the 35 days the lifecycle keeps the
+# canaries. A host without a record (new, rebuilt) starts it from what the bucket lists.
+readonly CANARY_KEEP_DAYS=35
+canary_record_file() { echo "$MOZ_DATA_ROOT/$1/lock-canaries-$2"; }
+# is_canary_date <text> <today>: a date, not after today.
+is_canary_date() {
+  [[ $1 =~ ^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$ && ! $1 > $2 ]]
 }
+# record_canaries <env> <folder> <today> [date...]: add these dates to the record and drop the ones past the lifecycle.
+# Lines that aren't such a date are dropped too, and logged.
+record_canaries() {
+  local env=$1 folder=$2 today=$3 file from line tmp bad=0
+  local -a dates=() keep=()
+  shift 3
+  file=$(canary_record_file "$env" "$folder")
+  from=$(days_before "$today" "$CANARY_KEEP_DAYS") || return 1
+  if [[ ! -e $file ]]; then
+    log "no $file: starting it from the canaries in the bucket"
+  else
+    while IFS= read -r line || [[ -n $line ]]; do
+      if is_canary_date "$line" "$today"; then dates+=("$line"); else bad=$((bad + 1)); fi
+    done <"$file" || { log "could not read $file"; return 1; }
+    if ((bad > 0)); then
+      log "WARNING: $file had lines that are not a date up to today ($bad): dropped, and the record completed from the bucket"
+    elif ((${#dates[@]} == 0)); then
+      log "WARNING: $file was empty: made again from the canaries in the bucket"
+    fi
+  fi
+  # What the bucket lists is not trusted either: a planted canary named after a later day is left out.
+  for line in "$@"; do ! is_canary_date "$line" "$today" || dates+=("$line"); done
+  for line in ${dates[@]+"${dates[@]}"}; do [[ $line < $from ]] || keep+=("$line"); done
+  if ! tmp=$(mktemp "$(dirname "$file")/.lock-canaries.XXXXXX") ||
+    ! printf '%s\n' ${keep[@]+"${keep[@]}"} | sort -u >"$tmp" || ! mv -f "$tmp" "$file"; then
+    [[ -z ${tmp:-} ]] || rm -f "$tmp"
+    log "could not write $file"
+    return 1
+  fi
+}
+
+# check_old_canary <env> <folder> <date>: every canary of the last 29 days this host recorded is still there (one that is
+# gone was deleted while the rule was off or shorter), and the lock still refuses to delete the one 29 days old, so a rule
+# cut to fewer days is noticed too (C-232 re-review L4; the same-day canary can't show it). An S3 DELETE of a key that
+# isn't there also answers 204, so it is looked up first. Not there and not recorded is fine when the first canary is
+# younger (a new host or bucket), or no dump of that day exists either (the host was down that night).
+readonly LOCK_CHECK_DAYS=29
 check_old_canary() {
-  local env=$1 folder=$2 date=$3 day key list oldest first dumps
+  local env=$1 folder=$2 date=$3 day key list listed file recorded d gone="" dumps
   day=$(days_before "$date" "$LOCK_CHECK_DAYS") || die "could not work out the date $LOCK_CHECK_DAYS days before $date"
   key=$(lock_canary_key "$env" "$folder" "$day")
   list=$(list_objects "$(lock_canary_key "$env" "$folder" "")") || die "could not list the lock canaries of $env/$folder/"
-  oldest=$(grep -oE '\.lock-canary-[0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$list" | sort | sed -n 1p) || true
-  first=$(first_canary "$env" "$folder" "${oldest#.lock-canary-}")
+  listed=$(grep -oE "<Key>$env/$folder/\.lock-canary-[0-9-]{10}</Key>" <<<"$list" | grep -oE '[0-9-]{10}<' | tr -d '<') || true
+  # shellcheck disable=SC2086 # one argument per date: digits and hyphens only
+  record_canaries "$env" "$folder" "$date" $listed || die "could not record the lock canaries of $env/$folder/"
+  file=$(canary_record_file "$env" "$folder")
+  recorded=$(cat "$file") || die "could not read $file"
+  for d in $recorded; do
+    # Today's was just checked: its delete was refused.
+    [[ $d < $day || $d == "$date" || $'\n'$listed$'\n' == *$'\n'$d$'\n'* ]] || gone+=" $d"
+  done
+  [[ -z $gone ]] ||
+    die "bucket lock canaries this host uploaded are gone from $env/$folder/:$gone; something deleted them (RUNBOOK §6)"
   if xml_object "$key" <<<"$list" >/dev/null; then
     assert_delete_refused "$env" "$folder" "$key" "the lock rule must keep objects for 30 days"
     return 0
   fi
-  if [[ -z $first || $first > $day ]]; then
+  # The record is sorted: its first line is the oldest canary.
+  if [[ -z $recorded || ${recorded%%$'\n'*} > $day ]]; then
     log "bucket lock on $env/$folder/: no canary is $LOCK_CHECK_DAYS days old yet, only today's was checked"
     return 0
   fi
   dumps=$(list_objects "$env/dumps/$day/") || die "could not list $env/dumps/$day/"
   [[ $dumps != *"<Contents>"* ]] ||
     die "the bucket lock canary $key is gone though that day's dumps are there: something deleted it, or that night's run was cut off before it was uploaded (RUNBOOK §6)"
-  log "bucket lock on $env/$folder/: no backup ran on $day, so there is no canary of that day to check"
+  log "bucket lock on $env/$folder/: no backup ran on $day (no canary on record, no dump of that day), so there is no canary of that day to check"
 }
 
 # check_bucket_lock <env> <folder> <date>: the bucket lock rule on <env>/<folder>/ (dumps or wal) still exists.
@@ -482,7 +521,7 @@ check_bucket_lock() {
   esac
   [[ $S3_PROVIDER == r2 ]] || return 0
   key=$(lock_canary_key "$env" "$folder" "$date")
-  ensure_canary "$env" "$folder" "$date" || die "could not upload the bucket lock canary $key"
+  ensure_canary "$env" "$folder" "$date" || die "could not upload the bucket lock canary $key or record it"
   assert_delete_refused "$env" "$folder" "$key" "restore the lock rule"
   check_old_canary "$env" "$folder" "$date"
 }

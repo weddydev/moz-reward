@@ -268,7 +268,8 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
     origin certificate changed, so Caddy may already use its new file. Otherwise only something that recreates a
     container (a rollback, `load-test-ip`) or the next synthetic run would use the new files. The re-run Deploy settles it.
   - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
-    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there) and
+    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there),
+    `sudo rm -f /var/lib/moz/<env>/lock-canaries-dumps /var/lib/moz/<env>/lock-canaries-wal` (they are the old bucket's, and would be missed in the new one) and
     `sudo moz-backup run <env>`. Don't delete the pin file instead: the next `write-env` would pin the old value again.
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
@@ -276,13 +277,25 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
   each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
   a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it, then tries the canary of 29 days ago as well (a
-  rule cut to a few days; skipped while the first canary, whose date is in `/var/lib/moz/<env>/first-lock-canary-<folder>`,
-  is younger, or when no backup ran that night): the journal says
-  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. `the bucket lock canary … is gone though that day's dumps are
-  there` also fails the run: someone deleted it while the rule was off or shorter, or that night's run was cut off before
-  it was uploaded. Check the rule, then the dumps, then that night's journal (`sudo journalctl -u moz-backup@<env>
-  --since <date>`): a run that failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next
-  UTC day's run passes again; without that, treat it as a deletion. **A green re-run doesn't prove the 30 days:** when the
+  rule cut to a few days; skipped while the first canary is younger, or when no backup ran that night): the journal says
+  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. The host keeps the dates of the canaries it uploaded in
+  `/var/lib/moz/<env>/lock-canaries-<folder>` (35 days, like the bucket).
+  - **`bucket lock canaries this host uploaded are gone from <env>/<folder>/: <dates>`** fails the run, every night until
+    those dates are 30 days old: someone deleted them, so the rule was off or shorter and the dumps or WAL of those days may
+    be gone too. Check the rule, then the dumps and WAL, and treat it as a leaked token (§57). Once that is settled, take the dates off the
+    record so the nightly run passes again: `sudo sed -i '/^<date>$/d' /var/lib/moz/<env>/lock-canaries-<folder>`.
+  - **`the bucket lock canary … is gone though that day's dumps are there`** fails the run: that day isn't on this host's
+    record. Someone deleted the canary before this host was rebuilt or its record was lost, or that night's run was cut off
+    before it was uploaded. Check that night's journal (`sudo journalctl -u moz-backup@<env> --since <date>`): a run that
+    failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next UTC day's run passes again;
+    without that, treat it as a deletion. (Nights before the date this `moz-backup` was installed never logged that line:
+    there, a run that failed after `dump moz: …` is explanation enough.)
+  - **`no …/lock-canaries-<folder>: starting it from the canaries in the bucket`** is normal on a new or rebuilt host.
+    A **WARNING that the record had lines that are not a date, or was empty,** is not: the good dates are kept and the rest
+    comes from the bucket, so a canary deleted before that night is no longer missed. Compare the bucket's
+    `.lock-canary-` dates of the last 29 days with the nights a backup ran.
+
+  **A green re-run doesn't prove the 30 days:** when the
   old canary's delete goes through, it is put back as a new object, which any rule protects. Read the 30 days in the
   dashboard. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
   rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then

@@ -398,15 +398,17 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
       older?: string[];
       oldCode?: string;
       oldDumps?: boolean;
-      /** The first canary's date the host has on record. */
-      first?: string;
+      /** The canary dates the host has on record (the file's lines). */
+      record?: string[];
+      /** S3 answers no upload. */
+      putFails?: boolean;
     } = {},
-  ): Run & { first: string | null } => {
+  ): Run & { record: string[] | null } => {
     const work = mkdtempSync(path.join(tmp, "lock-")).replaceAll("\\", "/");
     const folder = opts.folder ?? "dumps";
-    const record = path.join(work, "staging", `first-lock-canary-${folder}`);
+    const record = path.join(work, "staging", `lock-canaries-${folder}`);
     mkdirSync(path.dirname(record));
-    if (opts.first !== undefined) writeFileSync(record, `${opts.first}\n`);
+    if (opts.record !== undefined) writeFileSync(record, opts.record.join("\n"));
     const canary = `staging/${folder}/.lock-canary-2026-12-17`;
     const xml = (keys: string[]): string =>
       listXml(keys.map((key) => ({ key, size: 66, etag: MD5 })));
@@ -438,12 +440,13 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
            DELETE)
              [[ $url != *2026-11-18 ]] || CODE=$OLDCODE
              printf '%s' "$CODE"; [[ $CODE == 2* ]] ;;
+           PUT) ${opts.putFails ? "return 1" : ":"} ;;
          esac
        }
        rc=0; (check_bucket_lock staging "$4" 2026-12-17) || rc=$?; cat "$WORK/log" 2>/dev/null || true; exit "$rc"`,
       [work, listing, deleteCode, folder, all, dumps, opts.oldCode ?? "409"],
     );
-    return { ...r, first: existsSync(record) ? readFileSync(record, "utf8").trim() : null };
+    return { ...r, record: existsSync(record) ? readFileSync(record, "utf8").trim().split("\n") : null }; // prettier-ignore
   };
 
   it("[P5-12] R2 bucket lock: uploads a missing canary, a refused delete (403/409/412) passes", () => {
@@ -558,30 +561,87 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
     expect(r.stderr).toContain("something deleted it, or that night's run was cut off");
   });
 
-  it("[P5-12] R2 bucket lock: the host remembers its first canary, so deleting every old one is noticed too", () => {
-    // Recorded once: the oldest one listed (a host from before the record), else today's.
-    expect(lockCheck("409", { listed: true, older: ["2026-11-15", "2026-12-16"] }).first).toBe(
-      "2026-11-15",
-    );
-    expect(lockCheck("409").first).toBe("2026-12-17");
-    const kept = lockCheck("409", { listed: true, older: ["2026-11-20"], first: "2026-11-10" });
-    expect(kept.first).toBe("2026-11-10");
-    // Every canary younger than 29 days, but the host uploaded some earlier and that day's dumps are there.
-    const gone = lockCheck("409", { listed: true, first: "2026-11-10", oldDumps: true });
-    expect(gone.status).toBe(1);
-    expect(gone.stderr).toContain("staging/dumps/.lock-canary-2026-11-18 is gone");
-    // The first one is younger than 29 days: still a new host. A broken record is replaced, never trusted.
-    for (const first of ["2026-11-19", "garbage", ""]) {
-      const fresh = lockCheck("409", {
-        listed: true,
-        older: ["2026-11-19"],
-        oldDumps: true,
-        first,
-      });
-      expect(fresh.status, fresh.stderr).toBe(0);
-      expect(fresh.first).toBe("2026-11-19");
-      expect(fresh.stderr).toContain("no canary is 29 days old yet");
+  it("[P5-12] R2 bucket lock: the host records the date of every canary it uploaded, for 35 days", () => {
+    expect(lockCheck("409").record).toEqual(["2026-12-17"]);
+    // The same run again changes nothing; a rebuilt host takes over what the bucket still has.
+    expect(lockCheck("409", { listed: true, record: ["2026-12-17"] }).record).toEqual([
+      "2026-12-17",
+    ]);
+    const rebuilt = lockCheck("409", { listed: true, older: ["2026-11-11", "2026-11-20", "2026-12-16"] }); // prettier-ignore
+    expect(rebuilt.record).toEqual(["2026-11-20", "2026-12-16", "2026-12-17"]);
+    // The 35-day lifecycle deletes the oldest: they leave the record, and are never missed.
+    const older = ["2026-11-18", "2026-12-16"];
+    const aged = lockCheck("409", { listed: true, older, record: ["2026-11-01", "2026-11-12", "2026-11-17", ...older] }); // prettier-ignore
+    expect(aged.status, aged.stderr).toBe(0);
+    expect(aged.record).toEqual(["2026-11-12", "2026-11-17", "2026-11-18", "2026-12-16", "2026-12-17"]); // prettier-ignore
+  });
+
+  it("[P5-12] R2 bucket lock: a recorded canary that is gone fails the run, also when that day's dumps are gone too", () => {
+    for (const folder of ["dumps", "wal"] as const) {
+      // The rule was cut and day 29 deleted, canary and dumps: it no longer reads as "no backup ran that night".
+      const record = ["2026-11-17", "2026-11-18", "2026-12-16"];
+      const gone = lockCheck("409", { listed: true, folder, older: ["2026-11-17", "2026-12-16"], record }); // prettier-ignore
+      expect(gone.status).toBe(1);
+      expect(gone.stderr).toContain(`gone from staging/${folder}/: 2026-11-18;`);
+      expect(gone.record).toContain("2026-11-18"); // still missing tomorrow
+      // Not only day 29: any younger one is noticed the same night.
+      const young = lockCheck("409", { listed: true, folder, older: ["2026-11-18"], record: ["2026-11-18", "2026-12-01", "2026-12-16"] }); // prettier-ignore
+      expect(young.status).toBe(1);
+      expect(young.stderr).toContain(`gone from staging/${folder}/: 2026-12-01 2026-12-16;`);
     }
+  });
+
+  it("[P5-12] R2 bucket lock: a night whose canary never went up is not recorded, so nothing is missed later", () => {
+    const failed = lockCheck("409", { putFails: true, record: ["2026-12-16"] });
+    expect(failed.status).toBe(1);
+    expect(failed.stderr).toContain("could not upload the bucket lock canary");
+    expect(failed.record).toEqual(["2026-12-16"]);
+    // 12 and 13 December failed: the nights around them are there.
+    const kept = ["2026-11-18", "2026-12-11", "2026-12-14"];
+    const later = lockCheck("409", { listed: true, older: kept, record: kept });
+    expect(later.status, later.stderr).toBe(0);
+  });
+
+  it("[P5-12] R2 bucket lock: a night cut off before its canary still fails 29 days later when its dumps are there", () => {
+    const r = lockCheck("409", { listed: true, record: ["2026-11-15"], oldDumps: true });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("staging/dumps/.lock-canary-2026-11-18 is gone");
+    // A record that starts later: a new host or bucket, whatever dumps there are.
+    const fresh = lockCheck("409", { listed: true, older: ["2026-11-19"], record: ["2026-11-19"], oldDumps: true }); // prettier-ignore
+    expect(fresh.status, fresh.stderr).toBe(0);
+    expect(fresh.stderr).toContain("no canary is 29 days old yet");
+  });
+
+  it.each([
+    ["a date after today", ["2999-99-99"], ["2026-11-18"]],
+    ["tomorrow", ["2026-12-18"], ["2026-11-18"]],
+    ["garbage", ["garbage", "2026-13-01"], ["2026-11-18"]],
+    ["nothing", [""], ["2026-11-18"]],
+    ["a broken line between good ones", ["2026-11-18", "2026-1", "2026-12-16"], ["2026-11-18", "2026-12-16"]], // prettier-ignore
+  ])(
+    "[P5-12] R2 bucket lock: a malformed record (%s) is made again from the bucket, and the journal says so",
+    (_what, record, older) => {
+      const r = lockCheck("409", { listed: true, older, record });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.record).toEqual([...older, "2026-12-17"]);
+      expect(r.stderr).toMatch(/WARNING: .*lock-canaries-dumps (had lines that are not|was empty)/);
+      // Good lines still count: only the broken ones are dropped.
+      if (record.length === 3) {
+        const gone = lockCheck("409", { listed: true, older: ["2026-11-18"], record });
+        expect(gone.status).toBe(1);
+        expect(gone.stderr).toContain("gone from staging/dumps/: 2026-12-16;");
+      }
+    },
+  );
+
+  it("[P5-12] R2 bucket lock: a missing record is started from the bucket and logged; one that can't be written fails the run", () => {
+    expect(lockCheck("409", { listed: true, older: ["2026-11-18"] }).stderr).toContain("lock-canaries-dumps: starting it from the canaries in the bucket"); // prettier-ignore
+    const r = run(
+      'MOZ_DATA_ROOT="$1/none"; ensure_canary() { record_canaries "$@" "$3"; }; S3_PROVIDER=r2; check_bucket_lock staging dumps 2026-12-17',
+      [mkdtempSync(path.join(tmp, "norecord-")).replaceAll("\\", "/")],
+    );
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("could not write");
   });
 
   it("[P5-12] bucket lock: only dumps and wal are lock folders; anything else is refused", () => {
