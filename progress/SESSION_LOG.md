@@ -3382,3 +3382,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - One confirmed flake in that CI run, `legal-pages.spec.ts:235` (webkit; cause in the test, FOLLOWUPS).
 - Security review APPROVE, 4 LOW (FOLLOWUPS); DECISIONS wording corrected after it.
 - NOT VERIFIED: closing a notification on a real phone, iOS; staging and Sentry after the Deploy.
+
+## 2026-12-24 (08:12 IST) — lane B — end of the autopilot run
+- On main and staging tonight: `fu-B-ki233` + `fu-B-p513low`, `fu-B-walletslow` (red main, KI-393), `fu-B-p513low2` (main CI 51476581687, Deploy 51482753387; staging checked 07:05: 21 pages, health, five pages in a browser, the new worker).
+- Ready, not landed: `fu-B-rulesfocus` `499b0896`, one E2E test, CI 51487340686 green; its Deploy couldn't be checked before the 09:00 stop.
+- NOT VERIFIED: Sentry for tonight's Deploys, signed-in pages on staging, notifications on a real phone.
