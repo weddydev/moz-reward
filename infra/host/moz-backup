@@ -13,7 +13,8 @@
 #                            network, then infra/backup/checks.sql; heartbeat backup:restore-drill.
 #   moz-backup base <env>    wal-g base backup through infra/postgres/moz-walg in the Postgres container;
 #                            heartbeat backup:base. Run weekly by moz-basebackup@<env>.timer (D2).
-#   moz-backup wal-on <env>  remove the archive-off lever and take a base backup at once (RUNBOOK §6).
+#   moz-backup wal-on <env>  start a new WAL folder, remove the archive-off lever and take a base backup at once
+#                            (RUNBOOK §6).
 #   moz-backup wal-off <env> set the lever: WAL is no longer archived (health.backup alerts until wal-on).
 #
 # The nightly run also records two measurements (0017): backup:storage (bytes under <env>/ in the bucket) and
@@ -620,6 +621,7 @@ cmd_run() {
   heartbeat "$env" dump
   log "run $env: dumps uploaded and checked"
   STAGE=""
+  check_wal_folder "$env"
   (record_metrics "$env") || log "WARNING: could not record the storage total and key expiry for $env"
   if drill_due "$env"; then
     cmd_drill "$env"
@@ -629,6 +631,45 @@ cmd_run() {
 # Seam for the tests: run moz-walg in the environment's Postgres container.
 walg_exec() { docker exec -u postgres "$(pg_container "$1")" /usr/local/bin/moz-walg "${@:2}"; }
 lever_file() { echo "$MOZ_ETC_ROOT/$1/backup-lever/archive-off"; }
+# The WAL folder moz-walg adds to <env>/wal/ (P5-12 step H): <cluster id>-<UTC stamp>, one line, readable by the
+# container. Without the file WAL goes to <env>/wal/ itself.
+wal_folder_file() { echo "$MOZ_ETC_ROOT/$1/backup-lever/wal-folder"; }
+
+# start_wal_folder <env>: every wal-on starts a new folder, so WAL never meets locked objects of an earlier archive.
+# An image from before the folders (exit 64: it doesn't know cluster-id) keeps <env>/wal/. Any other failure stops
+# before anything has changed.
+start_wal_folder() {
+  local env=$1 file id rc=0 tmp
+  file=$(wal_folder_file "$env")
+  [[ -d $(dirname "$file") ]] || die "no lever directory: run moz-deploy init-env $env first"
+  id=$(walg_exec "$env" cluster-id 2>/dev/null) || rc=$?
+  if ((rc == EX_USAGE)); then
+    rm -f "$file"
+    log "this Postgres image knows no WAL folders: WAL goes to $env/wal/"
+    return 0
+  fi
+  ((rc == 0)) || die "could not read the database cluster's id: nothing changed"
+  [[ $id =~ ^[0-9]{10,20}$ ]] || die "unexpected answer for the database cluster's id: nothing changed"
+  tmp=$(mktemp "$(dirname "$file")/.tmp.XXXXXX")
+  printf '%s-%s\n' "$id" "$(date -u +%Y%m%dT%H%M%SZ)" >"$tmp"
+  chmod 0644 "$tmp"
+  mv -f "$tmp" "$file"
+  log "new WAL folder: $env/wal/$(cat "$file")/"
+}
+
+# check_wal_folder <env>: a folder is chosen, but the running Postgres can't be using it: an older image ignores the
+# file (WAL then goes to <env>/wal/, which has no current base backup), or the cluster is another one. moz-deploy
+# checks the same after every release.
+check_wal_folder() {
+  local env=$1 file id
+  file=$(wal_folder_file "$env")
+  [[ -e $file ]] || return 0
+  if id=$(walg_exec "$env" cluster-id 2>/dev/null) && [[ $id =~ ^[0-9]{10,20}$ && $(cat "$file") == "$id"-* ]]; then
+    return 0
+  fi
+  log "WARNING: the running Postgres doesn't archive to its WAL folder: run 'moz-backup wal-on $env' (RUNBOOK §6)"
+  heartbeat "$env" base-failed || log "could not record backup:base-failed"
+}
 
 cmd_base() {
   local env=$1
@@ -637,12 +678,15 @@ cmd_base() {
   heartbeat "$env" base
   log "base $env: wal-g base backup uploaded"
   STAGE=""
+  check_wal_folder "$env"
 }
 
 cmd_wal_on() {
   local env=$1
   [[ -s $MOZ_ETC_ROOT/$env/walg/walg.env ]] ||
     die "no wal-g settings for $env yet: the deploy writes them (write-env $env backup, H-102)"
+  STAGE=base
+  start_wal_folder "$env"
   rm -f "$(lever_file "$env")"
   log "WAL archiving is ON for $env; taking a base backup now (RUNBOOK §6)"
   cmd_base "$env"

@@ -260,5 +260,65 @@ describe.skipIf(ON_WINDOWS)(
         90_000,
       );
     }, 180_000);
+
+    const FOLDER_FILE = path.join(LEVER_DIR, "wal-folder");
+    const inPg = (...args: string[]) => sh("docker", ["exec", "-u", "postgres", PG, ...args]);
+    /** wal-push of one segment with moz-walg's own code but no folder file, `uploads` at once. */
+    const pushAlone = (segment: string, uploads: number) =>
+      inPg("bash", "-c", `source /usr/local/bin/moz-walg; cd "$PGDATA"; load_conf; walg 120 ${String(uploads)} wal-push "pg_wal/${segment}"`); // prettier-ignore
+    const segmentsIn = (prefix: string) =>
+      objects(prefix).filter((k) => /wal_005\/[0-9A-F]{24}\.zst$/.test(k));
+
+    it("[P5-12] one upload at a time really switches wal-g's background uploads off (C-232 M1); with two it sends waiting segments too", async () => {
+      // Postgres' own archiver stands still on a malformed folder file while segments pile up.
+      writeFileSync(FOLDER_FILE, "not a folder\n", { mode: 0o644 });
+      const waiting = (): string[] =>
+        inPg("sh", "-c", 'ls "$PGDATA/pg_wal/archive_status"').stdout.toString().split("\n")
+          .filter((f) => /^[0-9A-F]{24}\.ready$/.test(f)).map((f) => f.slice(0, 24)).sort(); // prettier-ignore
+      try {
+        for (let i = 0; i < 6; i++) {
+          psql(`CREATE TABLE bg_${String(i)} AS SELECT g FROM generate_series(1, 1000) g`);
+          psql("SELECT pg_switch_wal()");
+        }
+        await until(() => waiting().length >= 6, "six waiting segments");
+        const [first = "", second = ""] = waiting();
+        const before = segmentsIn("staging/wal/").length;
+        const one = pushAlone(first, 1);
+        expect(one.status, one.stderr.toString().slice(-600)).toBe(0);
+        expect(segmentsIn("staging/wal/").length).toBe(before + 1);
+        const two = pushAlone(second, 2);
+        expect(two.status, two.stderr.toString().slice(-600)).toBe(0);
+        expect(segmentsIn("staging/wal/").length).toBeGreaterThan(before + 2);
+      } finally {
+        rmSync(FOLDER_FILE, { force: true });
+      }
+      await until(() => waiting().length === 0, "the backlog to drain", 120_000);
+    }, 300_000);
+
+    it("[P5-12] a WAL folder: cluster-id is Postgres' own, WAL and the base backup go there and nowhere else; another cluster's folder stops archiving until it is put right", async () => {
+      const id = inPg("/usr/local/bin/moz-walg", "cluster-id").stdout.toString().trim();
+      expect(id).toBe(psql("SELECT system_identifier FROM pg_control_system()"));
+      const folder = `${id}-20261224T190000Z`;
+      const old = objects("staging/wal/wal_005/").length;
+      const oldBases = objects("staging/wal/basebackups_005/").length;
+      try {
+        const { failed } = archiver();
+        writeFileSync(FOLDER_FILE, "7588269999999999999-20261224T190000Z\n", { mode: 0o644 });
+        psql("CREATE TABLE folder_rows AS SELECT g FROM generate_series(1, 1000) g");
+        psql("SELECT pg_switch_wal()");
+        await until(() => archiver().failed > failed, "the archive failure");
+        expect(logs()).toContain("is for another database cluster");
+
+        writeFileSync(FOLDER_FILE, `${folder}\n`, { mode: 0o644 });
+        await until(() => segmentsIn(`staging/wal/${folder}/`).length > 0, "WAL in the folder", 90_000); // prettier-ignore
+        const base = inPg("/usr/local/bin/moz-walg", "backup-push");
+        expect(base.status, base.stderr.toString().slice(-600)).toBe(0);
+        expect(objects(`staging/wal/${folder}/basebackups_005/`).some((k) => k.endsWith("_backup_stop_sentinel.json"))).toBe(true); // prettier-ignore
+        expect(objects("staging/wal/wal_005/").length).toBe(old);
+        expect(objects("staging/wal/basebackups_005/").length).toBe(oldBases);
+      } finally {
+        rmSync(FOLDER_FILE, { force: true });
+      }
+    }, 300_000);
   },
 );

@@ -636,14 +636,111 @@ describe.skipIf(process.platform === "win32")(
       const on = run(
         `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2"
        heartbeat() { echo "heartbeat $2"; }
-       walg_exec() { [[ -e "$1/staging/backup-lever/archive-off" ]] && echo "lever still set"; echo "walg $*"; }
+       L="$1/staging/backup-lever/archive-off"
+       walg_exec() {
+         if [[ $2 == cluster-id ]]; then [[ -e $L ]] || echo "lever gone too early" >&2; echo 7588261234567890123; return; fi
+         [[ -e $L ]] && echo "lever still set"; echo "walg $*"
+       }
        dispatch wal-on staging`,
         [etc.replaceAll("\\", "/"), mkdtempSync(path.join(tmp, "data-")).replaceAll("\\", "/")],
       );
       expect(on.status).toBe(0);
       expect(on.stdout).toBe("walg staging backup-push\nheartbeat base\n");
-      expect(readdirSync(path.dirname(lever(etc)))).toEqual([]);
+      expect(on.stderr).not.toContain("lever gone too early");
+      expect(readdirSync(path.dirname(lever(etc)))).toEqual(["wal-folder"]);
     });
+
+    const ID = "7588261234567890123";
+    /** \`cmd\` with wal-g's settings and the lever in place; \`cluster-id\` prints \`id\` and exits \`rc\`. */
+    const folderRun = (
+      cmd: string,
+      o: { rc?: number; id?: string; folder?: string; base?: number },
+    ): Run & { folder: string | null; leverSet: boolean } => {
+      const etc = mkdtempSync(path.join(tmp, "etc-"));
+      const dir = path.join(etc, "staging", "backup-lever");
+      mkdirSync(dir, { recursive: true });
+      mkdirSync(path.join(etc, "staging", "walg"), { recursive: true });
+      writeFileSync(path.join(etc, "staging", "walg", "walg.env"), "AWS_REGION='x'\n");
+      writeFileSync(path.join(dir, "archive-off"), "");
+      if (o.folder !== undefined) writeFileSync(path.join(dir, "wal-folder"), `${o.folder}\n`);
+      const r = run(
+        `MOZ_ETC_ROOT="$1" MOZ_DATA_ROOT="$2" RC="$3" ID="$4" BASE="$5"
+       heartbeat() { echo "heartbeat $2"; }
+       load_creds() { :; }; check_key() { :; }; backup_db() { :; }; check_bucket_lock() { :; }
+       record_metrics() { :; }; drill_due() { return 1; }
+       walg_exec() { if [[ $2 == cluster-id ]]; then echo "$ID"; return "$RC"; fi; echo "walg $*"; return "$BASE"; }
+       dispatch ${cmd} staging`,
+        [
+          etc.replaceAll("\\", "/"),
+          mkdtempSync(path.join(tmp, "data-")).replaceAll("\\", "/"),
+          String(o.rc ?? 0),
+          o.id ?? ID,
+          String(o.base ?? 0),
+        ],
+      );
+      const files = readdirSync(dir);
+      const folder = files.includes("wal-folder")
+        ? readFileSync(path.join(dir, "wal-folder"), "utf8")
+        : null;
+      return { ...r, folder, leverSet: files.includes("archive-off") };
+    };
+
+    it("[P5-12] wal-on starts a new <cluster id>-<UTC stamp> folder every time, world-readable, before the base backup", () => {
+      const r = folderRun("wal-on", { folder: `${ID}-20250101T000000Z` });
+      expect(r.status).toBe(0);
+      expect(r.folder).toMatch(new RegExp(`^${ID}-20\\d{6}T\\d{6}Z\n$`));
+      expect(r.folder).not.toContain("20250101T000000Z");
+      expect(r.leverSet).toBe(false);
+      expect(r.stdout).toBe("walg staging backup-push\nheartbeat base\n");
+      expect(r.stderr).toContain(`new WAL folder: staging/wal/${ID}-`);
+      // A base backup that fails right after the switch alerts at once.
+      const failed = folderRun("wal-on", { base: 1 });
+      expect(failed.status).toBe(1);
+      expect(failed.stdout).toContain("heartbeat base-failed");
+    });
+
+    it("[P5-12] wal-on with an older Postgres image (exit 64) goes back to <env>/wal/ without a folder", () => {
+      const r = folderRun("wal-on", { rc: 64, id: "", folder: `${ID}-20250101T000000Z` });
+      expect(r.status).toBe(0);
+      expect(r.folder).toBeNull();
+      expect(r.leverSet).toBe(false);
+      expect(r.stdout).toBe("walg staging backup-push\nheartbeat base\n");
+    });
+
+    it.each([
+      ["the container doesn't answer", { rc: 1, id: "" }],
+      ["the id is malformed", { id: "../x" }],
+    ])("[P5-12] wal-on changes nothing when %s: lever kept, old folder kept, alert", (_what, o) => {
+      const r = folderRun("wal-on", { ...o, folder: `${ID}-20250101T000000Z` });
+      expect(r.status).toBe(1);
+      expect(r.leverSet).toBe(true);
+      expect(r.folder).toBe(`${ID}-20250101T000000Z\n`);
+      expect(r.stdout).toBe("heartbeat base-failed\n");
+    });
+
+    it.each([
+      ["no folder was chosen", {}, false],
+      ["the running Postgres uses its folder", { folder: `${ID}-20250101T000000Z` }, false],
+      [
+        "an older image ignores the folder",
+        { rc: 64, id: "", folder: `${ID}-20250101T000000Z` },
+        true,
+      ],
+      ["the folder is another cluster's", { folder: "7588269999999999999-20250101T000000Z" }, true],
+    ])(
+      "[P5-12] the nightly run and the weekly base backup check the folder: %s",
+      (_what, o, alerts) => {
+        for (const [cmd, done] of [
+          ["run", "heartbeat dump\n"],
+          ["base", "walg staging backup-push\nheartbeat base\n"],
+        ] as const) {
+          const r = folderRun(cmd, o);
+          expect(r.status, cmd).toBe(0);
+          expect(r.stdout, cmd).toBe(alerts ? `${done}heartbeat base-failed\n` : done);
+          expect(r.stderr.includes("run 'moz-backup wal-on staging'"), cmd).toBe(alerts);
+        }
+      },
+    );
 
     it("[P0-15] wal-on refuses before the deploy has written wal-g's settings (H-42), keeping the lever", () => {
       const r = dispatch("wal-on");

@@ -71,6 +71,8 @@ check_origin_mtls() { [[ $1 == staging ]] || return 0; echo mtls >>"$LOG"; ! has
 check_published_ports() { echo "ports $2" >>"$LOG"; }
 docker() {
   echo "docker $*" >>"$LOG"
+  # An image without the subcommand answers 64 (P5-12 step H).
+  if [[ $* == *"moz-walg cluster-id" ]]; then cat "$T/cluster-id" 2>/dev/null || return 64; return 0; fi
   case "$1 $2" in
     "image inspect") return 0 ;;
     # P5-12 step D: \`caddy hash-password\` (stdin) gives a bcrypt hash, or nothing when FAIL names hash.
@@ -176,6 +178,29 @@ describe(
       expect(release("staging", "previous")).toBe(PREV);
       expect(ups(r.calls, PREV)).toEqual([]);
     });
+
+    it.each([
+      ["no WAL folder was chosen", null, null, false],
+      ["its Postgres uses the folder", "7588261234567890123", "7588261234567890123", false],
+      ["an older image ignores the folder", "7588261234567890123", null, true],
+      ["the folder is another cluster's", "7588261234567890123", "7588269999999999999", true],
+    ])(
+      "[P5-12] after a release, %s: the release stands; a folder out of use alerts (backup:base-failed)",
+      (_what, folder, running, alerts) => {
+        mkdirSync(path.join(t, "etc", "staging", "backup-lever"), { recursive: true });
+        if (folder)
+          writeFileSync(
+            path.join(t, "etc", "staging", "backup-lever", "wal-folder"),
+            `${folder}-20261224T190000Z\n`,
+          );
+        if (running) writeFileSync(path.join(t, "cluster-id"), `${running}\n`);
+        const r = run(`cmd_release staging ${SHA}`);
+        expect(r.status).toBe(0);
+        expect(release("staging", "current")).toBe(SHA);
+        expect(r.calls.some((c) => c.includes("backup:base-failed"))).toBe(alerts);
+        expect(r.stderr.includes("sudo moz-backup wal-on staging")).toBe(alerts);
+      },
+    );
 
     it("[P0-15] a failing migration stops before any replica is switched; the previous release stays recorded", () => {
       setRelease("staging", PREV);

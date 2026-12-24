@@ -4,6 +4,7 @@
 #
 #   moz-walg wal-push <path>   archive_command (postgres -c archive_command='/usr/local/bin/moz-walg wal-push %p')
 #   moz-walg backup-push       weekly full base backup (`moz-backup base <env>` runs it through docker exec)
+#   moz-walg cluster-id        prints this database cluster's system identifier (read only; the host scripts ask it)
 #
 # Nothing leaves the container in clear (design check HIGH 2): before every call the backup public key must be
 # exactly one key whose fingerprint equals the one the host pinned (moz-deploy init-env writes both files), and
@@ -17,6 +18,13 @@
 # not PGDATA), wal-push reports success without uploading, so pg_wal can't fill the disk while the backup bucket
 # is unusable. health.backup alerts for as long as it exists; RUNBOOK §6: `moz-backup wal-on <env>` removes it
 # and takes a base backup at once (point-in-time recovery restarts from there).
+#
+# One folder per archive (P5-12 step H, C-232 M3): `moz-backup wal-on` writes a folder name, <cluster id>-<UTC
+# stamp>, to /run/moz/backup-lever/wal-folder (root-owned, read-only here). WAL and base backups then go to
+# <env>/wal/<that name>/; without the file, to <env>/wal/ as before. A cluster rebuilt from a dump starts its
+# segment names again and would otherwise meet the old cluster's locked objects. A file that can't be read, is
+# malformed or names another cluster stops archiving loudly (health.backup; `moz-backup wal-on` fixes it): the
+# folder is never guessed.
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C
@@ -24,6 +32,8 @@ export LC_ALL=C
 # Not readonly only so scripts/moz-walg.test.ts can source this file and point it at a temporary directory.
 CONF_DIR=/run/moz/walg
 LEVER=/run/moz/backup-lever/archive-off
+WAL_FOLDER_FILE=/run/moz/backup-lever/wal-folder
+PG_CONTROLDATA=/usr/lib/postgresql/17/bin/pg_controldata
 WALG=/usr/local/bin/wal-g
 WAL_PUSH_SECONDS=300
 BASE_SECONDS=10800
@@ -84,16 +94,38 @@ check_key() {
   [[ $validity != [rei] ]] || die "the backup key is revoked, expired or invalid ($validity)"
 }
 
-# walg <seconds> <args...>: wal-g with only the allowed settings, encryption forced on, under a time limit.
+# cluster_id: the system identifier initdb gave this cluster. It never changes, also not in a point-in-time restore.
+cluster_id() {
+  local out id
+  [[ -n ${PGDATA:-} && -d $PGDATA ]] || die "PGDATA is not set"
+  out=$("$PG_CONTROLDATA" "$PGDATA" 2>/dev/null) || die "pg_controldata could not read the cluster's control file"
+  id=$(sed -n 's/^Database system identifier: *//p' <<<"$out")
+  [[ $id =~ ^[0-9]{10,20}$ ]] || die "the cluster's system identifier could not be read"
+  printf '%s\n' "$id"
+}
+
+# use_folder: adds the folder `moz-backup wal-on` chose to the prefix, only when it was made for this cluster.
+use_folder() {
+  local folder id
+  [[ -e $WAL_FOLDER_FILE || -L $WAL_FOLDER_FILE ]] || return 0
+  folder=$(cat "$WAL_FOLDER_FILE" 2>/dev/null) || die "$WAL_FOLDER_FILE can't be read (run moz-backup wal-on)"
+  [[ $folder =~ ^([0-9]{10,20})-[0-9]{8}T[0-9]{6}Z$ ]] || die "$WAL_FOLDER_FILE is malformed (run moz-backup wal-on)"
+  id=${BASH_REMATCH[1]}
+  [[ $(cluster_id) == "$id" ]] || die "$WAL_FOLDER_FILE is for another database cluster (run moz-backup wal-on)"
+  W_PREFIX=$W_PREFIX/$folder
+}
+
+# walg <seconds> <uploads at once> <args...>: wal-g with only the allowed settings, encryption forced on, under a
+# time limit.
 walg() {
-  local seconds=$1
-  shift
+  local seconds=$1 uploads=$2
+  shift 2
   timeout --kill-after=15 "$seconds" env -i PATH="$SAFE_PATH" HOME=/tmp LC_ALL=C \
     PGHOST=/var/run/postgresql PGUSER=postgres PGDATABASE=postgres \
     AWS_ACCESS_KEY_ID="$W_KEY_ID" AWS_SECRET_ACCESS_KEY="$W_SECRET" AWS_ENDPOINT="$W_ENDPOINT" \
     AWS_REGION="$W_REGION" AWS_S3_FORCE_PATH_STYLE=true WALG_S3_PREFIX="$W_PREFIX" \
     WALG_PGP_KEY_PATH="$CONF_DIR/public.asc" WALG_COMPRESSION_METHOD=zstd WALG_DELTA_MAX_STEPS=0 \
-    WALG_PREVENT_WAL_OVERWRITE=false WALG_UPLOAD_CONCURRENCY=2 WALG_UPLOAD_DISK_CONCURRENCY=1 \
+    WALG_PREVENT_WAL_OVERWRITE=false WALG_UPLOAD_CONCURRENCY="$uploads" WALG_UPLOAD_DISK_CONCURRENCY=1 \
     WALG_LOG_LEVEL=NORMAL \
     "$WALG" "$@"
 }
@@ -108,16 +140,20 @@ cmd_wal_push() {
     return 0
   fi
   load_conf
+  use_folder
   check_key
-  walg "$WAL_PUSH_SECONDS" wal-push "$wal"
+  # One upload: with more, wal-g also pushes waiting segments in the background, and one that was stored but not
+  # recorded is refused by the bucket lock when Postgres asks for it again (C-232 M1).
+  walg "$WAL_PUSH_SECONDS" 1 wal-push "$wal"
 }
 
 cmd_backup_push() {
   [[ ! -e $LEVER ]] || die "archive-off lever is set: a base backup without WAL can't be restored to a point in time"
   [[ -n ${PGDATA:-} && -d $PGDATA ]] || die "PGDATA is not set"
   load_conf
+  use_folder
   check_key
-  walg "$BASE_SECONDS" backup-push "$PGDATA"
+  walg "$BASE_SECONDS" 2 backup-push "$PGDATA"
 }
 
 main() {
@@ -130,8 +166,12 @@ main() {
       (($# == 1)) || { log "usage: moz-walg backup-push"; exit "$EX_USAGE"; }
       cmd_backup_push
       ;;
+    cluster-id)
+      (($# == 1)) || { log "usage: moz-walg cluster-id"; exit "$EX_USAGE"; }
+      cluster_id
+      ;;
     *)
-      log "usage: moz-walg wal-push <path> | backup-push"
+      log "usage: moz-walg wal-push <path> | backup-push | cluster-id"
       exit "$EX_USAGE"
       ;;
   esac

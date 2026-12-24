@@ -51,6 +51,8 @@ So for days a new release runs with the old host scripts, and after `harden.sh` 
 
 ## 2b. Deferred to P5-12 step H (to be proven on R2)
 
+**Built 24 Dec 2026 on `wip/fu-A-walfolder` (item `fu-A-walfolder`), A and B with the design check's requirements.** The host file is `backup-lever/wal-folder`. Order for going live: (1) land alone at a quiet hour; the Deploy rebuilds the image and restarts staging's Postgres; check `pg_stat_archiver`. (2) `harden.sh` inside a freeze. (3) `sudo moz-backup wal-on staging`; check the new folder in the bucket and `last_archived_wal`. (4) `backup:verify --wal` for a time after (3), and for one before it. Steps 1 and 2 work in either order.
+
 ### A. WAL re-push (C-232 M1): narrow the window (Release)
 - **Problem:** wal-g pushes the asked-for segment and, in the background, others that are waiting. A push that was stored but not recorded is pushed again; the bucket lock refuses it and archiving stops (loudly) until `wal-off` / `wal-on`.
 - **Change:** `moz-walg` passes `WALG_UPLOAD_CONCURRENCY=1` for `wal-push`, so only the segment Postgres asked for is sent. `backup-push` keeps 2.

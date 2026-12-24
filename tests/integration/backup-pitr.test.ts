@@ -447,4 +447,40 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
       mc(`mc rm --versions --force local/${BUCKET}/${key} >/dev/null`);
     }
   }, 300_000);
+
+  it("[P5-12] restores from the WAL folder of the newest wal-on; newer WAL elsewhere fails a proof to the latest; a folder of another cluster is refused", async () => {
+    const id = psql("SELECT system_identifier FROM pg_control_system()");
+    const folder = `${id}-20261224T190000Z`;
+    const file = path.join(LEVER_DIR, "wal-folder");
+    writeFileSync(file, `${folder}\n`, { mode: 0o644 });
+    const base = sh("docker", ["exec", "-u", "postgres", PG, "/usr/local/bin/moz-walg", "backup-push"]); // prettier-ignore
+    expect(base.status, base.stderr.toString().slice(-600)).toBe(0);
+    psql("INSERT INTO pitr_probe VALUES ('C')");
+    await archiveNow();
+    const latest = opts({ target: "latest", testQuery: { db: "postgres", sql: "SELECT string_agg(v, ',' ORDER BY v) FROM pitr_probe" } }); // prettier-ignore
+    const lines: string[] = [];
+    const good = await verifyPitr({ ...latest, log: (l) => lines.push(l) });
+    expect(good.error).toBeUndefined();
+    expect(good.testOutput).toBe("A,B,C");
+    expect(lines.join("\n")).toContain(` in staging/wal/${folder}/ (finished `);
+
+    // The same objects under another cluster's name (newer uploads, so they are chosen): the restored id gives it away.
+    const foreign = "7588269999999999999-20261224T200000Z";
+    mc(`mc cp --recursive local/${BUCKET}/staging/wal/${folder}/ local/${BUCKET}/staging/wal/${foreign}/ >/dev/null`); // prettier-ignore
+    try {
+      const refused = await verifyPitr(latest);
+      expect(refused.error).toMatch(/is not from the database cluster its folder staging\/wal\/7588269999999999999-/); // prettier-ignore
+    } finally {
+      mc(`mc rm --recursive --versions --force local/${BUCKET}/staging/wal/${foreign}/ >/dev/null`);
+    }
+
+    // An older image ignores the file: WAL goes back to staging/wal/, without a base backup of its own there.
+    rmSync(file);
+    psql("INSERT INTO pitr_probe VALUES ('D')");
+    await archiveNow();
+    const lost = await verifyPitr(latest);
+    expect(lost.ok).toBe(false);
+    expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use$/); // prettier-ignore
+    expect(containerGone()).toBe(true);
+  }, 900_000);
 });
