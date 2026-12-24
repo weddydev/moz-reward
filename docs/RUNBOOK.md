@@ -340,7 +340,7 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 **redis-queue** (BullMQ, rate limits, alert dedup, email/Sentry counters; AOF everysec, `noeviction`).
 - Symptoms: `health.redis`, `/api/health/ready` 503, actions needing a rate limit return "temporarily unavailable" (fail-closed), sign-in limits closed. Alerts still arrive (the worker dedups in memory while Redis is down).
 1. `docker compose ps redis-queue` and its logs: OOM, disk, AOF corruption (`redis-check-aof --fix` on a copy first).
-2. Restart it. With the AOF intact nothing is lost; BullMQ resumes. It answers once the file is loaded (`DB loaded from append only file` in its log): seconds, because the file is rewritten from 4 MB (KI-292). Public pages stay up meanwhile.
+2. Restart it. With the AOF intact nothing is lost; BullMQ resumes. It answers once the file is loaded (`DB loaded from append only file` in its log): seconds with a small queue (KI-292). 4 MB is only the floor for rewriting the file: above it, it is rewritten when it has doubled since the last time, so it can reach twice its last rewritten size and a large live queue loads for longer (about 0.27 s per MB on staging's 0.25 CPU). Public pages stay up meanwhile.
    A release restarts it only when its settings in `infra/compose/*.yml` or its image changed; new certificates or ACLs still need a restart by hand.
 3. If the data is gone: the outbox sweep re-dispatches rows dispatched > 10 min ago and still open (`outbox.lost` alert) — or run §6 step 4 from the time of the loss. Rate-limit and lockout counters restart from zero (accepted).
 4. **Worked when:** ready 200, `health.redis` stops, outbox waiting drains, System page queues move.
