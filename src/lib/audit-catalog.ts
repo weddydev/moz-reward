@@ -73,6 +73,7 @@ export const AUDIT_CATALOG = {
 
   // Admin team (P2-15)
   "admin.invite": entry("Admin invited", "admin_invite", "admin-team", S),
+  "admin.invite_link_made": entry("Admin invite link made", "admin_invite", "admin-team"),
   "admin.invite_sent": entry("Admin invite emailed", "admin_invite", "admin-team"),
   "admin.invite_resent": entry("Admin invite re-sent", "admin_invite", "admin-team"),
   "admin.invite_revoked": entry("Admin invite revoked", "admin_invite", "admin-team"),
@@ -178,6 +179,7 @@ export const AUDIT_CATALOG = {
     "shop-team",
     S,
   ),
+  "staff.second_factor_link_made": entry("Two-step reset link made", "staff_invite", "shop-team"),
   "staff.second_factor_link_sent": entry(
     "Two-step reset link emailed",
     "staff_invite",

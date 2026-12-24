@@ -31,6 +31,7 @@ import {
 } from "@/server/db/schema";
 import type * as EnvModule from "@/server/env";
 import { isAppError } from "@/server/errors";
+import type * as Email from "@/server/integrations/email";
 import {
   sendAdminInviteMail,
   sendAdminOwnerAlert,
@@ -78,8 +79,19 @@ vi.mock("@/server/env", async (importOriginal) => {
     },
   };
 });
+// The mail provider, for "the send failed" (P5-14).
+const hooks = vi.hoisted(() => ({ mailDown: false }));
+vi.mock("@/server/integrations/email", async (importOriginal) => {
+  const actual = await importOriginal<typeof Email>();
+  return {
+    ...actual,
+    sendEmail: (...a: Parameters<typeof Email.sendEmail>) =>
+      hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a),
+  };
+});
 afterEach(() => {
   allow.list = undefined;
+  hooks.mailDown = false;
 });
 
 const IP = "local";
@@ -692,6 +704,28 @@ describe("[P2-15] owner: invite, re-send, revoke (M3, M4, M8, M9)", () => {
     ).toBe("NOT_FOUND");
     expect(await sendAdminInviteMail(owner, inviteId)).toBe("skipped");
     expect((await auditFor("admin.invite_revoked", inviteId)).length).toBe(1);
+  });
+});
+
+describe("[P5-14] an admin invite is recorded as emailed only once the provider took the mail", () => {
+  it("the provider fails: the new link is on record, the mail isn't; the retry that gets through records it", async () => {
+    const { scope: owner } = await newAdmin("owner");
+    const email = fakeEmail("mail-down");
+    const { inviteId } = await invite(owner, email);
+    const sentBefore = (await auditFor("admin.invite_sent", inviteId)).length;
+    const madeBefore = (await auditFor("admin.invite_link_made", inviteId)).length;
+    expect([sentBefore, madeBefore]).toEqual([1, 1]);
+    hooks.mailDown = true;
+    await expect(sendAdminInviteMail(owner, inviteId)).rejects.toThrow("provider down");
+    hooks.mailDown = false;
+    expect(await auditFor("admin.invite_sent", inviteId)).toHaveLength(1);
+    expect(await auditFor("admin.invite_link_made", inviteId)).toHaveLength(2);
+    expect(await sendAdminInviteMail(owner, inviteId)).toBe("sent");
+    const sent = await auditFor("admin.invite_sent", inviteId);
+    expect(sent).toHaveLength(2);
+    expect(sent.every((r) => r.actorId === owner.userId)).toBe(true);
+    const { sendCount } = await inviteRow(inviteId);
+    expect(sent.map((r) => r.meta)).toContainEqual({ kind: "join", sendCount });
   });
 });
 

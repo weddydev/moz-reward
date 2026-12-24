@@ -624,6 +624,10 @@ describe("[P5-14] the reset's mails", () => {
     await expect(sendStaffSecondFactorLink(scope, row.id)).rejects.toThrow("provider down");
     expect(await countEmailsTo(member.email)).toBe(0);
     expect(await auditOf("staff.second_factor_link_sent", row.id)).toHaveLength(0);
+    // A provider that times out may still have delivered the mail: the live link it carries is on record.
+    const [made] = await auditOf("staff.second_factor_link_made", row.id);
+    expect(made).toMatchObject({ actorId: admin.userId, entity: "staff_invite" });
+    expect(made?.meta).toEqual({ shopId: shop.id, sendCount: 2 });
     expect(await stateFor(admin, shop.id, member.id)).toBe("sending");
     await pastTheGuard(
       sql`UPDATE staff_invites SET created_at = now() - interval '6 minutes' WHERE id = ${row.id}::uuid`,
@@ -633,6 +637,7 @@ describe("[P5-14] the reset's mails", () => {
     hooks.mailDown = false;
     expect(await sendStaffSecondFactorLink(scope, row.id)).toBe("sent");
     expect(await auditOf("staff.second_factor_link_sent", row.id)).toHaveLength(1);
+    expect(await auditOf("staff.second_factor_link_made", row.id)).toHaveLength(2);
     expect(await stateFor(admin, shop.id, member.id)).toBe("sent");
 
     // A repeat of the job puts a new token on the row: the mailed one is dead, so until the new one goes it isn't sent.

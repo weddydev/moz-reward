@@ -54,7 +54,12 @@ export function OffersPrompt({
   };
 
   return (
-    <Card className="flex flex-col gap-3 p-5" data-testid={testId} data-shop={shopId}>
+    // A shop name of one very long word breaks, in the question and on the button, instead of widening the page.
+    <Card
+      className="flex min-w-0 flex-col gap-3 p-5 [overflow-wrap:anywhere]"
+      data-testid={testId}
+      data-shop={shopId}
+    >
       <div className="flex items-start gap-3">
         <span className="bg-champagne text-gold-deep flex size-10 shrink-0 items-center justify-center rounded-full">
           <Icon icon={Megaphone} size={20} />
@@ -72,7 +77,7 @@ export function OffersPrompt({
           onClick={() => void accept()}
           data-testid={`${testId}-accept`}
         >
-          Get offers from {shopName}
+          <span className="min-w-0 [overflow-wrap:anywhere]">Get offers from {shopName}</span>
         </Button>
         {onNotNow ? (
           <Button
