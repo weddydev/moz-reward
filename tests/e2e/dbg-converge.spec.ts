@@ -15,7 +15,7 @@ async function seedShop(
 }
 
 type Row = { ts: number; js: number; post: number };
-for (const variant of ["base", "noglow", "nodraw"] as const) {
+for (const variant of ["base", "noglow", "nodraw", "still", "norays"] as const) {
   test(`[PD-09] dbg-${variant} full tier @fps`, async ({ page, request }) => {
     test.setTimeout(120_000);
     const { shopCode } = await seedShop(request);
@@ -26,8 +26,20 @@ for (const variant of ["base", "noglow", "nodraw"] as const) {
         const w = window as unknown as { __rows: Row[]; __playAt: number | null };
         w.__rows = [];
         w.__playAt = null;
+        // The rays and the orbit rings spin while they are still invisible (until 1250 ms).
+        const css =
+          v === "still"
+            ? ".gate-rays,.gate-spin{animation-play-state:paused!important}"
+            : v === "norays"
+              ? ".gate-rays,.gate-orbits{display:none!important}"
+              : "";
+        if (css) {
+          const sheet = new CSSStyleSheet();
+          sheet.replaceSync(css);
+          document.adoptedStyleSheets = [sheet];
+        }
         const C = CanvasRenderingContext2D.prototype;
-        if (v !== "base") C.drawImage = () => undefined;
+        if (v === "noglow" || v === "nodraw") C.drawImage = () => undefined;
         if (v === "nodraw") C.fillRect = () => undefined;
         const raf = window.requestAnimationFrame.bind(window);
         let js = 0;
