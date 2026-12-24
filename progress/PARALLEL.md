@@ -35,3 +35,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | .github/workflows/ | A | fu-A-pwreset | 2026-12-23 23:54 |
 | src/proxy.ts | A | fu-A-pwreset | 2026-12-24 02:07 |
 | src/styles/molten.css | A | fu-A-pwreset | 2026-12-24 08:22 |
+| tests/e2e/visual-screens.spec.ts-snapshots/ | A | fu-A-pwreset | 2026-12-24 08:32 |
