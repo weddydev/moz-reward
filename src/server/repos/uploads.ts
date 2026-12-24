@@ -138,6 +138,22 @@ export async function countOpenUploads(
 }
 
 /**
+ * One upload start at a time per shop, until the transaction ends: taken before the limits are counted, so two
+ * requests at once can't both take the last place. An advisory lock, not the shop's row, which every award's insert
+ * needs; other shops never wait.
+ */
+export async function lockUploadStarts(scope: ShopScope, tx: Transaction): Promise<void> {
+  await withScope(
+    scope,
+    (q) =>
+      q.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`uploads_open:${scope.shopId}`}, 0))`,
+      ),
+    tx,
+  );
+}
+
+/**
  * Gallery places taken: rows in the gallery, plus gallery uploads still on their way or ready but not yet placed
  * (each will take a place when the job finishes). The owner reads both (RLS).
  */
@@ -274,6 +290,7 @@ export async function markSubmitted(
           and(
             eq(uploads.id, id),
             ownedBy(scope),
+            eq(uploads.requestedBy, scope.userId),
             eq(uploads.status, "issued"),
             sql`now() < ${uploads.expiresAt} + interval '1 hour'`,
           ),
@@ -285,8 +302,10 @@ export async function markSubmitted(
 }
 
 /**
- * C-96: attaches a receipt photo to the approval running in `tx` (submitted or ready, never attached before).
- * The receipt then names it; the receipts guard checks the attach happened in the same transaction.
+ * C-96: attaches a receipt photo to the approval running in `tx`: the approver's own upload, never attached before,
+ * still being processed or processed within the last 20 hours (as `attachRewardImage`: the sweep deletes
+ * never-attached photos after 24 h, so a receipt never names one it is deleting). The receipt then names it; the
+ * receipts guard checks the attach happened in the same transaction.
  */
 export async function attachReceiptPhoto(
   scope: ShopScope,
@@ -304,7 +323,14 @@ export async function attachReceiptPhoto(
             eq(uploads.id, id),
             eq(uploads.shopId, scope.shopId),
             eq(uploads.purpose, "receipt"),
-            inArray(uploads.status, ["submitted", "ready"]),
+            eq(uploads.requestedBy, scope.userId),
+            or(
+              eq(uploads.status, "submitted"),
+              and(
+                eq(uploads.status, "ready"),
+                sql`${uploads.processedAt} > now() - interval '20 hours'`,
+              ),
+            ),
             isNull(uploads.attachedAt),
           ),
         )
