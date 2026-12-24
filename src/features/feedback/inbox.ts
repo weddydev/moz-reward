@@ -72,8 +72,9 @@ export function filterQuery(
 export const customerLabel = (row: Pick<InboxRow, "customerName">): string =>
   row.customerName ?? "Former member";
 
-export function visitText({ receipt, lastVisitAt }: InboxRow): string {
+/** `country`: the shop's, whose calendar the date is on (none: the UK). */
+export function visitText({ receipt, lastVisitAt }: InboxRow, country?: string): string {
   if (receipt)
-    return `Receipt ${receipt.number.toLocaleString("en-GB")}, ${formatDate(receipt.at)}`;
-  return lastVisitAt ? `Last visit ${formatDate(lastVisitAt)}` : "No visits yet";
+    return `Receipt ${receipt.number.toLocaleString("en-GB")}, ${formatDate(receipt.at, country)}`;
+  return lastVisitAt ? `Last visit ${formatDate(lastVisitAt, country)}` : "No visits yet";
 }

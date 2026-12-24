@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-24 — fu-A-intl: what a non-UK shop's dates, near-me box and a long card name do
+Decision: (1) an inbox that mixes shops dates each row, and picks its heading, on that row's own shop's clock; rows are gathered per heading, so near midnight a row can sit under "Yesterday" below an older one under "Today", but a heading never shows twice. (2) A happy hour's push says its end on the shop's clock ("until 8pm" in Riyadh for a 17:00 UK window), since the payload carries the instant. (3) The offers near-me box takes UK postcodes only; it says so when the device's clock can't be the UK's (`getTimezoneOffset` other than 0 or -60), as no account or shop tells us where a person is. (4) From 768 px a wallet card's name takes up to two lines (P5-10 design review); the phone's stack keeps the reference's one line, whose strip has no room for two. (5) "—" for total spend means visits with no amount ever recorded; £0.00 means every amount was reversed.
+Why: FOLLOWUPS from DI-03 and the P5-10 design review; UK output stays as it was.
+Consequence / revisit when: with T-31's real fix (per-shop zones), and when near me gets a geocoder outside the UK.
+
 ## 2026-12-23 — P6-01: the UK demo shops start fresh on production (human Badshah, 19:21 IST)
 
 Decision: nothing is moved from staging to production; the UK demo shops are set up again there as new shops and their customers join again. This replaces the client's answer of 21 Dec (H-134, "move"); the client is told by H-99.

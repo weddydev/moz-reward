@@ -147,3 +147,19 @@ describe("[P3-10] draft form fields", () => {
     ).toBe(0);
   });
 });
+
+describe("[P5-14] a non-UK shop's suggestions count its own days", () => {
+  const now = at("2026-12-05T21:30:00Z"); // 6 Dec, 00:30 in Riyadh
+  const row = { cycle: "2026-12-06", lastVisitAt: null, joinedAt: at("2026-09-01T22:00:00Z") };
+
+  it("[P5-14] birthday, last visit and join; the UK as before", () => {
+    const birthday = { ...row, kind: "birthday" as const };
+    expect(contextLine(birthday, now, "SA")).toBe("Birthday 6 Dec 2026, today");
+    expect(contextLine(birthday, now, "GB")).toBe("Birthday 6 Dec 2026, tomorrow");
+    const winback = { ...row, kind: "winback" as const };
+    expect(contextLine(winback, now, "SA")).toBe("Joined 2 Sep 2026, no visits since");
+    const visited = { ...winback, lastVisitAt: at("2026-11-04T12:00:00Z") };
+    expect(contextLine(visited, now, "SA")).toBe("Last visit 4 Nov 2026, 32 days ago");
+    expect(contextLine(visited, now, "GB")).toBe("Last visit 4 Nov 2026, 31 days ago");
+  });
+});

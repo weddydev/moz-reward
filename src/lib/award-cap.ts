@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENCIES, CURRENCY_INFO, formatMoneyShort } from "./money";
 
 /**
  * The platform cap per award (PRODUCT §5, C-97; P2-15 plan §5): what one approval may carry at most, in pence spent
@@ -15,6 +16,15 @@ export const AWARD_CAP_BOUNDS = {
 export const AWARD_CAP_DEFAULT = { pence: 50_000, gold: 500 } as const;
 
 export type AwardCap = { pence: number; gold: number };
+
+/**
+ * What the cap comes to at a shop outside the UK, one amount per currency: `award_cap()`'s own rule (0146), the pence
+ * times the currency's round factor, never above the most an amount may reach.
+ */
+export const awardCapAbroad = (pence: number): string[] =>
+  CURRENCIES.filter((c) => c !== "GBP").map((c) =>
+    formatMoneyShort(Math.min(pence * CURRENCY_INFO[c].perPound, AWARD_CAP_BOUNDS.pence.max), c),
+  );
 
 export const AWARD_CAP_MESSAGES = {
   pence: "Enter an amount from £1.00 to £100,000.00.",

@@ -6,11 +6,11 @@ import type {
   SuggestionStatus,
   WinbackThreshold,
 } from "@/lib/suggestions";
-import { daysBetween, londonDate } from "@/lib/time";
+import { daysBetween, shopDate } from "@/lib/time";
 
 /**
  * What the Suggestions page and Overview's preview show (P3-10 step B; PRODUCT §10, §14). Pure, so the words and
- * the order are unit-tested; every date is a UK calendar day.
+ * the order are unit-tested; every date is a calendar day of the shop (none given: the UK).
  */
 
 export const SUGGESTIONS_PATH = "/dashboard/suggestions";
@@ -32,16 +32,17 @@ const plural = (n: number, one: string, many: string): string =>
 export function contextLine(
   row: { kind: SuggestionKind; cycle: string; lastVisitAt: Date | null; joinedAt: Date },
   now: Date,
+  country?: string,
 ): string {
-  const today = londonDate(now);
+  const today = shopDate(now, country);
   if (row.kind === "birthday") {
     const days = daysBetween(today, row.cycle);
     const when = days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${String(days)} days`;
     return `Birthday ${formatIsoDay(row.cycle)}, ${when}`;
   }
-  if (!row.lastVisitAt) return `Joined ${formatDate(row.joinedAt)}, no visits since`;
-  const days = daysBetween(londonDate(row.lastVisitAt), today);
-  return `Last visit ${formatDate(row.lastVisitAt)}, ${plural(days, "day", "days")} ago`;
+  if (!row.lastVisitAt) return `Joined ${formatDate(row.joinedAt, country)}, no visits since`;
+  const days = daysBetween(shopDate(row.lastVisitAt, country), today);
+  return `Last visit ${formatDate(row.lastVisitAt, country)}, ${plural(days, "day", "days")} ago`;
 }
 
 export const runsText = (validDays: number): string =>

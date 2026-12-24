@@ -59,3 +59,13 @@ describe("[P3-03] feedback inbox filters", () => {
     expect(visitText(ROW)).toBe("No visits yet");
   });
 });
+
+describe("[P5-14] a visit is dated on the shop's clock", () => {
+  it("[P5-14] late evening in London is the next day in Riyadh; the UK as before", () => {
+    const at = new Date("2026-12-03T22:00:00Z");
+    const receipt = { ...ROW, receipt: { number: 7, at } };
+    expect(visitText(receipt, "SA")).toBe("Receipt 7, 4 Dec 2026");
+    expect(visitText({ ...ROW, lastVisitAt: at }, "PK")).toBe("Last visit 4 Dec 2026");
+    expect(visitText(receipt, "GB")).toBe("Receipt 7, 3 Dec 2026");
+  });
+});

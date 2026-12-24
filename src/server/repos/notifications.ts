@@ -293,19 +293,24 @@ export async function markAllOwnNotificationsRead(scope: CustomerScope): Promise
   return rows.length;
 }
 
-/** Public names of the shops the inbox rows mention (`shops_public`: any shop past registration). */
-export async function inboxShopNames(
+/** Public name and country of the shops the inbox rows mention (`shops_public`: any shop past registration). */
+export async function inboxShops(
   scope: CustomerScope,
   shopIds: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<Map<string, { name: string; country: string }>> {
   if (shopIds.length === 0) return new Map();
   const rows = await withScope(scope, (q) =>
     q
-      .select({ id: shops.id, name: shops.name, tradingName: shops.tradingName })
+      .select({
+        id: shops.id,
+        name: shops.name,
+        tradingName: shops.tradingName,
+        country: shops.country,
+      })
       .from(shops)
       .where(inArray(shops.id, [...shopIds] as ShopId[])),
   );
-  return new Map(rows.map((r) => [r.id, r.tradingName ?? r.name]));
+  return new Map(rows.map((r) => [r.id, { name: r.tradingName ?? r.name, country: r.country }]));
 }
 
 /** The recipient's own notifications, newest first (the inbox UI arrives with P3-07). */

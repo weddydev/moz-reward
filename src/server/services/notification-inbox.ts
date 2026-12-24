@@ -22,7 +22,7 @@ import {
   countOwnUnreadByType,
   type InboxCursor,
   type InboxRow,
-  inboxShopNames,
+  inboxShops,
   listOwnInbox,
   markAllOwnNotificationsRead,
   markOwnNotificationRead,
@@ -90,14 +90,16 @@ async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise
     const id = feedbackIdOf(r);
     return id === null ? [] : [id];
   });
-  const [names, replies] = await Promise.all([
-    inboxShopNames(scope, shopIds),
+  const [shops, replies] = await Promise.all([
+    inboxShops(scope, shopIds),
     readOwnReplyBodies(scope, replyIds),
   ]);
   const origin = new URL(env().APP_URL).origin;
   return rows.map((r) => {
-    const shopName = r.shopId ? (names.get(r.shopId) ?? null) : null;
-    const copy = notificationContent(r, { shopName }, origin) ?? GENERIC;
+    const shop = r.shopId ? shops.get(r.shopId) : undefined;
+    const shopName = shop?.name ?? null;
+    const country = shop?.country;
+    const copy = notificationContent(r, { shopName, country }, origin) ?? GENERIC;
     const feedbackId = feedbackIdOf(r);
     const reply = feedbackId === null ? undefined : replies.get(feedbackId);
     const replyText = reply ? plainReplyText(reply) : "";
@@ -106,6 +108,7 @@ async function toItems(scope: CustomerScope, rows: readonly InboxRow[]): Promise
       type: r.type,
       group: inboxGroupOf(r.type),
       shopName,
+      ...(country ? { country } : {}),
       title: copy.title,
       body: replyText || teamMessageOf(r) || copy.body,
       path: copy.path,

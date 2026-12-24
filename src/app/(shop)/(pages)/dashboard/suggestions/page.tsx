@@ -17,6 +17,7 @@ import { cx } from "@/lib/cx";
 import { formatDate } from "@/lib/format-date";
 import type { SuggestionKind } from "@/lib/suggestions";
 import { gateShopRoute } from "@/server/portal/gate";
+import { readShopCountry } from "@/server/repos/shop-settings";
 import type { InboxSuggestion } from "@/server/repos/suggestions";
 import { readPlanView } from "@/server/services/plan-guard";
 import { loadSuggestionsInbox } from "@/server/services/suggestions";
@@ -41,9 +42,10 @@ export default async function ShopSuggestionsPage(): Promise<React.JSX.Element> 
   const { shopId, scope, role, viewAs } = await gateShopRoute("/dashboard/suggestions");
   const now = new Date();
   const canDecide = role === "owner" && !viewAs;
-  const [{ open, recent, settings }, planView] = await Promise.all([
+  const [{ open, recent, settings }, planView, country] = await Promise.all([
     loadSuggestionsInbox(scope),
     canDecide ? readPlanView(scope, now) : null,
+    readShopCountry(scope),
   ]);
   const groups = inboxGroups(open);
   const sendLock = planView?.locks.offer ?? null;
@@ -122,6 +124,7 @@ export default async function ShopSuggestionsPage(): Promise<React.JSX.Element> 
                         <SuggestionCard
                           row={row}
                           now={now}
+                          country={country}
                           actions={
                             canDecide ? (
                               <SuggestionActions
@@ -164,7 +167,7 @@ export default async function ShopSuggestionsPage(): Promise<React.JSX.Element> 
               <Card className="p-2">
                 <ul className="divide-line flex flex-col divide-y">
                   {recent.map((row) => (
-                    <RecentRow key={row.id} row={row} />
+                    <RecentRow key={row.id} row={row} country={country} />
                   ))}
                 </ul>
               </Card>
@@ -228,10 +231,12 @@ function KindIcon({ kind }: { kind: SuggestionKind }): React.JSX.Element {
 function SuggestionCard({
   row,
   now,
+  country,
   actions,
 }: {
   row: InboxSuggestion;
   now: Date;
+  country: string;
   actions: React.ReactNode;
 }): React.JSX.Element {
   return (
@@ -252,7 +257,7 @@ function SuggestionCard({
               <span className="text-small text-ink-2 tabular">{row.member.memberId}</span>
             ) : null}
           </p>
-          <p className="text-small text-ink-2">{contextLine(row, now)}</p>
+          <p className="text-small text-ink-2">{contextLine(row, now, country)}</p>
         </div>
         <Badge tone={row.kind === "birthday" ? "happy-hour" : "neutral"} className="shrink-0">
           {KIND_LABEL[row.kind]}
@@ -280,7 +285,13 @@ function SuggestionCard({
   );
 }
 
-function RecentRow({ row }: { row: InboxSuggestion }): React.JSX.Element | null {
+function RecentRow({
+  row,
+  country,
+}: {
+  row: InboxSuggestion;
+  country: string;
+}): React.JSX.Element | null {
   if (row.status === "open") return null;
   const outcome = outcomeOf(row.status);
   return (
@@ -304,7 +315,7 @@ function RecentRow({ row }: { row: InboxSuggestion }): React.JSX.Element | null 
         <Badge tone={outcome.tone}>{outcome.label}</Badge>
         {row.decidedAt ? (
           <span className="text-small text-ink-2 whitespace-nowrap">
-            {formatDate(row.decidedAt)}
+            {formatDate(row.decidedAt, country)}
           </span>
         ) : null}
       </div>

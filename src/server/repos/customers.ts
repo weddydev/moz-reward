@@ -42,6 +42,8 @@ export type CustomerRow = {
   marketingOptIn: boolean | null;
   /** Approved spend, all time, without reversed receipts. */
   totalSpendPence: number;
+  /** Whether any approved visit recorded an amount, reversed or not; only `readCustomer` asks (the profile). */
+  hasAmounts?: boolean;
   cursor: CustomerCursor;
 };
 
@@ -153,7 +155,13 @@ export async function readCustomer(
               ${now.toISOString()}::timestamptz, ${londonMonthStart(now).toISOString()}::timestamptz,
               'all', 'recent', NULL, NULL, ${sql.param([membershipId])}::uuid[], NULL, NULL, 1)`,
       );
-      return row ? toRow(row) : null;
+      if (!row) return null;
+      const [amounts] = await q.execute<{ any: boolean }>(
+        sql`SELECT EXISTS (SELECT 1 FROM point_requests r
+                            WHERE r.shop_id = ${scope.shopId} AND r.membership_id = ${row.membership_id}::uuid
+                              AND r.status = 'approved' AND r.amount_pence IS NOT NULL) AS any`,
+      );
+      return { ...toRow(row), hasAmounts: amounts?.any === true };
     },
     tx,
   );

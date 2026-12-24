@@ -30,7 +30,8 @@ export const PUSH_FALLBACK_PATH = "/notifications";
 const TITLE_MAX = 60;
 const BODY_MAX = 180;
 
-export type PushContext = { shopName: string | null };
+/** `country`: the shop's, whose clock the copy's dates and times are on (none: the UK). */
+export type PushContext = { shopName: string | null; country?: string | undefined };
 export type PushContent = { title: string; body: string; path: string };
 type Copy<T extends NotificationType> = (
   p: z.output<(typeof NOTIFICATION_TYPES)[T]["payload"]>,
@@ -39,7 +40,12 @@ type Copy<T extends NotificationType> = (
 
 const shop = (c: PushContext): string => c.shopName ?? "Your shop";
 const at = (c: PushContext): string => (c.shopName ? ` at ${c.shopName}` : "");
-const day = (iso: string): string => formatDate(new Date(iso));
+const day = (iso: string, c?: PushContext): string => formatDate(new Date(iso), c?.country);
+/** The window's end: as the UK shop set it, else that instant on the shop's clock (the windows run on UK time, T-31). */
+const happyHourEnd = (p: { until: string; endsAt: string }, c: PushContext): string =>
+  c.country === undefined || c.country === "GB"
+    ? p.until
+    : formatTime(new Date(p.endsAt), c.country);
 /** Line breaks in a shop's text become spaces (a lock screen shows one paragraph; the strip below would join words). */
 const oneLine = (s: string): string => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 const gold = (n: number): string => `${n.toLocaleString("en-GB")} gold`;
@@ -47,7 +53,7 @@ const gold = (n: number): string => `${n.toLocaleString("en-GB")} gold`;
 const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
   loyalty_change_notice: (p, c) => ({
     title: "Rewards are changing",
-    body: `${shop(c)} is updating its rewards from ${day(p.rewardsFrom)}.`,
+    body: `${shop(c)} is updating its rewards from ${day(p.rewardsFrom, c)}.`,
     path: `/shops/${p.shopId}`,
   }),
   request_expired: (p, c) => ({
@@ -90,7 +96,7 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
   }),
   points_expiry_warning: (p, c) => ({
     title: "Gold expiring soon",
-    body: `${gold(p.gold)}${at(c)} expires on ${day(p.expiresAt)}.`,
+    body: `${gold(p.gold)}${at(c)} expires on ${day(p.expiresAt, c)}.`,
     path: `/shops/${p.shopId}`,
   }),
   reward_redeemed: (p, c) => ({
@@ -98,9 +104,9 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     body: `${shop(c)} confirmed your reward.`,
     path: `/shops/${p.shopId}`,
   }),
-  redeem_codes_paused: (p) => ({
+  redeem_codes_paused: (p, c) => ({
     title: "Redeem codes paused",
-    body: `Too many wrong codes were tried. Codes are paused until ${formatTime(new Date(p.until))}.`,
+    body: `Too many wrong codes were tried. Codes are paused until ${formatTime(new Date(p.until), c.country)}.`,
     path: "/dashboard",
   }),
   plan_reminder: (p) => ({
@@ -170,10 +176,10 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
     body: "Your visits, gold and favourite shop last month. Tap to see it.",
     path: "/me#recap",
   }),
-  // P3-09: the multiplier and the end the shop set ("5pm"); opens the shop page, where members ask for gold.
+  // P3-09: the multiplier and the end the shop set ("5pm"), on the shop's own clock; opens the shop page, where members ask for gold.
   happy_hour_started: (p, c) => ({
     title: `Happy hour${at(c)}`,
-    body: `${multiplierLabel(p.percent)} gold until ${timeLabel(p.until)}. Ask for your gold before it ends.`,
+    body: `${multiplierLabel(p.percent)} gold until ${timeLabel(happyHourEnd(p, c))}. Ask for your gold before it ends.`,
     path: `/shops/${p.shopId}`,
   }),
   offer_reminder: (p, c) => ({
@@ -297,7 +303,10 @@ export function notificationContent(
   const type = row.type as NotificationType;
   const parsed = NOTIFICATION_TYPES[type].payload.safeParse(row.payload);
   if (!parsed.success) return null;
-  const clean = { shopName: ctx.shopName?.replace(UNSAFE, "").trim() || null };
+  const clean = {
+    shopName: ctx.shopName?.replace(UNSAFE, "").trim() || null,
+    country: ctx.country,
+  };
   const copy = (PUSH_COPY[type] as Copy<NotificationType>)(parsed.data, clean);
   return {
     title: copy.title.replace(UNSAFE, ""),

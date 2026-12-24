@@ -2575,6 +2575,14 @@ html:root.rm .rail .m-blob {
   .m-stack:not([data-layout="stack"]) > .m-wslot {
     transform: none;
   }
+  /* Side by side the whole card shows, so a long name takes a second line (a stacked card's strip has room for one). */
+  .m-stack:not([data-layout="stack"]) .m-wc-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .m-stack:not([data-layout="stack"]):hover .m-wslot,

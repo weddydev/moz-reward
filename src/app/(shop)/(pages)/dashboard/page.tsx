@@ -283,7 +283,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
                     href={`${INBOX_PATH}/${row.id}`}
                     className="bg-surface-2 hover:bg-surface duration-quiet flex flex-col gap-1 rounded-xl px-4 py-3 transition-colors ease-out"
                   >
-                    <FeedbackSummary row={row} />
+                    <FeedbackSummary country={country} row={row} />
                   </TransitionLink>
                 </li>
               ))}

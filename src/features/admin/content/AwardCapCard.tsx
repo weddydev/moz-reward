@@ -9,6 +9,7 @@ import { SettingsCard } from "@/features/settings/SettingsCard";
 import {
   AWARD_CAP_MESSAGES,
   type AwardCap,
+  awardCapAbroad,
   poundsToCapPence,
   textToCapGold,
 } from "@/lib/award-cap";
@@ -23,6 +24,8 @@ import { setAwardCapAction, stepUpForAwardCapAction } from "./actions";
  */
 
 const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+/** "SAR 2,500, ₹50,000 or PKR 100,000". */
+const OR = new Intl.ListFormat("en-GB", { type: "disjunction" });
 const whole = new Intl.NumberFormat("en-GB");
 
 export const capText = (cap: AwardCap): string =>
@@ -50,7 +53,9 @@ export function AwardCapCard({
     <>
       The most one approval may carry, in money spent and gold, for every shop. Now:{" "}
       <strong data-testid="award-cap-value">{capText(cap)}</strong>
-      {cap.stored ? "" : " (the default)"}.
+      {cap.stored ? "" : " (the default)"}. For a shop outside the UK the money part is{" "}
+      <span data-testid="award-cap-abroad">{OR.format(awardCapAbroad(cap.pence))}</span>; the gold
+      is the same.
     </>
   );
 

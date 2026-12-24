@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREA_MAX, AREA_MESSAGES, parseArea } from "./area";
+import { AREA_MAX, AREA_MESSAGES, areaMessages, parseArea } from "./area";
 
 describe("listing area (P4-01: town or postcode district, never a full address)", () => {
   it("[P4-01] accepts a postcode district in any case and spacing, normalised to upper case", () => {
@@ -54,5 +54,20 @@ describe("listing area (P4-01: town or postcode district, never a full address)"
     expect(parseArea("Сamden")).toMatchObject({ ok: false, reason: "invalid" });
     expect(parseArea("Cam\u200bden")).toMatchObject({ ok: false, reason: "invalid" });
     expect(parseArea("Ｃａｍｄｅｎ")).toEqual({ ok: true, label: "Camden", district: null });
+  });
+});
+
+describe("[P5-14] area messages for a listing not priced in pounds", () => {
+  it("[P5-14] name no postcode district or UK place; pounds keep their words", () => {
+    expect(areaMessages("GBP")).toBe(AREA_MESSAGES);
+    for (const currency of ["SAR", "INR", "PKR"] as const) {
+      const messages = areaMessages(currency);
+      expect(Object.keys(messages).sort()).toEqual(Object.keys(AREA_MESSAGES).sort());
+      for (const text of Object.values(messages)) {
+        expect(text).not.toMatch(/postcode|NW1|Camden|\bUK\b/i);
+        expect(text).toMatch(/district/);
+      }
+      expect(messages.too_long).toContain(String(AREA_MAX));
+    }
   });
 });

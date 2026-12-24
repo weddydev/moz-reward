@@ -5,7 +5,8 @@
  * Filters are a fixed enum (the reference's chips: All, Offers, Rewards, Shops); anything else in the URL is All. Each
  * notice type sits in one chip's group (`INBOX_GROUP` in src/server/notifications/inbox.ts) or only under All.
  */
-import { formatDate, formatTime, londonDay } from "./format-date";
+import { formatDate, formatTime } from "./format-date";
+import { shopDate } from "./time";
 
 export const INBOX_PATH = "/notifications";
 export const INBOX_SETTINGS_PATH = "/notifications/settings";
@@ -18,6 +19,8 @@ export type InboxItem = {
   type: string;
   group: InboxGroup | null;
   shopName: string | null;
+  /** The shop's country: the row's times are on its clock (none: the UK). */
+  country?: string;
   title: string;
   body: string;
   /** Same-origin path the row opens (the inbox itself when the copy's path isn't). */
@@ -86,18 +89,35 @@ export function plainReplyText(text: string): string {
 
 export type InboxDayGroup = "Today" | "Yesterday" | "This week" | "Earlier";
 
-/** Whole UK calendar days from `at` to `now` (DST-safe: compares dates, not hours). */
-function daysAgo(at: Date, now: Date): number {
+/** Whole calendar days from `at` to `now` on the shop's clock, else the UK's (DST-safe: compares dates, not hours). */
+function daysAgo(at: Date, now: Date, country?: string): number {
   const utc = (day: string): number => Date.parse(`${day}T00:00:00Z`);
-  return Math.round((utc(londonDay(now)) - utc(londonDay(at))) / 86_400_000);
+  return Math.round((utc(shopDate(now, country)) - utc(shopDate(at, country))) / 86_400_000);
 }
 
-/** The list's group headings (reference m13): today, yesterday, the rest of the last 7 UK days, then earlier. */
-export function inboxDayGroup(at: Date, now: Date): InboxDayGroup {
-  const d = daysAgo(at, now);
+/** The list's group headings (reference m13): today, yesterday, the rest of the last 7 days, then earlier. */
+export function inboxDayGroup(at: Date, now: Date, country?: string): InboxDayGroup {
+  const d = daysAgo(at, now, country);
   if (d <= 0) return "Today";
   if (d === 1) return "Yesterday";
   return d <= 6 ? "This week" : "Earlier";
+}
+
+/**
+ * The rows under their headings, each row dated on its own shop's clock. Shops in two zones can disagree about which day
+ * it is, so a row joins its heading wherever it stands in the list: a heading never shows twice.
+ */
+export function groupInboxRows<T extends Pick<InboxItem, "createdAt" | "country">>(
+  items: readonly T[],
+  now: Date,
+): Array<[InboxDayGroup, T[]]> {
+  const headings: readonly InboxDayGroup[] = ["Today", "Yesterday", "This week", "Earlier"];
+  return headings.flatMap((heading): Array<[InboxDayGroup, T[]]> => {
+    const rows = items.filter(
+      (i) => inboxDayGroup(new Date(i.createdAt), now, i.country) === heading,
+    );
+    return rows.length > 0 ? [[heading, rows]] : [];
+  });
 }
 
 const squash = (s: string): string => s.toLocaleLowerCase("en-GB").replace(/\s+/g, " ").trim();
@@ -121,12 +141,12 @@ export function inboxShopLine(item: {
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** A row's time: `08:05` today or yesterday (under its heading), `Wed 18:18` this week, `27 Nov 2026` before. */
-export function inboxTime(at: Date, now: Date): string {
-  const d = daysAgo(at, now);
-  if (d <= 1) return formatTime(at);
+export function inboxTime(at: Date, now: Date, country?: string): string {
+  const d = daysAgo(at, now, country);
+  if (d <= 1) return formatTime(at, country);
   if (d <= 6) {
-    const weekday = WEEKDAYS[new Date(`${londonDay(at)}T12:00:00Z`).getUTCDay()] ?? "";
-    return `${weekday} ${formatTime(at)}`;
+    const weekday = WEEKDAYS[new Date(`${shopDate(at, country)}T12:00:00Z`).getUTCDay()] ?? "";
+    return `${weekday} ${formatTime(at, country)}`;
   }
-  return formatDate(at);
+  return formatDate(at, country);
 }

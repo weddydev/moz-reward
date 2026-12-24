@@ -59,6 +59,8 @@ export const LISTING_ERRORS = {
   account: "Your account can't post on the Market right now.",
   category: "Choose one of the Market categories.",
   districtUnknown: "We couldn't find that postcode district. Check it, or use your town instead.",
+  /** A price in another currency (DI-03): a seller with no UK postcode district. */
+  areaUnknownAbroad: "We couldn't find that area. Please use the name of your town instead.",
   areaUnavailable: "We couldn't check that area just now. Please try again in a minute.",
   photoNotYours: "One of these photos isn't yours to use.",
   photoUploading: "A photo is still uploading. Wait for it to finish, then try again.",
@@ -104,6 +106,7 @@ const fieldError = (field: string, message: string): AppError =>
 async function checkPlace(input: {
   category: string;
   area: { district: string | null };
+  currency?: ListingInput["currency"];
 }): Promise<LngLat | null> {
   if (!(await isMarketplaceCategory(input.category)))
     throw fieldError("category", LISTING_ERRORS.category);
@@ -111,7 +114,13 @@ async function checkPlace(input: {
   const found = await lookupOutcode(input.area.district);
   if (found.kind === "unavailable")
     throw new AppError("UNAVAILABLE", LISTING_ERRORS.areaUnavailable);
-  if (found.kind === "not_found") throw fieldError("area", LISTING_ERRORS.districtUnknown);
+  if (found.kind === "not_found")
+    throw fieldError(
+      "area",
+      (input.currency ?? "GBP") === "GBP"
+        ? LISTING_ERRORS.districtUnknown
+        : LISTING_ERRORS.areaUnknownAbroad,
+    );
   return { lng: found.centre.lng, lat: found.centre.lat };
 }
 

@@ -6,12 +6,19 @@ import type { InboxRow } from "@/server/repos/feedback-inbox";
 import { customerLabel, INBOX_PATH } from "./inbox";
 import { Stars } from "./Stars";
 
-function rowName(row: InboxRow): string {
-  const name = `${customerLabel(row)}, ${String(row.stars)} out of 5 stars, ${formatDate(row.createdAt)}`;
+function rowName(row: InboxRow, country: string | undefined): string {
+  const name = `${customerLabel(row)}, ${String(row.stars)} out of 5 stars, ${formatDate(row.createdAt, country)}`;
   return row.reply ? `${name}, replied` : name;
 }
 
-export function FeedbackList({ rows }: { rows: readonly InboxRow[] }): React.JSX.Element {
+/** `country`: the shop's, whose calendar the dates are on (none: the UK). */
+export function FeedbackList({
+  rows,
+  country,
+}: {
+  rows: readonly InboxRow[];
+  country?: string;
+}): React.JSX.Element {
   return (
     <ul aria-label="Feedback" className="flex flex-col gap-3">
       {rows.map((row) => (
@@ -19,7 +26,7 @@ export function FeedbackList({ rows }: { rows: readonly InboxRow[] }): React.JSX
           {/* Named by who, rating and date: the whole note as a link's name is too much to hear (P3-A close). */}
           <TransitionLink
             href={`${INBOX_PATH}/${row.id}`}
-            aria-label={rowName(row)}
+            aria-label={rowName(row, country)}
             className="block rounded-[24px]"
           >
             <Card
@@ -34,7 +41,7 @@ export function FeedbackList({ rows }: { rows: readonly InboxRow[] }): React.JSX
                   <Stars stars={row.stars} />
                 </span>
                 <span className="text-small text-ink-2 lg:col-start-4 lg:row-start-1 lg:text-right">
-                  {formatDate(row.createdAt)}
+                  {formatDate(row.createdAt, country)}
                 </span>
               </span>
               {row.note || row.chips.length > 0 ? (
@@ -64,7 +71,13 @@ export function FeedbackList({ rows }: { rows: readonly InboxRow[] }): React.JSX
 }
 
 /** A row of Overview's "Latest feedback" card. */
-export function FeedbackSummary({ row }: { row: InboxRow }): React.JSX.Element {
+export function FeedbackSummary({
+  row,
+  country,
+}: {
+  row: InboxRow;
+  country?: string;
+}): React.JSX.Element {
   return (
     <>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -72,7 +85,9 @@ export function FeedbackSummary({ row }: { row: InboxRow }): React.JSX.Element {
           {customerLabel(row)}
         </span>
         <Stars stars={row.stars} />
-        <span className="text-small text-ink-2 sm:ml-auto">{formatDate(row.createdAt)}</span>
+        <span className="text-small text-ink-2 sm:ml-auto">
+          {formatDate(row.createdAt, country)}
+        </span>
       </span>
       {row.note ? <Note text={row.note} /> : null}
     </>

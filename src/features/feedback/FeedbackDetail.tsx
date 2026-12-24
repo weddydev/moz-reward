@@ -18,6 +18,7 @@ export function FeedbackDetail({
   planLock,
   planLink,
   viewAs = false,
+  country,
 }: {
   shopId: string;
   row: InboxRow;
@@ -26,6 +27,8 @@ export function FeedbackDetail({
   planLink: boolean;
   /** An admin viewing the shop: read-only (the server refuses the reply as well). */
   viewAs?: boolean;
+  /** The shop's country: its dates are on that clock (none: the UK). */
+  country?: string;
 }): React.JSX.Element {
   const former = row.customerName === null;
   return (
@@ -38,7 +41,7 @@ export function FeedbackDetail({
           <Stars stars={row.stars} />
         </div>
         <p className="text-small text-ink-2">
-          {formatDateTime(row.createdAt)} · {visitText(row)}
+          {formatDateTime(row.createdAt, country)} · {visitText(row, country)}
         </p>
         {row.chips.length > 0 ? (
           <ul aria-label="What they chose" className="flex flex-wrap gap-2">
@@ -79,7 +82,7 @@ export function FeedbackDetail({
             ) : (
               <p className="text-body text-ink-2">This reply was removed with the account.</p>
             )}
-            <p className="text-small text-ink-2">Sent {formatDateTime(row.reply.at)}</p>
+            <p className="text-small text-ink-2">Sent {formatDateTime(row.reply.at, country)}</p>
           </>
         ) : former || row.customerLeft ? (
           <p className="text-body text-ink-2">

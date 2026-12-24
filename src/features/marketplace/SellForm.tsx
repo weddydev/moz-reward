@@ -87,7 +87,7 @@ export function SellForm({
       key === "price"
         ? ["price", "pricePence"]
         : key === "currency"
-          ? ["currency", "price", "pricePence", "phone"]
+          ? ["currency", "price", "pricePence", "phone", "area"]
           : key === "photos"
             ? ["photoIds"]
             : [key];

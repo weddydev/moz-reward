@@ -357,7 +357,10 @@ export async function deliverPush(
       const body = allowed.has(row.id)
         ? buildPushPayload(
             asPushedNow(row, announcements),
-            { shopName: row.shopId ? (shops.get(row.shopId)?.name ?? null) : null },
+            {
+              shopName: row.shopId ? (shops.get(row.shopId)?.name ?? null) : null,
+              country: countryOf(row),
+            },
             origin,
           )
         : null;

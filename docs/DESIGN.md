@@ -132,7 +132,7 @@ Each control's reaction is in §7.4: molten / orbit / ghost buttons, heart toggl
 
 ### 6.4 Wallet and shop (v2)
 - **Wallet card stack (mobile):** shop cards stack like cards in a wallet (each overlaps the previous one, leaving its header strip visible) and fan out on hover; long lists stack in groups of three with "Show all". Desktop keeps a grid of the same cards.
-- **Shop card:** the shop's cover photo under a dark gradient, round logo in a gold ring, gold count, progress bar with a moving glint. No bare initials anywhere: a shop without photos gets a metal monogram coin.
+- **Shop card:** the shop's cover photo under a dark gradient, round logo in a gold ring, gold count, progress bar with a moving glint. In the desktop grid a long shop name takes up to two lines; the phone's stacked strip keeps one. No bare initials anywhere: a shop without photos gets a metal monogram coin.
 - **Shop page header:** full cover photo, logo in a gold ring in the corner, offers as photo cards.
 
 ## 7. Motion system

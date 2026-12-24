@@ -37,3 +37,10 @@ describe("[P3-14] feedback list: a row's link is named by who, stars and date, n
     expect(screen.getAllByText(ROW.note ?? "")[0]).toBeVisible();
   });
 });
+
+it("[P5-14] a non-UK shop's feedback is dated on its own clock, on screen and in the link's name", () => {
+  const late = { ...ROW, createdAt: new Date("2026-12-03T22:00:00Z") };
+  render(<FeedbackList rows={[late]} country="SA" />);
+  expect(screen.getByRole("link")).toHaveAccessibleName("Aisha, 2 out of 5 stars, 4 Dec 2026");
+  expect(screen.getByText("4 Dec 2026")).toBeVisible();
+});

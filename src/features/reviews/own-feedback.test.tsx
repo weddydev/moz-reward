@@ -54,3 +54,10 @@ describe("[P3-03] the customer's own feedback", () => {
     expect(screen.queryByTestId("own-feedback-reply")).toBeNull();
   });
 });
+
+it("[P5-14] feedback to a non-UK shop is dated on that shop's clock, the reply too", () => {
+  const late = new Date("2026-12-03T22:00:00Z");
+  const row = { ...ROW, createdAt: late, reply: { body: "Thanks", at: late } };
+  render(<OwnFeedback shopName="Karak House" rows={[row]} country="SA" />);
+  expect(screen.getAllByText("4 Dec 2026")).toHaveLength(2);
+});

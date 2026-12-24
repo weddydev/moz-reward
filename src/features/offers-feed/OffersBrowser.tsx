@@ -32,6 +32,12 @@ const POSTCODE_ERROR = {
   unavailable: "We can't look up postcodes right now. Please try again in a moment.",
 } as const;
 
+/**
+ * Whether this device's clock could be the UK's (UTC, or UTC+1 in summer). Anyone further off is told the box takes a UK
+ * postcode; asked only once the location was refused, in the browser.
+ */
+const onUkClock = (): boolean => [0, -60].includes(new Date().getTimezoneOffset());
+
 const FAILED = "We couldn't load offers. Please try again.";
 
 const keyOf = (at: LngLat, q: Query): string =>
@@ -106,7 +112,11 @@ export function OffersBrowser({
     // Denied, unsupported or too slow: the postcode field is the way on.
     const noPosition = (): void => {
       setLocating(false);
-      setAskPostcode("We couldn't get your location. Enter a postcode instead.");
+      setAskPostcode(
+        onUkClock()
+          ? "We couldn't get your location. Enter a postcode instead."
+          : "We couldn't get your location. Allow it in your browser to see offers near you, or enter a UK postcode.",
+      );
     };
     if (!("geolocation" in navigator)) {
       noPosition();
@@ -216,7 +226,7 @@ export function OffersBrowser({
                 >
                   <TextField
                     name="postcode"
-                    label="Postcode"
+                    label={onUkClock() ? "Postcode" : "UK postcode"}
                     autoComplete="postal-code"
                     autoCapitalize="characters"
                     maxLength={10}

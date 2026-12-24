@@ -14,15 +14,14 @@ import { withNetworkGuard } from "@/features/auth/network";
 import { cx } from "@/lib/cx";
 import { formatDateTime } from "@/lib/format-date";
 import {
+  groupInboxRows,
   INBOX_FILTER_LABELS,
   INBOX_FILTERS,
   INBOX_PATH,
   INBOX_SETTINGS_PATH,
-  type InboxDayGroup,
   type InboxFilter,
   type InboxGroup,
   type InboxItem,
-  inboxDayGroup,
   inboxHref,
   inboxShopLine,
   inboxTime,
@@ -52,23 +51,12 @@ function Avatar({ group }: { group: InboxGroup | null }): React.JSX.Element {
   );
 }
 
-function groupRows(items: readonly InboxItem[], now: Date): Array<[InboxDayGroup, InboxItem[]]> {
-  const out: Array<[InboxDayGroup, InboxItem[]]> = [];
-  for (const item of items) {
-    const g = inboxDayGroup(new Date(item.createdAt), now);
-    const last = out.at(-1);
-    if (last && last[0] === g) last[1].push(item);
-    else out.push([g, [item]]);
-  }
-  return out;
-}
-
 /** Desktop shows the opened row in the panel; phones go straight to what the row is about. */
 const desktop = (): boolean => window.matchMedia(DESKTOP_QUERY).matches;
 
 /**
  * The notification inbox (P3-07; DESIGN §15 screen 13, reference m13/d13): filter chips with unread counts, rows grouped
- * by UK day with unread dots, Mark all read, and from 1024px the list in the middle and the opened row in a panel on the
+ * by day (each on its shop's clock) with unread dots, Mark all read, and from 1024px the list in the middle and the opened row in a panel on the
  * right. Opening a row marks it read (an action; nothing is written while the page renders). The server re-reads the
  * counts after each change, so the Wallet bell and the rail agree.
  */
@@ -146,7 +134,7 @@ export function InboxView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened row
   }, [selected?.id]);
 
-  const groups = groupRows(items, at);
+  const groups = groupInboxRows(items, at);
   return (
     <div
       data-page="notifications"
@@ -286,7 +274,7 @@ export function InboxView({
                                 className="text-small text-ink-2 tabular shrink-0"
                                 data-testid="inbox-row-time"
                               >
-                                {inboxTime(new Date(item.createdAt), at)}
+                                {inboxTime(new Date(item.createdAt), at, item.country)}
                               </span>
                             </span>
                             <span
@@ -350,7 +338,7 @@ export function InboxView({
                   <div className="flex min-w-0 flex-col">
                     <p className="text-body font-semibold">{selected.shopName ?? "Moz Rewards"}</p>
                     <p className="text-small text-ink-2">
-                      {formatDateTime(new Date(selected.createdAt))}
+                      {formatDateTime(new Date(selected.createdAt), selected.country)}
                     </p>
                   </div>
                 </div>

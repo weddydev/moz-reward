@@ -642,6 +642,26 @@ describe("[P2-03] directory rows, paging, search", () => {
     expect(await readCustomer(owner, elsewhere.membershipId, new Date())).toBeNull();
   });
 
+  it("[P5-14] readCustomer says whether a visit ever recorded an amount, a reversed one too", async () => {
+    const shop = await makeShop({ status: "active" });
+    const team = await teamMember(shop.id, "staff");
+    const [none, some, reversed] = [
+      await member(shop.id, "No Amounts"),
+      await member(shop.id, "Some Amounts"),
+      await member(shop.id, "Reversed Amounts"),
+    ];
+    const at = new Date(Date.now() - DAY);
+    await spend(some, 500, at);
+    await spend(reversed, 700, at, true);
+    const read = async (m: { membershipId: string }) => {
+      const row = await readCustomer(team, m.membershipId, new Date());
+      return [row?.totalSpendPence, row?.hasAmounts];
+    };
+    expect(await read(none)).toEqual([0, false]);
+    expect(await read(some)).toEqual([500, true]);
+    expect(await read(reversed)).toEqual([0, true]);
+  });
+
   it("star rating is never a column of the directory", async () => {
     const [row] = await directory(owner);
     expect(Object.keys(row ?? {}).some((k) => /star|rating|review/i.test(k))).toBe(false);

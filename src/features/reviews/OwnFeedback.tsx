@@ -10,9 +10,12 @@ const WORDS = "text-body [overflow-wrap:anywhere] whitespace-pre-wrap";
 export function OwnFeedback({
   shopName,
   rows,
+  country,
 }: {
   shopName: string;
   rows: readonly Row[];
+  /** The shop's country: the dates are on its calendar (none: the UK). */
+  country?: string;
 }): React.JSX.Element {
   return (
     <Card className="flex flex-col gap-1 p-5" data-testid="own-feedback">
@@ -29,7 +32,7 @@ export function OwnFeedback({
           >
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Stars stars={row.stars} />
-              <span className="text-small text-ink-2">{formatDate(row.createdAt)}</span>
+              <span className="text-small text-ink-2">{formatDate(row.createdAt, country)}</span>
             </span>
             {row.chips.length > 0 ? (
               <p className="text-small text-ink-2">{row.chips.map((c) => c.label).join(" · ")}</p>
@@ -48,7 +51,7 @@ export function OwnFeedback({
               >
                 <p className="text-small font-semibold">
                   {shopName} replied ·{" "}
-                  <span className="whitespace-nowrap">{formatDate(row.reply.at)}</span>
+                  <span className="whitespace-nowrap">{formatDate(row.reply.at, country)}</span>
                 </p>
                 <p dir="auto" className={WORDS}>
                   {row.reply.body}
