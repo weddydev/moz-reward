@@ -27,6 +27,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-A-privacy | A | wip/fu-A-privacy | 2026-12-24 09:41 | erasure reporter id, moderation retention, uploads service and sweep, postcodes adapter |
 | P5-12 | A | wip/P5-12 | 2026-12-24 12:54 | infra/, scripts/deploy-env.mjs, deploy.yml, docs/RUNBOOK.md |
 | fu-B-flakes5 | B | wip/fu-B-flakes5 | 2026-12-24 15:52 | tests/e2e/molten-fields.spec.ts,tests/e2e/gilded-gate.spec.ts |
+| fu-A-p6low4 | A | wip/fu-A-p6low4 | 2026-12-24 17:17 | src/server/auth/logger.ts, src/server/jobs/admin-team-mail.ts, src/server/jobs/staff-second-factor-mail.ts, tests/integration/auth-flows.test.ts, src/features/offers, HappyHourStatus |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
