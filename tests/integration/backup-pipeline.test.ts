@@ -308,12 +308,16 @@ describe.skipIf(ON_WINDOWS)("[P0-15] moz-backup end to end (dev Postgres + MinIO
     );
     expect(grant.status, grant.stderr.toString()).toBe(0);
     try {
+      const before = (await heartbeat("backup:dump"))?.getTime() ?? Infinity;
       const r = host("dispatch run staging");
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(
         /bucket lock missing on staging\/dumps\/: deleting .* succeeded \(HTTP 204\)/,
       );
-      expect(r.stderr).toMatch(/FAILED: dump \(staging\)/);
+      // The dump itself is good and on record, the rest of the night ran, and the lock problem alerts and fails the run.
+      expect(r.stderr).toMatch(/the dumps of staging are uploaded and checked, but the bucket lock check failed on: staging\/dumps\/ \(/); // prettier-ignore
+      expect(r.stderr).toMatch(/bucket lock on staging\/wal\/ holds/);
+      expect((await heartbeat("backup:dump"))?.getTime()).toBeGreaterThan(before);
       expect((await heartbeat("backup:dump-failed"))?.getTime()).toBeGreaterThan(
         (await heartbeat("backup:dump"))?.getTime() ?? Infinity,
       );
