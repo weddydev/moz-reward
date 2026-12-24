@@ -29,9 +29,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-23 · started 20:53 · running
+Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec (nothing left that can move without you)
 ### Summary
-In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55. It is moving again.
+Everything that landed overnight is on staging, and the pages we checked there work: shop team members can get a lost two-step reset, four people signing in at once no longer hold everyone up, emailed links keep their secret out of the address bar, and CI is faster. The forgotten-password flow is finished and tested, and waits only for your click-tracking check (H-116). One find on staging: Cloudflare adds its own analytics script without asking the visitor, against our Cookie Notice (H-117). Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55; since then it landed four items and stopped cleanly.
 ### Done
 - fu-A-p6low3, small follow-ups: emailed recovery and data links keep their secret out of the address bar, a second link in the same tab works — CI 51481101369 green on `e4cc802e`
 - fu-A-signin, four people signing in at one moment no longer hold everyone up for 15 s (a fault on staging since P4-08) — CI 51454689143 green on `277a14db`
@@ -40,6 +40,8 @@ In progress. Lane B was not stuck on CI: its gate had failed at 20:03 and its wa
 - fu-A-p6low, fu-A-p512host, fu-A-rehash landed together — merge on main `61567cbb`, CI 51347081129 green on `b9251d92`
 ### Parked (needs you)
 - fu-A-pwreset, "forgotten password" for shop staff and admins: built, reviewed, gate PASS on `96f02422` (only specs and notes changed since), CI 51484582506 green on `8eeedf30`; not landed. You: H-116, confirm that click tracking is off in Resend and Brevo (with it on, the mail company's link wrapper sees the reset link). Say "H-116 done" and it lands
+- Cloudflare's own analytics on staging: H-117, switch it off in the Cloudflare dashboard (5 min). Suggested answer: off, because we have our own analytics that asks first
+- One look at Sentry (project mozrewards, staging) for the night's Deploys, up to 51492725428 (about 08:10): NOT VERIFIED by us
 ### Decisions to review
 - CI: WebKit in 8 shards on pushes and one CI run per Renovate rebuild — instead of 6 shards and two runs — undo: revert `70d5dc08` (DECISIONS 23 Dec "CI: WebKit in 8 shards")
 ### Questions

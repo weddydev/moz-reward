@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-24 (08:15 IST) — lane A — fu-A-p6low3 on staging; autopilot run ended
+- Main CI 51485252707 green on `58c392fa`; Deploy 51492725428 (`508b5f0f`, contains `e4cc802e`). Staging 08:14: live, ready and worker 200; 5 pages in a browser and 21 links answered 200 or 307; no console or page error.
+- The emailed-link pages (`/account/recovery/confirm`, `/account/recovery/cancel`, `/my-data/download`) with a made-up secret: gone from the address after opening, after a second link and after a refresh; not in any Cloudflare request.
+- Found: Cloudflare's Web Analytics script runs there without consent, and `cf_clearance` isn't in the Cookie Notice (H-117, FOLLOWUPS).
+- `fu-A-pwreset` `8eeedf30`: CI 51484582506 green (one confirmed flake, PD-02 loops, FOLLOWUPS); parked for H-116.
+- NOT VERIFIED: a real recovery link pressed on staging, signed-in pages there, Sentry after tonight's Deploys, Turnstile under `no-referrer`.
+
 ## 2026-12-24 (07:07 IST) — lane A — fu-A-p6low3 landed (small follow-ups); fu-A-signin on staging
 - `e4cc802e`: a refresh no longer brings an emailed recovery or data link's secret back to the address bar (KI-282); a second link in the same tab replaces the first; the skip link keeps a good link (a regression our own review found before any push); the staging seed's review help switch is audited and an admin's "off" stays; cleared demo social links stay cleared; `pnpm parallel claim … --adhoc`.
 - `gate:task P5-14` PASS on `01c2ffb0` (unit 6937, int 8806, E2E 61), before the rebase onto lane B's `db232062`; CI 51481101369 green on `e4cc802e`. The run before it (51476702020) was red on our own skip-link spec: it read the address after Next's late write; reproduced 3 of 8, corrected, 16/16. Four security reviews, last PASS.
