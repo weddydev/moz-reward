@@ -1,6 +1,6 @@
 import { demoModeOn } from "./support/demo-mode";
 import { expect, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 
 /**
  * DI-03 (production build): a Saudi shop's page says Open or Closed on Riyadh's clock, a listing priced in riyals
@@ -36,6 +36,20 @@ async function saudiShop(
   });
   expect(res.ok(), await res.text()).toBe(true);
   return (await res.json()) as { shopId: string; shopCode: string; membershipId?: string };
+}
+
+/**
+ * Opens a page and waits until all of it is shown. A streamed part sits in `<div hidden id="S:…">` until React moves
+ * it into place on a drawn frame, which slow Linux WebKit can hold back for more than 5 s after a load (KI-322: the
+ * customer page stayed "hidden", CI 51534901778 and 51499955051). `toHaveText` reads that hidden copy and
+ * `innerText` skips it, so without this wait the word check could also pass on a page it never read.
+ */
+async function openShown(page: Page, path: string): Promise<Response | null> {
+  const res = await page.goto(path);
+  await expect(page.locator('[hidden][id^="S:"]'), `${path} is fully shown`).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  return res;
 }
 
 /**
@@ -101,7 +115,7 @@ test("[DI-03] a Saudi shop's page: Open and Closed on Riyadh's clock, not the UK
   });
   await demoModeOn(page);
 
-  await page.goto(`/s/${open.shopCode}`);
+  await openShown(page, `/s/${open.shopCode}`);
   const closes = hhmm(now + 120);
   await expect(page.getByTestId("landing-status")).toHaveText(
     `Open · closes ${closes === "00:00" ? "midnight" : closes}`,
@@ -110,7 +124,7 @@ test("[DI-03] a Saudi shop's page: Open and Closed on Riyadh's clock, not the UK
   await expectNoUkWords(page, "shop page (open)");
   await shootWidths(page, shoot, "shop-page-open", CUSTOMER_WIDTHS);
 
-  await page.goto(`/s/${closed.shopCode}`);
+  await openShown(page, `/s/${closed.shopCode}`);
   await expect(page.getByTestId("landing-status")).toHaveText(
     new RegExp(`^Closed · opens (?:\\w{3} )?${hhmm(now - 210)}$`),
   );
@@ -139,7 +153,7 @@ test("[DI-03] a listing priced in riyals shows SAR on its card and its page", as
   expect(res.ok(), await res.text()).toBe(true);
   const { ids } = (await res.json()) as { ids: string[] };
   await demoModeOn(page);
-  await page.goto(`/market/${ids[0] ?? ""}`);
+  await openShown(page, `/market/${ids[0] ?? ""}`);
   await expect(page.getByTestId("listing-detail-price")).toHaveText("SAR 25.50");
   await expectNoUkWords(page, "listing page");
   await shootWidths(page, shoot, "listing-sar", CUSTOMER_WIDTHS);
@@ -169,7 +183,7 @@ test("[DI-03] no UK words on the customer's screens of a Saudi shop's walk", asy
     ["vault", `/vault/${shopId}`],
   ];
   for (const [name, path] of screens) {
-    const res = await page.goto(path);
+    const res = await openShown(page, path);
     expect(res?.status(), path).toBe(200);
     await expect(page.getByText(SHOP).first()).toBeVisible();
     await expectNoUkWords(page, path);
@@ -182,7 +196,7 @@ test("[DI-03] no UK words on the customer's screens of a Saudi shop's walk", asy
     headers: testApiHeaders(),
   });
   expect(adult.ok()).toBe(true);
-  await page.goto("/market/sell");
+  await openShown(page, "/market/sell");
   await page.getByTestId("sell-currency").selectOption("SAR");
   await expect(page.getByLabel("Price (SAR)")).toBeVisible();
   await expectNoUkWords(page, "/market/sell (SAR)");
@@ -221,7 +235,7 @@ test("[DI-03] no UK words on a Saudi shop's dashboard", async ({ page, signInAs,
     ["staff", "/dashboard/staff"],
   ];
   for (const [name, path] of screens) {
-    const res = await page.goto(path);
+    const res = await openShown(page, path);
     expect(res?.status(), path).toBe(200);
     await expect(page.locator("main").first()).toBeVisible();
     await expectNoUkWords(page, path);
@@ -229,7 +243,7 @@ test("[DI-03] no UK words on a Saudi shop's dashboard", async ({ page, signInAs,
   }
 
   // A customer's own page (amounts and times in the shop's money and on its clock).
-  await page.goto(`/dashboard/customers/${membershipId ?? ""}`);
+  await openShown(page, `/dashboard/customers/${membershipId ?? ""}`);
   await expect(page.getByTestId("customer-profile")).toBeVisible();
   await expectNoUkWords(page, "customer detail");
   await shootWidths(page, shoot, "dashboard-customer", DASHBOARD_WIDTHS);
