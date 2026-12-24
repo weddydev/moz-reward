@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { whenOnline } from "@/features/pwa/when-online";
+import { rememberFocus } from "@/lib/focus-place";
 import { loadWithOneRetry } from "@/lib/lazy-module";
 import { type AccountState, applyMotionPreference } from "@/lib/preferences";
 import { armSound } from "@/lib/sound";
@@ -17,6 +18,7 @@ import { armSound } from "@/lib/sound";
 export function ApplyPreferences({ account }: { account: AccountState }): null {
   useEffect(() => {
     applyMotionPreference();
+    rememberFocus(); // for the watchers, which may arrive after the first control was pressed (P5-14)
     document.documentElement.dataset.hydrated = "true";
     armSound(); // audio unlocks inside the first tap or key press, never before (DESIGN §9)
   }, []);

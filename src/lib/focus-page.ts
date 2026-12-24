@@ -1,9 +1,7 @@
+import { nowhere } from "./focus-place";
+
 /** How long a page that streams in after its loading skeleton may take to show its heading. */
 export const FOCUS_HEADING_WAIT_MS = 5_000;
-
-/** Nothing on the page has the focus. */
-export const nowhere = (): boolean =>
-  !document.activeElement?.isConnected || document.activeElement === document.body;
 
 /**
  * Moves focus to the page's `h1` (focusable from script only) when focus was lost with the old page. A page that

@@ -7,18 +7,12 @@ import { currentTrigger, FOCUS_LOST } from "@/components/ui/overlay-trigger";
 import { leaveSheets, sheetHistory } from "@/components/ui/sheet-history";
 import { watchStatuses } from "./announce";
 import { watchForms } from "./focus-invalid";
-import { focusNewPage, nowhere } from "./focus-page";
+import { focusNewPage } from "./focus-page";
+import { nowhere, type Place, placeOf, takeRemembered, trackFocus } from "./focus-place";
 import { onPageChange } from "./page-changes";
 
 /** Marks the block that took the focus: not a control, so it draws no ring (globals.css). */
 export const LANDING = "data-focus-landing";
-
-/** `el`'s ancestors inside `<body>`, nearest first: where focus can land if `el` goes. */
-function around(el: Element): HTMLElement[] {
-  const out: HTMLElement[] = [];
-  for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) out.push(up);
-  return out;
-}
 
 /** Focuses the nearest of `places` still on the page; false when none is. */
 function land(places: readonly HTMLElement[]): boolean {
@@ -28,27 +22,18 @@ function land(places: readonly HTMLElement[]): boolean {
   if (!own) place.tabIndex = -1;
   place.setAttribute(LANDING, "");
   place.focus({ preventScroll: true });
-  place.addEventListener(
-    "blur",
-    () => {
-      place.removeAttribute(LANDING);
-      // Left focusable, a later click on its text would take focus here.
-      if (!own) place.removeAttribute("tabindex");
-    },
-    { once: true },
-  );
+  const leave = (): void => {
+    // Another window or tab came to the front: the place is still in use. Without its tabindex the browser would
+    // drop the focus on `<body>`, and it would be gone when the person comes back (P5-14).
+    if (document.activeElement === place) return;
+    place.removeEventListener("blur", leave);
+    place.removeAttribute(LANDING);
+    // Left focusable, a later click on its text would take focus here.
+    if (!own) place.removeAttribute("tabindex");
+  };
+  place.addEventListener("blur", leave);
   return true;
 }
-
-/** A control, what is around it, the dialog it is in (asked now: once removed it is in none), and its page. */
-type Place = { el: Element; places: HTMLElement[]; dialog: Element | null; path: string };
-
-const placeOf = (el: Element): Place => ({
-  el,
-  places: around(el),
-  dialog: el.closest("dialog"),
-  path: location.pathname,
-});
 
 /**
  * When the control someone just used goes away, their place on the page stays (WCAG 2.4.3; DESIGN §13). "Request
@@ -56,15 +41,15 @@ const placeOf = (el: Element): Place => ({
  * then drops focus on `<body>`, and a screen reader starts again from the top. Here focus goes to what is left around
  * the control, so reading and Tab carry on from there. One watcher for the app, not a line in every component; a
  * component that places focus itself (a code, a new page's heading) does it in the commit, before this, and is left
- * alone. `Overlay` gives focus back to its trigger; when that is gone it asks here (`FOCUS_LOST`).
+ * alone. `Overlay` gives focus back to its trigger; when that is gone it asks here (`FOCUS_LOST`). A control that went
+ * before this chunk arrived was remembered (`focus-place.ts`), and gets its place kept now (P5-14, KI-289).
  */
 export function keepFocus(): () => void {
-  let used: Place | null = null;
   /** Per open dialog, what was in use when it opened. */
   const openers = new WeakMap<Element, Place>();
-  const onFocus = (e: FocusEvent): void => {
-    const el = e.target;
-    const dialog = el instanceof Element ? el.closest("dialog") : null;
+  const before = takeRemembered();
+  const focus = trackFocus((el, used) => {
+    const dialog = el.closest("dialog");
     const from = used?.dialog;
     // Into a dialog from outside it, and not back from one that was opened inside it.
     if (dialog && from !== dialog && !(from && dialog.contains(openers.get(from)?.el ?? null))) {
@@ -73,17 +58,7 @@ export function keepFocus(): () => void {
       // Nothing in use: focus only came back from the browser's own controls (a date picker). The opener stands.
       if (opener) openers.set(dialog, opener);
     }
-    used = el instanceof Element ? placeOf(el) : null;
-  };
-  // Something may be in use already: this module arrives after the page works.
-  if (!nowhere() && document.activeElement) used = placeOf(document.activeElement);
-  // Left on purpose (a click on nothing): the control is still there, and nothing has to be kept.
-  const onBlur = (): void => {
-    const was = used;
-    queueMicrotask(() => {
-      if (was && used === was && was.el.isConnected && !was.el.matches(":disabled")) used = null;
-    });
-  };
+  });
   const back = (to: Place | undefined | null): void => {
     // Another page. A shell's own pages do this themselves (`RouteContent`, which the old page's removal follows); this
     // is for a page without one (help, sign-in), for a shell that has only just arrived (joining a shop, P5-09), and
@@ -93,29 +68,33 @@ export function keepFocus(): () => void {
       to.el.focus({ preventScroll: true });
     else if (!land(to.places)) focusNewPage(document.body);
   };
-  const unwatch = onPageChange(() => {
-    if (!used || used.el.isConnected) return;
-    const was = used;
-    used = null;
+  /** `was` was in use and is off the page. */
+  const gone = (was: Place): void => {
     if (!nowhere()) return;
     const { dialog } = was;
     // Another page, or a whole overlay its parent took away: what opened it.
     if (was.path !== location.pathname) back(was);
     else if (dialog && !dialog.isConnected) back(openers.get(dialog));
     else land(was.places);
+  };
+  const unwatch = onPageChange(() => {
+    const was = focus.used;
+    if (!was || was.el.isConnected) return;
+    focus.used = null;
+    gone(was);
   });
+  if (before && !before.el.isConnected) gone(before);
+  // Still there but disabled while it sends: the browser has dropped its focus already.
+  else focus.used ??= before;
   const onLost = (e: Event): void => {
     const dialog = (e as CustomEvent<Element | null>).detail;
     // Still inside the dialog that is leaving.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     back(dialog && openers.get(dialog));
   };
-  document.addEventListener("focusin", onFocus);
-  document.addEventListener("focusout", onBlur);
   document.addEventListener(FOCUS_LOST, onLost);
   return () => {
-    document.removeEventListener("focusin", onFocus);
-    document.removeEventListener("focusout", onBlur);
+    focus.stop();
     document.removeEventListener(FOCUS_LOST, onLost);
     unwatch();
   };
