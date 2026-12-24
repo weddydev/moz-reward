@@ -264,6 +264,9 @@ test.describe("[P5-14] Send password link", () => {
     await page.getByTestId("password-link").click();
     const kept = page.getByRole("radio", { name: "Met in person" });
     await kept.check();
+    // The previous step's code stops counting when the next step starts, and a slow WebKit takes seconds to send it:
+    // use it early in a step only.
+    await expect.poll(() => Date.now() % 30_000, { timeout: 31_000 }).toBeLessThan(10_000);
     await stepUp(page, code(admin.totpSecret, -1));
     const error = page.getByTestId("password-link-error");
     const NO_FACTOR =
