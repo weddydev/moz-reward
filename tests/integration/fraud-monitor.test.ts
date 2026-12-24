@@ -31,6 +31,7 @@ import {
 import { type AppError, isAppError } from "@/server/errors";
 import { runFlagAction } from "@/server/jobs/fraud-actions";
 import { notificationContent } from "@/server/notifications/push-payload";
+import type * as SentryModule from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import { ADMIN_CUSTOMER_MESSAGES } from "@/server/services/admin-customers";
 import { approveRequest, reverseAward } from "@/server/services/approvals";
@@ -82,6 +83,13 @@ vi.mock("@/server/services/audit", async (importOriginal) => {
     },
   };
 });
+
+/** Unexpected-error reports (the P4-08 L5 test counts them); nothing is sent from a test run anyway. */
+const reported = vi.hoisted(() => vi.fn());
+vi.mock("@/server/observability/sentry", async (importOriginal) => ({
+  ...(await importOriginal<typeof SentryModule>()),
+  reportUnexpected: reported,
+}));
 
 const IP = "203.0.113.7";
 const NOTE = "Checked the receipts with the shop.";
@@ -609,6 +617,46 @@ describe("[P4-08] fraud monitor: suspend a team member (S6)", () => {
       retryFraudFlagAction(support, { flagId: f.id, sessionId: newId(), ip: IP }),
     );
     expect(notFailed).toMatchObject({ code: "VALIDATION", message: FRAUD_MESSAGES.notFailed });
+  });
+});
+
+describe("[P4-08] fraud monitor: the failure itself can't be recorded (task security review L5)", () => {
+  it("[P4-08] reports it once, keeps the job's own error, and the flag waits for a System page retry, which finishes it", async () => {
+    const w = await world();
+    const owner = await admin("owner");
+    const f = await staffFlag(w);
+    const sid = await grant(owner, f.id, "fraud-staff-suspend");
+    await suspendFraudFlagStaff(owner, { flagId: f.id, note: "", sessionId: sid, ip: IP });
+    // The action can't be carried out (promoted to owner), and neither can the note that says so.
+    await db().update(shopStaff).set({ role: "owner" }).where(eq(shopStaff.userId, w.staffer.id));
+    reported.mockClear();
+    failing.action = "fraud_flag.action_failed";
+    let thrown: unknown;
+    try {
+      thrown = await runFlagAction("staff-suspend", { flagId: f.id }, owner, FINAL).then(
+        () => null,
+        (e: unknown) => e,
+      );
+    } finally {
+      failing.action = null;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).not.toContain("audit write failed (test)");
+    expect(reported).toHaveBeenCalledTimes(1);
+    expect(reported).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "audit write failed (test)" }),
+      { where: "fraud flag action_failed" },
+    );
+    expect(await flagRow(f.id)).toMatchObject({ resolution: "staff_suspension_requested" });
+    expect(await audits("fraud_flag.action_failed", f.id)).toHaveLength(0);
+
+    // The cause fixed, the dead letter's Retry runs the same job again (a fresh set of attempts).
+    await db().update(shopStaff).set({ role: "staff" }).where(eq(shopStaff.userId, w.staffer.id));
+    expect(await runFlagAction("staff-suspend", { flagId: f.id }, owner, FIRST)).toMatchObject({
+      outcome: "staff_suspended",
+    });
+    expect(await flagRow(f.id)).toMatchObject({ resolution: "staff_suspended" });
+    expect(reported).toHaveBeenCalledTimes(1);
   });
 });
 
