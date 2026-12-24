@@ -584,6 +584,12 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
       expect(real.error).toBeUndefined();
       expect(real.testOutput).toBe("t"); // the later table is lost without an error: why it is named
       expect(real.checks.some((c) => c.startsWith(`wal_folder|warn|staging/wal/${folder}/ holds WAL up to `))).toBe(true); // prettier-ignore
+      // The database goes on archiving to its own folder: the copy is still named, beside the newer WAL.
+      psql("CREATE TABLE pitr_still_running ()");
+      await archiveNow();
+      const running = await verifyPitr(latest);
+      expect(running.ok).toBe(false);
+      expect(running.error).toMatch(new RegExp(`^staging/wal/${folder}/ holds \\d+ newer WAL files .*; staging/wal/${folder}/ holds WAL up to `)); // prettier-ignore
     } finally {
       sh("docker", ["volume", "rm", volume]);
       mc(`mc rm --recursive --versions --force ${at(copy)}/ >/dev/null`);

@@ -17,6 +17,7 @@ import {
   MAX_LISTED,
   MAX_PAGES,
   MAX_SENTINELS,
+  mayBeCopy,
   missingParts,
   newerWalElsewhere,
   oldestVersions,
@@ -216,6 +217,38 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
       expect(higher(afterRestore, F2)).toEqual([]);
       const copyOfOld = [seg(F1, t2(0x10), -90_000), seg(F2, s1(0x30), -30_000)];
       expect(higher(copyOfOld, F2)).toEqual([{ folder: F1, last: t2(0x10), own: s1(0x30) }]);
+    });
+
+    const suspects = (list: Version[], folder: string, bases: string[]) =>
+      mayBeCopy(
+        higher(list, folder),
+        newerWalElsewhere(asMap(list), "staging", folder, "00000001", target),
+        folder,
+        bases.map((f) => ({ folder: f })),
+      ).map((h) => [h.folder, h.sameCluster]);
+
+    it("[P5-12] a copy is still named while the database goes on archiving to the folder it was copied from", () => {
+      const list = [seg(F1, s1(5), -90_000), seg(F2, s1(5), -30_000), seg(F1, s1(0x30), -10_000)];
+      expect(newerWalElsewhere(asMap(list), "staging", F2, "00000001", target)).toHaveLength(1);
+      expect(suspects(list, F2, [F1, F2])).toEqual([[F1, true]]);
+      // The older folder's own base backups have aged out: a wal-on never goes back to an older folder.
+      expect(suspects(list, F2, [F2])).toEqual([[F1, true]]);
+      // The copy went into the older folder: the newer one has a base backup of its own, which should have been chosen.
+      const into = [seg(F2, s1(5), -90_000), seg(F1, s1(6), -30_000), seg(F2, s1(0x30), -10_000)];
+      expect(suspects(into, F1, [F1, F2])).toEqual([[F2, true]]);
+    });
+
+    it("[P5-12] a wal-on whose base backup failed or isn't finished yet is no copy: only its newer WAL is named", () => {
+      const list = [seg(F1, s1(5), -90_000), seg(F2, s1(6), -30_000)];
+      expect(newerWalElsewhere(asMap(list), "staging", F1, "00000001", target)).toHaveLength(1);
+      expect(suspects(list, F1, [F1])).toEqual([]);
+      // One late upload to the chosen folder must not hide the newer folder altogether.
+      expect(suspects([...list, seg(F1, s1(4), -20_000)], F1, [F1])).toEqual([[F2, true]]);
+    });
+
+    it("[P5-12] a folder that names no cluster may be another database's (rebuilt from a dump): never sure", () => {
+      expect(suspects([seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000)], F2, ["", F2])).toEqual([["", false]]); // prettier-ignore
+      expect(suspects([seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)], "", ["", F1])).toEqual([[F1, false]]); // prettier-ignore
     });
   });
 });

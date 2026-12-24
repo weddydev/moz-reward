@@ -29,8 +29,8 @@
  *
  * It can also PASS and give back older or changed data: whoever holds the token can copy a genuine base backup with its
  * first WAL files into a newer folder, or forge a complete one, and `latest` takes the newest. WAL that goes further in
- * another folder is named (higherWalElsewhere; a proof fails on it), but a forger can fake that too. After a possible
- * leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
+ * another folder is named (mayBeCopy; a proof fails on it when both folders name one cluster), but a forger can fake
+ * that too. After a possible leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -432,6 +432,28 @@ export function higherWalElsewhere(
     .filter(([other, segment]) => other !== folder && segment > own)
     .filter(([other]) => other === "" || folder === "" || cluster(other) === cluster(folder))
     .map(([other, segment]) => ({ folder: other, last: segment, own }));
+}
+
+/**
+ * Which of those say that the chosen base backup may be a copy: all but a newer folder without a base backup of its own
+ * whose newer WAL `newer` names already (a `wal-on` whose base backup failed). `sameCluster` is false when either folder
+ * is `<env>/wal/` itself: that names no cluster, so it may be another database's WAL (rebuilt from a dump since).
+ */
+export function mayBeCopy(
+  higher: HigherWal[],
+  newer: OtherWal[],
+  folder: string,
+  bases: { folder: string }[],
+): (HigherWal & { sameCluster: boolean })[] {
+  const stamp = (f: string) => f.split("-")[1] ?? "";
+  return higher
+    .filter(
+      (h) =>
+        stamp(h.folder) <= stamp(folder) ||
+        bases.some((b) => b.folder === h.folder) ||
+        !newer.some((w) => w.folder === h.folder),
+    )
+    .map((h) => ({ ...h, sameCluster: h.folder !== "" && folder !== "" }));
 }
 
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
@@ -1024,16 +1046,23 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         (w) =>
           `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on ${o.env}' on its host (RUNBOOK §6)`,
       );
-      const further = higherWalElsewhere(objects, o.env, chosen.folder, until)
-        .filter((h) => !newer.some((w) => w.folder === h.folder))
-        .map(
-          (h) =>
-            `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}: it may be a copy of an older backup, made with the host's backup token (RUNBOOK §6 "goes further")`,
-        );
+      const copies = mayBeCopy(
+        higherWalElsewhere(objects, o.env, chosen.folder, until),
+        newer,
+        chosen.folder,
+        candidates,
+      ).map((h) => ({
+        ...h,
+        line: `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`,
+      }));
+      const further = copies.map((h) => h.line);
       // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would. A
-      // base backup that may be a copy proves nothing at any time. A lost host is still restored: both are named, now
-      // and in the result.
-      const refused = [...(o.target === "latest" ? lost : []), ...further];
+      // base backup that may be a copy proves nothing at any time, but only the same cluster's WAL is reason enough to
+      // fail. A lost host is still restored: both are named, now and in the result.
+      const refused = [
+        ...(o.target === "latest" ? lost : []),
+        ...copies.filter((h) => h.sameCluster).map((h) => h.line),
+      ];
       if (refused.length > 0 && !volume) fail(refused.join("; "));
       for (const line of [...lost, ...further]) log(`WARNING: ${line}`);
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));

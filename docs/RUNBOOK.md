@@ -187,13 +187,22 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 "… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
 "WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
 (step 5); if nobody restored it, somebody added that file with the host's backup token: treat it as a leaked token (§57).
-Otherwise run `sudo moz-backup wal-on <env>`. That needs the running database: when its host is lost,
-`wal-on` can't bring that WAL back, and what it held is lost (the nightly dumps may be newer than the point restored to).
-"… holds WAL up to …, further than …" ("goes further"): the newest base backup's folder ends before an older folder of the
-same database, which `wal-on` never causes. A proof fails on it; a real restore goes on with a WARNING. Unless you restored
-this database twice from the same backup (then the older folder is the first restore's, and it stops once the new one has
-caught up or the old one is 35 days old), it is a copy somebody made with the host's backup token: §57, and restore as
-below.
+Otherwise run `sudo moz-backup wal-on <env>`. That needs the running database. When its host is lost and the other folder
+has no base backup of its own, what it held is lost (the nightly dumps may be newer than the point restored to). When it has
+one (the "goes further" line below names it too), nothing is lost: see there.
+"… holds WAL up to …, further than …" ("goes further"): the newest base backup's folder ends before another folder that
+is older or has its own base backup, which `wal-on` alone never causes. First the harmless reasons, each for up to 35 days:
+- the database was restored twice from the same backup (until the second one's WAL has caught up), or went back to its old
+  host after a restore on another one;
+- one of the two is `<env>/wal/` itself, whose name doesn't say which database it is from: the database was rebuilt from a
+  dump since, or an older Postgres image runs or ran (it archives there).
+
+None of those: the newest base backup is a copy somebody made with the host's backup token: §57, and restore as below. A
+proof fails on the line, unless one of the two is `<env>/wal/` itself; then, and in a real restore, it is a WARNING: read it
+before you trust a PASS. To get the database back from the other folder, pick a `--target-time` just before the copy was
+uploaded (the Last Modified of its `…_backup_stop_sentinel.json`): the other folder's base backup is then the newest. What was
+archived there after that time is still in the bucket; `backup:verify` has no option to choose a folder, so a developer
+leaves the copy's folder out of the listing in their own checkout for that run.
 **Files someone added with the host's backup token** can't stop a restore to a time more than 30 min before they were added
 (WAL is read up to 30 min after the target): later WAL and base backups don't count, and what was put into a base backup's folder after it finished is left out (the WARNING "…
 objects were added to base backup …" names it: treat it as a leaked token, §57; files added more than 30 min after the
