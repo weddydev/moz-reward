@@ -242,6 +242,7 @@ export default async function ShopOverviewPage(): Promise<React.JSX.Element> {
             <HappyHourStatus
               happyHours={versionActiveAt(versions, now)?.happyHours ?? null}
               serverNow={now.toISOString()}
+              country={country}
               empty={
                 <Waiting
                   title="No happy hours set"
