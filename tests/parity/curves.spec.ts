@@ -84,6 +84,25 @@ test.describe("[PD-01] curve parity", () => {
     }
   });
 
+  test("[PD-06] a machine that stalls after the stars ignite reads the same curves", async ({
+    page,
+    context,
+  }) => {
+    const slow = await context.newPage();
+    await openForMotion(page, referenceUrl, VP.width, VP.height);
+    await openForMotion(slow, referenceUrl, VP.width, VP.height);
+    const steady = await curve(page, "stars");
+    // `animate()` runs on real time: 700 ms outlast the first star's 480 ms pop, which then left its curve
+    // (scale 1 instead of 0.6 at t=0, KI-225). Set after the steady reading: both pages share one clock (KI-47).
+    const runFor = slow.clock.runFor.bind(slow.clock);
+    slow.clock.runFor = async (ticks) => {
+      await runFor(ticks);
+      await new Promise((r) => setTimeout(r, 700));
+    };
+    const d = deviation(steady, await curve(slow, "stars"));
+    expect([d.px, d.unit], d.at).toEqual([0, 0]);
+  });
+
   for (const part of PARITY_PARTS.filter(
     (p) => p.status === "required" && p.name in TRIGGERS && TRIGGERS[p.name]?.curves !== false,
   )) {
