@@ -303,8 +303,7 @@ describe.skipIf(process.platform === "win32")(
 
     /**
      * Runs the child in a new terminal (its controlling one) and returns what it printed. The key comes through a pipe,
-     * and only once the run's own gpg-agent.conf names the stand-in: restarting or reloading the agent after the import
-     * instead makes gpg 2.4.8 refuse the right passphrase (KI-399), which the scripts never do.
+     * and only once the run's own gpg-agent.conf names the stand-in, so the agent is never restarted (nor do the scripts).
      */
     const inTerminal = (mode: "verify" | "unwrap", input: object): string => {
       writeFileSync(path.join(T, "input.json"), JSON.stringify(input));
@@ -373,8 +372,10 @@ done
 `,
         { mode: 0o700 },
       );
+      // One RSA key, like the real backup key: gpg sometimes refuses the right passphrase of an imported elliptic-curve
+      // key (KI-399).
       const locked = ["--homedir", LOCKED, "--batch", "--pinentry-mode", "loopback", "--passphrase", PASS]; // prettier-ignore
-      must("gpg", [...locked, "--quick-gen-key", "Locked <locked@example.invalid>", "default", "default", "never"]); // prettier-ignore
+      must("gpg", [...locked, "--quick-gen-key", "Locked <locked@example.invalid>", "rsa3072", "encrypt", "never"]); // prettier-ignore
       const colons = must("gpg", ["--homedir", LOCKED, "--with-colons", "--list-keys"]).toString();
       fpr = /^fpr:+([0-9A-F]{40}):/m.exec(colons)?.[1] ?? "";
       writeFileSync(path.join(T, "locked.asc"), must("gpg", [...locked, "--armor", "--export-secret-keys", fpr]), { mode: 0o600 }); // prettier-ignore
