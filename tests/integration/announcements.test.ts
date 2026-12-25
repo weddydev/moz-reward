@@ -750,8 +750,7 @@ describe("[P3-08] the scheduled-send job (injected clock)", () => {
   it("two workers at once → one send: 205 members, each gets it exactly once (pages of 100 behind the cursor)", async () => {
     const shop = await makeShop();
     const scope = await owner(shop.id);
-    const members: string[] = [];
-    for (let i = 0; i < 205; i++) members.push(await member(shop.id));
+    await Promise.all(Array.from({ length: 205 }, () => member(shop.id)));
     const { announcementId } = await schedule(scope);
     const [a, b] = await Promise.all([
       sendAnnouncement(SYSTEM, announcementId),
