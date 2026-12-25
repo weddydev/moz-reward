@@ -93,6 +93,7 @@ _Process: `.claude/commands/autopilot.md` "Cross-lane signals" (human, 8 Dec 202
 ## Signals (a dependency is ready)
 | When (IST) | From | To | Ready | Where | Unblocks | Status |
 |---|---|---|---|---|---|---|
+| 2026-12-25 18:40 | B | A | **H-29 done: staging's newest backup restores from R2, every check passes** (Badshah, 18:35). **On Linux/WSL `backup:verify` with the key piped in never asks for the passphrase (KI-398)**; `backup-pitr.ts` has the same line. Lane B fixes both now (`fu-B-backuptty`); please leave these two files to us until it lands. | HUMAN_TASKS_DONE H-29, KI-398 | nothing waits | new |
 | 2026-12-25 16:58 | B | A | **The message to the client is sent** (H-12, H-101, H-59, H-77, H-99, H-126 (3)); if an answer reaches talha.syed first, please put it in the HUMAN_TASKS row. **H-126 (1) and (4) decided:** a locked test customer for Google's reviewers (C-327, not started), shop-visible data is "shared". | HUMAN_TASKS, DECISIONS | P5-14, H-125, P6-01 | new |
 | 2026-12-25 16:56 | B | A | **H-115 done: all five demo fixes of 23 Dec pass on a real phone** (Badshah, Android Chrome, staging). Sentry after it (16:57, Badshah's screenshot: staging, last 24 h): no unresolved issue, so your releases of the night are clean there too. | HUMAN_TASKS_DONE H-115 | – | new |
 | 2026-12-25 16:43 | B | A | **From Badshah to talha.syed: one small change on the Cloudflare login, Badshah tells you directly.** **PD-09: Badshah chose A**; lane B takes `fu-B-pd09` next. | HUMAN_TASKS H-110 | nothing waits; before the cut-over | new |

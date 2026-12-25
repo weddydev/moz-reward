@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-25 (18:40 IST) — lane B — H-29: staging's backup restores from R2
+
+- `pnpm backup:verify --env staging` (Badshah's terminal, 18:35): `PASS (staging): the newest backup decrypts, restores and passes every check`; dump 12,292,055 bytes, 10.6 h old.
+- First try failed ("could not decrypt", exit 2): script bug, not the key. Reproduced with a made-up key in a simulated terminal: `GPG_TTY=/dev/tty` exit 2, the real terminal name exit 0 (KI-398). Fix not written yet: `fu-B-backuptty`.
+- NOT VERIFIED: `--wal` (point-in-time restore) from R2.
+
 ## 2026-12-25 (16:43 IST) — lane B — human tasks with Badshah: production's accounts are ready
 
 - Set and checked "at once" (HUMAN_TASKS table): H-139 (Google accepts only `app.mozrewards.com` on the production client), H-118 (five names, lengths), H-119 (backup key: read 200, write 200, delete 204, staging's bucket 403), H-110 (`stats` behind Access, `app` 1033 until production runs), H-117 (no beacon, no `/cdn-cgi/rum` in a browser on five pages). Staging and the website answered 200 at the last checks.
