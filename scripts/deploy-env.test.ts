@@ -377,6 +377,18 @@ describe("[P0-15] deploy env files", () => {
     expect(setting("BatchMode")).toBe("yes");
   });
 
+  it("[P5-12] staging's Caddy settings are the same on every deploy, so Caddy isn't recreated (KI-293)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    // bcrypt salts at random: hashing in the job gave a new caddy.env, so a new container, every time.
+    expect(workflow).not.toContain("hash-password");
+    const hashes = [...workflow.matchAll(/\bBASIC_AUTH_HASH=(.*)$/gm)].map((m) => m[1]);
+    expect(hashes).toEqual([`'$2a$14$${".".repeat(53)}'`]);
+    // The fixed value matches no password, so it may only be sent while no route asks for the login (T-23).
+    const caddyfile = readFileSync(path.join(root, "infra", "caddy", "Caddyfile.staging"), "utf8");
+    expect(caddyfile).not.toMatch(/\{\$BASIC_AUTH_HASH/);
+    expect(caddyfile).not.toMatch(/^\s*basic_?auth\b/m);
+  });
+
   it("caddy, cloudflared and umami get only their own keys", () => {
     expect(keysOf(buildEnv("staging", "caddy", CONFIG, fullSecrets())).sort()).toEqual(
       ["APP_HOST", "BASIC_AUTH_HASH", "BASIC_AUTH_USER"].sort(),

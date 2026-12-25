@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { caddyImage } from "./lib/caddy-image";
 import manifest from "../src/app/manifest";
 import { SHOP_MANIFEST_PATH, shopManifest } from "../src/lib/shop-manifest";
 
@@ -173,6 +174,8 @@ describe("[P0-15] compose stacks", () => {
       for (const [name, s] of Object.entries(services)) {
         const image = String(s.image);
         if (image.startsWith("${MOZ_IMAGE") || image.startsWith("${MOZ_PG_IMAGE")) continue;
+        // Built from infra/caddy, whose base is pinned (KI-293 tests below).
+        if (name === "caddy") continue;
         expect(image, name).toMatch(/@sha256:[0-9a-f]{64}$/);
       }
     });
@@ -505,13 +508,45 @@ describe("[P5-12] a release recreates only what it changes (KI-292)", () => {
         expect(JSON.stringify(stack(env)[name]), name).not.toMatch(/MOZ_(INFRA|TAG|IMAGE)\b/);
     });
 
-    it(`[P5-12] ${env}: only Caddy mounts files from the release's folder`, () => {
+    it(`[P5-12] ${env}: no service mounts files from the release's folder (KI-292, KI-293)`, () => {
       const mounting = Object.entries(stack(env))
         .filter(([, s]) => (s.volumes ?? []).some((v) => v.includes("MOZ_INFRA")))
         .map(([name]) => name);
-      expect(mounting).toEqual(["caddy"]);
+      expect(mounting).toEqual([]);
+    });
+
+    it(`[P5-12] ${env}: Caddy's image is named after its files, built on the host and never pulled (KI-293)`, () => {
+      const caddy = stack(env).caddy;
+      // A changed file in infra/caddy: put the expected name in infra/compose/<env>.yml. Under the old name the
+      // release would keep the old configuration.
+      expect(caddy?.image).toBe(caddyImage(path.join(root, "infra/caddy"), env));
+      // Without `never` Compose asks Docker Hub for the name first, and would run what it got.
+      expect(caddy?.pull_policy).toBe("never");
+      // The release's folder may only be named in `build`, which is not part of what Compose compares.
+      expect(caddy?.build).toEqual({
+        context: "${MOZ_INFRA:?}/caddy",
+        args: { CADDYFILE: `Caddyfile.${env}` },
+      });
+      expect(JSON.stringify({ ...caddy, build: undefined })).not.toMatch(/MOZ_(INFRA|TAG|IMAGE)\b/);
     });
   }
+
+  it("[P5-12] Caddy's image is the pinned Caddy plus public files, nothing else (KI-293)", () => {
+    const lines = read("infra/caddy/Dockerfile")
+      .split("\n")
+      .filter((l) => l !== "" && !l.startsWith("#"));
+    // Every line is listed: no RUN, no ENV, no secret, no wide COPY (`COPY .` would take whatever is in the folder).
+    expect(lines).toEqual([
+      expect.stringMatching(/^FROM caddy:[0-9.]+-alpine@sha256:[0-9a-f]{64}$/),
+      "ARG CADDYFILE",
+      "COPY common.caddy cloudflare-origin-pull-ca.pem /etc/caddy/",
+      "COPY ${CADDYFILE} /etc/caddy/Caddyfile",
+      "COPY maintenance /srv/maintenance",
+    ]);
+    // moz-deploy hashes the synthetic login with the Caddy that will check it.
+    const base = lines[0]?.slice("FROM ".length) ?? "missing";
+    expect(read("infra/host/moz-deploy")).toContain(`readonly CADDY_IMAGE=${base}\n`);
+  });
 
   it("[P5-12] Caddy's own health check keeps a replica that was ready once in rotation while the queue is away", () => {
     expect(read("infra/caddy/common.caddy")).toMatch(

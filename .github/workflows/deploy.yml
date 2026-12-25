@@ -216,7 +216,6 @@ jobs:
           DEMO_EMAIL_BASE: ${{ secrets[format('DEMO_EMAIL_BASE_{0}', needs.resolve.outputs.suffix)] }}
           TUNNEL_TOKEN: ${{ secrets[format('CLOUDFLARE_TUNNEL_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           APP_SECRET: ${{ secrets[format('UMAMI_APP_SECRET_{0}', needs.resolve.outputs.suffix)] }}
-          BASIC_AUTH_PASSWORD: ${{ secrets[format('BASIC_AUTH_PASSWORD_{0}', needs.resolve.outputs.suffix)] }}
           # Backups (H-102): the R2 backup bucket's token (Object Read & Write on that bucket only); the endpoint is
           # S3_ENDPOINT below. B2's pair only until the R2 token is set (T-1).
           R2_BACKUP_ACCESS_KEY_ID: ${{ secrets[format('R2_BACKUP_ACCESS_KEY_ID_{0}', needs.resolve.outputs.suffix)] }}
@@ -239,11 +238,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$ENV" = staging ]; then
-            [ -n "$BASIC_AUTH_PASSWORD" ] || { echo "::error::BASIC_AUTH_PASSWORD_STAGING is not set"; exit 1; }
-            # Caddy stores only the bcrypt hash; the password reaches `caddy hash-password` on stdin.
-            BASIC_AUTH_HASH=$(printf '%s\n' "$BASIC_AUTH_PASSWORD" |
-              docker run --rm -i --network none caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 caddy hash-password)
-            echo "::add-mask::$BASIC_AUTH_HASH"
+            # Staging has no login (T-23), but the host's moz-deploy still asks for a hash: a fixed one that matches no
+            # password. Never hash here: the random salt gave a new caddy.env, so a new Caddy, on every deploy
+            # (KI-293). A login that comes back needs its hash made once and stored as a secret.
+            # nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash -- all dots: no password behind it
+            BASIC_AUTH_HASH='$2a$14$.....................................................'
             export BASIC_AUTH_HASH
             # No Tunnel on staging until launch (T-5): Caddy presents the origin certificate. caddy before
             # origin-tls: the helper checks the certificate against caddy.env's APP_HOST.

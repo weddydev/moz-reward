@@ -7,6 +7,12 @@ services:
   # TCP only. The host firewall (moz-origin-firewall, DOCKER-USER) admits only Cloudflare's ranges to the ingress
   # bridge, and Caddy requires Cloudflare's origin-pull client certificate. The only `ports:` in the stacks.
   caddy:
+    # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
+    # scripts/infra-compose.test.ts` expects here.
+    image: moz-caddy:staging-eac1c193ec93d33b
+    build:
+      context: ${MOZ_INFRA:?}/caddy
+      args: { CADDYFILE: Caddyfile.staging }
     mem_limit: 64m
     memswap_limit: 64m
     cpus: 0.05
@@ -14,8 +20,6 @@ services:
       - "0.0.0.0:443:443/tcp"
     networks: [ingress, app]
     volumes:
-      - ${MOZ_INFRA:?}/caddy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
-      - ${MOZ_INFRA:?}/caddy/cloudflare-origin-pull-ca.pem:/etc/caddy/cloudflare-origin-pull-ca.pem:ro
       # Cloudflare Origin CA certificate + key (`moz-deploy write-env staging origin-tls`; 0640 root:1000). Caddy's
       # gid 1000 is also the app's gid: never mount caddy-tls into web or worker (infra-compose test).
       - ${MOZ_ETC:?}/caddy-tls:/etc/caddy/tls:ro
