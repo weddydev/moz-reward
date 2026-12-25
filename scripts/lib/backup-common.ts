@@ -86,6 +86,21 @@ export function gpgPath(file: string): string {
   return m ? `/${(m[1] ?? "").toLowerCase()}/${(m[2] ?? "").replaceAll("\\", "/")}` : file;
 }
 
+/**
+ * The terminal gpg's pinentry asks on, by its real name (`/dev/pts/6`), or undefined without one. stdin may be the
+ * piped key, so `ps` names this process's controlling terminal then. Never `/dev/tty`: only a process that has a
+ * terminal can open that name, and gpg-agent has none (KI-398).
+ */
+export function gpgTty(): string | undefined {
+  if (process.platform === "win32") return undefined;
+  const own = spawnSync("tty", { stdio: ["inherit", "pipe", "ignore"], encoding: "utf8" });
+  if (own.status === 0) return own.stdout.trim();
+  const ps = spawnSync("ps", ["-o", "tty=", "-p", String(process.pid)], { encoding: "utf8" });
+  // "?" (Linux) or "??" (macOS): no controlling terminal.
+  const name = ps.status === 0 ? ps.stdout.trim() : "";
+  return /^[a-z0-9]+(\/[0-9]+)?$/i.test(name) ? `/dev/${name}` : undefined;
+}
+
 /** gpg against the throwaway home: batch, never fetching keys from the network. */
 export function gpg(home: string, args: string[], input?: Buffer): SpawnSyncReturns<string> {
   return spawnSync(

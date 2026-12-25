@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -286,3 +286,100 @@ describe("[P0-15] backup:verify end to end (dev Postgres + MinIO)", () => {
     expect(containerGone()).toBe(true);
   }, 240_000);
 });
+
+/**
+ * KI-398: with the key piped in, stdin is no terminal, and gpg-agent (a daemon without one of its own) can't open
+ * the name "/dev/tty". The run happens in a simulated terminal; a stand-in pinentry gives the passphrase only when
+ * it can open the terminal it was named, as the real one must to ask.
+ */
+describe.skipIf(process.platform === "win32")(
+  "[P0-15] the passphrase question with the key piped in (KI-398)",
+  () => {
+    const PASS = "terminal-test-not-real";
+    const LOCKED = path.join(T, "gnupg-locked");
+    const asked = path.join(T, "asked");
+    const conf = `pinentry-program ${path.join(T, "pinentry")}\n`;
+    let fpr = "";
+
+    /** Runs the child in a new terminal (its controlling one) with the key on stdin, and returns what it printed. */
+    const inTerminal = (mode: "verify" | "unwrap", input: object): string => {
+      writeFileSync(path.join(T, "input.json"), JSON.stringify(input));
+      writeFileSync(asked, "");
+      const py = `import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.dup2(os.open(sys.argv[1], os.O_RDONLY), 0)
+    os.execv(sys.argv[2], sys.argv[2:])
+while True:
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    os.write(1, data)
+os.waitpid(pid, 0)`;
+      const env = { ...process.env };
+      delete env.GPG_TTY;
+      const r = spawnSync("python3", ["-c", py, path.join(T, "locked.asc"), process.execPath, "--import", "tsx", path.join(root, "tests/support/backup-terminal-child.ts"), mode, path.join(T, "input.json")], { cwd: root, env, encoding: "utf8" }); // prettier-ignore
+      return r.stdout + r.stderr;
+    };
+
+    beforeAll(() => {
+      mkdirSync(LOCKED, { mode: 0o700 });
+      writeFileSync(
+        path.join(T, "pinentry"),
+        `#!/bin/bash
+echo "OK ready"
+while read -r cmd rest; do
+  case "$cmd $rest" in
+    "OPTION ttyname="*) name=\${rest#ttyname=}; echo OK ;;
+    GETPIN*)
+      echo "\${name:-none}" >>"${asked}"
+      if [ -n "\${name:-}" ] && (: <"$name") 2>/dev/null; then echo "D ${PASS}"; echo OK
+      else echo "ERR 83886179 cannot open the terminal"; fi ;;
+    BYE*) echo OK; exit 0 ;;
+    *) echo OK ;;
+  esac
+done
+`,
+        { mode: 0o700 },
+      );
+      const locked = ["--homedir", LOCKED, "--batch", "--pinentry-mode", "loopback", "--passphrase", PASS]; // prettier-ignore
+      must("gpg", [...locked, "--quick-gen-key", "Locked <locked@example.invalid>", "default", "default", "never"]); // prettier-ignore
+      const colons = must("gpg", ["--homedir", LOCKED, "--with-colons", "--list-keys"]).toString();
+      fpr = /^fpr:+([0-9A-F]{40}):/m.exec(colons)?.[1] ?? "";
+      writeFileSync(path.join(T, "locked.asc"), must("gpg", [...locked, "--armor", "--export-secret-keys", fpr]), { mode: 0o600 }); // prettier-ignore
+    });
+    afterAll(() => {
+      spawnSync("gpgconf", ["--homedir", LOCKED, "--kill", "all"]);
+    });
+    const lock = (plain: Buffer) => must("gpg", ["--homedir", LOCKED, "--batch", "--trust-model", "always", "--compress-algo", "none", "--recipient", fpr, "--encrypt", "--output", "-"], plain); // prettier-ignore
+
+    it("[P0-15] backup:verify asks on the real terminal, then restores", async () => {
+      await upload(hoursAgo(0), lock(dump()));
+      const base = opts();
+      const out = inTerminal("verify", {
+        verify: {
+          ...base,
+          keyFile: "-",
+          constants: { ...base.constants, fingerprint: fpr },
+          testPrelude: `${base.testPrelude ?? ""}
+printf '%s' '${conf}' >>"$GNUPGHOME/gpg-agent.conf"; gpgconf --homedir "$GNUPGHOME" --kill gpg-agent`,
+        },
+      });
+      expect(`${out}asked on: ${readFileSync(asked, "utf8")}`).toContain("RESTORED");
+      expect(readFileSync(asked, "utf8")).toMatch(/^(\/dev\/(pts\/|ttys)\d+\n)+$/);
+    }, 240_000);
+
+    it("[P0-15] backup:verify --wal asks on the real terminal", () => {
+      writeFileSync(path.join(LOCKED, "gpg-agent.conf"), conf);
+      spawnSync("gpgconf", ["--homedir", LOCKED, "--kill", "gpg-agent"]);
+      const file = path.join(T, "wal.gpg");
+      writeFileSync(file, lock(Buffer.from("segment")));
+      const out = inTerminal("unwrap", { unwrap: { home: LOCKED, file } });
+      expect(`${out}asked on: ${readFileSync(asked, "utf8")}`).toContain("UNWRAPPED");
+      expect(readFileSync(asked, "utf8")).toMatch(/^(\/dev\/(pts\/|ttys)\d+\n)+$/);
+    }, 60_000);
+  },
+);
