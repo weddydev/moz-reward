@@ -28,6 +28,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 | fu-B-backuptty | B | wip/fu-B-backuptty | 2026-12-25 19:10 | scripts/backup-verify.ts scripts/backup-pitr.ts scripts/lib |
 | fu-B-pd09 | B | wip/fu-B-pd09 | 2026-12-25 19:34 | tests/e2e/gilded-gate.spec.ts |
 | fu-B-flakes7 | B | wip/fu-B-flakes7 | 2026-12-25 19:34 | tests/integration/announcements.test.ts tests/integration/backup-pitr.test.ts |
+| fu-B-p513tail | B | wip/fu-B-p513tail | 2026-12-25 19:51 | twa/ scripts/twa.ts scripts/twa.test.ts |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._
