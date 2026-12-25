@@ -15,6 +15,30 @@ Claude keeps this list current. It is reviewed and updated at every sub-phase an
 
 **Order now (no deadlines, CLAUDE.md "Pace"):** H-12 early (Google verification takes days), then the rest as each "Needed by" comes up. Finished tasks live in **`progress/HUMAN_TASKS_DONE.md`** (index + full log + the steps as followed).
 
+## Questions for talha.syed (asked 25 Dec 2026 19:05 IST, on Badshah's word)
+
+_talha.syed's Claude: show these at the next `/resume`, before other work, and write each answer into the last column with the time; then post one SIGNALS row to lane B. An empty answer stays open and nothing is assumed. **This repo is public:** no passwords, keys, codes, testers' names or emails, or private mailbox addresses here; give those to Badshah directly. For a "Client" question, say whether the answer is the client's own._
+
+| # | Kind | Question | Our suggestion | Answer |
+|---|---|---|---|---|
+| 1 | Client | H-12: who signs up for the client's Google Play account, and has it been started? Are there at least 12 (better 15) testers with an Android phone? | Start now: Google's check takes days, then 14 days of testing |  |
+| 2 | Client | H-101, H-59: company legal name, registered address, company number, ICO number, VAT-registered or not (number if so), support email, privacy email | The client's own details, not a guess: they go on the policy pages and invoices |  |
+| 3 | Client | H-77: which email or form handles marketplace complaints? | The support email, if the client has no other |  |
+| 4 | Client | H-99: is the client fine with the UK demo shops starting fresh on production (no members, gold or history copied)? | Yes (Badshah's decision, 23 Dec); the client has to hear it |  |
+| 5 | Client | H-126 (3): do shops pay for "Featured" places? It decides "Contains ads" in the Play listing | The client's answer; Claude doesn't guess it |  |
+| 6 | Decision | H-28b: which support email and logo go on the Google sign-in screen? | The support email of question 2 and the app's own logo |  |
+| 7 | Decision | H-116: if Brevo answers that click tracking can't be switched off, what may still fail over to it? | Password reset never (decided 25 Dec). For sign-in links your choice: keep the failover (mail still arrives when Resend is down), or Resend only |  |
+| 8 | Decision | `fu-A-pwreset`: does lane A make the Resend-only change and land it, or hand the branch to lane B? | Lane A: it holds the claim and knows the branch |  |
+| 9 | Decision | H-78, H-104: these need a staging freeze, and H-104 also loads 50,000 made-up members onto staging, which the client and shop owners use. Where and when? | Do the 50,000-member run on the production server before it opens, not on staging; the other staging steps at a quiet hour you name |  |
+| 10 | Decision | P5-12: which quiet hour for the staging move to the Cloudflare Tunnel, and may the first production deploy follow it? H-110, H-118, H-119 and H-139 are set | The first quiet hour when both of you can be reached; no hostname on the `moz-staging` tunnel before that |  |
+| 11 | Decision | H-105 (second half): which mailbox gets the break-glass admin's mail, and who keeps its login? | A mailbox both of you can open; tell Badshah the address directly |  |
+| 12 | Decision | H-108, H-125 (after production runs): does Badshah do Search Console and the Play upload, or you? | Badshah, as the rows say now |  |
+| 13 | Decision | H-102b: may Badshah close the old Backblaze account around 21 Jan 2027, once the `--wal` restore from R2 has passed too? | Yes. The normal restore from R2 passed on 25 Dec (H-29) |  |
+| 14 | Decision | H-51 and H-53: may both be closed? | H-51 yes (the old laptop is gone, the new one works in WSL). H-53 yes, with a note: a new password before staging ever gets a site login again |  |
+| 15 | Decision | Does the GitHub repo become private before launch? That needs GitHub Pro, or far fewer CI minutes | Decide before the first production deploy; the cost is yours to approve |  |
+| 16 | Decision | `docs/plans/followups-launch-sort.md`: is its after-launch part fine? | Your lane's own question, listed here so it is asked once |  |
+| 17 | Fact | H-139: did anyone on your side use the production Google client on 24 Dec? The Google console says it was used | If not, Badshah makes a new client secret before launch |  |
+
 ## Open
 
 _**16 Dec 2026 (human talha.syed):** every open task that can be done from Windows is handed to Badshah (lane B); each such row says "Owner: Badshah". talha.syed keeps H-30 (Mac-only) and his own H-106 passkey; H-121–H-126, H-56 and H-51 were already Badshah's. SIGNALS row 2026-12-16 06:32._
