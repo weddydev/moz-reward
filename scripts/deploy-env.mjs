@@ -111,7 +111,7 @@ const SECRET_KEYS = {
     optional: [...APP_SECRETS.optional, "CLOUDFLARE_ANALYTICS_TOKEN", "UPTIMEROBOT_READONLY_KEY"],
     stagingRequired: ["DEMO_EMAIL_BASE"],
   },
-  // Bcrypt of the staging basic-auth password, hashed in the job (never the password itself).
+  // The staging login's bcrypt hash; while staging has no login (T-23) deploy.yml sends one that matches nothing.
   caddy: { required: [], optional: [], stagingRequired: ["BASIC_AUTH_HASH"] },
   cloudflared: { required: ["TUNNEL_TOKEN"], optional: [], stagingRequired: [] },
   umami: { required: ["APP_SECRET"], optional: [], stagingRequired: [] },

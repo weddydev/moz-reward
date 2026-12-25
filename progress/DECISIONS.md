@@ -10,7 +10,7 @@ Template:
 
 Decision: `moz-caddy:<env>-<hash>` is built on the host by Compose from the release's `infra/caddy`; the name stands in `infra/compose/<env>.yml` and a unit test keeps it right. A changed file recreates Caddy (a few seconds), and a rollback names the old image, which is still there or is built again. One image per environment, so staging's Caddyfile never recreates production's Caddy.
 Why: it works with the `moz-deploy` on the host as it is. Inline Compose `configs` are refused on a read-only container; a reload needs Caddy's admin API, which is off on purpose; a stable folder on the host needs a new `moz-deploy`.
-Consequence / revisit when: the first deploy with it still recreates Caddy once. A Renovate update of the base also needs both names, `CADDY_IMAGE` in `moz-deploy` and `deploy.yml` changed (the unit test asks for the first two).
+Consequence / revisit when: the first deploy with it still recreates Caddy once. A Renovate update of the base also needs both names and `CADDY_IMAGE` in `moz-deploy` changed (the unit test asks for the names). `deploy.yml` sends a fixed login hash that matches no password instead of a new one each time (staging has no login, T-23); when the login comes back, make its hash once, with the new password, and store it as a GitHub secret.
 
 ## 2026-12-25 — Pages stay up while the queue restarts (P5-12, KI-292, fu-A-redisqueue, lane A, autopilot)
 
