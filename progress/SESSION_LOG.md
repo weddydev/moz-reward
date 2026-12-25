@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-25 (08:27 IST) — lane A — caddykeep landed, new way of working, stopped on talha.syed's word
+- `fu-A-caddykeep`: gate PASS (unit 7144, integration 8969, E2E 6), CI 51702324434 green, security review's MEDIUM (a new login hash on every deploy) fixed test first; main CI 51705816887 red once on a Docker Hub 502, green on re-run; Deploy 51712431270 success.
+- Staging 08:26: live, ready, worker 200; 37 paths and six pages as before. "Data services" 107 s → 30 s → 1 s over the night's three deploys. One gap of about 20 s left (FOLLOWUPS).
+- talha.syed's rule "production first, less overhead" in CLAUDE.md; follow-ups sorted (`docs/plans/followups-launch-sort.md`, after-launch part waits for their yes); all human tasks with Badshah, each with a written check.
+- NOT VERIFIED: signed-in pages, Sentry, Caddy surviving the next deploy.
+
 ## 2026-12-25 (00:19 IST) — lane B — checkpoint: fu-B-flakes6 on staging and checked
 - Main CI 51642420868 green, Deploy 51645903355 success; 00:18: live, ready, worker ok, 30 paths as before the deploy, six pages at phone size without a page error.
 - No claim, no unlanded branch, nothing running. Next: PD-09 if Badshah has decided, else `fu-B-flakes7` (lane B block). NOT VERIFIED: signed-in pages, Sentry.

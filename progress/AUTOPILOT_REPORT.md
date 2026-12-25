@@ -31,6 +31,11 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-23 · started 20:53 · ended 08:15 on 24 Dec; started again 08:18 on 24 Dec · ended 14:02 (autopilot off, talha.syed's word); started again 23:28 on 24 Dec (restart timer 03:45)
 ### Summary
+
+**24/25 Dec, whole run (stopped 08:27, talha.syed's word):** four landings, all on staging and checked. Deploys no longer take staging down for two minutes; a restore fault in the backups was found and fixed. **But no P5-D step was finished:** the next ones wait for H-110, H-116, H-118 and H-119, and the night went to follow-ups. talha.syed changed the way of working for that reason (CLAUDE.md §1 "Production first, less overhead").
+
+**Needs your yes:** the after-launch part of `docs/plans/followups-launch-sort.md` (92 items).
+
 **24/25 Dec, night run:** `fu-A-walfolder` (safer database backups, P5-12 step H) is built and passed its full local run; it lands alone in the early morning because its Deploy restarts staging's Postgres for a few seconds.
 **24 Dec, day run:** one landing (admin on/off switches, dates and texts for shops outside the UK); its staging check is with lane B. Two more pieces are built and pushed, not landed: the privacy batch (full local run passed, CI running) and the staging tunnel, first release (P5-12; still needs its security review, the full local run and your tunnel token, H-110). No P5 checklist item was ticked in this run. Everything that landed overnight is on staging, and the pages we checked there work: shop team members can get a lost two-step reset, four people signing in at once no longer hold everyone up, emailed links keep their secret out of the address bar, and CI is faster. The forgotten-password flow is finished and tested, and waits only for your click-tracking check (H-116). One find on staging: Cloudflare adds its own analytics script without asking the visitor, against our Cookie Notice (H-117). Lane B was not stuck on CI: its gate had failed at 20:03 and its watcher was broken until 20:55; since then it landed four items and stopped cleanly.
 ### Done
