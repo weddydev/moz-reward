@@ -49,6 +49,30 @@ describe("[P5-04] Android project", () => {
     },
   );
 
+  it("[P5-13] every package that builds the app is locked: exact version, npm's registry, a sha512 hash", () => {
+    const wanted = JSON.parse(read("twa/tools/package.json")) as {
+      dependencies: Record<string, string>;
+    };
+    const lock = JSON.parse(read("twa/tools/package-lock.json")) as {
+      packages: Record<
+        string,
+        { version?: string; resolved?: string; integrity?: string; dependencies?: object }
+      >;
+    };
+    expect(lock.packages[""]?.dependencies).toEqual(wanted.dependencies);
+    for (const version of Object.values(wanted.dependencies))
+      expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    const rest = Object.entries(lock.packages).filter(([name]) => name !== "");
+    expect(rest.length).toBeGreaterThan(100);
+    const loose = rest.filter(
+      ([, p]) =>
+        !p.version ||
+        !p.resolved?.startsWith("https://registry.npmjs.org/") ||
+        !p.integrity?.startsWith("sha512-"),
+    );
+    expect(loose.map(([name]) => name)).toEqual([]);
+  });
+
   it("[P5-04] adds the WebView after Custom Tabs, and stops if Bubblewrap's launcher has changed", () => {
     const launcher = `public class LauncherActivity
         extends com.google.androidbrowserhelper.trusted.LauncherActivity {

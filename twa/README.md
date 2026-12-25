@@ -17,6 +17,7 @@ Package names can't be changed after the first upload. They are written in `src/
 - `staging/`, `production/` — Bubblewrap settings. `repo:` addresses are files of this repository.
 - `icons/` and `listing/*.png` — drawn by `pnpm tsx scripts/twa-graphics.ts`.
 - `listing/` — the Play listing: texts, graphics, screenshots, data-safety draft.
+- `tools/`: Bubblewrap and its packages, locked. `scripts/twa.ts` installs them into `.tools/` with `npm ci`. For a newer version: change `package.json`, then `npm install --package-lock-only --ignore-scripts` in that folder.
 - `build/`, `.tools/`, `*.keystore` — git-ignored. A signing key never goes into git, chat or an env file.
 
 ## Once per laptop

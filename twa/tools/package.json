@@ -1,0 +1,9 @@
+{
+  "name": "moz-twa-tools",
+  "private": true,
+  "description": "Bubblewrap, which builds the Android app (scripts/twa.ts). Not part of the web app.",
+  "dependencies": {
+    "@bubblewrap/cli": "1.28.1",
+    "@bubblewrap/core": "1.28.1"
+  }
+}
