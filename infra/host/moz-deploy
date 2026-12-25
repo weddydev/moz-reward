@@ -742,7 +742,7 @@ cmd_load() {
   log "loaded $tag"
 }
 
-# The release's infra/ (Compose, Caddy, Postgres, Redis configs) comes out of its own image, so config is tied to
+# The release's infra/ (Compose files with the Redis settings, Caddy and Postgres configs) comes out of its own image, so config is tied to
 # the code it was tested with and CI never writes files on the host.
 release_infra() {
   local env=$1 sha=$2 dest tmp cid image

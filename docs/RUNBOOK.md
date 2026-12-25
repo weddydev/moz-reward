@@ -37,7 +37,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
 | `health.disk` | Disk ≥ 80% on `DISK_PATH`. | §12. |
-| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `backup:dump-failed` can also mean a bucket lock rule is missing (the journal says `bucket lock missing on <env>/<folder>/`; §6). | §6 backups; P0-15 backup scripts. |
+| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `dumpFailed` with a fresh dump (`dumpAgeHours` 0–1; System page "Last nightly dump") is a **bucket lock** problem: the dumps are safe, the journal's last line names the folders (§6). `dumpFailed` with yesterday's dump: the dump itself failed. | §6 backups; P0-15 backup scripts. |
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
 | `quota.email_month` | *(P5-12)* ≥ 70% of Resend's monthly allowance used (`EMAIL_MONTHLY_CAP`, default 3,000; our own count). Detail: `sentThisMonth`, `cap`. | §35 and §11. |
@@ -79,7 +79,8 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | Endpoint | Used by | 200 means | Body |
 |---|---|---|---|
 | `/api/health/live` | anyone | the web process answers | `{"status":"ok"}` |
-| `/api/health/ready` | Caddy, deploys | Postgres and redis-queue answer, on the `limiter` and the shared limiter's `ratelimit` connection (503 otherwise; KI-238) | status only; with header `Authorization: Bearer $HEALTH_TOKEN` also per-check latency, cache and worker age |
+| `/api/health/ready` | deploys, UptimeRobot | Postgres and redis-queue answer, on the `limiter` and the shared limiter's `ratelimit` connection (503 otherwise; KI-238) | status only; with header `Authorization: Bearer $HEALTH_TOKEN` also per-check latency, cache and worker age |
+| `/api/health/ready?for=caddy` | Caddy, every 5 s per replica | the same until the replica has been ready once, then Postgres alone (KI-292) | as above |
 | `/api/health/worker` | UptimeRobot (P0-15) | the worker's monitor ticked within 3 min | status only |
 
 A stopped worker does **not** fail `ready` (it must not take the web out of Caddy); it fails `/api/health/worker`.
@@ -185,13 +186,42 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 "The archived WAL ends before …" means the target is too recent (or WAL was uploaded late): pick an earlier time.
 "… holds N newer WAL files that this base backup can't use": WAL went to another folder that has no base backup (see
 "WAL folders" below); with "of timeline …", the database was restored on this host and no base backup was taken since
-(step 5). Either way: run `sudo moz-backup wal-on <env>`.
+(step 5); if nobody restored it, somebody added that file with the host's backup token: treat it as a leaked token (§57).
+Otherwise run `sudo moz-backup wal-on <env>`. That needs the running database. When its host is lost and the other folder
+has no base backup of its own, what it held is lost (the nightly dumps may be newer than the point restored to). When it has
+one (the "goes further" line below names it too), nothing is lost: see there.
+"… holds WAL up to …, further than …" ("goes further"): the newest base backup's folder ends before another folder that
+is older or has its own base backup, which `wal-on` alone never causes. First the harmless reasons, each for up to 35 days:
+- the database was restored twice from the same backup (until the second one's WAL has caught up), or went back to its old
+  host after a restore on another one;
+- one of the two is `<env>/wal/` itself, whose name doesn't say which database it is from: the database was rebuilt from a
+  dump since, or an older Postgres image runs or ran (it archives there).
+
+None of those: the newest base backup is a copy somebody made with the host's backup token: §57, and restore as below. A
+proof fails on the line, unless one of the two is `<env>/wal/` itself; then, and in a real restore, it is a WARNING: read it
+before you trust a PASS. To get the database back from the other folder, pick a `--target-time` just before the copy was
+uploaded (the Last Modified of its `…_backup_stop_sentinel.json`): the other folder's base backup is then the newest. What was
+archived there after that time is still in the bucket; `backup:verify` has no option to choose a folder, so a developer
+leaves the copy's folder out of the listing in their own checkout for that run.
 **Files someone added with the host's backup token** can't stop a restore to a time more than 30 min before they were added
 (WAL is read up to 30 min after the target): later WAL and base backups don't count, and what was put into a base backup's folder after it finished is left out (the WARNING "…
-objects were added to base backup …" names it: treat it as a leaked token, §57). Files added earlier can stop
-it, always with an error or a WARNING, never by restoring less in silence: a made-up base backup is chosen as the newest
+objects were added to base backup …" names it: treat it as a leaked token, §57; files added more than 30 min after the
+target aren't looked at, so there is no WARNING for those). Files added earlier can stop
+it with an error: a made-up base backup is chosen as the newest
 and fails ("… is missing from the archive"), more than 100 of them give "only the newest 100 are looked at". Then pick a
 `--target-time` more than 30 min before the first of them was uploaded (the bucket's Last Modified).
+**A complete copy or forgery can PASS.** With the token, somebody can copy an older base backup and its first WAL files into
+a newer folder, or build a whole one: `latest` takes the newest, so the restore can be silently older or hold their
+changes. The "goes further" line catches a plain copy, not one that fakes the later WAL files too. So if the token may have
+leaked, never use `latest`: pick a `--target-time` before the leak, and always check that the time of the last commit
+(the `pitr|pass|…` line) is when you expect it.
+**"Too many objects":** "more than 200000 objects under `<env>/wal/` from before …" or "more than 2000 pages of objects …":
+35 days of WAL is about 50,000 objects, so someone filled the folder with the host's backup token (§57: replace the
+token, or it goes on). The lock keeps the added keys for 30 days, so don't try to delete them. The first message: pick a
+`--target-time` more than 30 min before the flood began (the bucket's Last Modified). No such time, or the second message
+(every key is read, whatever its time): raise `MAX_LISTED` or `MAX_PAGES` in `scripts/backup-pitr.ts` in your own
+checkout, for this run only (don't commit it), and run it again. They only protect the laptop: a page is one
+request, and a million objects take a few hundred MB of memory.
 "No base backup … finished before …": run `sudo moz-backup base <env>` on the host, or pick a later time.
 - Never `gpg --decrypt` a wal-g object by hand: wal-g writes text-mode literal packets and gpg rewrites their line
   endings, which corrupts the zstd stream. `gpg --output - --unwrap` keeps the bytes; backup:verify does this.
@@ -247,7 +277,8 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
     origin certificate changed, so Caddy may already use its new file. Otherwise only something that recreates a
     container (a rollback, `load-test-ip`) or the next synthetic run would use the new files. The re-run Deploy settles it.
   - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
-    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there) and
+    once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there),
+    `sudo rm -f /var/lib/moz/<env>/lock-canaries-dumps /var/lib/moz/<env>/lock-canaries-wal` (they are the old bucket's, and would be missed in the new one) and
     `sudo moz-backup run <env>`. Don't delete the pin file instead: the next `write-env` would pin the old value again.
 - Check: `sudo docker exec moz-<env>-postgres-1 psql -U postgres -Atc "SELECT * FROM pg_stat_archiver"` —
   `last_failed_time` newer than `last_archived_time` means archiving is failing; the reason is in
@@ -255,15 +286,36 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 - **Bucket lock rules (R2; C-232).** Two lock rules on `moz-backups-<env>`, `<env>/dumps/` and `<env>/wal/`, 30 days
   each (Cloudflare dashboard → R2 → the bucket → Settings → Bucket lock rules). Every nightly `moz-backup run` uploads
   a canary `<env>/<folder>/.lock-canary-<date>` to each and deletes it, then tries the canary of 29 days ago as well (a
-  rule cut to a few days; skipped while the first canary, whose date is in `/var/lib/moz/<env>/first-lock-canary-<folder>`,
-  is younger, or when no backup ran that night): the journal says
-  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. `the bucket lock canary … is gone though that day's dumps are
-  there` also fails the run: someone deleted it while the rule was off or shorter, or that night's run was cut off before
-  it was uploaded. Check the rule, then the dumps, then that night's journal (`sudo journalctl -u moz-backup@<env>
-  --since <date>`): a run that failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next
-  UTC day's run passes again; without that, treat it as a deletion. **A green re-run doesn't prove the 30 days:** when the
+  rule cut to a few days; skipped while the first canary is younger, or when no backup ran that night): the journal says
+  `bucket lock on <env>/<folder>/ holds (… HTTP 409)`. The host keeps the dates of the canaries it uploaded in
+  `/var/lib/moz/<env>/lock-canaries-<folder>` (35 days, like the bucket).
+  - **A lock problem never costs the night's backup.** The dumps are uploaded and checked, both folders, the WAL folder, the
+    metrics and the drill are done as on any night, and `backup:dump` is recorded; then `backup:dump-failed` right after it
+    (health.backup alerts) and the run fails, with one line per problem and the last line `the dumps of <env> are uploaded and
+    checked, but the bucket lock check failed on: …`. A dump that failed looks different: `FAILED: dump (<env>)`, and
+    `backup:dump` stays at the night before.
+  - **`bucket lock canaries this host uploaded are gone from <env>/<folder>/: <dates>`** fails the run, every night until
+    those dates are 30 days old: someone deleted them (`(uploaded on …)`: and uploaded them again later), so the rule was off or shorter and the dumps or WAL of those days may
+    be gone too. Check the rule, then the dumps and WAL, and treat it as a leaked token (§57). Once that is settled, take the dates off the
+    record so the nightly run passes again: `sudo sed -i '/^<date>$/d' /var/lib/moz/<env>/lock-canaries-<folder>`.
+    The run fails once more when such a date is 29 days old and its dumps are there (the next message): expected.
+  - **`the bucket lock canary … was already there, uploaded on …`** fails that night's run: the host uploads a canary on its
+    own day, so somebody put it there with the host's backup token (§57). It isn't recorded; the next nights pass, and this
+    day too fails once more when it is 29 days old.
+  - **`the bucket lock canary … is gone though that day's dumps are there`** fails the run: that day isn't on this host's
+    record. You took it off after one of the two messages above; or someone deleted the canary before this host was rebuilt or its record was lost, or that night's run was cut off
+    before it was uploaded. Check that night's journal (`sudo journalctl -u moz-backup@<env> --since <date>`): a run that
+    failed after `dump moz: …` and logged `no bucket lock canary … yet` explains it, and the next UTC day's run passes again;
+    without that, treat it as a deletion. (Nights before the date this `moz-backup` was installed never logged that line:
+    there, a run that failed after `dump moz: …` is explanation enough.)
+  - **`no …/lock-canaries-<folder>: starting it from the canaries in the bucket`** is normal on a new or rebuilt host.
+    A **WARNING that the record had lines that are not a date, or was empty,** is not: the good dates are kept and the rest
+    comes from the bucket, so a canary deleted before that night is no longer missed. Compare the bucket's
+    `.lock-canary-` dates of the last 29 days with the nights a backup ran.
+
+  **A green re-run doesn't prove the 30 days:** when the
   old canary's delete goes through, it is put back as a new object, which any rule protects. Read the 30 days in the
-  dashboard. **`bucket lock missing on <env>/<folder>/`** (the run fails, `backup:dump-failed` alerts): the
+  dashboard. **`bucket lock missing on <env>/<folder>/`** (the run fails and alerts): the
   rule was removed or its prefix changed; put it back (prefix `<env>/<folder>/`, 30 days), then
   `sudo moz-backup run <env>`. Treat an unexplained removal as a possible compromise of the Cloudflare account (§9 Key
   leak).
@@ -288,7 +340,8 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
 **redis-queue** (BullMQ, rate limits, alert dedup, email/Sentry counters; AOF everysec, `noeviction`).
 - Symptoms: `health.redis`, `/api/health/ready` 503, actions needing a rate limit return "temporarily unavailable" (fail-closed), sign-in limits closed. Alerts still arrive (the worker dedups in memory while Redis is down).
 1. `docker compose ps redis-queue` and its logs: OOM, disk, AOF corruption (`redis-check-aof --fix` on a copy first).
-2. Restart it. With the AOF intact nothing is lost; BullMQ resumes.
+2. Restart it. With the AOF intact nothing is lost; BullMQ resumes. It answers once the file is loaded (`DB loaded from append only file` in its log): seconds with a small queue (KI-292). 4 MB is only the floor for rewriting the file: above it, it is rewritten when it has doubled since the last time, so it can reach twice its last rewritten size and a large live queue loads for longer (about 0.27 s per MB on staging's 0.25 CPU). Public pages stay up meanwhile.
+   A release restarts it only when its settings in `infra/compose/*.yml` or its image changed; new certificates or ACLs still need a restart by hand.
 3. If the data is gone: the outbox sweep re-dispatches rows dispatched > 10 min ago and still open (`outbox.lost` alert) — or run §6 step 4 from the time of the loss. Rate-limit and lockout counters restart from zero (accepted).
 4. **Worked when:** ready 200, `health.redis` stops, outbox waiting drains, System page queues move.
 
@@ -383,7 +436,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
    ```
    pbpaste | pnpm exec tsx scripts/restore-host.ts --ssh <you>@<new ip> --env <env> --key-file - --target-time latest
    ```
-   `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment. It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
+   `latest` replays everything archived; give a time with a zone instead when data was damaged at a known moment, and always when the backup token may have leaked (§6 "A complete copy or forgery can PASS"). It must end in `restore-host: PASS`, with the time of the last commit restored: note it, that is the **restore point**. On FAIL or Ctrl-C it removes the volume it was filling. If the laptop itself died half-way, `sudo docker volume rm moz-<env>_pgdata` on the host and start again. An existing volume is refused, so never deploy first.
 5. Deploy the commit from step 3 (§4: production by its tag; staging after `gh variable set STAGING_DEPLOY_PAUSED --body false`, by hand with its SHA). The release sets the new host's database passwords, runs any migration still missing and starts web, worker and edge.
 6. Replay the outbox (§6 step 4), from the restore point minus 10 minutes. If `BLIND_INDEX_KEY` was rotated after the restore point, run `keys:rehash` too (§62 step 5).
 7. Traffic: behind the Tunnel (§54) `cloudflared` starts with the existing token and the tunnel moves by itself, no DNS change. Staging before its cut-over: change its proxied A record to the new address in Cloudflare.
@@ -1002,7 +1055,9 @@ quiet hours park the 100 push jobs (counted as settled; the inbox leg is the sam
   (a settings-change consent record each), sends `PRIVATE_OFFER_CAP` (2) private offers to segment `new` as the scan
   shop's load owner, and waits up to 2 min for the worker to deliver them. `load-offers: FAIL … deliveries` stops the
   run before k6 (worker down, or a seed older than this London month: `remove`, then `seed` again). Private, because
-  staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. `remove`
+  staging has no storage for banners (KI-235). The smoke's `k6-claims: ok 0` = claim flow NOT VERIFIED. The launch
+  mix (`tests/load/launch.js`, P5-11 profiles too) claims the same offers: run `offers` after `seed`, or its result
+  says `flows skipped: claim`. `remove`
   deletes the offers, claims and codes with the shop; the consent records stay (append-only, §31).
 
 ## 38. Fraud monitor: flag review and actions (P4-08)

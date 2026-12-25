@@ -24,7 +24,7 @@ const readDismissed = (): boolean => {
  * The push explainer (P3-07; PRODUCT §9): never on a first visit, only once the customer has points (the meaningful
  * moment), and never prompting by itself: the browser asks only after "Turn on notifications" is pressed. "Not now"
  * is remembered on this device and the card doesn't come back (push stays in Notifications → Settings). On iPhone in
- * a Safari tab it shows the Add to Home Screen steps instead (iOS shows notifications only for installed apps).
+ * a browser tab it shows the Add to Home Screen steps instead (iOS shows notifications only for installed apps).
  * Rendered after the page's own content, so appearing after hydration moves nothing above it.
  * `saidYes`: the member has just said yes to a shop's offers, the other meaningful moment: it shows without points and
  * despite an earlier "Not now" (they have just asked to be told), and "Not now" sends it away again.
@@ -91,14 +91,14 @@ export function PushExplainer({
             className="text-h3 shadow-none! outline-none!"
           >
             {install
-              ? "Get notifications on your iPhone"
+              ? "Get notifications on this device"
               : saidYes
                 ? "See offers as they arrive"
                 : "Know when your gold arrives"}
           </h2>
           <p className="text-body text-ink-2">
             {install
-              ? "iPhone shows notifications only for apps on your Home Screen. Add Moz Rewards there in three taps:"
+              ? "iPhone and iPad show notifications only for apps on your home screen. Add Moz Rewards there in a few taps:"
               : saidYes
                 ? "Turn on notifications and your phone tells you when a shop you've said yes to has an offer, never between 21:00 and 08:00 at the shop. Without them, offers wait in your inbox."
                 : "We'll tell you when a shop adds your points or a reward is ready. Offers only come from shops you've said yes to, and never between 21:00 and 08:00 at the shop."}

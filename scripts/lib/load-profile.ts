@@ -3,7 +3,7 @@
  * seen during a deploy window, and one result. Timings and error rates are recorded, never judged (human, 8 Dec
  * 2026); an error in our code, a lost live event or an unfinished run is a problem. Pure; counts and timings only.
  */
-import { k6ConsoleLines } from "./load-launch";
+import { k6ConsoleLines, unprovenFlows } from "./load-launch";
 import type { LoadProfile } from "../../tests/load/lib/profiles.js";
 
 // ── the load client's CPU ─────────────────────────────────────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 const matching = (text: string, re: RegExp): string[] =>
   text.split(/\r?\n/).filter((l) => re.test(l));
 
-function readK6(part: Part, r: ProfileResult): void {
+function readK6(part: Part, mix: boolean, r: ProfileResult): void {
   const out = k6ConsoleLines(part.out);
   r.lines.push(
     ...matching(out, /^k6-(flow|refusals|totals|failures|target|flows-skipped|launch-inputs):/),
@@ -168,11 +168,9 @@ function readK6(part: Part, r: ProfileResult): void {
     r.problems.push(
       `errors in our code: ${wrong.map((c) => `${c} ${String(counts[c])}`).join(", ")}`,
     );
-  // Claim needs offers, which the launch mix has never sent (launch.js).
-  const skipped = (/^k6-flows-skipped: ([a-z,-]*)/m.exec(out)?.[1] ?? "")
-    .split(",")
-    .filter((f) => f !== "" && f !== "claim");
+  const { skipped, claim } = unprovenFlows(out, mix);
   if (skipped.length > 0) r.notVerified.push(`flows skipped: ${skipped.join(", ")}`);
+  r.notVerified.push(...claim);
 }
 
 function readSse(part: Part, r: ProfileResult): void {
@@ -233,7 +231,7 @@ function readReleases(run: ProfileRun, failures: readonly Failure[], r: ProfileR
 
 export function profileResult(run: ProfileRun): ProfileResult {
   const r: ProfileResult = { problems: [], notVerified: [], lines: [] };
-  if (run.k6) readK6(run.k6, r);
+  if (run.k6) readK6(run.k6, run.profile.mix > 0, r);
   if (run.sse) readSse(run.sse, r);
   if (run.fanout) readFanout(run.fanout, r);
   const failures = failuresIn(run.k6?.out ?? "");

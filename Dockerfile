@@ -69,12 +69,11 @@ COPY --from=build /app/assets/fonts ./assets/fonts
 COPY --from=build /app/src/server/db/seed-assets ./src/server/db/seed-assets
 # Migrations for the release step (`node cli/migrate.mjs`, run from /app: it reads ./drizzle).
 COPY --from=build /app/drizzle ./drizzle
-# The stack configs for this release (Compose, Caddy, Postgres, Redis): `moz-deploy` copies them out of the image,
+# The stack configs for this release (Compose with the Redis settings, Caddy, Postgres): `moz-deploy` copies them out of the image,
 # so a deploy uses exactly the config tested with this code and CI never writes files on the host (P0-15).
 COPY infra/caddy ./infra/caddy
 COPY infra/compose ./infra/compose
 COPY infra/postgres ./infra/postgres
-COPY infra/redis ./infra/redis
 # The restore checks run by the host backup drill (infra/host/moz-backup reads them from the current release).
 COPY infra/backup/checks.sql ./infra/backup/checks.sql
 USER node

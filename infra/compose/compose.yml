@@ -8,7 +8,9 @@
 #   MOZ_WORKER_ENV  optional: the worker's env file (default ${MOZ_ETC}/env/worker.env)
 #   MOZ_ETC       /etc/moz/<env>      root-only env files, TLS material, ACL files, Postgres superuser password
 #   MOZ_DATA      /var/lib/moz/<env>  Caddy access logs (System page aggregation, C-35)
-#   MOZ_INFRA     the release's infra/ directory (configs are read-only bind mounts)
+#   MOZ_INFRA     the release's infra/ directory (Caddy's files are read-only bind mounts)
+# MOZ_TAG, MOZ_IMAGE and MOZ_INFRA change with every release, so a service that names one is recreated by every release.
+# Postgres and both Redis never do (KI-292: the queue reloaded for 107 s per deploy): their settings are written here.
 # Rules (checked by infra/compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: until
 # launch the staging origin is locked by firewall + origin-pull certificate instead of the Tunnel, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
 
@@ -147,12 +149,50 @@ services:
       start_period: 30s
     stop_grace_period: 60s
 
+  # BullMQ, rate limits, the email counter (ARCHITECTURE §6, §9, SECURITY §11). Nothing here may be evicted: AOF every
+  # second, noeviction (a full instance refuses writes instead). The settings are arguments, not a mounted file, so only
+  # a changed setting recreates the container (KI-292); each environment's `command` adds --maxmemory
+  # (infra/RESOURCES.md). TLS only (no plaintext port); every client is an ACL user with a password; `default` is
+  # disabled. Certificates and the ACL file are generated on the host by `moz-deploy init-env` (root-only, read-only
+  # mounts). The append-only file is rewritten from 4 MB (Redis's default 64 MB took minutes to load at a CPU share).
   redis-queue:
     <<: *hardened
     image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     user: "999:999"
+    entrypoint:
+      - docker-entrypoint.sh
+      - redis-server
+      - --port
+      - "0"
+      - --tls-port
+      - "6379"
+      - --tls-cert-file
+      - /tls/server.crt
+      - --tls-key-file
+      - /tls/server.key
+      - --tls-ca-cert-file
+      - /tls/ca.crt
+      - --tls-auth-clients
+      - "no"
+      - --tls-protocols
+      - TLSv1.2 TLSv1.3
+      - --aclfile
+      - /acl/users.acl
+      - --protected-mode
+      - "yes"
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --auto-aof-rewrite-min-size
+      - 4mb
+      - --auto-aof-rewrite-percentage
+      - "100"
+      - --maxmemory-policy
+      - noeviction
+      - --dir
+      - /data
     volumes:
-      - ${MOZ_INFRA:?}/redis/queue.conf:/etc/redis/redis.conf:ro
       - ${MOZ_ETC:?}/redis-queue/tls:/tls:ro
       - ${MOZ_ETC:?}/redis-queue/acl:/acl:ro
       - redisqueue:/data
@@ -166,12 +206,42 @@ services:
       retries: 30
     stop_grace_period: 30s
 
+  # Data cache + pub/sub only (ARCHITECTURE §12, P0-18). Evicts least-recently-used keys when full and keeps nothing on
+  # disk, so filling it can never touch queue or limiter keys. Arguments, TLS and ACL users as in redis-queue.
   redis-cache:
     <<: *hardened
     image: redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     user: "999:999"
+    entrypoint:
+      - docker-entrypoint.sh
+      - redis-server
+      - --port
+      - "0"
+      - --tls-port
+      - "6379"
+      - --tls-cert-file
+      - /tls/server.crt
+      - --tls-key-file
+      - /tls/server.key
+      - --tls-ca-cert-file
+      - /tls/ca.crt
+      - --tls-auth-clients
+      - "no"
+      - --tls-protocols
+      - TLSv1.2 TLSv1.3
+      - --aclfile
+      - /acl/users.acl
+      - --protected-mode
+      - "yes"
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - allkeys-lru
+      - --dir
+      - /data
     volumes:
-      - ${MOZ_INFRA:?}/redis/cache.conf:/etc/redis/redis.conf:ro
       - ${MOZ_ETC:?}/redis-cache/tls:/tls:ro
       - ${MOZ_ETC:?}/redis-cache/acl:/acl:ro
     tmpfs:

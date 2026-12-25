@@ -17,6 +17,7 @@ type Service = Record<string, unknown> & {
   environment?: Record<string, string>;
   volumes?: string[];
   networks?: string[];
+  entrypoint?: string[];
   command?: string[];
   env_file?: { path: string; required: boolean }[];
 };
@@ -48,6 +49,20 @@ function stack(env: Env): Record<string, Service> {
         ? { env_file: [...(b.env_file ?? []), ...(o.env_file ?? [])] }
         : {}),
     };
+  }
+  return out;
+}
+
+/** The redis-server settings a service starts with: `--name value` pairs of entrypoint + command (KI-292). */
+function redisSettings(s: Service | undefined): Record<string, string> {
+  const args = [...(s?.entrypoint ?? []), ...(s?.command ?? [])];
+  expect(args.slice(0, 2)).toEqual(["docker-entrypoint.sh", "redis-server"]);
+  const out: Record<string, string> = {};
+  for (let i = 2; i < args.length; i += 2) {
+    const name = args[i] ?? "";
+    expect(name).toMatch(/^--[a-z-]+$/);
+    expect(out, name).not.toHaveProperty(name.slice(2));
+    out[name.slice(2)] = args[i + 1] ?? "missing";
   }
   return out;
 }
@@ -270,11 +285,14 @@ describe("[P0-15] compose stacks", () => {
       expect(stack(env).worker?.environment?.NODE_OPTIONS).toMatch(/^--max-old-space-size=\d+$/);
   });
 
-  it("[P0-15] staging has CPU limits on every container, 1.5 in total; production has none", () => {
+  it("[P0-15] staging has CPU limits on every container, 1.65 in total (RESOURCES.md); production has none", () => {
     const staging = Object.entries(stack("staging"));
     for (const [name, s] of staging) expect(typeof s.cpus, name).toBe("number");
     const total = staging.reduce((sum, [, s]) => sum + Number(s.cpus), 0);
-    expect(total).toBeLessThanOrEqual(1.5 + 1e-9);
+    expect(total).toBeCloseTo(1.65, 6);
+    expect(read("infra/RESOURCES.md")).toContain("Staging: `cpus` 1.65 in total");
+    // KI-292: at 0.05 the queue needed 107 s to load its file on staging.
+    expect(stack("staging")["redis-queue"]?.cpus).toBeGreaterThanOrEqual(0.25);
     for (const [name, s] of Object.entries(stack("production")))
       expect(s.cpus, name).toBeUndefined();
   });
@@ -435,21 +453,69 @@ describe("[P5-12] application logs are kept 30 days by time (C-315)", () => {
   });
 });
 
-describe("[P0-15] Redis configs", () => {
-  for (const [file, policy] of [
-    ["queue.conf", "noeviction"],
-    ["cache.conf", "allkeys-lru"],
-  ] as const) {
-    it(`[P0-15] ${file}: TLS only, ACL users, ${policy}`, () => {
-      const conf = read(`infra/redis/${file}`);
-      expect(conf).toMatch(/^port 0$/m);
-      expect(conf).toMatch(/^tls-port 6379$/m);
-      expect(conf).toMatch(/^aclfile \/acl\/users\.acl$/m);
-      expect(conf).toMatch(new RegExp(`^maxmemory-policy ${policy}$`, "m"));
+describe("[P0-15] Redis settings (in the compose files, KI-292)", () => {
+  for (const env of ENVS) {
+    it(`[P0-15] ${env}: both instances: TLS only, ACL users, their eviction policy`, () => {
+      for (const [name, policy] of [
+        ["redis-queue", "noeviction"],
+        ["redis-cache", "allkeys-lru"],
+      ] as const) {
+        expect(redisSettings(stack(env)[name]), name).toMatchObject({
+          port: "0",
+          "tls-port": "6379",
+          "tls-cert-file": "/tls/server.crt",
+          "tls-key-file": "/tls/server.key",
+          "tls-ca-cert-file": "/tls/ca.crt",
+          "tls-auth-clients": "no",
+          "tls-protocols": "TLSv1.2 TLSv1.3",
+          aclfile: "/acl/users.acl",
+          "protected-mode": "yes",
+          "maxmemory-policy": policy,
+          dir: "/data",
+        });
+      }
+    });
+
+    it(`[P0-15] ${env}: the queue persists (AOF everysec); the cache keeps nothing on disk`, () => {
+      expect(redisSettings(stack(env)["redis-queue"])).toMatchObject({
+        appendonly: "yes",
+        appendfsync: "everysec",
+      });
+      expect(redisSettings(stack(env)["redis-cache"])).toMatchObject({
+        save: "",
+        appendonly: "no",
+      });
+    });
+
+    it(`[P5-12] ${env}: the queue's append-only file is rewritten from 4 MB, so a restart loads in seconds (KI-292)`, () => {
+      expect(redisSettings(stack(env)["redis-queue"])).toMatchObject({
+        "auto-aof-rewrite-min-size": "4mb",
+        "auto-aof-rewrite-percentage": "100",
+      });
     });
   }
-  it("[P0-15] the queue persists (AOF everysec); the cache keeps nothing on disk", () => {
-    expect(read("infra/redis/queue.conf")).toMatch(/^appendonly yes\nappendfsync everysec$/m);
-    expect(read("infra/redis/cache.conf")).toMatch(/^save ""\nappendonly no$/m);
+});
+
+describe("[P5-12] a release recreates only what it changes (KI-292)", () => {
+  // Compose recreates a container when its definition changes, and MOZ_INFRA (the release's own folder), MOZ_TAG and
+  // MOZ_IMAGE change with every release. tests/integration/compose-recreate.test.ts asks Compose itself.
+  for (const env of ENVS) {
+    it(`[P5-12] ${env}: Postgres and both Redis name nothing that belongs to one release`, () => {
+      for (const name of ["postgres", "redis-queue", "redis-cache"])
+        expect(JSON.stringify(stack(env)[name]), name).not.toMatch(/MOZ_(INFRA|TAG|IMAGE)\b/);
+    });
+
+    it(`[P5-12] ${env}: only Caddy mounts files from the release's folder`, () => {
+      const mounting = Object.entries(stack(env))
+        .filter(([, s]) => (s.volumes ?? []).some((v) => v.includes("MOZ_INFRA")))
+        .map(([name]) => name);
+      expect(mounting).toEqual(["caddy"]);
+    });
+  }
+
+  it("[P5-12] Caddy's own health check keeps a replica that was ready once in rotation while the queue is away", () => {
+    expect(read("infra/caddy/common.caddy")).toMatch(
+      /^\t\t\thealth_uri \/api\/health\/ready\?for=caddy$/m,
+    );
   });
 });

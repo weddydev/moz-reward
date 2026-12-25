@@ -84,12 +84,12 @@ services:
   redis-queue:
     mem_limit: 512m
     memswap_limit: 512m
-    command: ["redis-server", "/etc/redis/redis.conf", "--maxmemory", "384mb"]
+    command: ["--maxmemory", "384mb"]
 
   redis-cache:
     mem_limit: 384m
     memswap_limit: 384m
-    command: ["redis-server", "/etc/redis/redis.conf", "--maxmemory", "256mb"]
+    command: ["--maxmemory", "256mb"]
 
   # Self-hosted analytics (ARCHITECTURE §1): own database and role in this Postgres, no access to the app
   # database. Dashboard on its own host behind Cloudflare Access; the app origin proxies only the tracker

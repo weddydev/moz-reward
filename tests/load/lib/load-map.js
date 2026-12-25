@@ -53,7 +53,8 @@ export function customerShop(userId) {
 /**
  * The scan shop's customers among `userIds`, split so no two kinds of traffic fight over one member (one open
  * request per member; a scan award refuses a member with a request waiting): the first `probes` for the SSE
- * delivery probes, then alternately scan targets and request/approve customers.
+ * delivery probes, then alternately scan targets and request/approve customers. Those two kinds also claim the shop's
+ * load offers (`load-seed offers`): a claim touches neither a request nor a scan.
  * @param {string[]} userIds @param {number} probes
  */
 export function scanShopRoles(userIds, probes) {
@@ -66,6 +67,7 @@ export function scanShopRoles(userIds, probes) {
     probe: mine.slice(0, probes),
     scan: rest.filter((_, i) => i % 2 === 0),
     request: rest.filter((_, i) => i % 2 === 1),
+    claim: rest,
   };
 }
 

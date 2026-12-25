@@ -81,6 +81,8 @@ describe("[P2-16] load-map (k6 twin of the load seed's ids)", () => {
     expect(roles.scan.length).toBeGreaterThanOrEqual(11);
     expect(roles.request.length).toBeGreaterThanOrEqual(11);
     for (const u of all) expect(customerShop(u)?.index).toBe(SCAN_SHOP_INDEX);
+    // P5-11: the load offers go to every scan-shop member; the probes' members are left alone.
+    expect(new Set(roles.claim)).toEqual(new Set([...roles.scan, ...roles.request]));
   });
 
   it("[P2-16] gives every role at least one customer only when there are enough (else an empty role, named by the caller)", () => {
@@ -89,5 +91,6 @@ describe("[P2-16] load-map (k6 twin of the load seed's ids)", () => {
     expect(roles.probe).toHaveLength(2);
     expect(roles.scan).toHaveLength(0);
     expect(roles.request).toHaveLength(0);
+    expect(roles.claim).toHaveLength(0);
   });
 });

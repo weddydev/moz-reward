@@ -11,7 +11,7 @@ const STATUS: Record<PushState, string> = {
   webview:
     "Notifications aren't available inside this app's built-in browser. Everything still arrives in your inbox.",
   "needs-install":
-    "iPhone shows notifications only for apps on your Home Screen. Add Moz Rewards there, then turn them on in the app.",
+    "iPhone and iPad show notifications only for apps on your home screen. Add Moz Rewards there, then turn them on in the app.",
   denied:
     "Notifications are blocked for Moz Rewards in your browser settings. Allow them there and they'll start again; we won't ask here.",
   off: "Notifications are off on this device. Your inbox still gets everything.",

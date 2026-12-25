@@ -156,8 +156,9 @@ text cut off, a blank screen), **take a screenshot**, write the step number and 
    signed in, on the Wallet.
 4. Inside the installed app, do A7 once more (Request points) and approve it on the laptop: ✅ it still works.
 
-**On an iPhone (if you have one):** repeat A3–A10 in Safari. To install: Safari's **Share** button →
-**Add to Home Screen** (the app also shows a sheet **"Add Moz Rewards to your home screen"** with these steps).
+**On an iPhone (if you have one):** repeat A3–A10 in Safari. To install: Safari's **Share** button (behind
+**•••** if you can't see it) → scroll down to **Add to Home Screen** → keep **Open as Web App** on if you see it →
+**Add** (the app also shows a sheet **"Add Moz Rewards to your home screen"** with these steps).
 
 ---
 

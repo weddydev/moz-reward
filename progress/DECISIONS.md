@@ -6,6 +6,19 @@ Template:
 
 ```
 
+## 2026-12-25 — Pages stay up while the queue restarts (P5-12, KI-292, fu-A-redisqueue, lane A, autopilot)
+
+Decision: Caddy asks `/api/health/ready?for=caddy`: a replica joins once it is fully ready; after that only Postgres counts. Staging's redis-queue has 0.25 CPU instead of 0.05, so that it loads its file in seconds.
+Why: redis-queue is shared, so its restart took both replicas out and every page waited for Caddy's 503, also those that don't need the queue.
+Consequence / revisit when: accepted trade-off: a replica that alone loses its queue connection stays in rotation, so about half of the sign-ins get 503 until it reconnects.
+
+## 2026-12-25 — The host's record of lock canaries, and a restore from what may be a copy (P5-12, fu-A-p512fix2, lane A, autopilot)
+
+Decision: (1) The host records every canary it uploaded (`lock-canaries-<folder>`, 35 days); any of the last 29 days that is gone fails the nightly run, every night until it is settled or 30 days old. It replaces `first-lock-canary-<folder>` below, which no host ever had. (2) The record starts from, and is topped up by, what the bucket lists, so a rebuilt host needs no step; a move to another bucket does (RUNBOOK §6). (3) A newest base backup whose folder ends before an older folder of the same cluster fails every proof, to a time too; a real restore goes on with a WARNING. (4) A restore's listing drops what was uploaded after the target and has two limits, objects kept and pages read; the operator raises them in their own checkout.
+After the review of the same day: (5) a lock problem costs nothing of the night: `backup:dump` is written for the good dumps, then `backup:dump-failed` at once, the rest runs and the run exits 1. A dump that failed leaves `backup:dump` at the night before, so the two alerts differ without a new heartbeat name (that needs a migration). (6) A canary must have been uploaded on its date or the day after (UTC); any other counts as deleted, and is never recorded from the listing. (7) The copy line in (3) stays while the database still archives to the older folder. When one of the two folders is `<env>/wal/` itself it only warns: that name says no cluster, so a rebuild from a dump looks the same. While the database runs, `latest` still fails there on the newer WAL.
+Why: a deleted day-29 canary whose dumps were deleted too read as "no backup ran". A copied older base backup made `latest` silently older. One flood of keys blocked every target.
+Consequence / revisit when: restoring one database twice from the same backup makes proofs fail until the second one's WAL passes the first's.
+
 ## 2026-12-25 — What a restore does with objects someone added to the bucket (P5-12, fu-A-p512fix, lane A, autopilot)
 
 Decision: (1) an object in a base backup's folder uploaded more than 5 s after its stop sentinel is left out with a WARNING (wal-g 3.0.9 uploads the sentinel last: its source, and a test against MinIO); 5 s covers clocks that differ between storage nodes. (2) Every partition `files_metadata.json` lists must be there: wal-g restores without a missing one and says nothing. (3) A sentinel added before the target is not worked around: it is chosen and fails, and the operator picks an earlier target. (4) The host keeps the date of its first lock canary (`first-lock-canary-<folder>`), so deleting every old canary no longer looks like a new host.

@@ -5,9 +5,9 @@
 // Two constant-arrival scenarios (requests start on schedule whatever the latency, so a slow server shows up as
 // latency and dropped iterations, never as a quietly lower rate):
 //   mix    RATE req/s (30) for DURATION (15m): 70% browse (landing, shop landing, offers, wallet, shop page),
-//          20% customer actions (Request points, Send privately), 10% staff (requests list, dashboard, a request
-//          approved from the scan shop). Claim isn't sent: the load seed has no offers or reward stock (P3-14 adds
-//          them); named on the `k6-flows-skipped:` line.
+//          20% customer actions (Request points, Send privately, and one in ten a claim: "My offers", then one of the
+//          offers `load-seed offers` sent the scan shop's members; without them claim is named on the
+//          `k6-flows-skipped:` line), 10% staff (requests list, dashboard, a request approved from the scan shop).
 //   scans  SCAN_RATE scans/s (10) on the scan shop from SCAN_START (5m) for SCAN_DURATION (5m): each scan reads the
 //          member's QR token from the customer's own endpoint (refreshed before expiry, never the signing key),
 //          then "verify" and "award" as the scanner page does. The scan limits (per team member, per shop; fail
@@ -37,7 +37,14 @@ import {
   shopIsActive,
 } from "./lib/load-map.js";
 import { FAIL_LINES_PER_VU, sourceIpProblem } from "./lib/load-report.js";
-import { actionIdIn, actionOutcome, chunkPaths, flightString } from "./lib/next-actions.js";
+import {
+  CLAIM_REFUSAL_CODES,
+  actionIdIn,
+  actionOutcome,
+  chunkPaths,
+  flightString,
+  flightStrings,
+} from "./lib/next-actions.js";
 import {
   FAILURE_CLASSES,
   RECORDING_THRESHOLDS,
@@ -73,6 +80,7 @@ const ROLES = scanShopRoles(
 );
 const byUser = new Map(ALL.map((c) => [c.userId, c]));
 const SCAN_TARGETS = ROLES.scan.map((u) => byUser.get(u));
+const CLAIM_CUSTOMERS = ROLES.claim.map((u) => byUser.get(u));
 const APPROVE_CUSTOMERS = ROLES.request.map((u) => byUser.get(u));
 // Signed-in browsing and customer actions: active shops outside the scan shop (a paused or closed shop answers its
 // members' requests with FORBIDDEN, which is right, but would read as a failure here).
@@ -91,6 +99,8 @@ const FLOWS = [
   "customer-shop-page",
   "request",
   "feedback",
+  "my-offers",
+  "claim",
   "dashboard-home",
   "dashboard-requests",
   "approve-request",
@@ -209,7 +219,7 @@ function page(path, cookie, name, shopIndex) {
 }
 
 /** A server action called as the browser does; returns the flight body when the server answered (ok or refused). */
-function action(path, cookie, id, input, name) {
+function action(path, cookie, id, input, name, refusalCodes) {
   const res = http.post(`${BASE_URL}${path}`, JSON.stringify([input]), {
     headers: headers(cookie, {
       Accept: "text/x-component",
@@ -221,7 +231,8 @@ function action(path, cookie, id, input, name) {
   });
   trend[name].add(res.timings.duration);
   const body = String(res.body || "");
-  const outcome = res.status === 200 ? actionOutcome(body) : { kind: "failed", code: null };
+  const outcome =
+    res.status === 200 ? actionOutcome(body, refusalCodes) : { kind: "failed", code: null };
   check(res, { [`${name} answered`]: () => outcome.kind !== "failed" });
   outcomes[outcome.kind][name].add(1);
   if (outcome.kind === "refused") REFUSAL_COUNTERS[outcome.code].add(1);
@@ -284,14 +295,20 @@ export function setup() {
   if (!ids.request && scanShopPage && APPROVE_CUSTOMERS[0])
     ids.request = findAction(scanShopPage, APPROVE_CUSTOMERS[0].cookie, "requestPointsAction");
 
-  const skipped = ["claim"];
+  // Offers there are only after `load-seed offers`: one member's "My offers" page says.
+  const claimer = CLAIM_CUSTOMERS[0];
+  if (claimer && offersOf(claimer, "setup").length > 0)
+    ids.claim = findAction("/offers/saved", claimer.cookie, "claimOfferAction");
+
+  const skipped = [];
+  if (!ids.claim) skipped.push("claim");
   if (ACTIVE.length === 0) skipped.push("signed-in-browse", "customer-actions");
   if (!ids.request) skipped.push("request");
   if (!ids.feedback) skipped.push("feedback");
   if (STAFF.length === 0) skipped.push("staff");
   if (!ids.approve || APPROVE_CUSTOMERS.length === 0) skipped.push("approve");
   if (!ids.verify || !ids.award || SCAN_TARGETS.length === 0) skipped.push("scans");
-  console.log(`k6-flows-skipped: ${skipped.join(",")}`);
+  console.log(`k6-flows-skipped: ${skipped.length > 0 ? skipped.join(",") : "none"}`);
   console.log(
     `k6-launch-inputs: customers ${String(ALL.length)} active ${String(ACTIVE.length)} scan-targets ${String(
       SCAN_TARGETS.length,
@@ -311,7 +328,36 @@ function browse() {
   return page(`/shops/${customer.shopId}`, customer.cookie, "customer-shop-page", customer.index);
 }
 
+/** The offers sent to `customer`, from their own "My offers" page. */
+function offersOf(customer, kind) {
+  const res =
+    kind === "setup"
+      ? http.get(`${BASE_URL}/offers/saved`, {
+          headers: headers(customer.cookie),
+          tags: { kind: "setup" },
+        })
+      : page("/offers/saved", customer.cookie, "my-offers");
+  return res.status === 200 ? flightStrings(res.body, "offerId") : [];
+}
+
+/** One claim as a member makes it: open "My offers", claim one of them. The answer holds a live code: never printed. */
+function claim(claimId) {
+  const customer = pick(CLAIM_CUSTOMERS);
+  const offers = offersOf(customer, "page");
+  if (offers.length === 0) return null;
+  return action(
+    "/offers/saved",
+    customer.cookie,
+    claimId,
+    { offerId: pick(offers) },
+    "claim",
+    CLAIM_REFUSAL_CODES,
+  );
+}
+
 function customerAction(ids) {
+  // Few: ~540 in 15 min at 30 req/s, for ~210 members with two load offers each (the rest are refused, counted).
+  if (ids.claim && Math.random() < 0.1) return claim(ids.claim);
   const customer = ACTIVE.length > 0 ? pick(ACTIVE) : null;
   if (!customer) return browse();
   if (Math.random() < 0.5 && ids.request)

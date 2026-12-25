@@ -23,10 +23,14 @@
  * can upload objects validly encrypted to the public key. So object keys are matched against an allowlist and
  * never used as paths (local and container names are built here), sizes are capped, the timeline is pinned to
  * the base backup's, the oldest version of each key is used, and the server log is parsed for two known lines
- * only, never printed (it can quote row values). Nothing added more than WAL_SLACK_MS after the target can stop a
- * restore to it: sentinels and WAL count by upload time, and what is added to a base backup after its sentinel (which
- * wal-g uploads last) is left out. Something added earlier can still stop the restore, always with an error or a
- * WARNING, never by quietly choosing less: restore to a time well before it was added (RUNBOOK §6).
+ * only, never printed (it can quote row values). What is added more than WAL_SLACK_MS after the target counts for
+ * nothing (only MAX_PAGES of it stop the listing): objects count by upload time, and what is added to a base backup
+ * after its sentinel (which wal-g uploads last) is left out. What is added earlier can stop the restore, with an error.
+ *
+ * It can also PASS and give back older or changed data: whoever holds the token can copy a genuine base backup with its
+ * first WAL files into a newer folder, or forge a complete one, and `latest` takes the newest. WAL that goes further in
+ * another folder is named (mayBeCopy; a proof fails on it when both folders name one cluster), but a forger can fake
+ * that too. After a possible leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
  */
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { once } from "node:events";
@@ -59,11 +63,14 @@ export const WAL_SLACK_MS = 30 * 60_000;
 /** A week of WAL at one segment a minute is ~10k objects; base backups are weekly. */
 export const MAX_OBJECTS = 30_000;
 export const MAX_BYTES = 8 * 1024 ** 3;
-const MAX_LISTED = 200_000;
+/** Objects a listing keeps (uploaded by the time that matters): bounds the memory. */
+export const MAX_LISTED = 200_000;
+/** Listing pages of up to 1,000 keys, kept or not: bounds the time (one request each). */
+export const MAX_PAGES = 2_000;
 export const MAX_SENTINELS = 100;
 /** An upload to a base backup this long after its stop sentinel was not made by wal-g (its sentinel goes up last). */
 export const BASE_SLACK_MS = 5_000;
-const MAX_JSON_BYTES = 1024 * 1024;
+export const MAX_JSON_BYTES = 1024 * 1024;
 /** A WAL segment is 16 MiB before compression. */
 const MAX_WAL_PLAIN = 64 * 1024 * 1024;
 const MAX_DATA_PLAIN = 4 * 1024 ** 3;
@@ -258,13 +265,14 @@ export function missingParts(filesMetadata: unknown, names: string[]): string[] 
   if (typeof sets !== "object" || sets === null) return null;
   const listed = Object.keys(sets);
   if (listed.length === 0) return null;
-  return listed.filter((part) => !names.some((n) => n.endsWith(`/tar_partitions/${part}`)));
+  const have = new Set(names.map((n) => n.split("/tar_partitions/")[1]));
+  return listed.filter((part) => !have.has(part));
 }
 
 /**
  * What the restore needs from the base backup's own WAL folder: its files and sentinel (without what was added after
  * it), and its timeline's WAL from its start segment up to WAL_SLACK_MS after the target. Throws on an unknown file in
- * the base backup, a missing file or start segment, or more than MAX_OBJECTS / MAX_BYTES.
+ * the base backup, a missing file or start segment, a JSON file over MAX_JSON_BYTES, or more than MAX_OBJECTS / MAX_BYTES.
  */
 export function selectObjects(
   objects: Map<string, Version>,
@@ -326,6 +334,11 @@ export function selectObjects(
       `${String(selected.length)} objects to fetch, more than ${String(MAX_OBJECTS)}: take a newer base backup (moz-backup base)`,
     );
   }
+  // By the listed size, before any download (fetchTo takes no more bytes than listed).
+  for (const s of selected) {
+    if (s.kind === "json" && s.size > MAX_JSON_BYTES)
+      fail(`${printable(s.key)} is larger than ${String(MAX_JSON_BYTES)} bytes`);
+  }
   const bytes = selected.reduce((sum, s) => sum + s.size, 0);
   if (bytes > MAX_BYTES) fail(`${String(bytes)} bytes to fetch, more than ${String(MAX_BYTES)}`);
   return selected.sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -381,6 +394,66 @@ export function newerWalElsewhere(
       from: new Date(later.reduce((a, b) => Math.min(a, b))),
       to: new Date(newest(later)),
     }));
+}
+
+export interface HigherWal {
+  folder: string;
+  /** The last segment there (timeline + segment number), and the last one in the chosen folder. */
+  last: string;
+  own: string;
+}
+
+/**
+ * The folders of the same database cluster whose WAL (uploaded by `until`) goes further than the chosen folder's: a
+ * later segment, or a later timeline. Every `wal-on` goes on where the folder before it stopped, so the chosen, newest
+ * one should be the furthest; a copy of an older base backup and its first WAL files is not. The chosen folder counts
+ * with all that is listed (its first segments can be uploaded just after `until`). A folder without a cluster id ("")
+ * counts as the same cluster.
+ */
+export function higherWalElsewhere(
+  objects: Map<string, Version>,
+  env: BackupEnv,
+  folder: string,
+  until: Date,
+): HigherWal[] {
+  const last = new Map<string, string>();
+  for (const v of objects.values()) {
+    const at = inArchive(v.key, env);
+    if (!at?.rest.startsWith("wal_005/")) continue;
+    const wal = walFile(at.rest.slice("wal_005/".length));
+    if (!wal) continue;
+    if (at.folder !== folder && (v.lastModified?.getTime() ?? Infinity) > until.getTime()) continue;
+    const segment = `${wal.tli}${wal.segno}`;
+    if (segment > (last.get(at.folder) ?? "")) last.set(at.folder, segment);
+  }
+  const cluster = (f: string) => f.split("-")[0] ?? "";
+  const own = last.get(folder) ?? "";
+  return [...last]
+    .filter(([other, segment]) => other !== folder && segment > own)
+    .filter(([other]) => other === "" || folder === "" || cluster(other) === cluster(folder))
+    .map(([other, segment]) => ({ folder: other, last: segment, own }));
+}
+
+/**
+ * Which of those say that the chosen base backup may be a copy: all but a newer folder without a base backup of its own
+ * whose newer WAL `newer` names already (a `wal-on` whose base backup failed). `sameCluster` is false when either folder
+ * is `<env>/wal/` itself: that names no cluster, so it may be another database's WAL (rebuilt from a dump since).
+ */
+export function mayBeCopy(
+  higher: HigherWal[],
+  newer: OtherWal[],
+  folder: string,
+  bases: { folder: string }[],
+): (HigherWal & { sameCluster: boolean })[] {
+  const stamp = (f: string) => f.split("-")[1] ?? "";
+  return higher
+    .filter(
+      (h) =>
+        stamp(h.folder) <= stamp(folder) ||
+        bases.some((b) => b.folder === h.folder) ||
+        !newer.some((w) => w.folder === h.folder),
+    )
+    .map((h) => ({ ...h, sameCluster: h.folder !== "" && folder !== "" }));
 }
 
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
@@ -531,17 +604,51 @@ export interface PitrResult extends VerifyResult {
 }
 
 /**
- * Every object under `prefix`: each version where the bucket keeps them (B2), else each current object (R2 has
- * no versions and no ListObjectVersions; its uploads are write-once or plain overwrites, so there is one each).
+ * What a listing keeps, page by page: nothing uploaded after `notAfter`, so a flood of keys added later can't use up
+ * MAX_LISTED. An object without an upload time is kept: selectObjects names it.
+ */
+class Listing {
+  readonly kept: Version[] = [];
+  private pages = 0;
+  constructor(
+    private readonly prefix: string,
+    private readonly notAfter: Date,
+  ) {}
+
+  add(v: Version): void {
+    if ((v.lastModified?.getTime() ?? 0) <= this.notAfter.getTime()) this.kept.push(v);
+  }
+
+  /** After each page, with whether another one follows. */
+  endPage(more: boolean): void {
+    this.pages++;
+    if (this.kept.length > MAX_LISTED) {
+      fail(
+        `more than ${String(MAX_LISTED)} objects under ${this.prefix} from before ${this.notAfter.toISOString()} (RUNBOOK §6 "Too many objects")`,
+      );
+    }
+    if (more && this.pages >= MAX_PAGES) {
+      fail(
+        `more than ${String(MAX_PAGES)} pages of objects under ${this.prefix} (RUNBOOK §6 "Too many objects")`,
+      );
+    }
+  }
+}
+
+/**
+ * Every object under `prefix` uploaded by `notAfter`: each version where the bucket keeps them (B2), else each current
+ * object (R2 has no versions and no ListObjectVersions; its uploads are write-once or plain overwrites, so there is one
+ * each).
  */
 export async function listWalObjects(
   s3: Pick<S3Client, "send">,
   bucket: string,
   prefix: string,
   versioned: boolean,
+  notAfter: Date,
 ): Promise<Version[]> {
-  if (versioned) return listVersions(s3, bucket, prefix);
-  const out: Version[] = [];
+  if (versioned) return listVersions(s3, bucket, prefix, notAfter);
+  const out = new Listing(prefix, notAfter);
   let token: string | undefined;
   do {
     const page = await s3.send(
@@ -549,20 +656,21 @@ export async function listWalObjects(
     );
     for (const v of page.Contents ?? []) {
       if (v.Key && typeof v.Size === "number")
-        out.push({ key: v.Key, size: v.Size, lastModified: v.LastModified });
+        out.add({ key: v.Key, size: v.Size, lastModified: v.LastModified });
     }
-    if (out.length > MAX_LISTED) fail(`more than ${String(MAX_LISTED)} objects under ${prefix}`);
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    out.endPage(token !== undefined);
   } while (token);
-  return out;
+  return out.kept;
 }
 
 async function listVersions(
   s3: Pick<S3Client, "send">,
   bucket: string,
   prefix: string,
+  notAfter: Date,
 ): Promise<Version[]> {
-  const out: Version[] = [];
+  const out = new Listing(prefix, notAfter);
   let keyMarker: string | undefined;
   let versionMarker: string | undefined;
   do {
@@ -576,7 +684,7 @@ async function listVersions(
     );
     for (const v of page.Versions ?? []) {
       if (v.Key && typeof v.Size === "number") {
-        out.push({
+        out.add({
           key: v.Key,
           versionId: v.VersionId,
           size: v.Size,
@@ -584,11 +692,11 @@ async function listVersions(
         });
       }
     }
-    if (out.length > MAX_LISTED) fail(`more than ${String(MAX_LISTED)} objects under ${prefix}`);
     keyMarker = page.IsTruncated ? page.NextKeyMarker : undefined;
     versionMarker = page.IsTruncated ? page.NextVersionIdMarker : undefined;
+    out.endPage(keyMarker !== undefined);
   } while (keyMarker);
-  return out;
+  return out.kept;
 }
 
 const versionArg = (v: Version) =>
@@ -898,8 +1006,9 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         forcePathStyle: true,
         credentials: o.credentials,
       });
+      const notAfter = new Date(until.getTime() + WAL_SLACK_MS);
       const { objects, overwritten } = oldestVersions(
-        await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned),
+        await listWalObjects(s3, bucket, `${o.env}/wal/`, o.constants.versioned, notAfter),
       );
 
       const { newest: sentinels, left } = sentinelsBefore(objects, o.env, until);
@@ -932,14 +1041,30 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       if (gap)
         log(`WARNING: WAL segment ${gap} is missing from the archive: replay cannot pass it`);
       const tli = BASE.exec(chosen.base)?.[1] ?? "";
-      const lost = newerWalElsewhere(objects, o.env, chosen.folder, tli, until).map(
+      const newer = newerWalElsewhere(objects, o.env, chosen.folder, tli, until);
+      const lost = newer.map(
         (w) =>
-          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use`,
+          `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on ${o.env}' on its host (RUNBOOK §6)`,
       );
-      // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would.
-      // A lost host is still restored: the loss is named, now and in the result.
-      if (lost.length > 0 && o.target === "latest" && !volume) fail(lost.join("; "));
-      for (const line of lost) log(`WARNING: ${line}`);
+      const copies = mayBeCopy(
+        higherWalElsewhere(objects, o.env, chosen.folder, until),
+        newer,
+        chosen.folder,
+        candidates,
+      ).map((h) => ({
+        ...h,
+        line: `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`,
+      }));
+      const further = copies.map((h) => h.line);
+      // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would. A
+      // base backup that may be a copy proves nothing at any time, but only the same cluster's WAL is reason enough to
+      // fail. A lost host is still restored: both are named, now and in the result.
+      const refused = [
+        ...(o.target === "latest" ? lost : []),
+        ...copies.filter((h) => h.sameCluster).map((h) => h.line),
+      ];
+      if (refused.length > 0 && !volume) fail(refused.join("; "));
+      for (const line of [...lost, ...further]) log(`WARNING: ${line}`);
       const touched = overwritten.filter((k) => selected.some((s) => s.key === k));
       if (touched.length > 0) {
         log(
@@ -951,8 +1076,6 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       await pool(selected, 8, async (s, i) => {
         const first = await fetchTo(s3, bucket, s, files[i] ?? "");
         if (s.kind === "json") {
-          if (s.size > MAX_JSON_BYTES)
-            fail(`${printable(s.key)} is larger than ${String(MAX_JSON_BYTES)} bytes`);
           try {
             JSON.parse(readFileSync(files[i] ?? "", "utf8"));
           } catch {
@@ -1148,7 +1271,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
           : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
       ];
       log(checks[0] ?? "");
-      checks.push(...lost.map((line) => `wal_folder|warn|${line}`));
+      checks.push(...[...lost, ...further].map((line) => `wal_folder|warn|${line}`));
 
       const sql = readFileSync(path.join(o.repoRoot, "infra", "backup", "checks.sql"), "utf8");
       const r = dx(

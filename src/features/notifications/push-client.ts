@@ -1,7 +1,7 @@
 /**
  * Web Push in the browser (P3-07; PRODUCT §9, DESIGN §11; security design MUSTs 1, 7). Permission is asked only from a
  * press (`turnOnPush` calls `Notification.requestPermission()` first thing in the click), never on load; a denied or
- * revoked permission is shown, never re-asked. iOS offers push only to the installed app (standalone): in a Safari tab
+ * revoked permission is shown, never re-asked. iOS offers push only to the installed app (standalone): in a browser tab
  * the state is "needs-install" and the screens show the Add to Home Screen steps instead.
  *
  * `rebindPush` runs on each signed-in load: an existing subscription is tied to the current session again (MUST 7), and

@@ -12,10 +12,14 @@ import type { Redis } from "ioredis";
  * Health endpoints (P0-13, ARCHITECTURE §11):
  *  - `/api/health/live`: the process answers. Public, no detail, no I/O.
  *  - `/api/health/ready`: this web process can serve (Postgres and redis-queue answer, on both the `limiter`
- *    and the shared limiter's own `ratelimit` connection). Used by Caddy and deploys; 503 takes the container out
- *    of rotation. KI-238: probing `ratelimit` here also opens it before the replica takes traffic, so a fresh
+ *    and the shared limiter's own `ratelimit` connection). Used by deploys and UptimeRobot, and by Caddy as
+ *    `?for=caddy` (below); 503 takes the container out of rotation. KI-238: probing `ratelimit` here also opens it before the replica takes traffic, so a fresh
  *    replica's first auth request doesn't pay its TLS connect inside the 750 ms verdict deadline (fail closed). The worker is *not* part of it: a stopped worker must
  *    not take the web down.
+ *  - `/api/health/ready?for=caddy` (KI-292): the same until this process has been ready once; from then on only
+ *    Postgres counts. redis-queue is shared, so its restart took both replicas out and every page waited 10 s for
+ *    Caddy's 503, also those whose limits fail open. In rotation the app answers by itself (SECURITY §6: auth and
+ *    money refuse with 503, public reads go on).
  *  - `/api/health/worker`: the worker's health monitor ticked within 3 min (UptimeRobot, P0-15).
  * Everyone gets the status only. The per-check detail (latencies, cache, worker age) needs
  * `Authorization: Bearer <HEALTH_TOKEN>` (hasHealthToken); without HEALTH_TOKEN there is no detail at all. Results are
@@ -126,6 +130,10 @@ export function hasHealthToken(
   return timingSafeEqual(digest(given), digest(expected));
 }
 
+/** Whether this process has ever been ready (`?for=caddy` above). */
+export type ReadySeen = { ready: boolean };
+const readySeen: ReadySeen = { ready: false };
+
 const NO_STORE = { "cache-control": "no-store" } as const;
 
 export function liveResponse(): Response {
@@ -136,12 +144,15 @@ export async function readyResponse(
   request: Request,
   report: () => Promise<ReadyReport> = memoisedReady,
   token: string | undefined = env().HEALTH_TOKEN,
+  seen: ReadySeen = readySeen,
 ): Promise<Response> {
   const r = await report();
-  const body = hasHealthToken(request, token)
-    ? { status: r.ok ? "ok" : "fail", checks: r.checks }
-    : { status: r.ok ? "ok" : "fail" };
-  return Response.json(body, { status: r.ok ? 200 : 503, headers: NO_STORE });
+  if (r.ok) seen.ready = true;
+  const forCaddy = new URL(request.url).searchParams.get("for") === "caddy";
+  const ok = r.ok || (forCaddy && seen.ready && r.checks.db.ok);
+  const status = ok ? "ok" : "fail";
+  const body = hasHealthToken(request, token) ? { status, checks: r.checks } : { status };
+  return Response.json(body, { status: ok ? 200 : 503, headers: NO_STORE });
 }
 
 export async function workerResponse(

@@ -1,4 +1,4 @@
-# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.3 GB, cpus 1.5 in total) so it
+# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.3 GB, cpus 1.65 in total) so it
 # can never starve production. memswap_limit = mem_limit: staging containers never swap (AC7).
 # Change this file and RESOURCES.md together (infra/compose.test.ts compares them).
 
@@ -81,14 +81,15 @@ services:
   redis-queue:
     mem_limit: 256m
     memswap_limit: 256m
-    cpus: 0.05
-    command: ["redis-server", "/etc/redis/redis.conf", "--maxmemory", "192mb"]
+    # KI-292: at 0.05 a restart needed 107 s to load the append-only file.
+    cpus: 0.25
+    command: ["--maxmemory", "192mb"]
 
   redis-cache:
     mem_limit: 192m
     memswap_limit: 192m
     cpus: 0.05
-    command: ["redis-server", "/etc/redis/redis.conf", "--maxmemory", "128mb"]
+    command: ["--maxmemory", "128mb"]
 
 networks:
   # Cloudflare → Caddy. A fixed bridge name, so moz-origin-firewall can match it in DOCKER-USER; no masquerade,

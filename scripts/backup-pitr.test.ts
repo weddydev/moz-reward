@@ -8,11 +8,16 @@ import {
   BASE_SLACK_MS,
   baseFile,
   chooseBase,
+  higherWalElsewhere,
   inArchive,
   lastReplayed,
   listWalObjects,
   LiteralBody,
+  MAX_JSON_BYTES,
+  MAX_LISTED,
+  MAX_PAGES,
   MAX_SENTINELS,
+  mayBeCopy,
   missingParts,
   newerWalElsewhere,
   oldestVersions,
@@ -177,6 +182,75 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
     const moved = asMap([...list.values(), v(`staging/wal/${F2}/wal_005/000000020000000000000007.zst`, at(-55_000))]); // prettier-ignore
     expect(newerWalElsewhere(moved, "staging", F1, "00000001", target).map((w) => w.folder)).toEqual([F1, F2]); // prettier-ignore
   });
+
+  describe("[P5-12] a copy of an older base backup and its first WAL under a newer folder name", () => {
+    const seg = (folder: string, name: string, ms: number) =>
+      v(`staging/wal/${folder === "" ? "" : `${folder}/`}wal_005/${name}.zst`, at(ms));
+    const s1 = (n: number) => `0000000100000000000000${n.toString(16).toUpperCase().padStart(2, "0")}`; // prettier-ignore
+    const higher = (list: Version[], folder: string, until = target) =>
+      higherWalElsewhere(asMap(list), "staging", folder, until);
+
+    it("[P5-12] names the folder whose WAL goes further, though every file of it was uploaded earlier", () => {
+      const genuine = [seg(F1, s1(5), -90_000), seg(F1, s1(0x30), -60_000)];
+      const copy = [seg(F2, s1(5), -30_000), seg(F2, s1(6), -29_000)];
+      const list = [...genuine, ...copy];
+      // By upload time alone nothing is newer than the copy: a restore to the latest was older in silence.
+      expect(newerWalElsewhere(asMap(list), "staging", F2, "00000001", target)).toEqual([]);
+      expect(higher(list, F2)).toEqual([{ folder: F1, last: s1(0x30), own: s1(6) }]);
+      // The genuine folder is the furthest: nothing to say when it is the one chosen.
+      expect(higher(list, F1)).toEqual([]);
+      // Elsewhere only what was there by the target counts; the chosen folder's first segment may come just after it.
+      expect(higher(list, F2, at(-70_000))).toEqual([]);
+    });
+
+    it("[P5-12] a folder without a cluster id (WAL from before the folders) counts, on either side; another cluster doesn't", () => {
+      const other = "7588269999999999999-20261224T200000Z";
+      const list = [seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000), seg(other, s1(0x40), -80_000)]; // prettier-ignore
+      expect(higher(list, F2)).toEqual([{ folder: "", last: s1(0x30), own: s1(6) }]);
+      const into = [seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)];
+      expect(higher(into, "")).toEqual([{ folder: F1, last: s1(0x30), own: s1(6) }]);
+    });
+
+    it("[P5-12] a later timeline is further than any segment of an earlier one (wal-on after a restore is no copy)", () => {
+      const t2 = (n: number) => s1(n).replace(/^00000001/, "00000002");
+      const afterRestore = [seg(F1, s1(0x30), -90_000), seg(F2, t2(0x10), -30_000)];
+      expect(higher(afterRestore, F2)).toEqual([]);
+      const copyOfOld = [seg(F1, t2(0x10), -90_000), seg(F2, s1(0x30), -30_000)];
+      expect(higher(copyOfOld, F2)).toEqual([{ folder: F1, last: t2(0x10), own: s1(0x30) }]);
+    });
+
+    const suspects = (list: Version[], folder: string, bases: string[]) =>
+      mayBeCopy(
+        higher(list, folder),
+        newerWalElsewhere(asMap(list), "staging", folder, "00000001", target),
+        folder,
+        bases.map((f) => ({ folder: f })),
+      ).map((h) => [h.folder, h.sameCluster]);
+
+    it("[P5-12] a copy is still named while the database goes on archiving to the folder it was copied from", () => {
+      const list = [seg(F1, s1(5), -90_000), seg(F2, s1(5), -30_000), seg(F1, s1(0x30), -10_000)];
+      expect(newerWalElsewhere(asMap(list), "staging", F2, "00000001", target)).toHaveLength(1);
+      expect(suspects(list, F2, [F1, F2])).toEqual([[F1, true]]);
+      // The older folder's own base backups have aged out: a wal-on never goes back to an older folder.
+      expect(suspects(list, F2, [F2])).toEqual([[F1, true]]);
+      // The copy went into the older folder: the newer one has a base backup of its own, which should have been chosen.
+      const into = [seg(F2, s1(5), -90_000), seg(F1, s1(6), -30_000), seg(F2, s1(0x30), -10_000)];
+      expect(suspects(into, F1, [F1, F2])).toEqual([[F2, true]]);
+    });
+
+    it("[P5-12] a wal-on whose base backup failed or isn't finished yet is no copy: only its newer WAL is named", () => {
+      const list = [seg(F1, s1(5), -90_000), seg(F2, s1(6), -30_000)];
+      expect(newerWalElsewhere(asMap(list), "staging", F1, "00000001", target)).toHaveLength(1);
+      expect(suspects(list, F1, [F1])).toEqual([]);
+      // One late upload to the chosen folder must not hide the newer folder altogether.
+      expect(suspects([...list, seg(F1, s1(4), -20_000)], F1, [F1])).toEqual([[F2, true]]);
+    });
+
+    it("[P5-12] a folder that names no cluster may be another database's (rebuilt from a dump): never sure", () => {
+      expect(suspects([seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000)], F2, ["", F2])).toEqual([["", false]]); // prettier-ignore
+      expect(suspects([seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)], "", ["", F1])).toEqual([[F1, false]]); // prettier-ignore
+    });
+  });
 });
 
 describe("[P5-12] objects someone with the host's backup token added to the bucket", () => {
@@ -233,6 +307,25 @@ describe("[P5-12] objects someone with the host's backup token added to the buck
     ])
       // prettier-ignore
       expect(missingParts(none, have)).toBeNull();
+  });
+
+  it("[P5-12] 10,000 made-up partition names are checked at once, not one by one against every file", () => {
+    const part = (n: number) => `part_${String(n)}.tar.zst`;
+    const have = Array.from({ length: 20_000 }, (_, i) => `${dir}/tar_partitions/${part(i)}`);
+    const sets = { TarFileSets: Object.fromEntries(Array.from({ length: 10_000 }, (_, i) => [part(15_000 + i), []])) }; // prettier-ignore
+    // CPU time, not the clock: a busy laptop's other test workers don't count (KI-396).
+    const begun = process.cpuUsage();
+    expect(missingParts(sets, have)).toHaveLength(5_000);
+    const { user, system } = process.cpuUsage(begun);
+    // About 5 ms with a set; comparing every pair took many seconds.
+    expect((user + system) / 1_000).toBeLessThan(1_000);
+  });
+
+  it("[P5-12] a JSON file over the limit is refused from its listed size, before anything is downloaded", () => {
+    const sized = (size: number) =>
+      baseObjects().map((x) => (x.key.endsWith("/files_metadata.json") ? { ...x, size } : x));
+    expect(() => names(sized(MAX_JSON_BYTES + 1))).toThrow(/files_metadata\.json is larger than 1048576 bytes/); // prettier-ignore
+    expect(names(sized(MAX_JSON_BYTES))).toEqual(names(baseObjects()));
   });
 
   const sentinel = (n: number, when: Date) =>
@@ -477,7 +570,7 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
         },
       ],
     });
-    const got = await listWalObjects(client, "moz-backups-staging", "staging/wal/", false);
+    const got = await listWalObjects(client, "moz-backups-staging", "staging/wal/", false, when);
     expect(got).toEqual([
       { key: "staging/wal/wal_005/a.zst", size: 10, lastModified: when },
       { key: "staging/wal/wal_005/b.zst", size: 20, lastModified: when },
@@ -503,10 +596,51 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
         },
       ],
     });
-    const got = await listWalObjects(client, "b", "staging/wal/", true);
+    const got = await listWalObjects(client, "b", "staging/wal/", true, when);
     expect(got).toEqual([
       { key: "staging/wal/wal_005/a.zst", versionId: "v1", size: 10, lastModified: when },
     ]);
     expect(asked.map((a) => a.name)).toEqual([ListObjectVersionsCommand.name]);
   });
+
+  /** A bucket of `pages` pages of 1,000 junk keys uploaded at `uploaded`, then one page with the genuine object. */
+  const flooded = (pages: number, uploaded: Date | undefined) => {
+    let asked = 0;
+    const junk = Array.from({ length: 1_000 }, (_, i) => ({ Key: `staging/wal/0junk${String(i)}`, VersionId: "v", Size: 1, LastModified: uploaded })); // prettier-ignore
+    const genuine = [{ Key: "staging/wal/wal_005/a.zst", VersionId: "v1", Size: 10, LastModified: when }]; // prettier-ignore
+    const client = {
+      send: () => {
+        const more = asked++ < pages;
+        const list = more ? junk : genuine;
+        return Promise.resolve({ Contents: list, Versions: list, IsTruncated: more, NextContinuationToken: "t", NextKeyMarker: "k" }); // prettier-ignore
+      },
+    } as unknown as Parameters<typeof listWalObjects>[0];
+    return { client, asked: () => asked };
+  };
+  const later = new Date(when.getTime() + 1);
+
+  it.each([false, true])(
+    "[P5-12] a flood of keys uploaded after the time limit is dropped page by page (versions: %s)",
+    async (versioned) => {
+      const { client, asked } = flooded(MAX_LISTED / 1_000 + 1, later);
+      const got = await listWalObjects(client, "b", "staging/wal/", versioned, when);
+      expect(got.map((o) => o.key)).toEqual(["staging/wal/wal_005/a.zst"]);
+      expect(asked()).toBe(MAX_LISTED / 1_000 + 2);
+    },
+  );
+
+  it.each([false, true])(
+    "[P5-12] what is kept and how long the listing runs both have a limit (versions: %s)",
+    async (versioned) => {
+      const kept = flooded(MAX_PAGES, when);
+      await expect(listWalObjects(kept.client, "b", "staging/wal/", versioned, when)).rejects.toThrow(/^more than 200000 objects under staging\/wal\/ from before .* \(RUNBOOK §6/); // prettier-ignore
+      expect(kept.asked()).toBe(MAX_LISTED / 1_000 + 1);
+      const long = flooded(MAX_PAGES + 10, later);
+      await expect(listWalObjects(long.client, "b", "staging/wal/", versioned, when)).rejects.toThrow(/^more than 2000 pages of objects under staging\/wal\/ \(RUNBOOK §6/); // prettier-ignore
+      expect(long.asked()).toBe(MAX_PAGES);
+      // An object without an upload time is kept: what needs it fails by name instead of missing it.
+      const untimed = await listWalObjects(flooded(1, undefined).client, "b", "staging/wal/", versioned, when); // prettier-ignore
+      expect(untimed).toHaveLength(1_001);
+    },
+  );
 });

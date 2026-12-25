@@ -292,6 +292,42 @@ test.describe("[P5-09] keyboard only", () => {
     });
   }
 
+  test("[P5-14] on a slow connection the watchers arrive after the first press: focus is still kept", async ({
+    page,
+    signInAs,
+  }) => {
+    const { userId } = await signInAs("customer", { profile: true });
+    const shop = await seedShop(page, { memberUserId: userId, visits: 1 });
+    // The one chunk that carries `keepFocus` waits until the button it should answer for is gone (KI-289).
+    let release = (): void => undefined;
+    const pressed = new Promise<void>((resolve) => (release = resolve));
+    let held = 0;
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      const response = await route.fetch();
+      const body = await response.text();
+      if (body.includes("data-focus-landing")) {
+        held += 1;
+        await pressed;
+      }
+      await route.fulfill({ response, body });
+    });
+    await page.goto(`/shops/${shop.shopId}?rate=1`);
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    await sheet.getByRole("radio", { name: "5 stars" }).focus();
+    await page.keyboard.press(" ");
+    const submit = sheet.getByTestId("review-submit");
+    await submit.focus();
+    await page.keyboard.press("Enter");
+    await expect(submit).toHaveCount(0);
+    expect(held, "the watchers' chunk was asked for and held").toBe(1);
+    await expect(page.locator("body")).toBeFocused();
+    release();
+    await expect(sheet.getByTestId("review-actions")).toBeFocused({ timeout: SERVER_MS });
+    await page.keyboard.press("Tab");
+    await expect(sheet.getByRole("button", { name: "Post on Google" })).toBeFocused();
+  });
+
   test("[J6] the owner posts a Daily Drop; an unfinished form points at what is missing", async ({
     page,
     signInAs,

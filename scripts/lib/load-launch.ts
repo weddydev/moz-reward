@@ -69,6 +69,27 @@ const CLOCK_SLACK_MS = 5_000;
 export const k6ConsoleLines = (out: string): string =>
   out.replace(/^time="[^"]*" level=[a-z]+ msg="(.*)" source=console\r?$/gm, "$1");
 
+/** The claim line's counts, or null when nobody claimed (k6 leaves out a flow without a request). */
+function claimCounts(k6Out: string): { ok: number; failed: number } | null {
+  const m = /^k6-flow: claim n \d+ ok (\d+) refused \d+ failed (\d+) /m.exec(k6Out);
+  return m && { ok: Number(m[1]), failed: Number(m[2]) };
+}
+
+/**
+ * What launch.js (its `k6ConsoleLines`) didn't run or didn't prove: a run's verdict is then NOT VERIFIED for it.
+ * `mix`: the run sends the 70/20/10 mix, the only part that claims (a P5-11 profile may leave it out).
+ */
+export function unprovenFlows(k6Out: string, mix = true): { skipped: string[]; claim: string[] } {
+  const skipped = (/^k6-flows-skipped: (.*)$/m.exec(k6Out)?.[1] ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "" && s !== "none" && (mix || s !== "claim"));
+  // Refusals alone (every offer claimed by an earlier run) prove nothing about claims, as in the smoke (P3-14 step
+  // K), and neither does a run in which nobody claimed.
+  const proven = !mix || skipped.includes("claim") || (claimCounts(k6Out)?.ok ?? 0) > 0;
+  return { skipped, claim: proven ? [] : ["claim (no successful one)"] };
+}
+
 const linesStarting = (text: string, re: RegExp): string[] =>
   text.split(/\r?\n/).filter((l) => re.test(l));
 
@@ -96,6 +117,9 @@ export function launchVerdict(r: LaunchResult): {
         : `k6: exit ${String(r.k6Code)} without a summary`,
     );
   }
+  // Claims are too few to reach k6's thresholds, which count every request of the run.
+  const claimsFailed = claimCounts(k6Out)?.failed ?? 0;
+  if (claimsFailed > 0) reasons.push(`claim: ${String(claimsFailed)} failed`);
   if (r.sseCode !== 0) {
     const fail = /^sse-hold: verdict fail: (.+)$/m.exec(r.sseOut)?.[1];
     reasons.push(`sse: ${fail ?? `exit ${String(r.sseCode)} without a verdict`}`);
@@ -118,13 +142,9 @@ export function launchVerdict(r: LaunchResult): {
     else if (worst >= r.maxLagSec)
       reasons.push(`queue lag ${String(worst)} s ≥ ${String(r.maxLagSec)} s`);
   } else lines.push("queue-lag: not sampled (QUEUE_LAG=off)");
-  // Claim is always skipped until P3-14 seeds offers (named in launch.js); any other skipped flow isn't verified.
-  const skipped = (/^k6-flows-skipped: (.*)$/m.exec(k6Out)?.[1] ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s !== "" && s !== "claim");
+  const { skipped, claim } = unprovenFlows(k6Out);
   // No queue-lag reading (QUEUE_LAG=off) is no evidence: NOT VERIFIED, never "launch: pass" (review C2, 7 Dec).
-  const unchecked = r.lags === null ? ["queue-lag"] : [];
+  const unchecked = [...claim, ...(r.lags === null ? ["queue-lag"] : [])];
   const pass = reasons.length === 0;
   const why = [
     ...(skipped.length > 0 ? [`flows skipped: ${skipped.join(",")}`] : []),
