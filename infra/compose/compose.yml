@@ -8,9 +8,10 @@
 #   MOZ_WORKER_ENV  optional: the worker's env file (default ${MOZ_ETC}/env/worker.env)
 #   MOZ_ETC       /etc/moz/<env>      root-only env files, TLS material, ACL files, Postgres superuser password
 #   MOZ_DATA      /var/lib/moz/<env>  Caddy access logs (System page aggregation, C-35)
-#   MOZ_INFRA     the release's infra/ directory (Caddy's files are read-only bind mounts)
+#   MOZ_INFRA     the release's infra/ directory (Caddy's image is built from its caddy/ folder)
 # MOZ_TAG, MOZ_IMAGE and MOZ_INFRA change with every release, so a service that names one is recreated by every release.
 # Postgres and both Redis never do (KI-292: the queue reloaded for 107 s per deploy): their settings are written here.
+# Nor does Caddy (KI-293: every deploy cut the site off for seconds): its files are in an image named after their content.
 # Rules (checked by infra/compose.test.ts): no `ports:` anywhere except staging Caddy's 443 (staging.yml: until
 # launch the staging origin is locked by firewall + origin-pull certificate instead of the Tunnel, T-5); every service has a memory limit, drops all capabilities, sets no-new-privileges and a pids limit.
 
@@ -67,7 +68,10 @@ x-web: &web
 services:
   caddy:
     <<: *hardened
-    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    # `image` and `build` are in <env>.yml (KI-293). `never`: without it Compose asks Docker Hub for the name before it
+    # builds, and would run what it got. `admin off` rules out a reload, so a changed file, caddy.env or setting
+    # recreates the container.
+    pull_policy: never
     command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
     env_file: [{ path: "${MOZ_ETC:?}/env/caddy.env", required: true }]
     # Unprivileged user; port 80 inside the container's own network namespace only.
@@ -78,8 +82,6 @@ services:
       XDG_DATA_HOME: /tmp/caddy-data
       XDG_CONFIG_HOME: /tmp/caddy-config
     volumes:
-      - ${MOZ_INFRA:?}/caddy/common.caddy:/etc/caddy/common.caddy:ro
-      - ${MOZ_INFRA:?}/caddy/maintenance:/srv/maintenance:ro
       - ${MOZ_DATA:?}/caddy-logs:/var/log/caddy
     tmpfs:
       - /tmp:size=16m,mode=1777

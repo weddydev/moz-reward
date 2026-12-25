@@ -16,8 +16,9 @@ import { findBash } from "../../scripts/lib/find-bash";
  * the three health URLs pass a Bearer token on; every other Authorization header is stripped. The host firewall (moz-origin-firewall) is tested separately.
  */
 const root = path.resolve(import.meta.dirname, "..", "..");
+// The Caddy the stacks run: the base of infra/caddy/Dockerfile.
 const CADDY =
-  "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0";
+  /^FROM (\S+)$/m.exec(readFileSync(path.join(root, "infra/caddy/Dockerfile"), "utf8"))?.[1] ?? "";
 const NAME = `moz-caddy-mtls-${String(process.pid)}`;
 // An echo upstream answering for web-1/web-2: its body shows the Authorization header the app would receive.
 const NET = `${NAME}-net`;
