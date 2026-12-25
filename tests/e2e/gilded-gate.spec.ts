@@ -809,12 +809,22 @@ test.describe("[PD-09] font blocked", () => {
   });
 });
 
-/** One throttled load of the gate on `tier`: frame intervals from rAF during the convergence (300–1250 ms). */
+/**
+ * Where the p95 window starts, in ms after the gate. On the full tier Next.js and React start up on the same thread
+ * until about 450 ms and drop a frame or two whatever the gate draws (KI-70), so that stretch has its own limit: no
+ * single gap over LONG_TASK_MS (human, 25 Dec 2026, option A).
+ */
+const P95_FROM = { lite: 300, full: 450 } as const;
+
+/**
+ * One throttled load of the gate on `tier`: frame intervals from rAF during the convergence (to 1250 ms), and the
+ * longest gap that starts between 300 ms and the p95 window.
+ */
 async function convergeRun(
   page: Page,
   shopCode: string,
   tier: "full" | "lite",
-): Promise<{ fps: number; p95: number; frames: number }> {
+): Promise<{ fps: number; p95: number; frames: number; startGap: number }> {
   const p = await page.context().newPage();
   await p.addInitScript((t: string) => {
     sessionStorage.setItem("moz:tier", t);
@@ -845,12 +855,20 @@ async function convergeRun(
   });
   await p.close();
   expect(lite).toBe(tier === "lite");
-  const inside = frames.filter((t) => t >= playAt + 300 && t <= playAt + 1250);
+  const from = playAt + P95_FROM[tier];
+  const startGap = Math.max(
+    0,
+    ...frames.slice(1).flatMap((t, i) => {
+      const before = frames[i] ?? t;
+      return before >= playAt + 300 && before < from ? [t - before] : [];
+    }),
+  );
+  const inside = frames.filter((t) => t >= from && t <= playAt + 1250);
   const gaps = inside.slice(1).map((t, i) => t - (inside[i] ?? t));
   const sorted = [...gaps].sort((a, b) => a - b);
   const p95 = sorted[Math.min(sorted.length - 1, Math.ceil(sorted.length * 0.95) - 1)] ?? Infinity;
   const span = (inside.at(-1) ?? 0) - (inside[0] ?? 0);
-  return { fps: span > 0 ? (gaps.length * 1000) / span : 0, p95, frames: inside.length };
+  return { fps: span > 0 ? (gaps.length * 1000) / span : 0, p95, frames: inside.length, startGap };
 }
 
 for (const [tier, bound] of [
@@ -865,7 +883,10 @@ for (const [tier, bound] of [
     test.skip(browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
     const { shopCode } = await seedShop(request);
     const m = await medianFrameRate(test.info(), () => convergeRun(page, shopCode, tier));
-    for (const r of m.runs) expect(r.frames).toBeGreaterThan(20);
+    for (const r of m.runs) {
+      expect(r.frames).toBeGreaterThan(20);
+      expect(r.startGap).toBeLessThanOrEqual(LONG_TASK_MS);
+    }
     expect(m.p95).toBeLessThanOrEqual(bound);
   });
 }

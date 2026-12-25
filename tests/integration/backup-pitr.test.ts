@@ -494,7 +494,9 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
         await put(`${copy}${dir}/files_metadata.json`, JSON.stringify(meta));
       }
       mc(`mc cp ${from}/${sentinel} ${to}${sentinel} >/dev/null`);
-      const result = await verifyPitr(opts({ target: "latest" }));
+      // A time, not "latest": the source still archives (archive_timeout=60), and "latest" refuses the copy as soon as
+      // one newer segment lands in the original folder, before it reaches the fault under test.
+      const result = await verifyPitr(opts({ target: new Date() }));
       expect(result.ok).toBe(false);
       expect(result.error).toMatch(error);
       expect(containerGone()).toBe(true);

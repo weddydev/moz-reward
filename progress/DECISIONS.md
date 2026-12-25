@@ -3709,3 +3709,8 @@ Consequence / revisit when: the customers' quota is raised or dropped, or a shop
 Decision: `actionTemplate` refuses the sealed synthetic account every action and templated route (FORBIDDEN), and Better Auth's HTTP endpoints answer it only `/get-session` and `/sign-out`. Pages, and routes outside the template that only read its own data, still answer it.
 Why: a leaked session (at most 15 minutes) could otherwise give consents, add a push subscription or ask for the account's deletion, which stops the checks. The checks load HTML only, so nothing they do is lost.
 Consequence / revisit when: a synthetic check should press a button; then allow that one action by name, never the account as a whole.
+
+## 2026-12-25 — PD-09's full-tier frame check starts at 450 ms (option A, human Badshah; fu-B-pd09)
+Decision: on the full tier the gate's convergence at 4x CPU must hold p95 ≤ 20 ms from 450 ms to 1250 ms (was from 300 ms), and no single gap may pass 65 ms (`LONG_TASK_MS`) from 300 to 450 ms, in any of the three loads. The lite tier's check is unchanged.
+Why: the dropped frames lie where Next.js and React start up on the same thread; pausing or removing the gate's rays changes nothing (60 interleaved CI runs each). The old window failed about 15% of the time, the new one about 0.4% (estimated from 78 unchanged runs). Not chosen: a median of nine (about 4%), leaving it.
+Consequence / revisit when: a miss after 450 ms, or a gap over 65 ms before it, is a real cost to look for, not this start-up. Look again when Next.js or React starts up faster.

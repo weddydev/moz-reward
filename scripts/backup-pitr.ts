@@ -32,7 +32,12 @@
  * another folder is named (mayBeCopy; a proof fails on it when both folders name one cluster), but a forger can fake
  * that too. After a possible leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
  */
-import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
+import {
+  type ChildProcessByStdio,
+  spawn,
+  spawnSync,
+  type SpawnSyncReturns,
+} from "node:child_process";
 import { once } from "node:events";
 import { createWriteStream, readFileSync } from "node:fs";
 import path from "node:path";
@@ -51,6 +56,7 @@ import {
   fail,
   failureReason,
   gpgPath,
+  gpgTty,
   importPinnedKey,
   isOpenPgp,
   printable,
@@ -751,12 +757,15 @@ async function pool<T>(items: T[], width: number, each: (item: T, i: number) => 
   );
 }
 
-/** The controlling terminal for a curses pinentry (stdin may be the piped key). */
+let terminal: { name: string | undefined } | undefined;
+/** The caller's environment with the terminal for pinentry; looked up once, since a restore decrypts many files. */
 function gpgEnv(): NodeJS.ProcessEnv {
-  if (process.env.GPG_TTY || process.platform === "win32") return process.env;
-  const t = spawnSync("tty", { stdio: ["inherit", "pipe", "ignore"], encoding: "utf8" });
-  const tty = t.status === 0 ? t.stdout.trim() : "/dev/tty";
-  return { ...process.env, GPG_TTY: tty };
+  terminal ??= { name: gpgTty() };
+  const env = { ...process.env };
+  if (terminal.name) env.GPG_TTY = terminal.name;
+  // An empty one makes gpg-agent 2.4.8 refuse a good key (KI-366).
+  else if (!env.GPG_TTY) delete env.GPG_TTY;
+  return env;
 }
 
 /**
@@ -883,7 +892,10 @@ export class LiteralBody extends Transform {
  * runs, but only at the end: the plaintext is already out when gpg exits 2 on a manipulated message, so every
  * caller checks the exit status before anything is used. gpg ignores --max-output with --unwrap: callers count.
  */
-function gpgDecrypt(home: string, file: string) {
+export function gpgDecrypt(
+  home: string,
+  file: string,
+): ChildProcessByStdio<null, Readable, Readable> {
   return spawn(
     "gpg",
     ["--homedir", gpgPath(home), "--batch", "--no-auto-key-retrieve", "--quiet", "--output", "-", "--unwrap", gpgPath(file)], // prettier-ignore

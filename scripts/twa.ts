@@ -6,9 +6,8 @@
  *       is the live site ready for an app signed with this certificate? Run before every release: with a wrong or
  *       missing fingerprint the app opens with the browser's address bar.
  *
- * Generating needs neither Java nor the Android SDK; building and signing do (README). Bubblewrap is installed at a
- * pinned version in twa/.tools, outside the app's dependencies, without install scripts and without any package
- * published after `TOOLS_BEFORE`.
+ * Generating needs neither Java nor the Android SDK; building and signing do (README). Bubblewrap is installed in
+ * twa/.tools from the lockfile in twa/tools, outside the app's dependencies and without install scripts.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,9 +16,6 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { type AssetLink, androidPackageFor, parseFingerprints } from "../src/lib/android-app";
 import { isDirectRun } from "../src/lib/is-direct-run";
-
-export const BUBBLEWRAP_VERSION = "1.28.1";
-const TOOLS_BEFORE = "2026-12-09";
 
 export type TwaEnv = "staging" | "production";
 const root = path.resolve(import.meta.dirname, "..");
@@ -99,22 +95,24 @@ type Bubblewrap = {
   fetchUtils: { fetch: (url: string) => Promise<Response> };
 };
 
+/** Installs exactly the packages of `twa/tools/package-lock.json` (checked against its hashes), once per lockfile. */
 function bubblewrap(): Bubblewrap {
   const tools = twa(".tools");
-  const installed = path.join(tools, "node_modules", "@bubblewrap", "core", "package.json");
-  const version = existsSync(installed)
-    ? (JSON.parse(readFileSync(installed, "utf8")) as { version: string }).version
-    : null;
-  if (version !== BUBBLEWRAP_VERSION) {
+  const lock = readFileSync(twa("tools", "package-lock.json"));
+  const wanted = createHash("sha256").update(lock).digest("hex");
+  // Written after a finished install only, so one that was cut off is done again.
+  const stamp = path.join(tools, "installed.sha256");
+  if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== wanted) {
     mkdirSync(tools, { recursive: true });
-    writeFileSync(path.join(tools, "package.json"), '{ "private": true }\n');
-    const args = ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--save-exact"];
-    const packages = ["cli", "core"].map((name) => `@bubblewrap/${name}@${BUBBLEWRAP_VERSION}`);
-    const npm = spawnSync("npm", [...args, `--before=${TOOLS_BEFORE}`, ...packages], {
+    rmSync(stamp, { force: true });
+    writeFileSync(path.join(tools, "package.json"), readFileSync(twa("tools", "package.json")));
+    writeFileSync(path.join(tools, "package-lock.json"), lock);
+    const npm = spawnSync("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
       cwd: tools,
       stdio: "inherit",
     });
     if (npm.status !== 0) throw new Error("twa: installing Bubblewrap failed");
+    writeFileSync(stamp, wanted);
   }
   return createRequire(path.join(tools, "package.json"))("@bubblewrap/core") as Bubblewrap;
 }
