@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-25 — Password reset mail goes through Resend only until Brevo stops tracking clicks (H-116, human Badshah)
+
+Decision: the reset template never fails over to Brevo; every other mail keeps the failover as it is today. Brevo's "Anonymous email tracking" is on, and Brevo support is asked to turn tracking off. Badshah left the choice to Claude ("whatever is correct choose that"); the options were this, no private link through Brevo at all, or holding `fu-A-pwreset`.
+Why: Brevo's tracking page has no off switch, so links in mail it sends would most likely pass through its own server. Taking sign-in links off Brevo too would stop email sign-in whenever Resend is down or past its 100 a day.
+Consequence / revisit when: no reset mail goes out while Resend fails. Sign-in and invite links sent by Brevo may still be tracked: T-35, C-326. Brevo says no → choose another backup provider with the human before launch.
+
 ## 2026-12-25 — Caddy's files are in an image named after their content (P5-12, KI-293, fu-A-caddykeep, lane A, autopilot)
 
 Decision: `moz-caddy:<env>-<hash>` is built on the host by Compose from the release's `infra/caddy`; the name stands in `infra/compose/<env>.yml` and a unit test keeps it right. A changed file recreates Caddy (a few seconds), and a rollback names the old image, which is still there or is built again. One image per environment, so staging's Caddyfile never recreates production's Caddy.
