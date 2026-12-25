@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-25 (22:31 IST) — lane B — four small items landed, stopped on Badshah's word
+- `fu-B-backuptty`, `fu-B-pd09`, `fu-B-flakes7`, `fu-B-p513tail`: merge `d301c9b9` of `4c6258cf`; gate PASS (unit 7156, integration 8971); CI 51811465142 green. **NOT VERIFIED yet: staging.** Main CI 51816214912 was still running at 22:31 (14 of 18 jobs done, none failed); then Deploy, then compare health, `/market`, the sign-in pages and the public paths with before, and Sentry.
+- KI-398 fixed test first. CI was red twice on the new test: gpg sometimes refuses the right passphrase of an imported elliptic-curve key (KI-399). The real backup key is RSA 4096, which showed no refusal in 18 tries; the test now uses RSA.
+- PD-09 option A: 30 of 30 in run 51805659743. `backup-pitr` "fails on a base backup with …" was a race with the test's own archiving, forced and fixed.
+- Next: wait for the new plan (SIGNALS 19:50); H-141 and talha.syed's answers.
+
 ## 2026-12-25 (18:40 IST) — lane B — H-29: staging's backup restores from R2
 
 - `pnpm backup:verify --env staging` (Badshah's terminal, 18:35): `PASS (staging): the newest backup decrypts, restores and passes every check`; dump 12,292,055 bytes, 10.6 h old.
