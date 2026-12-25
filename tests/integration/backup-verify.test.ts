@@ -301,15 +301,40 @@ describe.skipIf(process.platform === "win32")(
     const conf = `pinentry-program ${path.join(T, "pinentry")}\n`;
     let fpr = "";
 
-    /** Runs the child in a new terminal (its controlling one) with the key on stdin, and returns what it printed. */
+    /**
+     * Runs the child in a new terminal (its controlling one) and returns what it printed. The key comes through a pipe,
+     * and only once the run's own gpg-agent.conf names the stand-in: restarting or reloading the agent after the import
+     * instead makes gpg 2.4.8 refuse the right passphrase (KI-399), which the scripts never do.
+     */
     const inTerminal = (mode: "verify" | "unwrap", input: object): string => {
       writeFileSync(path.join(T, "input.json"), JSON.stringify(input));
       writeFileSync(asked, "");
-      const py = `import os, pty, sys
+      const py = `import glob, os, pty, sys, threading, time
+key, line, pattern = sys.argv[1:4]
+before = set(glob.glob(pattern))
+r, w = os.pipe()
 pid, fd = pty.fork()
 if pid == 0:
-    os.dup2(os.open(sys.argv[1], os.O_RDONLY), 0)
-    os.execv(sys.argv[2], sys.argv[2:])
+    os.dup2(r, 0)
+    os.close(w)
+    os.execv(sys.argv[4], sys.argv[4:])
+os.close(r)
+def give_key():
+    end = time.time() + 60
+    while time.time() < end:
+        new = [f for f in set(glob.glob(pattern)) - before if os.path.getsize(f) > 0]
+        if new:
+            with open(new[0], "a") as f:
+                f.write(line)
+            with open(key, "rb") as f:
+                os.write(w, f.read())
+            break
+        time.sleep(0.02)
+    os.close(w)
+if pattern:
+    threading.Thread(target=give_key, daemon=True).start()
+else:
+    os.close(w)
 while True:
     try:
         data = os.read(fd, 4096)
@@ -319,14 +344,17 @@ while True:
         break
     os.write(1, data)
 os.waitpid(pid, 0)`;
+      const pattern = mode === "verify" ? path.join(tmpdir(), "moz-backup-verify-*", "gnupg", "gpg-agent.conf") : ""; // prettier-ignore
       const env = { ...process.env };
       delete env.GPG_TTY;
-      const r = spawnSync("python3", ["-c", py, path.join(T, "locked.asc"), process.execPath, "--import", "tsx", path.join(root, "tests/support/backup-terminal-child.ts"), mode, path.join(T, "input.json")], { cwd: root, env, encoding: "utf8" }); // prettier-ignore
+      const r = spawnSync("python3", ["-c", py, path.join(T, "locked.asc"), conf, pattern, process.execPath, "--import", "tsx", path.join(root, "tests/support/backup-terminal-child.ts"), mode, path.join(T, "input.json")], { cwd: root, env, encoding: "utf8" }); // prettier-ignore
       return r.stdout + r.stderr;
     };
 
     beforeAll(() => {
       mkdirSync(LOCKED, { mode: 0o700 });
+      // No cache: making the key must not answer the question for the test.
+      writeFileSync(path.join(LOCKED, "gpg-agent.conf"), `${conf}default-cache-ttl 0\nmax-cache-ttl 0\n`); // prettier-ignore
       writeFileSync(
         path.join(T, "pinentry"),
         `#!/bin/bash
@@ -364,22 +392,18 @@ done
           ...base,
           keyFile: "-",
           constants: { ...base.constants, fingerprint: fpr },
-          testPrelude: `${base.testPrelude ?? ""}
-printf '%s' '${conf}' >>"$GNUPGHOME/gpg-agent.conf"; gpgconf --homedir "$GNUPGHOME" --kill gpg-agent`,
         },
       });
       expect(`${out}asked on: ${readFileSync(asked, "utf8")}`).toContain("RESTORED");
-      expect(readFileSync(asked, "utf8")).toMatch(/^(\/dev\/(pts\/|ttys)\d+\n)+$/);
+      expect(readFileSync(asked, "utf8")).toMatch(/^\/dev\/(pts\/|ttys)\d+\n$/);
     }, 240_000);
 
     it("[P0-15] backup:verify --wal asks on the real terminal", () => {
-      writeFileSync(path.join(LOCKED, "gpg-agent.conf"), conf);
-      spawnSync("gpgconf", ["--homedir", LOCKED, "--kill", "gpg-agent"]);
       const file = path.join(T, "wal.gpg");
       writeFileSync(file, lock(Buffer.from("segment")));
       const out = inTerminal("unwrap", { unwrap: { home: LOCKED, file } });
       expect(`${out}asked on: ${readFileSync(asked, "utf8")}`).toContain("UNWRAPPED");
-      expect(readFileSync(asked, "utf8")).toMatch(/^(\/dev\/(pts\/|ttys)\d+\n)+$/);
+      expect(readFileSync(asked, "utf8")).toMatch(/^\/dev\/(pts\/|ttys)\d+\n$/);
     }, 60_000);
   },
 );
