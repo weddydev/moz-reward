@@ -12,7 +12,7 @@ Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe
 | Lane | Developer | Match | IDs |
 |---|---|---|---|
 | A | talha.syed | talha | C-200–299, KI-200–299, H-60–79, H-100–119, H-140–159, T-20–29 |
-| B | Badshah | badeshah | C-300–399, KI-300–399, H-80–99, H-120–139, T-30–39 |
+| B | Badshah | badeshah | C-300–399, KI-300–399, H-80–99, H-120–139, H-160–179, T-30–39 |
 
 ## Queues
 _In order (human-approved split, 3 Dec 2026; P4 split approved 10 Dec 2026, `docs/plans/p4-parallel.md`; P5 split 13 Dec 2026 on the human's word, `docs/plans/p5-parallel.md`, P5 may start before the P4 close; P6 split 23 Dec 2026, `docs/plans/p6-parallel.md`). A lane takes its first unfinished item whose requirements are on main; else a later own item that is ready; else the other lane's last ready, unclaimed plain task (fallback). Closes, phase hardening, briefs and process items stay with their lane._
