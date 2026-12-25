@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-25 (16:43 IST) — lane B — human tasks with Badshah: production's accounts are ready
+
+- Set and checked "at once" (HUMAN_TASKS table): H-139 (Google accepts only `app.mozrewards.com` on the production client), H-118 (five names, lengths), H-119 (backup key: read 200, write 200, delete 204, staging's bucket 403), H-110 (`stats` behind Access, `app` 1033 until production runs), H-117 (no beacon, no `/cdn-cgi/rum` in a browser on five pages). Staging and the website answered 200 at the last checks.
+- Staging's Google sign-in was refused for some minutes around 10:05 (the wrong client was edited first); put back and tested.
+- Found: Brevo tracks clicks with no off switch (T-35, C-326), had an empty list of allowed addresses, no longer had staging's key, and drops keys unused for 90 days (FOLLOWUPS).
+- NOT VERIFIED: any email through Brevo from the VPS; everything that needs production running.
+
 ## 2026-12-25 (08:27 IST) — lane A — caddykeep landed, new way of working, stopped on talha.syed's word
 - `fu-A-caddykeep`: gate PASS (unit 7144, integration 8969, E2E 6), CI 51702324434 green, security review's MEDIUM (a new login hash on every deploy) fixed test first; main CI 51705816887 red once on a Docker Hub 502, green on re-run; Deploy 51712431270 success.
 - Staging 08:26: live, ready, worker 200; 37 paths and six pages as before. "Data services" 107 s → 30 s → 1 s over the night's three deploys. One gap of about 20 s left (FOLLOWUPS).
