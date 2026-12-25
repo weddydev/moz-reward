@@ -3468,3 +3468,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Rebuild-and-restore rehearsal on a local VM: PASS, 8 min 39 s, 54 s of data lost; it found KI-287 (a host rebuilt from a restore couldn't be restored again), fixed.
 - Security and code reviews: no BLOCK or HIGH; 4 MEDIUM + LOWs go to `fu-A-p512fix2`, before `harden.sh`.
 - NOT VERIFIED: real R2 and its lock, x86_64, anything on the host (needs `harden.sh`), a synthetic run on staging.
+
+## 2026-12-25 (06:27 IST) — lane A — second stack landed (fu-A-p511low2, fu-A-redisqueue, fu-A-p512fix2)
+- One merge `f4dffdead`, head `447938705`: CI 51693103684 (push) and 51693163597 (manual: every WebKit spec, production image) green; `gate:task P5-12` PASS (unit 7140, integration 8967, E2E 6), `gate:task P5-11 P5-14` PASS on `8185cb033`.
+- KI-292: a deploy no longer restarts Redis or takes every page away while the queue loads. KI-289: focus kept when a control goes before the watchers arrive. The iPhone steps match newer iPhones. The launch load mix claims offers.
+- Backups: a lock problem no longer hides the rest of the night; a copied base backup is named; the early canary has a time limit.
+- NOT VERIFIED: a real iPhone, real R2 and its lock, the launch mix at full rate; the backup scripts reach the host only with `harden.sh`.
