@@ -53,6 +53,26 @@ _Cross-checked by Claude on 14 Dec 2026 (Mac; first 23 Nov): the remote branch l
 | H-140 | 🟢 | **Owner: Badshah (talha.syed's word, 25 Dec 06:18 IST; was talha.syed; talha.syed's Mac only: the volumes are on that laptop, so talha.syed runs the one command or closes it).** Delete two leftover local Docker test volumes on your Mac (generated test data from `fu-A-redisqueue`; removing volumes was refused to Claude): `docker volume rm moz-rq-test_redisqueue moz-rq-test_pgdata` | Any time | They only take disk space | 1 min |
 | H-28b | 🟢 | **Owner: Badshah (talha.syed's word, 17 Dec 15:04 IST; SIGNALS row 17 Dec 15:04).** Google OAuth **branding**: Branding → app name, logo, support email, privacy policy and terms URLs → **Publish app** → brand verification Both clients are done (H-28 in HUMAN_TASKS_DONE.md); steps below | Before P5-04 | App name and logo on the Google sign-in screen; until then only the consent screen's test users can sign in with Google if it is still in Testing | 15 min (+ Google brand review: minutes to 3 working days) |
 
+## How each finished task is checked (human talha.syed, 25 Dec 2026)
+
+Badshah does every open task. "Done" is a claim until it is checked: Claude runs the check below, writes the result (command or what was seen, date) into the Log row, and only then moves the task to `HUMAN_TASKS_DONE.md`. A failed check goes back to Badshah with what is wrong, and talha.syed is told. A check that can only run later keeps the task open as "set, check pending". No key is ever shown or pasted.
+
+| Task | Checked at once | Checked later |
+|---|---|---|
+| H-116 click tracking | Badshah sends a screenshot of both settings to talha.syed. A sign-in email from staging: its link starts with our own address, not the provider's | The same for Brevo (it only sends when Resend fails) with one test email before launch |
+| H-117 Cloudflare analytics | Claude loads staging pages in a browser: no `cloudflareinsights` script, no `/cdn-cgi/rum` request | Again on production |
+| H-139 Google sign-in | Badshah reads the two saved addresses back; Claude compares them letter by letter with DECISIONS 23 Dec. Staging's Google sign-in still opens | A real Google sign-in on `app.mozrewards.com` |
+| H-118 production keys | `gh secret list`: the five names, with today's date | First production deploy: one email through each provider arrives, the Turnstile check passes on sign-in, a test alert reaches both inboxes |
+| H-119 production backups | `gh secret list`: the three names, with today's date; Badshah reads back the lifecycle rule and both lock rules | First production backup arrives; deleting a test file is refused in both folders; a restore from it works, read with the `restore` token |
+| H-110 tunnels | `gh secret list`: both token names; staging still answers (health, `/market`, a shop page), so no hostname was added to `moz-staging` | Tunnel connected after the deploy; ports 80 and 443 closed from outside; `stats.mozrewards.com` asks for the Access login |
+| H-105 (second half) break-glass | – | Badshah signs in once with it on production; Claude finds that sign-in in the audit log and the alert it sends |
+| H-12, H-125 Google Play | Both developers can open the Console | The test build installs on a phone and opens without a browser bar (fingerprint matches `assetlinks.json`) |
+| H-78, H-104 staging steps | Claude runs each step's own check inside the staging freeze | – |
+| H-115 phone test | Badshah answers pass or fail for each numbered step, a screenshot for each fail | – |
+| H-15, H-23, H-74, H-75 legal | The signed-off document or written answer exists; Claude lists every change it asks for, and talha.syed sees the list before the pages change | – |
+| H-99, H-101, H-126 client answers | Claude checks every asked item is answered and shows the result to talha.syed before it goes into the app | Seen on the pages after the deploy |
+| Any other | Claude names the check in the reply when the task is started | – |
+
 ## Steps (open tasks only)
 
 ### H-28b — Google OAuth branding (the leftover of H-28)
