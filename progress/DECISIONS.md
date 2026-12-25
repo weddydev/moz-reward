@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-25 — Play listing: a locked test customer for Google's reviewers; shop-visible data counts as "shared" (H-126, human Badshah)
+
+Decision: Google's reviewers get one sealed test customer with a fixed sign-in, used by nobody else; the Data safety form says that data joined shops see is "shared", as the draft in `twa/listing/data-safety.md` does.
+Why: customers have no password, and a reviewer can't open a Google or email-link sign-in, so the app would be refused. "Shared" is the more cautious answer; the client can still change it.
+Consequence / revisit when: a fixed sign-in is a new way into production, so it is designed and reviewed as a security task (C-327): this one account only, no real shop's members or data in reach, rate-limited, audited, and switched off by one setting when no review is running.
+
 ## 2026-12-25 — Password reset mail goes through Resend only until Brevo stops tracking clicks (H-116, human Badshah)
 
 Decision: the reset template never fails over to Brevo; every other mail keeps the failover as it is today. Brevo's "Anonymous email tracking" is on, and Brevo support is asked to turn tracking off. Badshah left the choice to Claude ("whatever is correct choose that"); the options were this, no private link through Brevo at all, or holding `fu-A-pwreset`.
