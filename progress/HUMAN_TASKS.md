@@ -17,9 +17,22 @@ Claude keeps this list current. It is reviewed and updated at every sub-phase an
 
 ## Badshah: do these, in this order (27 Dec 2026, talha.syed's word: all human tasks are Badshah's)
 
-1. **H-141** production's storage and Sentry key (25 min). 2. **H-142** the walk on staging, signed in, on phones (60 to 90 min). 3. **H-28b** Google sign-in: first look whether the consent screen is still "Testing"; if so only test users can sign in, and it must be published. The logo and support email can follow with the client's answer. 4. **H-116** pass on Brevo's answer when it comes. 5. When production runs (Claude says when): the phone and dashboard checks of go-live point 7, and **H-105**, the break-glass admin.
+Everything that can be done ahead is in sitting 1, so no Claude waits for it later. Sitting 2 needs production running first. Both Claudes keep working meanwhile.
 
-After production is live, not now: H-78, H-104, H-108, H-125, H-102b, H-51, H-53, H-30, H-140.
+**Sitting 1: now** (about 45 min at the computer, then 60 to 90 min on phones; any order)
+1. **H-141** production's storage and Sentry key (25 min). The only one the first production release waits for.
+2. **H-28b** Google sign-in (15 min): first look whether the consent screen is still "Testing"; if so only test users can sign in, and it must be published. The logo and support email can follow with the client's answer.
+3. **H-116** (2 min): has Brevo answered? Pass it on.
+4. **H-142** the walk on staging, signed in, on phones (60 to 90 min). What you find goes into the 10 fixes; afterwards you only look again at what was fixed.
+
+**Sitting 2: once, when Claude says production runs** (about 45 min)
+1. On a phone at `app.mozrewards.com`: Google sign-in, a photo upload, a notification.
+2. The test emails and the test alerts arrived in both inboxes (H-118).
+3. **H-105** second half: save the break-glass admin's login, sign in with it once.
+4. The production backup restore: type the backup key's passphrase when Claude's command asks (H-119).
+5. **H-108** Google Search Console, only when the site opens to the public.
+
+After production is live, not now: H-78, H-104, H-125, H-102b, H-51, H-53, H-30, H-140. The client's answers (H-12, H-59, H-77, H-99, H-101, H-126 (3)) and the solicitor (H-15, H-23, H-74, H-75): talha.syed brings them (27 Dec).
 
 ## Questions for talha.syed (asked 25 Dec 2026 19:05 IST, on Badshah's word)
 

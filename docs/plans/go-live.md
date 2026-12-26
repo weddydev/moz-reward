@@ -12,7 +12,7 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 | 2 | Server work already built (`wip/P5-12`): Tunnel, no sign-in links in the server's logs. Rebase, CI | Lane A | green, ready for 5 |
 | 3 | The fixes a user would meet (below), as **one** release | Lane B | on staging |
 | 4 | Full walk on staging, signed in as customer, shop staff, shop owner and admin, on real phones, with notifications (H-142). Anything broken goes into 3 | Badshah | every line ticked |
-| 5 | One server session at a quiet hour, inside a staging freeze: `harden.sh`, the new backups switched on and proven, `wip/P5-12` released, staging on its Tunnel | Lane A, talha.syed there | staging works, a restore passes |
+| 5 | One server session at a quiet hour, inside a staging freeze: `harden.sh`, the new backups switched on and proven, `wip/P5-12` released, staging on its Tunnel | Lane A alone (our server users need no password for admin commands; talha.syed only loads the SSH key on the Mac) | staging works, a restore passes |
 | 6 | Production storage and Sentry key (H-141), Google sign-in published (H-28b) | Badshah | names in `gh secret list`; Claude's checks |
 | 7 | Production up: keys and settings checked, first deploy, backups on and one restore proven, uptime and error alerts received by both, one email through each provider, Google sign-in, an upload, a notification on a phone, one rollback | Lane A, Badshah for the phone and the dashboards | every check passed |
 | 8 | Production closed to strangers (how: lane A proposes it with 7; it must not break the installed app or notifications) | Lane A | a stranger can't sign up |
