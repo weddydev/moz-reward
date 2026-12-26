@@ -58,9 +58,19 @@ E2E test titles start with the journey number and task IDs: `[J2][P1-12] approve
 
 This section is the **single source** for gates. CLAUDE.md, commands and agents link here and never restate the list. Heavy suites run **once per level**; nothing is re-run "to be sure".
 
+**Which checks a change gets (human, 27 Dec 2026).** The size of the change decides, in doubt the higher row. Every row still needs a green CI run on its branch, which runs the full set below.
+
+| Change | On the laptop | Review |
+|---|---|---|
+| **Small:** text, layout, one screen's behaviour, a test, a helper script | `pnpm check`, the tests of what changed, a look at the screenshot | none now; `/subphase-complete` step 3 reads it with the other unreviewed commits |
+| **Normal:** new behaviour in one area | the same, plus its E2E spec | one `code-reviewer` run over the release's diff |
+| **Sensitive:** sign-in, sessions, permissions and RLS, money and gold, personal data, uploads, crypto, migrations, deploy, host and CI rules, and CLAUDE.md §4's security list | `pnpm gate:task` | `security-reviewer` on the plan and on the diff; again only for the fix of a BLOCK/HIGH |
+
+Small changes travel together, about ten to a release. **Main doesn't repeat a green run:** when main's code is what the branch run tested (docs/progress files aside), CI on main runs only the secrets scan and the production image with Trivy, then staging deploys (`scripts/ci-reuse.ts`; 49 of 49 main runs from 21 to 25 Dec were such repeats).
+
 **While working (inner loop):** typecheck, lint, the unit/integration tests for the area, `pnpm e2e:dev` for the spec you are editing.
 
-**Task done — `pnpm gate:task` (fast):**
+**Sensitive task done — `pnpm gate:task`** (small and normal changes: the table above)**:**
 1. `pnpm check` (typecheck + lint incl. coverage/migration/css checks + `format:check` + unit).
 2. `pnpm test:int`, then `pnpm db:release-check` (a release's database steps on a throwaway Postgres: bootstrap, every migration as the non-superuser `moz_owner`, the seed as `moz_worker`; KI-120, 2 Dec).
 3. `pnpm build` (+ `check:bundle`) and `pnpm sast` (Semgrep, the same command CI runs; Docker).

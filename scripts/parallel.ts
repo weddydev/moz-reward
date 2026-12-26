@@ -137,7 +137,9 @@ function load(ref = "origin/main"): Ctx {
 function changedFiles(base: string, head: string | null, cwd?: string): string[] {
   const mb = git(["merge-base", base, head ?? "HEAD"], { cwd }).out;
   if (!mb) return [];
-  const args = head ? ["diff", "--name-only", mb, head] : ["diff", "--name-only", mb];
+  const args = head
+    ? ["diff", "--name-only", "--no-renames", mb, head]
+    : ["diff", "--name-only", "--no-renames", mb];
   return git(args, { cwd }).out.split("\n").filter(Boolean);
 }
 

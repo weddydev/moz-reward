@@ -6,6 +6,13 @@ Template:
 
 ```
 
+## 2026-12-27 — Lean process: checks by size of change, no repeated runs, measured sessions (human talha.syed)
+
+Decision: seven changes, written in CLAUDE.md "Lean process" and TESTING §4: checks and reviews by the size of a change; about ten small fixes per release; CI on main skips the test jobs when the same code passed on its branch; a hook warns at 150k tokens; a script instead of the lane agents; shorter rule files; nothing built on an open decision.
+Why: from 21 to 25 Dec all 49 main runs repeated a green one (29 min each), six releases held 118 lines of tests between them, about 86% of the token cost on lane A's laptop was conversation written and read again (sessions up to 388k tokens), and 43 security reviews and 39 lane checks ran.
+Security review (27 Dec): a file moved into `docs/` counted as docs-only, in the pre-push hook too; fixed (`--no-renames`). Accepted: OSV, `pnpm audit` and Semgrep aren't repeated on main either (Trivy scans the image on every main run).
+Consequence / revisit when: a small fix can reach staging without a reviewer having read it; the sub-phase close still reads it. If a fault slips through that way, its kind of change moves up a row.
+
 ## 2026-12-27 — Go live first, privately, with a short list (human talha.syed)
 
 Decision: production goes live with only what a usable app needs (`docs/plans/go-live.md`, list 1); the other follow-ups come after. It stays private until the client's answers, the legal sign-off, the load test and the final test run are done. All human tasks are Badshah's.

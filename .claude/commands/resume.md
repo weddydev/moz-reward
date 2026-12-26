@@ -4,7 +4,7 @@ description: Pull latest work, take the baton, verify, and continue the next tas
 
 Resume Moz Rewards. Two developers take turns; the repo files are the only shared memory.
 
-**Parallel mode (PX-01, human 3 Dec 2026):** after step 1, if `git show origin/main:progress/PARALLEL.md` says `Mode: parallel`, both developers work at once: follow `.claude/commands/parallel.md` section A instead of steps 3, 4 and 6 (no baton; your lane block, `pnpm parallel status` / `next` / `claim`, the `merge-steward` agent); steps 2, 5, 7–10 still apply.
+**Parallel mode (PX-01, human 3 Dec 2026):** after step 1, if `git show origin/main:progress/PARALLEL.md` says `Mode: parallel`, both developers work at once: follow `.claude/commands/parallel.md` section A instead of steps 3, 4 and 6 (no baton; your lane block, `pnpm parallel status` / `next` / `claim`, `pnpm parallel watch`); steps 2, 5, 7–10 still apply.
 
 **Light path (same developer continuing after `/clear`, CLAUDE.md §4):** if the Baton line already names you and step 1 pulled no new commits, skip steps 4, 5, 7 and 8 but still do step 1's fetch and step 6's wip-branch check (no baton commit, no install/migrate, no `pnpm check`): read the Handoff note and the next task's section (step 6), state the next step in 2 lines, and continue. If the pull brought commits, do every step.
 

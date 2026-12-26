@@ -87,6 +87,15 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/notify.mjs\" decision"
           }
         ]
+      },
+      {
+        "matcher": "Bash|Read|Edit|Write|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/lib/context-size.mjs\""
+          }
+        ]
       }
     ],
     "PreToolUse": [

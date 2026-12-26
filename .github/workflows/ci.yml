@@ -51,12 +51,45 @@ jobs:
           tar -xzf gl.tgz gitleaks && rm gl.tgz
           ./gitleaks git . --redact --no-banner --exit-code 1
 
+  # On main only: when this exact code already passed CI on its wip/ branch (docs/progress files aside), the test jobs
+  # below are skipped, so staging gets the release about half an hour sooner (human, 27 Dec 2026; scripts/ci-reuse.ts).
+  # The secrets scan and the production image with Trivy always run. On a branch, a manual run, a doubt or an error here,
+  # `tested` is empty or false and everything runs.
+  reuse:
+    name: already tested? (main)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the list of CI runs
+    outputs:
+      tested: ${{ steps.r.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # ancestors and diffs
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (version from packageManager)
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: r
+        name: look for a green run of the same code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec tsx scripts/ci-reuse.ts
+
   # The former single serial job, split into parallel jobs (process fix 1, human 23 Nov 2026): the same steps
   # and commands, each job on its own runner, so a push's verdict comes in ~15–20 min instead of ~50. One
   # workflow, so its single conclusion is still what the pre-push hook reads. A test that passes only on retry is
   # re-run alone 5× (`pnpm e2e:confirm-flakes`): red if it fails again, else a warning to log in FOLLOWUPS.
   checks:
     name: check, lint, unit, dependency and SAST scans
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -93,6 +126,8 @@ jobs:
 
   tests:
     name: migrations, unit + integration + authz (coverage)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -120,6 +155,8 @@ jobs:
 
   e2e:
     name: E2E Chromium (pixel7 + desktop1440), shard ${{ matrix.shard }}/3
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -172,6 +209,8 @@ jobs:
     # webkit + iphone14 (every spec after an every-page change). With the Chromium job, every commit main takes
     # has passed all five projects here.
     name: E2E WebKit (webkit + iphone14; task + changed specs; every spec on a manual run), shard ${{ matrix.shard }}
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45 # an every-page push runs every spec on WebKit (DECISIONS 22 Nov)
     strategy:
@@ -227,6 +266,8 @@ jobs:
     # (`--update-snapshots none`; a new look is accepted locally with `pnpm e2e:linux --visual --update-snapshots`).
     # VISUAL=1 on the job, so a confirm-flakes re-run of a @visual test still runs it (playwright.config grepInvert).
     name: visual snapshots (@visual, Linux baselines)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -273,6 +314,8 @@ jobs:
 
   perf:
     name: perf-budget specs alone (@perf, one worker)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -316,6 +359,8 @@ jobs:
 
   parity:
     name: Molten parity, Chromium (PD-01; WebKit in the twice-weekly run)
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
