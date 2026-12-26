@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-27 — More countries for real use, bare minimum (phase IC; human talha.syed)
+
+Decision: Saudi Arabia, India, Pakistan and a fourth country (not named yet) become usable on production, English only (`docs/plans/countries.md`). Each has its own switch, off until its legal text is signed off. 18+ outside the UK; the Market stays UK only at first; billing in the shop's currency, still paid outside the app; Featured places are paid, so the label says "Featured · Ad". Day-based rules stay on UK midnight, only happy hours move to the shop's clock. Lane B builds it after the go-live fixes.
+Why: the client plans to launch there. The per-country switch keeps the UK launch free of the slowest part, the legal sign-offs; 18+ avoids building India's proof of parental consent.
+Consequence / revisit when: replaces "demo only" of 21 Dec for these countries (T-31 is narrowed, T-32 closes per country with its sign-off); the demo shops themselves stay demo.
+
 ## 2026-12-27 — Go live first, privately, with a short list (human talha.syed)
 
 Decision: production goes live with only what a usable app needs (`docs/plans/go-live.md`, list 1); the other follow-ups come after. It stays private until the client's answers, the legal sign-off, the load test and the final test run are done. All human tasks are Badshah's.

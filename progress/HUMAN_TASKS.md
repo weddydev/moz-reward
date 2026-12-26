@@ -57,6 +57,9 @@ _talha.syed's Claude: show these at the next `/resume`, before other work, and w
 | 15 | Decision | Does the GitHub repo become private before launch? That needs GitHub Pro, or far fewer CI minutes | Decide before the first production deploy; the cost is yours to approve |  |
 | 16 | Decision | `docs/plans/followups-launch-sort.md`: is its after-launch part fine? | Your lane's own question, listed here so it is asked once | **2026-12-27 00:21 IST, talha.syed:** replaced: only `docs/plans/go-live.md` list 1 is before live, the rest comes after |
 | 17 | Fact | H-139: did anyone on your side use the production Google client on 24 Dec? The Google console says it was used | If not, Badshah makes a new client secret before launch |  |
+| 18 | Client | Phase IC (`docs/plans/countries.md`): which is the fourth country, and which country goes first? | The one with shops ready to start |  |
+| 19 | Client | Phase IC: a legal adviser for each country, and an accountant for the invoice tax wording: who, and who pays? | Start now: it is the slowest part, and a country stays off without it |  |
+| 20 | Client | Phase IC: plan prices and Featured prices in each currency | The client's answer; Claude doesn't guess it |  |
 
 ## Open
 

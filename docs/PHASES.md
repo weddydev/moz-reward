@@ -287,6 +287,17 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 - [ ] P5 closed with `/phase-complete`
 - [ ] P5 definition of done met and demo delivered
 
+## IC — More countries (human talha.syed, 27 Dec 2026: approved, bare minimum)
+Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India, Pakistan and a fourth country not named yet; English only. Lane B, after point 3 of `docs/plans/go-live.md`.
+
+- [ ] IC-1 · A switch per country on production, apart from the demo
+- [ ] IC-2 · Each country sees its own shops, offers and Featured places
+- [ ] IC-3 · Happy hours on the shop's clock
+- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad"
+- [ ] IC-5 · Billing in the shop's currency
+- [ ] IC-6 · The fourth country
+- [ ] IC-7 · One full journey per country, release, phone check
+
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)
 

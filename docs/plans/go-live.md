@@ -23,13 +23,15 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the load test (P5-11), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
+Each country outside the UK is switched on when its own legal text is signed off (`docs/plans/countries.md`).
+
 ## 3. After that, in batches
 
 Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included. Google Play (H-12, H-125) runs on its own clock: 12 testers, 14 days, once production answers.
 
 ## How we work until list 1 is done
 
-1. No other item is started, by either lane. A flaky test is only touched when it blocks one of these releases.
+1. No other item is started, by either lane. **One exception (human talha.syed, 27 Dec):** when the fixes of point 3 are on staging, lane B's Claude builds phase IC, more countries (`docs/plans/countries.md`). It never holds up list 1: the countries stay switched off on production, and a list 1 item always goes first. A flaky test is only touched when it blocks one of these releases.
 2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.
