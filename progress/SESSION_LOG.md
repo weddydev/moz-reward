@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-27 (02:02 IST) — lane A — the lean process released; countries planned; stopped for the night
+- `process-lean`: merge `7878cc78`; `gate:task P0-14` PASS (unit 7165, integration 8971, e2e 52); branch CI 51999079065 green on `fb60f461`; main CI 52003084905 skipped the repeat tests (4.5 min instead of about 29), Deploy 52003634862 success, ten public pages 200.
+- Found on the way: a unit test worked on the real repo inside the push hook (KI-288; two junk commits and `core.bare`, local only, repaired); the gate's integration step could not pass on a Mac since 25 Dec (KI-289). Both fixed.
+- Decided with talha.syed: phase IC, more countries, bare minimum (`docs/plans/countries.md`), one server in London; Badshah's human tasks in two sittings; every `/resume` lists them, then works on.
+- Next: go-live point 1, `fu-A-pwreset`. Not started, on talha.syed's word.
+
 ## 2026-12-25 (22:31 IST) — lane B — four small items landed, stopped on Badshah's word
 - `fu-B-backuptty`, `fu-B-pd09`, `fu-B-flakes7`, `fu-B-p513tail`: merge `d301c9b9` of `4c6258cf`; gate PASS (unit 7156, integration 8971); CI 51811465142 green. On staging and checked 22:41: main CI 51816214912 green, Deploy 51819177405 success; health ok, 34 addresses answer as before it, `/market` listings and three demo shop pages open. NOT VERIFIED: signed-in pages, Sentry (Badshah).
 - KI-398 fixed test first. CI was red twice on the new test: gpg sometimes refuses the right passphrase of an imported elliptic-curve key (KI-399). The real backup key is RSA 4096, which showed no refusal in 18 tries; the test now uses RSA.
