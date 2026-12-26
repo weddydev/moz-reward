@@ -37,7 +37,7 @@ Shop country on `/join`, approval, pin and postal code, phone numbers, money for
 - **Pakistan:** no general data protection law yet, only a draft. The cybercrime law (PECA) punishes disclosing personal data without permission.
 - **Tax on our invoices:** in Saudi Arabia and India a VAT/GST-registered shop usually accounts for the tax itself. Shops that aren't registered, and Pakistan, are open questions for the accountant.
 
-### Where the data is stored (checked 27 Dec 2026; not legal advice)
+### Where the data is stored (checked 27 Dec 2026; not legal advice; **approved by talha.syed, 27 Dec**)
 
 Our server is in London, files and backups are in Europe, email and error monitoring use US companies. **No rule in force found that makes a private company like ours keep the data only in Saudi Arabia, India or Pakistan.** Each has something else we don't do yet, or something coming:
 
@@ -54,7 +54,7 @@ Our server is in London, files and backups are in Europe, email and error monito
 4. **If the Saudi draft is adopted:** an encrypted copy of the Saudi data on storage inside the Kingdom, if the final text accepts a copy; if not, a separate server there. Built only then. Google Cloud (Dammam) and Oracle (Riyadh, Jeddah) are reported as open there; prices not checked.
 5. The privacy pages name London, Europe and the US providers for these countries too.
 
-**The demo on staging is affected already:** the Saudi and Indian laws look at whose data it is, not at the word "demo". Until the adviser has answered, demo shops there use made-up customers.
+**The demo on staging:** the Saudi and Indian laws look at whose data it is, not at the word "demo". No real customers use the app now (talha.syed, 27 Dec), so nothing has to change there; until the adviser has answered, the demo in these countries keeps to made-up customers.
 
 **The adviser's questions:** (1) Is collecting directly from a person in Riyadh into London a "transfer", and which ground and safeguard fit an ongoing service? (2) Must we register with SDAIA, with a representative? (3) Has the October draft been adopted, and is a copy in the Kingdom enough? (4) India: does Q36 cover purchase amounts, gold and shop invoices? (5) The same for the fourth country, once named.
 

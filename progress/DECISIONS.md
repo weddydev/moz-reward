@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-27 — One server in London for every country (phase IC; human talha.syed)
+
+Decision: data stays on the London server; no server per country. India is switched on once security logs are kept 180 days and there are a named contact and a 6-hour incident report; Saudi Arabia goes last, after its adviser confirms the legal ground, the risk assessment and the registration (`docs/plans/countries.md`, "Where the data is stored").
+Why: no rule in force found that makes us store data only in Saudi Arabia, India or Pakistan (sources disagree on Saudi Arabia; an adviser confirms).
+Consequence / revisit when: the Saudi draft of 6 Oct 2026 (store in the Kingdom) is adopted: an encrypted copy there if the final text accepts one, else a server there. The fourth country gets the same check once named.
+
 ## 2026-12-27 — More countries for real use, bare minimum (phase IC; human talha.syed)
 
 Decision: Saudi Arabia, India, Pakistan and a fourth country (not named yet) become usable on production, English only (`docs/plans/countries.md`). Each has its own switch, off until its legal text is signed off. 18+ outside the UK; the Market stays UK only at first; billing in the shop's currency, still paid outside the app; Featured places are paid, so the label says "Featured · Ad". Day-based rules stay on UK midnight, only happy hours move to the shop's clock. Lane B builds it after the go-live fixes.
