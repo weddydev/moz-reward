@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-27 — Go live first, privately, with a short list (human talha.syed)
+
+Decision: production goes live with only what a usable app needs (`docs/plans/go-live.md`, list 1); the other follow-ups come after. It stays private until the client's answers, the legal sign-off, the load test and the final test run are done. All human tasks are Badshah's.
+Why: from 23 to 25 Dec the two lanes made 36 releases and finished no task of the plan, because about 144 small items counted as "before launch".
+Consequence / revisit when: replaces the 25 Dec sort and its "stays before launch" rule for lines outside list 1.
+
 ## 2026-12-25 — Play listing: a locked test customer for Google's reviewers; shop-visible data counts as "shared" (H-126, human Badshah)
 
 Decision: Google's reviewers get one sealed test customer with a fixed sign-in, used by nobody else; the Data safety form says that data joined shops see is "shared", as the draft in `twa/listing/data-safety.md` does.
