@@ -296,7 +296,8 @@ describe.skipIf(process.platform === "win32")(
   "[P0-15] the passphrase question with the key piped in (KI-398)",
   () => {
     const PASS = "terminal-test-not-real";
-    const LOCKED = path.join(T, "gnupg-locked");
+    // Short on purpose: gpg-agent's socket path has a limit of about 104 characters on macOS (KI-289).
+    const LOCKED = path.join(T, "gk");
     const asked = path.join(T, "asked");
     const conf = `pinentry-program ${path.join(T, "pinentry")}\n`;
     let fpr = "";

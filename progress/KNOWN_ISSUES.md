@@ -4,6 +4,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-289 · `gate:task` test-int FAIL with 0 failed tests on a Mac: "Failed Suites 1 … backup-verify.test.ts … can't connect to the gpg-agent: IPC connect call failed"; CI and WSL pass** — 27 Dec 2026 (lane A, `process-lean`).
+- Cause: macOS's temp folder is long, and the test's `gnupg-locked` home pushed the agent's socket path over the system's limit of about 104 characters. A suite that fails in `beforeAll` counts no failed test, so the gate's table shows 0.
+- Fix: the home is called `gk`. Keep gpg homes in tests at a few characters.
+
 **KI-288 · After a refused `git push`: every file of the worktree shows as untracked, two commits "a" and "b" by `t` sit on the branch, `git status` in the main checkout says "this operation must be run in a work tree", and `supply-chain.test.ts` can't find `pnpm-lock.yaml`** — 27 Dec 2026 (lane A, `process-lean`).
 - Cause: git exports `GIT_DIR` to a pre-push hook in a linked worktree; a unit test that ran `git init` / `commit` in a temp folder inherited it and worked on the real repo (`init` also set `core.bare=true` in the shared config).
 - Fix: `tests/setup.ts` removes every `GIT_*` variable before any test. Repair: `git config core.bare false` in the main checkout, then `git reset <last real commit>` (mixed, keeps the files); find the commit with `git reflog`.
