@@ -33,4 +33,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | .github/workflows/ | A | fu-A-pwreset | 2026-12-23 23:54 |
 | src/proxy.ts | A | fu-A-pwreset | 2026-12-24 02:07 |
-| CLAUDE.md | A | process-lean | 2026-12-27 00:39 |
