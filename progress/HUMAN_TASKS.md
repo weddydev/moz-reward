@@ -44,7 +44,7 @@ _talha.syed's Claude: show these at the next `/resume`, before other work, and w
 | 2 | Client | H-101, H-59: company legal name, registered address, company number, ICO number, VAT-registered or not (number if so), support email, privacy email | The client's own details, not a guess: they go on the policy pages and invoices |  |
 | 3 | Client | H-77: which email or form handles marketplace complaints? | The support email, if the client has no other |  |
 | 4 | Client | H-99: is the client fine with the UK demo shops starting fresh on production (no members, gold or history copied)? | Yes (Badshah's decision, 23 Dec); the client has to hear it |  |
-| 5 | Client | H-126 (3): do shops pay for "Featured" places? It decides "Contains ads" in the Play listing | The client's answer; Claude doesn't guess it |  |
+| 5 | Client | H-126 (3): do shops pay for "Featured" places? It decides "Contains ads" in the Play listing | The client's answer; Claude doesn't guess it | **Yes, Featured places are paid** (talha.syed, 27 Dec): "Contains ads" is Yes in the Play listing, and the label says it is an ad (`docs/plans/countries.md` IC-4) |
 | 6 | Decision | H-28b: which support email and logo go on the Google sign-in screen? | The support email of question 2 and the app's own logo |  |
 | 7 | Decision | H-116: if Brevo answers that click tracking can't be switched off, what may still fail over to it? | Password reset never (decided 25 Dec). For sign-in links your choice: keep the failover (mail still arrives when Resend is down), or Resend only |  |
 | 8 | Decision | `fu-A-pwreset`: does lane A make the Resend-only change and land it, or hand the branch to lane B? | Lane A: it holds the claim and knows the branch |  |
