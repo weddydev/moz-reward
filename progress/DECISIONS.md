@@ -17,6 +17,12 @@ Consequence / revisit when: the Saudi draft of 6 Oct 2026 (store in the Kingdom)
 Decision: Saudi Arabia, India, Pakistan and a fourth country (not named yet) become usable on production, English only (`docs/plans/countries.md`). Each has its own switch, off until its legal text is signed off. 18+ outside the UK; the Market stays UK only at first; billing in the shop's currency, still paid outside the app; Featured places are paid, so the label says "Featured · Ad". Day-based rules stay on UK midnight, only happy hours move to the shop's clock. Lane B builds it after the go-live fixes.
 Why: the client plans to launch there. The per-country switch keeps the UK launch free of the slowest part, the legal sign-offs; 18+ avoids building India's proof of parental consent.
 Consequence / revisit when: replaces "demo only" of 21 Dec for these countries (T-31 is narrowed, T-32 closes per country with its sign-off); the demo shops themselves stay demo.
+## 2026-12-27 — Lean process: checks by size of change, no repeated runs, measured sessions (human talha.syed)
+
+Decision: seven changes, written in CLAUDE.md "Lean process" and TESTING §4: checks and reviews by the size of a change; about ten small fixes per release; CI on main skips the test jobs when the same code passed on its branch; a hook warns at 150k tokens; a script instead of the lane agents; shorter rule files; nothing built on an open decision.
+Why: from 21 to 25 Dec all 49 main runs repeated a green one (29 min each), six releases held 118 lines of tests between them, about 86% of the token cost on lane A's laptop was conversation written and read again (sessions up to 388k tokens), and 43 security reviews and 39 lane checks ran.
+Security review (27 Dec): a file moved into `docs/` counted as docs-only, in the pre-push hook too; fixed (`--no-renames`). Accepted: OSV, `pnpm audit` and Semgrep aren't repeated on main either (Trivy scans the image on every main run).
+Consequence / revisit when: a small fix can reach staging without a reviewer having read it; the sub-phase close still reads it. If a fault slips through that way, its kind of change moves up a row.
 
 ## 2026-12-27 — Go live first, privately, with a short list (human talha.syed)
 

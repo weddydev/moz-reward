@@ -2,6 +2,9 @@
 description: Switch to autopilot — work through tasks unattended (e.g. overnight) with a thin orchestrator and one fresh subagent per step
 ---
 
+**27 Dec 2026 (human):** CLAUDE.md "Lean process" comes first here too: checks by size of change, about ten small fixes per release, no `lane-watcher` or `merge-steward` agents (`pnpm parallel watch` and `status --land` instead).
+
+
 Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from this command (or the human saying "switch to autopilot", or `/resume autopilot`) until one of the **Off** events below. Plan: `docs/plans/autopilot-overnight.md` (PX-02, human-approved 3 Dec 2026).
 
 **These rules apply only while autopilot is on.** Everything in CLAUDE.md still applies: the same gates, reviews, findings policy, tests, acceptance criteria, progress files, commits, sounds and evidence rules. What changes: who holds the context (one fresh subagent per step), no stops for `/clear`, and how decisions and blockers are handled while nobody is watching. The normal (manual) process is unchanged.

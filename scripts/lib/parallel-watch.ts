@@ -700,7 +700,7 @@ export function formatWatch(r: WatchReport): string[] {
     ? r.main.lines
     : [{ level: "OK" as const, text: "nothing to act on" }])
     out.push(`  ${x.level}: ${x.text}`);
-  for (const j of r.judge) out.push(`JUDGE: ${j}: run the lane-watcher agent to judge scope`);
+  for (const j of r.judge) out.push(`JUDGE: ${j}: look at the branch's diff to judge scope`);
   out.push(r.signals.length > 0 ? "Signals to post:" : "Signals to post: none");
   out.push(...r.signals);
   out.push(`For the human: ${r.human.length > 0 ? r.human.join("; ") : "none"}`);
@@ -708,7 +708,7 @@ export function formatWatch(r: WatchReport): string[] {
   out.push(
     v.level === "OK"
       ? "[watch] OK"
-      : `[watch] ${v.level} ${String(v.count)}${v.judge > 0 ? ` · JUDGE ${String(v.judge)} (run the lane-watcher agent)` : ""}`,
+      : `[watch] ${v.level} ${String(v.count)}${v.judge > 0 ? ` · JUDGE ${String(v.judge)} (look at the branch's diff)` : ""}`,
   );
   return out;
 }

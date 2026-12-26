@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   changedFiles,
@@ -235,5 +238,50 @@ describe("[P0-14] a push to main CI already passed doesn't re-run the gate (proc
     expect(onlyMainUpdates([l("refs/heads/main"), l("refs/heads/wip/PD-09")])).toBe(false);
     expect(onlyMainUpdates([l("refs/heads/wip/PD-09")])).toBe(false);
     expect(onlyMainUpdates([])).toBe(false);
+  });
+});
+
+describe("changedFiles on a real repository", () => {
+  it("[P0-14] code moved into docs/ or to a .md name still counts as changed code", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "moz-rename-"));
+    const git = (args: string[]) => {
+      const r = spawnSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@example.test",
+          "-c",
+          "commit.gpgsign=false",
+          ...args,
+        ],
+        { cwd: dir, encoding: "utf8" },
+      );
+      return { ok: r.status === 0, out: r.stdout };
+    };
+    const head = () => git(["rev-parse", "HEAD"]).out.trim();
+    try {
+      git(["init", "-q"]);
+      mkdirSync(path.join(dir, "src"));
+      mkdirSync(path.join(dir, "docs"));
+      const body = Array.from({ length: 40 }, (_, i) => `export const v${String(i)} = 1;`).join(
+        "\n",
+      );
+      writeFileSync(path.join(dir, "src/a.ts"), body);
+      git(["add", "."]);
+      git(["commit", "-q", "-m", "a"]);
+      const before = head();
+      git(["mv", "src/a.ts", "docs/a.md"]);
+      git(["commit", "-q", "-m", "b"]);
+      const files = changedFiles(
+        { localRef: "x", localSha: head(), remoteRef: "refs/heads/main", remoteSha: before },
+        git,
+      );
+      expect(files.sort()).toEqual(["docs/a.md", "src/a.ts"]);
+      expect(needsGate(files)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

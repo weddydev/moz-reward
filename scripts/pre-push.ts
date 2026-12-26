@@ -210,7 +210,8 @@ export function changedFiles(line: PushLine, run: Git = git): string[] {
   }
   // An empty base would turn the range into `..<sha>` (= HEAD..sha), usually empty: never "docs-only" by accident.
   if (base === "") return ["(unknown)"];
-  const r = run(["diff", "--name-only", `${base}..${line.localSha}`]);
+  // --no-renames: a rename would list only its new path, so code moved into docs/ would pass as docs-only.
+  const r = run(["diff", "--name-only", "--no-renames", `${base}..${line.localSha}`]);
   return r.ok ? r.out.split("\n").filter(Boolean) : ["(unknown)"];
 }
 

@@ -682,7 +682,7 @@ describe("[PX-04] lane watch: collisions and scope", () => {
       /JUDGE: lane A P5-07: 1 file\(s\) outside the claimed areas \(src\/lib\/other\.ts\)/,
     );
     expect(formatWatch(watch(f)).at(-1)).toBe(
-      "[watch] WATCH 1 · JUDGE 1 (run the lane-watcher agent)",
+      "[watch] WATCH 1 · JUDGE 1 (look at the branch's diff)",
     );
     const named = facts({
       ...f,

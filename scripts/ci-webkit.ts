@@ -70,7 +70,9 @@ function main(): void {
   );
   const head = git(["rev-parse", "HEAD"]);
   const range = base === head ? "" : `${base}..HEAD`;
-  const files = range ? git(["diff", "--name-only", range]).split("\n").filter(Boolean) : [];
+  const files = range
+    ? git(["diff", "--name-only", "--no-renames", range]).split("\n").filter(Boolean)
+    : [];
   const everyPage = runsEverySpec({ event: process.env.GITHUB_EVENT_NAME ?? "", range, files });
   const ids = range ? taskIdsIn(git(["log", "--format=%B", range])) : [];
   console.warn(
