@@ -1,5 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
+import { CoverPhoto } from "@/components/ui/CoverPhoto";
 import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
 import { longestWord } from "@/lib/longest-word";
 
@@ -114,7 +115,13 @@ export function ShopPageHeader({
         {...at(0)}
       >
         {logoUrl ? (
-          <ShopImage src={logoUrl} size={LOGO} eager unoptimized={unoptimized} />
+          <CoverPhoto
+            src={logoUrl}
+            size={LOGO}
+            eager
+            unoptimized={unoptimized}
+            fallback={<ShopCoin name={name} size={LOGO} />}
+          />
         ) : (
           <ShopCoin name={name} size={LOGO} />
         )}

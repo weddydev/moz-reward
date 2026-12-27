@@ -21,6 +21,7 @@ const request = (over: Partial<TeamRequest> = {}): TeamRequest => ({
   items: null,
   awardGold: null,
   member: { name: "Ana Lopes", memberId: "K7Q42M" }, // stored without the dash
+  self: false,
   purchaseCount: 4,
   lastVisitAt: new Date("2026-11-20T10:00:00Z"),
   ...over,
@@ -228,5 +229,22 @@ describe("[DI-03] requests on the shop's own clock", () => {
     } as unknown as TeamRequestRow;
     expect(boardRows([row], { ...ctx, country: "PK" })[0]?.outcome).toBe("+40 gold at 23:00");
     expect(boardRows([row], ctx)[0]?.outcome).toBe("+40 gold at 18:00");
+  });
+});
+
+describe("[P5-14] the reader's own request", () => {
+  const ctx = { versions: perPound, now: NOW };
+  it("[P5-14] has no Approve or Reject, for staff and for an owner, and says why", () => {
+    for (const role of ["staff", "owner"] as const) {
+      const [mine, other] = queueRows([request({ self: true }), request({ id: "r2" })], {
+        ...ctx,
+        role,
+      });
+      expect(mine).toMatchObject({
+        canDecide: false,
+        waiting: "Your own request. Someone else on your team has to approve it.",
+      });
+      expect(other).toMatchObject({ canDecide: true, waiting: null });
+    }
   });
 });

@@ -21,7 +21,11 @@ import {
   readApplication,
   rejectPendingApplication,
 } from "@/server/repos/application-reviews";
-import { type OpenOwnerInvite, readOpenOwnerInvite } from "@/server/repos/owner-invites";
+import {
+  type OpenOwnerInvite,
+  OWNER_INVITE_SENDS_MAX,
+  readOpenOwnerInvite,
+} from "@/server/repos/owner-invites";
 import { audit } from "./audit";
 
 /**
@@ -53,6 +57,8 @@ export const APPLICATION_MESSAGES = {
   noteLength: `Notes can be up to ${String(NOTE_MAX)} characters.`,
   noOpenInvite:
     "There's no open owner invite to re-send: the owner has already joined, or the invite was closed.",
+  inviteSendsUsed:
+    "This invite has already been sent 50 times, the most allowed, so it wasn't sent again. Ask the owner to check their inbox and spam folder, or ask the developers for a new invite.",
 } as const;
 
 const READERS: readonly AdminRole[] = ["owner", "support", "finance"];
@@ -222,6 +228,9 @@ export async function resendOwnerInvite(
     const shopId = application.status === "approved" ? application.shopId : null;
     const invite = shopId ? await readOpenOwnerInvite(scope, tx, shopId) : null;
     if (!shopId || !invite) throw new AppError("CONFLICT", APPLICATION_MESSAGES.noOpenInvite);
+    if (invite.sendCount >= OWNER_INVITE_SENDS_MAX) {
+      throw new AppError("CONFLICT", APPLICATION_MESSAGES.inviteSendsUsed);
+    }
     await writeOutbox(scope, tx, "email", "shop-activated", { inviteId: invite.id });
     await audit(tx, {
       actor: scope,

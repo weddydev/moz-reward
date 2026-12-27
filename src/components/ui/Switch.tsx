@@ -75,7 +75,7 @@ export function Switch({
 
   return (
     // Faded when disabled by its prop or by a disabled <fieldset> around it (P2-10's plan lock).
-    <div className={cx("m-trow in-[fieldset:disabled]:opacity-55", disabled && "opacity-55")}>
+    <div className={cx("m-trow", disabled && "opacity-55")}>
       <div className="m-trow-text">
         <label htmlFor={id} className="m-trow-label">
           {label}

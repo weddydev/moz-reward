@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { CoverPhoto } from "@/components/ui/CoverPhoto";
+import { ShopCoin } from "@/components/ui/ShopCoin";
 import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { endLabel } from "@/features/offers/when";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
@@ -79,7 +80,12 @@ export function OfferBody({
         <div className="flex items-center gap-3" data-testid="offer-shop">
           <span className="size-12 shrink-0 overflow-hidden rounded-full">
             {offer.shopLogoUrl ? (
-              <ShopImage src={offer.shopLogoUrl} size={LOGO} eager />
+              <CoverPhoto
+                src={offer.shopLogoUrl}
+                size={LOGO}
+                eager
+                fallback={<ShopCoin name={offer.shopName} size={LOGO} />}
+              />
             ) : (
               <ShopCoin name={offer.shopName} size={LOGO} />
             )}

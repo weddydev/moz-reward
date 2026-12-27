@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-27 — Closing notices run as the system; refused sign-ins raise one alert a day (go-live point 3, lane B)
+
+Decision: `notifications:shop-closing` still takes only a job an admin owner's closure queued, but reads and sends as the system for that one closed shop. `signin.refusals` alerts after 10 refusals in 15 minutes, at most once a day, with counts per reason and no address.
+Why: an admin demoted or removed before or during the run left members untold; a wrong address setting would refuse everybody with only warnings, while a visitor must not be able to use up the alert emails.
+Consequence / revisit when: the closed check is that job's only wall (security design check, 27 Dec). Two of the ten fixes were already in the code: Back keeps the join form (since 11 Dec, now tested), and Next's image retries a failed profile picture after hydration.
+
 ## 2026-12-27 — Rating flow: one pop-up for every rating, the shop hears first (human talha.syed)
 
 Decision: stars → Submit → a pop-up "What could {shop} do better?" (Send / Skip) for 1 to 5 stars alike → after Send a "We heard you" screen with "Post on Google" fixed in the bottom bar, after Skip both choices as today (`docs/plans/rating-flow.md`). Instead of: a pop-up, an order, a "Recommended" label or a button out of view that depends on the stars (COMPLIANCE §1, Google's review policy, CMA208 4.4 and 4.5).

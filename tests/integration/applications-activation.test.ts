@@ -20,6 +20,8 @@ import {
   staffInvites,
 } from "@/server/db/schema";
 import { type AppError, isAppError } from "@/server/errors";
+import { transaction } from "@/server/repos/_base";
+import { reissueOwnerInvite } from "@/server/repos/owner-invites";
 import { activateApplication } from "@/server/services/application-activation";
 import {
   addApplicationNote,
@@ -637,6 +639,20 @@ describe("[P2-09] the admin pages' reads", () => {
         sql`${auditLogs.action} = 'shop.owner_invite_resend' AND ${auditLogs.entityId} = ${done.inviteId}`,
       );
     expect(audited.map((r) => r.actorId).sort()).toEqual([support.userId, owner.userId].sort());
+
+    // [P5-14] At the most sends one invite may have, the admin hears it, nothing is queued and a job sends nothing.
+    await db().execute(sql`UPDATE staff_invites SET send_count = 50 WHERE id = ${done.inviteId}`);
+    const before = (await queued()).length;
+    expect(
+      await errorOf(() => resendOwnerInvite(owner, { applicationId: app.id, ip: IP })),
+    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.inviteSendsUsed });
+    expect(await queued()).toHaveLength(before);
+    expect(
+      await transaction(owner, (tx) =>
+        reissueOwnerInvite(owner, tx, done.inviteId, "0".repeat(64)),
+      ),
+    ).toBeNull();
+    await db().execute(sql`UPDATE staff_invites SET send_count = 3 WHERE id = ${done.inviteId}`);
 
     // Finance and moderators never re-send from the page; nothing is queued for them.
     expect(await codeOf(() => resendOwnerInvite(finance, { applicationId: app.id, ip: IP }))).toBe(

@@ -397,7 +397,8 @@ describe("[P5-05] the Shop Terms version is stored with the application (C-132)"
   });
 
   it("an earlier, unknown or empty version is refused on the terms box, and nothing is written", async () => {
-    for (const termsVersion of ["2026-01-01", "not-a-version", ""]) {
+    // `undefined`: a page opened before a deploy that didn't send it yet (P5-14).
+    for (const termsVersion of ["2026-01-01", "not-a-version", "", undefined]) {
       const input = form({ termsVersion });
       const err = await rejection(submit(input));
       expect(err.code, termsVersion).toBe("VALIDATION");

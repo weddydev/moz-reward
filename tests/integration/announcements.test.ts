@@ -713,7 +713,7 @@ describe("[P3-08] plan states (C-141)", () => {
     const adminUser = await makeUser();
     await makeAdmin(adminUser.id, "owner");
     const admin = mintAdminScope({ userId: adminUser.id, role: "owner" });
-    expect(await sendShopClosingNotices({ shopId: shop.id }, admin)).toEqual({ sent: 1 });
+    expect(await sendShopClosingNotices({ shopId: shop.id }, admin, SYSTEM)).toEqual({ sent: 1 });
     await sendDueAnnouncements(SYSTEM, new Date(sendAt.getTime() + MIN));
     expect(await rowOf(announcementId)).toMatchObject({ status: "not_sent" });
     expect(

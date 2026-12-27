@@ -3,6 +3,7 @@ import { env } from "@/server/env";
 import { redactText } from "@/server/jobs/redact";
 import { log, serializeError } from "@/server/log";
 import { reportUnexpected } from "@/server/observability/sentry";
+import { countAuthRefusal, type RefusalReason } from "./refusals";
 
 /**
  * Better Auth's logger through pino (P0-13, C-03). Its own console logger would print outside our redaction and
@@ -30,7 +31,7 @@ function safeArg(arg: unknown): unknown {
 /*
  * Better Auth logs some requests it refuses as errors: a foreign origin or callback address, a cross-site form, a
  * Google callback with no state or a made-up one. Anyone can send those, so as errors they could use up Sentry's free
- * quota and bury real faults (P5-14, MOZREWARDS-T). They are warnings here; the refusal itself is unchanged.
+ * quota and bury real faults (P5-14, MOZREWARDS-T). They are warnings here, counted in refusals.ts; the refusal itself is unchanged.
  */
 const REFUSAL =
   /^(?:Invalid (?:origin|callbackURL|redirectURL|errorCallbackURL|newUserCallbackURL): |Blocked cross-site navigation login attempt|State not found$|INVALID_CALLBACK_REQUEST$)/;
@@ -49,8 +50,16 @@ function isRefusal(message: string, args: readonly unknown[]): boolean {
   return typeof code === "string" && BAD_STATE.has(code);
 }
 
+function refusalReason(message: string): RefusalReason {
+  if (message.startsWith("Invalid origin")) return "origin";
+  if (message.startsWith("Invalid ")) return "callback";
+  return message.startsWith("Blocked cross-site") ? "cross_site" : "state";
+}
+
 export function logBetterAuth(reported: Level, message: string, ...args: unknown[]): void {
-  const level = reported === "error" && isRefusal(message, args) ? "warn" : reported;
+  const refused = reported === "error" && isRefusal(message, args);
+  const level = refused ? "warn" : reported;
+  if (refused) countAuthRefusal(refusalReason(message));
   const fields = { src: "better-auth", ...(args.length > 0 ? { args: args.map(safeArg) } : {}) };
   log()[level](fields, redactText(message));
   if (level === "error") {

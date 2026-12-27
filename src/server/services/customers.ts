@@ -8,7 +8,9 @@ import {
 } from "@/lib/customers";
 import { newId } from "@/lib/id";
 import type { ShopScope } from "@/server/authz/scope";
+import { pgError } from "@/server/db/pg-error";
 import { AppError } from "@/server/errors";
+import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import {
   type DirectoryPage,
@@ -86,14 +88,26 @@ export async function listCustomers(
       onError: "closed",
     });
   }
-  const page = await readCustomerDirectory(scope, {
-    now: req.now,
-    segment: req.segment,
-    sort: req.sort,
-    search,
-    after: req.after,
-    limit: req.limit,
-  });
+  let page: DirectoryPage;
+  try {
+    page = await readCustomerDirectory(scope, {
+      now: req.now,
+      segment: req.segment,
+      sort: req.sort,
+      search,
+      after: req.after,
+      limit: req.limit,
+    });
+  } catch (err) {
+    // A rare letter the app counts and the database doesn't: it refuses the term, so ask for more, as for a short one.
+    if (search?.kind !== "text" || pgError(err).code !== "22023") throw err;
+    // The code covers any bad argument, so leave a trace; the term is a name and stays out of it.
+    log().warn(
+      { sqlstate: "22023", sort: req.sort, segment: req.segment, length: search.term.length },
+      "customer search refused by the database",
+    );
+    return { rows: [], next: null, searchTooShort: true };
+  }
   if (search?.kind === "phone") {
     // Every call, later pages too (the cursor is client input; a phone search has at most a few hits anyway).
     // Never the number or its hash.

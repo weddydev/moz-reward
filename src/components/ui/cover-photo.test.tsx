@@ -44,3 +44,23 @@ describe("[PD-11] CoverPhoto: a cover that can't load gives way to the ground (F
     expect(screen.getByTestId("cover").getAttribute("src")).toBe("https://cdn.example/b.webp");
   });
 });
+
+describe("[P5-14] CoverPhoto with a fallback: a logo that can't load shows the shop's coin", () => {
+  it("[P5-14] swaps to the fallback when the logo fails, and not before", () => {
+    render(
+      <CoverPhoto
+        src="https://cdn.example/logo.webp"
+        size={48}
+        testId="logo"
+        eager
+        fallback={<span data-testid="coin" />}
+      />,
+    );
+    expect(screen.queryByTestId("coin")).toBeNull();
+    act(() => {
+      fireEvent.error(screen.getByTestId("logo"));
+    });
+    expect(screen.queryByTestId("logo")).toBeNull();
+    expect(screen.getByTestId("coin")).toBeTruthy();
+  });
+});

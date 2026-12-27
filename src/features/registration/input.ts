@@ -30,8 +30,11 @@ export const applicationInput = z
     companiesHouseNumber: text(APPLICATION_LIMITS.companyNumberOutsideUk),
     plan: z.enum(PLAN_CHOICES),
     termsAccepted: z.boolean(),
-    /** The Shop Terms version the page showed (P5-05, C-132); the service compares it with the current one. */
-    termsVersion: z.string().max(40),
+    /**
+     * The Shop Terms version the page showed (P5-05, C-132); the service compares it with the current one. Optional:
+     * a page opened before a deploy may not send it, and must hear "the terms changed", not a general error.
+     */
+    termsVersion: z.string().max(40).optional(),
     turnstileToken: z.string().max(4096),
   })
   .strict();

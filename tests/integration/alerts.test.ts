@@ -197,6 +197,24 @@ describe("[P0-13] security review HIGH-2: alert email has a hard budget", () => 
     );
   });
 
+  it("[P5-14] refused sign-ins, which any visitor can cause, take one place a day in the pool", async () => {
+    const box = capture();
+    const alerter = createAlerter({
+      redis: limiterRedis,
+      send: box.send,
+      windowMs: 1,
+      keyPrefix: `t-${newId()}`,
+    });
+    const raise = async (kind: "signin.refusals" | "error.unexpected") => {
+      await alerter.raise({ kind, category: "ops", detail: {} });
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    for (let i = 0; i < 6; i++) await raise("signin.refusals");
+    for (let i = 0; i < 4; i++) await raise("error.unexpected");
+    expect(box.sent.filter((a) => a.kind === "signin.refusals")).toHaveLength(1);
+    expect(box.sent.filter((a) => a.kind === "error.unexpected")).toHaveLength(4);
+  });
+
   it("one noisy kind can't silence the others: per-kind cap, and health alerts have their own pool", async () => {
     const box = capture();
     const alerter = createAlerter({

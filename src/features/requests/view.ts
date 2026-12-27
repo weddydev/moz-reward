@@ -53,6 +53,8 @@ export type BoardRow = QueueRow & {
 };
 
 export const NO_CARD_NAME = "Member";
+/** Instead of Approve and Reject on the reader's own request. */
+export const OWN_REQUEST = "Your own request. Someone else on your team has to approve it.";
 
 export const REJECT_REASON_LABELS: Readonly<Record<RejectReason, string>> = {
   no_purchase: "No purchase made",
@@ -125,11 +127,13 @@ function queueRow(
       r.lastVisitAt === null ? null : `Last visit ${formatDate(r.lastVisitAt, ctx.country)}`,
     amountRequired: rules?.earnMode === "per_pound",
     proposal,
-    canDecide: live && (!ownerOnly || ctx.role === "owner"),
+    canDecide: live && !r.self && (!ownerOnly || ctx.role === "owner"),
     waiting:
       live && ownerOnly && ctx.role !== "owner"
         ? `Waiting for the owner to approve${r.awardGold === null ? "" : ` +${r.awardGold.toLocaleString("en-GB")} gold`}`
-        : null,
+        : live && r.self
+          ? OWN_REQUEST
+          : null,
     ...countryOutsideUk(ctx.country),
   };
 }

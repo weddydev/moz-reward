@@ -27,6 +27,8 @@ export const ALERT_KINDS = [
   "quota.uptime_monitors",
   /** C-24: an admin account was refused from an address outside ADMIN_IP_ALLOWLIST. */
   "auth.admin_ip_denied",
+  /** Go-live point 3: many sign-in requests refused (origin, address or state): perhaps a wrong setting. 1 a day. */
+  "signin.refusals",
   /** P1-01: no unique public code after every retry (shop code, member ID …); nothing was created. */
   "codes.exhausted",
   /** P1-10: a notice job could not read what it announces (e.g. the owner lost the role before it ran). */

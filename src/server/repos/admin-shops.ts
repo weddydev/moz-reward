@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-or
 import type { ShopCode, ShopId } from "@/lib/brand";
 import { countryName } from "@/lib/countries";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
-import type { AdminScope } from "@/server/authz/scope";
+import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
 import {
@@ -127,7 +127,7 @@ export async function listShopCategories(scope: AdminScope, tx: Transaction): Pr
  * `shops_admin_read`). `lock`: the action's row lock, so two admins' actions on one shop run one after the other.
  */
 export async function readShopForAction(
-  scope: AdminScope,
+  scope: AdminScope | SystemScope,
   tx: Transaction,
   shopId: ShopId,
   lock = false,
@@ -309,7 +309,7 @@ export async function activeOwnerIds(
 
 /** One page of a shop's current members (keyset by user id), for the closure notices. */
 export async function currentMemberIdsPage(
-  scope: AdminScope,
+  scope: AdminScope | SystemScope,
   tx: Transaction,
   q: { shopId: string; after: string | null; limit: number },
 ): Promise<string[]> {

@@ -2,7 +2,8 @@
 
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { CoverPhoto } from "@/components/ui/CoverPhoto";
+import { ShopCoin } from "@/components/ui/ShopCoin";
 import { toast } from "@/components/ui/Toast";
 import type { ReadyRewardView } from "./view";
 
@@ -102,7 +103,16 @@ export function RewardsReady({
         {rewards.map((r) => (
           <li key={r.id} className="m-ready-row" data-testid="reward-ready">
             {r.imageUrl ? (
-              <ShopImage src={r.imageUrl} size={44} className="m-r-thumb" />
+              <CoverPhoto
+                src={r.imageUrl}
+                size={44}
+                className="m-r-thumb"
+                fallback={
+                  <span className="m-r-thumb m-r-coin">
+                    <ShopCoin name={r.shopName} size={44} />
+                  </span>
+                }
+              />
             ) : (
               <span className="m-r-thumb m-r-coin">
                 <ShopCoin name={r.shopName} size={44} />

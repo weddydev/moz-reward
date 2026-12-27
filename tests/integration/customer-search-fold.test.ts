@@ -14,6 +14,7 @@ import { eraseCustomerRow } from "@/server/repos/erasure";
 import { createOwnProfile } from "@/server/repos/profiles";
 import { phoneBlindIndex } from "@/server/security/field-keys";
 import { parseCustomerSearch } from "@/server/services/customer-search";
+import { listCustomers } from "@/server/services/customers";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import {
   makeAdmin,
@@ -291,5 +292,29 @@ describe("[P4-10] the folded-name index works for every role that writes a profi
     );
     expect(erased).toMatchObject({ outcome: "erased" });
     expect(await found(ownerA, "renee")).toEqual([]);
+  });
+});
+
+describe("[P5-14] a term the app counts and the database refuses", () => {
+  it("[P5-14] asks for more characters instead of ending in an error", async () => {
+    // U+1C89 (Unicode 16): a letter for JavaScript, not for this database's [[:alnum:]].
+    const term = "\u1c89".repeat(3);
+    expect(parseCustomerSearch(term, phoneBlindIndex, UK_ONLY)).toMatchObject({ kind: "text" });
+    const shop = await makeShop();
+    const ownerUser = await makeUser();
+    await makeStaff(shop.id, ownerUser.id, "owner");
+    const scope = mintShopScope({ userId: ownerUser.id, shopId: shop.id, role: "owner" });
+    expect(
+      await listCustomers(scope, {
+        now: new Date(),
+        segment: "all",
+        sort: "recent",
+        q: term,
+        after: null,
+        limit: 25,
+        ip: IP,
+        phoneCountries: ["GB"],
+      }),
+    ).toEqual({ rows: [], next: null, searchTooShort: true });
   });
 });
