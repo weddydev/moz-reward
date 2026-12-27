@@ -6,16 +6,23 @@ Template:
 
 ```
 
+## 2026-12-27 — Rating flow: one pop-up for every rating, the shop hears first (human talha.syed)
+
+Decision: stars → Submit → a pop-up "What could {shop} do better?" (Send / Skip) for 1 to 5 stars alike → after Send a "We heard you" screen with "Post on Google" fixed in the bottom bar, after Skip both choices as today (`docs/plans/rating-flow.md`). Instead of: a pop-up, an order, a "Recommended" label or a button out of view that depends on the stars (COMPLIANCE §1, Google's review policy, CMA208 4.4 and 4.5).
+Why: the shop hears about a bad visit at once, and Google stays equally easy to reach at every rating.
+Consequence / revisit when: built after production is live, shown to real customers only after the solicitor's yes (H-15); COMPLIANCE §1, PRODUCT §7 and the review policy change with it.
+
 ## 2026-12-27 — One server in London for every country (phase IC; human talha.syed)
 
 Decision: data stays on the London server; no server per country. India is switched on once security logs are kept 180 days and there are a named contact and a 6-hour incident report; Saudi Arabia goes last, after its adviser confirms the legal ground, the risk assessment and the registration (`docs/plans/countries.md`, "Where the data is stored").
 Why: no rule in force found that makes us store data only in Saudi Arabia, India or Pakistan (sources disagree on Saudi Arabia; an adviser confirms).
-Consequence / revisit when: the Saudi draft of 6 Oct 2026 (store in the Kingdom) is adopted: an encrypted copy there if the final text accepts one, else a server there. The fourth country gets the same check once named.
+Consequence / revisit when: the Saudi draft of 6 Oct 2026 (store in the Kingdom) is adopted: an encrypted copy there if the final text accepts one, else a server there.
 
 ## 2026-12-27 — More countries for real use, bare minimum (phase IC; human talha.syed)
 
 Decision: Saudi Arabia, India, Pakistan and a fourth country (not named yet) become usable on production, English only (`docs/plans/countries.md`). Each has its own switch, off until its legal text is signed off. 18+ outside the UK; the Market stays UK only at first; billing in the shop's currency, still paid outside the app; Featured places are paid, so the label says "Featured · Ad". Day-based rules stay on UK midnight, only happy hours move to the shop's clock. Lane B builds it after the go-live fixes.
 Why: the client plans to launch there. The per-country switch keeps the UK launch free of the slowest part, the legal sign-offs; 18+ avoids building India's proof of parental consent.
+Amended 27 Dec 2026 (human talha.syed): there is no fourth country; the list is the UK, Saudi Arabia, India and Pakistan. IC-6 is dropped.
 Consequence / revisit when: replaces "demo only" of 21 Dec for these countries (T-31 is narrowed, T-32 closes per country with its sign-off); the demo shops themselves stay demo.
 ## 2026-12-27 — Lean process: checks by size of change, no repeated runs, measured sessions (human talha.syed)
 

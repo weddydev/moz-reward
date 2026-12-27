@@ -2,7 +2,7 @@
 
 **Status: approved by talha.syed on 27 Dec 2026, with "just the bare minimum". Not started.** Anything not written here is not built: a new idea goes to `progress/FOLLOWUPS.md`, unless a shop or customer in these countries can't join, earn, redeem or be billed without it.
 
-**Goal:** real shops and customers in Saudi Arabia, India, Pakistan and one more country (**not named yet**) can use the live app. English only. Google Play availability is not part of this (talha.syed, 27 Dec). Featured places are paid (talha.syed, 27 Dec).
+**Goal:** real shops and customers in Saudi Arabia, India and Pakistan can use the live app beside the UK. There is no other country (talha.syed, 27 Dec). English only. Google Play availability is not part of this (talha.syed, 27 Dec). Featured places are paid (talha.syed, 27 Dec).
 
 **Rule:** each country has its own switch on production, off by default. It goes on only when that country's legal text is signed off. So this never holds up the UK launch, and one slow country never holds up another.
 
@@ -18,7 +18,7 @@ Shop country on `/join`, approval, pin and postal code, phone numbers, money for
 | **IC-3 Happy hours on the shop's clock** | Today an owner outside the UK has to enter them in London time. Existing UK windows don't change | 10% |
 | **IC-4 Law and privacy** | See below | 25% |
 | **IC-5 Billing** | The amount paid, the invoice and the credit note in the shop's currency (today pounds only); the shop's tax number on the invoice; no UK VAT line for a shop outside the UK, with the wording the accountant gives. Featured payments in the shop's currency too, still without an invoice from the app. Payment stays as it is: outside the app, recorded by an admin | 20% |
-| **IC-6 The other country** | One entry: name, clock, currency, phone and postal format, map area; database checks widened (add only) | 5% |
+| **IC-6** | Dropped: no country beyond these three and the UK (talha.syed, 27 Dec). The number isn't reused | – |
 | **IC-7 Check and release** | One full journey per country (apply, approve, join, earn, redeem, Featured, invoice), automatic tests, security review of IC-4 and IC-5, staging, then a real phone | 10% |
 
 ### IC-4 in detail
@@ -56,17 +56,17 @@ Our server is in London, files and backups are in Europe, email and error monito
 
 **The demo on staging:** the Saudi and Indian laws look at whose data it is, not at the word "demo". No real customers use the app now (talha.syed, 27 Dec), so nothing has to change there; until the adviser has answered, the demo in these countries keeps to made-up customers.
 
-**The adviser's questions:** (1) Is collecting directly from a person in Riyadh into London a "transfer", and which ground and safeguard fit an ongoing service? (2) Must we register with SDAIA, with a representative? (3) Has the October draft been adopted, and is a copy in the Kingdom enough? (4) India: does Q36 cover purchase amounts, gold and shop invoices? (5) The same for the fourth country, once named.
+**The adviser's questions:** (1) Is collecting directly from a person in Riyadh into London a "transfer", and which ground and safeguard fit an ongoing service? (2) Must we register with SDAIA, with a representative? (3) Has the October draft been adopted, and is a copy in the Kingdom enough? (4) India: does Q36 cover purchase amounts, gold and shop invoices?
 
 ### Left as it is, on purpose
-Daily limits, streak weeks, expiry and "today" on the dashboard keep changing day at midnight UK time: about 02:00 to 05:30 in these three countries, when most shops are shut, and an expiry always falls later than the date shown, never earlier. Moving all of them touches about 69 files. **Check in IC-7:** shops that are open past 02:00 (Saudi evenings, Ramadan). To confirm again for the fourth country.
+Daily limits, streak weeks, expiry and "today" on the dashboard keep changing day at midnight UK time: about 02:00 to 05:30 in these three countries, when most shops are shut, and an expiry always falls later than the date shown, never earlier. Moving all of them touches about 69 files. **Check in IC-7:** shops that are open past 02:00 (Saudi evenings, Ramadan).
 Not built: other languages, right-to-left, online payment, local e-invoicing, storing data inside each country.
 
 ## What we need from people
-- **Client:** the fourth country; a legal adviser per country and who pays; an accountant for the invoice wording; plan and Featured prices per currency; which country first.
+- **Client:** a legal adviser per country and who pays; an accountant for the invoice wording; plan and Featured prices per currency; which country first.
 - **Badshah:** the country journeys on a phone (part of IC-7), nothing before.
 
 ## Order
-1. Lane A goes on with the go-live list. 2. Lane B's Claude does the 10 fixes, then this phase in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. IC-6 waits only for the country's name; without it the rest goes on. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. Each country is switched on when its sign-off is in, after point 7 of `go-live.md`.
+1. Lane A goes on with the go-live list. 2. Lane B's Claude does the 10 fixes, then this phase in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. Each country is switched on when its sign-off is in, after point 7 of `go-live.md`.
 
 Migrations only add; the UK shops and today's demo shops keep working through every release. The demo shops from these countries stay demo and are not moved.

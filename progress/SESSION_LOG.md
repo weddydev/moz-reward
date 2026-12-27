@@ -5,6 +5,11 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-27 (14:44 IST) — lane A — rating flow planned, no fourth country
+- Rating: Google's policy, its restrictions page and CMA208 read at the source; India and Saudi Arabia from legal commentary only. Design approved by talha.syed: `docs/plans/rating-flow.md`, DECISIONS. Nothing built.
+- Countries: UK, Saudi Arabia, India, Pakistan, no other; IC-6 dropped in the plan, PHASES, DECISIONS, HUMAN_TASKS and CLAUDE.md.
+- Next: go-live point 1, `fu-A-pwreset`, unchanged.
+
 ## 2026-12-27 (02:02 IST) — lane A — the lean process released; countries planned; stopped for the night
 - `process-lean`: merge `7878cc78`; `gate:task P0-14` PASS (unit 7165, integration 8971, e2e 52); branch CI 51999079065 green on `fb60f461`; main CI 52003084905 skipped the repeat tests (4.5 min instead of about 29), Deploy 52003634862 success, ten public pages 200.
 - Found on the way: a unit test worked on the real repo inside the push hook (KI-288; two junk commits and `core.bare`, local only, repaired); the gate's integration step could not pass on a Mac since 25 Dec (KI-289). Both fixed.

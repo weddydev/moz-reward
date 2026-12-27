@@ -27,6 +27,8 @@ Each country outside the UK is switched on when its own legal text is signed off
 
 ## 3. After that, in batches
 
+The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human talha.syed, 27 Dec): waits for the solicitor's answer before real customers see it.
+
 Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included. Google Play (H-12, H-125) runs on its own clock: 12 testers, 14 days, once production answers.
 
 ## How we work until list 1 is done
