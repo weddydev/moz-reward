@@ -31,6 +31,10 @@ The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human ta
 
 Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included. Google Play (H-12, H-125) runs on its own clock: 12 testers, 14 days, once production answers.
 
+## Staging after go-live (human talha.syed, 28 Dec 2026)
+
+Staging stays as it is when production goes live, and runs on its own: no staging data is deleted, moved or reset, and `staging.mozrewards.com` keeps its address. The client keeps using **staging only**; the live link is not given to the client until talha.syed gives it. Changes go on after go-live, on staging first. CLAUDE.md "Staging stays unbroken" therefore applies after production is up too, not only "until production takes over". Production has its own database, storage and keys on the same server, and is deployed by hand only, never by a push to main.
+
 ## How we work until list 1 is done
 
 1. No other item is started, by either lane. **One exception (human talha.syed, 27 Dec):** when the fixes of point 3 are on staging, lane B's Claude builds phase IC, more countries (`docs/plans/countries.md`). It never holds up list 1: the countries stay switched off on production, and a list 1 item always goes first. A flaky test is only touched when it blocks one of these releases.
