@@ -382,10 +382,11 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 **Alert:** `quota.email`, `quota.email_month`; `health.failed_jobs` once both providers fail (§1).
 **Owner:** developers.
 
-- **Resend down or over its cap**: sends fail over to Brevo automatically (P0-19); logs show `email provider failed; sending through the fallback`. Nothing to do unless both fail.
+- **Resend down or over its cap**: sends fail over to Brevo automatically (P0-19); logs show `email provider failed; sending through the fallback`. Nothing to do unless both fail. **Not the password link** (§64): it goes through Resend only, see the next line but one.
 - **Both failing**: auth emails fail; the action shows a retry message. Check status pages; if a key was revoked, see §9. Jobs retry with backoff, then dead-letter (`health.failed_jobs`); re-run them from the System page later (P2) or re-dispatch with §6 step 4.
+- **Password links while Resend fails** (Brevo tracks clicks and can't be told not to: H-116, T-35): none go out. The job tries 3 times within seconds, then dead-letters (`health.failed_jobs`). Once Resend answers again, re-run it from the System page: within 2 h of the request it mails a new link, after that it sends nothing and the person asks again. At Resend's daily limit (100) that means no password links until Resend's own reset.
 - **`quota.email` (≥ 70% of the daily cap)**: the drop order runs by itself (§35); check what is sending (logs `kind`) and stop any non-critical bulk send. Ops alerts and sign-in/security mail are never dropped (ARCHITECTURE §10). The daily counter resets at UK midnight.
-- **`quota.email_month`**: an alert only (the drop order is daily). At Resend's monthly limit Resend refuses and sends fail over to Brevo (above); look at what grew this month.
+- **`quota.email_month`**: an alert only (the drop order is daily). At Resend's monthly limit Resend refuses and sends fail over to Brevo (above), except password links, which then stop; look at what grew this month.
 
 ## 11. Free-tier quota exhausted
 
@@ -397,7 +398,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 | Sentry (5,000 errors/month) | Sentry drops events over quota; errors stay in the host logs; our per-process cap (30 per 10 min) limits a crash loop; browser errors have their own budget (20 per 10 min, `SENTRY_BROWSER_DAILY_CAP` per day) | Fix the noisy error first; lower `SENTRY_ERROR_SAMPLE_RATE` if needed; never pay without a DECISIONS entry + human approval |
 | R2 (10 GB) | Overage is billed per GB — backups must **never** stop | Prune old uploads/derivatives; accept a small bill; record it |
 | R2 operations (`quota.r2_ops`) | Class A/B operations over the free tier are billed per million (cents) | Look for a loop listing or writing objects (worker logs, a sweep run too often); fix it; accept the small bill |
-| Email (`quota.email`, `quota.email_month`) | Daily: the drop order sheds the weekly owner email and plan reminders first; sign-in, security mail and ops alerts are never dropped. Monthly: alert only; at Resend's limit Brevo takes over | §35; a month that keeps reaching 70%: DECISIONS + the client (Resend Pro, ARCHITECTURE §10) |
+| Email (`quota.email`, `quota.email_month`) | Daily: the drop order sheds the weekly owner email and plan reminders first; sign-in, security mail and ops alerts are never dropped. Monthly: alert only; at Resend's limit Brevo takes over, except for password links (§10) | §35; a month that keeps reaching 70%: DECISIONS + the client (Resend Pro, ARCHITECTURE §10) |
 | UptimeRobot (50 monitors, `quota.uptime_monitors`) | No new monitors until one is removed; the health job's mail keeps alerting | Remove an unused monitor first |
 | GitHub Actions | Scheduled workflows pause at 80%; push CI continues. A public repository is unbilled and reads "ok" | `pnpm ci:usage` (its job count is time-boxed: an unfinished count reads at least `warn`, DECISIONS 21 Dec); postpone scheduled runs |
 
@@ -995,7 +996,7 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 
 *(P0-19, P2-11, P3-12; `src/server/emails/budget.ts`)* The general outage steps are §10; this is what P2/P3 added.
 
-- **Failover:** Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
+- **Failover** (every mail but the password link, §10): Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
   fallback`). Both down → critical mail (sign-in links, security notices, ops alerts) fails visibly and jobs retry with
   backoff, then dead-letter (re-run from the System page once a provider is back).
 - **Budget (`EMAIL_DAILY_CAP`, default 400 a UK day):** near the cap the classes are shed in order: `weekly` owner
@@ -1781,5 +1782,5 @@ What else is made with the key (`--dry-run` prints this list):
   4. **Refuse every two-step reset for that person** until the mailbox is safe, whoever asks. The app refuses it for 72 h only; after that, someone with the mailbox and an admin owner who believes them could take the account over.
 - **`auth.password_reset_volume` or `_stopped`:** see who asked on `/admin/audit` ("Password link asked for"). One person again and again: a nuisance, and their last mailed link keeps working. Many people: someone is trying a list of addresses; look at Turnstile's analytics and the per-IP limits (SECURITY §6). A stranger can use up the day's 100, which is accepted; admin owners can still send links, so tell them.
 - **Turnstile refuses everyone on `/staff/forgot-password`** ("Please complete the security check", on staging or production, while `/join` works): the page sends no Referer, which Cloudflare's hostname check may want. Take `no-referrer` off **that page only**: its `referrer` in `src/app/(public)/staff/forgot-password/page.tsx` and its path in `src/proxy.ts` (keep `no-store` and `noindex`). **Never** off `/staff/reset-password`, whose link holds the token, and **never put Turnstile or any other third party's script on that page:** it could read the token.
-- **Click tracking must stay off** at Resend and Brevo (H-116): with it on, the provider rewrites the link and the token passes through its server.
+- **Click tracking must stay off** at Resend (H-116): with it on, the provider rewrites the link and the token passes through its server. Brevo has no off switch, so these links never go through Brevo; while Resend fails none go out (§10).
 - **Rollback to a release without this (§5):** the pages and buttons go and open links die with them; the database keeps the 72 h rules.

@@ -33,6 +33,7 @@ import { isAppError } from "@/server/errors";
 import type * as Breach from "@/server/integrations/breach";
 import type * as Email from "@/server/integrations/email";
 import { HANDLERS } from "@/server/jobs/handlers";
+import { sendPasswordChanged } from "@/server/jobs/password-reset-mail";
 import { log } from "@/server/log";
 import { alertRecipients } from "@/server/ops/alerts";
 import { securityAlert } from "@/server/security/alert";
@@ -64,6 +65,8 @@ const hooks = vi.hoisted(() => ({
   /** The limiter key prefix for which Redis is "down". */
   downFor: undefined as string | undefined,
   mailDown: false,
+  /** Resend answers with this reason; "Brevo" would deliver (to Mailpit). */
+  resendFails: undefined as string | undefined,
   offList: false,
   lookups: 0,
   slow: [] as string[],
@@ -103,8 +106,16 @@ vi.mock("@/server/integrations/email", async (importOriginal) => {
   const actual = await importOriginal<typeof Email>();
   return {
     ...actual,
-    sendEmail: (...a: Parameters<typeof Email.sendEmail>) =>
-      hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a),
+    sendEmail: (...a: Parameters<typeof Email.sendEmail>) => {
+      if (hooks.mailDown) return Promise.reject(new Error("provider down"));
+      const why = hooks.resendFails;
+      if (!why) return actual.sendEmail(...a);
+      const failure = new actual.EmailProviderError("resend", why);
+      return actual.createEmailSender(
+        { name: "resend", provider: { send: () => Promise.reject(failure) } },
+        { name: "brevo", provider: actual.emailProvider("smtp") },
+      )(...a);
+    },
   };
 });
 vi.mock("@/server/auth/privileged", async (importOriginal) => {
@@ -164,6 +175,7 @@ beforeEach(async () => {
   hooks.turnstile = undefined;
   hooks.downFor = undefined;
   hooks.mailDown = false;
+  hooks.resendFails = undefined;
   hooks.offList = false;
   hooks.breachDown = false;
   hooks.lookups = 0;
@@ -576,6 +588,39 @@ describe("[P5-14] the link's mail", () => {
     expect(live?.tokenHash).not.toBe(second?.tokenHash);
     expect(await codeOf(() => use(old.token))).toBe("NOT_FOUND");
   });
+
+  it.each(["http-500", "http-429"])(
+    "Resend fails (%s): nothing goes through Brevo, the asker's answer is the same, and a retry sends a fresh link",
+    async (why) => {
+      const { user } = await member();
+      const spies = (["info", "warn", "error"] as const).map((level) => vi.spyOn(log(), level));
+      hooks.resendFails = why;
+      expect(await askAndRespond(user.email)).toEqual(await askAndRespond(fakeEmail("nobody")));
+      const [job] = await queued(user.id, "password-reset-link");
+      const failed = await run(job as Row).catch((err: unknown) => err);
+      expect((failed as Error).message).toBe(`resend: ${why}`);
+      expect(await countEmailsTo(user.email)).toBe(0);
+      const [lost] = await resets(user.id);
+      expect(lost).toMatchObject({ mailedAt: null });
+      const seen = JSON.stringify([
+        String(failed),
+        await audits(user.id),
+        spies.map((s) => s.mock.calls),
+      ]);
+      expect(seen).not.toContain(user.email);
+      expect(seen).not.toContain(lost?.tokenHash);
+      expect(seen).not.toContain("/staff/reset-password");
+      // Mail with no private link in it keeps the failover.
+      expect(await sendPasswordChanged(user.id)).toBe("sent");
+      expect(await countEmailsTo(user.email)).toBe(1);
+
+      hooks.resendFails = undefined;
+      expect(await run(job as Row)).toBe("sent");
+      const mail = await latestEmailTo(user.email, { subject: "Choose a new password" });
+      expect(inviteTokenHash(tokenIn(mail.text))).toBe((await resets(user.id))[0]?.tokenHash);
+      expect(await codeOf(() => use(tokenIn(mail.text)))).toBe("OK");
+    },
+  );
 
   it("someone who may no longer have one, or over 2 h late: nothing is mailed, and it is on record", async () => {
     for (const [change, reason] of [

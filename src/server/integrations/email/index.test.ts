@@ -92,3 +92,40 @@ describe("[P0-19] email failover: primary, then the secondary (ARCHITECTURE §10
     await expect(send(MESSAGE)).rejects.toBe(failure);
   });
 });
+
+describe("[P5-14] a mail that must not have its link tracked never goes through Brevo (H-116, T-35)", () => {
+  const PRIVATE: EmailMessage = { ...MESSAGE, kind: "password-reset-link", noTrackedLinks: true };
+
+  it.each([
+    ["an error", "http-500"],
+    ["its daily limit reached", "http-429"],
+    ["a timeout", "timeout"],
+  ])(
+    "Resend fails (%s): Brevo is never asked and Resend's own error is thrown",
+    async (_l, why) => {
+      const brevo = fake("ok");
+      const failure = new EmailProviderError("resend", why);
+      const send = createEmailSender(
+        { name: "resend", provider: fake(failure) },
+        { name: "brevo", provider: brevo },
+      );
+      await expect(send(PRIVATE)).rejects.toBe(failure);
+      expect(brevo.sent).toHaveLength(0);
+      expect(JSON.stringify([failure.message, logged])).not.toMatch(/secret-token|someone@/);
+    },
+  );
+
+  it("Brevo as the primary is passed over too; alone, it refuses the mail", async () => {
+    const brevo = fake("ok");
+    const resend = fake("ok");
+    const swapped = createEmailSender(
+      { name: "brevo", provider: brevo },
+      { name: "resend", provider: resend },
+    );
+    expect(await swapped(PRIVATE)).toEqual({ via: "resend" });
+    expect(resend.sent).toHaveLength(1);
+    const alone = createEmailSender({ name: "brevo", provider: brevo });
+    await expect(alone(PRIVATE)).rejects.toBeInstanceOf(EmailProviderError);
+    expect(brevo.sent).toHaveLength(0);
+  });
+});

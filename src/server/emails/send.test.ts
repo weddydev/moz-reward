@@ -5,6 +5,7 @@ import {
   EmailProviderError,
 } from "@/server/integrations/email";
 import { JobDeferral } from "@/server/jobs/defer";
+import { EMAIL_TEMPLATE_IDS } from "./ids";
 import { emailSamples } from "./samples";
 import { sendTemplate, sendTemplateFromJob } from "./send";
 
@@ -219,4 +220,26 @@ describe("[P2-11] provider failover with both providers mocked", () => {
       }),
     ).rejects.toBeInstanceOf(EmailProviderError);
   });
+
+  it.each(["http-500", "http-429"])(
+    "[P5-14] Resend answering %s: a password link is not sent at all, every other mail goes via Brevo",
+    async (why) => {
+      for (const id of EMAIL_TEMPLATE_IDS) {
+        const brevo = provider();
+        const deliver = createEmailSender(
+          { name: "resend", provider: provider(why).provider },
+          { name: "brevo", provider: brevo.provider },
+        );
+        const { deps } = harness(0);
+        const out = sendTemplate(id, "x@example.test", samples[id], { ...deps, deliver });
+        if (id === "password-reset-link") {
+          await expect(out).rejects.toThrow(`resend: ${why}`);
+          expect(brevo.got).toHaveLength(0);
+        } else {
+          expect(await out, id).toEqual({ status: "sent", via: "brevo" });
+          expect(brevo.got, id).toHaveLength(1);
+        }
+      }
+    },
+  );
 });

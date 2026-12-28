@@ -14,6 +14,7 @@ const REASON = "This is a security notice about your Moz Rewards account.";
 export const passwordResetLink = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  noTrackedLinks: true,
   personal: [],
   props: z.object({ url: link, minutes: z.number().int().positive() }).strict(),
   subject: () => "Choose a new password for Moz Rewards",
