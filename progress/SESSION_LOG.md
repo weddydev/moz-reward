@@ -3534,3 +3534,11 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-28 (22:22 IST) — lane B — H-142 fault: Sign out in the portal menus, built, not landed
 - `a79c4e0d` on `wip/fu-B-signout`: `SignOutButton` at the bottom of the shop and admin sidebar and in the phone's More sheet. 6 new unit tests failed first, then portal and auth 145/145.
 - NOT VERIFIED: CI, gate, the new E2E, the look on screen, sidebar baselines, security look.
+
+## 2026-12-28 (23:40 IST) — lane B — sign-out reviewed and fixed, H-141 Claude's part built, not landed
+
+- `wip/fu-B-signout` `7285de2f`, three commits. CI 52341236640 green on the first (`a79c4e0d`).
+- H-141: `production.env` names production's buckets, `cdn.` address and audit bucket; test red, then 43 of 43. All five H-141 secret names and both audit names are in `gh secret list`; `cdn.mozrewards.com` answers with its headers. The keys themselves are proven only by the first production deploy.
+- Security review of the first two commits: no BLOCK or HIGH. MEDIUM fixed test first (a failed sign-out went unseen when the More sheet was closed): 3 red, then 149 of 149 in auth and portal, typecheck and lint clean. LOWs in FOLLOWUPS on the branch.
+- The visual job passes with the old sidebar pictures: one button is under its 0.2% tolerance. The pictures still have to be updated.
+- Not run: `gate:task P5-14`, CI on `7285de2f`, a look at the menus on screen.
