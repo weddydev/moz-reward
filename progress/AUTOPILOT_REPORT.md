@@ -29,13 +29,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec (session size limit, CLAUDE.md "Lean process" 4)
+Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec; started again 00:03 on 29 Dec · running (soft stop 09:30)
 ### Summary
 Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and pushed; its CI was still running at the stop. Nothing on the server was touched.
 ### Done
 - fu-A-pwreset, go-live point 1: merge `a9dd7df40`, CI 52349145807 green, Deploy 52356687424
+- Points 7 and 8 on paper: `docs/plans/production-first-deploy.md`
 ### Parked (needs you)
-- The server session (point 5): your yes, at a quiet hour with Badshah near for the restore passphrase
+- Eight decisions for production, D1 to D8 in `docs/plans/production-first-deploy.md` §6, each with a suggested answer; D1 (how it is closed to strangers) first
+- The restore test in the server session: Badshah types the backup passphrase
 ### Decisions to review
 - Two medium findings of the security review go to "before real customers" instead of holding the landing: a longer retry for reset mail, and an email limit that counts Resend alone (FOLLOWUPS)
 ### Questions
