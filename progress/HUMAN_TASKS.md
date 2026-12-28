@@ -23,7 +23,7 @@ Everything that can be done ahead is in sitting 1, so no Claude waits for it lat
 1. **H-141** production's storage and Sentry key: **Badshah's part finished 28 Dec 2026**; Claude's part is left (its row).
 2. **H-28b** Google sign-in: **published 28 Dec 2026** ("In production", Badshah's screenshot). The rest waits for production and the client's answer (its row).
 3. **H-116**: Brevo asked again 28 Dec 2026 (request #5769766). Pass its answer on when it comes.
-4. **H-142** the walk on staging, signed in, on phones (60 to 90 min). **Customer part passed 28 Dec 2026** (Badshah); staff, owner and admin parts wait for the point 3 release on staging. What you find goes into the 10 fixes; afterwards you only look again at what was fixed.
+4. **H-142** the walk on staging, signed in, on phones (60 to 90 min). **Customer part passed 28 Dec 2026** (Badshah); staff, owner and admin parts can start now (point 3 is on staging since 28 Dec 21:27). What you find goes into the 10 fixes; afterwards you only look again at what was fixed.
 
 **Sitting 2: once, when Claude says production runs** (about 45 min)
 1. On a phone at `app.mozrewards.com`: Google sign-in, a photo upload, a notification.

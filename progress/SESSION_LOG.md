@@ -3517,3 +3517,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - KI-292: a deploy no longer restarts Redis or takes every page away while the queue loads. KI-289: focus kept when a control goes before the watchers arrive. The iPhone steps match newer iPhones. The launch load mix claims offers.
 - Backups: a lock problem no longer hides the rest of the night; a copied base backup is named; the early canary has a time limit.
 - NOT VERIFIED: a real iPhone, real R2 and its lock, the launch mix at full rate; the backup scripts reach the host only with `harden.sh`.
+
+## 2026-12-28 (21:28 IST) — lane B — go-live point 3 landed, on staging
+- `gate:task P5-14` PASS on `99b84995` (unit 7188, integration 8978, e2e 76); lint shows 4920 s because the laptop slept 19:22 to 20:33. Branch CI 52236594281 green.
+- Merge `89f628b6`: main CI 52329846195, Deploy 52330512816 success 21:27. 24 addresses as before, 11 pages at phone size without an error, three demo shops included.
+- H-142: customer part passed (Badshah, Android only). Scheduled run 52272529164 on main was red in the frame-rate job ([PD-03] 52 to 56 fps, [PD-09] 33.3 ms): looks like KI-70's slow runner, not confirmed by a repeat.
+- NOT VERIFIED: signed-in pages on staging, Sentry after this Deploy, a real iPhone.
