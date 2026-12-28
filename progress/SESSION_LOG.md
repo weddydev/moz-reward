@@ -3548,3 +3548,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Security review of the first two commits: no BLOCK or HIGH. MEDIUM fixed test first (a failed sign-out went unseen when the More sheet was closed): 3 red, then 149 of 149 in auth and portal, typecheck and lint clean. LOWs in FOLLOWUPS on the branch.
 - The visual job passes with the old sidebar pictures: one button is under its 0.2% tolerance. The pictures still have to be updated.
 - Not run: `gate:task P5-14`, CI on `7285de2f`, a look at the menus on screen.
+
+## 2026-12-29 (04:55 IST) — lane A — server session on staging, point 5 steps 1 to 4
+
+- Backup, count, `harden.sh`, `wal-on`: every one exit 0; 114 tables and both photo buckets hold the same numbers before and after; no container restarted. Details: `docs/plans/production-first-deploy.md` "Result of steps 1 to 4".
+- `harden.sh` removed Badshah's second SSH key (only ever added on the server); restored, both fingerprints checked, added to the repo in `0ff33a1bd` (KI-294).
+- Stopped before step 5: the restore needs Badshah's passphrase (H-143).
+- NOT VERIFIED: a restore from the new folder, a login from Badshah's laptop, signed-in pages, Sentry, CI 52406324392 of `0ff33a1bd` (running).

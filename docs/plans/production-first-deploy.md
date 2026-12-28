@@ -70,6 +70,17 @@ Between 8 and 9, deploy no commit from before the Tunnel. If staging stops answe
 - **`wal-on`:** staging may be slow for some minutes; it holds the deploy lock. Base backup fails → run it again. SSH drops → look for a running wal-g first. Step 5's "after" time lies after the base backup **ended**. Then `pg_stat_archiver`: `last_archived_wal` moves, `failed_count` doesn't.
 - Lane B's first Deploy after it: watch `write-env backup` (pins the R2 endpoint) and the worker (starts without the auth login).
 
+### Result of steps 1 to 4 (29 Dec 2026, 04:33 to 04:44 IST)
+
+Release on staging `225a3ee7f`, previous `89f628b6f`; `staging` answers through Cloudflare's proxy (the record itself, seen only in Cloudflare, was not read).
+
+- **1, backup:** exit 0; `staging/dumps/2026-12-28/moz-20261228T230346Z.dump.gpg`, 12,374,272 bytes, listed in the bucket by the script with size and checksum.
+- **2, "before":** 114 tables, 162 migrations; photos 136 public and 142 private objects. Numbers on talha.syed's Mac, `~/moz-server-session-2026-12-29/`.
+- **3, `harden.sh`:** 17 s, exit 0, 6 changes: four security updates (curl, sudo), the three host scripts, one unit, **and Badshah's `authorized_keys`**: their second key (H-133) was only on the server, so it went; put back within about two minutes, both fingerprints checked; now in the repo on `wip/P5-12` (KI-294). Docker did not restart, no container did, no reboot needed (the kernel update is held back). Hashes equal the branch, firewall `open` and `ok`, seed reset timer disabled, a new SSH login works.
+- **4, `wal-on`:** 52 s, new folder `staging/wal/7708398686565969946-20261228T230732Z/`, base backup written 23:08:24 UTC; archiving moves on after it, no new failure.
+- **11, "after":** the same number in every table and both buckets. Staging's pages, its synthetic check and `mozrewards.com` answer. Not looked at: signed-in pages, Sentry, a login from Badshah's laptop.
+- **The way back:** the old scripts and units are in `/root/moz-before-harden-20261229` on the server.
+
 **Release 2** is `wip/P5-12-r2` (`2ef0d2f04`), security review passed, three LOW. Before it lands: `--retry 3 --retry-all-errors` on the redirect check in `deploy.yml` and that check after the direct-IP probe; SECURITY's "not live" line; `scripts/rehearsal.ts` closes the origin firewall before its staging release; "Always Use HTTPS" on.
 
 ## 3. Point 7: production up

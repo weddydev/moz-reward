@@ -31,13 +31,14 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec; started again 00:03 on 29 Dec · running (soft stop 09:30)
 ### Summary
-Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and pushed; its CI was still running at the stop. Nothing on the server was touched.
+Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and its CI was green; one small key fix on top is in CI. Point 5: the first four server steps are done on staging, with every row and photo still there. The restore test by Badshah (H-143) comes next; nothing more happens on the server before it.
 ### Done
 - fu-A-pwreset, go-live point 1: merge `a9dd7df40`, CI 52349145807 green, Deploy 52356687424
+- Point 5, steps 1 to 4 (fresh backup, counts, server setup, continuous backups), 04:33 to 04:44. My setup run removed Badshah's second SSH key for about two minutes; restored and fixed at the cause (KI-294)
 - Points 7 and 8 on paper: `docs/plans/production-first-deploy.md`
 ### Parked (needs you)
 - Eight decisions for production, D1 to D8 in `docs/plans/production-first-deploy.md` §6, each with a suggested answer; D1 (how it is closed to strangers) first
-- The restore test in the server session: Badshah types the backup passphrase
+- The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
 - Two medium findings of the security review go to "before real customers" instead of holding the landing: a longer retry for reset mail, and an email limit that counts Resend alone (FOLLOWUPS)
 ### Questions
