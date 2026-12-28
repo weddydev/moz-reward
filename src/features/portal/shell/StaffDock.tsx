@@ -5,6 +5,7 @@ import { TransitionLink } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DOCK_ITEM } from "@/components/ui/Dock";
 import { Icon } from "@/components/ui/Icon";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
 import { navIcon } from "../nav-icons";
@@ -78,6 +79,8 @@ const MoreSheet: DockMore["Sheet"] = ({ rest, active, chrome, open, onClose }) =
           <PortalSwitchList portals={chrome.portals} current={chrome.portal} />
         </section>
       ) : null}
+      {/* Shops share a phone or tablet, so signing out is always here (H-142). */}
+      <SignOutButton to="/staff/sign-in" />
     </div>
   </BottomSheet>
 );

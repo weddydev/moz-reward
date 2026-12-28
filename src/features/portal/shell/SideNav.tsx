@@ -6,6 +6,7 @@ import { TransitionLink } from "@/components/motion";
 import { useLiquidPour } from "@/components/motion/useLiquidPour";
 import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
+import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cx } from "@/lib/cx";
 import { navIcon } from "../nav-icons";
 import { activeRoute, type PortalRoute } from "../routes";
@@ -21,7 +22,7 @@ import type { ShellProps } from "./types";
 /**
  * Shop and admin desktop sidebar (DESIGN §5: 248px, section icons). Shop: shop card (switcher when the user
  * has several shops) above the nav, plan state in the footer. Admin: the role under the name. Both: the role
- * switcher at the bottom. From 1024px; below it the bottom nav takes over.
+ * switcher and Sign out (H-142: shops share a computer) at the bottom. From 1024px; below it the bottom nav takes over.
  *
  * Molten (PD-11, extended from the customer rail): the rail's glass, the current page on the dock's liquid gold
  * poured along the column as the route changes (`useLiquidPour`, axis "y"), the dock's icons where it draws
@@ -118,6 +119,7 @@ export function SideNav({
       <div className="border-line flex flex-col gap-2 border-t px-3 pt-3">
         <PortalSwitcher portals={chrome.portals} current={chrome.portal} />
         {shop ? <PlanStatus status={shop.status} owner={chrome.role === "owner"} /> : null}
+        <SignOutButton to="/staff/sign-in" />
       </div>
     </nav>
   );
