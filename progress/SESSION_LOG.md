@@ -3523,3 +3523,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Merge `89f628b6`: main CI 52329846195, Deploy 52330512816 success 21:27. 24 addresses as before, 11 pages at phone size without an error, three demo shops included.
 - H-142: customer part passed (Badshah, Android only). Scheduled run 52272529164 on main was red in the frame-rate job ([PD-03] 52 to 56 fps, [PD-09] 33.3 ms): looks like KI-70's slow runner, not confirmed by a repeat.
 - NOT VERIFIED: signed-in pages on staging, Sentry after this Deploy, a real iPhone.
+
+## 2026-12-28 (22:22 IST) — lane B — H-142 fault: Sign out in the portal menus, built, not landed
+- `a79c4e0d` on `wip/fu-B-signout`: `SignOutButton` at the bottom of the shop and admin sidebar and in the phone's More sheet. 6 new unit tests failed first, then portal and auth 145/145.
+- NOT VERIFIED: CI, gate, the new E2E, the look on screen, sidebar baselines, security look.
