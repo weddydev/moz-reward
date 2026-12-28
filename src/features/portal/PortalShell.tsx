@@ -26,7 +26,7 @@ import type { ShellProps } from "./shell/types";
  *
  * An admin's view as shop (P2-12) is read-only: no link in the shell prefetches (`NoPrefetchScope`), and every
  * control in the page is off through a disabled `<fieldset>` described by the banner's reason. The banner's Exit and
- * the header's sign-out sit outside it and still work.
+ * the menus' sign-out sit outside it and still work.
  */
 export function PortalShell({
   nav,

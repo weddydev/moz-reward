@@ -158,6 +158,32 @@ test.describe("[P0-12] portal shells", () => {
     }
   });
 
+  for (const [role, path] of [
+    ["staff", "/dashboard"],
+    ["admin_owner", "/admin"],
+  ] as const) {
+    test(`[P5-14] ${role}: Sign out in the menu ends the session`, async ({ page, signInAs }) => {
+      await signInAs(role);
+      await page.goto(path);
+      const phone = isPhone(page);
+      if (phone) {
+        await page
+          .locator('[data-portal-nav="bottom"]')
+          .getByRole("button", { name: "More" })
+          .click();
+      }
+      const menu = phone
+        ? page.getByRole("dialog", { name: "More" })
+        : page.locator('[data-portal-nav="side"]');
+      const signOut = menu.getByRole("button", { name: "Sign out" });
+      await signOut.scrollIntoViewIfNeeded();
+      await signOut.click();
+      await expect(page).toHaveURL(/\/staff\/sign-in/);
+      await page.goto(path);
+      await expect(page).toHaveURL(/\/staff\/sign-in/);
+    });
+  }
+
   test("shop owner: plan footer links to Settings on desktop", async ({ page, signInAs }) => {
     test.skip(isPhone(page), "desktop sidebar");
     await signInAs("owner");
