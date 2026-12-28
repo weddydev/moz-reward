@@ -147,6 +147,12 @@ export function ResetTwoStep({
             setOpen("step-up");
           }}
         >
+          {/* First: the dialog opens at its top, and on a phone the end is below the fold. */}
+          {error === null ? null : (
+            <p role="alert" className="text-body text-danger" data-testid="two-step-reset-error">
+              {error}
+            </p>
+          )}
           <p className="text-body text-ink-2">
             Never act on the call or email that asks for this. Check who they are first, and never
             ask for a password or a code.
@@ -183,11 +189,6 @@ export function ResetTwoStep({
           <p className="text-small text-ink-2">
             Not sure? Don&apos;t reset. Tell the other admin owner.
           </p>
-          {error === null ? null : (
-            <p role="alert" className="text-small text-danger" data-testid="two-step-reset-error">
-              {error}
-            </p>
-          )}
         </form>
       </ResponsiveDialog>
       <StepUpDialog

@@ -30,6 +30,10 @@ export const EMAIL_TEMPLATE_IDS = [
   "admin-owner-alert",
   "staff-second-factor-reset",
   "staff-second-factor-notice",
+  "password-reset-link",
+  "password-reset-refused",
+  "password-changed",
+  "password-changed-notice",
   "weekly-owner",
 ] as const;
 export type EmailTemplateId = (typeof EMAIL_TEMPLATE_IDS)[number];

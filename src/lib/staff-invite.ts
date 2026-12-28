@@ -16,6 +16,10 @@ export const inviteUrl = (appUrl: string, token: string): string => {
   return url.toString();
 };
 
+/** P5-14 (plan fu-A-pwreset rule 4): a used password link holds the person's invites back for 72 h. */
+export const INVITE_RECENT_RESET =
+  "Your password was changed with an emailed link in the last 3 days, so this invite can't be used yet. Open it again once the 3 days are up, or ask for a new one if it has expired.";
+
 /** Days an invite stays open (resend starts the 7 days again). */
 export const INVITE_DAYS = 7;
 

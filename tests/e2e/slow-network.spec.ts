@@ -8,6 +8,7 @@ import { expect, test } from "./support/test";
 for (const { path, button } of [
   { path: "/sign-in", button: /email me a sign-in link/i },
   { path: "/staff/sign-in", button: /^continue$/i },
+  { path: "/staff/forgot-password", button: /^email me a link$/i },
 ]) {
   test(`[P0-13] C-06: ${path} explains the disabled button before hydration [PD-11] without a layout shift`, async ({
     page,

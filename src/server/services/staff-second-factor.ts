@@ -56,6 +56,8 @@ export const STAFF_RESET_MESSAGES = {
   not_member: "They aren't an active member of this shop's team.",
   owner_elsewhere: "They own another shop. Reset their two-step from that shop's page.",
   unavailable: "This account is blocked or being deleted, so its two-step can't be reset.",
+  password_reset:
+    "Their password was reset by email in the last 3 days, so their two-step can't be reset yet.",
   shop_closed: "This shop closed more than 30 days ago, so its team can't sign in.",
   limited: "Too many two-step resets in the last 24 hours. Please try again tomorrow.",
   busy: "Something else changed at the same moment, so nothing was reset. Please try again.",

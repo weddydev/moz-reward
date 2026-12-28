@@ -21,7 +21,7 @@ Use the **latest stable** version of each at project start; record exact version
 | Auth | Better Auth (Drizzle adapter) | Google OAuth, magic link, TOTP 2FA, passkeys (staff/admin), email+password (staff/admin only, Argon2id). If a required capability is missing at kickoff, fall back to Auth.js and log the decision |
 | Cache / rate limit / queues | Redis 7 + BullMQ | Two instances: `redis-queue` (BullMQ + rate limits) and `redis-cache` (cache + pub/sub). See §12 |
 | Realtime | Server-Sent Events (Route Handler) + Redis pub/sub | No third-party realtime service |
-| Email | Resend (primary) + Brevo (secondary) behind a provider interface | React Email templates. Free tiers at launch (Resend 100/day, Brevo 300/day); email budget, 70% alert and drop order in §10. Auth/security mail fails over to the secondary |
+| Email | Resend (primary) + Brevo (secondary) behind a provider interface | React Email templates. Free tiers at launch (Resend 100/day, Brevo 300/day); email budget, 70% alert and drop order in §10. Auth/security mail fails over to the secondary, except the password link (Resend only: Brevo tracks clicks, T-35) |
 | Push | Web Push (VAPID) via `web-push` | Works in browsers, Android TWA, iOS Home Screen PWAs |
 | Object storage | Cloudflare R2 (S3 API) | Served via Cloudflare on a separate domain (`cdn.`) |
 | Images | `sharp` in the worker | Re-encode to AVIF/WebP, strip EXIF |
@@ -262,7 +262,7 @@ The human creates accounts; you write the integration and document the exact env
 - The weekly owner email is paced at ≤ 150/day (spread across days if needed), so it never crowds out critical mail.
 - The "application received" mail (`/join`, an anonymous form) has its own ceiling of 50 per UK day on top of the budget (P2-16): above it, or with its counter unreadable, the mail is skipped and alerted once a day (`email.application_ceiling`); the application is always saved.
 - Near the cap, mail is shed in this order: weekly owner email first (not sent that day: deferred to 09:00 UK the next day, and dropped for that week if still unsent when the next Monday's batch is due; DECISIONS 7 Dec "P3-12") → plan reminders (dropped; the dashboard banner still shows them) → data-request notices, staff invites and shop-account mail are queued to the next day, never dropped (data requests have a one-month legal deadline) → auth/security mail (sign-in, lockout, recovery) and ops alerts are **never** dropped or delayed.
-- Resend → Brevo failover and the drop order are both tested.
+- Resend → Brevo failover and the drop order are both tested. The password link has no failover while Brevo tracks clicks (DECISIONS 25 Dec, T-35).
 
 **Cost model (P5-12 step E).** Prices read from each provider's own pricing page on **16 Dec 2026** (Hostinger in GBP, the rest in USD as published). Check them again before quoting a figure to the client; never budget from this table alone.
 

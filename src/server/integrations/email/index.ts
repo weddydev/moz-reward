@@ -17,6 +17,8 @@ export type EmailMessage = {
    * by every provider before sending. Never logged: the URL carries a token.
    */
   headers?: EmailHeaders;
+  /** The mail's link must not pass through a provider's click tracking: never sent by one in `TRACKS_LINKS`. */
+  noTrackedLinks?: true;
 };
 
 export interface EmailProvider {
@@ -24,6 +26,12 @@ export interface EmailProvider {
 }
 
 export type EmailProviderName = "smtp" | "resend" | "brevo";
+
+/**
+ * Providers that rewrite links to count clicks, with no off switch (H-116, T-35): the link, and the token in it, would
+ * pass through their server. Take one off this list only once a test mail through it shows our own address in its link.
+ */
+const TRACKS_LINKS: ReadonlySet<EmailProviderName> = new Set(["brevo"]);
 
 const TIMEOUT_MS = 10_000;
 
@@ -186,9 +194,14 @@ const reasonOf = (err: unknown): string =>
  * timeout, network): ARCHITECTURE §2/§10, P0-19. Both failing throws an EmailProviderError naming each
  * provider's reason only. Logs carry the kind and reasons, never the address or body. The daily budget and
  * drop order are applied before this, by src/server/emails/send.ts (P2-11).
+ * A `noTrackedLinks` mail skips every provider that tracks links, so it has no failover today: the error is thrown.
  */
-export function createEmailSender(primary: Named, fallback?: Named): EmailSender {
+export function createEmailSender(first: Named, second?: Named): EmailSender {
   return async (message) => {
+    const [primary, fallback] = [first, second].filter(
+      (p): p is Named => p !== undefined && !(message.noTrackedLinks && TRACKS_LINKS.has(p.name)),
+    );
+    if (!primary) throw new EmailProviderError(first.name, "tracks links; mail not sent");
     try {
       await primary.provider.send(message);
       return { via: primary.name };
@@ -206,14 +219,14 @@ export function createEmailSender(primary: Named, fallback?: Named): EmailSender
       try {
         await fallback.provider.send(message);
         return { via: fallback.name };
-      } catch (second) {
+      } catch (secondErr) {
         log().error(
-          { kind: message.kind, provider: fallback.name, reason: reasonOf(second) },
+          { kind: message.kind, provider: fallback.name, reason: reasonOf(secondErr) },
           "email fallback provider failed too",
         );
         throw new EmailProviderError(
           fallback.name,
-          `${primary.name} ${reasonOf(err)}; ${fallback.name} ${reasonOf(second)}`,
+          `${primary.name} ${reasonOf(err)}; ${fallback.name} ${reasonOf(secondErr)}`,
         );
       }
     }

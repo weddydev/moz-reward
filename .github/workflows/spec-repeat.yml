@@ -78,7 +78,7 @@ jobs:
           if [[ "$PROJECT" == parity-* ]]; then
             [[ "$SPEC" =~ ^tests/parity/[a-z0-9-]+\.spec\.ts$ ]] || { echo "parity projects take tests/parity/<name>.spec.ts"; exit 1; }
           else
-            [[ "$SPEC" =~ ^tests/e2e/[a-z0-9-]+\.spec\.ts$ ]] || { echo "spec must be tests/e2e/<name>.spec.ts"; exit 1; }
+            [[ "$SPEC" =~ ^tests/e2e/([a-z0-9-]+/)?[a-z0-9-]+\.spec\.ts$ ]] || { echo "spec must be tests/e2e/<name>.spec.ts or tests/e2e/<folder>/<name>.spec.ts"; exit 1; }
           fi
           [[ -f "$SPEC" ]] || { echo "no such spec on this ref: $SPEC"; exit 1; }
           [[ "$REPEAT" =~ ^[0-9]+$ ]] && (( REPEAT >= 1 && REPEAT <= 20 )) || { echo "repeat must be 1–20"; exit 1; }

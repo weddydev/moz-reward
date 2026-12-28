@@ -8,6 +8,12 @@ import {
 } from "./templates/admin-team";
 import { opsAlert } from "./templates/ops";
 import {
+  passwordChanged,
+  passwordChangedNotice,
+  passwordResetLink,
+  passwordResetRefused,
+} from "./templates/password-reset";
+import {
   accountEmailChanged,
   accountPhoneChanged,
   accountRecoveryConfirm,
@@ -66,6 +72,10 @@ export const EMAIL_TEMPLATES = {
   "admin-owner-alert": adminOwnerAlert,
   "staff-second-factor-reset": staffSecondFactorReset,
   "staff-second-factor-notice": staffSecondFactorNotice,
+  "password-reset-link": passwordResetLink,
+  "password-reset-refused": passwordResetRefused,
+  "password-changed": passwordChanged,
+  "password-changed-notice": passwordChangedNotice,
   "weekly-owner": weeklyOwner,
 } as const satisfies Record<EmailTemplateId, EmailTemplateDef>;
 

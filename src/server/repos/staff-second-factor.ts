@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ResetLink } from "@/lib/staff-second-factor";
-import type { AdminScope, SystemScope } from "@/server/authz/scope";
+import type { AdminScope, AuthScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { shopStaff, shops, staffInvites, users } from "@/server/db/schema";
 import { poolFor, withScope } from "./_base";
@@ -19,6 +19,8 @@ export type StaffResetStatus =
   | "not_member"
   | "owner_elsewhere"
   | "unavailable"
+  /** Their password was reset by an emailed link in the last 72 h (0159, docs/plans/fu-A-pwreset.md rule 4). */
+  | "password_reset"
   | "shop_closed"
   | "limited";
 
@@ -70,12 +72,12 @@ export async function staffRoleAt(
 
 /**
  * The other active owners of every shop the person is active at, one row each, with the shop the notice names (the
- * reset's own shop when they own that one).
+ * reset's own shop when they own that one). A password reset by email (P5-14) has no shop of its own.
  */
 // admin-scope: who to tell about one audited reset, inside its transaction
 export async function otherOwnersToTell(
-  scope: AdminScope,
-  input: { shopId: string; userId: string },
+  scope: AdminScope | AuthScope,
+  input: { shopId?: string; userId: string },
   tx: Transaction,
 ): Promise<{ ownerId: string; shopId: string }[]> {
   const rows = await withScope(
@@ -87,7 +89,7 @@ export async function otherOwnersToTell(
          WHERE o.role = 'owner' AND o.active AND o.user_id <> ${input.userId}::uuid
            AND o.shop_id IN (SELECT m.shop_id FROM shop_staff m
                               WHERE m.user_id = ${input.userId}::uuid AND m.active)
-         ORDER BY o.user_id, (o.shop_id = ${input.shopId}::uuid) DESC, o.shop_id`),
+         ORDER BY o.user_id, (o.shop_id = ${input.shopId ?? null}::uuid) DESC NULLS LAST, o.shop_id`),
     tx,
   );
   return [...rows].map((r) => ({ ownerId: r.owner_id, shopId: r.shop_id }));

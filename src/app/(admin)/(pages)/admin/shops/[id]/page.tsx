@@ -6,6 +6,8 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { poundsText } from "@/features/admin/billing-view";
+import { SendPasswordLink } from "@/features/admin/password-link/PasswordLinkDialog";
+import { passwordLinkNote } from "@/features/admin/password-link/view";
 import { ResetTwoStep } from "@/features/admin/shops/ResetTwoStep";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
@@ -78,32 +80,45 @@ function Section({
   );
 }
 
-/** P5-14 (admin owner only: support gets no facts): Reset two-step, or why not, and how the last link stands. */
-function TwoStepReset({
+/**
+ * P5-14 (admin owner only: support gets no facts): Send password link and Reset two-step, or why not, and how the last link
+ * of each stands. Someone on the admin team gets neither here (the Team page has both), nor does another shop's owner (that
+ * shop's page has).
+ */
+function SignInHelp({
   shopId,
   member,
   facts,
+  passwordLink,
   self,
 }: {
   shopId: string;
   member: AdminShopDetail["staff"][number];
   facts: NonNullable<AdminShopDetail["resets"]>[number] | undefined;
+  passwordLink: string | null;
   self: boolean;
 }): React.JSX.Element | null {
   if (!facts || self) return null;
   const note = facts.isAdmin
     ? "Also on the admin team, so their two-step can't be reset here."
     : facts.ownerElsewhere
-      ? "Owns another shop. Reset their two-step from that shop's page."
+      ? "Owns another shop. Send a password link or reset their two-step from that shop's page."
       : null;
   return (
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
-      <p className="text-small text-ink-2 min-w-0" data-testid="two-step-link">
-        {note ?? (facts.link ? RESET_LINK[resetLinkState(facts.link, new Date())](facts.link) : "")}
-      </p>
+      <div className="text-small text-ink-2 flex min-w-0 flex-col">
+        <p data-testid="two-step-link">
+          {note ??
+            (facts.link ? RESET_LINK[resetLinkState(facts.link, new Date())](facts.link) : "")}
+        </p>
+        {passwordLink === null ? null : <p data-testid="password-link-note">{passwordLink}</p>}
+      </div>
       {note === null ? (
-        // Right-aligned when the line above wraps too; the margin takes back the ghost button's own padding.
-        <div className="-mr-5 ml-auto">
+        // Right-aligned when the lines above wrap too; the margin takes back the ghost button's own padding.
+        <div className="-mr-5 ml-auto flex flex-wrap justify-end">
+          <SendPasswordLink
+            target={{ userId: member.userId, name: member.name, shopId, role: member.role }}
+          />
           <ResetTwoStep
             shopId={shopId}
             userId={member.userId}
@@ -244,10 +259,14 @@ export default async function AdminShopPage({
                       {m.active ? null : <Badge tone="closed">Removed</Badge>}
                     </span>
                     {m.active ? (
-                      <TwoStepReset
+                      <SignInHelp
                         shopId={p.id}
                         member={m}
                         facts={page.resets?.find((r) => r.userId === m.userId)}
+                        passwordLink={passwordLinkNote(
+                          page.passwordLinks?.get(m.userId),
+                          new Date(),
+                        )}
                         self={m.userId === scope.userId}
                       />
                     ) : null}

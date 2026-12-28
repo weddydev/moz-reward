@@ -36,6 +36,7 @@ const HASH_COLUMNS: Readonly<Record<string, Purpose | `not: ${string}`>> = {
   "account_recoveries.confirm_token_hash": "not: SHA-256 of a random token",
   "admin_invites.token_hash": "not: SHA-256 of a random token",
   "data_requests.link_token_hash": "not: SHA-256 of a random token",
+  "password_resets.token_hash": "not: SHA-256 of a random token",
   "staff_invites.token_hash": "not: SHA-256 of a random token",
   "marketing_consents.wording_hash": "not: SHA-256 of the wording",
   "notification_category_consents.wording_hash": "not: SHA-256 of the wording",

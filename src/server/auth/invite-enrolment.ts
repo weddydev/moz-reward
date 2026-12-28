@@ -3,6 +3,7 @@ import { isInviteTokenShaped } from "@/lib/staff-invite";
 import { authScope } from "@/server/authz/scope";
 import { poolFor } from "@/server/repos/_base";
 import { hasVerifiedFactor, markAdminInviteEnrolled } from "@/server/repos/admin-team";
+import { passwordResetHold } from "@/server/repos/password-reset";
 import {
   accountForEmail,
   markInviteEnrolled,
@@ -40,7 +41,16 @@ export async function enrolmentInvite(
   if (!account || account.userId !== user.id || inviteUnusableFor(held, account)) return null;
   // P5-14 rule 5: an active team member enrols only under their own `reenrol`, never under another team's `join`.
   if (account.isActiveMember && !isStaffReenrol(held)) return null;
-  return (await hasVerifiedFactor(SCOPE, user.id)) ? null : held;
+  if (await hasVerifiedFactor(SCOPE, user.id)) return null;
+  return (await enrolmentHeld(user.id)) ? null : held;
+}
+
+/**
+ * P5-14 (fu-A-pwreset rule 4): for 72 h after a password reset by emailed link nobody enrols a second factor under any
+ * invite, or one mailbox would replace both. The mark-enrolled definers check it again.
+ */
+export async function enrolmentHeld(userId: string): Promise<boolean> {
+  return (await passwordResetHold(SCOPE, userId)) !== null;
 }
 
 export async function inviteAllowsEnrolment(

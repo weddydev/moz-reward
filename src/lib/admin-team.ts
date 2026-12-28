@@ -16,11 +16,12 @@ export const ADMIN_ROLE_LABELS: Readonly<Record<AdminTeamRole, string>> = {
   finance: "Finance",
 };
 
-/** What every other admin owner is told about by email (MEDIUM 9; the last one: P5-14). */
+/** What every other admin owner is told about by email (MEDIUM 9; the last two: P5-14). */
 export const ADMIN_OWNER_ALERTS = [
   "owner_invited",
   "second_factor_reset",
   "staff_second_factor_reset",
+  "password_reset",
 ] as const;
 export type AdminOwnerAlert = (typeof ADMIN_OWNER_ALERTS)[number];
 

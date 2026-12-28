@@ -6,9 +6,12 @@
 export function PreparingHint({
   id,
   hydrated,
+  what = "Signing in",
 }: {
   id: string;
   hydrated: boolean;
+  /** What needs JavaScript, in the no-JavaScript note. */
+  what?: string;
 }): React.JSX.Element | null {
   if (hydrated) return null;
   return (
@@ -18,7 +21,7 @@ export function PreparingHint({
       </p>
       <noscript>
         <p className="text-sm font-semibold">
-          Signing in needs JavaScript. Please turn it on and reload.
+          {`${what} needs JavaScript. Please turn it on and reload.`}
         </p>
       </noscript>
     </>

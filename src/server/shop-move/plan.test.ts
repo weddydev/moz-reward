@@ -321,6 +321,7 @@ describe("[P6-01] move plan: secrets stay on staging", () => {
       "passkeys",
       "verifications",
       "accountRecoveries",
+      "passwordResets",
       "pushSubscriptions",
     ])
       expect(plan[key]?.how, key).toBe("skip");

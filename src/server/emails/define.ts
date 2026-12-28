@@ -19,6 +19,8 @@ export type EmailTemplateDef<S extends z.ZodObject = z.ZodObject> = {
   subject: (p: z.output<S>) => string;
   preview: (p: z.output<S>) => string;
   heading: (p: z.output<S>) => string;
+  /** Its link must never pass through a provider's click tracking, even if the mail then can't go (H-116, T-35). */
+  noTrackedLinks?: true;
   /** The footer's "why you got this" line. */
   reason: string;
   Content: (p: z.output<S> & EmailContext) => React.JSX.Element;

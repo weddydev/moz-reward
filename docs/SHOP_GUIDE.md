@@ -28,6 +28,12 @@ Contact us. We first check it's really you (we usually ring the shop's owner on 
 link to set it up again. It works for 24 hours, and you need your password. If a member of your team is locked out, you
 contact us for them. **Phone stolen?** Change the password of your email account first.
 
+**Forgotten your password?** Tap **Forgotten your password?** on the sign-in page and type your email. The link we send
+works once, for 30 minutes, and signs you out everywhere. You still need the code from your app, or a backup code, to
+sign in. Lost those too? Change your password first, then contact us: we can reset two-step 3 days later. The other
+owners of your shop get an email when someone on the team changes their password this way. If you get one you didn't
+expect, ask that person; if it wasn't them, deactivate them under **Staff** straight away and contact us.
+
 ## 2. Your shop's QR code and NFC tag
 
 Open **QR & NFC kit** in your dashboard menu.
@@ -117,6 +123,7 @@ actions are the owner's only; the table says which.
 | Problem | What to do |
 |---|---|
 | Can't sign in (wrong code) | Check your phone's clock is set automatically; the code changes every 30 seconds. Still stuck: contact us. |
+| Forgotten your password | **Forgotten your password?** on the sign-in page (section 1). |
 | A request didn't appear | Ask the customer to refresh their shop page; check **Requests → Pending**. A request older than 24 hours has expired. |
 | The customer didn't get their gold | Check the request says **Approved**. Their phone shows it once it's online. |
 | A reward code is refused | Codes work once and only for 15 minutes: ask the customer to tap **Redeem** again for a new one. |

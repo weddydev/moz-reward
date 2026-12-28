@@ -64,7 +64,10 @@ export const BLOCKED_AUTH_ROUTES: readonly BlockedRoute[] = [
     why: "account deletion is the data-rights flow (COMPLIANCE), not the library's",
   },
   { path: "/delete-user/callback", why: "see /delete-user" },
-  { path: "/request-password-reset", why: "staff password reset comes with staff invites (P2)" },
+  {
+    path: "/request-password-reset",
+    why: "our own link does it (password-reset.ts, P5-14): hashed token, never a new password row",
+  },
   { path: "/reset-password", why: "see /request-password-reset" },
   { path: "/reset-password/:token", why: "see /request-password-reset" },
   { path: "/send-verification-email", why: "customers verify by magic link; staff by invite" },

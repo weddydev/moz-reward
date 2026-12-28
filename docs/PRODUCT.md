@@ -37,6 +37,7 @@ A user can be a customer and also staff of a shop (separate role contexts, expli
 - **Shop landing page** (`/s/[code]`): viewable without account. Primary CTA "Collect points"; secondary "Rate your visit", "Today's offer"; reward preview; shop details.
 - **Entry animation** plays when arriving from `src=qr|nfc` (see DESIGN.md §Motion "Gilded Gate").
 - **Sign-in**: Google OAuth or email magic link (single-use, 15-minute expiry). No passwords for customers.
+  - Shop owners, staff and admins sign in with a password and a second factor. Shop teams reset a forgotten password by email (`/staff/forgot-password`: works once, for 30 minutes, never skips the second factor); an admin gets the link from another admin owner.
   - The magic link opens a confirm page ("Sign in to Moz Rewards" button). Opening the link (GET) never consumes the token; only the button's POST does. Mail scanners that pre-fetch links therefore cannot use it up.
 - **Complete profile** (first sign-in): full name (required), UK mobile (required, stored encrypted, not SMS-verified), birthday day+month (optional).
   - **13+ declaration** (required tick: "I am 13 or over"). If not ticked, sign-up stops and no profile is stored.
@@ -238,7 +239,7 @@ Dashboard access: restricted = read-only except approvals, redeem and claims; su
 Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers, Moderation, Fraud monitor, Featured slots, Content settings, Broadcasts, Audit log, Team.
 
 - **Overview**: KPIs, applications waiting, alerts (reports, fraud flags, expiring plans), activity chart, shops by region list.
-- **Shops**: search/filter, detail (profile, plan, payments, staff, stats), suspend/restore, **View as shop** (read-only, banner, logged). **Reset two-step** for a shop owner or staff member who lost their phone and backup codes (admin owner only, after an identity check; they get a 24 h link by email).
+- **Shops**: search/filter, detail (profile, plan, payments, staff, stats), suspend/restore, **View as shop** (read-only, banner, logged). **Reset two-step** for a shop owner or staff member who lost their phone and backup codes (admin owner only, after an identity check; they get a 24 h link by email). **Send password link** to someone on the shop's team who forgot their password and can't use the sign-in page's own form (admin owner only, after an identity check; works once, for 30 minutes; two-step stays on).
 - **QR & NFC**: batch-generate shop codes and tag IDs, printable sheets, replace tag (old link redirects to new).
 - **Customers**: lookup by name/email/phone/member ID; data export and deletion requests with due date (1 month); block account.
 - **Account recovery** (lost Google/email access): the customer proves member ID + last shop visited + phone number. One admin opens the request; a second, different admin approves. The change then waits a 72 h hold, with a notice and cancel link sent to the old email. Every step is audited.
@@ -247,7 +248,7 @@ Navigation: Overview, Applications, Shops, Plans & payments, QR & NFC, Customers
 - **Content settings**: marketplace categories, prohibited keywords, review chips, banner templates, game settings, platform absolute cap per award (Admin Owner only, §5).
 - **Broadcasts**: dashboard banner + in-app inbox (and push) to all shops' staff; not email (email budget, ARCHITECTURE §10).
 - **Audit log**: append-only, filter by actor/action/entity.
-- **Team**: invite admins, roles, 2FA status.
+- **Team**: invite admins, roles, 2FA status. **Send password link** to another admin who forgot their password (admin owner only, never for yourself: the public form doesn't serve admins).
 
 ## 17. Customer account and data
 

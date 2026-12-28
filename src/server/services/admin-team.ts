@@ -1,6 +1,7 @@
 import "server-only";
 import { type AdminTeamRole, type AdminTeamStepUpFor, adminTeamStepUp } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
+import type { PasswordLink } from "@/lib/password-reset";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -26,6 +27,7 @@ import {
   rotateAdminInviteToken,
   updateAdminMember,
 } from "@/server/repos/admin-team";
+import { listAdminPasswordLinks } from "@/server/repos/password-reset";
 import { emailKey } from "@/server/security/email-key";
 import { newInviteToken } from "@/server/security/invite-token";
 import { limitOrThrow } from "@/server/security/rate-limit";
@@ -61,6 +63,8 @@ export const ADMIN_TEAM_MESSAGES = {
   removed: "This admin was removed. Send them a new invite to bring them back.",
   notAdmin: "That person isn't an active admin.",
   resetSelf: "You can't reset your own two-step verification. Ask another admin owner.",
+  resetAfterPassword:
+    "Their password was reset by email in the last 3 days, so their two-step can't be reset yet.",
   inviteClosed: "This invite is no longer open.",
   stepUp: "Please confirm it's you with your authenticator app first.",
   breakGlass:
@@ -134,6 +138,8 @@ const normalise = (email: string): string => email.trim().toLowerCase();
 
 export type AdminTeamPage = {
   members: AdminMember[];
+  /** P5-14: how the last password link an admin owner sent each of them stands. */
+  passwordLinks: Map<string, PasswordLink>;
   invites: (AdminInviteRecord & { expired: boolean })[];
 };
 
@@ -147,8 +153,14 @@ export async function readAdminTeamPage(
   return adminRead(scope, { entity: "admin_member", reason: "team" }, async (tx) => {
     const members = await readAdminTeam(scope, tx);
     const invites = await readOpenAdminInvites(scope, tx);
+    const passwordLinks = await listAdminPasswordLinks(
+      scope,
+      tx,
+      members.map((m) => m.userId),
+    );
     return {
       members,
+      passwordLinks,
       invites: invites.map((i) => ({ ...i, expired: i.expiresAt.getTime() <= now.getTime() })),
     };
   });
@@ -380,6 +392,13 @@ export async function removeAdmin(
   return { removed: true, signedOut: input.userId === scope.userId };
 }
 
+const RESET_REFUSED = {
+  self: ADMIN_TEAM_MESSAGES.resetSelf,
+  sealed: ADMIN_TEAM_MESSAGES.breakGlass,
+  password_reset: ADMIN_TEAM_MESSAGES.resetAfterPassword,
+  not_admin: ADMIN_TEAM_MESSAGES.notAdmin,
+} as const;
+
 /**
  * Resets another active admin's second factor (HIGH 2, MEDIUM 9): in the `admin_reset_second_factor` definer, TOTP
  * and backup codes, passkeys, trust-device records and sessions go, earlier re-enrolment invites are revoked and a new
@@ -397,16 +416,26 @@ export async function resetAdminSecondFactor(
   await limit(scope, "changes");
   const { hash } = newInviteToken();
   const inviteId = newId();
+  let refused: keyof typeof RESET_REFUSED | null = null;
   try {
-    await transaction(scope, async (tx) => {
+    refused = await transaction(scope, async (tx) => {
       const r = await resetAdminSecondFactorRow(
         scope,
         { userId: input.userId, inviteId, tokenHash: hash },
         tx,
       );
-      if (r.status === "self") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.resetSelf);
-      if (r.status === "sealed") throw new AppError("VALIDATION", ADMIN_TEAM_MESSAGES.breakGlass);
-      if (r.status !== "reset") throw new AppError("NOT_FOUND", ADMIN_TEAM_MESSAGES.notAdmin);
+      if (r.status !== "reset") {
+        // The definer changed nothing: only the refusal is written (P5-14, plan fu-A-pwreset rule 10).
+        await audit(tx, {
+          actor: scope,
+          action: "admin.second_factor_reset_refused",
+          entity: "admin_member",
+          entityId: input.userId,
+          meta: { reason: r.status },
+          ip: input.ip,
+        });
+        return r.status;
+      }
       await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
       await writeOutbox(scope, tx, "email", "admin-owner-alert", {
         event: "second_factor_reset",
@@ -421,10 +450,17 @@ export async function resetAdminSecondFactor(
         ip: input.ip,
       });
       await requireStepUp(scope, input.sessionId, { action: "reset", userId: input.userId });
+      return null;
     });
   } catch (err) {
     // A deadlock with an enrolment being recorded: "try again" (P5-14, security review LOW).
     adminTeamWriteError(err);
+  }
+  if (refused) {
+    throw new AppError(
+      refused === "not_admin" ? "NOT_FOUND" : "VALIDATION",
+      RESET_REFUSED[refused],
+    );
   }
   return { reset: true, inviteId };
 }

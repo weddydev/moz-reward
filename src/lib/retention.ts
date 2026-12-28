@@ -16,6 +16,8 @@ export const PURGE_RULE_KEYS = [
   "fraudFlags",
   "rejectedApplications",
   "recoveries",
+  // P5-14: emailed password links. Not named "password…": the audit log redacts such keys, count included.
+  "resetLinks",
   "dataRequests",
   "savedOffers",
   "offerClaims",
@@ -94,6 +96,7 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   // P4-04: an item whose action still holds a suspension is skipped (the suspension names the action); erasure cuts
   // identities at once (0129 trigger).
   "Moderation records": { by: "retention", rules: ["moderationItems", "moderationSnapshots"] },
+  "Password reset links": { by: "retention", rules: ["resetLinks"] },
   "Device signals": {
     by: "retention",
     // Sessions' raw IP and user agent, and P4-08's hashed device signals (C-102). Push subscriptions (P3-07) have

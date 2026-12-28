@@ -5,6 +5,7 @@ import {
   EmailProviderError,
 } from "@/server/integrations/email";
 import { JobDeferral } from "@/server/jobs/defer";
+import { EMAIL_TEMPLATE_IDS } from "./ids";
 import { emailSamples } from "./samples";
 import { sendTemplate, sendTemplateFromJob } from "./send";
 
@@ -47,6 +48,10 @@ describe("[P2-11] sendTemplate applies the budget before anything is rendered or
     ["ops-alert", 10_000, "sent"],
     ["staff-second-factor-reset", 10_000, "sent"],
     ["staff-second-factor-notice", 10_000, "sent"],
+    ["password-reset-link", 10_000, "sent"],
+    ["password-reset-refused", 10_000, "sent"],
+    ["password-changed", 10_000, "sent"],
+    ["password-changed-notice", 10_000, "sent"],
   ] as const)("%s at %i sent today → %s", async (id, count, expected) => {
     const { sent, deps } = harness(count);
     const out = await sendTemplate(id, "someone@example.test", samples[id] as never, deps);
@@ -215,4 +220,26 @@ describe("[P2-11] provider failover with both providers mocked", () => {
       }),
     ).rejects.toBeInstanceOf(EmailProviderError);
   });
+
+  it.each(["http-500", "http-429"])(
+    "[P5-14] Resend answering %s: a password link is not sent at all, every other mail goes via Brevo",
+    async (why) => {
+      for (const id of EMAIL_TEMPLATE_IDS) {
+        const brevo = provider();
+        const deliver = createEmailSender(
+          { name: "resend", provider: provider(why).provider },
+          { name: "brevo", provider: brevo.provider },
+        );
+        const { deps } = harness(0);
+        const out = sendTemplate(id, "x@example.test", samples[id], { ...deps, deliver });
+        if (id === "password-reset-link") {
+          await expect(out).rejects.toThrow(`resend: ${why}`);
+          expect(brevo.got).toHaveLength(0);
+        } else {
+          expect(await out, id).toEqual({ status: "sent", via: "brevo" });
+          expect(brevo.got, id).toHaveLength(1);
+        }
+      }
+    },
+  );
 });

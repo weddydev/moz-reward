@@ -130,6 +130,10 @@ const ALERT = {
     subject: "A shop team member's two-step verification was reset",
     line: "An admin owner reset the two-step verification of someone on a shop's team, after checking who they are, and sent them a link to set it up again.",
   },
+  password_reset: {
+    subject: "An admin's password was changed with an emailed link",
+    line: "An admin chose a new password with a link that an admin owner sent to their email address. They were signed out everywhere, and their two-step verification is unchanged.",
+  },
 } as const satisfies Record<AdminOwnerAlert, { subject: string; line: string }>;
 
 /** To every other active admin owner (design check MEDIUM 9): no names, the Team page has the detail. */
