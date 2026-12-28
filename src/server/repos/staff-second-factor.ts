@@ -19,7 +19,7 @@ export type StaffResetStatus =
   | "not_member"
   | "owner_elsewhere"
   | "unavailable"
-  /** Their password was reset by an emailed link in the last 72 h (0157, docs/plans/fu-A-pwreset.md rule 4). */
+  /** Their password was reset by an emailed link in the last 72 h (0159, docs/plans/fu-A-pwreset.md rule 4). */
   | "password_reset"
   | "shop_closed"
   | "limited";

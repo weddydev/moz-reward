@@ -21,7 +21,7 @@ import { audit, auditAs } from "./audit";
 /*
  * "Send password link" (P5-14, docs/plans/fu-A-pwreset.md rules 1, 4, 8 and 10): an admin owner sends another admin, or
  * someone on a shop's team, a link to choose a new password. One transaction: the definer's checks and the link's row
- * (0157), the queued mail (ids only; its job makes the token, so the link is never here or in the answer), the audit row
+ * (0159), the queued mail (ids only; its job makes the token, so the link is never here or in the answer), the audit row
  * with how the person was checked, and the step-up for this person, used up last: no grant, nothing kept. Every refusal
  * is audited with its reason and changes nothing. Using the link, and who hears of it: auth/password-reset.ts.
  *

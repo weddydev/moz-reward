@@ -630,7 +630,7 @@ export async function readSweepCandidates(
  * MEDIUM 5: one check over both invite tables and both team tables): no team row at any shop, no admin row, no other
  * open invite of either kind for the address. The user's rows in both invite tables are locked first, so a concurrent
  * accept or enrolment can't slip in between the check and the delete. The account's invite lock comes before them, as
- * in the accepts and the password resets (0157), or the two could deadlock over its password and users rows (P5-14,
+ * in the accepts and the password resets (0159), or the two could deadlock over its password and users rows (P5-14,
  * security review LOW). Marks the invite swept either way. Returns whether it removed.
  */
 export async function sweepInviteCredential(

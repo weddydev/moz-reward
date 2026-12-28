@@ -25,7 +25,7 @@ export const passwordChangedNotice = (params: {
 /** The forgotten password form's security check: an answer solved for another form doesn't count here. */
 export const PASSWORD_RESET_TURNSTILE_ACTION = "password-reset";
 
-/** Minutes a link works once it is mailed (`password_reset_token`, 0157). */
+/** Minutes a link works once it is mailed (`password_reset_token`, 0159). */
 export const PASSWORD_RESET_MINUTES = 30;
 
 export const passwordResetUrl = (appUrl: string, token: string): string => {

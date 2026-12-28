@@ -38,10 +38,10 @@ import {
 } from "../fixtures/factories";
 
 /**
- * P5-14 fu-A-pwreset step A (docs/plans/fu-A-pwreset.md; security design check 23 Dec 2026): migration 0157's walls.
+ * P5-14 fu-A-pwreset step A (docs/plans/fu-A-pwreset.md; security design check 23 Dec 2026): migration 0159's walls.
  * Who gets a link and every refusal, the caps, the token's life, the one transaction that changes the password, and rule
  * 4 both ways: one mailbox never replaces the password and the second factor within 72 h. Each definer is called as the
- * login role that 0158 or 0159 lets run it.
+ * login role that 0160 or 0161 lets run it.
  */
 /** Each definer and who else may run it: the web, the identity layer, the mail job, or the invites' definers. */
 const DEFINERS: Readonly<Record<string, readonly string[]>> = {

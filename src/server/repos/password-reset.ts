@@ -7,10 +7,10 @@ import type { Transaction } from "@/server/db/client";
 import { poolFor, withScope } from "./_base";
 
 /**
- * Password links by email for shop team members and admins (P5-14, docs/plans/fu-A-pwreset.md): the 0157 definers. The
- * identity layer opens, checks and uses a link; only the mail job may put a token on one (0158). An admin owner opens one
- * for someone else (0159); the web roles never read the table, so the admin pages read the audit log. The mail job reads
- * whose a link is, and who sent it, from the table itself (0159).
+ * Password links by email for shop team members and admins (P5-14, docs/plans/fu-A-pwreset.md): the 0159 definers. The
+ * identity layer opens, checks and uses a link; only the mail job may put a token on one (0160). An admin owner opens one
+ * for someone else (0161); the web roles never read the table, so the admin pages read the audit log. The mail job reads
+ * whose a link is, and who sent it, from the table itself (0161).
  */
 
 /** Why a person may not get, or use, a link now (`password_reset_refusal`). For the audit log, never for the page. */

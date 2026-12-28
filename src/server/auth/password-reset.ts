@@ -39,7 +39,7 @@ import { clearStaffLoginFailures } from "./staff-login";
 
 /**
  * A forgotten password of a shop owner, staff member or admin (P5-14; docs/plans/fu-A-pwreset.md rules 5 to 10). In the
- * identity layer: it runs before there is a session, as `moz_auth`, and the 0157 definers hold the rules.
+ * identity layer: it runs before there is a session, as `moz_auth`, and the 0159 definers hold the rules.
  *
  * Asking: the security check, the limits (all closed when Redis or Cloudflare is down), then one answer for every
  * address. Who it is, the row and the mail come after the response. The mail job makes the token
