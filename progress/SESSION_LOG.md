@@ -3555,3 +3555,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `harden.sh` removed Badshah's second SSH key (only ever added on the server); restored, both fingerprints checked, added to the repo in `0ff33a1bd` (KI-294).
 - Stopped before step 5: the restore needs Badshah's passphrase (H-143).
 - NOT VERIFIED: a restore from the new folder, a login from Badshah's laptop, signed-in pages, Sentry, CI 52406324392 of `0ff33a1bd` (running).
+
+## 2026-12-29 (04:54 IST) — lane A — release 2's small fixes pushed, checkpoint
+
+- `wip/P5-12-r2` `5084b3e84`: redirect check retries and runs after the direct-IP probes, SECURITY's origin line, the rehearsal closes the firewall first. Two new tests failed first; 217 passed in four files; `pnpm check` passed in the hook.
+- NOT VERIFIED: CI 52407780876 (queued) and 52406324392 (running), a security review of this commit, the rehearsal on a real VM.

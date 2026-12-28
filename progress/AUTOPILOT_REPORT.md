@@ -35,6 +35,7 @@ Go-live point 1, forgotten password for shop teams and admins, is on staging and
 ### Done
 - fu-A-pwreset, go-live point 1: merge `a9dd7df40`, CI 52349145807 green, Deploy 52356687424
 - Point 5, steps 1 to 4 (fresh backup, counts, server setup, continuous backups), 04:33 to 04:44. My setup run removed Badshah's second SSH key for about two minutes; restored and fixed at the cause (KI-294)
+- Release 2 of the Tunnel move: its small fixes are in, `5084b3e84`, CI 52407780876 queued
 - Points 7 and 8 on paper: `docs/plans/production-first-deploy.md`
 ### Parked (needs you)
 - Eight decisions for production, D1 to D8 in `docs/plans/production-first-deploy.md` §6, each with a suggested answer; D1 (how it is closed to strangers) first
