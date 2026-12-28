@@ -13,6 +13,7 @@ import {
   type Phase,
   probeProblems,
   PROBES,
+  publishesNoPort,
   report,
   restoreProblems,
   RPO_MS,
@@ -126,6 +127,30 @@ describe("[P5-12] the rehearsal's copy of the host scripts", () => {
     expect(() => standInTunnel(compose.replace(/^ {4}command:\s+\["tunnel".*$/m, ""))).toThrow(
       /expected one line, found 0/,
     );
+  });
+
+  it("[P5-12] closes the origin firewall before a release that publishes no port, and only then (step F, release 2)", () => {
+    const at = (f: string) => path.join(root, "infra", "compose", f);
+    const files = ["compose.yml", "staging.yml"].map((f) => readFileSync(at(f), "utf8"));
+    expect(publishesNoPort(...files)).toBe(true);
+    // moz-deploy reads the same files the same way: it refuses this release while the firewall is open.
+    const script = 'source "$1"; release_dir() { echo "$ROOT_DIR"; }; release_ports staging x';
+    const r = spawnSync(findBash(), ["-c", script, "_", path.join(root, "infra", "host", "moz-deploy")], {
+      encoding: "utf8",
+      env: { ...process.env, ROOT_DIR: root },
+    }); // prettier-ignore
+    expect(r.stdout.trim()).toBe("none");
+    // An older commit (--sha) that still publishes 443 keeps the firewall as it was; a comment is no port.
+    const open = '  caddy:\n    ports:\n      - "0.0.0.0:443:443/tcp"\n';
+    expect(publishesNoPort(files[0] ?? "", open)).toBe(false);
+    expect(publishesNoPort("  caddy:\n    # ports: none\n")).toBe(true);
+
+    const source = readFileSync(path.join(root, "scripts", "rehearsal.ts"), "utf8");
+    const release = /^ {2}release\(\): void \{\n[\s\S]*?^ {2}\}\n/m.exec(source)?.[0] ?? "";
+    const close = release.indexOf("this.closeOrigin()");
+    expect(close).toBeGreaterThan(-1);
+    expect(close).toBeLessThan(release.indexOf("`release ${ENV} ${this.sha}`"));
+    expect(source).toContain('this.root("/usr/local/sbin/moz-origin-firewall close")');
   });
 
   it("[P5-12] moz-deploy takes the rehearsal's dummy Tunnel token (step F, R11)", () => {

@@ -46,6 +46,7 @@ import {
   probeProblems,
   type ProbeKind,
   PROBES,
+  publishesNoPort,
   type RehearsalArgs,
   REPLAY_MARGIN_MS,
   report,
@@ -435,7 +436,20 @@ export class Rehearsal {
     return readFileSync(at("origin.crt"), "utf8") + readFileSync(at("origin.key"), "utf8");
   }
 
+  /**
+   * The real order (RUNBOOK §54): the Tunnel serves the hostname, the origin firewall is closed, then comes the release
+   * that publishes no 443; moz-deploy refuses it otherwise. On a new host nothing runs yet, so `close` asks for no
+   * connected Tunnel. An older commit (--sha) that still publishes 443 keeps the firewall open, as staging had it.
+   */
+  private closeOrigin(): void {
+    const read = (f: string) => readFileSync(path.join(this.infra, "compose", f), "utf8");
+    if (!publishesNoPort(read("compose.yml"), read(`${ENV}.yml`))) return;
+    this.root("/usr/local/sbin/moz-origin-firewall close");
+    say("the origin firewall is closed");
+  }
+
   release(): void {
+    this.closeOrigin();
     const log = run("ssh", ["-F", this.ssh.config ?? "", "ci", `release ${ENV} ${this.sha}`], `${this.ownerPassword}\n`, 30 * 60_000, true); // prettier-ignore
     for (const line of log.split("\n"))
       if (line.startsWith("demo sign-in check:")) say(`  ${line}`);

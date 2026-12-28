@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { z } from "zod";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
 import { addressAllowed, siteIsPrivate } from "@/server/security/site-access";
@@ -764,6 +765,21 @@ describe("[P0-15] deploy env files", () => {
       expect(r.status, answer).toBe(1);
       expect(r.out).toContain("::error::http://s.example/");
     }
+  });
+
+  it("[P5-12] deploy.yml: the redirect check comes after the direct-IP probes and retries a network error (release 2)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
+    const probe = steps.findIndex((s) => s.name?.startsWith("direct-IP probes must time out"));
+    const checks = steps.flatMap((s, i) => (s.run?.includes("redirect=$(curl ") ? [i] : []));
+    expect(probe).toBeGreaterThan(-1);
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toBeGreaterThan(probe);
+    const step = steps[checks[0] ?? -1];
+    expect(step?.if).toBe("needs.resolve.outputs.env == 'staging'");
+    expect(step?.run).toMatch(/redirect=\$\(curl [^\n]*--retry 3 --retry-all-errors /);
   });
 
   it("the committed settings files hold no secret key", async () => {
