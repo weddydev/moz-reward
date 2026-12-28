@@ -383,6 +383,8 @@ export type TeamRequest = {
   awardGold: number | null;
   /** Null when the person has no card (an erased account, P2-13). */
   member: { name: string; memberId: string } | null;
+  /** The reader's own request: someone else on the team decides it (the service and 0029 refuse the reader). */
+  self: boolean;
   purchaseCount: number;
   lastVisitAt: Date | null;
 };
@@ -455,6 +457,7 @@ export async function listTeamOpenRequests(
       ...r,
       status: status as TeamRequest["status"],
       member: cards.get(userId) ?? null,
+      self: userId === scope.userId,
     }));
   });
 }
@@ -603,6 +606,7 @@ export async function listTeamRequestsPage(
         ...r,
         streak: { weeks: streakWeeks, lastWeekStart: streakLastWeekStart },
         member: cards.get(userId) ?? null,
+        self: userId === scope.userId,
       })),
       next: rows.length > limit && last ? { at: last.sortText, id: last.id } : null,
     };

@@ -52,6 +52,8 @@ export const ALERT_WINDOW_MS = 5 * 60 * 1000;
 export const ALERT_DAILY_CEILING = 12;
 /** Deliveries of one kind per UK day (security re-review: one noisy kind can't use up its pool). */
 export const ALERT_PER_KIND_CEILING = 4;
+/** Kinds any visitor can cause on purpose: fewer, so they leave the pool to the others. */
+const KIND_CEILINGS: Partial<Record<AlertKind, number>> = { "signin.refusals": 1 };
 /** C-31: lockout emails per account per day (SECURITY §12); the security alert itself is never capped. */
 export const LOCKOUT_EMAILS_PER_DAY = 3;
 /** …and across all accounts (a spray over many staff accounts can't eat the email quota either). */
@@ -169,7 +171,9 @@ export function createAlerter(deps: {
     // S1: an urgent alert (a high-severity fraud flag) goes out whatever the ceilings say, and uses none of them.
     if (urgent) return deliver(alert);
     const used = await bump(alert.kind, 1);
-    const overKind = used.kind > perKind && alert.kind !== "alert.ceiling";
+    const overKind =
+      used.kind > Math.min(perKind, KIND_CEILINGS[alert.kind] ?? perKind) &&
+      alert.kind !== "alert.ceiling";
     if (!overKind && used.pool <= ceiling) {
       const ok = await deliver(alert);
       if (!ok) await bump(alert.kind, -1);

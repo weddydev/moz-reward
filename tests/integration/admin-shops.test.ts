@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { normaliseShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import { londonDate } from "@/lib/time";
@@ -8,6 +8,7 @@ import { type AdminScope, mintAdminScope, mintShopScope, systemScope } from "@/s
 import { cacheKey, cacheRedis } from "@/server/cache";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  adminMembers,
   auditLogs,
   notifications,
   outbox,
@@ -134,6 +135,7 @@ const auditsFor = (action: string, shopId: string = w.shop.id) =>
     .select()
     .from(auditLogs)
     .where(and(eq(auditLogs.action, action), eq(auditLogs.entityId, shopId)));
+const SYSTEM = systemScope("test: the closing job");
 const noticesFor = (type: string, userId: string) =>
   db()
     .select()
@@ -541,19 +543,48 @@ describe("[P2-12] close", () => {
   it("the closing job tells each current member once (a re-run sends nothing twice); a left member gets none", async () => {
     const left = await makeMembership(w.otherCustomer.id, w.shop.id, { leftAt: new Date() });
     await closeAs(w.owner);
-    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner)).toEqual({ sent: 1 });
-    await sendShopClosingNotices({ shopId: w.shop.id }, w.owner);
+    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM)).toEqual({
+      sent: 1,
+    });
+    await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM);
     const got = await noticesFor("shop_closing", w.customer.id);
     expect(got).toHaveLength(1);
     expect(got[0]?.payload).toMatchObject({ shopId: w.shop.id });
     expect(await noticesFor("shop_closing", left.userId)).toHaveLength(0);
-    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.support)).toEqual({
+    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.support, SYSTEM)).toEqual({
       skipped: "not-admin",
     });
   });
 
+  it.each(["demoted", "removed"] as const)(
+    "[P5-14] members are told even when the closing admin was %s before the job ran",
+    async (how) => {
+      await makeAdmin((await makeUser()).id, "owner"); // one owner has to stay
+      await closeAs(w.owner);
+      const mine = eq(adminMembers.userId, w.owner.userId);
+      if (how === "demoted") await db().update(adminMembers).set({ role: "support" }).where(mine);
+      else await db().delete(adminMembers).where(mine);
+      expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM)).toEqual({
+        sent: 1,
+      });
+      expect(await noticesFor("shop_closing", w.customer.id)).toHaveLength(1);
+    },
+  );
+
+  it("[P5-14] a run after the last redeem day sends nothing", async () => {
+    await closeAs(w.owner);
+    vi.useFakeTimers({ now: Date.now() + 400 * 24 * 60 * 60_000, toFake: ["Date"] });
+    try {
+      expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM)).toEqual({
+        skipped: "too-late",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("an admin can't send a closing notice for a shop that isn't closed, or any other notice type", async () => {
-    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner)).toEqual({
+    expect(await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM)).toEqual({
       skipped: "not-closed",
     });
     const forged = () =>

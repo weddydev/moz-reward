@@ -9,8 +9,13 @@ import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { readApplication } from "@/server/repos/application-reviews";
 import { readInvoiceForMail } from "@/server/repos/invoices";
-import { readOwnerInviteForMail, readOwnerInvitePlan } from "@/server/repos/owner-invites";
-import { reissueOwnerInvite } from "@/server/repos/owner-invites";
+import {
+  OWNER_INVITE_SENDS_MAX,
+  readOwnerInviteForMail,
+  readOwnerInvitePlan,
+  reissueOwnerInvite,
+} from "@/server/repos/owner-invites";
+import { opsAlert } from "@/server/security/alert";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "@/server/services/audit";
 
@@ -57,6 +62,15 @@ export async function sendShopActivated(
   const invite = await readOwnerInviteForMail(scope, inviteId);
   if (!invite?.open) {
     log().info({ inviteId }, "activation mail skipped: invite gone or no longer open");
+    return "skipped";
+  }
+  if (invite.sendCount >= OWNER_INVITE_SENDS_MAX) {
+    // Also a retry after the last allowed send failed at the provider: the owner may have no working link, so tell us.
+    opsAlert("notifications.undelivered", {
+      job: "shop-activated",
+      inviteId,
+      shopId: invite.shopId,
+    });
     return "skipped";
   }
   // C-136: the plan through the narrow definer (support can't read `plans`); no plan, no mail, never a guess.

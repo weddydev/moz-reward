@@ -1,3 +1,4 @@
+import { CoverPhoto } from "./CoverPhoto";
 import { ShopCoin, ShopImage } from "./ShopImage";
 import type { ReactNode } from "react";
 
@@ -60,7 +61,13 @@ export function ShopCard({
   const logo = (
     <span className="m-wc-logo">
       {logoUrl ? (
-        <ShopImage src={logoUrl} size={36} unoptimized={unoptimized} eager={eager} />
+        <CoverPhoto
+          src={logoUrl}
+          size={36}
+          unoptimized={unoptimized}
+          eager={eager}
+          fallback={<ShopCoin name={name} size={36} />}
+        />
       ) : (
         <ShopCoin name={name} size={36} />
       )}

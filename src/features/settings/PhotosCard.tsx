@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ImagePlus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { CoverPhoto } from "@/components/ui/CoverPhoto";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ShopCoin } from "@/components/ui/ShopImage";
@@ -311,7 +312,14 @@ function Thumb({
     <div
       className={`relative overflow-hidden ${url || !monogram ? "bg-surface-2 border-line border" : ""} ${box}`}
     >
-      {url ? (
+      {url && monogram ? (
+        <CoverPhoto
+          src={url}
+          size={96}
+          className="size-full object-cover"
+          fallback={<ShopCoin name={monogram} size={96} />}
+        />
+      ) : url ? (
         // Uploaded photos are already sized variants on the CDN (ARCHITECTURE §8).
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />

@@ -7,6 +7,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { pointRequests, shops } from "@/server/db/schema";
 import {
   countRequestTabs,
+  listTeamOpenRequests,
   listTeamRequestsPage,
   readQuickPicks,
   type RequestsTab,
@@ -130,6 +131,39 @@ describe("[P2-02] Requests page tabs", () => {
       expect(await ids(scope, "approved")).toEqual([ok1]);
       expect(await ids(scope, "expired")).toEqual([x2, x1]);
       expect(await countRequestTabs(scope, opts)).toEqual({ pending: 2, awaiting: 1, approved: 1 });
+    }
+  });
+
+  it("[P5-14] marks the reader's own request, on the page and in the dashboard queue", async () => {
+    const a = await shopWithTeam();
+    const mine = await requestIn(a.shop.id, {
+      status: "pending",
+      requested: "2026-11-28 14:00:00+00",
+    });
+    const other = await requestIn(a.shop.id, {
+      status: "pending",
+      requested: "2026-11-28 14:10:00+00",
+    });
+    const [who] = await db().execute<{ user_id: string }>(
+      sql`SELECT user_id FROM point_requests WHERE id = ${mine}::uuid`,
+    );
+    if (!who) throw new Error("no request");
+    await makeStaff(a.shop.id, who.user_id, "staff");
+    const scope = mintShopScope({ userId: who.user_id, shopId: a.shop.id, role: "staff" });
+    const page = await listTeamRequestsPage(scope, {
+      ...opts,
+      tab: "pending",
+      before: null,
+      limit: 25,
+    });
+    const queue = await listTeamOpenRequests(scope, { requestedAfter: opts.requestedAfter });
+    for (const rows of [page.rows, queue]) {
+      expect(new Map(rows.map((r) => [r.id, r.self]))).toEqual(
+        new Map([
+          [mine, true],
+          [other, false],
+        ]),
+      );
     }
   });
 

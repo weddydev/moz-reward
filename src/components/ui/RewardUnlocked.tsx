@@ -4,7 +4,8 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { burst } from "@/lib/motion/fx";
 import { cardKeyframes, VAULT } from "@/lib/motion/vault";
-import { ShopCoin, ShopImage } from "./ShopImage";
+import { CoverPhoto } from "./CoverPhoto";
+import { ShopCoin } from "./ShopCoin";
 import { toast } from "./Toast";
 
 /**
@@ -71,7 +72,20 @@ export function RewardUnlocked({
     <div className="m-reward-card" ref={card} data-testid={testId}>
       <div className="m-r-left">
         {imageUrl ? (
-          <ShopImage src={imageUrl} size={56} className="m-r-img" unoptimized={unoptimized} eager />
+          <CoverPhoto
+            src={imageUrl}
+            size={56}
+            className="m-r-img"
+            unoptimized={unoptimized}
+            eager
+            fallback={
+              shopName ? (
+                <span className="m-r-img m-r-coin">
+                  <ShopCoin name={shopName} size={56} />
+                </span>
+              ) : null
+            }
+          />
         ) : shopName ? (
           <span className="m-r-img m-r-coin">
             <ShopCoin name={shopName} size={56} />

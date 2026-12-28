@@ -32,3 +32,28 @@ describe("[P4-10] Customers search: a long query is answered, not refused (FOLLO
     expect(directoryInput.safeParse(page("a".repeat(2001))).success).toBe(false);
   });
 });
+
+describe("[P5-14] the directory cursor stays inside the database's range", () => {
+  const page = (sort: string, num: string) =>
+    directoryInput.safeParse({
+      shopId: "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11",
+      segment: "all",
+      sort,
+      q: "",
+      after: { num, id: "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c12" },
+      limit: 25,
+    }).success;
+
+  it("[P5-14] takes a time in microseconds and a visit count", () => {
+    expect(page("recent", "1798387200000000")).toBe(true);
+    expect(page("joined", "1798387200000000")).toBe(true);
+    expect(page("visits", "2147483647")).toBe(true);
+  });
+
+  it("[P5-14] refuses a value that would overflow there", () => {
+    expect(page("recent", "9999999999999999999")).toBe(false);
+    expect(page("joined", "-9999999999999999999")).toBe(false);
+    expect(page("visits", "2147483648")).toBe(false);
+    for (const num of ["abc", "1.5", ""]) expect(page("visits", num), num).toBe(false);
+  });
+});

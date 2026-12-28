@@ -90,6 +90,7 @@ export type Handlers = {
   };
 };
 
+const CLOSING_SCOPE = systemScope("closing notices to one closed shop's own members");
 const JOBS_SCOPE = systemScope("scheduled background jobs run without a user");
 
 /**
@@ -186,7 +187,11 @@ export const HANDLERS: Handlers = {
     "push-system": (payload) => deliverPush(payload, null),
     "loyalty-change-notice": (payload, _job, { scope }) => sendLoyaltyChangeNotices(payload, scope),
     "shop-closing": async (payload, _job, { scope }) =>
-      (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(payload, scope),
+      (await import("@/server/notifications/shop-closing")).sendShopClosingNotices(
+        payload,
+        scope,
+        CLOSING_SCOPE,
+      ),
     announcement: ({ announcementId }, _job, { scope }) => {
       // The shop comes from the owner's scope; the job sends only that shop's announcement.
       if (scope.kind !== "shop") throw new Error("announcement: not a shop team's send");

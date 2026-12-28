@@ -22,6 +22,12 @@ import { countEmailsTo, latestEmailTo } from "../support/mailpit";
 import { pdfPageText } from "../support/pdf-render";
 import { ensureBucket } from "../support/storage";
 
+const alerts = vi.hoisted(() => ({ opsAlert: vi.fn() }));
+vi.mock("@/server/security/alert", async (original) => ({
+  ...(await original<object>()),
+  opsAlert: alerts.opsAlert,
+}));
+
 // The download routes read the session through next/headers: outside a request there is none.
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
@@ -182,6 +188,26 @@ describe("[P2-09] invoice PDF job, mails and downloads", () => {
     expect(after?.tokenHash).not.toBe(invite?.tokenHash);
     expect(after?.sendCount).toBe((invite?.sendCount ?? 0) + 1);
     expect(await auditActions(a.inviteId)).toContain("shop.owner_invite_sent");
+  });
+
+  it("[P5-14] an owner invite at its 50 sends mails nothing, keeps its link and tells the developers", async () => {
+    const a = await activated();
+    const [before] = await db()
+      .update(staffInvites)
+      .set({ sendCount: 50 })
+      .where(eq(staffInvites.id, a.inviteId))
+      .returning();
+    alerts.opsAlert.mockClear();
+    expect(await sendShopActivated(finance, a.inviteId)).toBe("skipped");
+    expect(await countEmailsTo(a.email)).toBe(0);
+    const [after] = await db().select().from(staffInvites).where(eq(staffInvites.id, a.inviteId));
+    expect(after?.tokenHash).toBe(before?.tokenHash);
+    expect(after?.sendCount).toBe(50);
+    expect(alerts.opsAlert).toHaveBeenCalledExactlyOnceWith("notifications.undelivered", {
+      job: "shop-activated",
+      inviteId: a.inviteId,
+      shopId: a.shopId,
+    });
   });
 
   it("[P2-09] finance re-sends only an owner invite it issued; support's re-send (M5) mails it, until an owner joins", async () => {

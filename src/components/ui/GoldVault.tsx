@@ -6,7 +6,8 @@ import { IngotPour } from "@/components/motion/IngotPour";
 import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
 import { formatCount } from "@/lib/motion/press";
 import { goldToGo } from "@/lib/motion/vault";
-import { ShopCoin, ShopImage } from "./ShopImage";
+import { CoverPhoto } from "./CoverPhoto";
+import { ShopCoin } from "./ShopCoin";
 
 /**
  * The Gold Vault (DESIGN §8.3–8.4 v2; PD-10, reference `.vault`, `.v-bg`, `.v-rays`, `.v-head`, `.v-count`): a
@@ -103,12 +104,17 @@ export function GoldVault({
         <div>
           <p className="m-eyebrow m-v-shop">
             {shop.logoUrl ? (
-              <ShopImage
+              <CoverPhoto
                 src={shop.logoUrl}
                 size={30}
                 className="m-v-logo"
                 unoptimized={unoptimized}
                 eager
+                fallback={
+                  <span className="m-v-logo">
+                    <ShopCoin name={shop.name} size={30} />
+                  </span>
+                }
               />
             ) : (
               <span className="m-v-logo">

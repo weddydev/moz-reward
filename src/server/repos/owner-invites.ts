@@ -36,6 +36,9 @@ export async function insertOwnerInvite(
   );
 }
 
+/** Sends one invite may have (the `staff_invites_send_count` check). */
+export const OWNER_INVITE_SENDS_MAX = 50;
+
 export type OpenOwnerInvite = { id: string; email: string; expiresAt: Date; sendCount: number };
 
 /**
@@ -80,7 +83,8 @@ export async function readOpenOwnerInvite(
 /**
  * Re-issues an open owner invite with a fresh token hash (the 0042 guard allows exactly this: new token, 7 days
  * again, one more send, enrolment forgotten). RLS `staff_invites_admin_reissue`: admin owner/support, or finance
- * for an invite it issued, while the shop has no active owner. Null = closed, gone or not this admin's to re-send.
+ * for an invite it issued, while the shop has no active owner. Null = closed, gone, out of sends or not this admin's
+ * to re-send.
  */
 // admin-scope: an audited re-send of one owner invite (the activation mail job), not a cross-shop read.
 export async function reissueOwnerInvite(
@@ -105,6 +109,7 @@ export async function reissueOwnerInvite(
         .where(
           and(
             eq(staffInvites.id, inviteId),
+            sql`${staffInvites.sendCount} < ${OWNER_INVITE_SENDS_MAX}`,
             eq(staffInvites.role, "owner"),
             eq(staffInvites.kind, "join"),
             sql`${staffInvites.acceptedAt} IS NULL`,
@@ -122,6 +127,7 @@ export type OwnerInviteForMail = {
   shopId: string;
   email: string;
   open: boolean;
+  sendCount: number;
   shopName: string;
   shopCode: string;
   ownerName: string | null;
@@ -144,6 +150,7 @@ export async function readOwnerInviteForMail(
         shopId: staffInvites.shopId,
         email: staffInvites.email,
         open: sql<boolean>`(${staffInvites.acceptedAt} IS NULL AND ${staffInvites.revokedAt} IS NULL)`,
+        sendCount: staffInvites.sendCount,
         shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
         shopCode: shops.shopCode,
         ownerName: sql<string | null>`${applications.payload} ->> 'ownerName'`,

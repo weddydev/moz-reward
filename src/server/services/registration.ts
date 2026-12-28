@@ -75,7 +75,7 @@ export const REGISTRATION_MESSAGES = {
  */
 export type ApplicationSubmission = ApplicationInput & {
   submissionId: string;
-  termsVersion: string;
+  termsVersion?: string | undefined;
 };
 
 export type SubmitOutcome = { status: "received" | "already_received" };

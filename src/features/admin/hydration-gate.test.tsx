@@ -51,7 +51,8 @@ describe("[P2-09] admin forms on server-rendered pages stay disabled until hydra
   it("[P2-09] the server HTML disables every typed field of the three forms and marks them data-hydrating", () => {
     const html = renderToString(forms());
     const fieldsets = html.match(/<fieldset[^>]*>/g) ?? [];
-    expect(fieldsets).toHaveLength(3);
+    // The three forms' own, plus the Settings card's gates around fields and buttons (P5-14).
+    expect(fieldsets).toHaveLength(6);
     for (const f of fieldsets) {
       expect(f).toContain('disabled=""');
       expect(f).toContain('data-hydrating=""');

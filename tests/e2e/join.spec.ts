@@ -301,6 +301,31 @@ test("[P1-04] sheet and shop page at 1440: the sheet is a centred modal", async 
   await shoot("shop-page-welcome-1440");
 });
 
+test("[P5-14] Back with the join sheet open closes it and keeps what was typed", async ({
+  page,
+  signInAs,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signInAs("customer", { profile: false });
+  const shopName = "Kept Words Café";
+  const { shopCode } = await seedShop(page.request, { status: "active", name: shopName });
+  await page.goto(`/s/${shopCode}`);
+  await page.getByTestId("landing-collect").click();
+  const sheet = joinSheet(page, shopName);
+  await expect(sheet).toBeVisible();
+  await fillProfile(page, { name: "Ben Carter", phone: "07400 555666", day: "7", month: "May" });
+  await page.goBack();
+  await expect(sheet).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/s/${shopCode}$`));
+  await page.getByTestId("landing-collect").click();
+  await expect(sheet).toBeVisible();
+  await expect(page.getByLabel("Full name")).toHaveValue("Ben Carter");
+  await expect(page.getByLabel("UK mobile number")).toHaveValue("07400 555666");
+  await expect(page.getByLabel("Day")).toHaveValue("7");
+  await expect(page.getByLabel("Month")).toHaveValue("5");
+  await expect(page.getByRole("checkbox", { name: "I am 13 or over" })).toBeChecked();
+});
+
 test("[P1-04] back after joining shows the member landing, never the stale sheet (P1-A QA-MAJ1)", async ({
   page,
   signInAs,

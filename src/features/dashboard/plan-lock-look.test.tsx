@@ -7,7 +7,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Chip } from "@/components/ui/Chip";
 import { IconButton } from "@/components/ui/IconButton";
+import { Switch } from "@/components/ui/Switch";
 import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
+import { SettingsCard } from "@/features/settings/SettingsCard";
 import { PlanLock } from "./PlanLock";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
@@ -70,6 +72,21 @@ describe("[P2-10] a plan-locked area looks locked; a hydrating form doesn't dim 
     expect(look(name as Element)).toBe("1 progress");
     expect(save).toBeDisabled();
     expect(look(save as Element)).toBe("1 progress");
+  });
+
+  it("[P5-14] a switch dims under a plan lock, not in a Settings card waiting for hydration", () => {
+    const row = <Switch label="Sounds" checked onCheckedChange={() => undefined} />;
+    const opacity = () => getComputedStyle(document.querySelector(".m-trow") as Element).opacity;
+    render(<PlanLock reason="Your plan has ended.">{row}</PlanLock>);
+    expect(opacity()).toBe("0.55");
+    cleanup();
+    document.body.innerHTML = renderToString(
+      <SettingsCard title="This device" testId="card">
+        {row}
+      </SettingsCard>,
+    );
+    expect(document.querySelector("fieldset")?.disabled).toBe(true);
+    expect(opacity()).not.toBe("0.55");
   });
 
   it("[P2-09] a field or button disabled for real (not hydrating) still dims", () => {

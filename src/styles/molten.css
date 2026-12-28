@@ -799,6 +799,11 @@ html:root.rm .m-tile {
   min-height: 44px;
   padding: 10px 0;
 }
+
+/* A plan-locked switch looks locked; one waiting for hydration never flashes dim (DR-M2). */
+fieldset:disabled:not([data-hydrating]) .m-trow {
+  opacity: 0.55;
+}
 .m-trow + .m-trow {
   border-top: 1px solid var(--line);
 }

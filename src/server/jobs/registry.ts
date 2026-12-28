@@ -211,8 +211,8 @@ export const JOBS = {
     /** C-58: one in-app notice per current member after a programme save that changes rewards/milestones. */
     /**
      * P2-12: the closure notice to each current member of a shop an admin owner closed, in bounded pages (deduped
-     * `shop-closing:<shop>`, so a retry sends nothing twice). Runs as the closing admin (RLS
-     * `notifications_admin_shop_notice`).
+     * `shop-closing:<shop>`, so a retry sends nothing twice). Written by the closing admin owner; it reads and
+     * sends as the system, with the closed check as its only wall (notifications/shop-closing.ts).
      */
     "shop-closing": defineJob(z.object({ shopId: z.uuid() }).strict(), { runAs: "tenant" }),
     /**

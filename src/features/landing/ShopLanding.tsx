@@ -3,9 +3,10 @@ import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { CoverArt } from "@/components/ui/CoverArt";
+import { CoverPhoto } from "@/components/ui/CoverPhoto";
 import { Icon } from "@/components/ui/Icon";
 import { Ingot } from "@/components/ui/Ingot";
-import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { ShopCoin } from "@/components/ui/ShopCoin";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { shopDate } from "@/lib/time";
@@ -80,7 +81,12 @@ export function ShopLanding({
           </div>
           <span className="m-cover-logo" aria-hidden="true" data-testid="shop-logo" {...rise(0)}>
             {shop.logoUrl ? (
-              <ShopImage src={shop.logoUrl} size={LOGO} eager />
+              <CoverPhoto
+                src={shop.logoUrl}
+                size={LOGO}
+                eager
+                fallback={<ShopCoin name={shop.name} size={LOGO} />}
+              />
             ) : (
               <ShopCoin name={shop.name} size={LOGO} />
             )}

@@ -12,10 +12,16 @@ import { SEARCH_INPUT_MAX } from "@/server/services/customer-search";
  * Inputs of the Customers page's actions (P2-03): strict objects, ids lower-cased. The shop is always an input
  * checked against the session (requireShopRole); a member is named by membership id, never by user id.
  */
+/** Postgres's largest integer: the "visits" sort's column. */
+const VISITS_MAX = 2_147_483_647;
 const uuid = z.uuid().transform((id) => id.toLowerCase());
 
+/**
+ * The last row's sort value: a time in microseconds (17 digits reach the year 5138) or a visit count. Anything longer
+ * would overflow in the database and end as an unexpected error.
+ */
 const cursor = z
-  .object({ num: z.string().regex(/^-?\d{1,19}$/), id: uuid })
+  .object({ num: z.string().regex(/^\d{1,17}$/), id: uuid })
   .strict()
   .nullable();
 
@@ -29,7 +35,10 @@ export const directoryInput = z
     after: cursor,
     limit: z.number().int().min(1).max(CUSTOMER_PAGE_MAX),
   })
-  .strict();
+  .strict()
+  .refine((d) => d.sort !== "visits" || Number(d.after?.num ?? 0) <= VISITS_MAX, {
+    path: ["after"],
+  });
 
 export const memberInput = z.object({ shopId: uuid, membershipId: uuid }).strict();
 
