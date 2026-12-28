@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-28 (11:19 IST) — lane B — go-live point 3 built, reviewed and pushed, not landed
+
+- `99b84995` on `wip/fu-B-golive3`: Settings gate, own requests, logo fallback, `/join` terms, two customer searches, owner invite at 50 sends, closing notices as the system, `signin.refusals` alert. Two listed faults needed no fix (join Back, profile picture; DECISIONS 27 Dec).
+- New tests failed on the old code first (6 unit, 3 integration), then passed; related integration files 70/70 and 102/102, typecheck clean. One unit failure under load is KI-395, 3 of 3 alone.
+- Reviews: 5 MEDIUM fixed, LOWs fixed or in FOLLOWUPS. The first push was cut off with its session on 27 Dec; pushed again 28 Dec.
+- NOT VERIFIED: `gate:task`, CI, the new E2E, staging.
+
 ## 2026-12-27 (14:44 IST) — lane A — rating flow planned, no fourth country
 - Rating: Google's policy, its restrictions page and CMA208 read at the source; India and Saudi Arabia from legal commentary only. Design approved by talha.syed: `docs/plans/rating-flow.md`, DECISIONS. Nothing built.
 - Countries: UK, Saudi Arabia, India, Pakistan, no other; IC-6 dropped in the plan, PHASES, DECISIONS, HUMAN_TASKS and CLAUDE.md.
