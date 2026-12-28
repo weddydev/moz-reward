@@ -5,6 +5,12 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-29 (00:02 IST) — lane A — point 1 on staging and checked; session stopped at its size limit
+
+- Main CI 52355684430 and Deploy 52356687424 success; 15 addresses answer as expected, seven pages opened at phone size without an error of ours (market, offers, a shop page, both sign-ins, forgotten and new password).
+- talha.syed: the plan stays as it is, no server session without a yes; staging stays as it is after go-live (`docs/plans/go-live.md`).
+- NOT VERIFIED: a real reset by mail (H-142), Sentry, CI 52353554793 of `wip/P5-12` (still running).
+
 ## 2026-12-28 (23:43 IST) — lane A — go-live point 1 landed: forgotten password for shop teams and admins
 
 - Merge `a9dd7df40` of `a2b6a0e8a`: rebased, migrations now 0159 to 0161, reset mail through Resend only (8 new tests failed first).

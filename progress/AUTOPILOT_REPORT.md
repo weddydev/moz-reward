@@ -29,17 +29,17 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-28 · started 22:54 · running (soft stop 09:30 on 29 Dec)
+Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec (session size limit, CLAUDE.md "Lean process" 4)
 ### Summary
-Running: go-live points 1 and 2.
+Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and pushed; its CI was still running at the stop. Nothing on the server was touched.
 ### Done
-- none yet
+- fu-A-pwreset, go-live point 1: merge `a9dd7df40`, CI 52349145807 green, Deploy 52356687424
 ### Parked (needs you)
-- none
+- The server session (point 5): your yes, at a quiet hour with Badshah near for the restore passphrase
 ### Decisions to review
-- none
+- Two medium findings of the security review go to "before real customers" instead of holding the landing: a longer retry for reset mail, and an email limit that counts Resend alone (FOLLOWUPS)
 ### Questions
-- The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency) — went with: not waiting, points 1 and 2 don't need them
+- The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting
 ### Awaiting sign-off
 - none
 
