@@ -29,7 +29,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec; started again 00:03 on 29 Dec · running (soft stop 09:30)
+Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec; started again 00:03 on 29 Dec · ended 04:54 (waiting for H-143; session at its size limit)
 ### Summary
 Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and its CI was green; one small key fix on top is in CI. Point 5: the first four server steps are done on staging, with every row and photo still there. The restore test by Badshah (H-143) comes next; nothing more happens on the server before it.
 ### Done
