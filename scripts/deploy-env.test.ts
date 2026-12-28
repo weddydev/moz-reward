@@ -748,6 +748,24 @@ describe("[P0-15] deploy env files", () => {
     expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy origin-tls" });
   });
 
+  it("[P5-12] deploy.yml: a staging that answers plain http without a redirect fails the smoke (R14, release 2)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const block = /^ {10}redirect=\$\(curl [\s\S]*?^ {10}esac\n/m.exec(workflow)?.[0] ?? "exit 9";
+    const smoke = (answer: string): { status: number | null; out: string } => {
+      const script = `set -euo pipefail\nhost=s.example\ncurl() { printf '%s' "$ANSWER"; }\n${block}`;
+      const env = { ...process.env, ANSWER: answer };
+      const r = spawnSync(findBash(), ["-c", script], { encoding: "utf8", env });
+      return { status: r.status, out: r.stdout };
+    };
+    for (const code of ["301", "308"])
+      expect(smoke(`${code} https://s.example/`).status, code).toBe(0);
+    for (const answer of ["200 ", "302 https://s.example/", "301 https://evil.example/", "000 "]) {
+      const r = smoke(answer);
+      expect(r.status, answer).toBe(1);
+      expect(r.out).toContain("::error::http://s.example/");
+    }
+  });
+
   it("the committed settings files hold no secret key", async () => {
     const { readFileSync } = await import("node:fs");
     const secretNames = new Set(ALL_SECRET_KEYS);

@@ -117,8 +117,8 @@ SYSTEMD_DIR=$T/systemd
 `;
 
 /**
- * P5-12 step F: the three kinds of staging release, made from the real compose file, so release 2 (the Tunnel alone) is
- * the real file without its `ports:`. `today` is what runs before step F: 443, no Tunnel.
+ * P5-12 step F: the three kinds of staging release. `tunnel` is the real compose file (release 2, the Tunnel alone); `both`
+ * is release 1, the same with its 443 and ingress network back; `today` is what ran before step F: 443, no Tunnel.
  */
 const composeFile = (name: string): string =>
   readFileSync(path.resolve(import.meta.dirname, "..", "infra", "compose", name), "utf8");
@@ -128,10 +128,21 @@ const without = (text: string, block: RegExp): string => {
   return out;
 };
 const PORTS = /^    ports:\n      - "0\.0\.0\.0:443:443\/tcp"\n/m;
+const release1 = (): string => {
+  const text = composeFile("staging.yml")
+    .replace(
+      /^    networks: \[edge, app\]\n/m,
+      '    ports:\n      - "0.0.0.0:443:443/tcp"\n    networks: [ingress, app, edge]\n',
+    )
+    .replace(/^networks:\n/m, "networks:\n  ingress:\n    driver: bridge\n");
+  expect(text).toMatch(PORTS);
+  expect(text).toMatch(/^  ingress:$/m);
+  return text;
+};
 const KINDS = {
-  today: () => without(composeFile("staging.yml"), /^  cloudflared:\n(?:    .*\n|\n)+/m),
-  both: () => composeFile("staging.yml"),
-  tunnel: () => without(composeFile("staging.yml"), PORTS),
+  today: () => without(release1(), /^  cloudflared:\n(?:    .*\n|\n)+/m),
+  both: release1,
+  tunnel: () => composeFile("staging.yml"),
 };
 type Kind = keyof typeof KINDS;
 
@@ -435,8 +446,8 @@ describe(
       ],
       ["a quoted key", (s: string) => s.replace("  worker:\n", '  worker:\n    "ports": ["1"]\n')],
     ])("[P5-12] any other published set is refused: %s (R4)", (_label, change) => {
-      const text = change(composeFile("staging.yml"));
-      expect(text).not.toBe(composeFile("staging.yml"));
+      const text = change(KINDS.both());
+      expect(text).not.toBe(KINDS.both());
       const r = ports(text);
       expect(r.status).toBe(1);
       expect(r.stderr).toMatch(/publishes other ports/);

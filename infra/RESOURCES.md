@@ -20,11 +20,12 @@ One Hostinger KVM 4: **4 vCPU, 16 GB RAM, 200 GB NVMe**. Production and staging 
 | Staging | worker | 768 MB | |
 | Staging | redis-queue | 256 MB | `maxmemory 192mb`, `noeviction`, AOF |
 | Staging | redis-cache | 192 MB | `maxmemory 128mb`, `allkeys-lru` |
-| Staging | caddy | 64 MB | noindex; Cloudflare's proxy on 443 beside the Tunnel until release 2 of P5-12 step F (T-5) |
+| Staging | caddy | 64 MB | noindex; behind the Tunnel only (P5-12 step F) |
 | Staging | cloudflared | 128 MB | staging's own Tunnel (P5-12 step F) |
 | **Staging total** | | **≈ 3.4 GB** | may be stopped after launch when not in use |
-| Host | OS, Docker, page cache, backup jobs (pg_dump \| gpg, wal-g) | ≈ 3.2 GB headroom | 4 GB swap configured; alert if swap use > 1 GB sustained. The monthly restore drill (1st, ~02:30, minutes) runs a scratch Postgres capped at 1.5 GB with its data in a 1 GB tmpfs inside that cap (`infra/host/moz-backup` DRILL_MEMORY/DRILL_TMPFS); when the app database outgrows ~800 MB, move the scratch data to a disk volume |
-| **Total limits** | | **≈ 12.9 GB of 16 GB** | |
+| Host | OS, Docker, page cache, backup jobs (pg_dump \| gpg, wal-g) | ≈ 1.5 GB outside the limits | 4 GB swap configured; alert if swap use > 1 GB sustained. The monthly restore drill (1st, ~02:30, minutes) runs a scratch Postgres capped at 1.5 GB with its data in a 1 GB tmpfs inside that cap (`infra/host/moz-backup` DRILL_MEMORY/DRILL_TMPFS); when the app database outgrows ~800 MB, move the scratch data to a disk volume |
+| Marketing website (`moz-website`, its own repo and Tunnel) | all its containers | 1.6 GB | same server, not in these Compose files |
+| **Total limits** | | **≈ 14.5 GB of 16 GB** | production 9.5 + staging 3.4 + website 1.6 |
 
 Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20): production web 14 × 2 + worker 12 (+ deploy overlap 14, synthetic checks' run 2 (auth 1 + system 1, every 10 min, KI-272), Umami and admin 15 reserved) = 71 ≤ 80% of 100.
 

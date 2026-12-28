@@ -1,13 +1,12 @@
 import { execFile, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import https from "node:https";
+import http from "node:http";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caddyImage } from "../../scripts/lib/caddy-image";
-import type { TLSSocket } from "node:tls";
 
 /**
  * KI-292: every staging release recreated both Redis containers, because a config file was mounted from the release's
@@ -16,7 +15,7 @@ import type { TLSSocket } from "node:tls";
  * redis-cache is also started for real (it keeps nothing on disk, so the test leaves no volume behind).
  *
  * KI-293: Caddy had the same fault, and each recreation cut the site off for seconds. Its files are in an image named
- * after their content; staging's Caddy is started for real here, with its own TLS and client-certificate check.
+ * after their content; staging's Caddy is started for real here.
  */
 const root = path.resolve(import.meta.dirname, "..", "..");
 const PROJECT = `moz-it-recreate-${String(process.pid)}`;
@@ -35,7 +34,7 @@ function run(cmd: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return r.stdout.trim();
 }
 
-/** `docker compose` for one release, as moz-deploy's compose() calls it (plus the test's own port and bridge name). */
+/** `docker compose` for one release, as moz-deploy's compose() calls it (plus the test's own port). */
 function composeCall(sha: string, env: string, args: string[]): [string[], NodeJS.ProcessEnv] {
   const infra = path.join(dir, "releases", sha, "infra");
   const extra = env === "staging" ? ["-f", path.join(dir, "test.yml")] : [];
@@ -65,12 +64,11 @@ function hashes(sha: string, env: string): Record<string, string> {
   return Object.fromEntries(lines.map((l) => l.split(" ") as [string, string]));
 }
 
-/** A release's infra/ on the host. Its Cloudflare CA is the test's, so the test can be Cloudflare. */
+/** A release's infra/ on the host. */
 function release(sha: string, edit: Record<string, (text: string) => string> = {}): void {
   const infra = path.join(dir, "releases", sha, "infra");
   for (const d of ["compose", "caddy"])
     cpSync(path.join(root, "infra", d), path.join(infra, d), { recursive: true });
-  cpSync(path.join(dir, "pull-ca.crt"), path.join(infra, "caddy/cloudflare-origin-pull-ca.pem"));
   for (const [name, change] of Object.entries(edit)) {
     const before = readFileSync(path.join(infra, name), "utf8");
     const after = change(before);
@@ -89,16 +87,6 @@ function release(sha: string, edit: Record<string, (text: string) => string> = {
   }
 }
 
-const EC = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-pkeyopt", "ec_param_enc:named_curve", "-nodes", "-sha256"]; // prettier-ignore
-
-/** staging's origin pair (self-signed), where `moz-deploy write-env staging origin-tls` puts it. */
-function originPair(): string {
-  const tls = path.join(dir, "etc/caddy-tls");
-  run("openssl", ["req", "-x509", "-new", ...EC, "-days", "2", "-subj", `/CN=${HOST}`, "-addext", `subjectAltName=DNS:${HOST}`, "-keyout", `${tls}/origin.key`, "-out", `${tls}/origin.crt`]); // prettier-ignore
-  run("chmod", ["-R", "a+rX", tls]);
-  return readFileSync(`${tls}/origin.crt`, "utf8");
-}
-
 async function freePort(): Promise<number> {
   const server = createServer();
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -107,28 +95,17 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-type Answer = { status: number; cert: string } | { error: string };
+type Answer = { status: number } | { error: string };
 
-/** One request on a new connection, with Cloudflare's client certificate or without any. */
-function ask(client = true): Promise<Answer> {
-  const pem = (f: string): string => readFileSync(path.join(dir, f), "utf8");
+/** One request on a new connection, as cloudflared would make it. */
+function ask(): Promise<Answer> {
   return new Promise((resolve) => {
-    const req = https.get(
-      {
-        host: "127.0.0.1",
-        port: caddyPort,
-        servername: HOST,
-        headers: { Host: HOST },
-        ca: pem("etc/caddy-tls/origin.crt"),
-        ...(client ? { cert: pem("client.crt"), key: pem("client.key") } : {}),
-        agent: false,
-        timeout: 5000,
-      },
+    const req = http.get(
+      { host: "127.0.0.1", port: caddyPort, headers: { Host: HOST }, agent: false, timeout: 5000 },
       (res) => {
-        const cert = (res.socket as TLSSocket).getPeerX509Certificate()?.toString() ?? "";
         res.resume();
         res.on("end", () => {
-          resolve({ status: res.statusCode ?? 0, cert });
+          resolve({ status: res.statusCode ?? 0 });
         });
       },
     );
@@ -167,22 +144,16 @@ beforeAll(async () => {
     [
       "services:",
       "  caddy:",
-      `    ports: !override ["127.0.0.1:${String(caddyPort)}:443/tcp"]`,
+      // staging.yml publishes nothing, and Docker publishes no port on an internal network: the test's own way in.
+      `    ports: ["127.0.0.1:${String(caddyPort)}:80/tcp"]`,
+      "    networks: [test_port]",
       // Compose would create the volumes of everything Caddy depends on, and nothing here removes a volume.
       "    depends_on: !reset []",
       "networks:",
-      "  ingress:",
-      "    driver_opts:",
-      `      com.docker.network.bridge.name: mozit${String(process.pid)}`,
+      "  test_port: {}",
       "",
     ].join("\n"),
   );
-  const at = (f: string): string => path.join(dir, f);
-  run("openssl", ["req", "-x509", "-new", ...EC, "-days", "2", "-subj", "/CN=pull-ca", "-keyout", at("pull-ca.key"), "-out", at("pull-ca.crt")]); // prettier-ignore
-  run("openssl", ["req", "-new", ...EC, "-subj", "/CN=client", "-keyout", at("client.key"), "-out", at("client.csr")]); // prettier-ignore
-  writeFileSync(at("client.ext"), "extendedKeyUsage=clientAuth\n");
-  run("openssl", ["x509", "-req", "-in", at("client.csr"), "-CA", at("pull-ca.crt"), "-CAkey", at("pull-ca.key"), "-CAcreateserial", "-days", "2", "-sha256", "-extfile", at("client.ext"), "-out", at("client.crt")]); // prettier-ignore
-  originPair();
   const tls = path.join(etc, "redis-cache/tls");
   // A self-signed server certificate that is its own CA (`named_curve`: macOS's LibreSSL writes the curve out in
   // full otherwise, which Redis's OpenSSL refuses).
@@ -256,7 +227,6 @@ describe("[P5-12] a release recreates only what it changes (KI-292, KI-293)", ()
     const first = await upCaddy(a);
     expect(first).toMatch(/^[0-9a-f]{64}$/);
     expect(await ask()).toMatchObject({ status: 404 });
-    expect(await ask(false)).toHaveProperty("error");
 
     // The same files under another SHA, with requests all the way through.
     const answers: Answer[] = [];
@@ -271,33 +241,24 @@ describe("[P5-12] a release recreates only what it changes (KI-292, KI-293)", ()
     expect(answers.length).toBeGreaterThan(5);
     expect(answers.filter((r) => !("status" in r) || r.status !== 404)).toEqual([]);
 
-    // Changed files: another container with the new answer, and still no way in without the client certificate.
+    // Changed files: another container with the new answer.
     const changed = await upCaddy(c);
     expect(changed).not.toBe(first);
     expect(await ask()).toMatchObject({ status: 410 });
-    expect(await ask(false)).toHaveProperty("error");
 
     // The rollback is the old files again.
     expect(await upCaddy(a)).not.toBe(changed);
     expect(await ask()).toMatchObject({ status: 404 });
-    expect(await ask(false)).toHaveProperty("error");
   }, 240_000);
 
-  it("[P5-12] a new origin certificate, a changed caddy.env and no secret in the image (KI-293)", async () => {
+  it("[P5-12] a changed caddy.env and no secret in the image (KI-293)", async () => {
     const a = "a".repeat(40);
     const before = await upCaddy(a);
-    // write-env staging origin-tls: the pair is replaced and Caddy recreated by force.
-    const pair = originPair();
-    const id = await upCaddy(a, "--force-recreate");
-    expect(id).not.toBe(before);
-    const served = await ask();
-    expect("cert" in served && served.cert.trim()).toBe(pair.trim());
-
     // write-env staging caddy: the next release's plain `up` starts Caddy with the new values.
     const file = path.join(dir, "etc/env/caddy.env");
     writeFileSync(file, readFileSync(file, "utf8").replace("'moz'", "'moz2'"));
     const next = await upCaddy(a);
-    expect(next).not.toBe(id);
+    expect(next).not.toBe(before);
     expect(run("docker", ["inspect", "-f", "{{json .Config.Env}}", next])).toContain("BASIC_AUTH_USER=moz2"); // prettier-ignore
 
     const image = run("docker", ["inspect", "-f", "{{.Config.Image}}", next]);
@@ -305,7 +266,7 @@ describe("[P5-12] a release recreates only what it changes (KI-292, KI-293)", ()
     const baked = run("docker", ["image", "inspect", image]) + run("docker", ["history", "--no-trunc", image]); // prettier-ignore
     expect(baked).not.toContain(BASIC_HASH);
     expect(baked).not.toContain("app.test");
-    // The key and the certificate are a mount, never a file of the image.
+    // Public files only.
     const files = run("docker", ["run", "--rm", "--network", "none", "--entrypoint", "find", image, "/etc/caddy", "/srv", "-type", "f"]); // prettier-ignore
     expect(files.split("\n").sort()).toEqual([
       "/etc/caddy/Caddyfile",
