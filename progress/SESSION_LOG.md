@@ -5,6 +5,13 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
+## 2026-12-28 (23:43 IST) — lane A — go-live point 1 landed: forgotten password for shop teams and admins
+
+- Merge `a9dd7df40` of `a2b6a0e8a`: rebased, migrations now 0159 to 0161, reset mail through Resend only (8 new tests failed first).
+- `gate:task P5-14` PASS (unit 7244, integration 9130, e2e 118); CI 52349145807 green; security review PASS (no BLOCK or HIGH, two MEDIUM in FOLLOWUPS).
+- Point 2 rebased on top (`wip/P5-12` `a096d616a`), pushed, CI 52353554793; not landed.
+- NOT VERIFIED: staging after this Deploy; one real reset (H-142).
+
 ## 2026-12-28 (11:19 IST) — lane B — go-live point 3 built, reviewed and pushed, not landed
 
 - `99b84995` on `wip/fu-B-golive3`: Settings gate, own requests, logo fallback, `/join` terms, two customer searches, owner invite at 50 sends, closing notices as the system, `signin.refusals` alert. Two listed faults needed no fix (join Back, profile picture; DECISIONS 27 Dec).
