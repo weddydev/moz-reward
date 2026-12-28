@@ -60,6 +60,18 @@ Between 8 and 9, deploy no commit from before the Tunnel. If staging stops answe
 - **Reboot** (04:30 UK, only when an update needs it): it goes down with staging. Its restart setting isn't in this repo (unverified).
 - **Memory:** `infra/RESOURCES.md` counts 12.9 of 16 GB for production and staging and **leaves out the website's 1.6 GB**: 14.5 GB of limits together. Look at `free -m` before point 7.
 
+### Conditions for steps 3 and 4 (security review, 29 Dec 2026: GO with these)
+
+- **Copy:** never `scp` onto an existing folder (it nests, and the OLD `harden.sh` runs). Use a new name, `moz-infra-<sha>`, and compare hashes on both sides. First copy `/usr/local/sbin/moz-*` and the `moz-*` systemd units aside: the exact way back (main's scripts are newer than the host's too; last recorded run `de41bec7`, 17 Dec).
+- **Before, read-only:** `apt list --upgradable` · `docker info -f '{{.LiveRestoreEnabled}}'` · `ls -d ~/moz-infra*` · `sudo sha256sum /usr/local/sbin/moz-*` · `sudo ufw status numbered` (only 22/tcp) · `/etc/ssh/sshd_config.d/00-moz.conf` for edits by hand · `docker ps` with uptimes · every container's restart policy · `docker exec -u postgres moz-staging-postgres-1 /usr/local/bin/moz-walg cluster-id` (digits; 64 → no step 4) · `free -m`, `df -h`.
+- **`harden.sh` runs a full `apt-get upgrade`. NO-GO for step 3** if `live-restore` isn't true, or if a minor or major update of docker or containerd is pending: containers might restart, so talha.syed decides. A kernel update means a reboot at 04:30 UK on a later night: say so in the report.
+- **Run it** with a second SSH session open, one multiplexed connection (ufw blocks the sixth within 30 s), under `nohup` with its output in a file, no Deploy running. Apt lock → run it again. Finished before 01:45 UK (07:15 IST).
+- **After:** hashes equal the branch · `moz-origin-firewall mode` → `open`, `check` → ok · container uptimes not reset · `moz-seed-reset.timer` disabled · `/var/run/reboot-required` · a new SSH login · staging and `mozrewards.com` answer. **Never `close` before release 1.**
+- **`wal-on`:** staging may be slow for some minutes; it holds the deploy lock. Base backup fails → run it again. SSH drops → look for a running wal-g first. Step 5's "after" time lies after the base backup **ended**. Then `pg_stat_archiver`: `last_archived_wal` moves, `failed_count` doesn't.
+- Lane B's first Deploy after it: watch `write-env backup` (pins the R2 endpoint) and the worker (starts without the auth login).
+
+**Release 2** is `wip/P5-12-r2` (`2ef0d2f04`), security review passed, three LOW. Before it lands: `--retry 3 --retry-all-errors` on the redirect check in `deploy.yml` and that check after the direct-IP probe; SECURITY's "not live" line; `scripts/rehearsal.ts` closes the origin firewall before its staging release; "Always Use HTTPS" on.
+
 ## 3. Point 7: production up
 
 **Needs first:** point 5 finished with an equal count, H-141 on main, talha.syed's yes, green CI on the exact commit. Server steps run inside the same freeze.
