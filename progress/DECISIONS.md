@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-28 — Google sign-in published with staging's links (H-28b)
+
+Decision: the OAuth app is "In production" now; its home page, privacy and terms links point at staging, without a logo, until production runs.
+Why: in "Testing" Google can limit sign-in to the listed test users, publishing needs a complete Branding page, and a logo starts Google's brand check, which needs the live site.
+Consequence / revisit when: production runs: links to `app.mozrewards.com`, then logo and brand check (T-36, C-328).
+
 ## 2026-12-27 — Rating flow: one pop-up for every rating, the shop hears first (human talha.syed)
 
 Decision: stars → Submit → a pop-up "What could {shop} do better?" (Send / Skip) for 1 to 5 stars alike → after Send a "We heard you" screen with "Post on Google" fixed in the bottom bar, after Skip both choices as today (`docs/plans/rating-flow.md`). Instead of: a pop-up, an order, a "Recommended" label or a button out of view that depends on the stars (COMPLIANCE §1, Google's review policy, CMA208 4.4 and 4.5).
