@@ -333,12 +333,12 @@ describe("[P0-15] compose stacks", () => {
       expect(stack(env).worker?.environment?.NODE_OPTIONS).toMatch(/^--max-old-space-size=\d+$/);
   });
 
-  it("[P0-15] staging has CPU limits on every container, 1.65 in total (RESOURCES.md); production has none", () => {
+  it("[P0-15] staging has CPU limits on every container, 1.7 in total (RESOURCES.md); production has none", () => {
     const staging = Object.entries(stack("staging"));
     for (const [name, s] of staging) expect(typeof s.cpus, name).toBe("number");
     const total = staging.reduce((sum, [, s]) => sum + Number(s.cpus), 0);
-    expect(total).toBeCloseTo(1.65, 6);
-    expect(read("infra/RESOURCES.md")).toContain("Staging: `cpus` 1.65 in total");
+    expect(total).toBeCloseTo(1.7, 6);
+    expect(read("infra/RESOURCES.md")).toContain("Staging: `cpus` 1.7 in total");
     // KI-292: at 0.05 the queue needed 107 s to load its file on staging.
     expect(stack("staging")["redis-queue"]?.cpus).toBeGreaterThanOrEqual(0.25);
     for (const [name, s] of Object.entries(stack("production")))

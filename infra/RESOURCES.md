@@ -31,7 +31,7 @@ Connection budget (checked at boot, ENGINEERING §6; per-role pools since P0-20)
 ## CPU
 
 - Production: no CPU limits (it owns the host).
-- Staging: `cpus` 1.65 in total across its containers (web 0.375 each, worker 0.25, postgres 0.25, redis-queue 0.25, cloudflared 0.1, caddy/redis-cache 0.05 each; web gave 0.025 each for the Tunnel, P5-12 step F, to be measured with `docker stats` at its first deploy; `infra/compose/staging.yml`); k6 smoke against staging never runs while production serves real users.
+- Staging: `cpus` 1.7 in total across its containers (web 0.375 each, worker 0.25, postgres 0.25, redis-queue 0.25, cloudflared 0.1, caddy/redis-cache 0.05 each; web gave 0.025 each for the Tunnel, P5-12 step F, to be measured with `docker stats` at its first deploy; `infra/compose/staging.yml`); k6 smoke against staging never runs while production serves real users.
 - redis-queue has 0.25 (0.05 until 25 Dec 2026, KI-292) for its restarts: it answers only once its append-only file is loaded. Measured locally with a 47 MB BullMQ file: 74 s at 0.05 (107 s on staging), 13 s at 0.25, 6.5 s at 0.5. 4 MB loads in 1.1 s and 8 MB in 2.1 s at 0.25. 4 MB (`infra/compose/compose.yml`) is only the floor for rewriting the file: with the 100% rule it can reach twice its last rewritten size, so a large live queue loads for longer. The share is a cap, not a reservation: production keeps the host when it is busy.
 
 ## Disk (200 GB)

@@ -39,7 +39,7 @@ services:
   caddy:
     # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
     # scripts/infra-compose.test.ts` expects here.
-    image: moz-caddy:production-8a3d30656ada0221
+    image: moz-caddy:production-d46a17b00421e579
     build:
       context: ${MOZ_INFRA:?}/caddy
       args: { CADDYFILE: Caddyfile.production }

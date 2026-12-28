@@ -1,4 +1,4 @@
-# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.4 GB, cpus 1.65 in total) so it
+# Staging override (P0-15): limits from infra/RESOURCES.md (staging total ≈ 3.4 GB, cpus 1.7 in total) so it
 # can never starve production. memswap_limit = mem_limit: staging containers never swap (AC7).
 # Change this file and RESOURCES.md together (infra/compose.test.ts compares them).
 
@@ -38,7 +38,7 @@ services:
   caddy:
     # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
     # scripts/infra-compose.test.ts` expects here.
-    image: moz-caddy:staging-eac1c193ec93d33b
+    image: moz-caddy:staging-78c8995d8bc37c53
     build:
       context: ${MOZ_INFRA:?}/caddy
       args: { CADDYFILE: Caddyfile.staging }
