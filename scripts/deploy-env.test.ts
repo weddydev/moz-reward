@@ -344,6 +344,33 @@ describe("[P0-15] deploy env files", () => {
       expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
   });
 
+  it("[P5-14] production's committed settings name its own buckets and cdn. address, none of them staging's (H-141)", () => {
+    const read = (env: string) =>
+      parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
+    const production = read("production");
+    const staging = read("staging");
+    const expected = {
+      S3_REGION: "auto",
+      S3_BUCKET: "moz-rewards-production",
+      S3_PRIVATE_BUCKET: "moz-rewards-private-production",
+      S3_PUBLIC_BASE_URL: "https://cdn.mozrewards.com",
+      AUDIT_S3_BUCKET: "moz-audit-production",
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      expect(production.get(key), key).toBe(value);
+      if (key !== "S3_REGION") expect(staging.get(key), key).not.toBe(value);
+    }
+    // The web process never holds the uploads or the audit bucket, on production either.
+    const web = keysOf(buildEnv("production", "web", production, fullSecrets()));
+    expect(web).toEqual(expect.arrayContaining(["S3_PRIVATE_BUCKET", "S3_PUBLIC_BASE_URL"]));
+    for (const key of ["S3_BUCKET", "S3_ACCESS_KEY_ID", "AUDIT_S3_BUCKET"])
+      expect(web).not.toContain(key);
+    const worker = keysOf(buildEnv("production", "worker", production, fullSecrets()));
+    expect(worker).toEqual(
+      expect.arrayContaining(["S3_BUCKET", "S3_PRIVATE_BUCKET", "AUDIT_S3_BUCKET"]),
+    );
+  });
+
   it("[P5-12] the production deploy smokes the public hostname: the maintenance page until launch, then the synthetic checks", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     const at = workflow.indexOf("- name: smoke via the public hostname (production)");
