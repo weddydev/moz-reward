@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { BottomNav } from "./BottomNav";
+import { CustomerDock } from "./CustomerDock";
 import { SideNav } from "./SideNav";
 import { StaffDock } from "./StaffDock";
 import type { ShellProps } from "./types";
@@ -60,4 +60,9 @@ describe("[P5-14] sign out from the shop and admin menus (H-142)", () => {
       expect(within(sheet).getByRole("button", { name: "Sign out" })).toBeTruthy();
     });
   }
+
+  it("[P5-14] the customer's dock has no staff Sign out", () => {
+    render(<CustomerDock items={[]} chrome={chrome("customer", null)} />);
+    expect(screen.queryByRole("button", { name: /More|Sign out/ })).toBeNull();
+  });
 });
