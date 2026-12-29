@@ -325,7 +325,11 @@ async function renewInTransaction(
       currency,
       totalPence: input.payment.amountPence,
       settings,
-      customer: { legalName: shop.legalName, address: shop.address },
+      customer: {
+        legalName: shop.legalName,
+        address: shop.address,
+        ...(shop.country !== "GB" && shop.taxNumber ? { taxNumber: shop.taxNumber } : {}),
+      },
       billingEmail,
     });
     await writeOutbox(scope, tx, "pdf", invoicePdfJob(invoice.currency), { invoiceId: invoice.id });

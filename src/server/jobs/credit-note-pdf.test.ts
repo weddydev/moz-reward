@@ -120,6 +120,19 @@ describe("[IC-5] credit note PDF in the invoice's currency", () => {
     expect(text).not.toMatch(/£|₹|VAT no\.|VAT at/);
   });
 
+  it("[IC-5] the invoice's tax number of the shop stands in the customer block", async () => {
+    const customer = { ...plain().customer, taxNumber: "300-123456789" };
+    const doc = parseCreditNoteDoc(plain({ currency: "SAR", customer }));
+    if (!doc) throw new Error("refused");
+    expect(creditCustomerLines(doc)).toEqual([
+      "The Copper Kettle Ltd",
+      "1 High Street, Camden, NW1 7JR",
+      "Tax no. 300-123456789",
+    ]);
+    expect(await pdfPageText(await renderCreditNotePdf(doc))).toContain("Tax no. 300-123456789");
+    expect(creditCustomerLines(plain({ currency: "SAR" }))).toHaveLength(2);
+  });
+
   it("[IC-5] the limit is the currency's own; VAT outside the UK or no currency is malformed", () => {
     const amount = (n: number) => ({ totalPence: n, netPence: n });
     expect(parseCreditNoteDoc(plain(amount(10_000_001)))).toBeNull();

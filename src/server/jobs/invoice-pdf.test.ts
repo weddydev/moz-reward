@@ -178,6 +178,21 @@ describe("[IC-5] invoice PDF in the shop's currency", () => {
     },
   );
 
+  it("[IC-5] the shop's tax number stands in the customer block when it gave one, and is never dropped on the way", async () => {
+    const customer = { ...notRegistered().customer, taxNumber: "27AAPFU0939F1ZV" };
+    const doc = parseInvoiceDoc(notRegistered({ currency: "INR", customer }));
+    if (!doc) throw new Error("refused");
+    expect(customerLines(doc)).toEqual([
+      "The Copper Kettle Ltd",
+      "1 High Street, Camden, NW1 7JR",
+      "Tax no. 27AAPFU0939F1ZV",
+    ]);
+    expect(await pdfPageText(await renderInvoicePdf(doc))).toContain("Tax no. 27AAPFU0939F1ZV");
+    expect(customerLines(notRegistered({ currency: "INR" }))).toHaveLength(2);
+    const bad = { ...customer, taxNumber: "x".repeat(21) };
+    expect(parseInvoiceDoc(notRegistered({ currency: "INR", customer: bad }))).toBeNull();
+  });
+
   it("[IC-5] M3: the amount limit is the currency's own; VAT outside the UK or no currency is malformed", () => {
     const of = (over: Partial<InvoiceDoc>) => parseInvoiceDoc(notRegistered(over));
     const amount = (n: number) => ({ totalPence: n, netPence: n });

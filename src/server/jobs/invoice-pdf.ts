@@ -76,6 +76,7 @@ const INVOICE_DOC = z
     customer: z.object({
       legalName: z.string().min(1).max(300),
       address: z.string().max(600),
+      taxNumber: z.string().min(1).max(20).optional(),
     }),
   })
   .superRefine(checkBillAmounts);
@@ -120,11 +121,12 @@ export function supplierLines(doc: InvoiceDoc): string[] {
   return lines.filter(Boolean);
 }
 
-/** The customer block: the shop's legal name and address at issue. */
+/** The customer block: the shop's legal name and address at issue, and abroad its tax number if it gave one. */
 export function customerLines(doc: InvoiceDoc): string[] {
   return [
     pdfText(doc.customer.legalName, MAX.name),
     pdfText(doc.customer.address, MAX.address),
+    ...(doc.customer.taxNumber ? [`Tax no. ${pdfText(doc.customer.taxNumber, MAX.ids)}`] : []),
   ].filter(Boolean);
 }
 

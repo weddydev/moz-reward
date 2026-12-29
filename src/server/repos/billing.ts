@@ -16,6 +16,7 @@ import {
   plans,
   shops,
   shopStaff,
+  shopTaxNumbers,
   users,
 } from "@/server/db/schema";
 import { withScope } from "./_base";
@@ -155,6 +156,8 @@ export type ShopForBilling = {
   name: string;
   status: string;
   country: CountryCode;
+  /** Outside the UK only, and only when the shop gave one (IC-5). */
+  taxNumber: string | null;
   legalName: string;
   address: string;
   planType: PlanType | null;
@@ -187,10 +190,12 @@ export async function readShopForBilling(
           town: shops.town,
           postcode: shops.postcode,
           country: shops.country,
+          taxNumber: shopTaxNumbers.taxNumber,
           planType: plans.type,
         })
         .from(shops)
         .leftJoin(plans, eq(plans.shopId, shops.id))
+        .leftJoin(shopTaxNumbers, eq(shopTaxNumbers.shopId, shops.id))
         .where(eq(shops.id, shopId as ShopId))
         .limit(1);
       if (!shop) return null;
@@ -217,6 +222,7 @@ export async function readShopForBilling(
         name: shop.tradingName ?? shop.name,
         status: shop.status,
         country: shop.country,
+        taxNumber: shop.taxNumber,
         legalName: shop.name,
         address: joinAddress([
           shop.addressLine1,

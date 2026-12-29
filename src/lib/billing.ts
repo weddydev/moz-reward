@@ -181,6 +181,19 @@ export const PAYMENT_INPUT = z
     }
   });
 
+const TAX_NUMBER_MESSAGE = "Enter a tax number of 5 to 20 letters, digits or hyphens.";
+export const UK_TAX_NUMBER_MESSAGE = "Only a shop outside the UK has a tax number here.";
+
+/**
+ * A shop's tax number outside the UK (VAT, GST or NTN; IC-5): stored upper-case without spaces, as the CHECK of 0165;
+ * an empty field is none. Checked for its shape only: the three countries' numbers share no other rule.
+ */
+export const TAX_NUMBER = z
+  .string()
+  .transform((v) => v.replace(/\s+/g, ""))
+  .refine((v) => v === "" || /^[A-Z0-9-]{5,20}$/i.test(v), TAX_NUMBER_MESSAGE)
+  .transform((v) => (v === "" ? null : v.toUpperCase()));
+
 export const ACTIVATION_INPUT = z
   .object({
     applicationId: z.uuid(),
@@ -190,6 +203,8 @@ export const ACTIVATION_INPUT = z
     payment: PAYMENT_INPUT,
     template: z.enum(TEMPLATE_IDS),
     tagUid: z.string().trim().min(1, "Enter the NFC tag ID.").max(64),
+    /** Outside the UK only, and optional there. */
+    taxNumber: TAX_NUMBER.nullable().default(null),
   })
   .strict();
 export type ActivationInput = z.input<typeof ACTIVATION_INPUT>;

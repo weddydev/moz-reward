@@ -32,12 +32,14 @@ import { invoicePdfJob } from "@/server/repos/invoices";
 import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
 import { insertOwnerInvite } from "@/server/repos/owner-invites";
+import { setShopTaxNumber } from "@/server/repos/shop-tax-numbers";
 import { createShop } from "@/server/repos/shops";
 import { newInviteToken } from "@/server/security/invite-token";
 import { APPLICATION_MESSAGES, field, requireRole } from "./applications";
 import { audit } from "./audit";
 import { issueInvoice, readSettingsOrThrow } from "./billing";
 import { invalidateShopLanding } from "./shop-landing";
+import { assertTaxNumberAllowed, auditTaxNumber } from "./shop-tax-number";
 
 /**
  * Activating a shop application (P2-09, PRODUCT §15–16): one transaction under the admin scope, in the design's
@@ -110,6 +112,8 @@ export async function activateApplication(
       const currency = currencyOf(approved.country);
       const shownProblem = shownCurrencyProblem(input.payment.shownCurrency, currency);
       if (shownProblem) throw new AppError("VALIDATION", shownProblem);
+      const { taxNumber } = input;
+      if (taxNumber) assertTaxNumberAllowed(approved.country);
 
       // 2. The shop, live from today. The applicant's own phone is not the shop's public number (the owner sets
       //    that in Settings; DECISIONS 3 Dec "P2-09 build").
@@ -131,6 +135,11 @@ export async function activateApplication(
         },
         { tx, slugFor: (code) => shopSlug(p.tradingName ?? p.businessName, code) },
       );
+
+      if (taxNumber) {
+        await setShopTaxNumber(scope, tx, { shopId, taxNumber });
+        await auditTaxNumber(tx, scope, { shopId, set: true, ip });
+      }
 
       // 3–5. NFC tag, loyalty programme v1, plan.
       const tag = await registerNfcTag(scope, { shopId, tagUid }, tx);
@@ -184,6 +193,7 @@ export async function activateApplication(
             p.postcode,
             approved.country === "GB" ? null : countryName(approved.country),
           ]),
+          ...(taxNumber ? { taxNumber } : {}),
         },
         billingEmail: email,
       });

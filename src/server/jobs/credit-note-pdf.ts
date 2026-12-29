@@ -47,6 +47,7 @@ const CREDIT_NOTE_DOC = z
     customer: z.object({
       legalName: z.string().min(1).max(300),
       address: z.string().max(600),
+      taxNumber: z.string().min(1).max(20).optional(),
     }),
   })
   .superRefine(checkBillAmounts);
@@ -93,6 +94,7 @@ export function creditCustomerLines(doc: CreditNoteDoc): string[] {
   return [
     pdfText(doc.customer.legalName, MAX.name),
     pdfText(doc.customer.address, MAX.address),
+    ...(doc.customer.taxNumber ? [`Tax no. ${pdfText(doc.customer.taxNumber, MAX.ids)}`] : []),
   ].filter(Boolean);
 }
 

@@ -11,7 +11,9 @@ import { creditNotes, invoices, outbox } from "@/server/db/schema";
 import { privateStorage } from "@/server/integrations/storage";
 import { sendInvoiceIssued } from "@/server/jobs/billing-mail";
 import { renderCreditNoteJob } from "@/server/jobs/credit-note-pdf-job";
+import { HANDLERS } from "@/server/jobs/handlers";
 import { renderInvoiceJob } from "@/server/jobs/invoice-pdf-job";
+import { recordRenewal } from "@/server/services/billing";
 import { issueCreditNote } from "@/server/services/credit-notes";
 import {
   activate,
@@ -53,11 +55,12 @@ describe("[IC-5] billing PDFs and mails in the shop's currency", () => {
     await setSettings({ vatRegistered: true, vatNumber: "GB123456789", vatRateBps: 2000 });
   });
 
-  async function approve(country: CountryCode, amountPence: number) {
+  async function approve(country: CountryCode, amountPence: number, taxNumber?: string) {
     const app = await makeApplication({ country });
     const done = await activate(
       owner,
       activation(app.id, {
+        ...(taxNumber ? { taxNumber } : {}),
         payment: {
           amountPence,
           method: "bank_transfer",
@@ -129,6 +132,51 @@ describe("[IC-5] billing PDFs and mails in the shop's currency", () => {
     const noteText = await textOf(noteKey);
     expect(noteText).toContain("INR 200,000.00");
     expect(noteText).not.toMatch(/£|VAT no\.|VAT at|GB123456789/);
+  });
+
+  it("[IC-5] the worker's own handlers know the three new names: PDF, mail and credit note, with the shop's tax number", async () => {
+    const a = await approve("IN", 125_050, "27AAPFU0939F1ZV");
+    const job = {} as never;
+    const ctx = { scope: owner } as never;
+    await HANDLERS.pdf["invoice-intl"]({ invoiceId: a.invoiceId }, job, ctx);
+    const text = await textOf(`invoices/${a.shopId}/${a.invoiceId}-INR.pdf`);
+    expect(text).toContain("INR 1,250.50");
+    expect(text).toContain("Tax no. 27AAPFU0939F1ZV");
+
+    await HANDLERS.email["invoice-issued-intl"]({ invoiceId: a.invoiceId }, job, ctx);
+    expect((await invoiceRow(a.invoiceId))?.emailedAt).not.toBeNull();
+    const mail = await latestEmailTo(a.email);
+    expect(mail.text).toMatch(/INR\s1,250\.50/);
+    expect(`${mail.subject} ${mail.text}`).not.toContain("27AAPFU0939F1ZV");
+
+    const note = await credit(a.invoiceId, 5_000, "IN");
+    await HANDLERS.pdf["credit-note-intl"]({ creditNoteId: note.id }, job, ctx);
+    const noteText = await textOf(`credit-notes/${a.shopId}/${note.id}-INR.pdf`);
+    expect(noteText).toContain("INR 50.00");
+    expect(noteText).toContain("Tax no. 27AAPFU0939F1ZV");
+  });
+
+  it("[IC-5] a renewal abroad queues the new PDF job, one in the UK the old one", async () => {
+    for (const [country, job] of [
+      ["PK", "pdf:invoice-intl"],
+      ["GB", "pdf:invoice"],
+    ] as const) {
+      const { shopId } = await approve(country, 1900);
+      const renewed = await recordRenewal(owner, {
+        shopId,
+        requestId: newId(),
+        months: 1,
+        payment: {
+          amountPence: 1900,
+          method: "card",
+          reference: null,
+          paidOn: today(),
+          shownCurrency: currencyOf(country),
+        },
+        ip: IP,
+      });
+      expect(await jobsOf(renewed.invoiceId), country).toEqual([job]);
+    }
   });
 
   it("[IC-5] H1: the old jobs on a rupee invoice and its credit note print nothing, leave no key and send nothing", async () => {
