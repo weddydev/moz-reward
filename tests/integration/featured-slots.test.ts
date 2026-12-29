@@ -277,7 +277,7 @@ describe("[P3-13] plan states (C-142)", () => {
     const customer = mintCustomerScope({ userId: u.id });
     await bumpOffersFeed();
     for (const viewer of [null, customer])
-      expect((await loadFeatured(viewer)).map((c) => c.id)).toContain(offerId);
+      expect((await loadFeatured(viewer, ["GB"])).map((c) => c.id)).toContain(offerId);
 
     await suspendShop(owner, {
       shopId: shop.id,
@@ -286,7 +286,7 @@ describe("[P3-13] plan states (C-142)", () => {
     });
     await bumpOffersFeed(); // what the suspend action does after its commit
     for (const viewer of [null, customer])
-      expect((await loadFeatured(viewer)).map((c) => c.id)).not.toContain(offerId);
+      expect((await loadFeatured(viewer, ["GB"])).map((c) => c.id)).not.toContain(offerId);
     const row = await slotRow(slotId);
     expect(
       await messageOf(() =>

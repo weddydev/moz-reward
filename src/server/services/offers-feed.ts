@@ -1,4 +1,5 @@
 import "server-only";
+import type { CountryCode } from "@/lib/countries";
 import { inWindow } from "@/lib/featured-slots";
 import type { LngLat } from "@/lib/geo";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
@@ -104,7 +105,15 @@ const pageOf = (rows: FeedRow[], size: number): FeedPage => ({
   next: rows.length > size ? (rows[size - 1]?.cursor ?? null) : null,
 });
 
+/**
+ * IC-2: the countries a read covers, always checked by the caller: the page's one, or every country that is on. The
+ * cache key names them in one fixed order, never what a request sent.
+ */
+export type Countries = readonly CountryCode[];
+const countriesKey = (countries: Countries): string => [...countries].sort().join(",");
+
 export type FeedQuery = {
+  countries: Countries;
   search: string | null;
   category: FeedCategory | null;
   after: FeedCursor | null;
@@ -115,6 +124,7 @@ const filterOf = (query: FeedQuery, now: Date): FeedFilter => ({
   limit: FEED_PAGE_SIZE + 1,
   pattern: query.search ? `%${escapeLike(query.search)}%` : null,
   category: query.category,
+  countries: query.countries,
   after: query.after,
 });
 
@@ -133,6 +143,7 @@ export async function loadFeed(
     : await cachedFeed(
         {
           kind: "feed",
+          countries: countriesKey(query.countries),
           search: query.search?.toLowerCase() ?? null,
           category: query.category,
           after: query.after ? `${query.after.n}:${query.after.id}` : null,
@@ -174,11 +185,15 @@ async function strip(
 }
 
 /** Today's Drops, newest first. */
-export const loadDrops = (viewer: Viewer, now: Date = new Date()): Promise<OfferCard[]> =>
+export const loadDrops = (
+  viewer: Viewer,
+  countries: Countries,
+  now: Date = new Date(),
+): Promise<OfferCard[]> =>
   strip(
     viewer,
-    { kind: "drops" },
-    () => readFeed(scopeOf(viewer), { now, limit: STRIP_SIZE, kind: "daily_drop" }),
+    { kind: "drops", countries: countriesKey(countries) },
+    () => readFeed(scopeOf(viewer), { now, limit: STRIP_SIZE, kind: "daily_drop", countries }),
     now,
   );
 
@@ -193,11 +208,18 @@ const toFeatured = (r: FeaturedRow): FeaturedCard => ({
  */
 export async function loadFeatured(
   viewer: Viewer,
+  countries: Countries,
   now: Date = new Date(),
 ): Promise<FeaturedCard[]> {
   const load = async (): Promise<FeaturedCard[]> =>
-    withHappyHours(viewer, (await readFeatured(scopeOf(viewer), now)).map(toFeatured), now);
-  const cards = viewer ? await load() : await cachedFeed({ kind: "featured" }, load);
+    withHappyHours(
+      viewer,
+      (await readFeatured(scopeOf(viewer), countries, now)).map(toFeatured),
+      now,
+    );
+  const cards = viewer
+    ? await load()
+    : await cachedFeed({ kind: "featured", countries: countriesKey(countries) }, load);
   return cards.filter((c) => isRunning(c, now.getTime()) && inWindow(c.slot, now.getTime()));
 }
 

@@ -159,6 +159,7 @@ describe("[P5-05] the other drafts say what the product does", () => {
     for (const words of [
       CONSENT_COOKIE,
       "moz-push",
+      "moz-country",
       "copy of your Wallet",
       "strictly necessary",
       "Umami",
@@ -170,6 +171,7 @@ describe("[P5-05] the other drafts say what the product does", () => {
   it("Cookie Notice covers every row of the ROPA's device-storage table", () => {
     const words: Record<string, string> = {
       "Session cookie": "Session cookie",
+      "`moz-country` cookie": "moz-country",
       "`moz_consent` cookie": CONSENT_COOKIE,
       "Preference storage (sound, reduced motion)": "Preference storage",
       "Per-shop entry-animation marker (this browser session only)": "Entry animation marker",

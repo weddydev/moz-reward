@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — /offers shows one country at a time (IC-2 step C; docs/plans/countries.md)
+
+Decision: address, then `moz-country` cookie, then the customer's own shops, then the UK. While only the UK is on, no link names a country. A position given to Near me counts for the country page it was given on: choosing another country opens that country's full list, and Near me there asks for the location again.
+Why: otherwise tapping a country in Near me would change nothing, and a UK postcode's position would carry over to a page that must use the phone's location only.
+Consequence / revisit when: reads of one shop, one offer and saved offers take no country. A new list of offers must name its countries (`FeedQuery.countries` is required).
+
 ## 2026-12-29 — Three Featured places per country (IC-2 step B; migration 0162)
 
 Decision: the 3 places count per shop country, in the guard trigger and in the service. The advisory lock stays one for all countries. The admin board shows one "N of 3 places taken now" line per country: the UK always, another one while it has a running or upcoming slot.

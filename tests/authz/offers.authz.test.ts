@@ -145,9 +145,13 @@ it("[P3-05] create, publish, edit and End early each drop the visitors' cached f
   };
   // The titles a visitor reads, with the page left in the cache for the next change to drop.
   const titles = async (): Promise<string[]> => {
-    const page = await loadFeed(null, { search: null, category: null, after: null }, new Date());
+    const page = await loadFeed(
+      null,
+      { search: null, category: null, after: null, countries: ["GB"] },
+      new Date(),
+    );
     await vi.waitFor(async () => {
-      const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+      const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v4:*`);
       expect(keys.length).toBeGreaterThan(0);
     });
     return page.cards.map((c) => c.title);

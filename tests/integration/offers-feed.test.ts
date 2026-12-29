@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type CountryCode, COUNTRY_CODES } from "@/lib/countries";
 import { FEED_PAGE_SIZE, type OfferCard } from "@/lib/offers/feed";
 import { dropEndsAt } from "@/lib/offers/rules";
 import { mintCustomerScope } from "@/server/authz/scope";
@@ -10,6 +11,7 @@ import { env } from "@/server/env";
 import { lookupPostcodePrivately } from "@/server/integrations/postcodes";
 import { cacheUrl } from "@/server/jobs/connection";
 import { log } from "@/server/log";
+import { listOwnCountries } from "@/server/repos/memberships";
 import {
   loadDrops,
   loadFeatured,
@@ -41,7 +43,7 @@ const T = new Date("2031-05-12T10:00:00Z");
 const MIN = 60_000;
 const DAY = 86_400_000;
 const at = (ms: number): Date => new Date(T.getTime() + ms);
-const ALL = { search: null, category: null, after: null } as const;
+const ALL = { search: null, category: null, after: null, countries: COUNTRY_CODES } as const;
 
 const live = (shopId: string, over: Partial<typeof offers.$inferInsert> = {}): Promise<string> =>
   makeOffer(shopId, { startsAt: at(-DAY), endsAt: at(5 * DAY), ...over });
@@ -92,7 +94,7 @@ describe("[P3-05] only running offers, also from the cache", () => {
     expect(idsOf((await loadFeed(null, ALL, T)).cards)).toEqual([first]);
     await vi.waitFor(async () => {
       expect(
-        (await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`)).length,
+        (await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v4:*`)).length,
       ).toBeGreaterThan(0);
     });
     await db().update(offers).set({ status: "ended", endedAt: T }).where(eq(offers.id, first));
@@ -158,8 +160,8 @@ describe("[P3-05] who sees what, on every surface", () => {
   const surfaces = async (viewer: Viewer, shopId: string, id: string) => ({
     feed: idsOf((await loadFeed(viewer, ALL, T)).cards).includes(id),
     search: idsOf((await loadFeed(viewer, { ...ALL, search: "cookie" }, T)).cards).includes(id),
-    drops: idsOf(await loadDrops(viewer, T)).includes(id),
-    featured: idsOf(await loadFeatured(viewer, T)).includes(id),
+    drops: idsOf(await loadDrops(viewer, COUNTRY_CODES, T)).includes(id),
+    featured: idsOf(await loadFeatured(viewer, COUNTRY_CODES, T)).includes(id),
     near: idsOf((await loadNearMe(viewer, { lat: 51.5, lng: -0.1 }, ALL, T)).cards).includes(id),
     detail: (await loadOfferDetail(viewer, id, T)) !== null,
     // P3-13: the offer page's Featured label (the shop is in a running slot).
@@ -264,7 +266,7 @@ describe("[P3-05] featured, today's offer, saved", () => {
       });
       if (!over && want.length < 3) want.push(newest);
     }
-    expect(idsOf(await loadFeatured(null, T))).toEqual(want);
+    expect(idsOf(await loadFeatured(null, COUNTRY_CODES, T))).toEqual(want);
   });
 
   it("[P3-13] a Featured card carries its slot and leaves at the slot's end, even from the cache; the offer page labels it only inside the slot", async () => {
@@ -274,7 +276,7 @@ describe("[P3-05] featured, today's offer, saved", () => {
     await db()
       .insert(featuredSlots)
       .values({ shopId: shop.id, startsAt: at(-DAY), endsAt: slotEnds });
-    const [card] = await loadFeatured(null, T);
+    const [card] = await loadFeatured(null, COUNTRY_CODES, T);
     expect(card?.id).toBe(id);
     expect(card?.slot).toEqual({
       startsAt: at(-DAY).toISOString(),
@@ -282,7 +284,7 @@ describe("[P3-05] featured, today's offer, saved", () => {
     });
     expect((await loadOfferDetail(null, id, T))?.featured).toBe(true);
     // Warm cache (no bump), the slot's end: the offer still runs, but its card leaves the Featured block.
-    expect(await loadFeatured(null, slotEnds)).toEqual([]);
+    expect(await loadFeatured(null, COUNTRY_CODES, slotEnds)).toEqual([]);
     expect((await loadFeed(null, ALL, slotEnds)).cards.map((c) => c.id)).toContain(id);
     expect((await loadOfferDetail(null, id, slotEnds))?.featured).toBe(false);
     expect((await loadOfferDetail(await customer(), id, slotEnds))?.featured).toBe(false);
@@ -403,5 +405,108 @@ describe("[P3-05] near me", () => {
       expect(seen, secret).not.toContain(secret);
     }
     expect(err).toContain("22023");
+  });
+});
+
+describe("[IC-2] one country at a time", () => {
+  const only = (country: CountryCode) => ({ ...ALL, countries: [country] });
+  const shopIn = (country: CountryCode) => makeShop({ country });
+
+  it("[IC-2] feed, search, Drops and Featured show the country asked for; later pages too", async () => {
+    const [uk, sa] = [await shopIn("GB"), await shopIn("SA")];
+    const startsAt = at(-60 * MIN);
+    const made = new Map<string, { drop: string; all: string[] }>();
+    for (const shop of [uk, sa]) {
+      const all: string[] = [];
+      for (let i = 0; i < FEED_PAGE_SIZE + 1; i++)
+        all.push(
+          await live(shop.id, { title: `Dates ${String(i)}`, startsAt: at(-DAY - i * MIN) }),
+        );
+      const drop = await makeOffer(shop.id, {
+        kind: "daily_drop",
+        title: "Dates drop",
+        startsAt,
+        endsAt: dropEndsAt(startsAt),
+      });
+      await db()
+        .insert(featuredSlots)
+        .values({ shopId: shop.id, startsAt: at(-DAY), endsAt: at(DAY) });
+      made.set(shop.id, { drop, all: [...all, drop].sort() });
+    }
+    await bumpOffersFeed();
+    for (const viewer of [null, await customer()]) {
+      for (const [country, shop] of [
+        ["GB", uk],
+        ["SA", sa],
+      ] as const) {
+        const want = made.get(shop.id);
+        for (const search of [null, "dates"]) {
+          const one = await loadFeed(viewer, { ...only(country), search }, T);
+          expect(one.next, country).not.toBeNull();
+          const two = await loadFeed(viewer, { ...only(country), search, after: one.next }, T);
+          expect([...idsOf(one.cards), ...idsOf(two.cards)].sort(), country).toEqual(want?.all);
+        }
+        expect(idsOf(await loadDrops(viewer, [country], T))).toEqual([want?.drop]);
+        expect((await loadFeatured(viewer, [country], T)).map((c) => c.shopId)).toEqual([shop.id]);
+      }
+      expect((await loadFeed(viewer, only("PK"), T)).cards).toEqual([]);
+    }
+  });
+
+  it("[IC-2] the cache keeps each country's list, and the list of all countries, apart", async () => {
+    const [uk, sa] = [await live((await shopIn("GB")).id), await live((await shopIn("SA")).id)];
+    await bumpOffersFeed();
+    // Twice: the second round answers from the cache.
+    for (let i = 0; i < 2; i++) {
+      expect(idsOf((await loadFeed(null, only("GB"), T)).cards)).toEqual([uk]);
+      expect(idsOf((await loadFeed(null, only("SA"), T)).cards)).toEqual([sa]);
+      expect(idsOf((await loadFeed(null, ALL, T)).cards).sort()).toEqual([uk, sa].sort());
+    }
+    // The same countries in another order are the same entry: the shop's new offer isn't seen before the bump.
+    await live((await shopIn("GB")).id);
+    const turned = { ...ALL, countries: [...COUNTRY_CODES].reverse() };
+    expect((await loadFeed(null, turned, T)).cards).toHaveLength(2);
+  });
+
+  it("[IC-2] three Featured shops in each of four countries: every country shows its own three, with one country off too (M1)", async () => {
+    const want = new Map<CountryCode, string[]>();
+    // The off country's bookings are the oldest: they must not push out a place that was paid for.
+    let minute = 0;
+    for (const country of ["IN", "PK", "SA", "GB"] as const) {
+      const ids: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const shop = await shopIn(country);
+        ids.push(await live(shop.id));
+        await db()
+          .insert(featuredSlots)
+          .values({ shopId: shop.id, startsAt: at(-DAY + minute++ * MIN), endsAt: at(DAY) });
+      }
+      want.set(country, ids);
+    }
+    await bumpOffersFeed();
+    for (const country of ["GB", "SA", "PK"] as const) {
+      const ids = want.get(country) ?? [];
+      expect(idsOf(await loadFeatured(null, [country], T)), country).toEqual(ids);
+      expect((await loadOfferDetail(null, ids[2] ?? "", T))?.featured, country).toBe(true);
+    }
+  });
+
+  it("[IC-2] near me: the position decides, among the countries that are on", async () => {
+    const riyadh = { lat: 24.7136, lng: 46.6753 };
+    const id = await live((await makeShop({ country: "SA", location: riyadh })).id);
+    expect(idsOf((await loadNearMe(null, riyadh, ALL, T)).cards)).toEqual([id]);
+    const off = { ...ALL, countries: ["GB", "PK"] as const };
+    expect((await loadNearMe(null, riyadh, off, T)).cards).toEqual([]);
+  });
+
+  it("[IC-2] a customer's own countries: current memberships only", async () => {
+    const u = await makeUser();
+    await makeCustomerProfile(u.id);
+    const joinedAt = new Date("2026-12-01T10:00:00Z");
+    await makeMembership(u.id, (await shopIn("PK")).id, { joinedAt });
+    await makeMembership(u.id, (await shopIn("SA")).id, { leftAt: new Date() });
+    expect(await listOwnCountries(mintCustomerScope({ userId: u.id }))).toEqual([
+      { country: "PK", joinedAt },
+    ]);
   });
 });

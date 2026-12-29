@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
+import { type CountryCode, COUNTRY_CODES } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
 import { canonicalHappyHours, type HappyHours } from "@/lib/loyalty/happy-hour";
 import {
@@ -41,6 +42,8 @@ export type FeedFilter = {
   pattern?: string | null;
   category?: FeedCategory | null;
   near?: LngLat | null;
+  /** IC-2: only shops in these countries. Reads of one shop, one offer or saved offers name none. */
+  countries?: readonly CountryCode[];
   kind?: OfferKind;
   shopId?: string;
   offerId?: string;
@@ -127,6 +130,7 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
       ? sql`${offers.id} IN (SELECT offer_id FROM public.offer_feed_search(${f.pattern}))`
       : undefined,
     f.category ? categoryRule(f.category) : undefined,
+    f.countries ? inArray(shops.country, [...f.countries]) : undefined,
     f.kind ? eq(offers.kind, f.kind) : undefined,
     f.shopId ? eq(offers.shopId, f.shopId) : undefined,
     f.offerId ? eq(offers.id, f.offerId) : undefined,
@@ -199,8 +203,16 @@ export const readFeed = (scope: FeedScope, filter: FeedFilter): Promise<FeedRow[
 
 export type FeaturedRow = FeedRow & { slot: { startsAt: Date; endsAt: Date } };
 
-/** Running slots through the definer (0091, P3-13), each shop once, in a state that may be featured (C-138). */
-const runningSlots = (q: Executor, at: string, shopId?: string) =>
+/**
+ * Running slots through the definer (0091, P3-13), each shop once, in a state that may be featured (C-138). Its limit
+ * covers three places in every country, on or off (IC-2, M1); the country filter comes after it, so bookings kept in a
+ * country that is off never push out another country's place.
+ */
+const runningSlots = (
+  q: Executor,
+  at: string,
+  only: { shopId?: string; countries?: readonly CountryCode[] },
+) =>
   // The web reads no slot row itself, so a slot's payment columns stay admin owner/finance's.
   q
     .select({
@@ -208,12 +220,15 @@ const runningSlots = (q: Executor, at: string, shopId?: string) =>
       startsAt: sql`slot.starts_at`.mapWith(featuredSlots.startsAt),
       endsAt: sql`slot.ends_at`.mapWith(featuredSlots.endsAt),
     })
-    .from(sql`public.offer_feed_featured(${at}::timestamptz, ${FEATURED_MAX * 4}::int) AS slot`)
+    .from(
+      sql`public.offer_feed_featured(${at}::timestamptz, ${FEATURED_MAX * COUNTRY_CODES.length}::int) AS slot`,
+    )
     .innerJoin(shops, sql`${shops.id} = slot.shop_id`)
     .where(
       and(
         inArray(shops.status, statusesFor("featured")),
-        shopId ? sql`slot.shop_id = ${shopId}` : undefined,
+        only.shopId ? sql`slot.shop_id = ${only.shopId}` : undefined,
+        only.countries ? inArray(shops.country, [...only.countries]) : undefined,
       ),
     )
     .orderBy(sql`slot.starts_at`, sql`slot.slot_id`);
@@ -224,13 +239,17 @@ const windowOf = (s: { startsAt: Date; endsAt: Date }) => ({
 });
 
 /**
- * The Featured block: the newest visible offer of each shop in a running slot, at most 3, oldest slot first, each
- * with its slot's window (the page re-checks it at render).
+ * The Featured block of these countries (the page asks for one): the newest visible offer of each shop in a running
+ * slot, at most 3, oldest slot first, each with its slot's window (the page re-checks it at render).
  */
-export async function readFeatured(scope: FeedScope, now: Date): Promise<FeaturedRow[]> {
+export async function readFeatured(
+  scope: FeedScope,
+  countries: readonly CountryCode[],
+  now: Date,
+): Promise<FeaturedRow[]> {
   const at = now.toISOString();
   return withScope(scope, async (q) => {
-    const slots = await runningSlots(q, at);
+    const slots = await runningSlots(q, at, { countries });
     const out: FeaturedRow[] = [];
     const seen = new Set<string>();
     for (const s of slots) {
@@ -250,7 +269,7 @@ export async function readFeaturedSlot(
   shopId: string,
   now: Date,
 ): Promise<{ startsAt: Date; endsAt: Date } | null> {
-  const [slot] = await withScope(scope, (q) => runningSlots(q, now.toISOString(), shopId));
+  const [slot] = await withScope(scope, (q) => runningSlots(q, now.toISOString(), { shopId }));
   return slot ? windowOf(slot) : null;
 }
 
