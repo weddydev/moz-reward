@@ -3624,3 +3624,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `wip/fu-B-signout-trial` `ea0213b0`: rebased onto `98e4aa1b`, conflicts in PortalShell, BottomNav, `production.env`, FOLLOWUPS resolved; 242 unit tests, `portal-shells.spec.ts` 51 passed, 18 skipped by design; both 1440 pictures looked at.
 - NOT VERIFIED: its CI, `gate:task P5-14`, H-143 (no result yet), SSH from this laptop, Sentry since 09:18.
 - Next: H-143's result, then land after IC-1 to IC-3; meanwhile W7.
+
+## 2026-12-29 (15:04 IST) — lane A — W4 and W8 joined into one release; stopped at the size limit
+
+- `wip/fu-A-countries1` `6cc9d71fe`: main and `wip/fu-A-rating` merged in, two conflicts resolved (FOLLOWUPS, `keyboard.spec.ts`). Pushed, the quick checks and Semgrep passed; its CI is 52491305940, running at 15:03.
+- CI read: 52459796876 (countries1), 52466117616 (rating) and 52465446305 (signin2) green; 52465436915 (countries2) red in `axe-sweep.spec.ts:740`, the join links 40 px high, fixed in `f1085a2b6`.
+- NOT VERIFIED: the combined tree in CI and `gate:task`; `f1085a2b6` in a browser. E2 and F of countries release 2 only read, no code.
+- Next: CI and `gate:task P5-14` on `6cc9d71fe`, then land and check staging.

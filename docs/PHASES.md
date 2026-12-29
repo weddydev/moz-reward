@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 13:13 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 15:04 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -60,8 +60,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 ### In work now, and next in the bucket
 
 **Lane A · talha.syed's Claude**
-- [ ] Countries, release 1 (IC-1 to IC-3) · **built**, reviewed, CI green; left: full gate; goes live next, before B's sign-out release
-- [ ] Rating flow, the shop hears first (W8) · **built**, both reviews passed; left: CI, full gate; goes live from 30 Dec
+- [ ] Countries, release 1 (IC-1 to IC-3) · **built**, reviewed; goes live next, **together with the rating flow**, before B's sign-out release; left: CI on the two together, full gate
+- [ ] Rating flow, the shop hears first (W8) · **built**, both reviews passed; joined with the countries' release 1 on one branch (29 Dec)
 - [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**
   - [x] Alert when a wrong setting refuses every sign-in (422)
