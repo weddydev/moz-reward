@@ -2,9 +2,11 @@
 
 **Status: approved by talha.syed on 27 Dec 2026, with "just the bare minimum". Not started.** Anything not written here is not built: a new idea goes to `progress/FOLLOWUPS.md`, unless a shop or customer in these countries can't join, earn, redeem or be billed without it.
 
+**29 Dec 2026, talha.syed: the client has agreed; build everything, block nothing.** All features work in all three countries. Legal, privacy and invoice wording is written by Claude as a draft and keeps its "Draft — requires legal review" status; talha.syed takes care of the solicitor, advisers and accountant. The switches are on for all three on staging, and on production while it is private. Before production opens to real customers, talha.syed says which countries stay on.
+
 **Goal:** real shops and customers in Saudi Arabia, India and Pakistan can use the live app beside the UK. There is no other country (talha.syed, 27 Dec). English only. Google Play availability is not part of this (talha.syed, 27 Dec). Featured places are paid (talha.syed, 27 Dec).
 
-**Rule:** each country has its own switch on production, off by default. It goes on only when that country's legal text is signed off. So this never holds up the UK launch, and one slow country never holds up another.
+**Rule:** each country has its own switch on production, off by default. It goes on for real customers only when talha.syed says that country's legal side is settled (29 Dec); building and private use don't wait. So this never holds up the UK launch, and one slow country never holds up another.
 
 ## What exists (demo, staging only)
 Shop country on `/join`, approval, pin and postal code, phone numbers, money format, opening hours, announcement times, quiet hours, listing currency. `DEMO_MODE` turns all of it on and production refuses it (`src/server/env.ts`, `src/lib/countries.ts`).

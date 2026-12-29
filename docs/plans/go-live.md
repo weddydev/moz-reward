@@ -23,11 +23,11 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the load test (P5-11), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
-Each country outside the UK is switched on when its own legal text is signed off (`docs/plans/countries.md`).
+Each country outside the UK stays on for real customers when talha.syed says its legal side is settled (`docs/plans/countries.md`).
 
 ## 3. After that, in batches
 
-The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human talha.syed, 27 Dec): waits for the solicitor's answer before real customers see it.
+The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human talha.syed, 27 Dec): the client has agreed, built from the work pool (W8; talha.syed, 29 Dec). talha.syed takes care of the solicitor.
 
 Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included. Google Play (H-12, H-125) runs on its own clock: 12 testers, 14 days, once production answers.
 
@@ -45,10 +45,10 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec |
 | W3 | Point 8: the lock against strangers | the same file, §5 option B | Lane A, 29 Dec |
 | W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec (was lane B) |
-| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal texts as drafts, invoice tax wording when the accountant gives it | Lane A, 29 Dec (was lane B) |
+| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec (was lane B) |
 | W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | free, per batch |
 | W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free |
-| W8 | Rating flow, the shop hears first | `rating-flow.md`; not shown to real customers before the solicitor's answer | free |
+| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec |
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |

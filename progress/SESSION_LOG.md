@@ -3571,3 +3571,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - CLAUDE.md §1, `docs/plans/go-live.md` "Work pool", DECISIONS; countries (phase IC) moved from lane B to lane A; signal sent. No branch of phase IC exists on origin.
 - Only docs changed. Next: pool W1.
+
+## 2026-12-29 (06:57 IST) — lane A — client agreed to countries and rating flow; "Finish fast"
+
+- Saved in CLAUDE.md §1, both plans, the work pool, DECISIONS, SIGNALS. Only docs changed. Next: pool W1.

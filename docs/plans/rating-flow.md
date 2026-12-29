@@ -4,6 +4,8 @@
 
 **Goal:** the shop hears about a bad visit at once and can put it right, and posting on Google stays easy for everyone.
 
+**29 Dec 2026, talha.syed: the client has agreed; build it now**, without waiting for the solicitor (talha.syed takes care of that). The review policy keeps its draft status. The rules below stay: the same steps and choices for every star rating.
+
 ## The flow, the same for 1 to 5 stars
 
 1. Stars, then "Submit rating".
