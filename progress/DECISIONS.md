@@ -17,6 +17,12 @@ Consequence / revisit when: a new Terms of Use version asks every customer again
 Decision: journal and Caddy access log 180 days (was 30), one journal for all countries. Beyond the brief: (1) `SystemMaxFiles=1000`, because journald's default of 100 files (128 MB each at most) would end it near 100 days; (2) Caddy's `log default` is filtered: tried on caddy:2.11.9, each 502 wrote the visitor's IP, headers and the full address with its query string to the journal. Postgres `log_error_verbosity=terse`.
 Why: India's CERT-In directions ask for 180 days; the journal can't be split by country.
 Consequence / revisit when: Caddy is recreated and Postgres restarts once at that Deploy. The journal itself changes only with the host step (RUNBOOK §15), after the new Privacy Policy is live. Saudi Arabia's 72 hours come from extracts of SDAIA's own pages, not from the full text.
+## 2026-12-29 — Billing in the shop's currency (IC-5 step E1; migration 0165)
+
+Decision: the server takes the currency from the shop's row (a credit note: from its invoice); forms send only `shownCurrency`, the currency they showed (missing = GBP), and a mismatch is refused: an old page would turn £299 into SAR 299 (M1). Outside the UK no VAT split and no VAT number of ours, and the PDF footer says "UK VAT not charged"; the address names the country.
+A bill not in pounds has its own jobs (`pdf:invoice-intl`, `pdf:credit-note-intl`, `email:invoice-issued-intl`), the currency in its PDF key and a code before amounts ("INR 200,000.00"). A job prints only its own kind, so an older release prints nothing on a rupee invoice; a bill without a currency is malformed, never pounds.
+The tax number (`shop_tax_numbers`, H3) is checked for shape only, copied onto each invoice at issue ("Tax no. …"; credit notes copy the invoice's) and never into the mail, a receipt or an audit row ("set" or "cleared"). Not visible to staff, support, moderators or an admin viewing as the shop.
+Consequence / revisit when: until E2's forms send `shownCurrency`, admins can't approve, renew, credit or record Featured payments abroad (refused in words; the UK is unchanged). Any new form that takes money for a shop must send it.
 
 ## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
 

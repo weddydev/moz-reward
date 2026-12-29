@@ -10,7 +10,7 @@ import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { readFailedFileRefs } from "@/server/repos/file-jobs";
-import { invoicePdfKey, readInvoice } from "@/server/repos/invoices";
+import { invoicePdfJob, invoicePdfKey, readInvoice } from "@/server/repos/invoices";
 import { ipLimit, limiterRedis, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
 import { audit } from "./audit";
@@ -132,15 +132,16 @@ async function readForDownload(
   if (!row || (scope.kind === "shop" && row.shopId !== scope.shopId)) return null;
   // Only the key this invoice's file can have: a stored key that differs is never followed.
   const key = invoicePdfKey(row);
+  const job = invoicePdfJob(row.currency);
   const ready = row.pdfKey === key && (await privateStorage.exists(key));
   // Asked only after the scoped read found this invoice (M4): its own id, never the request's.
-  const failed = !ready && (await readFailedFileRefs(scope, "pdf/invoice", [row.id])).has(row.id);
+  const failed = !ready && (await readFailedFileRefs(scope, `pdf/${job}`, [row.id])).has(row.id);
   // A failed PDF is asked for again only by an admin's Try again, once per failed job (M6).
   const retried =
     failed &&
     retry &&
     scope.kind === "admin" &&
-    (await claimFileRetry(scope, "pdf/invoice", row.id));
+    (await claimFileRetry(scope, `pdf/${job}`, row.id));
   if (retried) await restartRegenSlot(row.id);
   const regen =
     retried || (!ready && !failed && scope.kind === "admin" && (await firstRegenRequest(row.id)));
@@ -161,7 +162,7 @@ async function readForDownload(
       ip,
     });
     if (regen) {
-      await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: row.id });
+      await writeOutbox(scope, tx, "pdf", job, { invoiceId: row.id });
       log().info({ invoiceId: row.id, shopId: row.shopId }, "invoice pdf regeneration requested");
     }
   }).catch(async (err: unknown) => {

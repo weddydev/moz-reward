@@ -14,7 +14,14 @@ import type * as PostcodesModule from "@/server/integrations/postcodes";
 import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
 import { type ApplicationSubmission, submitApplication } from "@/server/services/registration";
 import { testEmail } from "../fixtures/auth";
-import { activate, activation, admin, makeApplication, setSettings } from "../support/billing";
+import {
+  activate,
+  activation,
+  activationIn,
+  admin,
+  makeApplication,
+  setSettings,
+} from "../support/billing";
 
 /**
  * [DI-01] A shop outside the UK (phase DI, the international demo): the country rules of `/join` against the real
@@ -209,7 +216,7 @@ describe("[DI-01] approval copies the country", () => {
         country,
         payload: { postcode: null, country: "GB", pin: PLACES[country].pin },
       });
-      const done = await activate(finance, activation(app.id));
+      const done = await activate(finance, activationIn(country, app.id));
       const [shop] = await db()
         .select({ country: shops.country, postcode: shops.postcode })
         .from(shops)

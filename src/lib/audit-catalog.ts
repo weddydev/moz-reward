@@ -149,6 +149,7 @@ export const AUDIT_CATALOG = {
   ),
 
   // Shops (admin) and shop settings
+  "shop.tax_number": entry("Shop tax number set or cleared", "shop", "billing"),
   "shop.suspend": entry("Shop suspended", "shop", "shop", { freeText: ["reason"] }),
   "shop.restore": entry("Shop restored", "shop", "shop", { freeText: ["reason"] }),
   "shop.close": entry("Shop closed", "shop", "shop", { freeText: ["reason"] }),

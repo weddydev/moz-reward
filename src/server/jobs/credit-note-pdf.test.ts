@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   creditAmountLines,
@@ -8,7 +9,7 @@ import {
   parseCreditNoteDoc,
   renderCreditNotePdf,
 } from "./credit-note-pdf";
-import { pdfPageText } from "../../../tests/support/pdf-render";
+import { pdfContent, pdfPageText } from "../../../tests/support/pdf-render";
 
 const plain = (over: Partial<CreditNoteDoc> = {}): CreditNoteDoc => ({
   number: "CN-2026-00007",
@@ -16,6 +17,7 @@ const plain = (over: Partial<CreditNoteDoc> = {}): CreditNoteDoc => ({
   invoiceNumber: "MOZ-000042",
   invoiceIssuedOn: "2026-12-07",
   reason: "Charged for the wrong month",
+  currency: "GBP",
   totalPence: 1000,
   netPence: 1000,
   vatPence: null,
@@ -93,5 +95,49 @@ describe("[P2-12] credit note PDF (C-133)", () => {
     }
     expect(text).not.toMatch(/VAT/);
     expect((await renderCreditNotePdf(plain())).equals(pdf)).toBe(true);
+  });
+});
+
+const contentHash = (pdf: Buffer): string =>
+  createHash("sha256").update(pdfContent(pdf)).digest("hex");
+
+describe("[IC-5] credit note PDF in the invoice's currency", () => {
+  it("[IC-5] a UK credit note is drawn exactly as before IC-5, with and without VAT", async () => {
+    // Taken from the renderer of the release before IC-5.
+    expect(contentHash(await renderCreditNotePdf(plain()))).toBe(
+      "be2f22fabb62ee5b193b4b35eb99c96a9f8deb4fd419575c5308999ee8bd4e79",
+    );
+    expect(contentHash(await renderCreditNotePdf(vat()))).toBe(
+      "1cc44b7dd4ab30f7496ec9962598d92cf14e12de2048fff74dea8271ad3e2f7b",
+    );
+  });
+
+  it("[IC-5] M3: ₹200,000 is credited as INR 200,000.00, without a pound sign or a VAT line", async () => {
+    const doc = plain({ currency: "INR", totalPence: 20_000_000, netPence: 20_000_000 });
+    expect(parseCreditNoteDoc(doc)).not.toBeNull();
+    const text = await pdfPageText(await renderCreditNotePdf(doc));
+    expect(text).toContain("INR 200,000.00");
+    expect(text).not.toMatch(/£|₹|VAT no\.|VAT at/);
+  });
+
+  it("[IC-5] the invoice's tax number of the shop stands in the customer block", async () => {
+    const customer = { ...plain().customer, taxNumber: "300-123456789" };
+    const doc = parseCreditNoteDoc(plain({ currency: "SAR", customer }));
+    if (!doc) throw new Error("refused");
+    expect(creditCustomerLines(doc)).toEqual([
+      "The Copper Kettle Ltd",
+      "1 High Street, Camden, NW1 7JR",
+      "Tax no. 300-123456789",
+    ]);
+    expect(await pdfPageText(await renderCreditNotePdf(doc))).toContain("Tax no. 300-123456789");
+    expect(creditCustomerLines(plain({ currency: "SAR" }))).toHaveLength(2);
+  });
+
+  it("[IC-5] the limit is the currency's own; VAT outside the UK or no currency is malformed", () => {
+    const amount = (n: number) => ({ totalPence: n, netPence: n });
+    expect(parseCreditNoteDoc(plain(amount(10_000_001)))).toBeNull();
+    expect(parseCreditNoteDoc(plain({ currency: "SAR", ...amount(50_000_001) }))).toBeNull();
+    expect(parseCreditNoteDoc({ ...vat(), currency: "INR" })).toBeNull();
+    expect(parseCreditNoteDoc({ ...plain(), currency: undefined })).toBeNull();
   });
 });

@@ -287,8 +287,8 @@ export async function presignKitDownload(
 
 // ---------------------------------------------------------------- invoice downloads (P2-09)
 
-/** An invoice PDF's key in the private bucket: `invoices/<shopId>/<invoiceId>.pdf` (invoice-pdf-job.ts). */
-export const INVOICE_KEY = /^invoices\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/;
+/** An invoice PDF's key in the private bucket: `invoices/<shopId>/<invoiceId>[-<currency>].pdf` (invoicePdfKey). */
+export const INVOICE_KEY = /^invoices\/[0-9a-f-]{36}\/[0-9a-f-]{36}(-(SAR|INR|PKR))?\.pdf$/;
 /** How long an invoice download link works (P2-09 design "Downloads": 60 s). */
 export const INVOICE_DOWNLOAD_EXPIRES_S = 60;
 
@@ -302,8 +302,8 @@ export async function presignInvoiceDownload(key: string, fileName: string): Pro
 
 // ---------------------------------------------------------------- credit note downloads (P2-12, C-133)
 
-/** A credit note PDF's key in the private bucket: `credit-notes/<shopId>/<creditNoteId>.pdf` (credit-note-pdf-job.ts). */
-export const CREDIT_NOTE_KEY = /^credit-notes\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.pdf$/;
+/** A credit note PDF's key in the private bucket: `credit-notes/<shopId>/<creditNoteId>[-<currency>].pdf` (creditNotePdfKey). */
+export const CREDIT_NOTE_KEY = /^credit-notes\/[0-9a-f-]{36}\/[0-9a-f-]{36}(-(SAR|INR|PKR))?\.pdf$/;
 
 /** P2-12: a presigned GET for one credit note PDF (the caller has authorised it and audited the download; 60 s). */
 export async function presignCreditNoteDownload(key: string, fileName: string): Promise<string> {

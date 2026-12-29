@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACTIVATION_INPUT,
+  TAX_NUMBER,
   activationDatesProblem,
   addMonthsClamped,
   INVOICE_SETTINGS_INPUT,
   invoiceNumber,
   paidOnProblem,
+  PAYMENT_INPUT,
   planDescription,
   renewedExpiry,
   shopSlug,
+  shownCurrencyProblem,
   vatSplit,
 } from "./billing";
+import { CURRENCIES, LISTING_PRICE_MAX } from "./money";
 
 describe("[P2-09] billing rules", () => {
   it("[P2-09] VAT split: the recorded amount is the total; net rounds, VAT is the rest", () => {
@@ -104,5 +109,75 @@ describe("[P2-09] new shop slug", () => {
     const long = shopSlug("a".repeat(30) + " " + "b".repeat(30), "AB12CD");
     expect(long.length).toBeLessThanOrEqual(48 + 7);
     expect(long).not.toMatch(/--|^-/);
+  });
+});
+
+describe("[IC-5] a shop's tax number", () => {
+  const MESSAGE = "Enter a tax number of 5 to 20 letters, digits or hyphens.";
+
+  it("[IC-5] is stored upper-case without spaces; an empty field is none", () => {
+    expect(TAX_NUMBER.parse(" 27aapfu 0939f1zv ")).toBe("27AAPFU0939F1ZV");
+    expect(TAX_NUMBER.parse("1234567-8")).toBe("1234567-8");
+    expect(TAX_NUMBER.parse("  ")).toBeNull();
+  });
+
+  it("[IC-5] is 5 to 20 letters, digits or hyphens; the refusal doesn't repeat it", () => {
+    for (const bad of ["1234", "A".repeat(21), "12345_678", "ßßßß", "١٢٣٤٥٦", "1".repeat(5_000)]) {
+      const issues = TAX_NUMBER.safeParse(bad).error?.issues.map((i) => i.message);
+      expect(issues, bad.slice(0, 25)).toEqual([MESSAGE]);
+    }
+  });
+
+  it("[IC-5] is optional when a shop is approved", () => {
+    const input = {
+      applicationId: "0193a5c0-0000-7000-8000-000000000001",
+      plan: "lifetime",
+      startsOn: "2026-12-29",
+      expiresOn: null,
+      payment: { amountPence: 100, method: "cash", reference: null, paidOn: "2026-12-29" },
+      template: "cafe",
+      tagUid: "04AABBCCDDEEFF",
+    };
+    expect(ACTIVATION_INPUT.parse(input).taxNumber).toBeNull();
+    expect(ACTIVATION_INPUT.parse({ ...input, taxNumber: "" }).taxNumber).toBeNull();
+    expect(ACTIVATION_INPUT.parse({ ...input, taxNumber: "ab 123" }).taxNumber).toBe("AB123");
+  });
+});
+
+describe("[IC-5] a payment in the shop's currency", () => {
+  const pay = (v: Record<string, unknown>) =>
+    PAYMENT_INPUT.safeParse({
+      amountPence: 1900,
+      method: "card",
+      reference: null,
+      paidOn: "2026-12-29",
+      ...v,
+    });
+
+  it("[IC-5] an old form names no currency: it showed pounds", () => {
+    expect(pay({}).data?.shownCurrency).toBe("GBP");
+    expect(pay({ shownCurrency: "SAR" }).data?.shownCurrency).toBe("SAR");
+    expect(pay({ shownCurrency: "USD" }).success).toBe(false);
+    expect(pay({ currency: "SAR" }).success).toBe(false);
+  });
+
+  it("[IC-5] the limit is the shown currency's own", () => {
+    for (const c of CURRENCIES) {
+      expect(pay({ shownCurrency: c, amountPence: LISTING_PRICE_MAX[c] }).success).toBe(true);
+      expect(pay({ shownCurrency: c, amountPence: LISTING_PRICE_MAX[c] + 1 }).success).toBe(false);
+    }
+    expect(pay({ amountPence: 10_000_001 }).success).toBe(false);
+    expect(pay({ shownCurrency: "INR", amountPence: 0 }).success).toBe(false);
+    expect(
+      pay({ shownCurrency: "SAR", amountPence: 50_000_001 }).error?.issues.map((i) => i.message),
+    ).toEqual(["Enter an amount up to SAR\u00a0500,000.00."]);
+  });
+
+  it("[IC-5] M1: a form that showed another currency is refused", () => {
+    expect(shownCurrencyProblem("GBP", "GBP")).toBeNull();
+    expect(shownCurrencyProblem("INR", "INR")).toBeNull();
+    expect(shownCurrencyProblem("GBP", "SAR")).toBe(
+      "This amount is in SAR, but the page showed £. Please reload the page and try again.",
+    );
   });
 });

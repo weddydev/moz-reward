@@ -4,6 +4,7 @@
  */
 import { sql } from "drizzle-orm";
 import { check, date, index, integer, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core";
+import type { Currency } from "@/lib/money";
 import { id, timestamps, tz } from "./_columns";
 import { users } from "./auth";
 import { shops } from "./core";
@@ -31,6 +32,8 @@ export const featuredSlots = pgTable(
     requestId: uuid().unique("featured_slots_request_id_key"),
     /** The payment, recorded by hand like a plan's (P3-13): all four set together, or none. */
     amountPence: integer(),
+    /** IC-5: the payment's currency, the shop's own (0165). NULL beside an amount = pounds, from before IC-5. */
+    paymentCurrency: text().$type<Currency>(),
     paymentMethod: text().$type<PaymentMethod>(),
     paymentReference: text(),
     paidOn: date({ mode: "string" }),
@@ -48,7 +51,14 @@ export const featuredSlots = pgTable(
       "featured_slots_payment_all",
       sql`(${t.amountPence} IS NULL) = (${t.paidOn} IS NULL) AND (${t.amountPence} IS NULL) = (${t.paymentMethod} IS NULL) AND (${t.amountPence} IS NULL) = (${t.paymentRecordedAt} IS NULL) AND (${t.paymentReference} IS NULL OR ${t.amountPence} IS NOT NULL)`,
     ),
-    check("featured_slots_amount", sql`${t.amountPence} BETWEEN 1 AND 10000000`),
+    check(
+      "featured_slots_amount",
+      sql`${t.amountPence} BETWEEN 1 AND CASE coalesce(${t.paymentCurrency}, 'GBP') WHEN 'SAR' THEN 50000000 WHEN 'INR' THEN 1000000000 WHEN 'PKR' THEN 2000000000 ELSE 10000000 END`,
+    ),
+    check(
+      "featured_slots_currency",
+      sql`${t.paymentCurrency} IS NULL OR (${t.paymentCurrency} IN ('GBP', 'SAR', 'INR', 'PKR') AND ${t.amountPence} IS NOT NULL)`,
+    ),
     check(
       "featured_slots_method",
       sql`${t.paymentMethod} IN ('bank_transfer', 'card', 'cash', 'other')`,

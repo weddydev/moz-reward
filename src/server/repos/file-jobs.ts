@@ -16,6 +16,8 @@ export const FILE_JOBS = [
   "pdf/tag-batch",
   "pdf/invoice",
   "pdf/credit-note",
+  "pdf/invoice-intl",
+  "pdf/credit-note-intl",
   "pdf/receipt",
   "images/offer-banner",
 ] as const;

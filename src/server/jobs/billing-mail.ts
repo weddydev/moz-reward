@@ -165,7 +165,7 @@ export const invoiceMailUrl = (appUrl: string, shopId: string, invoiceId: string
   new URL(`/api/shops/${shopId}/invoices/${invoiceId}`, appUrl).toString();
 
 /**
- * Job `email:invoice-issued` (system): written by `pdf:invoice` in the transaction that claimed the invoice's one
+ * Job `email:invoice-issued` (`-intl` when not in pounds; system): written by the invoice's PDF job in the transaction that claimed the invoice's one
  * mail (`emailed_at`), so it runs at most once per invoice. Sent to the billing email the invoice snapshotted.
  */
 export async function sendInvoiceIssued(
@@ -185,6 +185,7 @@ export async function sendInvoiceIssued(
       shopName: inv.shopName,
       invoiceNumber: inv.number,
       amountPence: inv.totalPence,
+      currency: inv.currency,
       issuedOn: inv.issuedOn,
       url: invoiceMailUrl(env().APP_URL, inv.shopId, invoiceId),
     },
