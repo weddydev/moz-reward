@@ -40,7 +40,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W2 finished and fully approved, `94fb87199`
 - W3, the lock: public pages closed, `8e5520031`, security review passed with three small notes; the deploy part and the full gate are in work on `wip/fu-A-rel29`
 - W4, countries: a switch per country `4906929a3`, 3 Featured places per country `465b39db2`; one country at a time on Offers is in work
-- Joint release (emails, browser error reports, the lock) `9b0336154`: full gate PASS, all reviewed, waits for CI 52439752909
+- **Landed:** the joint release (email limits, browser error reports, the lock), `9b0336154`, CI 52439752909 green; staging check follows
 - W4, countries: customers see one country at a time on Offers, `2c2eebdeb`; happy hours on the shop's clock in work
 - W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
 ### Skipped, to be faster

@@ -46,8 +46,8 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | # | Work | Details | Taken by |
 |---|---|---|---|
 | W1 | Security review of `wip/P5-12-r2` | `production-first-deploy.md` §2 step 10 | **done** 29 Dec, lane A: `5084b3e84` approved, one LOW |
-| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec: built, `wip/fu-A-w2` `9f6a438ca`, in review |
-| W3 | Point 8: the lock against strangers | `private-production.md` | Lane A, 29 Dec: **in work**, `wip/fu-A-private` |
+| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | **done** 29 Dec, lane A: on main with the lock; before launch T-27 (emails to production) |
+| W3 | Point 8: the lock against strangers | `private-production.md` | **done** 29 Dec, lane A: on main, off on staging; proven on production at step 7.7 (point 8), needs H-144 |
 | W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec: built, `wip/fu-A-countries1`, size check and gate left |
 | W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: **in work**, `wip/fu-A-countries2` |
 | W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, after W8 · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
