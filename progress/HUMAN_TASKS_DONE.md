@@ -10,6 +10,8 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-51 | Leftovers of the old Windows laptop | 29 Dec 2026, closed as no longer needed | — |
+| H-53 | New password for the staging site login | 29 Dec 2026, closed as no longer needed, not rotated | T-11 (TEMPORARY): a new password before that login ever comes back |
 | H-127 | The app listened to with a screen reader (TalkBack, staging) | 25 Dec 2026 | — |
 | H-135 | Leftover remote branch `wip/dbg-P5-C-flake` deleted | 25 Dec 2026 | — |
 | H-115 | The demo fixes of 23 Dec tried on a real phone (staging) | 25 Dec 2026 | — |
@@ -133,6 +135,8 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-51 | Closed on talha.syed's word, 29 Dec 2026: the old Windows laptop is gone (18 Dec). Nothing was done |
+| H-53 | Closed on talha.syed's word, 29 Dec 2026: staging has no site login since DR-02. The old password was **not** changed; T-11 stays open and requires a new one before the login returns |
 | H-127 | Badshah, 17:01 IST: "all 4 tests pass, android chrome talkback". On staging, steps as Claude wrote them (the task's tab names were out of date): (1) Wallet, Offers, Market, Me: each page's name heard once; (2) the "Rate your visit" panel's title is read and focus comes back to its button; (3) a wrong shop code on Scan: the error is read with its field; (4) points approved by the owner: said once. No oddities reported. Closes C-318. Not heard: VoiceOver on an iPhone. | Badshah (human) | 25 Dec 2026 |
 | H-29 | `pnpm backup:verify --env staging` run by Badshah in WSL, output checked by Claude: the newest `moz` dump on R2 (12,292,055 bytes, 10.6 h old, sha256 matches) decrypts with the password-manager copy of the key and restores; every check passes (159 migrations, RLS on every app table, grants, PostGIS 3.5.3, outbox 127 completed and 0 failed). First verify from R2 (earlier ones were from B2). Nothing left on the laptop (no key file, download or container). On the way: the passphrase question never appeared when the key is piped in on Linux (KI-398; fix is `fu-B-backuptty`) | Badshah + Claude | 25 Dec 2026 |
 | H-135 | Badshah ran `git push origin --delete wip/dbg-P5-C-flake` (16:58 IST, output pasted: deleted). Claude's check: `git ls-remote` no longer lists it. | Badshah (human) | 25 Dec 2026 |
@@ -260,6 +264,11 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-21 | **Answered (plan v5):** single VPS, free tiers; client written acknowledgement still open (see Open) | client | 9 Nov 2026 |
 
 ## Steps as followed
+
+### H-51, H-53 — closed as no longer needed (29 Dec 2026)
+
+| H-51 | 🟢 | **Old laptop gone (18 Dec): moot unless the new laptop is Windows + WSL and gets the full setup.** **Owner: Badshah (talha.syed's word, 17 Dec 15:04 IST; SIGNALS row 17 Dec 15:04).** **Windows laptop in WSL2: leftovers** (your steps 1–4 done 22 Nov; Claude did the rest: `gh` installed and signed in, node 24 + pnpm, repo in `~/moz-reward`, `.wslconfig` 11 GB / 8 CPUs, Docker integration on, Ubuntu the default distro, Playwright browsers, `setup:env`, services, migrations; DECISIONS 22 Nov; (a) VPS from WSL done 22 Nov). Left, your part only: (b) **optional dev keys**: if the Windows `D:\moz-reward-git\moz-reward\.env.local` holds dev-only provider keys beyond what `pnpm setup:env` generates, copy those lines into `~/moz-reward/.env.local` (Claude never reads env files); (c) **optional tidy (H-34 leftover)**: delete the dead `.env.sentry-build-plugin` and the local branch `local/sentry-wizard` in the old Windows checkout. From now on open this laptop's work in the VS Code **WSL** window. **Ask:** (b) done? **Handed to lane B (Badshah) 14 Dec 2026 by the human: SIGNALS row 2026-12-14 13:25.** | Before the next VPS step (deploys go through CI, so not urgent) | Same results as the Mac and CI | 5 min |
+| H-53 | 🟢 | **Not needed for the demo: the staging login is removed in DR-02 (human 17 Dec); close it when that lands (T-11 resolves).** **Owner: Badshah (lane B, from 16 Dec; human talha.syed's word).** **Rotate the staging site password** (T-11): it was shared in chat on 26 Nov. Make a new strong one in the password manager, then tell lane B's Claude; it sets `BASIC_AUTH_PASSWORD_STAGING` from a local file you create in WSL (never shown) and redeploys; update your `~/.config/moz/staging-auth` and tell talha.syed to update his Mac Keychain item `moz-staging-basic-auth`. **Ask:** rotated? | After P4, before launch | A weak password that has been in a chat transcript | 5 min |
 
 ### H-133 — VPS SSH access from Badshah's laptop (20 Dec 2026)
 

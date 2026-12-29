@@ -3565,4 +3565,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - D1 to D8 and questions 6, 7, 8, 10, 11, 13, 15 answered (plan §6, HUMAN_TASKS, DECISIONS); T-26 and C-234 opened; two questions passed to Badshah by signal.
 - CI 52406324392 (`0ff33a1bd`) and 52407780876 (`5084b3e84`) are green. Full branch run: 157 job minutes (`gh run view`).
-- Open: H-51 and H-53 wait for a yes; `pnpm ci:usage --minutes` gave no result within 100 s (C-43). No code changed.
+- H-51 and H-53 closed on talha.syed's word (T-11 stays open). `pnpm ci:usage --minutes` gave no result within 100 s (C-43). No code changed.
