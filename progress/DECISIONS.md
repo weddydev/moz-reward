@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Billing in the shop's currency (IC-5 step E1; migration 0165)
+
+Decision: the server takes the currency from the shop's row (a credit note: from its invoice) and stores it on payment, invoice and Featured payment. Forms send only `shownCurrency`, the currency they showed; missing = GBP, and a mismatch is refused with "Please reload the page and try again." Outside the UK no VAT split and no VAT number of ours, also when we are VAT-registered. A renewal invoice abroad names the country in the address, as the approval's does.
+Why: an old page would otherwise turn £299 into SAR 299 (M1), and a currency from the form would be the client's word on money.
+Consequence / revisit when: until E2's forms send `shownCurrency`, admins can't approve, renew, credit or record Featured payments abroad (refused in words; the UK is unchanged). Any new form that takes money for a shop must send it.
+
 ## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
 
 Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.

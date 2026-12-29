@@ -3,6 +3,7 @@ import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-or
 import type { ShopCode, ShopId } from "@/lib/brand";
 import { countryName } from "@/lib/countries";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
+import type { Currency } from "@/lib/money";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
@@ -504,6 +505,7 @@ export type AdminShopPayment = {
   id: string;
   kind: PaymentKind;
   amountPence: number;
+  currency: Currency;
   method: PaymentMethod;
   paidOn: string;
   periodStart: string;
@@ -525,6 +527,7 @@ export async function listShopPayments(
           id: payments.id,
           kind: payments.kind,
           amountPence: payments.amountPence,
+          currency: payments.currency,
           method: payments.method,
           paidOn: payments.paidOn,
           periodStart: payments.periodStart,

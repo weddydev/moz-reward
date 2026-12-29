@@ -1,6 +1,8 @@
 import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
+import { type CountryCode, countryName } from "@/lib/countries";
+import type { Currency } from "@/lib/money";
 import { LONDON_TZ } from "@/lib/time";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -54,6 +56,8 @@ export async function insertPayment(
     shopId: string;
     kind: PaymentKind;
     amountPence: number;
+    /** The currency of the shop's country (payments_guard, 0165, refuses any other). */
+    currency: Currency;
     method: PaymentMethod;
     reference: string | null;
     paidOn: string;
@@ -67,9 +71,9 @@ export async function insertPayment(
     scope,
     (db) =>
       db.execute(sql`
-        INSERT INTO payments (id, shop_id, kind, amount_pence, method, reference, paid_on, period_start,
+        INSERT INTO payments (id, shop_id, kind, amount_pence, currency, method, reference, paid_on, period_start,
                               period_end, recorded_by, request_id)
-        VALUES (${v.id}, ${v.shopId}, ${v.kind}, ${v.amountPence}, ${v.method}, ${v.reference},
+        VALUES (${v.id}, ${v.shopId}, ${v.kind}, ${v.amountPence}, ${v.currency}, ${v.method}, ${v.reference},
                 ${v.paidOn}::date, ${v.periodStart}::date, ${v.periodEnd}::date, ${scope.userId},
                 ${v.requestId ?? null}::uuid)`),
     tx,
@@ -150,6 +154,7 @@ export type ShopForBilling = {
   id: string;
   name: string;
   status: string;
+  country: CountryCode;
   legalName: string;
   address: string;
   planType: PlanType | null;
@@ -181,6 +186,7 @@ export async function readShopForBilling(
           addressLine2: shops.addressLine2,
           town: shops.town,
           postcode: shops.postcode,
+          country: shops.country,
           planType: plans.type,
         })
         .from(shops)
@@ -210,8 +216,15 @@ export async function readShopForBilling(
         id: shop.id,
         name: shop.tradingName ?? shop.name,
         status: shop.status,
+        country: shop.country,
         legalName: shop.name,
-        address: joinAddress([shop.addressLine1, shop.addressLine2, shop.town, shop.postcode]),
+        address: joinAddress([
+          shop.addressLine1,
+          shop.addressLine2,
+          shop.town,
+          shop.postcode,
+          shop.country === "GB" ? null : countryName(shop.country),
+        ]),
         planType: shop.planType,
         ownerEmail: owner?.email ?? null,
         applicationEmail: application?.email ?? null,
@@ -226,6 +239,8 @@ export type PlanListItem = {
   shopName: string;
   shopCode: string;
   shopStatus: string;
+  /** IC-5: the renewal is in this country's currency. */
+  country: CountryCode;
   type: PlanType;
   startsOn: string;
   expiresOn: string | null;
@@ -249,6 +264,7 @@ export async function listPlans(
           shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
           shopCode: shops.shopCode,
           shopStatus: shops.status,
+          country: shops.country,
           type: plans.type,
           startsOn: plans.startsOn,
           expiresOn: plans.expiresOn,

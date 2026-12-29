@@ -1,4 +1,5 @@
 import "server-only";
+import { shownCurrencyProblem } from "@/lib/billing";
 import {
   CREDIT_NOTE_INPUT,
   CREDIT_NOTE_MESSAGES,
@@ -8,6 +9,7 @@ import {
   overCreditProblem,
 } from "@/lib/credit-notes";
 import { newId } from "@/lib/id";
+import type { Currency } from "@/lib/money";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
@@ -47,6 +49,8 @@ export type IssuedCreditNote = {
   id: string;
   number: string;
   issuedOn: string;
+  /** The invoice's currency. */
+  currency: Currency;
   totalPence: number;
   leftPence: number;
 };
@@ -67,8 +71,11 @@ export async function issueCreditNote(
     await lockInvoiceCredits(scope, tx, input.invoiceId);
     const invoice = await readInvoiceForCredit(scope, tx, input.invoiceId);
     if (!invoice) throw new AppError("NOT_FOUND");
+    const { currency } = invoice;
+    const shownProblem = shownCurrencyProblem(input.shownCurrency, currency);
+    if (shownProblem) throw new AppError("VALIDATION", shownProblem);
     const left = creditLeft(invoice.totalPence, invoice.creditedPence);
-    const problem = overCreditProblem(input.amountPence, left);
+    const problem = overCreditProblem(input.amountPence, left, currency);
     if (problem) throw field("amountPence", problem);
 
     const split = creditSplit(input.amountPence, invoice.vatRateBps);
@@ -110,6 +117,7 @@ export async function issueCreditNote(
         invoiceNumber: invoice.number,
         shopId: invoice.shopId,
         number,
+        currency,
         totalPence: input.amountPence,
         vatPence: split.vatPence,
       },
@@ -126,6 +134,7 @@ export async function issueCreditNote(
       id,
       number,
       issuedOn,
+      currency,
       totalPence: input.amountPence,
       leftPence: left - input.amountPence,
     };

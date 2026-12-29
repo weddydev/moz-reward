@@ -5,11 +5,14 @@ import {
   INVOICE_SETTINGS_INPUT,
   invoiceNumber,
   paidOnProblem,
+  PAYMENT_INPUT,
   planDescription,
   renewedExpiry,
   shopSlug,
+  shownCurrencyProblem,
   vatSplit,
 } from "./billing";
+import { CURRENCIES, LISTING_PRICE_MAX } from "./money";
 
 describe("[P2-09] billing rules", () => {
   it("[P2-09] VAT split: the recorded amount is the total; net rounds, VAT is the rest", () => {
@@ -104,5 +107,43 @@ describe("[P2-09] new shop slug", () => {
     const long = shopSlug("a".repeat(30) + " " + "b".repeat(30), "AB12CD");
     expect(long.length).toBeLessThanOrEqual(48 + 7);
     expect(long).not.toMatch(/--|^-/);
+  });
+});
+
+describe("[IC-5] a payment in the shop's currency", () => {
+  const pay = (v: Record<string, unknown>) =>
+    PAYMENT_INPUT.safeParse({
+      amountPence: 1900,
+      method: "card",
+      reference: null,
+      paidOn: "2026-12-29",
+      ...v,
+    });
+
+  it("[IC-5] an old form names no currency: it showed pounds", () => {
+    expect(pay({}).data?.shownCurrency).toBe("GBP");
+    expect(pay({ shownCurrency: "SAR" }).data?.shownCurrency).toBe("SAR");
+    expect(pay({ shownCurrency: "USD" }).success).toBe(false);
+    expect(pay({ currency: "SAR" }).success).toBe(false);
+  });
+
+  it("[IC-5] the limit is the shown currency's own", () => {
+    for (const c of CURRENCIES) {
+      expect(pay({ shownCurrency: c, amountPence: LISTING_PRICE_MAX[c] }).success).toBe(true);
+      expect(pay({ shownCurrency: c, amountPence: LISTING_PRICE_MAX[c] + 1 }).success).toBe(false);
+    }
+    expect(pay({ amountPence: 10_000_001 }).success).toBe(false);
+    expect(pay({ shownCurrency: "INR", amountPence: 0 }).success).toBe(false);
+    expect(
+      pay({ shownCurrency: "SAR", amountPence: 50_000_001 }).error?.issues.map((i) => i.message),
+    ).toEqual(["Enter an amount up to SAR\u00a0500,000.00."]);
+  });
+
+  it("[IC-5] M1: a form that showed another currency is refused", () => {
+    expect(shownCurrencyProblem("GBP", "GBP")).toBeNull();
+    expect(shownCurrencyProblem("INR", "INR")).toBeNull();
+    expect(shownCurrencyProblem("GBP", "SAR")).toBe(
+      "This amount is in SAR, but the page showed £. Please reload the page and try again.",
+    );
   });
 });

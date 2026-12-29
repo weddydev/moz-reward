@@ -4,7 +4,9 @@
  */
 import { sql } from "drizzle-orm";
 import { addMonthsClamped, type ActivationInput } from "@/lib/billing";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
+import { currencyOf } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
@@ -82,6 +84,12 @@ export function activation(
     tagUid: tagUid(),
     ...over,
   };
+}
+
+/** The same for an application abroad: the form shows, and sends, that country's currency (IC-5). */
+export function activationIn(country: CountryCode, applicationId: string): ActivationInput {
+  const input = activation(applicationId);
+  return { ...input, payment: { ...input.payment, shownCurrency: currencyOf(country) } };
 }
 
 /** Stands in for the admin typing a TOTP code (the step-up grant the code would have stored). */

@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
 import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
+import type { Currency } from "@/lib/money";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { featuredSlots, plans, shops } from "@/server/db/schema";
@@ -29,6 +30,8 @@ export type SlotRow = {
   endsAt: Date;
   cancelledAt: Date | null;
   amountPence: number | null;
+  /** The recorded payment's currency; null = pounds (recorded before IC-5) or not paid. */
+  paymentCurrency: Currency | null;
   paymentMethod: PaymentMethod | null;
   paymentReference: string | null;
   paidOn: string | null;
@@ -46,6 +49,7 @@ const SLOT_COLUMNS = {
   endsAt: featuredSlots.endsAt,
   cancelledAt: featuredSlots.cancelledAt,
   amountPence: featuredSlots.amountPence,
+  paymentCurrency: featuredSlots.paymentCurrency,
   paymentMethod: featuredSlots.paymentMethod,
   paymentReference: featuredSlots.paymentReference,
   paidOn: featuredSlots.paidOn,
@@ -305,6 +309,7 @@ export async function setSlotPayment(
   v: {
     id: string;
     amountPence: number;
+    currency: Currency;
     method: PaymentMethod;
     reference: string | null;
     paidOn: string;
@@ -318,6 +323,7 @@ export async function setSlotPayment(
         .update(featuredSlots)
         .set({
           amountPence: v.amountPence,
+          paymentCurrency: v.currency,
           paymentMethod: v.method,
           paymentReference: v.reference,
           paidOn: v.paidOn,

@@ -60,7 +60,12 @@ describe("[P2-12] credit note rules (C-133)", () => {
       amountPence: 500,
       reason: "  Charged the wrong month  ",
     });
-    expect(ok).toEqual({ invoiceId: INVOICE, amountPence: 500, reason: "Charged the wrong month" });
+    expect(ok).toEqual({
+      invoiceId: INVOICE,
+      amountPence: 500,
+      shownCurrency: "GBP",
+      reason: "Charged the wrong month",
+    });
     const bad = (v: Record<string, unknown>): boolean =>
       !CREDIT_NOTE_INPUT.safeParse({
         invoiceId: INVOICE,
@@ -74,5 +79,26 @@ describe("[P2-12] credit note rules (C-133)", () => {
     expect(bad({ amountPence: 10_000_001 })).toBe(true);
     expect(bad({ reason: "too short" })).toBe(true);
     expect(bad({ shopId: INVOICE })).toBe(true);
+  });
+
+  it("[IC-5] the amount limit and the messages follow the invoice's currency", () => {
+    const amount = (amountPence: number, shownCurrency?: string) =>
+      CREDIT_NOTE_INPUT.safeParse({
+        invoiceId: INVOICE,
+        amountPence,
+        reason: "Charged the wrong month",
+        ...(shownCurrency ? { shownCurrency } : {}),
+      });
+    expect(amount(20_000_000, "INR").success).toBe(true); // ₹200,000
+    expect(amount(1_000_000_001, "INR").success).toBe(false);
+    expect(amount(10_000_001).error?.issues.map((i) => i.message)).toEqual([
+      "Enter an amount between £0.01 and the invoice's total.",
+    ]);
+    expect(amount(50_000_001, "SAR").error?.issues.map((i) => i.message)).toEqual([
+      "Enter an amount between SAR\u00a00.01 and the invoice's total.",
+    ]);
+    expect(overCreditProblem(300, 200, "INR")).toBe(
+      "That is more than is left to credit on this invoice (₹2.00).",
+    );
   });
 });

@@ -1,5 +1,5 @@
 import "server-only";
-import { paidOnProblem } from "@/lib/billing";
+import { paidOnProblem, shownCurrencyProblem } from "@/lib/billing";
 import { normaliseShopCode } from "@/lib/codes";
 import {
   FEATURED_LIMITS,
@@ -16,6 +16,7 @@ import {
   slotWindowProblem,
   type WindowProblem,
 } from "@/lib/featured-slots";
+import { currencyOf } from "@/lib/money";
 import { planAllows, type ShopStatus } from "@/lib/plan-state";
 import { londonDate } from "@/lib/time";
 import type { AdminRole } from "@/server/authz/policies";
@@ -294,9 +295,13 @@ export async function recordSlotPayment(
     if (!slot) throw new AppError("NOT_FOUND");
     if (slot.cancelledAt) throw new AppError("CONFLICT", FEATURED_MESSAGES.cancelled);
     if (slot.amountPence !== null) throw new AppError("CONFLICT", PAYMENT_MESSAGES.already);
+    const currency = currencyOf(slot.country);
+    const shownProblem = shownCurrencyProblem(payment.shownCurrency, currency);
+    if (shownProblem) throw new AppError("VALIDATION", shownProblem);
     await setSlotPayment(scope, tx, {
       id: slot.id,
       amountPence: payment.amountPence,
+      currency,
       method: payment.method,
       reference: payment.reference,
       paidOn: payment.paidOn,
@@ -310,6 +315,7 @@ export async function recordSlotPayment(
       meta: {
         shopId: slot.shopId,
         amountPence: payment.amountPence,
+        currency,
         method: payment.method,
         paidOn: payment.paidOn,
         hasReference: payment.reference !== null,

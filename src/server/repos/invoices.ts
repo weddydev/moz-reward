@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
+import type { Currency } from "@/lib/money";
 import type { AdminScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
@@ -48,6 +49,7 @@ export type NewInvoice = {
   paymentId: string;
   supplyDate: string;
   description: string;
+  currency: Currency;
   totalPence: number;
   netPence: number;
   vatPence: number | null;
@@ -68,9 +70,9 @@ export async function insertInvoice(
     (db) =>
       db.execute(sql`
         INSERT INTO invoices (id, number, seq, shop_id, payment_id, issued_on, supply_date, description,
-                              total_pence, net_pence, vat_pence, vat_rate_bps, supplier, customer, billing_email)
+                              currency, total_pence, net_pence, vat_pence, vat_rate_bps, supplier, customer, billing_email)
         VALUES (${v.id}, ${v.number}, ${v.seq}, ${v.shopId}, ${v.paymentId}, ${LONDON_TODAY},
-                ${v.supplyDate}::date, ${v.description}, ${v.totalPence}, ${v.netPence}, ${v.vatPence},
+                ${v.supplyDate}::date, ${v.description}, ${v.currency}, ${v.totalPence}, ${v.netPence}, ${v.vatPence},
                 ${v.vatRateBps}, ${JSON.stringify(v.supplier)}::jsonb, ${JSON.stringify(v.customer)}::jsonb,
                 ${v.billingEmail})`),
     tx,
@@ -145,6 +147,7 @@ export type InvoiceListItem = {
   shopName: string;
   issuedOn: string;
   totalPence: number;
+  currency: Currency;
   pdfReady: boolean;
 };
 
@@ -165,6 +168,7 @@ export async function listInvoices(
           shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
           issuedOn: invoices.issuedOn,
           totalPence: invoices.totalPence,
+          currency: invoices.currency,
           pdfReady: sql<boolean>`${invoices.pdfKey} IS NOT NULL`,
         })
         .from(invoices)
@@ -247,6 +251,7 @@ export async function readInvoiceForMail(
   shopId: string;
   shopName: string;
   totalPence: number;
+  currency: Currency;
   issuedOn: string;
   billingEmail: string;
 } | null> {
@@ -257,6 +262,7 @@ export async function readInvoiceForMail(
         shopId: invoices.shopId,
         shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
         totalPence: invoices.totalPence,
+        currency: invoices.currency,
         issuedOn: invoices.issuedOn,
         billingEmail: invoices.billingEmail,
       })

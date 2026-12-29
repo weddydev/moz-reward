@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { formatDate } from "./format-date";
 import { TEMPLATE_IDS } from "./loyalty/programme";
+import { CURRENCIES, type Currency, CURRENCY_INFO, formatMoney, LISTING_PRICE_MAX } from "./money";
 
 export type PlanType = "monthly" | "lifetime";
 
@@ -16,8 +17,32 @@ export type PlanType = "monthly" | "lifetime";
 export const ACTIVATION_LIMITS = { maxMonths: 13, startWindowDays: 30 } as const;
 /** Renewal months per payment. */
 export const RENEWAL_MONTHS = { min: 1, max: 12 } as const;
-/** Pence per payment (£0.01 to £100,000), as the payments CHECK. */
+/** Pence per payment in pounds (£0.01 to £100,000), as the payments CHECK. */
 export const AMOUNT_PENCE = { min: 1, max: 10_000_000 } as const;
+/** The most one payment may be, in the currency's minor units (IC-5: the CHECKs of 0165). */
+export const amountMax = (currency: Currency): number => LISTING_PRICE_MAX[currency];
+
+/**
+ * An amount of money in some currency's minor units: the outer bounds every input has. The form's own currency then
+ * sets the real maximum (`amountMax`), in words.
+ */
+export const AMOUNT_INPUT = z
+  .number()
+  .int()
+  .min(AMOUNT_PENCE.min, "Enter an amount above zero.")
+  .max(Math.max(...Object.values(LISTING_PRICE_MAX)), "That amount is too large.");
+
+/**
+ * The currency the form showed beside the amount (IC-5, M1). It decides nothing: the payment's currency is always the
+ * shop's own, and a form that showed another one is refused. A form from before IC-5 names none: it showed pounds.
+ */
+export const SHOWN_CURRENCY = z.enum(CURRENCIES).default("GBP");
+
+/** Why an amount typed beside `shown` can't be recorded in `actual`, or null (M1: £299 never becomes SAR 299). */
+export const shownCurrencyProblem = (shown: Currency, actual: Currency): string | null =>
+  shown === actual
+    ? null
+    : `This amount is in ${CURRENCY_INFO[actual].sign}, but the page showed ${CURRENCY_INFO[shown].sign}. Please reload the page and try again.`;
 
 /**
  * The recorded amount is the total paid. Registered for VAT: net = round(total × 10000 / (10000 + rate)) and
@@ -137,12 +162,24 @@ const reference = z
 
 export const PAYMENT_INPUT = z
   .object({
-    amountPence: z.number().int().min(AMOUNT_PENCE.min).max(AMOUNT_PENCE.max),
+    /** Minor units of the shop's currency. */
+    amountPence: AMOUNT_INPUT,
+    shownCurrency: SHOWN_CURRENCY,
     method: z.enum(["bank_transfer", "card", "cash", "other"]),
     reference,
     paidOn: day,
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    const max = amountMax(v.shownCurrency);
+    if (v.amountPence > max) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["amountPence"],
+        message: `Enter an amount up to ${formatMoney(max, v.shownCurrency)}.`,
+      });
+    }
+  });
 
 export const ACTIVATION_INPUT = z
   .object({
@@ -155,7 +192,7 @@ export const ACTIVATION_INPUT = z
     tagUid: z.string().trim().min(1, "Enter the NFC tag ID.").max(64),
   })
   .strict();
-export type ActivationInput = z.infer<typeof ACTIVATION_INPUT>;
+export type ActivationInput = z.input<typeof ACTIVATION_INPUT>;
 
 export const RENEWAL_INPUT = z
   .object({
@@ -166,7 +203,7 @@ export const RENEWAL_INPUT = z
     payment: PAYMENT_INPUT,
   })
   .strict();
-export type RenewalInput = z.infer<typeof RENEWAL_INPUT>;
+export type RenewalInput = z.input<typeof RENEWAL_INPUT>;
 
 export const REJECTION_REASON = { min: 10, max: 500 } as const;
 export const NOTE_MAX = 2000;
