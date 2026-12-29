@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 12:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 12:52 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -44,10 +44,10 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] **6 · Production storage, Sentry key, Google sign-in**
   - [x] Storage and keys set (H-141) · Badshah, 28 Dec
   - [x] Google sign-in published (H-28b) · Badshah, 28 Dec
-  - [ ] Our settings for them on main · **built** by B, comes with the sign-out release
+  - [ ] Our settings for them on main · **built** by B (storage names and the audit bucket, only on `wip/fu-B-signout`; every key they need is in GitHub), comes with the sign-out release; nothing else is missing for this point
 - [ ] **7 · Production up** · A, with Badshah · waits for points 5 and 6
   - [x] Plan, security-checked (29 Dec)
-  - [ ] The list of people who may use it, H-144 · **waits for Badshah** (needs talha.syed's addresses)
+  - [ ] The list of people who may use it, H-144 · **waits for Badshah** (needs talha.syed's addresses; not set in GitHub, checked 29 Dec)
   - [ ] First deploy, behind the maintenance page
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
@@ -71,10 +71,10 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Signing in with a code while an old session lingers (395) · **open**
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 
-**Lane B · Badshah and Claude** (state of 28 Dec 23:29, their last entry)
-- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**; left: CI, full gate, new pictures
-- [ ] Faults found in the staging walk (B2) · with point 4
-- [ ] Human tasks: H-143 first, then H-144, H-142, H-116 (click tracking off at Brevo, asked again 28 Dec)
+**Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
+- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; **waits for** the countries' release 1; left: rebase (the button moves to `StaffDock.tsx`), new CI, full gate (not run yet), two new menu pictures
+- [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
+- [ ] Human tasks, all **open**: H-143 first, then H-144, H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
 
 **Free, nobody has started**
 - [ ] One locked test account for Google's reviewers (W7) · B first

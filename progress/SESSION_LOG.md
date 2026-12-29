@@ -3611,3 +3611,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - `docs/PHASES.md` "Where we are now": the 8 go-live points with their steps, both lanes' work, the free items, what went live since 23 Dec; P5-11 to P5-14 and IC split into parts, ticked from SESSION_LOG and the plans. Lane B's lines are from its block of 28 Dec 23:29.
 - Rule in CLAUDE.md §1 and `/checkpoint` step 4; talha.syed's two answers in DECISIONS, T-29, C-237, `countries.md` step F. Docs only.
+
+## 2026-12-29 (12:52 IST) — lane B — state checked for talha.syed, five answers sent
+
+- Git: all 10 worktrees clean, no stash; `wip/fu-B-signout` local = pushed `7285de2f`, CI 52357277210 green; `gate:task` not run on it (last PASS is `99b84995`), pictures not done.
+- Point 6: `production.env` on the branch has the storage and audit names, all their secrets are in `gh secret list`; `ACCESS_ALLOWLIST_PRODUCTION` is missing (H-144).
+- Staging answers 200 on `/api/health/ready` and `/market`. H-143 prepared as one command for Badshah, not run.
+- NOT VERIFIED: Sentry since Deploy 52443755794, SSH from this laptop (key not loaded).
