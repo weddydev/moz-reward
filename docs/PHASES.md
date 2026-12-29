@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 16:02 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 16:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -60,8 +60,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 ### In work now, and next in the bucket
 
 **Lane A · talha.syed's Claude**
-- [ ] Countries, release 1 (IC-1 to IC-3) · **built**, reviewed; goes live next, **together with the rating flow**, before B's sign-out release; left: CI on the two together, full gate
-- [ ] Rating flow, the shop hears first (W8) · **built**, both reviews passed; joined with the countries' release 1 on one branch (29 Dec)
+- [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
+- [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
 - [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**
   - [x] Alert when a wrong setting refuses every sign-in (422)
@@ -72,7 +72,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 
 **Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
-- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; **waits for** the countries' release 1; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
+- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
 - [ ] Human tasks, all **open**: H-143 first, then H-144, H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
 
@@ -89,6 +89,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Load test (P5-11), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
 
 ### Went live on staging since 23 Dec
+- [x] 29 Dec · Countries, release 1 (a switch per country, own shops and offers, happy hours on the shop's clock) and the rating flow · A
 - [x] 29 Dec · Email limits, browser error reports, the lock for production · A
 - [x] 28 Dec · Forgotten password for shop teams and admins · A
 - [x] 28 Dec · The user-facing fixes of point 3 · B
@@ -403,9 +404,9 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 ## IC — More countries (human talha.syed, 27 Dec 2026: approved, bare minimum)
 Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India and Pakistan, no other country; English only. IC-6 was dropped (talha.syed, 27 Dec). Lane A (talha.syed, 29 Dec; was lane B), work pool W4 and W5 of `docs/plans/go-live.md`.
 
-- [ ] IC-1 · A switch per country on production, apart from the demo · **built**, release 1
-- [ ] IC-2 · Each country sees its own shops, offers and Featured places · **built**, release 1
-- [ ] IC-3 · Happy hours on the shop's clock · **built**, release 1
+- [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
+- [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
+- [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
 - [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; security review left
   - [ ] Legal texts per country, terms and 18+ at joining · **built**
   - [ ] Market UK only · **built**
@@ -413,7 +414,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Logs kept 180 days, incident steps, privacy records · **built**; the server step comes with the release
 - [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
   - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
-  - [ ] Admin and owner screens · **open**, next
+  - [ ] Admin and owner screens · **in work**: amounts can be read in every currency, the forms are next
   - [ ] Prices per country on `/join` and `/admin/plans` · **open**, next
 - [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5
 

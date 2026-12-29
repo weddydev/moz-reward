@@ -3643,3 +3643,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Second real run of test 3 (more room): FAIL, "the archived WAL ends before 22:30Z", though 2,608 files up to about 23:00Z were fetched.
 - Reproduced with wal-g and made-up data: replay breaks at 247 files, `pthread_create failed`; with `--init` and 4 GB 607 of 607 files, with `--init` and 1 GB "No space left" at 334. `wip/fu-B-pitrroom` `c6d71c5f`, KI-400.
 - NOT VERIFIED: test 3 on the real backup, CI, `test:int backup-pitr`. Next: Badshah repeats test 3.
+
+## 2026-12-29 (16:41 IST) — lane A — countries release 1 and the rating flow on staging
+
+- `gate:task P5-14` PASS on `6cc9d71fe` (unit 7390, integration 9198, e2e 133); CI 52491305940 green; merge `dbca4d9d1`, main CI 52504628319 green.
+- Deploy 52505359094: attempt 1 cancelled after 5 min in GitHub's checkout, attempt 2 success. Staging: 24 addresses as before, 12 pages in a phone browser without an error of ours.
+- Countries release 2: flaky guard test fixed (KI-295; 1 failed before, 29 pass after), E2 helper with tests, pushed as `15c259123`; CI 52505475761 not finished.
+- NOT VERIFIED: signed-in pages, Sentry. Next: H-143 passed → server work; else step E2's forms.
