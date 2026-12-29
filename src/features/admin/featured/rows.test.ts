@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   bookingDefaults,
-  occupancyNow,
   type SlotSource,
   slotFields,
   slotRowView,
+  takenNow,
   windowFromFields,
 } from "./rows";
 
@@ -17,6 +17,7 @@ const slot = (over: Partial<SlotSource> = {}): SlotSource => ({
   id: "0b8f0c1e-1a1a-4c1c-9a1a-000000000001",
   shopName: "Brew & Bloom",
   shopCode: "BREW01",
+  country: "GB",
   startsAt: new Date(NOW.getTime() - H),
   endsAt: new Date(NOW.getTime() + 6 * D),
   cancelledAt: null,
@@ -86,7 +87,30 @@ describe("[P3-13] slot rows", () => {
       slot({ startsAt: new Date(NOW.getTime() + H) }),
       slot({ startsAt: new Date(NOW.getTime() - D), endsAt: NOW }),
     ];
-    expect(occupancyNow(rows, NOW)).toBe(2);
+    expect(takenNow(rows, NOW)).toEqual([{ country: "GB", taken: 2 }]);
+  });
+
+  it("[IC-2] the places taken are counted per country: the UK always, another while it has a slot running or ahead", () => {
+    expect(takenNow([], NOW)).toEqual([{ country: "GB", taken: 0 }]);
+    const rows = [
+      slot({ country: "PK", startsAt: new Date(NOW.getTime() + H) }),
+      slot({ country: "SA" }),
+      slot(),
+      slot({ country: "SA" }),
+      slot(),
+      slot(),
+      slot({ country: "IN", cancelledAt: NOW }),
+    ];
+    expect(takenNow(rows, NOW)).toEqual([
+      { country: "GB", taken: 3 },
+      { country: "SA", taken: 2 },
+      { country: "PK", taken: 0 },
+    ]);
+  });
+
+  it("[IC-2] a row outside the UK shows its country; a UK row doesn't", () => {
+    expect(slotRowView(slot({ country: "SA" }), NOW).country).toBe("Saudi Arabia");
+    expect(slotRowView(slot(), NOW).country).toBeNull();
   });
 });
 

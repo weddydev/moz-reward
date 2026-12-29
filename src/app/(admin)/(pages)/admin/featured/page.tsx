@@ -1,5 +1,5 @@
 import { FeaturedBoard } from "@/features/admin/featured/FeaturedBoard";
-import { occupancyNow, slotRowView } from "@/features/admin/featured/rows";
+import { slotRowView, takenNow } from "@/features/admin/featured/rows";
 import { londonDate } from "@/lib/time";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readFeaturedPage } from "@/server/services/featured-slots";
@@ -22,14 +22,14 @@ export default async function AdminFeaturedPage(): Promise<React.JSX.Element> {
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">Featured slots</h1>
         <p className="text-body text-ink-2">
-          Paid places in the offers feed: at most three shops at any moment. Payments are recorded
-          by hand once received.
+          Paid places in the offers feed: at most three shops in each country at any moment.
+          Payments are recorded by hand once received.
         </p>
       </div>
       <FeaturedBoard
         current={page.current.map((s) => slotRowView(s, now))}
         ended={page.ended.map((s) => slotRowView(s, now))}
-        takenNow={occupancyNow(page.current, now)}
+        taken={takenNow(page.current, now)}
         today={londonDate(now)}
       />
     </div>

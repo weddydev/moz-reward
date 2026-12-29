@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Three Featured places per country (IC-2 step B; migration 0162)
+
+Decision: the 3 places count per shop country, in the guard trigger and in the service. The advisory lock stays one for all countries. The admin board shows one "N of 3 places taken now" line per country: the UK always, another one while it has a running or upcoming slot.
+Why: a Saudi shop's paid place must not use up a UK one. One lock is simpler and bookings are rare. The trigger's own "full" refusal (reached only if service and trigger ever drift) doesn't name the country.
+Consequence / revisit when: after a rollback 0162 stays and the old service still refuses a 4th slot in all, so nothing breaks; the old board can then read "4 of 3".
+
 ## 2026-12-29 — A switch per country, apart from the demo (IC-1; docs/plans/countries.md)
 
 Decision: `SHOP_COUNTRIES` (a comma list of SA, IN, PK; the UK is always on) decides where new shops may apply and be approved and which countries' new phone numbers are taken, in every environment. `DEMO_MODE` keeps only the badge, the notice and `/demo-terms`. Staging and production have all three on.

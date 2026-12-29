@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -11,7 +12,7 @@ import { withScope } from "./_base";
 import type { ShopPlanGate } from "./plan-states";
 
 /**
- * Featured slots, admin side (P3-13, migration 0091). Admin owner and finance only (RLS featured_slots_admin_*).
+ * Featured slots, admin side (P3-13, migration 0091; three places per country, 0162). Admin owner and finance only (RLS featured_slots_admin_*).
  * The page's list runs inside the service's `adminRead` (audited); writes run in the service's transaction, which
  * writes the audit row. The guard trigger is the wall for the max-3 and one-slot-per-shop rules and the shop state;
  * the service checks the same first, under the same lock, for the admin's words.
@@ -23,6 +24,7 @@ export type SlotRow = {
   shopCode: ShopCode;
   shopName: string;
   shopStatus: string;
+  country: CountryCode;
   startsAt: Date;
   endsAt: Date;
   cancelledAt: Date | null;
@@ -39,6 +41,7 @@ const SLOT_COLUMNS = {
   shopCode: shops.shopCode,
   shopName: shops.name,
   shopStatus: shops.status,
+  country: shops.country,
   startsAt: featuredSlots.startsAt,
   endsAt: featuredSlots.endsAt,
   cancelledAt: featuredSlots.cancelledAt,
@@ -97,7 +100,13 @@ export async function lockSlots(scope: AdminScope, tx: Transaction): Promise<voi
   );
 }
 
-export type SlotShop = { id: string; shopCode: ShopCode; name: string; gate: ShopPlanGate };
+export type SlotShop = {
+  id: string;
+  shopCode: ShopCode;
+  name: string;
+  country: CountryCode;
+  gate: ShopPlanGate;
+};
 
 /** The shop an admin typed the code of, with its plan gate (the service reads the effective status from it). */
 // admin-scope: inside the audited slot write, reads only the one shop whose code the admin typed.
@@ -133,6 +142,7 @@ async function slotShopWhere(
           id: shops.id,
           shopCode: shops.shopCode,
           name: shops.name,
+          country: shops.country,
           status: shops.status,
           closedAt: shops.closedAt,
           type: plans.type,
@@ -149,6 +159,7 @@ async function slotShopWhere(
     id: row.id,
     shopCode: row.shopCode,
     name: row.name,
+    country: row.country,
     gate: {
       status: row.status,
       closedAt: row.closedAt,
@@ -157,12 +168,12 @@ async function slotShopWhere(
   };
 }
 
-/** The windows of every other slot that may share an instant with `[startsAt, endsAt)` (not cancelled). */
-// admin-scope: the audited slot write's overlap check over the slot table (no customer or shop data).
+/** The windows of every other slot in `country` that may share an instant with `[startsAt, endsAt)` (not cancelled). */
+// admin-scope: the audited slot write's overlap check over one country's slots (no customer or shop data).
 export async function overlappingSlots(
   scope: AdminScope,
   tx: Transaction,
-  v: { startsAt: Date; endsAt: Date; exceptId?: string },
+  v: { country: CountryCode; startsAt: Date; endsAt: Date; exceptId?: string },
 ): Promise<{ id: string; shopId: string; startsAt: Date; endsAt: Date }[]> {
   return withScope(
     scope,
@@ -175,8 +186,10 @@ export async function overlappingSlots(
           endsAt: featuredSlots.endsAt,
         })
         .from(featuredSlots)
+        .innerJoin(shops, eq(shops.id, featuredSlots.shopId))
         .where(
           and(
+            eq(shops.country, v.country),
             isNull(featuredSlots.cancelledAt),
             sql`${featuredSlots.startsAt} < ${v.endsAt.toISOString()}::timestamptz`,
             sql`${featuredSlots.endsAt} > ${v.startsAt.toISOString()}::timestamptz`,

@@ -156,7 +156,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 - **Refer a friend**: per-shop invite link with referral code. When the friend's first purchase at that shop is approved, both get the shop-defined bonus (or none if disabled). Cap 10 referral bonuses per referrer per month. Self-referral blocked (same user/device). Not re-earned after leaving and rejoining (§4).
 - **Monthly recap**: on the 1st (09:00 UK), customers with ≥1 visit last month get a recap card (visits, gold earned, ingots filled, favourite shop) + share.
 - **Open now / Directions**: weekly hours + special closures; "Closes soon" within 30 min.
-- **Featured slots**: admin-scheduled, max 3 concurrent, label "Featured".
+- **Featured slots**: admin-scheduled, max 3 concurrent in each shop country (IC-2), label "Featured".
 - **Weekly owner email**: Monday 09:00 UK, opt-out available.
 
 ## 11. Receipts, share cards, exports

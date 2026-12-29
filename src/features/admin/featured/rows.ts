@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/Badge";
 import { fromLondonFields, londonFields } from "@/features/offers/editor-model";
 import { formatDay } from "@/lib/billing";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
 import { type SlotPhase, slotPhase } from "@/lib/featured-slots";
 import { formatDateTime } from "@/lib/format-date";
 import { formatPence } from "@/lib/money";
@@ -25,6 +26,7 @@ export type SlotSource = {
   id: string;
   shopName: string;
   shopCode: string;
+  country: CountryCode;
   startsAt: Date;
   endsAt: Date;
   cancelledAt: Date | null;
@@ -39,6 +41,8 @@ export type SlotRowView = {
   id: string;
   shop: string;
   code: string;
+  /** The shop's country in words, or null in the UK. */
+  country: string | null;
   startsAt: string;
   endsAt: string;
   /** "7 Dec 2026, 09:00 to 13 Dec 2026, 10:00" (UK time). */
@@ -67,6 +71,7 @@ export function slotRowView(s: SlotSource, now: Date): SlotRowView {
     id: s.id,
     shop: s.shopName,
     code: s.shopCode,
+    country: s.country === "GB" ? null : COUNTRIES[s.country].name,
     startsAt: s.startsAt.toISOString(),
     endsAt: s.endsAt.toISOString(),
     when: `${formatDateTime(s.startsAt)} to ${formatDateTime(s.endsAt)}`,
@@ -88,9 +93,20 @@ export function slotRowView(s: SlotSource, now: Date): SlotRowView {
   };
 }
 
-/** Places of the 3 taken at `now` (running, not cancelled). */
-export const occupancyNow = (slots: readonly SlotSource[], now: Date): number =>
-  slots.filter((s) => slotPhase(s, now) === "running").length;
+/** How many of a country's 3 places are taken. */
+export type CountryPlaces = { country: CountryCode; taken: number };
+
+/**
+ * Places taken at `now` (running, not cancelled) per country (IC-2: each has its own 3): the UK always, another one
+ * while it has a running or upcoming slot.
+ */
+export function takenNow(slots: readonly SlotSource[], now: Date): CountryPlaces[] {
+  return COUNTRY_CODES.flatMap((country) => {
+    const phases = slots.filter((s) => s.country === country).map((s) => slotPhase(s, now));
+    const taken = phases.filter((p) => p === "running").length;
+    return country === "GB" || taken > 0 || phases.includes("upcoming") ? [{ country, taken }] : [];
+  });
+}
 
 /** The form's four UK fields. */
 export type SlotFields = { startDate: string; startTime: string; endDate: string; endTime: string };

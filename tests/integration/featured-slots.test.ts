@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import type { CountryCode } from "@/lib/countries";
 import { FEATURED_MESSAGES } from "@/lib/featured-slots";
 import { newId } from "@/lib/id";
 import { addDays, londonDate } from "@/lib/time";
@@ -149,7 +151,7 @@ describe("[P3-13] booking: max 3 at any instant, one slot per shop", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const lost = results.find((r) => r.status === "rejected");
     expect(isAppError(lost?.reason) && lost.reason.code).toBe("CONFLICT");
-    expect(isAppError(lost?.reason) && lost.reason.message).toBe(FEATURED_MESSAGES.full);
+    expect(isAppError(lost?.reason) && lost.reason.message).toBe(FEATURED_MESSAGES.full());
     expect(await db().select().from(featuredSlots)).toHaveLength(3);
   });
 
@@ -158,7 +160,7 @@ describe("[P3-13] booking: max 3 at any instant, one slot per shop", () => {
     for (let i = 0; i < 3; i++) await book(owner, await shopCode(), win(0, 2, b));
     const fourth = await shopCode();
     const oneMinute = { startsAt: iso(b + 2 * HOUR - MIN), endsAt: iso(b + 4 * HOUR) };
-    expect(await messageOf(() => book(owner, fourth, oneMinute))).toBe(FEATURED_MESSAGES.full);
+    expect(await messageOf(() => book(owner, fourth, oneMinute))).toBe(FEATURED_MESSAGES.full());
     // Touching: the end is exclusive, so [0,2) and [2,4) share no instant.
     expect((await book(owner, fourth, win(2, 4, b))).slotId).toBeTruthy();
 
@@ -333,7 +335,7 @@ describe("[P3-13] move, cancel, payment", () => {
     // Moving into a full window is refused like a booking.
     for (let i = 0; i < 3; i++) await book(owner, await shopCode(), win(10, 12, b));
     expect(await messageOf(() => editSlot(owner, { slotId, ...win(10, 11, b) }, IP))).toBe(
-      FEATURED_MESSAGES.full,
+      FEATURED_MESSAGES.full(),
     );
 
     const now = Date.now();
@@ -532,7 +534,7 @@ describe("[P3-13] migration 0091's guard and walls, straight against the databas
         insert(owner, shops[3]?.id ?? "", win(1, 3, b).startsAt, win(1, 3, b).endsAt),
       ),
     );
-    expect(full).toMatchObject({ code: "CONFLICT", message: FEATURED_MESSAGES.full });
+    expect(full).toMatchObject({ code: "CONFLICT", message: FEATURED_MESSAGES.full() });
     const twice = guardError(
       await errOf(() => insert(owner, shops[0]?.id ?? "", iso(b + HOUR), iso(b + 5 * HOUR))),
     );
@@ -658,5 +660,132 @@ describe("[P3-13] migration 0091's guard and walls, straight against the databas
       expect(await codeOf(() => readFeaturedPage(scope))).toBe("FORBIDDEN");
       expect(await codeOf(() => book(scope, shop, w))).toBe("FORBIDDEN");
     }
+  });
+});
+
+describe("[IC-2] three places per country (migration 0162)", () => {
+  const shopIn = async (country: CountryCode) => {
+    const shop = await makeShop({ country });
+    return { id: shop.id, code: shop.shopCode };
+  };
+  const insert = (scope: AdminScope, shopId: string, w: { startsAt: string; endsAt: string }) =>
+    withScope(scope, (q) =>
+      q.execute(sql`INSERT INTO featured_slots (id, shop_id, starts_at, ends_at)
+                    VALUES (${newId()}, ${shopId}, ${w.startsAt}::timestamptz, ${w.endsAt}::timestamptz)`),
+    );
+
+  it("[IC-2] three UK slots leave Saudi Arabia its own three; the 4th of either country is refused in words", async () => {
+    const b = base();
+    for (let i = 0; i < 3; i++) await book(owner, await shopIn("GB"), win(0, 4, b));
+    for (let i = 0; i < 3; i++) await book(finance, await shopIn("SA"), win(0, 4, b));
+    expect(await messageOf(async () => book(owner, await shopIn("GB"), win(1, 3, b)))).toBe(
+      FEATURED_MESSAGES.full(),
+    );
+    const refused = await messageOf(async () => book(owner, await shopIn("SA"), win(1, 3, b)));
+    expect(refused).toBe(FEATURED_MESSAGES.full("SA"));
+    expect(refused).toContain("Saudi Arabia");
+    // One shop still holds one slot at a time, and a move into a full window counts its own country only.
+    const pk = await shopIn("PK");
+    const { slotId } = await book(owner, pk, win(10, 12, b));
+    expect(await messageOf(() => book(owner, pk, win(11, 13, b)))).toBe(
+      FEATURED_MESSAGES.shopOverlap,
+    );
+    await editSlot(owner, { slotId, ...win(1, 3, b) }, IP);
+    const late = await book(owner, await shopIn("SA"), win(10, 12, b));
+    expect(
+      await messageOf(() => editSlot(owner, { slotId: late.slotId, ...win(1, 3, b) }, IP)),
+    ).toBe(FEATURED_MESSAGES.full("SA"));
+  });
+
+  it("[IC-2] the trigger alone counts per country, at a later start inside the window too", async () => {
+    const b = base();
+    const max = { code: "23514", constraint: "featured_slots_max" };
+    for (const country of ["GB", "SA"] as const) {
+      for (let i = 0; i < 3; i++) {
+        const shop = await shopIn(country);
+        expect(await pgOf(() => insert(owner, shop.id, win(2, 4, b)))).toEqual({});
+      }
+    }
+    for (const country of ["GB", "SA"] as const) {
+      const fourth = await shopIn(country);
+      expect(await pgOf(() => insert(finance, fourth.id, win(0, 3, b)))).toEqual(max);
+      expect(await pgOf(() => insert(finance, fourth.id, win(3, 5, b)))).toEqual(max);
+    }
+    const india = await shopIn("IN");
+    expect(await pgOf(() => insert(finance, india.id, win(0, 3, b)))).toEqual({});
+  });
+
+  it("[IC-2] two admins booking a country's last place at once: exactly one succeeds, by the service and by the trigger alone", async () => {
+    const b = base();
+    for (let i = 0; i < 3; i++) await book(owner, await shopIn("GB"), win(0, 40, b));
+    for (let i = 0; i < 2; i++) await book(owner, await shopIn("SA"), win(0, 40, b));
+    const [c, d, e, f] = [
+      await shopIn("SA"),
+      await shopIn("SA"),
+      await shopIn("SA"),
+      await shopIn("SA"),
+    ];
+    const service = await Promise.allSettled([
+      book(owner, c, win(0, 4, b)),
+      book(finance, d, win(1, 5, b)),
+    ]);
+    expect(service.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const lost = service.find((r) => r.status === "rejected");
+    expect(isAppError(lost?.reason) && lost.reason.message).toBe(FEATURED_MESSAGES.full("SA"));
+    const direct = await Promise.all([
+      pgOf(() => insert(owner, e.id, win(20, 24, b))),
+      pgOf(() => insert(finance, f.id, win(21, 25, b))),
+    ]);
+    expect(direct.filter((r) => r.code === undefined)).toHaveLength(1);
+    expect(direct.filter((r) => r.constraint === "featured_slots_max")).toHaveLength(1);
+  });
+
+  it("[IC-2] 0162 changes no slot (booked, running, paid, cancelled, ended) and keeps the guard's rights", async () => {
+    const now = Date.now();
+    const at = (h: number): Date => new Date(now + h * HOUR);
+    await book(owner, await shopIn("GB"), win(0, 2));
+    await rawSlot((await shopIn("SA")).id, at(-2), at(5));
+    await rawSlot((await shopIn("PK")).id, at(-9), at(-5));
+    const paid = await book(owner, await shopIn("GB"), win(0, 2));
+    await recordSlotPayment(
+      finance,
+      {
+        slotId: paid.slotId,
+        payment: {
+          amountPence: 12_000,
+          method: "cash",
+          reference: null,
+          paidOn: londonDate(new Date()),
+        },
+      },
+      IP,
+    );
+    const cancelled = await book(owner, await shopIn("IN"), win(0, 2));
+    await cancelSlot(owner, { slotId: cancelled.slotId }, IP);
+    const rows = () => db().select().from(featuredSlots).orderBy(asc(featuredSlots.id));
+    const guard = async () => {
+      const [row] = [
+        ...(await db().execute(sql`
+          SELECT p.prosecdef AS secdef, p.proconfig AS config, pg_get_userbyid(p.proowner) AS owner,
+                 ARRAY(SELECT a.grantee::regrole::text
+                         FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                        WHERE a.grantee <> p.proowner ORDER BY 1) AS grants
+            FROM pg_proc p WHERE p.oid = 'public.featured_slots_guard()'::regprocedure`)),
+      ];
+      return row;
+    };
+    const before = { rows: await rows(), guard: await guard() };
+    expect(before.rows).toHaveLength(5);
+    expect(before.guard).toMatchObject({
+      secdef: false,
+      config: ["search_path=pg_catalog, public, pg_temp"],
+      grants: [],
+    });
+    const file = readFileSync("drizzle/0162_ic_2_featured_per_country.sql", "utf8");
+    await db().transaction(async (tx) => {
+      for (const statement of file.split("--> statement-breakpoint"))
+        await tx.execute(sql.raw(statement));
+    });
+    expect({ rows: await rows(), guard: await guard() }).toEqual(before);
   });
 });
