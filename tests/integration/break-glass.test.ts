@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, like, sql } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 import {
   type BreakGlassInput,
   breakGlassInputSchema,
@@ -336,6 +346,14 @@ describe("[P5-07] break-glass sign-in alerts (MED-9)", () => {
     });
     expect(mail.subject).toContain("auth.break_glass_sign_in");
     expect(Date.now() - started).toBeLessThan(60_000);
+  });
+
+  it("[P5-14] W3: is created and signs in while the site is private, without being on the allow list", async () => {
+    vi.stubEnv("SITE_ACCESS", "private");
+    vi.stubEnv("ACCESS_ALLOWLIST", "nobody@test.moz.invalid");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await freshBreakGlass();
+    expect(hasSession(await signIn())).toBe(true);
   });
 
   it("[P5-07] two sign-ins are two alerts (not deduplicated)", async () => {

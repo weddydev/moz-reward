@@ -250,6 +250,13 @@ export const serverEnvSchema = z
      */
     DEMO_MODE: z.literal("1").optional(),
     /**
+     * W3: production closed to strangers (server/security/site-access.ts, which reads both at call time and says what
+     * an absent or bad value means). Never a boot failure: this schema is shared with the worker and the CLIs, which
+     * get neither. The list is personal data: never logged or echoed.
+     */
+    SITE_ACCESS: optional,
+    ACCESS_ALLOWLIST: optional,
+    /**
      * DI-06: the Android app's Google Play listing, once it is live (H-125). Set → the customer install page shows
      * "Get it on Google Play"; unset (staging today) → no Play link. Only a Play Store details URL is accepted.
      */

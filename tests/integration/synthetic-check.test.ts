@@ -1,5 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 import * as authRoute from "@/app/api/auth/[...all]/route";
 import { newId } from "@/lib/id";
@@ -35,6 +35,15 @@ beforeEach(async () => {
 const headersWith = (cookie: string): Headers => new Headers({ cookie });
 
 describe("[P5-12] synthetic session (scripts/lib/synthetic-session.ts)", () => {
+  it("[P5-14] W3: is minted and accepted while the site is private", async () => {
+    vi.stubEnv("SITE_ACCESS", "private");
+    vi.stubEnv("ACCESS_ALLOWLIST", "nobody@test.moz.invalid");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const s = await mintSyntheticSession();
+    const session = await sessionFromHeaders(headersWith(`${s.cookieName}=${s.cookie}`));
+    expect(session?.user.id).toBe(SYNTHETIC_USER_ID);
+  });
+
   it("[P5-12] mints one customer session the app accepts, expiring in 15 minutes; a new run replaces it", async () => {
     const before = Date.now();
     const s = await mintSyntheticSession();
