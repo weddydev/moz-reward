@@ -1,6 +1,6 @@
 # Production: first deploy, and closed to strangers (go-live points 5, 7 and 8)
 
-Lane A, 29 Dec 2026. **On paper only:** nothing here is started, and points 5 and 7 need talha.syed's yes. Read from `origin/wip/P5-12` (`a096d616a`), `origin/wip/fu-B-signout` (`7285de2f`) and main. "(unverified)" = general knowledge or a note, not checked in a file or on the server.
+Lane A, 29 Dec 2026. **On paper only:** nothing here is started, and points 5 and 7 need talha.syed's yes (given 29 Dec for point 5 and steps 7.0 to 7.5, §6). Read from `origin/wip/P5-12` (`a096d616a`), `origin/wip/fu-B-signout` (`7285de2f`) and main. "(unverified)" = general knowledge or a note, not checked in a file or on the server.
 
 **Two rules for the whole plan**
 1. **Staging keeps all its data and stays as it is** (talha.syed). §4 lists everything that could touch it.
@@ -30,7 +30,7 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 
 ## 2. Point 5: the server session on staging
 
-Quiet hour, inside `pnpm parallel staging freeze`, by lane A. Not between 02:15 and 04:45 UK (dump, Sunday base backup, 04:30 reboot). First write down the running release and the `staging` DNS record.
+Any hour (talha.syed, 29 Dec, §6 D2), inside `pnpm parallel staging freeze`, by lane A. Not between 02:15 and 04:45 UK (dump, Sunday base backup, 04:30 reboot). First write down the running release and the `staging` DNS record.
 
 | # | Step | Changes | Check | Undo |
 |---|---|---|---|---|
@@ -155,16 +155,18 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 
 ## 6. Decisions for talha.syed
 
-| | Question | Suggested |
-|---|---|---|
-| D1 | How production is closed to strangers | B; the maintenance page stays until it is live |
-| D2 | Yes to the server session, and which quiet hour, with Badshah reachable for the passphrase; a few seconds of staging downtime accepted | first evening both are free, finished before 02:00 UK |
-| D3 | May 7.0 to 7.5 follow on another day without a new yes | yes, if point 5 ended with an equal count |
-| D4 | Split the shared daily email limit | production 300, staging 100 |
-| D5 | Browser error reports on for production before the page comes off | yes |
-| D6 | Limit admin sign-in to known IP addresses | not while private; two-step stays |
-| D7 | Mailbox of the break-glass admin (question 11) | the shared Gmail behind `security@` |
-| D8 | Who is on the first list | both developers and their test addresses, not the client |
+**Answered by talha.syed, 29 Dec 2026.**
+
+| | Question | Suggested | Answer |
+|---|---|---|---|
+| D1 | How production is closed to strangers | B; the maintenance page stays until it is live | "Whichever is best", not much work, and mostly Claude's work: **B**, kept small |
+| D2 | Yes to the server session, and which quiet hour, with Badshah reachable for the passphrase; a few seconds of staging downtime accepted | first evening both are free, finished before 02:00 UK | **Yes, at any hour**: staging is not in use right now and this must not hold us up. The freeze, the backup and the counts stay, and so does the 02:15 to 04:45 UK gap (the server's own backup and reboot). Holds until talha.syed says staging is in use again |
+| D3 | May 7.0 to 7.5 follow on another day without a new yes | yes, if point 5 ended with an equal count | **Yes**, on the condition suggested |
+| D4 | Split the shared daily email limit | production 300, staging 100 | **Yes**, for now |
+| D5 | Browser error reports on for production before the page comes off | yes | **Yes** |
+| D6 | Limit admin sign-in to known IP addresses | not while private; two-step stays | **No**, not wanted; two-step sign-in stays |
+| D7 | Mailbox of the break-glass admin (question 11) | the shared Gmail behind `security@` | **The shared test mailbox for now**; after launch it goes to the client (T-26, C-234) |
+| D8 | Who is on the first list | both developers and their test addresses, not the client | **Yes**, as suggested |
 
 ## 7. Before the yes to the server session
 

@@ -3560,3 +3560,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - `wip/P5-12-r2` `5084b3e84`: redirect check retries and runs after the direct-IP probes, SECURITY's origin line, the rehearsal closes the firewall first. Two new tests failed first; 217 passed in four files; `pnpm check` passed in the hook.
 - NOT VERIFIED: CI 52407780876 (queued) and 52406324392 (running), a security review of this commit, the rehearsal on a real VM.
+
+## 2026-12-29 (06:45 IST) — lane A — talha.syed's answers saved
+
+- D1 to D8 and questions 6, 7, 8, 10, 11, 13, 15 answered (plan §6, HUMAN_TASKS, DECISIONS); T-26 and C-234 opened; two questions passed to Badshah by signal.
+- CI 52406324392 (`0ff33a1bd`) and 52407780876 (`5084b3e84`) are green. Full branch run: 157 job minutes (`gh run view`).
+- Open: H-51 and H-53 wait for a yes; `pnpm ci:usage --minutes` gave no result within 100 s (C-43). No code changed.

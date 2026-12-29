@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Production answers, and the repository goes private at launch (human talha.syed)
+
+Decision: (1) D1 to D8 of `docs/plans/production-first-deploy.md` §6 are answered there: allowlist in the app, server work at any hour, steps 7.0 to 7.5 without a new yes, no IP limit for admins, break-glass mail in our test mailbox until the client takes it (T-26). (2) Sign-in links keep the failover to Brevo; password reset stays Resend only. (3) The repository stays public until everything is done, then the **same** repository is switched to private; no new repository, nothing deleted.
+Why: (3) public runners are free. Measured 29 Dec: a full branch run is about 157 job minutes, the main run after it about 5, so private Free (2,000 a month) covers about 12 releases. A new repository would need every secret and deploy setting again.
+Consequence / revisit when: C-43 at the switch: trim the scheduled runs, `ci:usage` bounded, and a way to deploy when the minutes run out (a small paid limit, or a runner of our own), because deploys run through Actions.
+
 ## 2026-12-28 — Google sign-in published with staging's links (H-28b)
 
 Decision: the OAuth app is "In production" now; its home page, privacy and terms links point at staging, without a logo, until production runs.
