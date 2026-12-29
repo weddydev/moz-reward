@@ -33,7 +33,7 @@ Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 1
 ### Summary
 Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
-- none yet
+- W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
 ### Parked (needs you)
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
