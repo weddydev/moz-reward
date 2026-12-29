@@ -29,19 +29,15 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-28 · started 22:54 · ended 00:02 on 29 Dec; started again 00:03 on 29 Dec · ended 04:54 (waiting for H-143; session at its size limit)
+Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 12:00 (talha.syed, this run only) · restart timer 09:06
 ### Summary
-Go-live point 1, forgotten password for shop teams and admins, is on staging and checked signed out. Point 2, the server work, is rebased and its CI was green; one small key fix on top is in CI. Point 5: the first four server steps are done on staging, with every row and photo still there. The restore test by Badshah (H-143) comes next; nothing more happens on the server before it.
+Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
-- fu-A-pwreset, go-live point 1: merge `a9dd7df40`, CI 52349145807 green, Deploy 52356687424
-- Point 5, steps 1 to 4 (fresh backup, counts, server setup, continuous backups), 04:33 to 04:44. My setup run removed Badshah's second SSH key for about two minutes; restored and fixed at the cause (KI-294)
-- Release 2 of the Tunnel move: its small fixes are in, `5084b3e84`, CI 52407780876 queued
-- Points 7 and 8 on paper: `docs/plans/production-first-deploy.md`
+- none yet
 ### Parked (needs you)
-- Eight decisions for production, D1 to D8 in `docs/plans/production-first-deploy.md` §6, each with a suggested answer; D1 (how it is closed to strangers) first
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
-- Two medium findings of the security review go to "before real customers" instead of holding the landing: a longer retry for reset mail, and an email limit that counts Resend alone (FOLLOWUPS)
+- Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting
 ### Awaiting sign-off
