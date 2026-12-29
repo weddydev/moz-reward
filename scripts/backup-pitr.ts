@@ -537,16 +537,26 @@ export function scratchSizes(
   return { restore, data, memory: restore + data + 512 * MIB };
 }
 
-/** The three failures we name; any other server output stays in the container (it can quote row values). */
+/**
+ * The scratch container's process limits. `--init`: wal-g leaves one orphaned prefetch process per WAL file, and
+ * `sleep` as PID 1 never reaps them, so a replay of more than ~250 files hit the limit and broke off (KI-400).
+ */
+export const SCRATCH_LIMITS = ["--init", "--cpus", "1", "--pids-limit", "256"];
+
+/** The failures we name; any other server output stays in the container (it can quote row values). */
 export function recoveryFailure(serverLog: string, target: PitrTarget): string {
+  // Our own limits first: a restore_command that fails on them reads to Postgres as "the WAL ends here".
+  if (/No space left on device/.test(serverLog)) {
+    return "the scratch container ran out of room during the replay: a limit of this test, not of the backup (KI-400)";
+  }
+  if (/Resource temporarily unavailable/.test(serverLog)) {
+    return "the scratch container ran out of processes during the replay: a limit of this test, not of the backup (KI-400)";
+  }
   if (
     target !== "latest" &&
     /recovery ended before configured recovery target was reached/.test(serverLog)
   ) {
     return `the archived WAL ends before ${target.toISOString()}: it is not archived yet, or was uploaded more than ${String(WAL_SLACK_MS / 60_000)} min after that time`;
-  }
-  if (/No space left on device/.test(serverLog)) {
-    return "the scratch container ran out of room during the replay: a limit of this test, not of the backup (KI-400)";
   }
   return "the point-in-time recovery stopped with an error (server log withheld: it can quote data)";
 }
@@ -1157,7 +1167,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         [
           "run", "-d", "--name", container, "--network", "none", "--read-only", "--cap-drop", "ALL",
           "--security-opt", "no-new-privileges:true", "--user", "999:999",
-          "--memory", String(memory), "--memory-swap", String(memory), "--cpus", "1", "--pids-limit", "256",
+          "--memory", String(memory), "--memory-swap", String(memory), ...SCRATCH_LIMITS,
           ...(volume
             ? ["-v", `${volume}:${DATA_ROOT}`]
             : tmpfs(DATA_ROOT, `uid=999,gid=999,mode=0700,size=${String(dataBytes)}`)),
