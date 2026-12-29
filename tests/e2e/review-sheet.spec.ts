@@ -101,7 +101,8 @@ for (const stars of [1, 5]) {
     const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
-    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
+    // A double tap: the second one must not press Send or Skip, which come up in the same place (P5-14 W8).
+    await sheet.getByTestId("review-submit").dblclick(); // fix-qa-1212 Customer 8
     const ask = askOf(page, shop.name);
     await ask.getByRole("button", { name: "Quick service" }).click();
     await ask.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
@@ -240,7 +241,8 @@ test("[P5-14] W8: [J5] text at 200%, 320 and 390 px, reduced motion: Post on Goo
       const button = ask.getByRole("button", { name: next, exact: true });
       await expect(button).toBeInViewport({ ratio: 1, ...SETTLE });
       if (next === "Skip") await shoot(`review-ask-200-${String(width)}`, { fullPage: false });
-      await button.click();
+      // By key: with no motion to wait for, a robot's click can come inside the double-tap guard.
+      await button.press("Enter");
       await expect(ask).toBeHidden({ timeout: SERVER_MS });
       const after = next === "Skip" ? sheet : heardOf(page);
       await expect(after).toBeVisible({ timeout: SERVER_MS });
@@ -309,7 +311,8 @@ test("[P5-14] W8: [J5] a shop without a Place ID: no Google button after Skip or
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click();
-  await askOf(page, name).getByRole("button", { name: "Skip" }).click();
+  // A double tap: the second one must not press what comes up under it.
+  await askOf(page, name).getByRole("button", { name: "Skip" }).dblclick();
   const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
   await expect(toShop).toBeVisible(SETTLE);
   await expect(page.getByRole("button", { name: "Post on Google" })).toHaveCount(0);
@@ -571,7 +574,8 @@ test.describe("Review help unavailable", () => {
     await expect(ask.getByLabel("Add a note (optional)")).toHaveValue(words);
     await ask.getByRole("button", { name: "Skip" }).click();
     const popup = page.waitForEvent("popup");
-    await sheet.getByRole("button", { name: "Post on Google" }).click();
+    // By key: a robot's click can come inside the double-tap guard (no motion to wait for).
+    await sheet.getByRole("button", { name: "Post on Google" }).press("Enter");
     await (await popup).close();
     await expect(page.locator("html")).toHaveAttribute("data-copied", words);
     await sheet.getByRole("button", { name: "Send to the shop privately" }).click();

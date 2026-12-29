@@ -1,7 +1,7 @@
 "use client";
 
 import { Clock, HeartHandshake } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
@@ -46,6 +46,11 @@ const [SEND] = ASK_CHOICES;
  * brings. No step, and nothing in one, depends on which rating it is (COMPLIANCE §1).
  */
 type Step = "stars" | "ask" | "sent" | "choices";
+
+/** A second tap this soon after a step changed was meant for the button that was there before. */
+const DOUBLE_TAP_MS = 300;
+/** How late a busy page may deliver a double-click's second click, which says so itself (`detail` 2). */
+const LATE_DOUBLE_CLICK_MS = 1000;
 
 export type ReviewShop = { id: string; name: string; placeId: string | null };
 
@@ -152,6 +157,21 @@ export default function ReviewSheet({
   const messageRef = useRef<HTMLParagraphElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
   const sent = step === "sent";
+  /**
+   * Each step's buttons stand where the last one's were, so a double tap on Submit would press Send or Skip, and one
+   * on Skip would send or open Google (P5-14 W8). A keyboard's or screen reader's press (`detail` 0) always counts.
+   */
+  const steppedAt = useRef(0);
+  useLayoutEffect(() => {
+    steppedAt.current = performance.now();
+  }, [step]);
+  const dropSecondTap = (e: MouseEvent): void => {
+    const since = performance.now() - steppedAt.current;
+    if ((e.detail > 0 && since < DOUBLE_TAP_MS) || (e.detail > 1 && since < LATE_DOUBLE_CLICK_MS)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
   // Kept while the sheet is open and unsent; closing it (Back too) or sending it lets the draft go.
   useEffect(() => {
     const storage = browserQueueStorage();
@@ -332,6 +352,7 @@ export default function ReviewSheet({
             <div
               ref={actionsRef}
               tabIndex={-1}
+              onClickCapture={dropSecondTap}
               className="flex w-full flex-col gap-3 shadow-none! outline-none!"
               data-testid="review-actions"
             >
@@ -447,7 +468,11 @@ export default function ReviewSheet({
         // Submit, which opened it, is gone after Send or Skip.
         fallbackFocus={() => messageRef.current ?? actionsRef.current}
         footer={
-          <div className="flex w-full flex-col gap-3" data-testid="review-ask-actions">
+          <div
+            className="flex w-full flex-col gap-3"
+            onClickCapture={dropSecondTap}
+            data-testid="review-ask-actions"
+          >
             <RatingChoices
               rating={stars}
               choices={ASK_CHOICES}

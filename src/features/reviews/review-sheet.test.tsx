@@ -1206,3 +1206,65 @@ describe("[P3-02] Help me write it", () => {
       expect(screen.getByRole("button", { name })).toBeEnabled();
   });
 });
+
+describe("[P5-14] W8: a double tap never presses the button that takes the pressed one's place", () => {
+  const tap = async (name: string, detail: 0 | 1 | 2) => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }), { detail });
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  };
+  /** Moves the clock the sheet reads on by `ms`. */
+  let wait: (ms: number) => void;
+  beforeEach(() => {
+    let now = 5000;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    wait = (ms) => {
+      now += ms;
+    };
+  });
+
+  it.each(["Send to the shop", "Skip"])(
+    "[P5-14] W8: Submit's second tap leaves %s alone; a tap a moment later counts",
+    async (name) => {
+      sheet();
+      pick(1);
+      wait(1500);
+      await tap("Submit rating", 1);
+      wait(120);
+      await tap(name, 1);
+      // A mouse's double-click may arrive later on a busy page, and says so itself.
+      wait(400);
+      await tap(name, 2);
+      expect(action).not.toHaveBeenCalled();
+      expect(ask()).toBeInTheDocument();
+      await tap(name, 1);
+      expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+      expect(action).toHaveBeenCalledTimes(name === "Skip" ? 0 : 1);
+    },
+  );
+
+  it("[P5-14] W8: Skip's second tap sends nothing and opens no Google", async () => {
+    sheet();
+    rate(5);
+    wait(1500);
+    await tap("Skip", 1);
+    wait(200);
+    await tap("Send to the shop privately", 2);
+    await tap("Post on Google", 1);
+    expect(action).not.toHaveBeenCalled();
+    expect(openTab).not.toHaveBeenCalled();
+    wait(100);
+    await tap("Post on Google", 1);
+    expect(openTab).toHaveBeenCalledOnce();
+  });
+
+  it("[P5-14] W8: a keyboard or screen reader press (no pointer) counts at once", async () => {
+    sheet();
+    pick(3);
+    await tap("Submit rating", 0);
+    await tap("Skip", 0);
+    await tap("Send to the shop privately", 0);
+    expect(action).toHaveBeenCalledOnce();
+  });
+});
