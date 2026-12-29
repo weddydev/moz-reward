@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { AGE_MESSAGES, DELETE_ACCOUNT_PATH } from "@/lib/age";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
 
-const LINK = "hit-44 inline-flex min-h-10 items-center underline underline-offset-2";
+const LINK = "hit-44 inline-flex min-h-11 items-center underline underline-offset-2";
 
 /** IC-4: the Terms of Use box, never ticked for the customer. Both pages open in a new tab: what was typed stays. */
 export function JoinTerms({
