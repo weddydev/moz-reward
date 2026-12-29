@@ -1,6 +1,6 @@
 # Go live: the one list (human talha.syed, 27 Dec 2026)
 
-**The rule:** only what is on list 1 is worked on until production is live. Everything else waits. The version that goes live is a usable one: everything in it works, nothing is broken or missing. Live means running on production **but private**: talha.syed gives it to the client later, and no real customer or shop uses it before list 2 is done.
+**The rule:** list 1 comes first until production is live. **Since 29 Dec (talha.syed):** a lane whose list 1 work waits for a person or the other lane takes the next free item of the work pool below; it doesn't stop. The version that goes live is a usable one: everything in it works, nothing is broken or missing. Live means running on production **but private**: talha.syed gives it to the client later, and no real customer or shop uses it before list 2 is done.
 
 This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" part no longer holds the launch) and the five-stage proposal of 25 Dec.
 
@@ -35,9 +35,28 @@ Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included
 
 Staging stays as it is when production goes live, and runs on its own: no staging data is deleted, moved or reset, and `staging.mozrewards.com` keeps its address. The client keeps using **staging only**; the live link is not given to the client until talha.syed gives it. Changes go on after go-live, on staging first. CLAUDE.md "Staging stays unbroken" therefore applies after production is up too, not only "until production takes over". Production has its own database, storage and keys on the same server, and is deployed by hand only, never by a push to main.
 
+## Work pool (human talha.syed, 29 Dec 2026)
+
+Take the first free row you can do without waiting for anyone. Write your lane and the time in "Taken by", push, then start; clear it or write "done" at the end. An unstarted row of the other lane may be taken after a signal row.
+
+| # | Work | Details | Taken by |
+|---|---|---|---|
+| W1 | Security review of `wip/P5-12-r2` | `production-first-deploy.md` §2 step 10 | Lane A, 29 Dec |
+| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec |
+| W3 | Point 8: the lock against strangers | the same file, §5 option B | Lane A, 29 Dec |
+| W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec (was lane B) |
+| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal texts as drafts, invoice tax wording when the accountant gives it | Lane A, 29 Dec (was lane B) |
+| W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | free, per batch |
+| W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free |
+| W8 | Rating flow, the shop hears first | `rating-flow.md`; not shown to real customers before the solicitor's answer | free |
+| W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
+| B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B |
+| B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
+| B3 | Badshah's human tasks: H-143, H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
+
 ## How we work until list 1 is done
 
-1. No other item is started, by either lane. **One exception (human talha.syed, 27 Dec):** when the fixes of point 3 are on staging, lane B's Claude builds phase IC, more countries (`docs/plans/countries.md`). It never holds up list 1: the countries stay switched off on production, and a list 1 item always goes first. A flaky test is only touched when it blocks one of these releases.
+1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1, and the countries stay switched off on production. A flaky test is only touched when it blocks one of these releases.
 2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.

@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Free work goes on while the go-live list waits; countries move to lane A (human talha.syed)
+
+Decision: one work pool in `docs/plans/go-live.md`; a lane blocked on list 1 takes the next free row instead of stopping. Lane A builds phase IC. Replaces "no other item is started" (27 Dec).
+Why: Badshah has the human tasks, the staging walk, its faults and production's human steps; lane A would have stood still.
+Consequence / revisit when: more lands on main before production, so `wip/P5-12` and its second release are rebased and get a new CI run before they land. Production is live: the pool simply goes on.
+
 ## 2026-12-29 — Production answers, and the repository goes private at launch (human talha.syed)
 
 Decision: (1) D1 to D8 of `docs/plans/production-first-deploy.md` §6 are answered there: allowlist in the app, server work at any hour, steps 7.0 to 7.5 without a new yes, no IP limit for admins, break-glass mail in our test mailbox until the client takes it (T-26). (2) Sign-in links keep the failover to Brevo; password reset stays Resend only. (3) The repository stays public until everything is done, then the **same** repository is switched to private; no new repository, nothing deleted.

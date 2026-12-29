@@ -288,7 +288,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 - [ ] P5 definition of done met and demo delivered
 
 ## IC — More countries (human talha.syed, 27 Dec 2026: approved, bare minimum)
-Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India and Pakistan, no other country; English only. IC-6 was dropped (talha.syed, 27 Dec). Lane B, after point 3 of `docs/plans/go-live.md`.
+Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India and Pakistan, no other country; English only. IC-6 was dropped (talha.syed, 27 Dec). Lane A (talha.syed, 29 Dec; was lane B), work pool W4 and W5 of `docs/plans/go-live.md`.
 
 - [ ] IC-1 · A switch per country on production, apart from the demo
 - [ ] IC-2 · Each country sees its own shops, offers and Featured places

@@ -67,6 +67,6 @@ Not built: other languages, right-to-left, online payment, local e-invoicing, st
 - **Badshah:** the country journeys on a phone (part of IC-7), nothing before.
 
 ## Order
-1. Lane A goes on with the go-live list. 2. Lane B's Claude does the 10 fixes, then this phase in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. Each country is switched on when its sign-off is in, after point 7 of `go-live.md`.
+1. The go-live list comes first. 2. **Lane A's Claude builds this phase (talha.syed, 29 Dec; was lane B)**, whenever its go-live work waits, in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. Each country is switched on when its sign-off is in, after point 7 of `go-live.md`.
 
 Migrations only add; the UK shops and today's demo shops keep working through every release. The demo shops from these countries stay demo and are not moved.
