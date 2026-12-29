@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { NO_PLAN_PRICES, type PlanPrices } from "@/lib/plan-prices";
@@ -28,13 +29,18 @@ async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> 
 }
 const saves = async (): Promise<Array<{ meta: unknown }>> => [
   ...(await db().execute<{ meta: unknown }>(
-    sql`SELECT meta FROM audit_logs WHERE action = 'plan_prices.save' ORDER BY created_at, id`,
+    sql`SELECT meta FROM audit_logs WHERE action = 'plan_prices.save' ORDER BY id`,
   )),
 ];
 
 describe("[IC-5] plan prices outside the UK", () => {
   let owner: AdminScope;
   beforeAll(async () => {
+    // Every test file starts with empty tables, so the rows come from the migration's own statement again.
+    const migration = readFileSync("drizzle/0166_ic_5_plan_prices.sql", "utf8");
+    const insert = /INSERT INTO plan_prices [^;]+;/.exec(migration)?.[0];
+    if (!insert) throw new Error("0166 inserts no prices");
+    await db().execute(sql.raw(insert));
     owner = await admin("owner");
   });
   afterEach(async () => {
