@@ -326,6 +326,8 @@ test.describe("[P5-09] keyboard only", () => {
     await expect(sheet.getByTestId("review-actions")).toBeFocused({ timeout: SERVER_MS });
     await page.keyboard.press("Tab");
     await expect(sheet.getByRole("button", { name: "Post on Google" })).toBeFocused();
+    // A chunk still on its way when the page closes would fail the test in its handler (KI-299).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("[J6] the owner posts a Daily Drop; an unfinished form points at what is missing", async ({
