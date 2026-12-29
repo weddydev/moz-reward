@@ -34,7 +34,11 @@ Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 1
 Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
 - W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
+- W4, the brief for the countries' first release: `450b58657`; its security check is running
+### Skipped, to be faster
+- W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
+- H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
