@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import { AMOUNT_PENCE, addMonthsClamped, type PlanType } from "@/lib/billing";
+import { AMOUNT_PENCE, addMonthsClamped, amountMax, type PlanType } from "@/lib/billing";
 import type { TemplateId } from "@/lib/loyalty/programme";
+import { CURRENCY_INFO, type Currency, stripSign } from "@/lib/money";
 import { PLANS } from "@/lib/registration-fields";
 
 /**
@@ -9,16 +10,26 @@ import { PLANS } from "@/lib/registration-fields";
  * hold the real rules (src/lib/billing.ts, migration 0053).
  */
 
-/** "£1,299.99", "19", "299.5" → pence; null for anything that isn't a positive amount with at most 2 decimals. */
-export function parsePounds(text: string): number | null {
-  const v = text.trim().replace(/^£/, "").replace(/,/g, "");
-  if (!/^\d{1,6}(\.\d{1,2})?$/.test(v)) return null;
+/**
+ * An amount typed by an admin → minor units of `currency`: "£1,299.99", "19", "SAR 1,250.5". Null for anything that
+ * isn't a positive amount with at most 2 decimals within the currency's limit, another currency's sign included.
+ */
+export function parseAmount(text: string, currency: Currency): number | null {
+  const v = stripSign(text, currency).replace(/,/g, "");
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(v)) return null;
   const [whole = "0", frac = ""] = v.split(".");
-  const pence = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
-  return pence >= AMOUNT_PENCE.min && pence <= AMOUNT_PENCE.max ? pence : null;
+  const minor = Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+  return minor >= AMOUNT_PENCE.min && minor <= amountMax(currency) ? minor : null;
 }
 
-/** Pence → "19.00" for an amount field. */
+/** Until each form passes its shop's currency (IC-5 step E2): the pound forms. */
+export const parsePounds = (text: string): number | null => parseAmount(text, "GBP");
+
+/** "pounds", "Saudi riyals": what a refused amount is asked for in. */
+export const amountUnit = (currency: Currency): string =>
+  currency === "GBP" ? "pounds" : `${CURRENCY_INFO[currency].name}s`;
+
+/** Minor units → "19.00" for an amount field. */
 export const poundsText = (pence: number): string => (pence / 100).toFixed(2);
 
 /** "20", "20%", "5.5" → basis points (1–10,000); null otherwise. */
@@ -42,13 +53,20 @@ export type ActivationDefaults = {
   paidOn: string;
 };
 
-/** The activation form as it opens: the plan applied for, from today, a month for monthly, the listed price. */
-export function activationDefaults(plan: PlanType, today: string): ActivationDefaults {
+/**
+ * The activation form as it opens: the plan applied for, from today, a month for monthly, the plan's listed price in
+ * the shop's currency (null: none is set, so the amount is left empty).
+ */
+export function activationDefaults(
+  plan: PlanType,
+  today: string,
+  price: number | null = PLANS[plan].pricePence,
+): ActivationDefaults {
   return {
     plan,
     startsOn: today,
     expiresOn: plan === "monthly" ? addMonthsClamped(today, 1) : "",
-    amount: poundsText(PLANS[plan].pricePence),
+    amount: price === null ? "" : poundsText(price),
     paidOn: today,
   };
 }
