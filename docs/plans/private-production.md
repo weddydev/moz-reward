@@ -61,3 +61,12 @@ Traps: not in `src/proxy.ts` (its matcher skips prefetch requests, and actions c
 
 ## 9. Steps
 **A** settings, list, helper, checks A and B with tests 1 to 3 (without the deploy script). **B** closed page, gates, actions, sitemap, robots, sign-in line, tests 4 to 6. **C** deploy script, `production.env`, `deploy.yml`, RUNBOOK, TEMPORARY, `gate:task`, full security review.
+
+## 10. Security review of steps A and B (29 Dec 2026): PASS
+
+`f08278612` and `8e5520031`: no BLOCK, HIGH or MEDIUM. `/%6Fffers` answering 404 while locked is accepted: it gives no data. Three LOW, for the follow-ups (work pool W6), none blocks the release:
+1. `src/app/(public)/not-open/page.tsx`: a signed-in person who opens `/not-open` (bookmark, Back) is told to sign in; redirect to `returnTo` when there is a principal.
+2. `src/app/(public)/s/[code]/page.tsx`: the way back drops `join=1`, so the join sheet doesn't open after signing in; keep it when it is exactly `1`.
+3. `tests/e2e/private-site.spec.ts`: post one closed action (`offers-feed.more`) signed out over HTTP.
+
+Before production is called private: accounts made before the lock keep working, listed or not, so look at production's users first (step 7.7 of `production-first-deploy.md`).
