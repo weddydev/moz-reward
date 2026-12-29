@@ -9,6 +9,7 @@ Template:
 ## 2026-12-29 — Billing in the shop's currency (IC-5 step E1; migration 0165)
 
 Decision: the server takes the currency from the shop's row (a credit note: from its invoice) and stores it on payment, invoice and Featured payment. Forms send only `shownCurrency`, the currency they showed; missing = GBP, and a mismatch is refused with "Please reload the page and try again." Outside the UK no VAT split and no VAT number of ours, also when we are VAT-registered. A renewal invoice abroad names the country in the address, as the approval's does.
+PDF and mail jobs of a bill not in pounds are `pdf:invoice-intl`, `pdf:credit-note-intl` and `email:invoice-issued-intl`, with the currency in the PDF key and as a code before amounts ("INR 200,000.00"). A PDF job name prints only its own kind: `pdf:invoice` left by an older release on a rupee invoice prints nothing, and the next admin download asks under the right name. A bill without a currency is malformed, never pounds. The "UK VAT not charged" sentence stands in the PDF footer.
 Why: an old page would otherwise turn £299 into SAR 299 (M1), and a currency from the form would be the client's word on money.
 Consequence / revisit when: until E2's forms send `shownCurrency`, admins can't approve, renew, credit or record Featured payments abroad (refused in words; the UK is unchanged). Any new form that takes money for a shop must send it.
 

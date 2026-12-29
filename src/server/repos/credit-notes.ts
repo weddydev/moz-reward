@@ -13,6 +13,7 @@ import {
   shops,
 } from "@/server/db/schema";
 import { withScope } from "./_base";
+import { pdfKeySuffix } from "./invoices";
 
 /**
  * Credit notes (P2-12 step E, C-133). Migration 0062 holds the walls (owner/finance only, append-only, the
@@ -257,6 +258,13 @@ export async function recordCreditNotePdf(
   );
 }
 
-/** A credit note PDF's one key in the private bucket (the shop archive never lists `credit-notes/`). */
-export const creditNotePdfKey = (row: { id: string; shopId: string }): string =>
-  `credit-notes/${row.shopId}/${row.id}.pdf`;
+/**
+ * A credit note PDF's one key in the private bucket (the shop archive never lists `credit-notes/`), with its invoice's
+ * currency when that isn't pounds (as `invoicePdfKey`).
+ */
+export const creditNotePdfKey = (row: { id: string; shopId: string; currency: Currency }): string =>
+  `credit-notes/${row.shopId}/${row.id}${pdfKeySuffix(row.currency)}.pdf`;
+
+/** As `invoicePdfJob`. */
+export const creditNotePdfJob = (currency: Currency): "credit-note" | "credit-note-intl" =>
+  currency === "GBP" ? "credit-note" : "credit-note-intl";

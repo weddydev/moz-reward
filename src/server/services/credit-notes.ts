@@ -24,6 +24,7 @@ import {
   lockInvoiceCredits,
   readInvoiceForCredit,
   takeCreditNoteSeq,
+  creditNotePdfJob,
 } from "@/server/repos/credit-notes";
 import { audit } from "./audit";
 import { readSettingsOrThrow } from "./billing";
@@ -105,7 +106,7 @@ export async function issueCreditNote(
       customer: invoice.customer,
       issuedBy: scope.userId,
     });
-    await writeOutbox(scope, tx, "pdf", "credit-note", { creditNoteId: id });
+    await writeOutbox(scope, tx, "pdf", creditNotePdfJob(invoice.currency), { creditNoteId: id });
     // The reason stays on the row (a legal record), not in the audit trail.
     await audit(tx, {
       actor: scope,

@@ -426,6 +426,8 @@ export const JOBS = {
      * same transaction), so it is a system job.
      */
     "invoice-issued": defineJob(z.object({ invoiceId: z.uuid() }).strict()),
+    /** IC-5: the same mail for an invoice not in pounds; a release from before IC-5 doesn't know the name. */
+    "invoice-issued-intl": defineJob(z.object({ invoiceId: z.uuid() }).strict()),
     /** P5-07 (HIGH-3): "a passkey was added / removed" to the account (id only; the address is read at send). */
     "passkey-changed": defineJob(
       z.object({ userId: z.uuid(), change: z.enum(["added", "removed"]) }).strict(),
@@ -482,6 +484,11 @@ export const JOBS = {
     kit: defineJob(KIT_PDF, { runAs: "tenant" }),
     /** P2-09: an invoice's PDF into the private bucket (written by the activation or renewal that issued it). */
     invoice: defineJob(z.object({ invoiceId: z.uuid() }).strict(), { runAs: "tenant" }),
+    /** IC-5 (H1): invoices and credit notes not in pounds; a release from before IC-5 would print "£" on them. */
+    "invoice-intl": defineJob(z.object({ invoiceId: z.uuid() }).strict(), { runAs: "tenant" }),
+    "credit-note-intl": defineJob(z.object({ creditNoteId: z.uuid() }).strict(), {
+      runAs: "tenant",
+    }),
     /** P2-12 (C-133): a credit note's PDF into the private bucket (written by the issue, or a download that found none). */
     "credit-note": defineJob(z.object({ creditNoteId: z.uuid() }).strict(), { runAs: "tenant" }),
     /** P2-14: an NFC tag batch's tags and printable sheet (written by the admin owner/support who created it). */

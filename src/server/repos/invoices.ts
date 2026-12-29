@@ -274,6 +274,18 @@ export async function readInvoiceForMail(
   return row ?? null;
 }
 
-/** An invoice PDF's one key in the private bucket (the job writes it; downloads follow no other key). */
-export const invoicePdfKey = (row: { id: string; shopId: string }): string =>
-  `invoices/${row.shopId}/${row.id}.pdf`;
+/**
+ * An invoice PDF's one key in the private bucket (the job writes it; downloads follow no other key). Not in pounds: the
+ * currency is in the key, and the database takes no other (0165, H1), so a release that draws "£" can't store its file.
+ */
+export const invoicePdfKey = (row: { id: string; shopId: string; currency: Currency }): string =>
+  `invoices/${row.shopId}/${row.id}${pdfKeySuffix(row.currency)}.pdf`;
+
+export const pdfKeySuffix = (currency: Currency): string =>
+  currency === "GBP" ? "" : `-${currency}`;
+
+/** IC-5: jobs of a bill not in pounds have their own names, unknown to a release that would print "£" on it. */
+export const invoicePdfJob = (currency: Currency): "invoice" | "invoice-intl" =>
+  currency === "GBP" ? "invoice" : "invoice-intl";
+export const invoiceMailJob = (currency: Currency): "invoice-issued" | "invoice-issued-intl" =>
+  currency === "GBP" ? "invoice-issued" : "invoice-issued-intl";

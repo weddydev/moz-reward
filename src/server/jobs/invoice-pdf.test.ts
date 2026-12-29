@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   amountLines,
@@ -9,13 +10,14 @@ import {
   supplierLines,
   vatRateLabel,
 } from "./invoice-pdf";
-import { pdfPageText } from "../../../tests/support/pdf-render";
+import { pdfContent, pdfPageText } from "../../../tests/support/pdf-render";
 
 const notRegistered = (over: Partial<InvoiceDoc> = {}): InvoiceDoc => ({
   number: "MOZ-000042",
   issuedOn: "2026-12-07",
   supplyDate: "2026-12-05",
   description: "Moz Rewards monthly plan, 7 Dec 2026 to 7 Jan 2027",
+  currency: "GBP",
   totalPence: 2999,
   netPence: 2999,
   vatPence: null,
@@ -141,5 +143,52 @@ describe("[P2-09] invoice PDF text (parsed from the rendered file)", () => {
       renderInvoicePdf(registered()),
     ]);
     expect(a.equals(b)).toBe(true);
+  });
+});
+
+const contentHash = (pdf: Buffer): string =>
+  createHash("sha256").update(pdfContent(pdf)).digest("hex");
+
+describe("[IC-5] invoice PDF in the shop's currency", () => {
+  it("[IC-5] a UK invoice is drawn exactly as before IC-5, with and without VAT", async () => {
+    // Taken from the renderer of the release before IC-5.
+    expect(contentHash(await renderInvoicePdf(notRegistered()))).toBe(
+      "01f0a5abd7e05b2de316859bbd7e42490b0c06f6b884798561bbaf276a10c073",
+    );
+    expect(contentHash(await renderInvoicePdf(registered()))).toBe(
+      "d8c3d1cf4e191ef9272037be6f1ba02203a99f276eeb9152cf49c8d6e40edf58",
+    );
+  });
+
+  it.each([
+    ["SAR", "SAR 1,250.50"],
+    ["INR", "INR 1,250.50"],
+    ["PKR", "PKR 1,250.50"],
+  ] as const)(
+    "[IC-5] %s: the code before the amount, no pound sign, no VAT line or number, and why",
+    async (currency, amount) => {
+      const doc = notRegistered({ currency, totalPence: 125_050, netPence: 125_050 });
+      expect(amountLines(doc)).toEqual([["Amount", amount]]);
+      const text = await pdfPageText(await renderInvoicePdf(doc));
+      expect(text).toContain(amount);
+      expect(text).not.toMatch(/£|₹|VAT no\.|VAT at/);
+      expect(text.replace(/\s+/g, " ")).toContain(
+        "UK VAT not charged: the customer is outside the UK. The customer accounts for any local tax.",
+      );
+    },
+  );
+
+  it("[IC-5] M3: the amount limit is the currency's own; VAT outside the UK or no currency is malformed", () => {
+    const of = (over: Partial<InvoiceDoc>) => parseInvoiceDoc(notRegistered(over));
+    const amount = (n: number) => ({ totalPence: n, netPence: n });
+    expect(of({ currency: "INR", ...amount(20_000_000) })).not.toBeNull();
+    expect(of({ currency: "INR", ...amount(1_000_000_000) })).not.toBeNull();
+    expect(of({ currency: "INR", ...amount(1_000_000_001) })).toBeNull();
+    expect(of({ currency: "SAR", ...amount(50_000_001) })).toBeNull();
+    expect(of({ currency: "PKR", ...amount(2_000_000_000) })).not.toBeNull();
+    expect(of(amount(10_000_000))).not.toBeNull();
+    expect(of(amount(10_000_001))).toBeNull();
+    expect(parseInvoiceDoc({ ...registered(), currency: "INR" })).toBeNull();
+    expect(parseInvoiceDoc({ ...notRegistered(), currency: undefined })).toBeNull();
   });
 });

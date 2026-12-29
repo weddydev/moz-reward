@@ -276,6 +276,7 @@ export const HANDLERS: Handlers = {
     "application-rejected": ({ applicationId }, _job, { scope }) =>
       sendApplicationRejected(scope, applicationId),
     "invoice-issued": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
+    "invoice-issued-intl": ({ invoiceId }) => sendInvoiceIssued(invoiceId),
     "data-export-ready": ({ requestId }) => sendDsarReadyMail(requestId),
     // P2-13: the recovery mails mint their link token when they send; the old address's notice runs as the approver.
     "account-recovery-confirm": ({ recoveryId }, _job, { scope }) =>
@@ -316,6 +317,14 @@ export const HANDLERS: Handlers = {
       (await import("./invoice-pdf-job")).renderInvoiceJob(payload, scope),
     "credit-note": async (payload, _job, { scope }) =>
       (await import("./credit-note-pdf-job")).renderCreditNoteJob(payload, scope),
+    "invoice-intl": async (payload, _job, { scope }) =>
+      (await import("./invoice-pdf-job")).renderInvoiceJob(payload, scope, "invoice-intl"),
+    "credit-note-intl": async (payload, _job, { scope }) =>
+      (await import("./credit-note-pdf-job")).renderCreditNoteJob(
+        payload,
+        scope,
+        "credit-note-intl",
+      ),
     "tag-batch": async (payload, _job, { scope }) =>
       (await import("./tag-batch-job")).renderTagBatchJob(payload, scope),
   },

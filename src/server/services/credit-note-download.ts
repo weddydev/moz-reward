@@ -8,7 +8,7 @@ import { presignCreditNoteDownload, privateStorage } from "@/server/integrations
 import { writeOutbox } from "@/server/jobs/outbox";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
-import { creditNotePdfKey, readCreditNote } from "@/server/repos/credit-notes";
+import { creditNotePdfJob, creditNotePdfKey, readCreditNote } from "@/server/repos/credit-notes";
 import { readFailedFileRefs } from "@/server/repos/file-jobs";
 import { ipLimit, limiterRedis, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { clientIp } from "@/server/security/request";
@@ -85,11 +85,12 @@ async function readForDownload(
     if (!row) return null;
     // Only the key this credit note's file can have: a stored key that differs is never followed.
     const key = creditNotePdfKey(row);
+    const job = creditNotePdfJob(row.currency);
     const ready = row.pdfKey === key && (await privateStorage.exists(key));
     // The id of the row this scoped read returned (M4), never the request's.
     const failed =
-      !ready && (await readFailedFileRefs(scope, "pdf/credit-note", [row.id], tx)).has(row.id);
-    const retried = failed && retry && (await claimFileRetry(scope, "pdf/credit-note", row.id));
+      !ready && (await readFailedFileRefs(scope, `pdf/${job}`, [row.id], tx)).has(row.id);
+    const retried = failed && retry && (await claimFileRetry(scope, `pdf/${job}`, row.id));
     if (retried) await restartRegenSlot(row.id);
     await audit(tx, {
       actor: scope,
@@ -106,7 +107,7 @@ async function readForDownload(
       ip,
     });
     if (retried || (!ready && !failed && (await firstRegenRequest(row.id)))) {
-      await writeOutbox(scope, tx, "pdf", "credit-note", { creditNoteId: row.id });
+      await writeOutbox(scope, tx, "pdf", job, { creditNoteId: row.id });
       log().info(
         { creditNoteId: row.id, shopId: row.shopId },
         "credit note pdf regeneration requested",

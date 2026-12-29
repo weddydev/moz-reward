@@ -28,6 +28,7 @@ import {
   readApplication,
 } from "@/server/repos/application-reviews";
 import { insertPayment, insertPlan } from "@/server/repos/billing";
+import { invoicePdfJob } from "@/server/repos/invoices";
 import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
 import { insertOwnerInvite } from "@/server/repos/owner-invites";
@@ -188,7 +189,9 @@ export async function activateApplication(
       });
 
       // 9. Outbox: the invoice PDF (then its mail) and the activation mail with the invite link.
-      await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
+      await writeOutbox(scope, tx, "pdf", invoicePdfJob(invoice.currency), {
+        invoiceId: invoice.id,
+      });
       await writeOutbox(scope, tx, "email", "shop-activated", { inviteId });
 
       // 10. Audit: ids and amounts, no personal data.

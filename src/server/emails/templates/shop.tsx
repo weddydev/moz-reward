@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { formatDate } from "@/lib/format-date";
-import { formatPence } from "@/lib/money";
+import { CURRENCIES, formatBillAmount } from "@/lib/money";
 import { defineEmailTemplate, fitSubject, link, name } from "../define";
 import { Cta, Facts, Para, Rule } from "../layout";
 
@@ -163,12 +163,15 @@ export const invoiceIssued = defineEmailTemplate({
       shopName: name,
       invoiceNumber: z.string().regex(/^[A-Z0-9-]{1,24}$/),
       amountPence: z.number().int().min(0),
+      /** IC-5: the invoice's own; "INR 25.00" outside the UK. */
+      currency: z.enum(CURRENCIES),
       issuedOn: z.coerce.date(),
       url: link,
     })
     .strict(),
   subject: (p) => `Moz Rewards invoice ${p.invoiceNumber}`,
-  preview: (p) => `${formatPence(p.amountPence)}, issued ${formatDate(p.issuedOn)}.`,
+  preview: (p) =>
+    `${formatBillAmount(p.amountPence, p.currency)}, issued ${formatDate(p.issuedOn)}.`,
   // The number is in the facts below (and the subject); the heading doesn't repeat it (P2-B close design review).
   heading: () => "Your invoice",
   reason: "This is a receipt for a payment your shop made to Moz Rewards.",
@@ -178,7 +181,7 @@ export const invoiceIssued = defineEmailTemplate({
       <Facts
         rows={[
           ["Invoice", p.invoiceNumber],
-          ["Amount", formatPence(p.amountPence)],
+          ["Amount", formatBillAmount(p.amountPence, p.currency)],
           ["Issued", formatDate(p.issuedOn)],
         ]}
       />

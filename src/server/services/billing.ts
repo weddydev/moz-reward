@@ -37,6 +37,7 @@ import {
   readInvoiceSettings,
   saveInvoiceSettings as saveInvoiceSettingsRow,
   takeInvoiceSeq,
+  invoicePdfJob,
 } from "@/server/repos/invoices";
 import { audit } from "./audit";
 import type { z } from "zod";
@@ -327,7 +328,7 @@ async function renewInTransaction(
       customer: { legalName: shop.legalName, address: shop.address },
       billingEmail,
     });
-    await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
+    await writeOutbox(scope, tx, "pdf", invoicePdfJob(invoice.currency), { invoiceId: invoice.id });
     // P2-10: store the state the new expiry gives (grace/restricted → active) now, not at tomorrow's 07:00 run;
     // every check already reads the effective state, so this keeps the stored one (admin lists) in step.
     await writeOutbox(scope, tx, "scheduled", "plan-state-shop", { shopId: input.shopId });

@@ -194,6 +194,19 @@ describe("[P1-12] file_jobs_failed: refs, roles and limits (fix-qa-1212)", () =>
     expect(await failed(customer, "pdf/receipt", [r])).toEqual(new Set([r]));
   });
 
+  it("[IC-5] a failed job of a bill not in pounds is found under its own name only", async () => {
+    const [inv, cn] = [newId(), newId()];
+    const at = new Date();
+    await row({ job: "invoice-intl", data: { invoiceId: inv }, at, failed: true });
+    await row({ job: "credit-note-intl", data: { creditNoteId: cn }, at, failed: true });
+    const u = await makeUser();
+    await makeAdmin(u.id, "finance");
+    const finance = mintAdminScope({ userId: u.id, role: "finance" });
+    expect(await failed(finance, "pdf/invoice-intl", [inv, cn])).toEqual(new Set([inv]));
+    expect(await failed(finance, "pdf/credit-note-intl", [inv, cn])).toEqual(new Set([cn]));
+    expect(await failed(finance, "pdf/invoice", [inv])).toEqual(new Set());
+  });
+
   it("a ref of another job never matches (queue and job name both checked)", async () => {
     const id = newId();
     await row({ job: "credit-note", data: { creditNoteId: id }, at: new Date(), failed: true });
