@@ -42,7 +42,8 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
-- Emails (your word, 29 Dec): all 400 a day to staging now, all to production before launch. My reading: production keeps a small number while it is private, or nobody could sign in there
+- Emails, left to Claude: staging 300 a day, production 100 until launch, then production gets nearly all
+- W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
