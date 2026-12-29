@@ -9,6 +9,7 @@ import {
   routeByPath,
   type ShopRouteRole,
 } from "@/features/portal/routes";
+import { notOpenPath } from "@/lib/not-open";
 import { PASSKEY_ENROL_PATH } from "@/lib/passkeys";
 import { safeReturnTo } from "@/lib/return-to";
 import {
@@ -107,11 +108,17 @@ export function decideRouteGate(input: {
    * with no shop membership; the shop id comes from that row alone, never the active-shop cookie [3].
    */
   viewAs?: { shopId: string; expired: boolean } | null;
+  /** W3: production is private (`siteIsPrivate`), so its public pages open for signed-in people only. */
+  sitePrivate: boolean;
 }): RouteGateDecision {
   const { route, principal: p, now } = input;
   switch (route.portal) {
     case "customer":
-      if (route.access === "public") return { kind: "allow", principal: p };
+      if (route.access === "public") {
+        if (!p && input.sitePrivate)
+          return { kind: "redirect", to: notOpenPath(returnPathOf(route)) };
+        return { kind: "allow", principal: p };
+      }
       if (!p) return { kind: "redirect", to: signIn("/sign-in", returnPathOf(route)) };
       return { kind: "allow", principal: p };
     case "shop": {

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, like, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type AdminTeamRole, adminTeamStepUp } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
@@ -705,6 +705,26 @@ describe("[P2-15] owner: invite, re-send, revoke (M3, M4, M8, M9)", () => {
     ).toBe("NOT_FOUND");
     expect(await sendAdminInviteMail(owner, inviteId)).toBe("skipped");
     expect((await auditFor("admin.invite_revoked", inviteId)).length).toBe(1);
+  });
+});
+
+describe("[P5-14] W3: admin invites while the site is private", () => {
+  it("an invited admin who isn't on the allow list gets the mail and an account", async () => {
+    vi.stubEnv("SITE_ACCESS", "private");
+    vi.stubEnv("ACCESS_ALLOWLIST", "nobody@test.moz.invalid");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const { scope: owner } = await newAdmin("owner");
+    const email = fakeEmail("w3-admin");
+    const { token } = await invite(owner, email);
+    expect(
+      await startInviteAccount({
+        token,
+        name: "Enid",
+        password: TEST_PASSWORD,
+        session: null,
+        ip: IP,
+      }),
+    ).toEqual({ next: "sign-in", email });
   });
 });
 

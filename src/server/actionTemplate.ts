@@ -1,7 +1,8 @@
 import "server-only";
 /**
  * Server action and route handler template (ENGINEERING §4, SECURITY §3). Every mutation runs these steps:
- *   1. authenticate   – load the session once; anonymous callers stop here unless the action is `public`,
+ *   1. authenticate   – load the session once; anonymous callers stop here unless the action is `public`
+ *                       (while production is private: and `openWhilePrivate`),
  *                       and so does the synthetic checks' account (it may only load pages)
  *   2. validate       – strict Zod schema (lengths, ranges, enums)
  *   3. authorise      – `authorize(input, principal)` calls a require* policy and returns the scope context
@@ -48,6 +49,7 @@ import { transaction, wasRolledBackWhole } from "@/server/repos/_base";
 import { readBody } from "@/server/security/body";
 import { ipKey, ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
+import { siteIsPrivate } from "@/server/security/site-access";
 import { audit as writeAudit } from "@/server/services/audit";
 import type { z } from "zod";
 
@@ -95,6 +97,11 @@ type Spec<Schema extends z.ZodType, Ctx extends ScopeContext, Out> = {
   input: Schema;
   /** Allow anonymous callers through step 1 (`authorize` then decides with a null principal). */
   public?: boolean;
+  /**
+   * W3: with `public`, still open to anonymous callers while production is private. Only for what an existing
+   * account, an invited person or an emailed link needs signed out; every other public action is closed then.
+   */
+  openWhilePrivate?: boolean;
   authorize: (input: z.infer<Schema>, principal: Principal | null) => Promise<Ctx>;
   rateLimit?: {
     max: number;
@@ -173,7 +180,8 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
   facts: RequestFacts,
 ): Promise<Out> {
   const principal = await currentPrincipal();
-  if (!principal && !spec.public) throw new AppError("UNAUTHENTICATED");
+  if (!principal && !(spec.public && (spec.openWhilePrivate || !siteIsPrivate())))
+    throw new AppError("UNAUTHENTICATED");
   // P5-12 (step D security review LOW 3): the synthetic checks only load pages, so a leaked session of theirs runs nothing.
   if (principal?.userId === SYNTHETIC_USER_ID) throw new AppError("FORBIDDEN");
 

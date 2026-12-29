@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
-import { ALL_SECRET_KEYS, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
+import { addressAllowed, siteIsPrivate } from "@/server/security/site-access";
+import { ALL_SECRET_KEYS, EMAIL, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 
@@ -27,6 +29,8 @@ const fullSecrets = (): Record<string, string> => ({
   ...Object.fromEntries(ALL_SECRET_KEYS.map((k) => [k, `value-of-${k}`])),
   // The backup role takes the account from an R2 endpoint (H-102).
   S3_ENDPOINT: R2_ENDPOINT_URL,
+  // Production's web role checks every address of the list while the site is private (W3).
+  ACCESS_ALLOWLIST: "ana@test.moz.invalid,ben+2@test.moz.invalid",
   // origin-tls is PEM (the root helper does the full validation).
   CLOUDFLARE_ORIGIN_CERT: "-----BEGIN CERTIFICATE-----\nvalue\n-----END CERTIFICATE-----",
   CLOUDFLARE_ORIGIN_KEY: "-----BEGIN PRIVATE KEY-----\nvalue\n-----END PRIVATE KEY-----",
@@ -113,6 +117,35 @@ describe("[P0-15] deploy env files", () => {
       /^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\[format\('VAPID_PUBLIC_KEY_\{0\}'/m,
     );
     expect(workflow).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY_");
+  });
+
+  it("[P5-12] production sends browser error reports, staging doesn't: the image is built per environment (D5)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(workflow).toMatch(
+      /^ +NEXT_PUBLIC_SENTRY_ENABLED=\$\{\{ needs\.resolve\.outputs\.env == 'production' \}\}$/m,
+    );
+    // An image name per environment, so production's setting can't reach staging.
+    expect(workflow).toMatch(/^ +IMAGE: moz-rewards-\$\{\{ needs\.resolve\.outputs\.env \}\}:/m);
+    // Next inlines it: the build stage must have it before `next build`. Any other build leaves it off.
+    const dockerfile = readFileSync(path.join(root, "Dockerfile"), "utf8");
+    const build = dockerfile.slice(0, dockerfile.indexOf("next build"));
+    expect(build).toMatch(/^ARG NEXT_PUBLIC_SENTRY_ENABLED=false$/m);
+    expect(build).toMatch(/\bNEXT_PUBLIC_SENTRY_ENABLED=\$NEXT_PUBLIC_SENTRY_ENABLED\b/);
+  });
+
+  it("[P5-12] until launch staging has 300 of the shared 400 emails a day, production 100, in web and worker (D4, T-27)", () => {
+    const caps = (["production", "staging"] as const).map((env) => {
+      const file = path.join(root, "infra", "deploy", `${env}.env`);
+      const settings = parseConfig(readFileSync(file, "utf8"));
+      const cap = settings.get("EMAIL_DAILY_CAP");
+      for (const role of ["web", "worker"])
+        expect(buildEnv(env, role, settings, fullSecrets()).split("\n"), role).toContain(
+          `EMAIL_DAILY_CAP=${cap ?? "missing"}`,
+        );
+      return Number(cap);
+    });
+    // One pair of accounts: Resend's 100 and Brevo's 300 a day. T-27 moves nearly all to production at launch.
+    expect(caps).toEqual([100, 300]);
   });
 
   it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {
@@ -219,6 +252,91 @@ describe("[P0-15] deploy env files", () => {
       parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
     expect(read("staging").get("SYNTHETIC_ENABLED")).toBe("true");
     expect(read("production").get("SYNTHETIC_ENABLED")).not.toBe("true");
+  });
+
+  describe("[P5-14] W3: the lock on production (docs/plans/private-production.md §4)", () => {
+    const LIST = "ana@test.moz.invalid,ben+2@test.moz.invalid";
+    const config = (access?: string) =>
+      parseConfig(
+        `APP_URL=https://app.example.com${access === undefined ? "" : `\nSITE_ACCESS=${access}`}`,
+      );
+    const web = (access: string | undefined, list: string | undefined) =>
+      buildEnv("production", "web", config(access), { ...fullSecrets(), ACCESS_ALLOWLIST: list });
+    const error = (run: () => unknown): string => {
+      try {
+        run();
+      } catch (err) {
+        return (err as Error).message;
+      }
+      return "no error";
+    };
+
+    it("private: the setting and the list reach production's web role under their run-time names", () => {
+      const lines = web("private", LIST).split("\n");
+      expect(lines).toContain("SITE_ACCESS=private");
+      expect(lines).toContain(`ACCESS_ALLOWLIST=${LIST}`);
+    });
+
+    it("neither key reaches the worker, another role or staging, even when both are set", () => {
+      for (const env of ["staging", "production"] as const)
+        for (const role of ROLES[env].filter((r) => env === "staging" || r !== "web")) {
+          const body = buildEnv(env, role, config("private"), fullSecrets());
+          expect(body, `${env}/${role}`).not.toMatch(/SITE_ACCESS|ACCESS_ALLOWLIST|@test\.moz/);
+        }
+    });
+
+    it.each([
+      ["missing", undefined],
+      ["empty", ""],
+      ["blank", "   "],
+      ["only commas", " , ,"],
+      ["one bad entry", `${LIST},not-an-address`],
+      ["separated by semicolons", LIST.replace(",", ";")],
+      ["on two lines", LIST.replace(",", "\n")],
+      ["in quotes", `'${LIST}'`],
+      ["a name with an address", "Ana <ana@test.moz.invalid>"],
+    ])(
+      "private with a list that is %s: refused, naming the secret and no part of it",
+      (_w, list) => {
+        const message = error(() => web("private", list));
+        expect(message).toMatch(/^ACCESS_ALLOWLIST_PRODUCTION /);
+        expect(message).not.toMatch(/@|ana|ben|not-an-address|test\.moz/i);
+      },
+    );
+
+    it.each([undefined, "", "Open", "opne", "private "])(
+      "production with SITE_ACCESS=%s is private, as at run time, so the list is required",
+      (access) => {
+        expect(error(() => web(access, undefined))).toBe(
+          "ACCESS_ALLOWLIST_PRODUCTION is not set (SITE_ACCESS is private)",
+        );
+        expect(web(access, LIST)).toContain(`ACCESS_ALLOWLIST=${LIST}\n`);
+        expect(siteIsPrivate({ APP_ENV: "production", SITE_ACCESS: access })).toBe(true);
+      },
+    );
+
+    it("open: no list is needed, and one that is still stored stays off the server", () => {
+      for (const list of [undefined, LIST, "not-an-address"]) {
+        const body = web("open", list);
+        expect(body).toMatch(/^SITE_ACCESS=open$/m);
+        expect(body).not.toContain("ACCESS_ALLOWLIST");
+      }
+    });
+
+    it("accepts exactly what the app accepts at run time: spaces, capitals, a trailing comma, its email rule", () => {
+      const list = " Ana@Test.Moz.invalid , ben@test.moz.invalid,";
+      expect(web("private", list)).toContain(`ACCESS_ALLOWLIST=${list}\n`);
+      const source = { APP_ENV: "production", ACCESS_ALLOWLIST: list };
+      expect(addressAllowed("ana@test.moz.invalid", source)).toBe(true);
+      expect(EMAIL.source).toBe(z.regexes.email.source);
+    });
+
+    it("the committed files: production is private, staging has no line", () => {
+      const read = (env: string) =>
+        parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
+      expect(read("production").get("SITE_ACCESS")).toBe("private");
+      expect(read("staging").has("SITE_ACCESS")).toBe(false);
+    });
   });
 
   it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {

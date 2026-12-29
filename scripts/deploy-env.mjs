@@ -62,6 +62,7 @@ const CONFIG_KEYS = {
     // The production web process answers /.well-known/security.txt from these (P5); staging leaves them out.
     "SECURITY_CONTACT",
     "SECURITY_TXT_EXPIRES",
+    // SITE_ACCESS and its list (W3): siteAccessLines, production's web role only.
   ],
   // Only the worker runs the health monitor (health.origin_firewall, health.backup).
   // VAPID_SUBJECT (P3-07): only the worker sends Web Push.
@@ -130,6 +131,12 @@ const B2_BACKUP_SECRETS = ["B2_KEY_ID", "B2_APP_KEY"];
 /** An R2 S3 endpoint and nothing else (the same shape as R2_ENDPOINT_RE in infra/host/moz-backup). */
 export const R2_ENDPOINT = /^https:\/\/[0-9a-f]{32}(\.eu)?\.r2\.cloudflarestorage\.com$/;
 
+/** The list of addresses that may open an account while production is private (W3), from ACCESS_ALLOWLIST_PRODUCTION. */
+const ACCESS_LIST = "ACCESS_ALLOWLIST";
+/** The app's own email rule (zod's, as site-access.ts applies it), copied because this file has no dependencies. */
+export const EMAIL =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
+
 /** origin-tls is PEM, not KEY=value: the certificate and its key, from CLOUDFLARE_ORIGIN_{CERT,KEY}_<ENV> (H-40). */
 const ORIGIN_TLS_KEYS = ["CLOUDFLARE_ORIGIN_CERT", "CLOUDFLARE_ORIGIN_KEY"];
 
@@ -144,6 +151,7 @@ export const ALL_SECRET_KEYS = [
     ...STORAGE_SECRETS,
     ...R2_BACKUP_SECRETS,
     ...B2_BACKUP_SECRETS,
+    ACCESS_LIST,
   ]),
 ];
 
@@ -218,6 +226,32 @@ export function parseConfig(text) {
 const UNSAFE = /[\r\n']/;
 
 /**
+ * The lock on production (W3, docs/plans/private-production.md §4), for its web role: SITE_ACCESS and, unless that is
+ * "open", the allow list. As at run time (src/server/security/site-access.ts), a missing or unknown setting is private.
+ * At run time one bad entry empties the whole list, so a missing or malformed list is refused here; an open site's
+ * list is personal data nobody needs, so it isn't sent. Errors name the secret, never an address or how many.
+ * @param {string} suffix
+ * @param {Map<string, string>} config
+ * @param {Readonly<Record<string, string | undefined>>} secrets
+ * @returns {string[]}
+ */
+function siteAccessLines(suffix, config, secrets) {
+  const access = config.get("SITE_ACCESS");
+  if (access === "open") return ["SITE_ACCESS=open"];
+  const name = `${ACCESS_LIST}_${suffix}`;
+  const list = secrets[ACCESS_LIST] ?? "";
+  const entries = list
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (entries.length === 0) throw new Error(`${name} is not set (SITE_ACCESS is private)`);
+  if (UNSAFE.test(list)) throw new Error(`${name} has a newline or single quote`);
+  if (!entries.every((entry) => EMAIL.test(entry)))
+    throw new Error(`${name} has an entry that is not an email address (commas between them)`);
+  return ["SITE_ACCESS=private", `${ACCESS_LIST}=${list}`];
+}
+
+/**
  * The env body for one role: its settings, then its secrets. Throws naming the GitHub secret, never a value.
  * @param {string} env
  * @param {string} role
@@ -239,6 +273,8 @@ export function buildEnv(env, role, config, secrets) {
     if (UNSAFE.test(value)) throw new Error(`settings: ${key} has a newline or single quote`);
     lines.push(`${key}=${value}`);
   }
+  if (env === "production" && role === "web")
+    lines.push(...siteAccessLines(suffix, config, secrets));
   const spec = SECRET_KEYS[role];
   const required = [...spec.required, ...(env === "staging" ? spec.stagingRequired : [])];
   const buckets = Object.entries(STORAGE[role] ?? {}).filter(([bucket]) => config.has(bucket));

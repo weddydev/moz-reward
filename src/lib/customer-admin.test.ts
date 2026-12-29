@@ -9,6 +9,7 @@ import {
   dataRequestDueAt,
   maskEmail,
   recoveryProblem,
+  NOT_INVITED_SIGN_IN_MESSAGE,
   signInErrorMessage,
   type RecoveryView,
 } from "./customer-admin";
@@ -145,6 +146,11 @@ describe("[P5-01] the sign-in page's error after a refused Google sign-in (FOLLO
     );
     expect(at(`error=google&error=${SIGN_IN_REFUSAL_CODES.deleting}`)).toBe(
       DELETING_SIGN_IN_MESSAGE,
+    );
+  });
+  it("[P5-14] W3: an address that isn't invited while the site is private gets its own message", () => {
+    expect(at(`error=google&error=${SIGN_IN_REFUSAL_CODES.notInvited}&error_description=x`)).toBe(
+      NOT_INVITED_SIGN_IN_MESSAGE,
     );
   });
   it("any other error is the generic message; the description is never shown; no error → null", () => {

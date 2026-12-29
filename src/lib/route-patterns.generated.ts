@@ -120,6 +120,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   "/me/profile",
   "/me/security",
   "/my-data/download",
+  "/not-open",
   "/notifications",
   "/notifications/settings",
   "/offers",
