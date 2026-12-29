@@ -1,8 +1,8 @@
 import "@/features/admin/admin-shell.css";
 import { BreakGlassBanner } from "@/features/admin/break-glass/BreakGlassBanner";
 import { PasskeyStepUpProvider } from "@/features/auth/passkey-step-up";
-import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
+import { StaffShell } from "@/features/portal/StaffShell";
 import { gatePortalLayout } from "@/server/portal/gate";
 import { shellChrome } from "@/server/portal/shell";
 
@@ -18,7 +18,7 @@ export default async function AdminLayout({
   const gate = await gatePortalLayout("admin");
   const chrome = await shellChrome("admin", gate);
   return (
-    <PortalShell nav={navFor("admin", gate.role ?? null)} chrome={chrome}>
+    <StaffShell nav={navFor("admin", gate.role ?? null)} chrome={chrome}>
       {gate.principal?.breakGlass ? (
         <BreakGlassBanner sessionCreatedAt={gate.principal.sessionCreatedAt} />
       ) : null}
@@ -26,6 +26,6 @@ export default async function AdminLayout({
       <PasskeyStepUpProvider hasPasskey={gate.principal?.hasPasskey ?? false}>
         {children}
       </PasskeyStepUpProvider>
-    </PortalShell>
+    </StaffShell>
   );
 }

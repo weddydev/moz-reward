@@ -1,17 +1,10 @@
-import { RouteTransition, WipeStage } from "@/components/motion";
+import { RouteTransition } from "@/components/motion";
 import { NoPrefetchScope } from "@/components/ui/read-only";
 import { Toaster } from "@/components/ui/Toast";
-import { InstallGuide } from "@/features/install/InstallGuide";
-import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
 import { UpdateHost } from "@/features/pwa/UpdateHost";
 import { cx } from "@/lib/cx";
-import { ActiveShopSync } from "./shell/ActiveShopSync";
-import { BottomNav } from "./shell/BottomNav";
-import { CustomerRail } from "./shell/CustomerRail";
 import { PortalHeader } from "./shell/PortalHeader";
-import { SideNav } from "./shell/SideNav";
-import { VIEW_AS_REASON_ID, ViewAsBanner } from "./shell/ViewAsBanner";
-import type { PortalRoute } from "./routes";
+import { VIEW_AS_REASON_ID } from "./shell/view-as-reason";
 import type { ShellProps } from "./shell/types";
 
 /**
@@ -27,14 +20,29 @@ import type { ShellProps } from "./shell/types";
  * An admin's view as shop (P2-12) is read-only: no link in the shell prefetches (`NoPrefetchScope`), and every
  * control in the page is off through a disabled `<fieldset>` described by the banner's reason. The banner's Exit and
  * the header's sign-out sit outside it and still work.
+ *
+ * Used through `CustomerShell` and `StaffShell`, which pass each portal's own parts as slots: a part imported here is
+ * in the initial JS of all three portals, shown or not.
  */
 export function PortalShell({
-  nav,
   chrome,
+  side,
+  banner,
+  overlay,
+  dock,
+  extras,
   children,
 }: {
-  nav: readonly PortalRoute[];
   chrome: ShellProps;
+  /** The side navigation: the customer rail, or the shop and admin sidebar. */
+  side: React.ReactNode;
+  /** Above the header. */
+  banner?: React.ReactNode;
+  /** Over the content, under the dock and the rail. */
+  overlay?: React.ReactNode;
+  dock: React.ReactNode;
+  /** What shows nothing by itself, or only as an overlay. */
+  extras?: React.ReactNode;
   children: React.ReactNode;
 }): React.JSX.Element {
   const customer = chrome.portal === "customer";
@@ -44,15 +52,9 @@ export function PortalShell({
       data-portal={chrome.portal}
       className={cx("flex min-h-0 flex-1 flex-col", customer ? "md:flex-row" : "lg:flex-row")}
     >
-      {customer ? (
-        <CustomerRail items={nav} chrome={chrome} />
-      ) : (
-        <SideNav items={nav} chrome={chrome} />
-      )}
+      {side}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {chrome.viewAs ? (
-          <ViewAsBanner shopName={chrome.viewAs.shopName} endsAt={chrome.viewAs.endsAt} />
-        ) : null}
+        {banner}
         <PortalHeader chrome={chrome} />
         {/* Bottom padding below the dock's breakpoint: its gap, height and Scan coin (`--dock-top`), so nothing hides under it. */}
         <main
@@ -79,12 +81,9 @@ export function PortalShell({
           </RouteTransition>
         </main>
       </div>
-      {/* The card → shop gold wipe's layer (PD-08): over the content, under the dock and the rail. */}
-      {customer ? <WipeStage /> : null}
-      <BottomNav items={nav} chrome={chrome} />
-      {chrome.portal === "shop" && !chrome.viewAs ? <ActiveShopSync /> : null}
-      {customer && chrome.signedIn ? <OfflineWarmup /> : null}
-      {customer ? <InstallGuide /> : null}
+      {overlay}
+      {dock}
+      {extras}
       <UpdateHost />
       <Toaster />
     </div>

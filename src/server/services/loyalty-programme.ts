@@ -1,13 +1,13 @@
 import "server-only";
 import {
   canonicalHappyHours,
-  describeHappyHourChange,
   HAPPY_HOUR_LIMITS,
   type HappyHours,
   happyHourProblems,
   NO_HAPPY_HOURS,
   sameHappyHours,
 } from "@/lib/loyalty/happy-hour";
+import { describeHappyHourChange } from "@/lib/loyalty/happy-hour-edit";
 import {
   describeChanges,
   mainRewardOf,

@@ -1,0 +1,37 @@
+import { WipeStage } from "@/components/motion";
+import { InstallGuide } from "@/features/install/InstallGuide";
+import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
+import { PortalShell } from "./PortalShell";
+import { CustomerDock } from "./shell/CustomerDock";
+import { CustomerRail } from "./shell/CustomerRail";
+import type { PortalRoute } from "./routes";
+import type { ShellProps } from "./shell/types";
+
+/** The customer portal's frame. Nothing staff-only is imported here: it would be in every customer page's initial JS. */
+export function CustomerShell({
+  nav,
+  chrome,
+  children,
+}: {
+  nav: readonly PortalRoute[];
+  chrome: ShellProps;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <PortalShell
+      chrome={chrome}
+      side={<CustomerRail items={nav} chrome={chrome} />}
+      // The card → shop gold wipe's layer (PD-08).
+      overlay={<WipeStage />}
+      dock={<CustomerDock items={nav} chrome={chrome} />}
+      extras={
+        <>
+          {chrome.signedIn ? <OfflineWarmup /> : null}
+          <InstallGuide />
+        </>
+      }
+    >
+      {children}
+    </PortalShell>
+  );
+}

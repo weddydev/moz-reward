@@ -26,12 +26,11 @@ import {
   type HappyHourWindow,
   happyHourProblems,
   multiplierLabel,
-  suggestNewWindow,
-  toShopClock,
   type Weekday,
   WEEKDAY_NAMES,
   WEEKDAYS,
 } from "@/lib/loyalty/happy-hour";
+import { suggestNewWindow, toShopClock } from "@/lib/loyalty/happy-hour-edit";
 import { useHydrated } from "@/lib/use-hydrated";
 import { saveHappyHoursAction } from "./actions";
 
