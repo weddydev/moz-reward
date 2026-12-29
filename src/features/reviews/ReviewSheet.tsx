@@ -161,9 +161,10 @@ export default function ReviewSheet({
    * Each step's buttons stand where the last one's were, so a double tap on Submit would press Send or Skip, and one
    * on Skip would send or open Google (P5-14 W8). A keyboard's or screen reader's press (`detail` 0) always counts.
    */
-  const steppedAt = useRef(0);
+  const steppedAt = useRef(-Infinity);
   useLayoutEffect(() => {
-    steppedAt.current = performance.now();
+    // Not the stars: Submit is off until one is picked, and then a quick press on it is meant.
+    if (step !== "stars") steppedAt.current = performance.now();
   }, [step]);
   const dropSecondTap = (e: MouseEvent): void => {
     const since = performance.now() - steppedAt.current;

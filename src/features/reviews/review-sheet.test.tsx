@@ -1229,8 +1229,7 @@ describe("[P5-14] W8: a double tap never presses the button that takes the press
     async (name) => {
       sheet();
       pick(1);
-      wait(1500);
-      await tap("Submit rating", 1);
+      await tap("Submit rating", 1); // straight after the stars: that one counts
       wait(120);
       await tap(name, 1);
       // A mouse's double-click may arrive later on a busy page, and says so itself.

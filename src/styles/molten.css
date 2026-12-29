@@ -1537,7 +1537,8 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   padding: 4px 6px;
   line-height: 1.15;
   text-wrap: balance;
-  border-radius: 999px;
+  /* Half the 44 px: the reference's pill, and at 200% text a taller button keeps its corners off the words. */
+  border-radius: 22px;
   border: 1.5px solid var(--gold);
   background: var(--surface);
   color: var(--ink);

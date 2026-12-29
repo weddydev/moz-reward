@@ -163,6 +163,14 @@ test("[P5-14] W8: [J5] 1 to 5 stars: the same steps, words and buttons after Ski
   browserName,
 }) => {
   test.setTimeout(150_000); // ten walks through the sheet: comparing them is the test
+  // Other specs switch review help on and add a "Test chip …" for the whole run, now and then between two walks here
+  // (KI-211): help is on from the start (for another member; this one gets the 18+ question), their chips are left out.
+  const other = await signInAs("customer", { profile: true });
+  const helpOn = await page.request.post("/api/test/review-help", {
+    data: { userId: other.userId },
+    headers: testApiHeaders(),
+  });
+  expect(helpOn.status()).toBe(200);
   const { userId } = await signInAs("customer", { profile: true });
   const seen: string[] = [];
   for (const stars of [1, 2, 3, 4, 5]) {
@@ -208,9 +216,10 @@ test("[P5-14] W8: [J5] 1 to 5 stars: the same steps, words and buttons after Ski
         walk.push(await sent.ariaSnapshot());
       }
     }
-    seen.push(walk.join("\n---\n").replaceAll(shop.name, "the shop"));
+    const same = walk.join("\n---\n").replaceAll(shop.name, "the shop");
+    seen.push(same.replace(/^.*"Test chip .*\n/gm, ""));
   }
-  expect(new Set(seen).size).toBe(1);
+  for (const walk of seen) expect(walk).toBe(seen[0]);
 });
 
 test("[P5-14] W8: [J5] text at 200%, 320 and 390 px, reduced motion: Post on Google needs no scrolling", async ({
@@ -574,11 +583,12 @@ test.describe("Review help unavailable", () => {
     await expect(ask.getByLabel("Add a note (optional)")).toHaveValue(words);
     await ask.getByRole("button", { name: "Skip" }).click();
     const popup = page.waitForEvent("popup");
+    await expect(ask).toBeHidden(SETTLE); // it leaves first: the sheet under it takes no key before that
     // By key: a robot's click can come inside the double-tap guard (no motion to wait for).
     await sheet.getByRole("button", { name: "Post on Google" }).press("Enter");
     await (await popup).close();
     await expect(page.locator("html")).toHaveAttribute("data-copied", words);
-    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).press("Enter");
     await expect(heardOf(page).getByTestId("review-message")).toHaveText(heard(shop.name), {
       timeout: SERVER_MS,
     });
