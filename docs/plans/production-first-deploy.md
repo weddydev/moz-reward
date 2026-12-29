@@ -128,6 +128,8 @@ Staging and production have separate Compose projects (`moz-staging`, `moz-produ
 
 ## 5. Point 8: closed to strangers
 
+**Build brief: `private-production.md` (design check 29 Dec 2026: GO).** The secret `ACCESS_ALLOWLIST_PRODUCTION` has to be set before the first production deploy that contains the lock, or that deploy refuses.
+
 Today there is no sign-up switch, invite list or bypass in the code. Customers are created by an email link or Google (`src/server/auth/auth.ts`, `user.create.before`), staff and admins by invite. There is no payment or email webhook route; the outside caller is Gmail's unsubscribe POST.
 
 | | A. Cloudflare Access before `app.` | **B. Allowlist in the app** | C. Maintenance page with a bypass |
