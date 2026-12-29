@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Email limit split 300/100, browser error reports on in production (D4, D5; human talha.syed)
+
+Decision: (1) `EMAIL_DAILY_CAP` is 300 on production and 100 on staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only. Staging builds its own image, so its browser reports stay off. (3) Click breadcrumbs lose the element's `aria-label`, `title` and `alt` in the browser and again in our tunnel.
+Why: (1) both environments use the same Resend and Brevo accounts, 400 a day together, and each counted 400 for itself. (3) Labels such as "Unblock <name>" would have gone to Sentry, and the privacy policy says personal data is removed first.
+Consequence / revisit when: the caps count both providers together. Resend's own 100 a day and 3,000 a month, and Sentry's 5,000 a month, are still counted per environment (FOLLOWUPS). Look again with a paid email plan or when staging goes quiet.
+
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 
 Decision: the client has agreed to both. Everything is built and works in all three countries, on staging and on private production, with Claude's draft wording. No draft is marked approved. Unimportant tasks and tests may be skipped, and are named in the report.

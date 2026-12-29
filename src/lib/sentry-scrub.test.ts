@@ -86,6 +86,29 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     });
   });
 
+  it("[P5-12] a click breadcrumb keeps the element, never its label, title or alt (they hold people's names)", () => {
+    const message = (text: string): string | undefined =>
+      scrubBreadcrumb({ category: "ui.click", message: text })?.message;
+    expect(message('ul[aria-label="Jane Smith: purchase history"] > li.py-3 > p')).toBe(
+      'ul[aria-label="[redacted]"] > li.py-3 > p',
+    );
+    expect(
+      message('div > button.m-btn[aria-label="Unblock Jane "JJ" [Smith]"][type="button"]'),
+    ).toBe('div > button.m-btn[aria-label="[redacted]"][type="button"]');
+    expect(message('a[title="Jane Smith"] > img[alt="Jane Smith"]')).toBe(
+      'a[title="[redacted]"] > img[alt="[redacted]"]',
+    );
+    // A field's name is ours, not the person's. A label with no end is dropped to the end.
+    expect(message('input[type="text"][name="shopName"]')).toBe(
+      'input[type="text"][name="shopName"]',
+    );
+    expect(message('button[aria-label="Unblock Jane Smi')).toBe('button[aria-label="[redacted]"]');
+    // The tunnel is public: a hostile message stays quick.
+    const started = performance.now();
+    message('[alt="'.repeat(10_000));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("breadcrumbs: navigation and fetch URLs lose their tokens; console text is scrubbed", () => {
     expect(
       scrubBreadcrumb({

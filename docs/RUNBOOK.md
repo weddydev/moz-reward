@@ -999,14 +999,15 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 - **Failover** (every mail but the password link, §10): Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
   fallback`). Both down → critical mail (sign-in links, security notices, ops alerts) fails visibly and jobs retry with
   backoff, then dead-letter (re-run from the System page once a provider is back).
-- **Budget (`EMAIL_DAILY_CAP`, default 400 a UK day):** near the cap the classes are shed in order: `weekly` owner
+- **Budget (`EMAIL_DAILY_CAP` a UK day: production 300, staging 100, on the same Resend and Brevo accounts, 400 together;
+  `infra/deploy/<env>.env`):** near the cap the classes are shed in order: `weekly` owner
   emails wait from **70 %** (and are paced at ≤ 150 a day; a week's mail still unsent at the next Monday batch is
   dropped for that week); plan `reminder`s are dropped from **80 %** (the dashboard banner still shows them);
   `deferrable` mail (data-request notices, staff invites, shop-account mail, `/join` confirmations) moves to the next
   UK day from **90 %**, never dropped; `critical` mail is never dropped or delayed, even past the cap.
 - **`quota.email` alert (≥ 70 %):** check what is sending (log lines carry the `template`, never the address); a
-  runaway sender is a bug to fix, not a cap to raise. Raising `EMAIL_DAILY_CAP` needs the provider plan to allow it
-  (free tiers) and a DECISIONS entry. Counters reset at UK midnight.
+  runaway sender is a bug to fix, not a cap to raise. Raising `EMAIL_DAILY_CAP` needs the other environment's
+  lowered by as much, or the provider plan to allow it (free tiers), and a DECISIONS entry. Counters reset at UK midnight.
 - **Worked when:** the next day's deferred mail goes out (logs `email sent` for the deferred templates) and the
   alert doesn't repeat.
 

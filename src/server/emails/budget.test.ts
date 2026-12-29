@@ -16,6 +16,9 @@ const decide = (kind: (typeof EMAIL_BUDGET_KINDS)[number], sentToday: number, we
 describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DECISIONS 2 Dec)", () => {
   it("thresholds are 70 / 80 / 90 % of the combined cap (280 / 320 / 360 at 400)", () => {
     expect(shedThresholds(CAP)).toEqual({ weekly: 280, reminder: 320, deferrable: 360 });
+    // The caps production and staging run with (infra/deploy).
+    expect(shedThresholds(300)).toEqual({ weekly: 210, reminder: 240, deferrable: 270 });
+    expect(shedThresholds(100)).toEqual({ weekly: 70, reminder: 80, deferrable: 90 });
   });
 
   it("[P3-12] weekly owner email: sent at 279; from 280 not sent today but deferred (the brief), never sent", () => {

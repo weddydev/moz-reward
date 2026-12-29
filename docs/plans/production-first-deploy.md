@@ -19,8 +19,8 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 | Bucket names, region, `cdn.` address, `AUDIT_S3_BUCKET` in `production.env` | **missing on main**, right on `wip/fu-B-signout` (H-141). Without them the deploy passes, with no uploads | Lane B lands it |
 | Addresses, proxy, email, `VAPID_SUBJECT`, `SECURITY_*`, `MAINTENANCE=on` in `production.env` | present, match the schema | – |
 | `BACKUPS_ENABLED`, `SYNTHETIC_ENABLED` | absent, correct for now (7.6, 7.7) | Lane A |
-| `EMAIL_DAILY_CAP` | **absent in both environments**: each counts 400 a day for itself, on the same Resend and Brevo accounts (100 + 300) | D4, lane A |
-| `NEXT_PUBLIC_SENTRY_ENABLED` | **not passed** by `Dockerfile` or `deploy.yml`: browser errors are off in every built image, server errors work | D5, lane A |
+| `EMAIL_DAILY_CAP` | built on `wip/fu-A-w2`: production 300, staging 100, on the same Resend and Brevo accounts (100 + 300) | D4, lands with the next release |
+| `NEXT_PUBLIC_SENTRY_ENABLED` | built on `wip/fu-A-w2`: on in production's image, off in staging's (one image per environment) | D5, lands with the next release |
 | `ADMIN_IP_ALLOWLIST` | never passed (known, FOLLOWUPS) | D6 |
 | `NEXT_PUBLIC_UMAMI_*`, `ANDROID_CERT_FINGERPRINTS`, `PLAY_STORE_URL`, `DATA_ENCRYPTION_OLD_KEYS` | absent, fine for now | later |
 | Break-glass admin (H-105, second half) | **missing**: its mailbox isn't chosen. No other way to make production's first admin was found | D7, then Badshah |
