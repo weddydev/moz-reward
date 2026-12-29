@@ -38,7 +38,7 @@ import { assertPlanAllows } from "./plan-guard";
 /**
  * Staff page (P2-04, PRODUCT §2 + §14 Staff; design check 30 Nov in the P2-04 brief). Owners only (the actions'
  * requireShopRole, then RLS `shop_staff_owner_write` / `staff_invites_owner`). Every change is audited in its own
- * transaction. Role changes, deactivating an owner and transferring ownership need a fresh "staff-role" step-up
+ * transaction. Inviting an owner (or re-sending that invite), role changes, deactivating an owner and transferring ownership need a fresh "staff-role" step-up
  * (the owner's authenticator code, SECURITY §2 re-auth), consumed last inside the transaction.
  *
  * The database is the guarantee for what must never happen: a shop without an active owner (trigger
@@ -279,7 +279,7 @@ export async function inviteStaff(
 
 export async function resendInvite(
   scope: ShopScope,
-  input: { inviteId: string; ip: string },
+  input: { inviteId: string; sessionId: string | undefined; ip: string },
 ): Promise<InviteResult> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   const existing = await readInvite(scope, input.inviteId);
@@ -300,6 +300,8 @@ export async function resendInvite(
       meta: { sendCount: row.sendCount },
       ip: input.ip,
     });
+    // A fresh link for an owner invite grants the owner role again, even after it expired: as inviting one.
+    if (row.role === "owner") await requireStepUp(scope, input.sessionId);
     return row;
   });
   return { inviteId: invite.id, ...(await deliverInvite(scope, invite, token)) };

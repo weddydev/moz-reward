@@ -80,7 +80,8 @@ export const resendInviteAction = defineAction({
   input: inviteIdInput,
   authorize: owner,
   rateLimit: { max: 20, windowSec: 60 * 60, failMode: "closed" },
-  handler: (input, { scope }, { ip }) => resendInvite(scope, { inviteId: input.inviteId, ip }),
+  handler: (input, { scope, sessionId }, { ip }) =>
+    resendInvite(scope, { inviteId: input.inviteId, sessionId, ip }),
 });
 
 export const revokeInviteAction = defineAction({

@@ -737,9 +737,13 @@ describe("[P5-14] the shop's Staff page and the open set-up link", () => {
     const row = await link(member.id);
     const scope = mintShopScope({ userId: owner.id, shopId: shop.id, role: "owner" });
     expect((await readStaffPage(scope)).invites).toMatchObject([{ id: row.id, kind: "reenrol" }]);
-    expect((await errorOf(() => resendInvite(scope, { inviteId: row.id, ip: "local" }))).code).toBe(
-      "NOT_FOUND",
-    );
+    expect(
+      (
+        await errorOf(() =>
+          resendInvite(scope, { inviteId: row.id, sessionId: undefined, ip: "local" }),
+        )
+      ).code,
+    ).toBe("NOT_FOUND");
     await sendQueuedInvite(scope, row.id);
     expect(await countEmailsTo(member.email)).toBe(0);
     expect((await link(member.id)).tokenHash).toBe(row.tokenHash);

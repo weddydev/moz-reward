@@ -160,7 +160,11 @@ describe("[P2-04] staff services: database walls in the owner's words", () => {
     repos.readInvite.mockResolvedValue(inviteRow);
     repos.rotateInviteToken.mockResolvedValue(null);
     expect(
-      (await failure(() => resendInvite(owner, { inviteId: "inv-1", ip: "local" }))).code,
+      (
+        await failure(() =>
+          resendInvite(owner, { inviteId: "inv-1", sessionId: undefined, ip: "local" }),
+        )
+      ).code,
     ).toBe("NOT_FOUND");
     expect(sendTemplate).not.toHaveBeenCalled();
   });
