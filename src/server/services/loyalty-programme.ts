@@ -143,6 +143,9 @@ export async function saveProgramme(
 export const HAPPY_HOUR_NEEDS_PROGRAMME =
   "Set up your loyalty programme first, then add happy hours." as const;
 
+export const HAPPY_HOUR_WRONG_CLOCK =
+  "These hours are on another country's clock. Reload the page and try again." as const;
+
 export type SaveHappyHoursResult =
   | { kind: "unchanged"; version: number }
   | { kind: "saved"; version: number; activeFrom: Date; change: string };
@@ -152,6 +155,7 @@ export type SaveHappyHoursResult =
  * reward picture) with the new windows, in force from now. Owner only, read-only while restricted (P2-10), stale
  * forms refused as for `saveProgramme`, identical windows create no version. Windows are checked here (bad times,
  * end not after start, overlaps on a day, 3 a day); the CHECK of migration 0106 is the second wall on the shape.
+ * The clock (IC-3) is the shop's own country's, read from its row, or none (London: what an old page showed its owner).
  * A request keeps the multiplier in force at its `requestedAt`, so a pause or an edit never changes one already made.
  */
 export async function saveHappyHours(
@@ -172,6 +176,8 @@ export async function saveHappyHours(
       (fields[`windows.${String(p.index)}.${p.field}`] ??= []).push(p.message);
     throw new AppError("VALIDATION", problems[0]?.message, fields);
   }
+  if (next.clock && next.clock !== (await readShopCountry(scope, tx)))
+    throw new AppError("VALIDATION", HAPPY_HOUR_WRONG_CLOCK);
   await lockProgrammeSaves(scope, tx);
   const versions = await listProgrammeVersions(scope, tx);
   const latest = versions.at(-1) ?? null;

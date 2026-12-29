@@ -2,7 +2,8 @@ import { createECDH, randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
-import { type HappyHours, weekdayOf } from "@/lib/loyalty/happy-hour";
+import { type HappyHours, happyHoursToStored, weekdayOf } from "@/lib/loyalty/happy-hour";
+import { TEMPLATES } from "@/lib/loyalty/programme";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import { londonInstant } from "@/lib/time";
 import { systemScope } from "@/server/authz/scope";
@@ -10,6 +11,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import {
   auditLogs,
   happyHourNotices,
+  loyaltyPrograms,
   memberships,
   notifications,
   outbox,
@@ -497,5 +499,67 @@ describe("[P3-09] start notice: database walls (migration 0106)", () => {
           .where(eq(happyHourNotices.id, skipped.id)),
       ),
     ).toMatch(/never change|not a step|does not change/);
+  });
+});
+
+describe("[IC-3] start notice on the shop's own clock", () => {
+  // 17:00–19:00 in Riyadh is 14:00–16:00 UTC: the same two hours as the UK shop's 15:00–17:00 (BST).
+  const riyadh = (over: Partial<HappyHours> = {}): HappyHours =>
+    hours({ clock: "SA", ...over }, "17:00", "19:00");
+  const versionOf = (shopId: string, version: number, activeFrom: Date, h: HappyHours) =>
+    db()
+      .insert(loyaltyPrograms)
+      .values({
+        shopId,
+        version,
+        ...TEMPLATES.cafe.rules,
+        happyHours: happyHoursToStored(h),
+        activeFrom,
+        rewardsFrom: activeFrom,
+        createdBy: crypto.randomUUID(),
+      });
+  const untilTold = async (shopId: string): Promise<unknown[]> => {
+    const [n] = await noticesOf(shopId);
+    return (await inboxOf(n?.id ?? "")).map((r) => (r.payload as { until?: unknown }).until);
+  };
+
+  it("[IC-3] a clocked shop gets its notice once, with the end on its own clock", async () => {
+    const shopId = await shopWith(riyadh());
+    await member(shopId);
+    await runHappyHourNotices(SYSTEM, NOW);
+    await runHappyHourNotices(SYSTEM, new Date(NOW.getTime() + MIN));
+    expect(await noticesOf(shopId)).toMatchObject([
+      { status: "sent", recipientCount: 1, startsAt: STARTS, endsAt: ENDS },
+    ]);
+    expect(await slotsOf(shopId)).toHaveLength(1);
+    expect(await untilTold(shopId)).toEqual(["19:00"]);
+  });
+
+  it.each([
+    ["paused", riyadh({ paused: true })],
+    ["notice off", riyadh({ notify: false })],
+    ["the same digits as London's running window", hours({ clock: "SA" })],
+  ])("[IC-3] %s: a clocked shop gets no notice", async (_, h) => {
+    const shopId = await shopWith(h);
+    await runHappyHourNotices(SYSTEM, NOW);
+    expect(await noticesOf(shopId)).toHaveLength(0);
+  });
+
+  it("[IC-3] a clock saved while the notice goes out doesn't change the end it names (L6)", async () => {
+    const shopId = await shopWith(riyadh());
+    await member(shopId);
+    await planHappyHourNotices(SYSTEM, NOW);
+    await versionOf(shopId, 2, new Date(NOW.getTime() + 1_000), hours({}, "09:00", "10:00"));
+    const [n] = await noticesOf(shopId);
+    await sendHappyHourNotice(SYSTEM, n?.id ?? "", new Date(NOW.getTime() + MIN));
+    expect(await untilTold(shopId)).toEqual(["19:00"]);
+  });
+
+  it("[IC-3] a window saved just after its own start names its end on the clock it was saved with", async () => {
+    const shopId = await shopWith(hours({}, "09:00", "10:00")); // London hours when 17:00 struck in Riyadh
+    await member(shopId);
+    await versionOf(shopId, 2, new Date(STARTS.getTime() + MIN), riyadh());
+    await runHappyHourNotices(SYSTEM, NOW);
+    expect(await untilTold(shopId)).toEqual(["19:00"]);
   });
 });

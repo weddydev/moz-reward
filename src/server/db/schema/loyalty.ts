@@ -17,7 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { HappyHours } from "@/lib/loyalty/happy-hour";
+import type { StoredHappyHours } from "@/lib/loyalty/happy-hour";
 import type { MilestoneRule } from "@/lib/loyalty/programme";
 import { id, timestamps, tz } from "./_columns";
 import { shops, uploads } from "./core";
@@ -54,7 +54,7 @@ export const loyaltyPrograms = pgTable(
      * second wall on the shape (migration 0106).
      */
     happyHours: jsonb()
-      .$type<HappyHours>()
+      .$type<StoredHappyHours>()
       .notNull()
       .default(sql`'{"paused": false, "notify": false, "windows": []}'::jsonb`),
     activeFrom: tz().notNull(),

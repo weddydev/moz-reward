@@ -41,7 +41,7 @@ type Copy<T extends NotificationType> = (
 const shop = (c: PushContext): string => c.shopName ?? "Your shop";
 const at = (c: PushContext): string => (c.shopName ? ` at ${c.shopName}` : "");
 const day = (iso: string, c?: PushContext): string => formatDate(new Date(iso), c?.country);
-/** The window's end: as the UK shop set it, else that instant on the shop's clock (the windows run on UK time, T-31). */
+/** The window's end: as the UK shop set it, else that instant on the shop's clock (windows saved before IC-3 run on UK time). */
 const happyHourEnd = (p: { until: string; endsAt: string }, c: PushContext): string =>
   c.country === undefined || c.country === "GB"
     ? p.until

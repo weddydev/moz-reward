@@ -8,7 +8,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, loyaltyPrograms, shops } from "@/server/db/schema";
 import { landingCacheKey, loadShopLanding } from "@/server/services/shop-landing";
 import { makeProgramme } from "@/server/testing/factories";
-import { authzMatrix, world } from "./harness";
+import { authzMatrix, ROLES, world } from "./harness";
 
 /** The latest version of a shop's programme (0 = none), so each run saves on top of whatever is there. */
 async function latestVersion(shopId: string): Promise<number> {
@@ -163,4 +163,38 @@ it("[P3-09] saveHappyHoursAction writes the version and its audit row; bad windo
     }),
   );
   expect(!shape.ok && shape.error.code).toBe("VALIDATION");
+});
+
+it("[IC-3] nobody saves hours with a clock for another shop, and an owner only with their own country's", async () => {
+  const w = await world();
+  if ((await latestVersion(w.shopA.id)) === 0) await makeProgramme(w.shopA.id);
+  const before = await latestVersion(w.shopA.id);
+  const saveClocked = () =>
+    saveHappyHoursAction({
+      shopId: w.shopA.id,
+      baseVersion: before,
+      happyHours: {
+        paused: false,
+        notify: false,
+        windows: [{ day: 5, start: "15:00", end: "17:00", percent: 200 }],
+        clock: "SA",
+      },
+    });
+  for (const role of ROLES) {
+    const res = await runAsPrincipal(w.principals[role], saveClocked);
+    expect(res.ok, role).toBe(false);
+    // Shop A is in the UK: its own owner is let in and refused for the clock, everyone else before that.
+    if (!res.ok) expect(res.error.code === "VALIDATION", role).toBe(role === "owner_own_shop");
+  }
+  expect(await latestVersion(w.shopA.id)).toBe(before);
+
+  // Shop A's own state ("on") is never taken from a request.
+  const stored = await runAsPrincipal(w.principals.owner_own_shop, () =>
+    saveHappyHoursAction({
+      shopId: w.shopA.id,
+      baseVersion: before,
+      happyHours: { paused: true, notify: false, windows: [], on: true } as never,
+    }),
+  );
+  expect(!stored.ok && stored.error.code).toBe("VALIDATION");
 });

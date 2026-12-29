@@ -327,7 +327,7 @@ export const NOTIFICATION_TYPES = {
   /**
    * P3-09 (PRODUCT §10 "Optional push at start"): a shop's happy hour has started, to its opted-in members (category
    * "offers"), through the shop's notice cap. `endsAt` is the window's end: a push held past it (quiet hours) is dropped,
-   * and its TTL never outlives it; `until` is the end as the shop set it ("HH:MM", London), `percent` the multiplier.
+   * and its TTL never outlives it; `until` is the end as the shop set it ("HH:MM", on the window's clock), `percent` the multiplier.
    */
   happy_hour_started: defineNotificationType({
     category: "marketing",

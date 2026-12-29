@@ -1,16 +1,19 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import {
   HAPPY_HOUR_MESSAGES,
+  type HappyHourClock,
   type HappyHours,
   type HappyHourWindow,
   happyHourAt,
+  happyHoursToStored,
   NO_HAPPY_HOURS,
   weekdayOf,
 } from "@/lib/loyalty/happy-hour";
 import { TEMPLATES } from "@/lib/loyalty/programme";
-import { londonDate, londonWall } from "@/lib/time";
+import { shopDate, shopWall } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import type { memberships } from "@/server/db/schema";
@@ -21,6 +24,7 @@ import { insertProgrammeVersion, listProgrammeVersions } from "@/server/repos/lo
 import { approveRequest } from "@/server/services/approvals";
 import {
   HAPPY_HOUR_NEEDS_PROGRAMME,
+  HAPPY_HOUR_WRONG_CLOCK,
   saveHappyHours,
   saveProgramme,
   STALE_PROGRAMME,
@@ -36,6 +40,7 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { oldCanonicalHappyHours } from "../support/happy-hour-old-reader";
 
 /**
  * P3-09 happy hour gold (PRODUCT §6, §10): the windows as part of the versioned programme (save, stale forms,
@@ -49,11 +54,11 @@ const BASE = TEMPLATES.restaurant.rules; // per £1: 10 gold per £1
 const hhmm = (wallMs: number): string => new Date(wallMs).toISOString().slice(11, 16);
 
 /**
- * A recent request time on a whole minute whose London wall clock is clear of midnight (so a window can end a
+ * A recent request time on a whole minute whose wall clock (London, or `clock`'s) is clear of midnight (so a window can end a
  * minute after it on the same day), with the window helpers for it. Approvals use the database clock, so the
  * request must be recent (24 h expiry) and the window is built around it.
  */
-function recentRequestTime(): {
+function recentRequestTime(clock?: HappyHourClock): {
   at: Date;
   day: HappyHourWindow["day"];
   wall: string;
@@ -62,10 +67,10 @@ function recentRequestTime(): {
   // Clear of midnight and of the 01:00–03:00 clock-change hours; one of the three is always (≤ 4 h back).
   for (const back of [6, 15, 240]) {
     const at = new Date(Math.floor((Date.now() - back * MINUTE) / MINUTE) * MINUTE);
-    const wallMs = londonWall(at.getTime());
+    const wallMs = shopWall(at.getTime(), clock);
     const mins = new Date(wallMs).getUTCHours() * 60 + new Date(wallMs).getUTCMinutes();
     if (mins >= 3 * 60 && mins <= 23 * 60 + 57)
-      return { at, day: weekdayOf(londonDate(at)), wall: hhmm(wallMs), wallMs };
+      return { at, day: weekdayOf(shopDate(at, clock)), wall: hhmm(wallMs), wallMs };
   }
   throw new Error("unreachable: one of the three times is between 03:00 and 23:57");
 }
@@ -76,9 +81,9 @@ const hours = (windows: HappyHourWindow[], extra: Partial<HappyHours> = {}): Hap
   ...extra,
 });
 
-async function world(happyHours?: HappyHours) {
+async function world(happyHours?: HappyHours, country: CountryCode = "GB") {
   const [shop, ownerUser, stafferUser, customer] = await Promise.all([
-    makeShop({ status: "active" }),
+    makeShop({ status: "active", country }),
     makeUser(),
     makeUser(),
     makeUser(),
@@ -338,7 +343,7 @@ describe("[P3-09] database walls", () => {
     const code = await pgCode(() =>
       db()
         .update(loyaltyPrograms)
-        .set({ happyHours: hours([FRIDAY_3_TO_5]) })
+        .set({ happyHours: happyHoursToStored(hours([FRIDAY_3_TO_5])) })
         .where(eq(loyaltyPrograms.shopId, shop.id)),
     );
     expect(code).toBeDefined();
@@ -395,7 +400,7 @@ describe("[P3-09] the multiplier at the request's server time (journey 7, engine
 
   it("[P3-09] a scan award is judged at its own time", async () => {
     const window = {
-      day: weekdayOf(londonDate(new Date())),
+      day: weekdayOf(shopDate(new Date(), undefined)),
       start: "00:00",
       end: "23:59",
       percent: 150,
@@ -430,15 +435,15 @@ describe("[P3-09] the multiplier at the request's server time (journey 7, engine
   });
 });
 
-describe("[P3-09] feed badges read the happy hours in force (shop_happy_hours)", () => {
-  // 2032-01-02 is a Friday (GMT); its own year so no other suite's offers run then.
-  const NOW = new Date("2032-01-02T16:00:00Z");
-  const live = (shopId: string) =>
-    makeOffer(shopId, {
-      startsAt: new Date(NOW.getTime() - 86_400_000),
-      endsAt: new Date(NOW.getTime() + 86_400_000),
-    });
+// 2032-01-02 is a Friday (GMT); its own year so no other suite's offers run then.
+const NOW = new Date("2032-01-02T16:00:00Z");
+const live = (shopId: string) =>
+  makeOffer(shopId, {
+    startsAt: new Date(NOW.getTime() - 86_400_000),
+    endsAt: new Date(NOW.getTime() + 86_400_000),
+  });
 
+describe("[P3-09] feed badges read the happy hours in force (shop_happy_hours)", () => {
   it("[P3-09] visitors and customers get the shop's windows on its cards and its offer page", async () => {
     const { shop } = await world(hours([FRIDAY_3_TO_5]));
     const offerId = await live(shop.id);
@@ -492,5 +497,122 @@ describe("[P3-09] feed badges read the happy hours in force (shop_happy_hours)",
       ),
     ).toBe("22023");
     expect(await call(null, [shop.id])).toBeUndefined();
+  });
+});
+
+describe("[IC-3] happy hours on the shop's own clock", () => {
+  const storedOf = async (shopId: string, version: number): Promise<unknown> => {
+    const [row] = await db()
+      .select({ happyHours: loyaltyPrograms.happyHours })
+      .from(loyaltyPrograms)
+      .where(and(eq(loyaltyPrograms.shopId, shopId), eq(loyaltyPrograms.version, version)));
+    return row?.happyHours;
+  };
+  /** The multiplier a request got: gold over its base (an amount is worth a different base in each currency). */
+  const timesFor = async (w: Awaited<ReturnType<typeof world>>, requestedAt: Date) => {
+    const req = await pendingRequest(w.member, requestedAt);
+    await transaction(w.staff, (tx) =>
+      approveRequest(w.staff, { requestId: req.id, amountPence: 4_000 }, tx),
+    );
+    const earn = await earnOf(req.id);
+    return (earn?.points ?? 0) / ((earn?.ref as { base?: number } | undefined)?.base ?? 0);
+  };
+  /** One minute wide, so the same digits on any other clock are hours away. */
+  const minuteOf = (t: ReturnType<typeof recentRequestTime>): HappyHourWindow => ({
+    day: t.day,
+    start: t.wall,
+    end: hhmm(t.wallMs + MINUTE),
+    percent: 200,
+  });
+
+  it("[IC-3] the owner saves hours on the shop's clock: stored paused for older code, read back as saved", async () => {
+    const { shop, owner } = await world(undefined, "SA");
+    const sa = hours([FRIDAY_3_TO_5], { clock: "SA", notify: true });
+    expect(await save(owner, 1, sa)).toMatchObject({ kind: "saved", version: 2 });
+    expect(await storedOf(shop.id, 2)).toEqual({ ...sa, paused: true, on: true });
+    expect((await listProgrammeVersions(owner))[1]?.happyHours).toEqual(sa);
+    expect(await save(owner, 2, sa)).toEqual({ kind: "unchanged", version: 2 });
+    // Pausing them, then a programme save on top: clock and state are carried over.
+    expect(await save(owner, 2, { ...sa, paused: true })).toMatchObject({
+      change: "Happy hour paused",
+    });
+    await transaction(owner, (tx) =>
+      saveProgramme(owner, { baseVersion: 3, rules: { ...BASE, earnRate: 11 } }, tx),
+    );
+    expect(await storedOf(shop.id, 4)).toEqual({ ...sa, paused: true, on: false });
+    expect((await listProgrammeVersions(owner))[3]?.happyHours).toEqual({ ...sa, paused: true });
+  });
+
+  it("[IC-3] a UK save writes no clock", async () => {
+    const { shop, owner } = await world();
+    await save(owner, 1, hours([FRIDAY_3_TO_5]));
+    expect(await storedOf(shop.id, 2)).toEqual({
+      paused: false,
+      notify: false,
+      windows: [FRIDAY_3_TO_5],
+    });
+  });
+
+  it.each([
+    ["GB", "SA"],
+    ["SA", "PK"],
+    ["PK", "IN"],
+  ] as const)("[IC-3] a %s shop can't save hours on %s's clock", async (country, clock) => {
+    const { owner } = await world(undefined, country);
+    const refused = await failure(() => save(owner, 1, hours([FRIDAY_3_TO_5], { clock })));
+    expect(refused).toMatchObject({ code: "VALIDATION", message: HAPPY_HOUR_WRONG_CLOCK });
+    expect(await listProgrammeVersions(owner)).toHaveLength(1);
+  });
+
+  it.each(["SA", "PK", "IN"] as const)(
+    "[IC-3] %s: a request is judged on the shop's clock, not on London's",
+    async (clock) => {
+      const t = recentRequestTime(clock);
+      const requestedAt = new Date(t.at.getTime() + 30_000);
+      const on = await world(hours([minuteOf(t)], { clock }), clock);
+      expect(await timesFor(on, requestedAt)).toBe(2);
+      const london = await world(hours([minuteOf(t)]), clock);
+      expect(await timesFor(london, requestedAt)).toBe(1);
+      const paused = await world(hours([minuteOf(t)], { clock, paused: true }), clock);
+      expect(await timesFor(paused, requestedAt)).toBe(1);
+    },
+  );
+
+  it("[IC-3] a request sent before the owner saves the new clock keeps the London hours it was sent under", async () => {
+    const t = recentRequestTime();
+    const w = await world(hours([minuteOf(t)]), "SA");
+    await save(w.owner, 1, hours([minuteOf(t)], { clock: "SA" }));
+    expect(await timesFor(w, new Date(t.at.getTime() + 30_000))).toBe(2);
+  });
+
+  it("[IC-3] after a rollback's programme save on top, no gold and no badge until the owner saves again", async () => {
+    const t = recentRequestTime("SA");
+    const w = await world(hours([minuteOf(t)], { clock: "SA" }), "SA");
+    const [v1] = await db()
+      .select()
+      .from(loyaltyPrograms)
+      .where(eq(loyaltyPrograms.shopId, w.shop.id));
+    if (!v1) throw new Error("no programme");
+    const { id: _id, ...row } = v1;
+    await db()
+      .insert(loyaltyPrograms)
+      .values({
+        ...row,
+        version: 2,
+        happyHours: oldCanonicalHappyHours(v1.happyHours) as typeof v1.happyHours,
+      });
+    expect(await timesFor(w, new Date(t.at.getTime() + 30_000))).toBe(1);
+    await live(w.shop.id);
+    expect((await loadShopOffers(null, w.shop.id, NOW))[0]?.happyHours).toBeNull();
+  });
+
+  it("[IC-3] the feed's badge gets the hours with their clock; paused ones travel as none", async () => {
+    const sa = hours([FRIDAY_3_TO_5], { clock: "SA" });
+    const on = await world(sa, "SA");
+    await live(on.shop.id);
+    expect((await loadShopOffers(null, on.shop.id, NOW))[0]?.happyHours).toEqual(sa);
+    const paused = await world({ ...sa, paused: true }, "SA");
+    await live(paused.shop.id);
+    expect((await loadShopOffers(null, paused.shop.id, NOW))[0]?.happyHours).toBeNull();
   });
 });

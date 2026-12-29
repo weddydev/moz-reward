@@ -8,7 +8,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
 import { generateMemberId, generateShopCode, withUniqueCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
-import type { HappyHours } from "@/lib/loyalty/happy-hour";
+import { type HappyHours, happyHoursToStored } from "@/lib/loyalty/happy-hour";
 import { type ProgrammeRules, TEMPLATES } from "@/lib/loyalty/programme";
 import { addDays, londonDate } from "@/lib/time";
 import { hashPassword } from "@/server/auth/password";
@@ -190,13 +190,15 @@ export async function makeProgramme(
   over: Partial<ProgrammeRules> & { happyHours?: HappyHours } = {},
 ): Promise<void> {
   const at = new Date("2026-01-01T00:00:00Z");
+  const { happyHours, ...rules } = over;
   await db()
     .insert(loyaltyPrograms)
     .values({
       shopId,
       version: 1,
       ...TEMPLATES.cafe.rules,
-      ...over,
+      ...rules,
+      ...(happyHours ? { happyHours: happyHoursToStored(happyHours) } : {}),
       ingotSize,
       activeFrom: at,
       rewardsFrom: at,

@@ -2,7 +2,11 @@ import "server-only";
 import { and, eq, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
 import { type CountryCode, COUNTRY_CODES } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
-import { canonicalHappyHours, type HappyHours } from "@/lib/loyalty/happy-hour";
+import {
+  type HappyHours,
+  happyHoursFromStored,
+  type StoredHappyHours,
+} from "@/lib/loyalty/happy-hour";
 import {
   FEATURED_MAX,
   FEED_CATEGORIES,
@@ -291,11 +295,11 @@ export async function readShopHappyHours(
   for (let i = 0; i < ids.length; i += HAPPY_HOURS_BATCH) {
     const batch = ids.slice(i, i + HAPPY_HOURS_BATCH);
     const rows = await withScope(scope, (q) =>
-      q.execute<{ shop_id: string; happy_hours: HappyHours }>(
+      q.execute<{ shop_id: string; happy_hours: StoredHappyHours }>(
         sql`SELECT shop_id, happy_hours FROM public.shop_happy_hours(${`{${batch.join(",")}}`}::uuid[], ${now.toISOString()}::timestamptz)`,
       ),
     );
-    for (const r of rows) out.set(r.shop_id, canonicalHappyHours(r.happy_hours));
+    for (const r of rows) out.set(r.shop_id, happyHoursFromStored(r.happy_hours));
   }
   return out;
 }

@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { type MemberId, type ShopCode, type ShopId, parseShopId } from "@/lib/brand";
 import { normaliseMemberId, normaliseShopCode } from "@/lib/codes";
 import type { LngLat } from "@/lib/geo";
+import { happyHoursToStored } from "@/lib/loyalty/happy-hour";
 import { TEMPLATES } from "@/lib/loyalty/programme";
 import { buildRecap, recapRunMonth } from "@/lib/recap";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
@@ -730,7 +731,10 @@ export async function runDemoSeed(
       .values(
         [
           // P3-14: with happy hours (weekday afternoons 2×, Saturday morning 1.5×; no start notice).
-          { shopId: BREW, rules: { ...TEMPLATES.cafe.rules, happyHours: DEMO_HAPPY_HOURS } },
+          {
+            shopId: BREW,
+            rules: { ...TEMPLATES.cafe.rules, happyHours: happyHoursToStored(DEMO_HAPPY_HOURS) },
+          },
           {
             shopId: BAKE,
             rules: {

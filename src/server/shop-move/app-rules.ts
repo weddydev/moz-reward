@@ -112,7 +112,8 @@ const loyaltyPrograms: Rule = (row, bad) => {
     rewardValidDays: num(row, "rewardValidDays"),
   });
   if (!rules.success) throw bad(String(rules.error.issues[0]?.path[0] ?? "rules"));
-  const hours = happyHoursInput.safeParse(parsed(row, "happyHours"));
+  // Only UK shops move, so hours with a clock are not the source's own (IC-3, security check M4).
+  const hours = happyHoursInput.omit({ clock: true }).safeParse(parsed(row, "happyHours"));
   if (!hours.success || happyHourProblems(hours.data.windows).length > 0) throw bad("happyHours");
 };
 

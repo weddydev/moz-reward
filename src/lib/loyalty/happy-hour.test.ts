@@ -6,7 +6,11 @@ import {
   canonicalHappyHours,
   describeHappyHourChange,
   HAPPY_HOUR_MESSAGES,
+  HAPPY_HOUR_CLOCKS,
+  type HappyHourClock,
   type HappyHours,
+  happyHoursFromStored,
+  happyHoursToStored,
   type HappyHourWindow,
   type Weekday,
   WEEKDAY_NAMES,
@@ -22,13 +26,21 @@ import {
   nextChangeAt,
   nextWindowAfter,
   sameHappyHours,
+  type StoredHappyHours,
   timeLabel,
+  toShopClock,
   weekdayOf,
   windowLabel,
   windowSpan,
 } from "./happy-hour";
 import { type ProgrammeVersion, TEMPLATES } from "./programme";
+import {
+  oldActiveWindowAt,
+  oldCanonicalHappyHours,
+  oldSweepTakes,
+} from "../../../tests/support/happy-hour-old-reader";
 import { pence } from "../brand";
+import { shopWall } from "../time";
 
 const win = (
   day: HappyHourWindow["day"],
@@ -457,5 +469,282 @@ describe("[P3-14] day names, the October overlap and no version (step G: static 
 
   it("[P3-14] before any programme version there is no happy hour (null, not a crash)", () => {
     expect(happyHourAt([], at("2026-12-07T12:00:00Z"))).toBeNull();
+  });
+});
+
+/** [IC-3] Windows on a shop's own clock. 1 Jan 2027 and 2 Jul 2027 are Fridays (GMT, then BST in London). */
+const clocked = (
+  clock: HappyHourClock,
+  windows: HappyHourWindow[],
+  extra: Partial<HappyHours> = {},
+): HappyHours => hh(windows, { clock, ...extra });
+const shopTime = (t: Date, clock: HappyHourClock): string =>
+  new Date(shopWall(t.getTime(), clock)).toISOString().slice(11, 16);
+const onAt = (h: HappyHours, iso: string): boolean => activeWindowAt(h, at(iso)) !== null;
+
+describe("[IC-3] happy hours on the shop's own clock", () => {
+  it.each([
+    ["SA", "12:00", "14:00"],
+    ["PK", "10:00", "12:00"],
+    ["IN", "09:30", "11:30"],
+  ] as const)(
+    "[IC-3] %s, Friday 15:00–17:00: on from %s to %s UTC, in January and in July alike",
+    (clock, from, to) => {
+      const h = clocked(clock, [win(FRI, "15:00", "17:00")]);
+      for (const date of ["2027-01-01", "2027-07-02"]) {
+        const startsAt = at(`${date}T${from}:00Z`);
+        const endsAt = at(`${date}T${to}:00Z`);
+        expect(activeWindowAt(h, new Date(startsAt.getTime() - 1))).toBeNull();
+        expect(activeWindowAt(h, startsAt)).toEqual({
+          ...win(FRI, "15:00", "17:00"),
+          startsAt,
+          endsAt,
+        });
+        expect(activeWindowAt(h, new Date(endsAt.getTime() - 1))).not.toBeNull();
+        expect(activeWindowAt(h, endsAt)).toBeNull();
+      }
+    },
+  );
+
+  it("[IC-3] across midnight at the shop: the day is the shop's, and the minute from 23:59 has none", () => {
+    const late = clocked("SA", [win(FRI, "22:00", "23:59"), win(6, "00:00", "02:00", 300)]);
+    expect(activeWindowAt(late, at("2027-01-01T19:00:00Z"))?.day).toBe(FRI); // Friday 22:00
+    expect(activeWindowAt(late, at("2027-01-01T20:58:59Z"))?.day).toBe(FRI);
+    expect(activeWindowAt(late, at("2027-01-01T20:59:00Z"))).toBeNull(); // 23:59
+    expect(activeWindowAt(late, at("2027-01-01T21:00:00Z"))?.day).toBe(6); // Saturday 00:00 there, Friday here
+    expect(activeWindowAt(late, at("2027-01-01T21:30:00Z"))?.percent).toBe(300);
+    expect(activeWindowAt(late, at("2027-01-01T23:00:00Z"))).toBeNull();
+    expect(onAt(late, "2027-01-02T21:30:00Z")).toBe(false); // Sunday 00:30 there
+  });
+
+  it("[IC-3] across midnight in London: one window at the shop, in summer and in winter", () => {
+    // Monday 05:00–06:00 in Kolkata is Sunday 23:30 to Monday 00:30 UTC; London's midnight is inside it in winter.
+    const monday = clocked("IN", [win(1, "05:00", "06:00")]);
+    for (const [sunday, mon] of [
+      ["2027-01-03", "2027-01-04"],
+      ["2027-07-04", "2027-07-05"],
+    ]) {
+      expect(onAt(monday, `${sunday ?? ""}T23:29:59Z`)).toBe(false);
+      expect(onAt(monday, `${sunday ?? ""}T23:30:00Z`)).toBe(true);
+      expect(onAt(monday, `${mon ?? ""}T00:00:00Z`)).toBe(true);
+      expect(onAt(monday, `${mon ?? ""}T00:29:59Z`)).toBe(true);
+      expect(onAt(monday, `${mon ?? ""}T00:30:00Z`)).toBe(false);
+    }
+  });
+
+  it("[IC-3] on London's change days 04:00–05:00 lasts exactly 60 minutes on every fixed clock", () => {
+    for (const clock of HAPPY_HOUR_CLOCKS)
+      for (const date of ["2027-03-28", "2027-10-31"]) {
+        const span = windowSpan(date, win(7, "04:00", "05:00"), clock);
+        expect(span.endsAt.getTime() - span.startsAt.getTime()).toBe(60 * 60 * 1000);
+        const h = clocked(clock, [win(7, "04:00", "05:00")]);
+        expect(activeWindowAt(h, span.startsAt)).not.toBeNull();
+        expect(activeWindowAt(h, span.endsAt)).toBeNull();
+      }
+    expect(windowSpan("2027-03-28", win(7, "04:00", "05:00"), "SA").startsAt).toEqual(
+      at("2027-03-28T01:00:00Z"),
+    );
+  });
+
+  it("[IC-3] the next change, the next window and the Overview's line are on the same clock", () => {
+    const h = clocked("SA", [win(6, "00:30", "02:00")]);
+    const friday = at("2027-01-01T20:00:00Z"); // Friday in London and Riyadh (23:00)
+    expect(nextChangeAt(h, friday)).toEqual(at("2027-01-01T21:30:00Z"));
+    expect(nextWindowAfter(h, friday)?.startsAt).toEqual(at("2027-01-01T21:30:00Z"));
+    expect(happyHourStatus(h, friday)).toEqual({ kind: "next", text: "Sat 00:30–02:00 · 2×" });
+    expect(nextChangeAt(h, at("2027-01-01T22:00:00Z"))).toEqual(at("2027-01-01T23:00:00Z"));
+    expect(happyHourStatus(h, at("2027-01-01T22:00:00Z"))).toEqual({
+      kind: "on",
+      text: "2× gold until 02:00",
+    });
+    // After it: a week on.
+    expect(nextWindowAfter(h, at("2027-01-01T23:00:00Z"))?.startsAt).toEqual(
+      at("2027-01-08T21:30:00Z"),
+    );
+  });
+
+  it("[IC-3] a request keeps the version, and the clock, in force at its requestedAt", () => {
+    const london = version(1, at("2026-11-01T00:00:00Z"), hh([win(FRI, "15:00", "17:00")]));
+    const savedAt = at("2027-01-01T15:30:00Z");
+    const riyadh = version(2, savedAt, clocked("SA", [win(FRI, "15:00", "17:00", 300)]));
+    // 15:10 UTC, before the save: London's 15:00–17:00. The same clock time after it: 18:40 in Riyadh, nothing.
+    expect(happyHourMultipliers([london, riyadh], at("2027-01-01T15:10:00Z"))).toEqual([
+      { source: "happy_hour", percent: 200 },
+    ]);
+    expect(happyHourMultipliers([london, riyadh], at("2027-01-01T15:40:00Z"))).toEqual([]);
+    expect(happyHourAt([london, riyadh], at("2027-01-08T12:00:00Z"))?.percent).toBe(300);
+    expect(happyHourAt([london, riyadh], at("2027-01-08T15:10:00Z"))).toBeNull();
+  });
+
+  it("[IC-3] a change of clock alone is a change, and the history says so", () => {
+    const uk = hh([win(FRI, "15:00", "17:00")]);
+    const sa = clocked("SA", uk.windows);
+    expect(sameHappyHours(uk, sa)).toBe(false);
+    expect(sameHappyHours(sa, clocked("PK", uk.windows))).toBe(false);
+    expect(sameHappyHours(sa, { ...sa })).toBe(true);
+    expect(describeHappyHourChange(uk, sa)).toBe("Happy hour times are in Saudi Arabia time");
+    expect(describeHappyHourChange(sa, uk)).toBe("Happy hour times are in London time");
+    expect(describeHappyHourChange(sa, { ...sa, paused: true })).toBe("Happy hour paused");
+  });
+});
+
+describe("[IC-3] the stored form survives a rollback (security check H1)", () => {
+  const FRIDAY = win(FRI, "15:00", "17:00");
+  const riyadh = clocked("SA", [FRIDAY], { notify: true });
+  /** Every half hour of a week: old code must find no window at any of them. */
+  const week = Array.from(
+    { length: 7 * 48 },
+    (_, i) => new Date(at("2027-01-01T00:00:00Z").getTime() + i * 30 * 60_000),
+  );
+
+  it("[IC-3] a clocked window is stored paused, with its clock and its real state; London's stays as it was", () => {
+    expect(happyHoursToStored(riyadh)).toEqual({
+      paused: true,
+      notify: true,
+      windows: [FRIDAY],
+      clock: "SA",
+      on: true,
+    });
+    expect(happyHoursToStored({ ...riyadh, paused: true })).toMatchObject({
+      paused: true,
+      on: false,
+    });
+    // The same text as before IC-3, byte for byte.
+    for (const h of [hh([FRIDAY]), hh([FRIDAY], { paused: true, notify: true }), NO_HAPPY_HOURS])
+      expect(JSON.stringify(happyHoursToStored(h))).toBe(JSON.stringify(oldCanonicalHappyHours(h)));
+  });
+
+  it("[IC-3] the reader gives back what was saved: on, paused, and London without a clock", () => {
+    for (const h of [riyadh, { ...riyadh, paused: true }, hh([FRIDAY]), NO_HAPPY_HOURS]) {
+      const read = happyHoursFromStored(happyHoursToStored(h));
+      expect(read).toEqual(h);
+      expect("on" in read).toBe(false);
+      expect("clock" in read).toBe(h.clock !== undefined);
+      expect(sameHappyHours(read, h)).toBe(true);
+    }
+  });
+
+  it("[IC-3] a clocked row without its real state, or with a clock this release doesn't know, is paused", () => {
+    const row = (extra: object): StoredHappyHours => ({
+      paused: true,
+      notify: true,
+      windows: [FRIDAY],
+      ...extra,
+    });
+    expect(happyHoursFromStored(row({ clock: "SA" })).paused).toBe(true);
+    expect(happyHoursFromStored(row({ clock: "SA", paused: false })).paused).toBe(true);
+    expect(happyHoursFromStored(row({ clock: "SA", on: "true" })).paused).toBe(true);
+    const unknown = happyHoursFromStored(row({ clock: "US", on: true, paused: false }));
+    expect(unknown).toEqual({ paused: true, notify: true, windows: [FRIDAY] });
+  });
+
+  it("[IC-3] the release before reads a clocked row as paused: no gold, no badge, no notice, on any clock", () => {
+    for (const clock of HAPPY_HOUR_CLOCKS) {
+      const old = oldCanonicalHappyHours(
+        happyHoursToStored(clocked(clock, [FRIDAY], { notify: true })),
+      );
+      expect(old.paused).toBe(true);
+      expect(oldSweepTakes(old)).toBe(false);
+      expect(week.filter((t) => oldActiveWindowAt(old, t) !== null)).toEqual([]);
+    }
+    // The frozen reader does pay a London row, so the line above isn't true by accident.
+    const london = oldCanonicalHappyHours(happyHoursToStored(hh([FRIDAY])));
+    expect(week.filter((t) => oldActiveWindowAt(london, t) !== null)).toHaveLength(4);
+  });
+
+  it("[IC-3] after an old programme save on top, the old and the new release both still pay nothing", () => {
+    // The old save carries over what the old reader gave it: the clock is gone, "paused" stays.
+    const resaved = oldCanonicalHappyHours(happyHoursToStored(riyadh)) as StoredHappyHours;
+    expect(week.filter((t) => oldActiveWindowAt(resaved, t) !== null)).toEqual([]);
+    const read = happyHoursFromStored(resaved);
+    expect(read).toEqual({ paused: true, notify: true, windows: [FRIDAY] });
+    expect(week.filter((t) => activeWindowAt(read, t) !== null)).toEqual([]);
+  });
+});
+
+describe("[IC-3] London hours changed to the shop's clock (the editor opens with them)", () => {
+  const WINTER = at("2027-01-01T12:00:00Z");
+  const SUMMER = at("2027-07-02T12:00:00Z");
+  const moved = (clock: HappyHourClock, w: HappyHourWindow[], when = WINTER): HappyHourWindow[] =>
+    toShopClock(hh(w), clock, when).windows;
+
+  it("[IC-3] by the difference today: 3, 5 and 5½ hours in winter, an hour less in summer", () => {
+    const w = [win(FRI, "12:00", "14:00", 150)];
+    expect(moved("SA", w)).toEqual([win(FRI, "15:00", "17:00", 150)]);
+    expect(moved("PK", w)).toEqual([win(FRI, "17:00", "19:00", 150)]);
+    expect(moved("IN", w)).toEqual([win(FRI, "17:30", "19:30", 150)]);
+    expect(moved("SA", w, SUMMER)).toEqual([win(FRI, "14:00", "16:00", 150)]);
+    expect(moved("IN", w, SUMMER)).toEqual([win(FRI, "16:30", "18:30", 150)]);
+  });
+
+  it("[IC-3] keeps the switches and sets the clock; hours already on a shop's clock stay", () => {
+    const h = hh([win(FRI, "12:00", "14:00")], { paused: true, notify: true });
+    expect(toShopClock(h, "SA", WINTER)).toEqual({
+      paused: true,
+      notify: true,
+      clock: "SA",
+      windows: [win(FRI, "15:00", "17:00")],
+    });
+    const sa = clocked("SA", [win(FRI, "15:00", "17:00")]);
+    expect(toShopClock(sa, "SA", WINTER)).toEqual(sa);
+  });
+
+  it("[IC-3] splits a window that crosses the shop's midnight, Sunday into Monday too", () => {
+    expect(moved("SA", [win(FRI, "20:00", "23:00")])).toEqual([
+      win(FRI, "23:00", "23:59"),
+      win(6, "00:00", "02:00"),
+    ]);
+    expect(moved("SA", [win(7, "20:00", "22:00")])).toEqual([
+      win(1, "00:00", "01:00"),
+      win(7, "23:00", "23:59"),
+    ]);
+    // Wholly after the shop's midnight: the next day, in one piece.
+    expect(moved("PK", [win(7, "19:00", "20:00")])).toEqual([win(1, "00:00", "01:00")]);
+  });
+
+  it("[IC-3] an end exactly at the shop's midnight is 23:59, with no empty second part (L5)", () => {
+    expect(moved("SA", [win(FRI, "19:00", "21:00")])).toEqual([win(FRI, "22:00", "23:59")]);
+    expect(moved("IN", [win(FRI, "17:00", "18:30")])).toEqual([win(FRI, "22:30", "23:59")]);
+  });
+
+  it("[IC-3] a start in the shop's last minute leaves no empty first part", () => {
+    expect(moved("SA", [win(FRI, "20:59", "22:00")])).toEqual([win(6, "00:00", "01:00")]);
+    expect(moved("SA", [win(FRI, "20:59", "21:00")])).toEqual([]); // only 23:59 itself, which no window covers
+  });
+
+  it("[IC-3] a split can pass 3 a day; the same rule as for typed windows says so", () => {
+    const four = moved("SA", [
+      win(FRI, "20:00", "23:00"),
+      win(6, "00:00", "01:00"),
+      win(6, "03:00", "04:00"),
+      win(6, "06:00", "07:00"),
+    ]);
+    expect(four.filter((w) => w.day === 6)).toHaveLength(4);
+    expect(happyHourProblems(four).map((p) => p.message)).toEqual([HAPPY_HOUR_MESSAGES.perDay]);
+  });
+
+  it("[IC-3] runs at the same instants as before, all week, except the shop's 23:59", () => {
+    const london = hh([
+      win(1, "00:00", "02:00", 150),
+      win(3, "17:15", "21:45"),
+      win(5, "19:00", "21:00"),
+      win(6, "20:59", "23:59", 300),
+      win(7, "18:30", "23:30"),
+    ]);
+    for (const clock of HAPPY_HOUR_CLOCKS)
+      for (const when of [WINTER, SUMMER]) {
+        const shop = toShopClock(london, clock, when);
+        const differ: string[] = [];
+        for (let i = 0; i < 7 * 24 * 12; i++) {
+          // Every 5 minutes, and the minute before each (the edges: 23:59, 20:59).
+          for (const minute of [5 * i, 5 * i + 4]) {
+            const t = new Date(when.getTime() + minute * 60_000);
+            const a = activeWindowAt(london, t)?.percent ?? null;
+            const b = activeWindowAt(shop, t)?.percent ?? null;
+            if (a !== b) differ.push(shopTime(t, clock));
+          }
+        }
+        expect(new Set(differ)).toEqual(new Set(["23:59"]));
+      }
   });
 });
