@@ -3650,3 +3650,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Deploy 52505359094: attempt 1 cancelled after 5 min in GitHub's checkout, attempt 2 success. Staging: 24 addresses as before, 12 pages in a phone browser without an error of ours.
 - Countries release 2: flaky guard test fixed (KI-295; 1 failed before, 29 pass after), E2 helper with tests, pushed as `15c259123`; CI 52505475761 not finished.
 - NOT VERIFIED: signed-in pages, Sentry. Next: H-143 passed → server work; else step E2's forms.
+
+## 2026-12-29 (21:10 IST) — lane A — countries release 2: the admin billing forms in the shop's currency (step E2)
+
+- Main merged into `wip/fu-A-countries2` (one conflict, ROPA rows 37 and 38: both sides kept); CI 52505475761 green on the commit before it.
+- `17e6e3e60`: four forms, two lists and the shop page; an amount typed with another currency's sign is refused, the form sends the currency it showed. 272 admin and money unit tests, typecheck and lint pass; five new form tests.
+- NOT VERIFIED: the branch's CI, E2E, the screens by eye. Next: H-143 passed → server work; else step F (`plan_prices`) and the tax number field.

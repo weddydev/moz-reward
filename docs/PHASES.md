@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 16:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 21:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -414,8 +414,9 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Logs kept 180 days, incident steps, privacy records · **built**; the server step comes with the release
 - [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
   - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
-  - [ ] Admin and owner screens · **in work**: amounts can be read in every currency, the forms are next
-  - [ ] Prices per country on `/join` and `/admin/plans` · **open**, next
+  - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
+  - [ ] The field for a shop's tax number (admin and owner) · **open**, next
+  - [ ] Prices per country on `/join` and `/admin/plans` · **open**, with the tax number field
 - [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5
 
 ## S — Stabilisation and launch
