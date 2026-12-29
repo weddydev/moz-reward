@@ -17,6 +17,7 @@ const visitor = (): Promise<typeof VISITOR> => Promise.resolve(VISITOR);
 export const requestPasswordResetAction = defineAction({
   name: "password-reset.request",
   public: true,
+  openWhilePrivate: true,
   input: requestPasswordResetInput,
   authorize: visitor,
   handler: ({ email, turnstileToken }, _scope, { ip }) =>
@@ -26,6 +27,7 @@ export const requestPasswordResetAction = defineAction({
 export const completePasswordResetAction = defineAction({
   name: "password-reset.complete",
   public: true,
+  openWhilePrivate: true,
   input: completePasswordResetInput,
   authorize: visitor,
   // The headers: an admin's link works only inside the admin IP allowlist (C-24).

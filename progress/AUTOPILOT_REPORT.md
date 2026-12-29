@@ -33,12 +33,32 @@ Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 1
 ### Summary
 Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
-- none yet
+- W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
+- W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
+- W2 built, `9f6a438ca`: production may send 300 emails a day and staging 100; browser error reports on for production only. A privacy fault fixed on the way: names from button labels no longer reach the error reports. Not landed yet
+- W3, the lock, step A: `f08278612`; while production is private, only listed addresses can open an account. Closing the public pages is in work
+- W2 finished and fully approved, `94fb87199`
+- W3, the lock: public pages closed, `8e5520031`, security review passed with three small notes; the deploy part and the full gate are in work on `wip/fu-A-rel29`
+- W4, countries: a switch per country `4906929a3`, 3 Featured places per country `465b39db2`; one country at a time on Offers is in work
+- **On staging, checked 09:28:** the joint release (email limits, browser error reports, the lock), Deploy 52443755794; every public page answers as before
+- W4, countries: customers see one country at a time on Offers, `2c2eebdeb`; happy hours on the shop's clock in work
+- W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
+- W5, countries release 2: legal texts per country written as drafts, `e39cc9efe`; terms and 18+ in work
+### Skipped, to be faster
+- W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
+- H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
+- My mistake: a staging check printed the staging login in this local chat (not in the repo). Badshah decides whether it is changed, as on 24 Dec
+- Emails, left to Claude: staging 300 a day, production 100 until launch, then production gets nearly all
+- W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
+- For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
+- For the client: the name of the privacy contact. Went with: a placeholder
+- W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
+- W3: the sign-in page says "Moz Rewards is open by invitation for now" to everyone while private. Went with: yes
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting
 ### Awaiting sign-off
 - none

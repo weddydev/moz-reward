@@ -6,6 +6,7 @@ import { JoinForm } from "@/features/registration/JoinForm";
 import { JoinPhoneMock } from "@/features/registration/JoinPhoneMock";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { shopCountriesForRequest } from "@/server/demo-mode";
+import { closeToVisitors } from "@/server/portal/closed";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ const BENEFITS = [
  * needed to apply.
  */
 export default async function JoinPage(): Promise<React.JSX.Element> {
+  await closeToVisitors("/join"); // W3: no applications from strangers while production is private
   // DI-01: the countries this request may use (the UK and what SHOP_COUNTRIES names). Reading the request makes the
   // page render per request, never prerendered with the build's env (security design check M1).
   const countries = await shopCountriesForRequest();

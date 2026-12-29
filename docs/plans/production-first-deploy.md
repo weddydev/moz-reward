@@ -19,12 +19,13 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 | Bucket names, region, `cdn.` address, `AUDIT_S3_BUCKET` in `production.env` | **missing on main**, right on `wip/fu-B-signout` (H-141). Without them the deploy passes, with no uploads | Lane B lands it |
 | Addresses, proxy, email, `VAPID_SUBJECT`, `SECURITY_*`, `MAINTENANCE=on` in `production.env` | present, match the schema | – |
 | `BACKUPS_ENABLED`, `SYNTHETIC_ENABLED` | absent, correct for now (7.6, 7.7) | Lane A |
-| `EMAIL_DAILY_CAP` | built on `wip/fu-A-w2`: production 300, staging 100, on the same Resend and Brevo accounts (100 + 300) | D4, lands with the next release |
+| `EMAIL_DAILY_CAP` | built on `wip/fu-A-w2`: staging 300, production 100 until launch (T-27), on the same Resend and Brevo accounts (100 + 300) | D4, lands with the next release |
 | `NEXT_PUBLIC_SENTRY_ENABLED` | built on `wip/fu-A-w2`: on in production's image, off in staging's (one image per environment) | D5, lands with the next release |
 | `ADMIN_IP_ALLOWLIST` | never passed (known, FOLLOWUPS) | D6 |
 | `NEXT_PUBLIC_UMAMI_*`, `ANDROID_CERT_FINGERPRINTS`, `PLAY_STORE_URL`, `DATA_ENCRYPTION_OLD_KEYS` | absent, fine for now | later |
 | Break-glass admin (H-105, second half) | **missing**: its mailbox isn't chosen. No other way to make production's first admin was found | D7, then Badshah |
-| Point 8's lock | **not built** (§5) | after D1 |
+| Point 8's lock | built on `wip/fu-A-rel29`; `SITE_ACCESS=private` is in `production.env` | lands with the next release |
+| `ACCESS_ALLOWLIST_PRODUCTION` | **missing** (H-144). A deploy with the lock refuses without it | Badshah |
 | `wip/P5-12` | not on main; CI 52353554793 still running at 00:05 IST | Lane A |
 | Release 2 of the Tunnel move (staging without 443) | **not made** (`p5-12-f.md`) | Lane A |
 
@@ -81,7 +82,7 @@ Release on staging `225a3ee7f`, previous `89f628b6f`; `staging` answers through 
 - **11, "after":** the same number in every table and both buckets. Staging's pages, its synthetic check and `mozrewards.com` answer. Not looked at: signed-in pages, Sentry, a login from Badshah's laptop.
 - **The way back:** the old scripts and units are in `/root/moz-before-harden-20261229` on the server.
 
-**Release 2** is `wip/P5-12-r2` (`2ef0d2f04`), security review passed, three LOW. Before it lands: `--retry 3 --retry-all-errors` on the redirect check in `deploy.yml` and that check after the direct-IP probe; SECURITY's "not live" line; `scripts/rehearsal.ts` closes the origin firewall before its staging release; "Always Use HTTPS" on.
+**Release 2** is `wip/P5-12-r2` (`2ef0d2f04`), security review passed, three LOW. Before it lands: `--retry 3 --retry-all-errors` on the redirect check in `deploy.yml` and that check after the direct-IP probe; SECURITY's "not live" line; `scripts/rehearsal.ts` closes the origin firewall before its staging release; "Always Use HTTPS" on. **The first three are in `5084b3e84`, reviewed 29 Dec: approved, CI 52407780876 green.** With its next rebase: `--retry-max-time 60` on the redirect check (`deploy.yml`; a long `Retry-After` could hold the job until its 45 minutes are over). By hand before `moz-origin-firewall close`: see that DNS really uses the Tunnel (RUNBOOK §54 step 5), no script can check it.
 
 ## 3. Point 7: production up
 
@@ -91,11 +92,11 @@ Release on staging `225a3ee7f`, previous `89f628b6f`; `staging` answers through 
 |---|---|---|---|
 | 7.0 | Staging: backup and "before" count again (steps 1, 2), unless both are from the same night | as there | – |
 | 7.1 | `free -m`, `df -h`; `sudo moz-deploy init-env production` (folders, passwords, timers; no container) | `sudo moz-deploy status production` | disable its timers |
-| 7.2 | Release 1, `MAINTENANCE=on`: tag, then `gh workflow run deploy.yml -f environment=production -f action=deploy -f sha=<sha>` | smoke sees the 503 page; containers healthy; `docker stats` within limits; no port published | nothing to go back to yet: stop the `moz-production` containers, keep volumes |
+| 7.2 | **H-144 done first** (the deploy refuses without the list). Release 1, with the lock, `MAINTENANCE=on`: tag, then `gh workflow run deploy.yml -f environment=production -f action=deploy -f sha=<sha>` | smoke sees the 503 page; containers healthy; `docker stats` within limits; no port published | nothing to go back to yet: stop the `moz-production` containers, keep volumes |
 | **7.3** | **Staging "after" count**, compared with 7.0; staging's pages and the website | the rule above | stop production, find out |
 | 7.4 | `sudo moz-deploy pin-tunnel production` with the dashboard's id; change Umami's first password at `stats.` (it ships with a known one, unverified) | "unchanged"; a stranger gets the Access page | – |
 | 7.5 | `sudo moz-backup wal-on production`, `sudo moz-backup run production`, then `backup:verify --env production`, dump and `--wal` (**Badshah: passphrase, production's `restore` token**) | PASS twice; a delete refused in both folders (H-119) | `wal-off production` |
-| 7.6 | Release 2, page **still on**: point 8's lock, `BACKUPS_ENABLED=true`. Then **the rollback proof** here: roll back, then forward. Then one test alert, one email through Resend and one through Brevo **from the server** | `status production` each time (the rollback job has no smoke); both inboxes; no backup alert | – |
+| 7.6 | Release 2, page **still on**: `BACKUPS_ENABLED=true` (the lock is on main since 29 Dec, so release 1 already has it). Then **the rollback proof** here: roll back, then forward. Then one test alert, one email through Resend and one through Brevo **from the server** | `status production` each time (the rollback job has no smoke); both inboxes; no backup alert | – |
 | 7.7 | Release 3: `MAINTENANCE=off`, `SYNTHETIC_ENABLED=true` | the deploy's synthetic checks; §5's proof **at once** | **deploy** a commit with `MAINTENANCE=on` |
 | 7.8 | Break-glass admin (RUNBOOK §48): `generate`, import (**Badshah**), `create`, sign in once; invite the real admins | alert mail, audit row | `remove --confirm` |
 | 7.9 | UptimeRobot monitors for production's three health addresses | down and up messages reach both | delete them |
@@ -128,7 +129,9 @@ Staging and production have separate Compose projects (`moz-staging`, `moz-produ
 
 ## 5. Point 8: closed to strangers
 
-Today there is no sign-up switch, invite list or bypass in the code. Customers are created by an email link or Google (`src/server/auth/auth.ts`, `user.create.before`), staff and admins by invite. There is no payment or email webhook route; the outside caller is Gmail's unsubscribe POST.
+**Build brief: `private-production.md` (design check 29 Dec 2026: GO).** The secret `ACCESS_ALLOWLIST_PRODUCTION` (H-144) has to be set before the first production deploy that contains the lock, or that deploy refuses. If the lock lands before step 7.2, **release 1 already has it**: H-144 comes before 7.2, and no production release without the lock exists. Setting, changing and opening: RUNBOOK §65.
+
+When this was compared (before the lock) there was no sign-up switch, invite list or bypass in the code. Customers are created by an email link or Google (`src/server/auth/auth.ts`, `user.create.before`), staff and admins by invite. There is no payment or email webhook route; the outside caller is Gmail's unsubscribe POST.
 
 | | A. Cloudflare Access before `app.` | **B. Allowlist in the app** | C. Maintenance page with a bypass |
 |---|---|---|---|
@@ -144,12 +147,12 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 
 **Recommended: B.** Only B leaves the installed app, notifications and checks exactly as customers will have them, so point 7's proofs stay valid after opening.
 
-**The work (Claude, after the yes; sensitive: design check, `gate:task`, full review, tests first, a `TEMPORARY.md` line):**
-1. A production setting "private", and a GitHub secret with the allowed addresses (personal data, never in the repo). An unreadable list lets nobody in.
-2. New accounts only for a listed address or one with an open staff or admin invite; no email link to anyone else. The same answer to everyone. Existing accounts keep working.
-3. Signed-out visitors get a "not open yet" page on shop, offers, Market, `/s/` and `/t/` pages, judged on the real session, not on a cookie being there. Open stay: landing, sign-in, legal, invites, health, app files, unsubscribe. `robots.txt` refuses all.
+**The work as built** (sensitive: design check, `gate:task`, full review, tests first; T-28)**:**
+1. `SITE_ACCESS=private` in `production.env`, and the GitHub secret with the allowed addresses (personal data, never in the repo); both reach the web process only. The deploy refuses a missing or malformed list; at run time an unreadable list lets nobody new in.
+2. New customer accounts only for a listed address; no email link to anyone else without an account. The same answer to everyone. Existing accounts keep working. Staff and admin invites need no listing: the invited person sets a password on `/staff/invite`.
+3. Signed-out visitors get a "not open yet" page (`/not-open`) on shop, offers, Market, `/s/`, `/t/` and `/join` pages, judged on the real session, not on a cookie being there. Open stay: landing, sign-in, legal, invites, health, app files, unsubscribe. `robots.txt` refuses all.
 
-**Human part:** Badshah types the addresses into `gh secret set`.
+**Human part:** Badshah types the addresses into `gh secret set` (H-144).
 
 **Proof, right after 7.7, from outside our networks:** an unlisted email → no mail, no account; an unlisted Google account → refused, no row in `users`; every public shop, offers and Market address → the closed page; a listed address signs in, installs and gets a notification; synthetic checks pass.
 
@@ -162,7 +165,7 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 | D1 | How production is closed to strangers | B; the maintenance page stays until it is live | "Whichever is best", not much work, and mostly Claude's work: **B**, kept small |
 | D2 | Yes to the server session, and which quiet hour, with Badshah reachable for the passphrase; a few seconds of staging downtime accepted | first evening both are free, finished before 02:00 UK | **Yes, at any hour**: staging is not in use right now and this must not hold us up. The freeze, the backup and the counts stay, and so does the 02:15 to 04:45 UK gap (the server's own backup and reboot). Holds until talha.syed says staging is in use again |
 | D3 | May 7.0 to 7.5 follow on another day without a new yes | yes, if point 5 ended with an equal count | **Yes**, on the condition suggested |
-| D4 | Split the shared daily email limit | production 300, staging 100 | **Yes**, for now |
+| D4 | Split the shared daily email limit | production 300, staging 100 | **Left to Claude by talha.syed, 29 Dec: staging 300, production 100 until launch;** then production gets nearly all of it (T-27) |
 | D5 | Browser error reports on for production before the page comes off | yes | **Yes** |
 | D6 | Limit admin sign-in to known IP addresses | not while private; two-step stays | **No**, not wanted; two-step sign-in stays |
 | D7 | Mailbox of the break-glass admin (question 11) | the shared Gmail behind `security@` | **The shared test mailbox for now**; after launch it goes to the client (T-26, C-234) |

@@ -1,5 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import { privilegedKind } from "@/server/auth/privileged";
@@ -939,6 +939,25 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
     expect((await readInvitePage({ token: "x".repeat(43), session: null, ip: IP })).kind).toBe(
       "closed",
     );
+  });
+
+  it("[P5-14] W3: while the site is private an invited team member who isn't on the allow list gets an account", async () => {
+    vi.stubEnv("SITE_ACCESS", "private");
+    vi.stubEnv("ACCESS_ALLOWLIST", "nobody@test.moz.invalid");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const shop = await makeShop();
+    const email = fakeEmail("w3-staff");
+    const { token } = await invite(await ownerOf(shop.id), email);
+    expect(
+      await startInviteAccount({
+        token,
+        name: "Nia",
+        password: TEST_PASSWORD,
+        session: null,
+        ip: IP,
+      }),
+    ).toEqual({ next: "sign-in", email });
+    expect(await db().select().from(users).where(eq(users.email, email))).toHaveLength(1);
   });
 
   it("account step: creates a new account with a hashed password; a customer only from a fresh session of their own (+ notice email); never over an existing password", async () => {

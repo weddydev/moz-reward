@@ -45,7 +45,7 @@ export type RaiseResult = "sent" | "suppressed" | "failed";
 export const ALERT_WINDOW_MS = 5 * 60 * 1000;
 /**
  * Alert deliveries per UK day and pool (health/quota alerts, and everything else), each to every ALERT_EMAILS
- * address: with two developers ≤ 2 × 2 × (12 + 1) = 52 emails, ~17% of production's 300 a day and about half of staging's 100 (D4), so alerts can
+ * address: with two developers ≤ 2 × 2 × (12 + 1) = 52 emails, ~13% of the 400 a day staging and production share (T-27), so alerts can
  * never starve sign-in links (security review HIGH-2). Past a pool's ceiling, one `alert.ceiling` notice, then log
  * and System page only until midnight.
  */

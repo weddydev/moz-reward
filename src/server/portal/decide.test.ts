@@ -37,6 +37,7 @@ const decide = (
     shopCookie?: string;
     allowlist?: string;
     viewAs?: { shopId: string; expired: boolean } | null;
+    sitePrivate?: boolean;
   } = {},
 ) => {
   const parsed = parseAdminAllowlist(opts.allowlist);
@@ -48,6 +49,7 @@ const decide = (
     now: NOW,
     allowlist: parsed.list,
     viewAs: opts.viewAs ?? null,
+    sitePrivate: opts.sitePrivate ?? false,
   });
 };
 
@@ -76,6 +78,21 @@ describe("[P0-12] decideRouteGate: customer routes", () => {
       expect(decide(path, null)).toEqual({ kind: "allow", principal: null });
       expect(decide(path, principal())).toMatchObject({ kind: "allow" });
     }
+  });
+  it("[P5-14] W3: while the site is private every public route sends a visitor to /not-open, anyone signed in stays", () => {
+    const open = CUSTOMER_ROUTES.filter((c) => c.access === "public");
+    expect(open.length).toBeGreaterThanOrEqual(5);
+    for (const r of open) {
+      const back = r.path.includes("[") ? "/wallet" : r.path;
+      expect(decide(r.path, null, { sitePrivate: true })).toEqual({
+        kind: "redirect",
+        to: `/not-open?returnTo=${encodeURIComponent(back)}`,
+      });
+      expect(decide(r.path, principal(), { sitePrivate: true })).toMatchObject({ kind: "allow" });
+    }
+    // The other routes ask for their own sign-in, as always.
+    expect(decide("/wallet", null, { sitePrivate: true })).toEqual(decide("/wallet", null));
+    expect(decide("/dashboard", null, { sitePrivate: true })).toEqual(decide("/dashboard", null));
   });
   it("signed-in routes redirect a visitor to /sign-in with this page as returnTo", () => {
     for (const r of CUSTOMER_ROUTES.filter(

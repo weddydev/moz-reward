@@ -9,6 +9,7 @@ import { shopCodeFromReturnTo } from "@/lib/shop-return";
 import { isAndroidWebView } from "@/lib/webview";
 import { env } from "@/server/env";
 import { findActiveShopName } from "@/server/repos/shops";
+import { siteIsPrivate } from "@/server/security/site-access";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -18,6 +19,15 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 /** Coming from a shop's page: say which shop the customer is joining (DESIGN §15 screen 2). */
 async function ShopContext({ searchParams }: { searchParams: SearchParams }) {
   const raw = (await searchParams).returnTo;
+  // W3: while production is private no shop is named to a visitor, and an unlisted person learns why no mail comes.
+  if (siteIsPrivate()) {
+    return (
+      <p className={noticeClass} data-testid="invitation-only">
+        Moz Rewards is open by invitation for now. We only send sign-in links to invited email
+        addresses.
+      </p>
+    );
+  }
   const code = shopCodeFromReturnTo(safeReturnTo(typeof raw === "string" ? raw : null));
   const shopName = code ? await findActiveShopName(code) : null;
   if (!shopName) return null;

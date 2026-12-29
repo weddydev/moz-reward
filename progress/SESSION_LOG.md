@@ -3584,3 +3584,17 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-29 (07:17 IST) — lane A — lane B's Next corrected on talha.syed's word
 
 - Lane B's block still said "phase IC next" and its branch holds old rules: Next now starts with reading the rules from origin/main, and points to the work pool. Rest of the block untouched. The old text is in git (`42e5ca70a`).
+
+## 2026-12-29 (07:30 IST) — lane A — autopilot checkpoint: W1 done, W2 built, the lock and the countries in work
+
+- W1: `5084b3e84` approved by the security review, one LOW for its next rebase. W2: `9f6a438ca` pushed, CI 52429471073 queued.
+- Design checks before building: the lock GO (`docs/plans/private-production.md`); countries release 1 GO after one HIGH and four MEDIUM corrected in its brief.
+- New: H-144 (list of people for private production); the rule that every chat ends with what was skipped (CLAUDE.md "Finish fast").
+- NOT VERIFIED: W2 in CI; W3 and W4 steps A and B are not committed yet. Skipped: local browser tests beyond Chromium, wording and visual polish, a gate per branch.
+
+## 2026-12-29 (09:12 IST) — lane A — fu-A-rel29 landed: email limits, browser error reports, the lock for private production
+
+- `9b0336154`: CI 52439752909 green; `gate:task P5-14` PASS (unit 7306, integration 9165, E2E 118, 0 failed). Code on main is identical to that commit.
+- Security reviews: W2 approved after one HIGH (malformed error reports could use up the alert budget) and two MEDIUM fixed; the lock PASS, three LOW in `docs/plans/private-production.md` §10.
+- NOT VERIFIED: Deploy and staging (next), a real error report in Sentry, a production deploy with the list (H-144).
+- Skipped: local browser tests beyond the phone Chromium project (CI ran them), polish of the closed page.

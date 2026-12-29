@@ -72,6 +72,15 @@ export const COOKIE_NOTICE: LegalPage = {
       ],
     },
     {
+      heading: "Error reports",
+      blocks: [
+        {
+          kind: "p",
+          text: "When a page goes wrong, your browser sends us an error report: what failed, the page address, your last taps, page changes and network requests, which box you typed in (never what you typed), and your browser, operating system and sometimes device model. We and our error tool (Sentry) use it only to find and fix faults. Nothing is stored on your device for this.",
+        },
+      ],
+    },
+    {
       heading: "Device signals",
       blocks: [
         {

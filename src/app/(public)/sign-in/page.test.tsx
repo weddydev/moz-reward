@@ -1,12 +1,17 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-const req = vi.hoisted(() => ({ userAgent: "" }));
+const req = vi.hoisted(() => ({ userAgent: "", shopLookups: 0 }));
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers({ "user-agent": req.userAgent })),
 }));
 vi.mock("next/server", () => ({ connection: () => Promise.resolve() }));
-vi.mock("@/server/repos/shops", () => ({ findActiveShopName: () => Promise.resolve(null) }));
+vi.mock("@/server/repos/shops", () => ({
+  findActiveShopName: () => {
+    req.shopLookups += 1;
+    return Promise.resolve("Brew & Bloom");
+  },
+}));
 vi.mock("@/server/env", () => ({
   env: () => ({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" }),
 }));
@@ -44,5 +49,38 @@ describe("[P5-02] the Google button with Google sign-in switched on", () => {
   ])("[P5-02] %s", async (_where, userAgent, want) => {
     req.userAgent = userAgent;
     expect(await googleEnabled(SignInPage({ searchParams: Promise.resolve({}) }))).toBe(want);
+  });
+});
+
+/** The page's words, running its async server components on the way (the form itself is not rendered). */
+async function words(node: ReactNode): Promise<string> {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return (await Promise.all((node as ReactNode[]).map(words))).join("");
+  if (!isValidElement(node)) return "";
+  const { type, props } = node as ReactElement<Props>;
+  if (typeof type === "function" && type.constructor.name === "AsyncFunction")
+    return words(await (type as (p: Props) => Promise<ReactNode>)(props));
+  return words(props.children);
+}
+
+describe("[P5-14] W3: the sign-in page's line above the form", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    req.shopLookups = 0;
+  });
+  const fromShop = () =>
+    words(SignInPage({ searchParams: Promise.resolve({ returnTo: "/s/BREW42" }) }));
+
+  it("[P5-14] W3: private: says it is by invitation, and never looks the shop up", async () => {
+    vi.stubEnv("SITE_ACCESS", "private");
+    const text = await fromShop();
+    expect(text).toContain("Moz Rewards is open by invitation for now");
+    expect(text).not.toContain("Brew & Bloom");
+    expect(req.shopLookups).toBe(0);
+  });
+  it("[P5-14] W3: open: the shop's name, as before", async () => {
+    const text = await fromShop();
+    expect(text).toContain("Sign in to collect gold at Brew & Bloom.");
+    expect(text).not.toContain("invitation");
   });
 });

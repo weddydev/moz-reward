@@ -1,9 +1,12 @@
 import "server-only";
 import { after } from "next/server";
+import { authScope } from "@/server/authz/scope";
 import { sendTemplate } from "@/server/emails/send";
 import { log } from "@/server/log";
+import { accountForEmail } from "@/server/repos/staff";
 import { emailKey } from "@/server/security/email-key";
 import { ipLimit, limit, userKey } from "@/server/security/rate-limit";
+import { addressAllowed, noteSiteAccessRefusal } from "@/server/security/site-access";
 import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
 import { isPrivilegedEmail } from "./privileged";
 import { SYNTHETIC_EMAIL } from "./synthetic-account";
@@ -82,12 +85,21 @@ export async function checkMagicLinkRequest(input: {
   return { ok: true };
 }
 
+/** W3: read only while the site is private, before any session exists. */
+const IDENTITY = authScope("identity: whether an address asking for a sign-in link has an account");
+
 async function deliver(email: string, url: string): Promise<void> {
   try {
     // Staff/admins never get email links (audit security #1); they sign in with password + 2FA.
     if (await isPrivilegedEmail(email)) return;
     // The synthetic checks' account gets its sessions from its own CLI; its address can't receive mail.
     if (email.trim().toLowerCase() === SYNTHETIC_EMAIL) return;
+    // W3: while the site is private, a link goes to a listed address or an existing account only. Here, after the
+    // response, so neither the answer nor its timing tells an unlisted address apart.
+    if (!addressAllowed(email) && !(await accountForEmail(IDENTITY, email.trim().toLowerCase()))) {
+      noteSiteAccessRefusal("link");
+      return;
+    }
     await sendTemplate("magic-link", email, { url });
   } catch (err) {
     log().error({ err }, "magic-link delivery failed");
