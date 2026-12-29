@@ -12,10 +12,10 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 2. No baton commit. Read the Handoff part of **your lane block** in PROGRESS (`### Lane <id> · …`), the last SESSION_LOG entry of your lane, and the status output.
 3. Run `pnpm parallel watch` (human, 27 Dec 2026: no agent for this, CLAUDE.md "Lean process" 5) and act on its ACT lines for your lane; post its "Signals to post" in `progress/SIGNALS.md`; tell the human its "For the human" line.
 3b. If the status shows any BLOCK, or a WARN that needs action (behind main by code commits, conflict with main, migration clash, lock needed, ID out of range): do the fix yourself by the steps in `.claude/agents/merge-steward.md`. Report-only items (slot held, staging frozen, main red by the other lane, stale claim) just shape what you do: keep working, don't land.
-4. `pnpm parallel next`:
+4. The order in your lane block's "Next (exact)" and the **Work pool** in `docs/plans/go-live.md` come first (human talha.syed, 29 Dec 2026); then `pnpm parallel next`:
    - **continue X on wip/X**: `git switch wip/X && git merge --ff-only origin/wip/X`; HEAD must equal the HEAD in your lane block, else stop and tell the human (never build on a stale copy).
    - **start X** / **fallback: take X**: `pnpm parallel claim X <areas from the task's brief and MAP.md>` (refused → re-run `pnpm parallel next`), then `git switch -c wip/X origin/main` (a close or brief uses `wip/P2-B-close`, `wip/P3-brief`). If X is a fallback item from the other lane, say so in one line.
-   - **idle**: FOLLOWUPS / MEDIUM batches in your own area on a small `wip/` branch, else end with "Nothing left for you until <the item it waits for> is on main. Run `/resume` after that."
+   - **idle**: the next free row of the work pool, then FOLLOWUPS / MEDIUM batches in your own area on a small `wip/` branch, else end with "Nothing left for you until <the item it waits for> is on main. Run `/resume` after that."
 5. Local environment as `/resume` step 7 (install, services, migrate). If `drizzle/meta/_journal.json` changed since your last session in a way that renumbered your migration, `pnpm db:reset`.
 6. HUMAN_TASKS as `/resume` step 5 (new IDs only from your lane's H- range). Then state in 3–5 lines: lane, the other lane's state (its claim and branch), what you do next, 🔴 human tasks. Continue with CLAUDE.md §1's per-task steps.
 

@@ -11,6 +11,18 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 
 **Why subagents:** each step re-reads the whole conversation, so one long session costs ~10× the tokens of the same work in fresh contexts and hits the 5-hour limit (audit 14 Nov). A fresh subagent per step starts small and returns only a summary.
 
+## What to work on: Claude finds it, the human types only `/autopilot` (human talha.syed, 29 Dec 2026)
+
+The human never pastes an order or a prompt. Every handoff leaves the next steps in the files below, so a bare `/autopilot` knows what to do. Words after the command only change this order for that run.
+
+1. `git fetch origin main`. If this checkout is behind and has nothing of its own, bring it up to date (`git merge --ff-only origin/main`) and read CLAUDE.md §1 again, because the chat loaded the old one. If it can't be fast-forwarded, read these files from `origin/main`.
+2. Your lane block's **Next (exact)** in `progress/PROGRESS.md` gives the order.
+3. The **Work pool** in `docs/plans/go-live.md` gives the rows: first unblocked go-live work, then the rows with your lane's name, then free ones (write your lane on the row and push first).
+4. New rows for your lane in `progress/SIGNALS.md`, read again at each task end: what they unblock on the go-live list comes first.
+5. `pnpm parallel next` knows only the old queues. Where it disagrees with 2 to 4, they win. "Idle" means no unblocked row is left in the pool either.
+
+Tell the human the order in two or three lines, then start without a question.
+
 ## Start-up (once)
 
 1. If not just resumed, do `/resume`'s light checks (tree clean; main and the wip branch named in your handoff up to date). **Parallel mode** (origin/main's `progress/PARALLEL.md` says `Mode: parallel`): `.claude/commands/parallel.md` section A instead (your lane block, `pnpm parallel status`, `merge-steward` "check").
@@ -22,7 +34,7 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 
 ## The loop (the orchestrator, this session)
 
-1. **Next item:** parallel mode → `pnpm parallel next` (continue / start + `pnpm parallel claim` / fallback / idle), as parallel.md A step 4; otherwise the next unticked task in `docs/PHASES.md`. Read only your lane block (or PROGRESS "Handoff note") and the item's PHASES line. Don't open phase files, diffs, logs or source yourself.
+1. **Next item:** "What to work on" above first; then, in parallel mode, `pnpm parallel next` (continue / start + `pnpm parallel claim` / fallback / idle), as parallel.md A step 4; otherwise the next unticked task in `docs/PHASES.md`. Read only your lane block (or PROGRESS "Handoff note") and the item's PHASES line. Don't open phase files, diffs, logs or source yourself.
 2. **Clock:** before starting a task or a lettered step, if it can't reach a clean point (a pushed commit that builds) before the soft stop, don't start it: go to **Soft stop**.
 3. For a **security-relevant task** (CLAUDE.md §4 list): before building, spawn `security-reviewer` for the design check of the plan, passing the task ID and the plan file/section.
 4. In parallel mode, spawn `merge-steward` ("check") and `lane-watcher` ("task-start") at each task start, and `lane-watcher` ("step") after each step (human, 10 Dec 2026).
@@ -62,7 +74,7 @@ Autopilot is **off by default** (CLAUDE.md §1 "Autopilot mode"). It is on from 
 - **When the timer fires:** do `/resume`'s light checks in this chat (fetch; your lane block; wip branch HEAD equals the pushed one; uncommitted work left by a cut-off step stays and is finished, not discarded). Resume a subagent the limit cut off with `SendMessage` (its work is kept), else spawn the step again with the usual prompt. Then **set the next timer straight away**: the new window started with this restart, so the next reset is about 5 hours from now (replace it with the exact time as soon as a limit message gives one).
 - **If the timer fires while the run is still going** (the estimate was early, or the limit never hit): carry on the loop, and set the next timer from the next estimate. A restart never runs two writing subagents at once.
 - **Before every restart and at the soft stop:** `caffeinate` still running (start it again if not). At an Off event, delete any pending restart timer (`CronList`, `CronDelete`).
-- **Nothing ready** in your lane (`pnpm parallel next` says idle, or every remaining item is parked): checkpoint, finish the report; in parallel mode, if a "Waiting on" row of yours in `progress/SIGNALS.md` is open, don't stop: wait for the signal as **Cross-lane signals** says. Otherwise stop.
+- **Nothing ready** in your lane (no unblocked row left in the work pool, or every remaining item is parked): checkpoint, finish the report; in parallel mode, if a "Waiting on" row of yours in `progress/SIGNALS.md` is open, don't stop: wait for the signal as **Cross-lane signals** says. Otherwise stop.
 
 ## Cross-lane signals (human, 8 Dec 2026; parallel mode, both lanes on autopilot overnight)
 
