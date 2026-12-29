@@ -49,7 +49,7 @@ const PERCENT_OPTIONS = HAPPY_HOUR_PERCENTS.map((p) => ({
  *
  * IC-3: a shop in the UK sets UK time, any other its own country's (`clock`, always sent). Hours still on London time
  * there (saved before IC-3) open changed to the shop's time, for the owner to check and save; until then the saved ones
- * go on. Paused ones open with their times as they are (`toShopClock`), to check all the same.
+ * go on. Paused ones open with their times as they are (`toShopClock`), so their line asks for a check of the times.
  */
 export function HappyHourEditor({
   shopId,
@@ -185,7 +185,9 @@ export function HappyHourEditor({
                 data-testid="happy-hour-moved"
               >
                 <p className="font-semibold">
-                  These hours are now in your shop&apos;s own time. Check them and save.
+                  {happyHours.paused
+                    ? `Check these times: they are read in ${countryName(clock)} time from now on.`
+                    : "These hours are now in your shop's own time. Check them and save."}
                 </p>
                 {splitTooMany ? (
                   <p role="alert">

@@ -132,11 +132,14 @@ describe("[IC-3] happy hour editor on the shop's own clock", () => {
     expect(rows()).toEqual([["5", "19:30", "21:30"]]);
   });
 
-  it("[IC-3] paused hours keep their times (a rollback can leave the shop's own) and ask for the check", async () => {
+  it("[IC-3] paused hours keep their times, and the line says which clock they are read on from now", async () => {
     await renderEditor(friday("15:00", "17:00", { paused: true }), "PK");
-    expect(screen.getByText(MOVED)).toBeTruthy();
+    const line = "Check these times: they are read in Pakistan time from now on.";
+    expect(screen.getByTestId("happy-hour-moved").textContent).toBe(line);
     expect(rows()).toEqual([["5", "15:00", "17:00"]]);
     fireEvent.click(screen.getByRole("switch", { name: /Pause happy hours/ }));
+    // The rows were not changed on opening, whatever the switch says now.
+    expect(screen.getByTestId("happy-hour-moved").textContent).toBe(line);
     expect(await saveNow()).toStrictEqual(friday("15:00", "17:00", { clock: "PK" }));
   });
 
