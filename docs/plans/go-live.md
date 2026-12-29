@@ -49,10 +49,10 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | **done** 29 Dec, lane A: on main with the lock; before launch T-27 (emails to production) |
 | W3 | Point 8: the lock against strangers | `private-production.md` | **done** 29 Dec, lane A: on main, off on staging; proven on production at step 7.7 (point 8), needs H-144 |
 | W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec: built, `wip/fu-A-countries1`, size check and gate left |
-| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: **in work**, `wip/fu-A-countries2` |
-| W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, after W8 · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
+| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: **in work**, `wip/fu-A-countries2` (also `-billing`, `-logs`) |
+| W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, **taken 29 Dec: 182, 109, 395, 104 (open), 106 and 422 done** (`wip/fu-A-signin2`) · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
 | W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free: **lane B first**, after B1 to B3; lane A only after a signal row |
-| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec: next after W5 |
+| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec: **built and reviewed**, `wip/fu-A-rating`; lands from 30 Dec |
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
@@ -61,7 +61,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 ## How we work until list 1 is done
 
 1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1. A flaky test is only touched when it blocks one of these releases.
-2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other.
+2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other. **Exception (talha.syed, 29 Dec 2026):** a second release on the same day is fine when it is finished and tested and the other lane isn't releasing at that moment (landing slot free, no Deploy running); tests, reviews and the staging check stay the same.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.
 5. Every status answers one thing first: which of the 8 points are done.

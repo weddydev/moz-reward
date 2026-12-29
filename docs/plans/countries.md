@@ -273,6 +273,7 @@ Written 29 Dec 2026 from release 1's branch (`origin/wip/fu-A-countries1`, `fa74
 ### Step F · IC-5, admin screens and prices (sensitive, 0166)
 **What changes**
 - `src/features/admin/billing-view.ts` `parsePounds`/`poundsText` take the currency. Labels, amounts and limits follow it in `ApplicationReview.tsx`, `RenewalDialog.tsx`, `CreditNotes.tsx` (`src/lib/credit-notes.ts` messages too), `InvoicesList.tsx`, `featured/{rows.ts,PaymentDialog.tsx}`, `/admin/plans` and `/admin/shops/[id]` (which writes "£" by hand today).
+- **Answered 29 Dec (talha.syed), wins over the text here:** 0166 also saves provisional prices, month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (T-29); the "Price agreed" sentence stays for an emptied price. `privacyContactName` becomes "Privacy team". In `tests/perf/lighthouse.spec.ts` dashboard goes to 208.7 and dashboard-requests to 215.5 (accepted, DECISIONS 29 Dec).
 - **Nothing is ever converted or added up across currencies.** No screen or export adds up billing today; one that ever does shows a line per currency.
 - `drizzle/0166_ic_5_plan_prices.sql`: `plan_prices` (`currency` SAR, INR or PKR as key, `monthly_minor`, `lifetime_minor`, `updated_by`, `updated_at`), Row-Level Security: anyone reads, only the admin owner writes. Not in `content_settings`: moderators write those.
 - `/admin/plans`: a card "Prices outside the UK", two amounts per currency, each may be empty; owner edits, finance reads, every change audited.

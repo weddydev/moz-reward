@@ -3598,3 +3598,29 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Security reviews: W2 approved after one HIGH (malformed error reports could use up the alert budget) and two MEDIUM fixed; the lock PASS, three LOW in `docs/plans/private-production.md` §10.
 - NOT VERIFIED: Deploy and staging (next), a real error report in Sentry, a production deploy with the list (H-144).
 - Skipped: local browser tests beyond the phone Chromium project (CI ran them), polish of the closed page.
+
+## 2026-12-29 (12:05 IST) — lane A — end of the autopilot run: rating flow finished, countries release 2 mostly built
+
+- W8 `addba79e9`, `4d98903bc`: 695 unit tests, 32 pixel7 E2E passed; compliance and design reviews PASS, points fixed. Screen 6's Linux baselines from CI run 52458590248, looked at.
+- W5 merged in `69d6fb74b` (C, D, E1, G): 2193 unit tests and typecheck pass; each step's integration, authz and pixel7 E2E runs passed on its own branch. Server logs measured read only: 24 to 336 MB on a normal day.
+- W4 `98e4aa1b4`: KI-299 fixed (test only). W6 `4dee6e7e5`: line 106.
+- NOT VERIFIED: CI on `98e4aa1b4`, `4d98903bc`, `69d6fb74b`, `4dee6e7e5`; `redemption.spec.ts:196` (iphone14, a known flaky one) and `foreign-numbers.spec.ts:30` (WebKit) were red once; no security review yet of W5's finished diff or of `4dee6e7e5`; signed-in pages and Sentry on staging after Deploy 52443755794 (Badshah).
+- Skipped: listed in AUTOPILOT_REPORT.
+
+## 2026-12-29 (12:50 IST) — lane A — PHASES.md is the tracker
+
+- `docs/PHASES.md` "Where we are now": the 8 go-live points with their steps, both lanes' work, the free items, what went live since 23 Dec; P5-11 to P5-14 and IC split into parts, ticked from SESSION_LOG and the plans. Lane B's lines are from its block of 28 Dec 23:29.
+- Rule in CLAUDE.md §1 and `/checkpoint` step 4; talha.syed's two answers in DECISIONS, T-29, C-237, `countries.md` step F. Docs only.
+
+## 2026-12-29 (12:52 IST) — lane B — state checked for talha.syed, five answers sent
+
+- Git: all 10 worktrees clean, no stash; `wip/fu-B-signout` local = pushed `7285de2f`, CI 52357277210 green; `gate:task` not run on it (last PASS is `99b84995`), pictures not done.
+- Point 6: `production.env` on the branch has the storage and audit names, all their secrets are in `gh secret list`; `ACCESS_ALLOWLIST_PRODUCTION` is missing (H-144).
+- Staging answers 200 on `/api/health/ready` and `/market`. H-143 prepared as one command for Badshah, not run.
+- NOT VERIFIED: Sentry since Deploy 52443755794, SSH from this laptop (key not loaded).
+
+## 2026-12-29 (13:13 IST) — lane B — checkpoint: sign-out release fitted onto the countries, pictures done
+
+- `wip/fu-B-signout-trial` `ea0213b0`: rebased onto `98e4aa1b`, conflicts in PortalShell, BottomNav, `production.env`, FOLLOWUPS resolved; 242 unit tests, `portal-shells.spec.ts` 51 passed, 18 skipped by design; both 1440 pictures looked at.
+- NOT VERIFIED: its CI, `gate:task P5-14`, H-143 (no result yet), SSH from this laptop, Sentry since 09:18.
+- Next: H-143's result, then land after IC-1 to IC-3; meanwhile W7.
