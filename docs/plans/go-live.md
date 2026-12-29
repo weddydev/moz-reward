@@ -46,7 +46,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | # | Work | Details | Taken by |
 |---|---|---|---|
 | W1 | Security review of `wip/P5-12-r2` | `production-first-deploy.md` §2 step 10 | **done** 29 Dec, lane A: `5084b3e84` approved, one LOW |
-| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec |
+| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec: built, `wip/fu-A-w2` `9f6a438ca`, in review |
 | W3 | Point 8: the lock against strangers | the same file, §5 option B | Lane A, 29 Dec |
 | W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec (was lane B) |
 | W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec (was lane B) |

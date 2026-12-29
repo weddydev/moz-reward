@@ -35,6 +35,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 ### Done
 - W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
 - W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
+- W2 built, `9f6a438ca`: production may send 300 emails a day and staging 100; browser error reports on for production only. A privacy fault fixed on the way: names from button labels no longer reach the error reports. Not landed yet
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
@@ -43,6 +44,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 ### Decisions to review
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
+- Resend allows 100 emails a day for both environments together. A busy day on staging could use them up, and password resets on production would then fail until the next day. Suggested: staging sends through Brevo first. Not built; needed before real customers
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
 - W3: the sign-in page says "Moz Rewards is open by invitation for now" to everyone while private. Went with: yes
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting

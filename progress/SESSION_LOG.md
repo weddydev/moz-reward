@@ -5,13 +5,6 @@ One entry per session or checkpoint, newest at the bottom. Keep each entry to 5�
 ```
 
 
-## 2026-12-29 (07:30 IST) — lane A — autopilot checkpoint: W1 done, W2 built, the lock and the countries in work
-
-- W1: `5084b3e84` approved by the security review, one LOW for its next rebase. W2: `9f6a438ca` pushed, CI 52429471073 queued.
-- Design checks before building: the lock GO (`docs/plans/private-production.md`); countries release 1 GO after one HIGH and four MEDIUM corrected in its brief.
-- New: H-144 (list of people for private production); the rule that every chat ends with what was skipped (CLAUDE.md "Finish fast").
-- NOT VERIFIED: W2 in CI; W3 and W4 steps A and B are not committed yet. Skipped: local browser tests beyond Chromium, wording and visual polish, a gate per branch.
-
 ## 2026-12-29 (00:02 IST) — lane A — point 1 on staging and checked; session stopped at its size limit
 
 - Main CI 52355684430 and Deploy 52356687424 success; 15 addresses answer as expected, seven pages opened at phone size without an error of ours (market, offers, a shop page, both sign-ins, forgotten and new password).
@@ -3591,3 +3584,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-29 (07:17 IST) — lane A — lane B's Next corrected on talha.syed's word
 
 - Lane B's block still said "phase IC next" and its branch holds old rules: Next now starts with reading the rules from origin/main, and points to the work pool. Rest of the block untouched. The old text is in git (`42e5ca70a`).
+
+## 2026-12-29 (07:30 IST) — lane A — autopilot checkpoint: W1 done, W2 built, the lock and the countries in work
+
+- W1: `5084b3e84` approved by the security review, one LOW for its next rebase. W2: `9f6a438ca` pushed, CI 52429471073 queued.
+- Design checks before building: the lock GO (`docs/plans/private-production.md`); countries release 1 GO after one HIGH and four MEDIUM corrected in its brief.
+- New: H-144 (list of people for private production); the rule that every chat ends with what was skipped (CLAUDE.md "Finish fast").
+- NOT VERIFIED: W2 in CI; W3 and W4 steps A and B are not committed yet. Skipped: local browser tests beyond Chromium, wording and visual polish, a gate per branch.
