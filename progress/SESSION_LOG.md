@@ -3580,3 +3580,7 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - Found and fixed: a chat could start with an old folder's rules; `/resume` step 1 failed while main is open in another folder; `/autopilot` still started two retired agents; CLAUDE.md gave the countries to lane B.
 - `wip/fu-A-clearcheck` `1084c30`: `clear:check` fails on an old folder (3 tests red first, 13 pass; tsc, eslint clean). Not on main yet. NOT VERIFIED: a real new chat with a bare `/autopilot`.
+
+## 2026-12-29 (07:17 IST) — lane A — lane B's Next corrected on talha.syed's word
+
+- Lane B's block still said "phase IC next" and its branch holds old rules: Next now starts with reading the rules from origin/main, and points to the work pool. Rest of the block untouched. The old text is in git (`42e5ca70a`).
