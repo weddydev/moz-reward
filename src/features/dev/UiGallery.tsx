@@ -31,6 +31,7 @@ import { TextArea, TextField } from "@/components/ui/TextField";
 import { Tile } from "@/components/ui/Tile";
 import { Toaster, toast } from "@/components/ui/Toast";
 import { PreferenceToggles } from "@/features/preferences/PreferenceToggles";
+import { FEATURED_LABEL } from "@/lib/offers/feed";
 import { useHydrated } from "@/lib/use-hydrated";
 import { FxBurstLog } from "./FxBurstLog";
 import { MoltenParts } from "./MoltenParts";
@@ -689,7 +690,7 @@ export function UiGallery(): React.JSX.Element {
             <Badge tone="closed">Closed</Badge>
             <Badge tone="warning">Closes soon</Badge>
             <Badge tone="happy-hour">Happy hour now</Badge>
-            <Badge tone="featured">Featured</Badge>
+            <Badge tone="featured">{FEATURED_LABEL}</Badge>
             <Badge tone="private">Private seller</Badge>
             <Badge tone="business">Business seller</Badge>
             <Badge tone="neutral">Neutral</Badge>

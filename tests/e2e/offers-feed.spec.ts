@@ -80,7 +80,7 @@ test("[P3-05] [J6] a visitor browses, searches and opens an offer, then is asked
   const featured = page.getByTestId("offers-featured").getByTestId("feed-offer");
   expect(await featured.count()).toBeGreaterThan(0);
   expect(await featured.count()).toBeLessThanOrEqual(3);
-  for (const f of await featured.all()) await expect(f).toContainText("Featured");
+  for (const f of await featured.all()) await expect(f).toContainText("Featured · Ad");
   for (const [w, h] of [
     [320, 640],
     [390, 844],

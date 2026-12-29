@@ -11,6 +11,8 @@ export const FEED_PAGE_SIZE = 20;
 /** Today's Drops strip and a shop's carousel. */
 export const STRIP_SIZE = 12;
 export const FEATURED_MAX = 3;
+/** The words on every paid place (COMPLIANCE §6; IC-4): a customer reads that it is an advert. */
+export const FEATURED_LABEL = "Featured · Ad";
 export const NEAR_RADIUS_M = 5_000;
 /** Shorter text can't use the trigram index. */
 export const SEARCH_MIN = 3;

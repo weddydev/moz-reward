@@ -54,7 +54,7 @@ async function openShown(page: Page, path: string): Promise<Response | null> {
 
 /**
  * The page's visible text has none of the UK words; a hit names the page and the words around it. A picker's
- * options are left out: the sell form's currency picker rightly offers "British pound (£)" as one choice. So are
+ * options are left out: they may rightly name the UK as one choice. So are
  * other sellers' listings ("Similar near you"): each shows its own currency, and in a full run they include the
  * UK listings other specs create, priced in £ (main CI 50927865410).
  */
@@ -196,6 +196,24 @@ test("[DI-03] no UK words on the customer's screens of a Saudi shop's walk", asy
   await openShown(page, "/market/mine");
   await expect(page.getByRole("heading", { level: 1, name: "My listings" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Sell an item" })).toHaveCount(0);
+  // One of theirs from before the Market was UK only: marked as not shown, and only deletable.
+  const seeded = await page.request.post("/api/test/market-listings", {
+    data: {
+      sellerName: "Faisal Al-Harbi",
+      sellerUserId: customer.userId,
+      listings: [
+        { title: "Brass coffee pot", pricePence: 2_550, currency: "SAR", category: "home" },
+      ],
+    },
+    headers: testApiHeaders(),
+  });
+  expect(seeded.ok(), await seeded.text()).toBe(true);
+  await openShown(page, "/market/mine");
+  const mine = page.getByTestId("my-listing");
+  await expect(mine).toContainText("Not shown: the Market is UK only");
+  await expect(mine.getByRole("link", { name: /Edit/ })).toHaveCount(0);
+  await expect(mine.getByRole("button", { name: /Delete/ })).toBeVisible();
+  await shootWidths(page, shoot, "market-mine-not-shown", CUSTOMER_WIDTHS);
 });
 
 test("[DI-03] no UK words on a Saudi shop's dashboard", async ({ page, signInAs, shoot }) => {

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/Badge";
 import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { cx } from "@/lib/cx";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
-import { distanceLabel, type OfferCard } from "@/lib/offers/feed";
+import { distanceLabel, FEATURED_LABEL, type OfferCard } from "@/lib/offers/feed";
 import { Ends } from "./Ends";
 import { OfferBanner } from "./OfferBanner";
 import { SaveButton } from "./Saved";
@@ -65,12 +65,12 @@ export function FeedCard({
             serverNow={now}
             row={{
               className: "flex flex-wrap gap-1",
-              leading: featured ? <Badge tone="featured">Featured</Badge> : null,
+              leading: featured ? <Badge tone="featured">{FEATURED_LABEL}</Badge> : null,
             }}
           />
         ) : featured ? (
           <span>
-            <Badge tone="featured">Featured</Badge>
+            <Badge tone="featured">{FEATURED_LABEL}</Badge>
           </span>
         ) : null}
         <h3 className="m-offer-title">

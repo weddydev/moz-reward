@@ -1,3 +1,4 @@
+import { FEATURED_LABEL } from "@/lib/offers/feed";
 import { SHOP_TERMS_BY_COUNTRY } from "./countries";
 import { OPERATOR } from "./operator";
 import type { LegalPage } from "./types";
@@ -61,7 +62,7 @@ export const SHOP_TERMS: LegalPage = {
           kind: "list",
           items: [
             "The shop is responsible for the accuracy of its offers: price, availability, terms and end time.",
-            'Paid placements are always labelled "Featured · Ad". Age-restricted offers (for example alcohol) must be marked so they are shown only to adults.',
+            `Paid placements are always labelled "${FEATURED_LABEL}". Age-restricted offers (for example alcohol) must be marked so they are shown only to adults.`,
             "Marketing goes only through Moz Rewards' tools, only to members who agreed to the shop's marketing, and within the platform's limits: 2 announcements per 7 days, and no marketing push between 9pm and 8am.",
             "We may remove an offer or announcement that is misleading or breaks the law or our rules.",
           ],

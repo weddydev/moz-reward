@@ -6,6 +6,7 @@ import { HappyHourBadge } from "@/features/happy-hour/HappyHourBadge";
 import { endLabel } from "@/features/offers/when";
 import { hasWindows } from "@/lib/loyalty/happy-hour";
 import { limitsText } from "@/lib/offers/claims";
+import { FEATURED_LABEL } from "@/lib/offers/feed";
 import type { OfferDetail } from "@/server/services/offers-feed";
 import { Ends } from "./Ends";
 import { OfferBanner } from "./OfferBanner";
@@ -61,14 +62,14 @@ export function OfferBody({
               className: "-mb-3 flex flex-wrap gap-1",
               leading: featured ? (
                 <span data-testid="offer-featured">
-                  <Badge tone="featured">Featured</Badge>
+                  <Badge tone="featured">{FEATURED_LABEL}</Badge>
                 </span>
               ) : null,
             }}
           />
         ) : featured ? (
           <span className="-mb-3" data-testid="offer-featured">
-            <Badge tone="featured">Featured</Badge>
+            <Badge tone="featured">{FEATURED_LABEL}</Badge>
           </span>
         ) : null}
         <div className="flex items-start justify-between gap-4">

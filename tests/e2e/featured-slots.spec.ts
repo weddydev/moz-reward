@@ -1,9 +1,9 @@
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /**
  * P3-13 on the production build: an admin (finance) books a Featured slot for a shop on `/admin/featured`, a visitor
- * then sees that shop's offer in the feed's Featured block labelled "Featured" and the label on the offer page, the
+ * then sees that shop's offer in the feed's Featured block labelled "Featured · Ad" and the label on the offer page, the
  * admin records the slot's payment, then cancels the slot and it leaves the feed. The rules (max 3 at any instant
  * under a lock, plan states, moves, DST, payment once, authz) are tests/integration/featured-slots.test.ts and
  * tests/authz/featured.authz.test.ts. Screenshots of the admin page at 320 and 1440 (.artifacts/screens/P3-13).
@@ -24,6 +24,34 @@ async function noHorizontalScroll(page: Page): Promise<void> {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 }
+
+/** The paid label and the happy-hour badge inside `box`: both there, one line high, not cut off, on the screen. */
+async function wholeBadges(box: Locator, page: Page): Promise<void> {
+  for (const text of ["Featured · Ad", "Happy hour now"]) {
+    const badge = box.getByText(text, { exact: true });
+    await expect(badge).toBeVisible();
+    const m = await badge.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const holder = (el.closest("article") ?? document.documentElement).getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      return {
+        lines: Math.round(
+          words.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+        ),
+        cut: el.scrollWidth > el.clientWidth || r.left < holder.left || r.right > holder.right,
+      };
+    });
+    expect(m, text).toEqual({ lines: 1, cut: false });
+  }
+  await noHorizontalScroll(page);
+}
+
+/** The visitor's screen at 320 px (`shoot` takes the admin's page). */
+const shoot320 = (page: Page, name: string): Promise<Buffer> =>
+  page.screenshot({
+    path: `.artifacts/screens/P3-13/featured-ad-${name}-320-${test.info().project.name}.png`,
+  });
 
 /** `HH:MM` two hours after a `HH:MM` (the spec books a 2-hour slot from this UK minute). */
 const plusTwoHours = (date: string, time: string): { date: string; time: string } => {
@@ -52,6 +80,17 @@ test.describe("[P3-13] featured slots", () => {
       name,
       details: true,
       programme: "sample",
+      // Happy hour all day, every day: its badge sits beside the paid label (IC-4).
+      happyHours: {
+        paused: false,
+        notify: false,
+        windows: [1, 2, 3, 4, 5, 6, 7].map((day) => ({
+          day,
+          start: "00:00",
+          end: "23:59",
+          percent: 200,
+        })),
+      },
     });
     const {
       ids: [offerId],
@@ -102,11 +141,20 @@ test.describe("[P3-13] featured slots", () => {
     const card = featured.filter({ hasText: title });
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute("data-featured", "");
-    await expect(card).toContainText("Featured");
+    await expect(card).toContainText("Featured · Ad");
     expect(await featured.count()).toBeLessThanOrEqual(3);
     await v.goto(`/offers/${offerId ?? ""}`);
     await expect(v.getByRole("heading", { level: 1, name: title })).toBeVisible();
-    await expect(v.getByTestId("offer-featured")).toHaveText("Featured");
+    await expect(v.getByTestId("offer-featured")).toHaveText("Featured · Ad");
+    // [IC-4] At 320 px the label and the happy-hour badge are whole: one line each, inside the card and the screen.
+    await v.setViewportSize({ width: 320, height: 720 });
+    await wholeBadges(v.getByTestId("offer-featured").locator("xpath=.."), v);
+    await shoot320(v, "offer");
+    await v.goto("/offers");
+    await expect(card).toHaveCount(1);
+    await card.scrollIntoViewIfNeeded();
+    await wholeBadges(card, v);
+    await shoot320(v, "feed");
 
     // The payment, recorded by hand once.
     await row.getByTestId("featured-pay").click();

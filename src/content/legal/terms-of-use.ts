@@ -1,3 +1,4 @@
+import { FEATURED_LABEL } from "@/lib/offers/feed";
 import { TERMS_BY_COUNTRY } from "./countries";
 import { OPERATOR } from "./operator";
 import type { LegalPage } from "./types";
@@ -77,7 +78,7 @@ export const TERMS_OF_USE: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: 'Shops publish offers in the Offers feed and may send private offers to their members. The shop is responsible for each offer and its terms. Paid placements are labelled "Featured · Ad". Age-restricted offers are shown only to customers who have confirmed they are 18 or over. We may remove an offer that is misleading or breaks our rules.',
+          text: `Shops publish offers in the Offers feed and may send private offers to their members. The shop is responsible for each offer and its terms. Paid placements are labelled "${FEATURED_LABEL}". Age-restricted offers are shown only to customers who have confirmed they are 18 or over. We may remove an offer that is misleading or breaks our rules.`,
         },
       ],
     },
