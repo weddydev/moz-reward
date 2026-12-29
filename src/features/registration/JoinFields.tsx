@@ -330,12 +330,14 @@ export function LinkFields({
   );
 }
 
-/** The terms box (required) with links to the Shop Terms and Privacy Policy in a new tab. */
+/** The terms box (required) with links to the Shop Terms and Privacy Policy in a new tab; abroad also 18+ (IC-4). */
 export function TermsField({
+  country,
   checked,
   onCheckedChange,
   error,
 }: {
+  country: CountryCode;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   error: string | undefined;
@@ -343,7 +345,7 @@ export function TermsField({
   return (
     <div className="flex flex-col gap-3" data-field="termsAccepted">
       <Checkbox
-        label="I agree to the Moz Rewards Shop Terms and Privacy Policy. *"
+        label={`${country === "GB" ? "I agree" : "I am 18 or over and agree"} to the Moz Rewards Shop Terms and Privacy Policy. *`}
         checked={checked}
         onCheckedChange={onCheckedChange}
         error={error}

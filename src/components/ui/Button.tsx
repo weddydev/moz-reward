@@ -162,7 +162,7 @@ export function Button({
       type={type}
       className={cx(buttonClasses({ variant, size, block, className }), rolled && "ok")}
       disabled={disabled}
-      aria-disabled={loading || undefined}
+      aria-disabled={loading || rest["aria-disabled"]}
       aria-busy={loading || undefined}
       onClick={handleClick}
       onKeyDown={(e) => {

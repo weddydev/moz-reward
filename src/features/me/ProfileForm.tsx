@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
+import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { withNetworkGuard } from "@/features/auth/network";
@@ -14,6 +15,7 @@ import {
   type ProfileField,
   ProfileFields,
 } from "@/features/join/ProfileFields";
+import { AGE_MESSAGES } from "@/lib/age";
 import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { updateMyProfileAction } from "./actions";
@@ -116,6 +118,18 @@ export function ProfileForm({
         errors={errors}
         askOver13={false}
         phoneHome={phoneHome}
+        phoneNote={
+          errors.phone === AGE_MESSAGES.numberNeedsAdult ? (
+            <TransitionLink
+              href="/me"
+              direction="back"
+              className="hit-44 text-small self-start font-semibold underline underline-offset-2"
+              data-testid="profile-age-link"
+            >
+              Confirm you&apos;re 18 or over
+            </TransitionLink>
+          ) : null
+        }
       />
       <div>
         <Button type="submit" loading={pending} disabled={!hydrated} data-testid="profile-save">

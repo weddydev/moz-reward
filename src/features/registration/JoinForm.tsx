@@ -123,6 +123,8 @@ export function JoinForm({
     setPin(null);
     setFound(null);
     setPostcodeNote(null);
+    // IC-4: the terms box says "18 or over" outside the UK, so a tick never carries over to other words.
+    if ((next === "GB") !== (country === "GB")) setTerms(false);
     setErrors(
       ({ country: _c, postcode: _p, pin: _q, phone: _f, companiesHouseNumber: _n, ...rest }) =>
         rest,
@@ -317,6 +319,7 @@ export function JoinForm({
         </div>
 
         <TermsField
+          country={country}
           checked={terms}
           onCheckedChange={(v) => {
             setTerms(v);

@@ -70,14 +70,17 @@ export function ProfileFields({
   errors,
   askOver13 = true,
   phoneHome = null,
+  phoneNote = null,
 }: {
   value: ProfileDraft;
   onChange: (patch: Partial<ProfileDraft>) => void;
   errors: ProfileErrors;
-  /** P5-01: Me → Edit profile reuses the fields without the first-join 13+ tick. */
+  /** Off on Me → Edit profile (P5-01), and at a join that asks the birth month and year instead (IC-4). */
   askOver13?: boolean;
   /** DI-02: the country a number without a code is read as ("Saudi Arabia"); null = UK numbers only. */
   phoneHome?: string | null;
+  /** IC-4: right under the mobile field, e.g. the way to the age check its message asks for. */
+  phoneNote?: React.ReactNode;
 }): React.JSX.Element {
   const birthdayDescribedBy = errors.birthday ? "join-birthday-error" : "join-birthday-hint";
   const mobile = mobileFieldCopy(phoneHome);
@@ -113,6 +116,7 @@ export function ProfileFields({
         error={errors.phone}
         required
       />
+      {phoneNote}
       <fieldset className="flex flex-col gap-2">
         <legend className="text-small text-ink mb-2 font-semibold">Birthday (optional)</legend>
         {/* P1-A QA minor 6: the day column keeps room for "Day" next to the select's chevron at 320. */}

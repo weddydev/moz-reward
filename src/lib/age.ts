@@ -88,6 +88,9 @@ export const AGE_MESSAGES = {
   /** M6: a refused first join. The profile, the number and the answer are not kept; the sign-in account is. */
   nothingKept:
     "We didn't keep your details or your answer. Only your sign-in account is left, and you can delete it.",
+  /** M6: at a first join, before the answer (an existing customer's is `keptUnder18`). */
+  keptNothingUnder18:
+    "If you're under 18 we don't keep your details or your answer, only your sign-in account.",
   noRefusal: "This account has no under-18 answer to clear.",
   /** What is kept, for both outcomes (§9 MUST 7). */
   kept: "We only keep that you're 18 or over and the date you told us. We don't store your date of birth.",

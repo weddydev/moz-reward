@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Terms and 18+ at joining (IC-4 step B; migration 0164)
+
+Decision: the join sheet asks for the Terms of Use once per version (unticked box) and, at a shop abroad or for a mobile from outside the UK, for the birth month and year instead of the 13+ box. A number's country is read only by the server, which then brings the question up. The double-check stands above the button; it ignores taps for its first 400 ms, so a double tap on Join can't answer it. A current member's repeat scan is asked nothing.
+Why: one rule on the server (`joinAsks`, `prepareJoin`, the 0164 guard); the sheet only shows it. A refused new account keeps nothing but the sign-in account, so its words differ from the Market's "12 months".
+Consequence / revisit when: a new Terms of Use version asks every customer again at their next new join, not before.
+
 ## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
 
 Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.

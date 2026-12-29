@@ -16,7 +16,8 @@ describe("[P5-09] Collect points", () => {
         autoOpen={false}
         shopCode="ABC123"
         shopName="Brew & Bloom"
-        needsProfile={false}
+        asks={{ needsProfile: false, termsVersion: null, age: "none", refusal: null }}
+        today={{ year: 2026, month: 12 }}
         consent={{ version: 1 } as never}
       />
     );

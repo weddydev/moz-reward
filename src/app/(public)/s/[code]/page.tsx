@@ -16,9 +16,11 @@ import { areaLine } from "@/features/landing/view";
 import { TodaysOffer } from "@/features/offers-feed/TodaysOffer";
 import { StandaloneStatePage } from "@/features/portal/StateBody";
 import { RateVisit } from "@/features/reviews/RateVisit";
+import { londonYearMonth } from "@/lib/age";
 import { normaliseShopCode } from "@/lib/code-format";
 import { countryInText, phoneHomeOf } from "@/lib/countries";
 import { activeChips } from "@/lib/feedback";
+import type { JoinAsks } from "@/lib/join-asks";
 import { MARKETING_CONSENT_VERSION, marketingConsentParts } from "@/lib/marketing-consent";
 import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
@@ -27,10 +29,10 @@ import { currentPrincipal } from "@/server/authz/principal";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
-import { ownMemberId } from "@/server/repos/profiles";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { readSetting } from "@/server/services/content-settings";
 import { isEnabledForRequest } from "@/server/services/flags-request";
+import { joinAsks } from "@/server/services/join";
 import { loadTodaysOffer } from "@/server/services/offers-feed";
 import { noteNfcArrival } from "@/server/services/shop-kit";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -85,19 +87,19 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 type Visitor =
   | { kind: "signed-out" }
   | { kind: "member" }
-  /** Signed in, not a member (never joined, or left): the join sheet; first join also asks for the profile. */
-  | { kind: "joining"; needsProfile: boolean };
+  /** Signed in, not a member (never joined, or left): the join sheet, with what it must ask (IC-4). */
+  | { kind: "joining"; asks: JoinAsks };
 
 /**
  * Who is looking (P1-04, C-52), read per request and never cached. Any signed-in account may join as a
  * customer (PRODUCT §2), staff and admins included.
  */
-async function visitorState(shopId: string): Promise<Visitor> {
+async function visitorState(shop: { id: string; country: string }): Promise<Visitor> {
   const principal = await currentPrincipal();
   if (!principal) return { kind: "signed-out" };
   const scope = await requireCustomer(principal);
-  const [member, memberId] = await Promise.all([isOwnMember(scope, shopId), ownMemberId(scope)]);
-  return member ? { kind: "member" } : { kind: "joining", needsProfile: memberId === null };
+  if (await isOwnMember(scope, shop.id)) return { kind: "member" };
+  return { kind: "joining", asks: await joinAsks(scope, shop) };
 }
 
 export default async function ShopLandingPage({
@@ -138,7 +140,7 @@ export default async function ShopLandingPage({
     const shopId = data.shop.id;
     after(() => noteNfcArrival(shopId));
   }
-  const visitor = await visitorState(data.shop.id);
+  const visitor = await visitorState(data.shop);
   const shopPage = `/shops/${data.shop.id}`;
   // Back from sign-in (`returnTo=/s/{code}?join=1`) as an existing member: straight to the shop page.
   if (visitor.kind === "member" && query.join === "1") redirect(shopPage);
@@ -166,7 +168,8 @@ export default async function ShopLandingPage({
       <JoinCta
         shopCode={code}
         shopName={data.shop.name}
-        needsProfile={visitor.needsProfile}
+        asks={visitor.asks}
+        today={londonYearMonth(new Date())}
         phoneHome={phoneHome}
         referralCode={ref}
         consent={{
