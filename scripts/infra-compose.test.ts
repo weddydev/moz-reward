@@ -234,6 +234,8 @@ describe("[P0-15] compose stacks", () => {
       expect(flags).toContain("hba_file=/etc/postgresql/pg_hba.conf");
       expect(flags).toContain("password_encryption=scram-sha-256");
       expect(flags).toContain("log_statement=none");
+      // IC-4: a failed insert's DETAIL line ("Key (email)=(…) already exists") would put the value in the log.
+      expect(flags).toContain("log_error_verbosity=terse");
       expect(flags).toContain(`max_connections=${env === "staging" ? "80" : "100"}`);
     });
 
@@ -328,12 +330,24 @@ describe("[P0-15] Caddy", () => {
     }
   });
 
-  it("[P5-12] the access log is group-readable (the worker reads it for C-305) and kept ≤ 30 days (C-315)", () => {
+  it("[P5-12] the access log is group-readable (the worker reads it for C-305) and kept 180 days (C-315, IC-4)", () => {
     // Caddy writes files 0600 unless told otherwise; the worker runs as gid 1000 on the setgid caddy-logs folder.
     expect(common).toMatch(/output file \/var\/log\/caddy\/access\.log \{[^}]*\n\t\t\tmode 0640\n/);
-    expect(common).toMatch(/\n\t\t\troll_keep_for 720h\n/);
-    // A daily roll: a size-only roll can keep a quiet log's lines past 30 days.
+    expect(common).toMatch(/\n\t\t\troll_keep_for 4320h\n/);
+    // Files are also dropped by number: 180 daily ones and 20 more for days that pass roll_size.
+    expect(common).toMatch(/\n\t\t\troll_keep 200\n/);
+    // A daily roll: a size-only roll can keep a quiet log's lines past 180 days.
     expect(common).toMatch(/\n\t\t\troll_interval 24h\n/);
+  });
+
+  it("[IC-4] Caddy's own error log (a 502) carries no IP, header or query string into the 180-day journal", () => {
+    for (const file of [staging, production]) {
+      const log = /\n\tlog default \{\n([\s\S]*?)\n\t\}\n/.exec(file)?.[1] ?? "";
+      expect(log).toContain("format filter {");
+      expect(log).toContain('request>uri regexp "\\?.*$" ""');
+      for (const field of ["headers", "remote_ip", "remote_port", "client_ip", "tls"])
+        expect(log).toContain(`request>${field} delete`);
+    }
   });
 
   it("[P0-15] both envs: admin API and automatic HTTPS off, unknown hosts get 404", () => {
@@ -429,22 +443,32 @@ describe("[P0-15] Caddy", () => {
   });
 });
 
-describe("[P5-12] application logs are kept 30 days by time (C-315)", () => {
+describe("[P5-12] application logs are kept 180 days by time (C-315, IC-4)", () => {
   const daemon = JSON.parse(read("infra/docker/daemon.json")) as Record<string, unknown>;
   const journald = read("infra/host/files/journald/60-moz.conf");
   const harden = read("infra/host/harden.sh");
 
-  it("[P5-12] every container logs to journald, which drops anything older than 30 days", () => {
+  it("[P5-12] every container logs to journald, which drops anything older than 180 days", () => {
     expect(daemon["log-driver"]).toBe("journald");
     for (const line of [
       "Storage=persistent",
-      "MaxRetentionSec=30day",
+      "MaxRetentionSec=180day",
       "MaxFileSec=1day",
-      "SystemMaxUse=8G",
+      "SystemMaxUse=24G",
+      // journald's default is 100 files (at most 128 MB each): daily files would go after about 100 days.
+      "SystemMaxFiles=1000",
       "RateLimitIntervalSec=0",
     ]) {
       expect(journald).toMatch(new RegExp(`^${line}$`, "m"));
     }
+  });
+
+  it("[IC-4] the Privacy Policy, COMPLIANCE §2.6 and the retention schedule say the same 180 days", () => {
+    expect(read("src/content/legal/privacy-policy.ts")).toContain("Application logs: 180 days.");
+    expect(read("docs/COMPLIANCE.md")).toMatch(/^\| Application logs \| 180 days/m);
+    expect(read("docs/compliance/RETENTION_SCHEDULE.md")).toMatch(
+      /^\| Application logs \| 180 days \|/m,
+    );
   });
 
   it("[P5-12] harden.sh installs the journald limit before Docker's daemon.json (and restarts journald on change)", () => {

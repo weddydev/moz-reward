@@ -71,7 +71,7 @@
 | 34a | Fraud check on a points request: distance from the shop (P4-08 rule 10) | Customers who tap "Add my location" on a points request | The browser position (latitude, longitude, accuracy), sent only when the customer taps "Add my location" on that one request (off by default on every request; no stored preference). The server works out the distance to the shop and drops the position: it is never stored, logged (logger and Sentry redact it) or put in a job. Only when the distance is over 3.0 km (accuracy 1 km or better) does a job carry the distance (km, rounded to 0.1) and the request ID, and a flag keeps that distance as evidence | LI (fraud prevention) — [DPIA.md](DPIA.md) §4, §8; consent-like control: asked by tap each time (H2) | P | — | Position: not stored. Distance: with the flag (flags ⚠) |
 | 35 | Review-rule guard | Customers, shops | A flag when a private offer goes to a customer within 14 days of their feedback | Legal obligation; LI | P | — | With moderation records ⚠ |
 | 36 | Audit log | Staff, admins, customers by ID | Who did what to which record, when, hashed IP | LI; legal obligation where it applies | P | — | 2 years (whole months removed) |
-| 37 | Application logs | All users | Request ID, hashed user ID, shop ID, action, timing. Tokens, phones, emails and codes are redacted | LI (security, fault finding) | P | — | 30 days |
+| 37 | Application logs | All users | Request ID, hashed user ID, shop ID, action, timing. Tokens, phones, emails and codes are redacted. The same journal holds the server's own sign-in log (sshd, fail2ban): developers' user names and IP addresses, and the IP addresses of anyone who tries to sign in to the server | LI (security, fault finding) | P | — | 180 days |
 | 38 | Error monitoring | All users | Error reports with personal data scrubbed before sending | LI | P | Sentry | 30 days at the provider |
 | 39 | Backups | All | Encrypted copies of the databases | LI; legal obligation (security of processing) | P | Backblaze B2 (EU Central; R2 if P5-12 moves them, C-41) | 35 days |
 | 39a | Backup restore check (`pnpm backup:verify --env production`, C-45) | All | A developer's laptop downloads the newest encrypted dump and decrypts it into a throwaway database container whose data lives in memory only (tmpfs, no network), runs the restore checks and removes everything on exit; no plaintext file is written and nothing is kept. Run only on an encrypted disk: enforced on macOS (FileVault) and Linux (LUKS), asserted with `--disk-encrypted` on Windows (BitLocker) (SECURITY §11) | LI; legal obligation (security of processing: proof that backups can be restored) | P | — (the developer's own laptop; the private key is in the password manager, never on the server) | Minutes: removed when the check ends |
@@ -104,6 +104,18 @@ Listed here so the Cookie Notice (Phase 5) can be written from one place. Everyt
 Lines the Privacy Policy (P5-05) must carry, drafted when the feature was built. Same status as this document: draft, for the solicitor (H-23).
 
 - **Stack the Gold leaderboard (row 21; P4-07).** "If you switch on *Show me on leaderboards*, other members of each shop you have joined can see your best Stack the Gold score that week, with your first name and the first letter of your last name if you have confirmed you are 18 or over, otherwise an anonymous name such as "Stacker 4821". We use your consent for this: it is off until you switch it on, and you can switch it off at any time on the leaderboard page, which takes you off every leaderboard at once. We keep each game for 12 months to check scores and stop cheating. The leaderboard has no prizes." The same words, shorter, sit by the switch in the app.
+
+## Shops and customers outside the UK (IC-4; draft, requires legal review)
+
+The rows above apply unchanged: the same activities, data, recipients and periods. What differs:
+
+| Country | People | Law and regulator | Stored | Different from the UK |
+|---|---|---|---|---|
+| Saudi Arabia | Adults (18+) who join a shop there, its owner and staff | PDPL; SDAIA | London; files and backups in the EU | Transfer risk assessment in DPIA section 5H; breach report within 72 hours; ground for storing abroad and registration open (adviser) |
+| India | The same | IT rules and CERT-In's directions; DPDP Act, main duties from 13 May 2027 | The same | Incident report to CERT-In within 6 hours; logs kept 180 days (row 37) |
+| Pakistan | The same | No general law in force; PECA | The same | Nothing found |
+
+No Market, no under-18s and no online payment in these countries. A shop there is the controller of its own member data, as in the UK.
 
 ## International transfers
 

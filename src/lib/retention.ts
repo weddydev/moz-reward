@@ -133,11 +133,11 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   },
   // Whole monthly partitions past 2 years; P5-07 makes the drop wait for the hourly export (CARRIED).
   "Audit logs": { by: "retention", rules: ["auditMonths"] },
-  // P5-12 (C-315): containers → journald (`infra/docker/daemon.json`), MaxRetentionSec=30day
-  // (`infra/host/files/journald/60-moz.conf`); Caddy's access log rolls daily, roll_keep_for 720h (common.caddy).
+  // P5-12 (C-315): containers → journald (`infra/docker/daemon.json`), MaxRetentionSec=180day
+  // (`infra/host/files/journald/60-moz.conf`); Caddy's access log rolls daily, roll_keep_for 4320h (common.caddy).
   "Application logs": {
     by: "kept",
-    note: "infrastructure: journald MaxRetentionSec=30day for every container's log, Caddy's access log rolled daily and kept 720 h (RUNBOOK §15)",
+    note: "infrastructure: journald MaxRetentionSec=180day for every container's log, Caddy's access log rolled daily and kept 4320 h (RUNBOOK §15)",
   },
   "Backups (dumps, base backups and WAL)": {
     by: "kept",

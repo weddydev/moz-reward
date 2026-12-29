@@ -12,6 +12,12 @@ Decision: the join sheet asks for the Terms of Use once per version (unticked bo
 Why: one rule on the server (`joinAsks`, `prepareJoin`, the 0164 guard); the sheet only shows it. A refused new account keeps nothing but the sign-in account, so its words differ from the Market's "12 months".
 Consequence / revisit when: a new Terms of Use version asks every customer again at their next new join, not before.
 
+## 2026-12-29 — Logs kept 180 days for everyone (IC-4 step G; RUNBOOK §15, DPIA 5H)
+
+Decision: journal and Caddy access log 180 days (was 30), one journal for all countries. Beyond the brief: (1) `SystemMaxFiles=1000`, because journald's default of 100 files (128 MB each at most) would end it near 100 days; (2) Caddy's `log default` is filtered: tried on caddy:2.11.9, each 502 wrote the visitor's IP, headers and the full address with its query string to the journal. Postgres `log_error_verbosity=terse`.
+Why: India's CERT-In directions ask for 180 days; the journal can't be split by country.
+Consequence / revisit when: Caddy is recreated and Postgres restarts once at that Deploy. The journal itself changes only with the host step (RUNBOOK §15), after the new Privacy Policy is live. Saudi Arabia's 72 hours come from extracts of SDAIA's own pages, not from the full text.
+
 ## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
 
 Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.

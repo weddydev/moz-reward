@@ -19,7 +19,7 @@ Removal is a scheduled job that deletes or anonymises row by row, except audit l
 | Device signals | 90 days | Last sighting (a repeat capture of the same signal moves it); account erasure deletes them at once | Retention job (added in P4-08, with a guard that refuses younger rows) | Fraud patterns are short-lived |
 | Receipt photos | 12 months | Upload | Retention job | Refund and dispute window |
 | Audit logs | 2 years | Month of the event | Whole monthly partition dropped | Accountability; security investigations |
-| Application logs | 30 days | Written | Log rotation on the server | Fault finding |
+| Application logs | 180 days | Written | Log rotation on the server | Fault finding, security investigations; India asks for 180 days (DPIA section 5H) |
 | Backups (dumps, base backups, write-ahead logs) | 35 days | Creation | Storage lifecycle rule and wal-g retention | Recovery; this is why erasure completes in backups within 35 days |
 | Shop invoices and payment records | 6 years | End of the financial year | Retention job | Accounting records |
 | Saved offers (a customer's bookmarks) | 30 days after the offer ends, is stopped or is removed | The offer's end | Retention job (P2-13) | A bookmark of an offer that has ended has no use and no dispute value |
