@@ -118,6 +118,7 @@ export async function loadListingEditor(
 ): Promise<ListingEditorValues | null> {
   const row = await readOwnListingForEdit(scope, listingId);
   if (!row || (row.status !== "active" && row.status !== "pending_review")) return null;
+  if (row.currency !== "GBP") return null; // IC-4: hidden, so it can only be deleted
   return {
     ...toOwn(row),
     description: row.description,

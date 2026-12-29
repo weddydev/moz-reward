@@ -8,6 +8,7 @@ import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
+import { MARKET_UK_ONLY } from "@/lib/marketplace/listing-fields";
 import { appealPath } from "@/lib/moderation/notices";
 import type { Currency } from "@/lib/money";
 import { MarketDraftNotice } from "./MarketDraftNotice";
@@ -33,6 +34,19 @@ export function NotASellerAccount(): React.JSX.Element {
       title="Selling is for customer accounts"
       message="Shop team and admin accounts can browse the Market but can't post listings."
       action={{ href: "/market", label: "Back to the Market" }}
+    />
+  );
+}
+
+/** IC-4: every shop this customer has joined is outside the UK, where the Market isn't open. */
+export function MarketUkOnly(): React.JSX.Element {
+  return (
+    <StatePage
+      page="market-uk-only"
+      icon={Store}
+      title="Not open where you are"
+      message={MARKET_UK_ONLY}
+      action={{ href: "/offers", label: "See offers" }}
     />
   );
 }

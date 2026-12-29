@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createListingAction, editListingAction } from "@/features/marketplace/actions";
+import { createListingAction } from "@/features/marketplace/actions";
 import type { ShopId } from "@/lib/brand";
 import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
@@ -20,8 +20,7 @@ import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
 import { readAwardCap } from "@/server/repos/approvals";
 import { approveRequest } from "@/server/services/approvals";
-import { loadListingEditor, loadMyListings } from "@/server/services/listing-own";
-import { loadListingDetail } from "@/server/services/listing-reads";
+import { loadMyListings } from "@/server/services/listing-own";
 import { createListing, editListing } from "@/server/services/listings";
 import { saveQuickPicks } from "@/server/services/shop-settings";
 import {
@@ -100,23 +99,7 @@ async function constraintOf(run: Promise<unknown>): Promise<string | null> {
 }
 
 describe("[DI-03] a listing's own currency", () => {
-  it.each(["SAR", "INR", "PKR"] as const)("%s: stored, read back and shown", async (currency) => {
-    const s = await seller();
-    const made = await createListing(
-      s.scope,
-      form(currency, { pricePence: LISTING_PRICE_MAX[currency] }),
-      new Date(),
-      ALL,
-    );
-    const [mine] = await loadMyListings(s.scope);
-    expect(mine).toMatchObject({ currency, pricePence: LISTING_PRICE_MAX[currency] });
-    expect((await loadListingEditor(s.scope, made.listingId))?.currency).toBe(currency);
-    await db().update(listings).set({ status: "active" }).where(eq(listings.id, made.listingId));
-    const shown = await loadListingDetail(null, made.listingId);
-    expect(JSON.stringify(shown)).toContain(`"currency":"${currency}"`);
-  });
-
-  it("outside demo mode a tampered currency or a foreign number is refused, and nothing is stored", async () => {
+  it("[IC-4] a tampered currency or a foreign number is refused, and nothing is stored", async () => {
     const s = await seller();
     expect(await refusal(() => createListing(s.scope, form("SAR")))).toHaveProperty("currency");
     expect(
@@ -125,55 +108,25 @@ describe("[DI-03] a listing's own currency", () => {
     expect(await loadMyListings(s.scope)).toEqual([]);
   });
 
-  it("[IC-1] the action itself reads the country switch: SAR is refused with it off and taken with it on", async () => {
+  it("[IC-4] with every country on, the action still refuses riyals, and an edit can't leave pounds", async () => {
     const s = await seller();
     const p = await loadPrincipal({
       userId: s.id,
       mfaVerified: false,
       sessionCreatedAt: new Date(),
     });
-    const post = () => runAsPrincipal(p, () => createListingAction(fields("SAR")));
-    vi.stubEnv("SHOP_COUNTRIES", "");
-    const off = await post();
-    expect(off.ok ? null : off.error.fieldErrors).toHaveProperty("currency");
     vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
-    const on = await post();
-    expect(on.ok).toBe(true);
-    if (!on.ok) return;
-    const edited = await runAsPrincipal(p, () =>
-      editListingAction({
-        ...fields("SAR", { pricePence: 9_900 }),
-        listingId: on.data.listingId,
-        version: on.data.version,
-      }),
-    );
-    expect(edited.ok).toBe(true);
-  });
-
-  it("a listing keeps its currency: an edit naming another is refused, for a GBP and a SAR listing", async () => {
-    const s = await seller();
-    const pounds = await createListing(s.scope, form("GBP"), new Date(), ALL);
-    const riyals = await createListing(s.scope, form("SAR"), new Date(), ALL);
-    const edit = (id: string, currency: Currency) =>
+    const sar = await runAsPrincipal(p, () => createListingAction(fields("SAR")));
+    expect(sar.ok ? null : sar.error.fieldErrors).toHaveProperty("currency");
+    const pounds = await createListing(s.scope, form("GBP"));
+    const edit = (currency: Currency) =>
       editListing(
         s.scope,
-        listingEditInput.parse({ ...fields(currency), listingId: id, version: 1 }),
-        ALL,
+        listingEditInput.parse({ ...fields(currency), listingId: pounds.listingId, version: 1 }),
       );
-    await expect(edit(pounds.listingId, "SAR")).rejects.toMatchObject({ code: "CONFLICT" });
-    // No currency named reads as pounds, so a stale tab can't reprice a riyal listing either.
-    await expect(edit(riyals.listingId, "GBP")).rejects.toMatchObject({ code: "CONFLICT" });
-    await edit(pounds.listingId, "GBP");
-    const own = await loadMyListings(s.scope);
-    expect(own.map((l) => l.currency).sort()).toEqual(["GBP", "SAR"]);
-  });
-
-  it("an open SAR listing can still be edited after demo mode is switched off (its number kept)", async () => {
-    const s = await seller();
-    const made = await createListing(s.scope, form("SAR"), new Date(), ALL);
-    const { phone: _phone, ...rest } = fields("SAR", { pricePence: 5_000 });
-    const input = listingEditInput.parse({ ...rest, listingId: made.listingId, version: 1 });
-    expect((await editListing(s.scope, input)).version).toBe(2);
+    await expect(edit("SAR")).rejects.toMatchObject({ code: "CONFLICT" });
+    await edit("GBP");
+    expect((await loadMyListings(s.scope)).map((l) => l.currency)).toEqual(["GBP"]);
   });
 
   it("the database's own walls: codes, a cap per currency, GBP by default, no change by the web role", async () => {

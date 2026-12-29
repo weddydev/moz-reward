@@ -149,12 +149,21 @@ export type MyListingView = {
  * past its date) → edit, renew, delete; sold, ended or removed → nothing.
  */
 export function myListingView(
-  l: { status: ListingStatus; expiresAt: string; endedAt?: string | null },
+  l: { status: ListingStatus; expiresAt: string; endedAt?: string | null; currency?: Currency },
   now: number,
 ): MyListingView {
   const ends = formatDate(new Date(l.expiresAt));
   const ended = l.endedAt ? formatDate(new Date(l.endedAt)) : ends;
   const none = { edit: false, renew: false, sold: false, remove: false };
+  // IC-4: an open listing from before the Market was UK only. Buyers never see it; its owner may delete it.
+  if ((l.currency ?? "GBP") !== "GBP" && (l.status === "active" || l.status === "pending_review"))
+    return {
+      label: "Not shown",
+      tone: "closed",
+      ...none,
+      remove: true,
+      line: "Not shown: the Market is UK only",
+    };
   switch (l.status) {
     case "pending_review":
       return {

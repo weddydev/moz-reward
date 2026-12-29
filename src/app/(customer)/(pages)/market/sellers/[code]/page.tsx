@@ -1,8 +1,10 @@
 import { SellerProfilePage } from "@/features/marketplace/SellerProfilePage";
+import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
 import { loadSellerProfile } from "@/server/services/listing-reads";
+import { marketOpenTo } from "@/server/services/marketplace-gate";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Seller", robots: { index: false, follow: false } };
@@ -19,6 +21,7 @@ export default async function Seller({
   const principal = await gateCustomerRoute("/market/sellers/[code]");
   if (!(await marketplaceOn())) return <PortalNotFound portal="customer" />;
   const viewer = principal ? await requireCustomer(principal) : null;
+  if (viewer && !(await marketOpenTo(viewer))) return <MarketUkOnly />;
   const now = new Date();
   const profile = await loadSellerProfile(viewer, (await params).code);
   if (!profile) return <PortalNotFound portal="customer" back="/market" />;

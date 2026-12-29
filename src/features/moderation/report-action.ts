@@ -23,7 +23,7 @@ export const reportAction = defineAction({
       ? requireShopRole(input.shopId, ["owner", "staff"], p)
       : input.kind === "offer"
         ? requireCustomer(p)
-        : requireMarketplaceCustomer(p),
+        : requireMarketplaceCustomer(p, "moderation.report"),
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
   handler: (input, scope, { ip }) => reportContent(scope, input, { ip }),
 });

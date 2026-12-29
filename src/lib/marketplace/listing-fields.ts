@@ -51,3 +51,6 @@ export function sellerDisplayName(s: { fullName: string; businessName: string | 
   const initial = second ? Array.from(second)[0]?.toLocaleUpperCase("en-GB") : undefined;
   return initial ? `${capital(first)} ${initial}.` : capital(first);
 }
+
+/** IC-4: what a customer sees whose shops are all outside the UK (the page and a refused action). */
+export const MARKET_UK_ONLY = "The Market is open in the UK only.";

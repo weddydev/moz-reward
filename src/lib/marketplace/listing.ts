@@ -4,13 +4,7 @@
  */
 import { z } from "zod";
 import { COUNTRIES, COUNTRY_CODES, type CountryCode, countryOfCurrency } from "@/lib/countries";
-import {
-  COUNTRY_CURRENCIES,
-  type Currency,
-  CURRENCY_INFO,
-  formatMoneyShort,
-  LISTING_PRICE_MAX,
-} from "@/lib/money";
+import { type Currency, CURRENCY_INFO, formatMoneyShort, LISTING_PRICE_MAX } from "@/lib/money";
 import { phoneE164 } from "@/lib/shop-settings";
 import { AREA_MAX, areaMessages, parseArea } from "./area";
 import {
@@ -71,10 +65,6 @@ function contactPhone(input: string, home: CountryCode): string | null {
 
 export const contactPhoneAllowed = (e164: string, countries: readonly CountryCode[]): boolean =>
   countries.some((c) => phoneE164(e164, c) !== null);
-
-/** A listing may be priced in the currency of any country in play: pounds only while just the UK is on. */
-export const currencyAllowed = (currency: Currency, countries: readonly CountryCode[]): boolean =>
-  countries.some((c) => COUNTRY_CURRENCIES[c] === currency);
 
 /**
  * Control characters, bidi overrides and zero-width characters (spoofing) are refused; the zero-width joiner stays

@@ -1,10 +1,12 @@
 import { MarketPage } from "@/features/marketplace/MarketPage";
+import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { marketQueryOf } from "@/features/marketplace/view";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
 import { readSetting } from "@/server/services/content-settings";
 import { loadMarketFeed } from "@/server/services/listing-reads";
+import { marketOpenTo } from "@/server/services/marketplace-gate";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Market" };
@@ -23,6 +25,7 @@ export default async function Market({
   const categories = await readSetting("marketplace_categories");
   const query = marketQueryOf(await searchParams, categories);
   const viewer = principal ? await requireCustomer(principal) : null;
+  if (viewer && !(await marketOpenTo(viewer))) return <MarketUkOnly />;
   const now = new Date();
   const page = await loadMarketFeed(viewer, { ...query, cursor: null }, now);
   return (

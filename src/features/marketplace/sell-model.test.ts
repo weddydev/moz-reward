@@ -163,3 +163,26 @@ describe("[P4-01] sell form model", () => {
     ).toMatchObject({ label: "Removed", tone: "danger" });
   });
 });
+
+describe("[IC-4] my listings: one from before the Market was UK only", () => {
+  const NOW = Date.UTC(2026, 11, 29);
+  const abroad = (status: "active" | "pending_review" | "sold", days: number) =>
+    myListingView(
+      { status, expiresAt: new Date(NOW + days * 86_400_000).toISOString(), currency: "SAR" },
+      NOW,
+    );
+
+  it("[IC-4] says it isn't shown and offers delete only, live, expired or under review", () => {
+    for (const view of [abroad("active", 5), abroad("active", -5), abroad("pending_review", 5)])
+      expect(view).toEqual({
+        label: "Not shown",
+        tone: "closed",
+        line: "Not shown: the Market is UK only",
+        edit: false,
+        renew: false,
+        sold: false,
+        remove: true,
+      });
+    expect(abroad("sold", 5).label).toBe("Sold");
+  });
+});

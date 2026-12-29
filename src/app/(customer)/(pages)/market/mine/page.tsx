@@ -14,6 +14,7 @@ import {
   loadMyListings,
   marketSellerScope,
 } from "@/server/services/listing-own";
+import { marketOpenTo } from "@/server/services/marketplace-gate";
 import { loadOwnModeration } from "@/server/services/moderation-own";
 import type { Metadata } from "next";
 
@@ -29,9 +30,10 @@ export default async function Mine(): Promise<React.JSX.Element> {
   const scope = await marketSellerScope(principal);
   if (!scope) return <NotASellerAccount />;
   const now = new Date().getTime();
-  const [listings, moderation] = await Promise.all([
+  const [listings, moderation, open] = await Promise.all([
     loadMyListings(scope),
     loadOwnModeration(scope),
+    marketOpenTo(scope),
   ]);
   const decisions = Object.fromEntries(decisionsByListing(moderation.actions));
   const active = listings.filter((l) => countsTowardsLimit(l, now)).length;
@@ -50,7 +52,7 @@ export default async function Mine(): Promise<React.JSX.Element> {
         <div className="flex flex-wrap items-center gap-3">
           {/* Suspended: nothing is live for buyers, so "2 of 3 active" would mislead (P4-A close QA Q4). */}
           {moderation.suspension ? null : <ActiveCount count={active} max={ACTIVE_LISTINGS_MAX} />}
-          {listings.length > 0 && !moderation.suspension ? (
+          {open && listings.length > 0 && !moderation.suspension ? (
             <TransitionLink
               href="/market/sell"
               prefetch={false}
@@ -70,6 +72,7 @@ export default async function Mine(): Promise<React.JSX.Element> {
         listings={listings}
         decisions={decisions}
         suspended={moderation.suspension !== null}
+        closed={!open}
         now={now}
       />
     </div>

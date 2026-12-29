@@ -131,11 +131,9 @@ test("[DI-03] a Saudi shop's page: Open and Closed on Riyadh's clock, not the UK
   await expectNoUkWords(page, "shop page (closed)");
 });
 
-test("[DI-03] a listing priced in riyals shows SAR on its card and its page", async ({
+test("[IC-4] a listing priced in riyals from before the Market was UK only is not found", async ({
   page,
-  shoot,
 }) => {
-  test.slow(true, "the Market, the listing and three full-page shots");
   const res = await page.request.post("/api/test/market-listings", {
     data: {
       sellerName: "Faisal Al-Harbi",
@@ -154,9 +152,7 @@ test("[DI-03] a listing priced in riyals shows SAR on its card and its page", as
   const { ids } = (await res.json()) as { ids: string[] };
   await demoModeOn(page);
   await openShown(page, `/market/${ids[0] ?? ""}`);
-  await expect(page.getByTestId("listing-detail-price")).toHaveText("SAR 25.50");
-  await expectNoUkWords(page, "listing page");
-  await shootWidths(page, shoot, "listing-sar", CUSTOMER_WIDTHS);
+  await expect(page.getByRole("heading", { name: "We can't find that page" })).toBeVisible();
 });
 
 test("[DI-03] no UK words on the customer's screens of a Saudi shop's walk", async ({
@@ -190,17 +186,16 @@ test("[DI-03] no UK words on the customer's screens of a Saudi shop's walk", asy
     await shootWidths(page, shoot, name, CUSTOMER_WIDTHS);
   }
 
-  // The sell form with a price in riyals: no postcode district asked for.
-  const adult = await page.request.post("/api/test/market-adult", {
-    data: { userId: customer.userId },
-    headers: testApiHeaders(),
-  });
-  expect(adult.ok()).toBe(true);
-  await openShown(page, "/market/sell");
-  await page.getByTestId("sell-currency").selectOption("SAR");
-  await expect(page.getByLabel("Price (SAR)")).toBeVisible();
-  await expectNoUkWords(page, "/market/sell (SAR)");
-  await shootWidths(page, shoot, "sell-sar", CUSTOMER_WIDTHS);
+  // Every shop they have is in Saudi Arabia: the Market is closed to them (IC-4), My listings isn't.
+  for (const path of ["/market", "/market/sell"]) {
+    await openShown(page, path);
+    await expect(page.getByText("The Market is open in the UK only.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "See offers" })).toHaveAttribute("href", "/offers");
+  }
+  await shootWidths(page, shoot, "market-uk-only", CUSTOMER_WIDTHS);
+  await openShown(page, "/market/mine");
+  await expect(page.getByRole("heading", { level: 1, name: "My listings" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sell an item" })).toHaveCount(0);
 });
 
 test("[DI-03] no UK words on a Saudi shop's dashboard", async ({ page, signInAs, shoot }) => {

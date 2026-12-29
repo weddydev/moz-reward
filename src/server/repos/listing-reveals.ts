@@ -1,8 +1,9 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { RevealOutcome } from "@/lib/marketplace/reveal";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { listings } from "@/server/db/schema";
 import { withScope } from "./_base";
 
 /**
@@ -26,6 +27,15 @@ export async function revealListingSealed(
   revealId: string,
   tx: Transaction,
 ): Promise<SealedReveal> {
+  // IC-4: a listing not in pounds is shown to nobody, so its number isn't either (the definer doesn't know currencies).
+  const [listing] = await withScope(
+    scope,
+    (q) =>
+      q.select({ currency: listings.currency }).from(listings).where(eq(listings.id, listingId)),
+    tx,
+  );
+  if (listing && listing.currency !== "GBP")
+    return { outcome: "not_found", phoneEnc: null, phoneKeyId: null };
   const [row] = await withScope(
     scope,
     (q) =>
