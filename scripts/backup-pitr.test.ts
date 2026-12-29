@@ -25,6 +25,7 @@ import {
   pgTime,
   recoveryFailure,
   restoreVolume,
+  scratchSizes,
   selectObjects,
   sentinelBase,
   sentinelsBefore,
@@ -643,4 +644,24 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
       expect(untimed).toHaveLength(1_001);
     },
   );
+});
+
+describe("[P0-15] room for a long replay (KI-400)", () => {
+  const MIB = 1024 * 1024;
+
+  it("[P0-15] the scratch data directory has 4 GB for WAL beside the cluster", () => {
+    const s = scratchSizes(70 * MIB, 100 * MIB);
+    // Restored segments pile up to about 1 GB between two restartpoints, however small the cluster is.
+    expect(s.data).toBe(120 * MIB + 4096 * MIB);
+    expect(s.memory).toBeGreaterThan(s.restore + s.data);
+  });
+
+  it("[P0-15] a full scratch disk is named, not reported as a broken backup", () => {
+    const line = recoveryFailure(
+      'FATAL:  could not write to file "pg_wal/x": No space left on device\n',
+      new Date("2026-12-28T22:30:00Z"),
+    );
+    expect(line).toContain("ran out of room");
+    expect(line).not.toContain("pg_wal/x");
+  });
 });
