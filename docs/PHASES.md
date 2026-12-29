@@ -14,24 +14,24 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 22:52 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 23:19 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **2 of 8 points done** (2 and 3). The restore test (H-143) passed on 29 Dec; next is lane A's server work (point 5).
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; next is lane A's server work (point 5).
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
 
-- [ ] **1 · Forgotten password for shop teams and admins** · **waits for one real try on staging** (Badshah); on main and staging since 28 Dec
+- [x] **1 · Forgotten password for shop teams and admins** · on staging since 28 Dec, tried for real by Badshah 29 Dec
 - [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
 - [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
-- [ ] **4 · Full walk on staging on real phones** (H-142) · Badshah
+- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed on a branch and lands with lane B's next release
   - [x] Customer part (Android; no iPhone tested)
   - [x] Admin: the System page
-  - [ ] Shop staff · **open**
-  - [ ] Shop owner · **open**
-  - [ ] The rest of admin · **open**
+  - [x] Shop staff (29 Dec)
+  - [x] Shop owner (29 Dec)
+  - [x] The rest of admin (29 Dec)
 - [ ] **5 · Server session on staging** · A
   - [x] Fresh backup and the "before" count (29 Dec)
   - [x] Server scripts updated, `harden.sh` (29 Dec)
@@ -74,7 +74,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
 - [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] Human tasks, all **open** (H-143 and H-144 are done): H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (our confirmation sent 29 Dec; waits for Brevo to switch tracking off), a look at Sentry since the 09:18 release
+- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); **open**: H-116 (our confirmation sent 29 Dec; waits for Brevo to switch tracking off)
 
 **Free, nobody has started**
 - [ ] One locked test account for Google's reviewers (W7) · B first

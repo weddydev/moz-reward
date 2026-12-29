@@ -3677,3 +3677,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - `wip/fu-A-countries2` `2b911c41b`: step F's server side (0166 `plan_prices`, service, action); `pnpm check` 7440 passed, `plan-prices` 5 of 5, billing authz, RLS and db-foundation green.
 - NOT VERIFIED: CI of `2b911c41b`; its screens aren't built. Staging was not touched.
 - Next: freeze staging, backup and "before" count, land release 1 (PROGRESS lane A, "First step now").
+
+## 2026-12-29 (23:19 IST) — lane B — H-142 done, go-live 4 of 8
+
+- Badshah: "all parts completed" (staff, owner, password reset, admin), no new fault; Sentry staging 24 h: no unresolved issue (screenshot). No iPhone tested.
+- Next: the sign-out release, after reading lane A's 22:15 row.

@@ -8,10 +8,10 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| 1 | Forgotten password for shop teams and admins (`fu-A-pwreset`): built; reset mail through Resend only, rebase, security check of that change | Lane A | on staging, tried once |
+| 1 | Forgotten password for shop teams and admins (`fu-A-pwreset`): built; reset mail through Resend only, rebase, security check of that change | Lane A | **Done 29 Dec 2026** (on staging since 28 Dec, tried once by Badshah) |
 | 2 | Server work already built (`wip/P5-12`): Tunnel, no sign-in links in the server's logs. Rebase, CI | Lane A | green, ready for 5 |
 | 3 | The fixes a user would meet (below), as **one** release | Lane B | **Done 28 Dec 2026** (merge `89f628b6`, Deploy 52330512816) |
-| 4 | Full walk on staging, signed in as customer, shop staff, shop owner and admin, on real phones, with notifications (H-142). Anything broken goes into 3 | Badshah | every line ticked |
+| 4 | Full walk on staging, signed in as customer, shop staff, shop owner and admin, on real phones, with notifications (H-142). Anything broken goes into 3 | Badshah | **Done 29 Dec 2026** (Android; no iPhone tested) |
 | 5 | One server session at a quiet hour, inside a staging freeze: `harden.sh`, the new backups switched on and proven, `wip/P5-12` released, staging on its Tunnel | Lane A alone (our server users need no password for admin commands; talha.syed only loads the SSH key on the Mac) | staging works, a restore passes |
 | 6 | Production storage and Sentry key (H-141), Google sign-in published (H-28b) | Badshah | names in `gh secret list`; Claude's checks |
 | 7 | Production up: keys and settings checked, first deploy, backups on and one restore proven, uptime and error alerts received by both, one email through each provider, Google sign-in, an upload, a notification on a phone, one rollback | Lane A, Badshah for the phone and the dashboards | every check passed |
@@ -56,7 +56,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
-| B3 | Badshah's human tasks: H-143 (done 29 Dec), H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
+| B3 | Badshah's human tasks: H-143 and H-142 (done 29 Dec), the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
 
 ## How we work until list 1 is done
 
