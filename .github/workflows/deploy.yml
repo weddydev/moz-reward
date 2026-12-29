@@ -214,6 +214,9 @@ jobs:
           # P5-12 (H-111): read-only usage tokens for the worker's hourly provider-usage check (empty = not checked).
           CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets[format('CLOUDFLARE_ANALYTICS_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           UPTIMEROBOT_READONLY_KEY: ${{ secrets[format('UPTIMEROBOT_READONLY_KEY_{0}', needs.resolve.outputs.suffix)] }}
+          # W3 (T-28): who may open an account while production is private. Personal data: never print it, whole or in part
+          # (GitHub masks only the whole value). Staging has no such secret, so it is empty there.
+          ACCESS_ALLOWLIST: ${{ secrets[format('ACCESS_ALLOWLIST_{0}', needs.resolve.outputs.suffix)] }}
           DEMO_EMAIL_BASE: ${{ secrets[format('DEMO_EMAIL_BASE_{0}', needs.resolve.outputs.suffix)] }}
           TUNNEL_TOKEN: ${{ secrets[format('CLOUDFLARE_TUNNEL_TOKEN_{0}', needs.resolve.outputs.suffix)] }}
           APP_SECRET: ${{ secrets[format('UMAMI_APP_SECRET_{0}', needs.resolve.outputs.suffix)] }}

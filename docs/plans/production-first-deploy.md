@@ -24,7 +24,8 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 | `ADMIN_IP_ALLOWLIST` | never passed (known, FOLLOWUPS) | D6 |
 | `NEXT_PUBLIC_UMAMI_*`, `ANDROID_CERT_FINGERPRINTS`, `PLAY_STORE_URL`, `DATA_ENCRYPTION_OLD_KEYS` | absent, fine for now | later |
 | Break-glass admin (H-105, second half) | **missing**: its mailbox isn't chosen. No other way to make production's first admin was found | D7, then Badshah |
-| Point 8's lock | **not built** (§5) | after D1 |
+| Point 8's lock | built on `wip/fu-A-rel29`; `SITE_ACCESS=private` is in `production.env` | lands with the next release |
+| `ACCESS_ALLOWLIST_PRODUCTION` | **missing** (H-144). A deploy with the lock refuses without it | Badshah |
 | `wip/P5-12` | not on main; CI 52353554793 still running at 00:05 IST | Lane A |
 | Release 2 of the Tunnel move (staging without 443) | **not made** (`p5-12-f.md`) | Lane A |
 
@@ -128,9 +129,9 @@ Staging and production have separate Compose projects (`moz-staging`, `moz-produ
 
 ## 5. Point 8: closed to strangers
 
-**Build brief: `private-production.md` (design check 29 Dec 2026: GO).** The secret `ACCESS_ALLOWLIST_PRODUCTION` has to be set before the first production deploy that contains the lock, or that deploy refuses.
+**Build brief: `private-production.md` (design check 29 Dec 2026: GO).** The secret `ACCESS_ALLOWLIST_PRODUCTION` (H-144) has to be set before the first production deploy that contains the lock, or that deploy refuses. If the lock lands before step 7.2, **release 1 already has it**: H-144 comes before 7.2, and no production release without the lock exists. Setting, changing and opening: RUNBOOK §65.
 
-Today there is no sign-up switch, invite list or bypass in the code. Customers are created by an email link or Google (`src/server/auth/auth.ts`, `user.create.before`), staff and admins by invite. There is no payment or email webhook route; the outside caller is Gmail's unsubscribe POST.
+When this was compared (before the lock) there was no sign-up switch, invite list or bypass in the code. Customers are created by an email link or Google (`src/server/auth/auth.ts`, `user.create.before`), staff and admins by invite. There is no payment or email webhook route; the outside caller is Gmail's unsubscribe POST.
 
 | | A. Cloudflare Access before `app.` | **B. Allowlist in the app** | C. Maintenance page with a bypass |
 |---|---|---|---|
@@ -146,12 +147,12 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 
 **Recommended: B.** Only B leaves the installed app, notifications and checks exactly as customers will have them, so point 7's proofs stay valid after opening.
 
-**The work (Claude, after the yes; sensitive: design check, `gate:task`, full review, tests first, a `TEMPORARY.md` line):**
-1. A production setting "private", and a GitHub secret with the allowed addresses (personal data, never in the repo). An unreadable list lets nobody in.
-2. New accounts only for a listed address or one with an open staff or admin invite; no email link to anyone else. The same answer to everyone. Existing accounts keep working.
-3. Signed-out visitors get a "not open yet" page on shop, offers, Market, `/s/` and `/t/` pages, judged on the real session, not on a cookie being there. Open stay: landing, sign-in, legal, invites, health, app files, unsubscribe. `robots.txt` refuses all.
+**The work as built** (sensitive: design check, `gate:task`, full review, tests first; T-28)**:**
+1. `SITE_ACCESS=private` in `production.env`, and the GitHub secret with the allowed addresses (personal data, never in the repo); both reach the web process only. The deploy refuses a missing or malformed list; at run time an unreadable list lets nobody new in.
+2. New customer accounts only for a listed address; no email link to anyone else without an account. The same answer to everyone. Existing accounts keep working. Staff and admin invites need no listing: the invited person sets a password on `/staff/invite`.
+3. Signed-out visitors get a "not open yet" page (`/not-open`) on shop, offers, Market, `/s/`, `/t/` and `/join` pages, judged on the real session, not on a cookie being there. Open stay: landing, sign-in, legal, invites, health, app files, unsubscribe. `robots.txt` refuses all.
 
-**Human part:** Badshah types the addresses into `gh secret set`.
+**Human part:** Badshah types the addresses into `gh secret set` (H-144).
 
 **Proof, right after 7.7, from outside our networks:** an unlisted email → no mail, no account; an unlisted Google account → refused, no row in `users`; every public shop, offers and Market address → the closed page; a listed address signs in, installs and gets a notification; synthetic checks pass.
 
