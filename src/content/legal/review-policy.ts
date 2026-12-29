@@ -19,11 +19,11 @@ export const REVIEW_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: 'After a visit you can rate it from 1 to 5 stars. At every star rating the steps, the words and the buttons are the same. First we ask what the shop could do better, and you choose "Send to the shop" or "Skip"; the two buttons are the same size.',
+          text: 'After a visit you can rate it from 1 to 5 stars. At every star rating the steps, the questions and the buttons are the same; only the name of your rating differs. First we ask what the shop could do better, and you choose "Send to the shop" or "Skip"; the two buttons are the same size.',
         },
         {
           kind: "p",
-          text: 'If you send it, we tell you once the shop has it, and you can still post on Google from the same screen. If you skip, you see two options, the same size and in the same order: "Post on Google" and "Send to the shop privately". What you see next depends only on whether you send or skip, never on your stars. Nothing about a low rating adds steps, questions or delays, and you can always leave without choosing anything.',
+          text: 'If you send it, we tell you once the shop has it, and if the shop has a Google link you can still post on Google from the same screen. If you skip, you can still choose "Send to the shop privately", and if the shop has a Google link, "Post on Google" stands beside it, the same size and always in the same order. What you see next depends only on whether you send or skip, never on your stars. Nothing about a low rating adds steps, questions or delays, and you can always leave without choosing anything.',
         },
       ],
     },

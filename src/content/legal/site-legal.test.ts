@@ -167,6 +167,15 @@ describe("[P5-05] the other drafts say what the product does", () => {
     expect(REVIEW_POLICY.draft).toBe(true);
   });
 
+  it("[P5-14] W8: Review policy is literally true: only the rating's name differs, Google only with a link", () => {
+    const t = text("review-policy");
+    expect(t).toContain(
+      "the steps, the questions and the buttons are the same; only the name of your rating differs",
+    );
+    expect(t).not.toContain("the steps, the words and the buttons are the same");
+    expect(t.match(/if the shop has a Google link/g)).toHaveLength(2);
+  });
+
   it("Cookie Notice names strictly necessary cookies, Umami analytics and device signals (COMPLIANCE §2.8)", () => {
     const t = text("cookie-notice");
     for (const words of [

@@ -1267,3 +1267,143 @@ describe("[P5-14] W8: a double tap never presses the button that takes the press
     expect(action).toHaveBeenCalledOnce();
   });
 });
+
+const burstAt = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/motion/press", async (original) => ({
+  ...(await original<object>()),
+  celebrate: burstAt,
+}));
+
+describe("[P5-14] W8: after the two reviews of the rating flow", () => {
+  /** A send that waits for its answer. */
+  const slowSend = () => {
+    let resolve: (v: unknown) => void = () => undefined;
+    action.mockReturnValue(new Promise((r) => (resolve = r)));
+    return (answered: unknown) =>
+      act(async () => {
+        resolve(answered);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      });
+  };
+  const REFUSED = { ok: false, error: { code: "FORBIDDEN", message: "Not now." } };
+
+  it("[P5-14] W8: Submit throws no coins, which would look like a reward for a rating", async () => {
+    burstAt.mockReset();
+    sheet();
+    pick(5);
+    await press("Submit rating");
+    for (const [, , coins] of burstAt.mock.calls) expect(coins).toBe(0);
+    expect(burstAt).toHaveBeenCalledOnce();
+  });
+
+  describe("while the pop-up is still leaving", () => {
+    beforeEach(() => {
+      Element.prototype.getAnimations = () => [
+        { finished: new Promise(() => undefined) } as unknown as Animation,
+      ];
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+    });
+
+    it("[P5-14] W8: Enter again on Send, or the close button, changes nothing", async () => {
+      sheet();
+      rate(1);
+      const again = screen.getByRole("button", { name: "Send to the shop" });
+      const close = ask().querySelector<HTMLElement>('button[aria-label="Close"]');
+      await send();
+      expect(again).toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(again);
+        if (close) fireEvent.click(close);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      });
+      expect(close).not.toBeNull();
+      expect(action).toHaveBeenCalledOnce();
+      expect(message()).toHaveTextContent(HEARD);
+    });
+
+    it("[P5-14] W8: Send pressed after Skip sends nothing", async () => {
+      sheet();
+      rate(4);
+      const late = screen.getByRole("button", { name: "Send to the shop" });
+      await skip();
+      await act(async () => {
+        fireEvent.click(late);
+        await Promise.resolve();
+      });
+      expect(action).not.toHaveBeenCalled();
+    });
+  });
+
+  it("[P5-14] W8: stars and words are locked while a send is on its way, and open again if it fails", async () => {
+    const finish = slowSend();
+    sheet();
+    rate(2);
+    write("Cold tea");
+    const chip = screen.getByRole("button", { name: "Clean" });
+    await send();
+    expect(chip).toBeDisabled();
+    expect(screen.getByLabelText(NOTE)).toHaveAttribute("readonly");
+    await skip();
+    for (const star of screen.getAllByRole("radio")) expect(star).toBeDisabled();
+    await finish(REFUSED);
+    for (const star of screen.getAllByRole("radio")) expect(star).toBeEnabled();
+    expect(actions()).toHaveTextContent("Not now.");
+  });
+
+  it("[P5-14] W8: a suggested draft that arrives during a send doesn't replace the words being sent", async () => {
+    const finish = slowSend();
+    let done: (r: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", () => new Promise<Response>((r) => (done = r)));
+    sheet(SHOP.placeId, true);
+    rate(3);
+    write("Cold tea");
+    await press("Help me write it");
+    await send();
+    await act(async () => {
+      done(answer({ data: { draft: "Late." } }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
+    await finish(REFUSED);
+    expect(screen.getByLabelText(NOTE)).not.toHaveAttribute("readonly");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
+  });
+
+  it("[P5-14] W8: the group that takes focus after Skip has a name", async () => {
+    sheet();
+    rate(2);
+    await skip();
+    expect(screen.getByRole("group", { name: "Your choices" })).toBe(actions());
+    expect(document.activeElement).toBe(actions());
+  });
+
+  it("[P5-14] W8: after a reload with a kept note, Send moves focus to the message", async () => {
+    const page = sheet();
+    rate(2);
+    write("Half a thought");
+    page.unmount();
+    sheet();
+    expect(ask()).toBeInTheDocument();
+    await send();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(message());
+    });
+  });
+
+  it("[P5-14] W8: the pop-up's status line is there before it speaks, one line tall", async () => {
+    const finish = slowSend();
+    sheet();
+    rate(2);
+    const line = ask().querySelector('[data-testid="review-status"]');
+    expect(line).toBeEmptyDOMElement();
+    expect(line).toHaveClass("min-h-[1lh]");
+    expect(line).not.toHaveClass("empty:hidden");
+    await send();
+    expect(line).toBeInTheDocument();
+    expect(line).toHaveTextContent("Sending…");
+    await finish(REFUSED);
+    expect(line).toHaveTextContent("Not now.");
+  });
+});

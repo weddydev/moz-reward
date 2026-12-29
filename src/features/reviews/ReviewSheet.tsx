@@ -1,7 +1,7 @@
 "use client";
 
 import { Clock, HeartHandshake } from "lucide-react";
-import { type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
@@ -13,6 +13,7 @@ import { TextArea, TextField } from "@/components/ui/TextField";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { browserQueueStorage } from "@/features/shop/request-queue";
 import type { YearMonth } from "@/lib/age";
+import { cx } from "@/lib/cx";
 import {
   type FeedbackChip,
   googleReviewUrl,
@@ -127,13 +128,21 @@ export default function ReviewSheet({
   );
   const [key] = useState(() => draft?.key ?? newId());
   const inFlight = useRef(false);
+  /** `inFlight` for the screen: the stars and the words stay as they were sent, so no edit is lost. */
+  const [sending, setSending] = useState(false);
   const [stars, setStars] = useState(draft?.stars ?? 0);
   /** A kept draft that has words was written in the pop-up: it opens there again. */
-  const [step, setStep] = useState<Step>(() =>
+  const [step, setStepShown] = useState<Step>(() =>
     draft === null || draft.stars === 0 || (draft.chips.length === 0 && draft.note.trim() === "")
       ? "stars"
       : "ask",
   );
+  /** The step right now: the pop-up's buttons can still be pressed while it leaves, and then count for nothing. */
+  const stepNow = useRef(step);
+  const setStep = useCallback((to: Step): void => {
+    stepNow.current = to;
+    setStepShown(to);
+  }, []);
   const [chips, setChips] = useState<string[]>(draft?.chips ?? []);
   const [note, setNote] = useState(draft?.note ?? "");
   /** The customer's own words, while a suggested draft has their place in the note. */
@@ -217,10 +226,11 @@ export default function ReviewSheet({
     return () => {
       window.removeEventListener(FEEDBACK_SENT_EVENT, onSent);
     };
-  }, [key]);
+  }, [key, setStep]);
 
   /** Out of the pop-up without sending: its message goes, unless a send is still on its way. */
   function leaveAsk(to: Step): void {
+    if (stepNow.current !== "ask") return;
     if (!inFlight.current) setStatus("");
     setVisitorAsked(false);
     setSignIn(false);
@@ -260,6 +270,7 @@ export default function ReviewSheet({
     const uid = userId;
     if (inFlight.current) return;
     inFlight.current = true;
+    setSending(true);
     const input: FeedbackInput = {
       shopId: shop.id,
       stars,
@@ -302,6 +313,7 @@ export default function ReviewSheet({
       later();
     } finally {
       inFlight.current = false;
+      setSending(false);
     }
   }
 
@@ -312,7 +324,11 @@ export default function ReviewSheet({
   const statusLine = (
     <p
       role="status"
-      className="text-small text-ink-2 text-center empty:hidden"
+      // In the pop-up its line is always there: "Sending…" is announced and moves no button.
+      className={cx(
+        "text-small text-ink-2 text-center",
+        step === "ask" ? "min-h-[1lh]" : "empty:hidden",
+      )}
       data-testid="review-status"
     >
       {status}
@@ -353,6 +369,9 @@ export default function ReviewSheet({
             <div
               ref={actionsRef}
               tabIndex={-1}
+              // Focus lands here after Skip.
+              role="group"
+              aria-label="Your choices"
               onClickCapture={dropSecondTap}
               className="flex w-full flex-col gap-3 shadow-none! outline-none!"
               data-testid="review-actions"
@@ -371,6 +390,8 @@ export default function ReviewSheet({
               ) : (
                 <Button
                   block
+                  // Sparks, no coins: a rating must not look like it earns a reward (COMPLIANCE §1).
+                  celebrate={{ coins: 0 }}
                   disabled={stars === 0}
                   onClick={() => {
                     setStep("ask");
@@ -457,7 +478,7 @@ export default function ReviewSheet({
             </p>
           </div>
         ) : (
-          <StarRating value={stars} onChange={setStars} choices={false} />
+          <StarRating value={stars} onChange={setStars} choices={false} disabled={sending} />
         )}
       </Overlay>
       <Overlay
@@ -478,11 +499,17 @@ export default function ReviewSheet({
               rating={stars}
               choices={ASK_CHOICES}
               onChoice={(choice) => {
+                if (stepNow.current !== "ask") return;
                 if (choice === SEND) void sendToShop();
                 else leaveAsk("choices");
               }}
             />
-            {step === "ask" ? statusLine : null}
+            {step === "ask" ? (
+              statusLine
+            ) : (
+              // Leaving: its place stays, so the buttons don't drop on the way out.
+              <p aria-hidden="true" className="text-small min-h-[1lh]" />
+            )}
           </div>
         }
       >
@@ -494,6 +521,7 @@ export default function ReviewSheet({
                 <Chip
                   key={id}
                   selected={chips.includes(id)}
+                  disabled={sending}
                   onToggle={() => {
                     setChips((now) =>
                       now.includes(id) ? now.filter((c) => c !== id) : [...now, id],
@@ -511,6 +539,7 @@ export default function ReviewSheet({
               dir="auto"
               value={note}
               maxLength={NOTE_MAX}
+              readOnly={sending}
               hint={`${String(note.length)}/${String(NOTE_MAX)}`}
               onChange={(e) => {
                 // The draft was cleared: what is typed now is the customer's own.
@@ -554,6 +583,7 @@ export default function ReviewSheet({
                   <ReviewHelp
                     review={{ shopId: shop.id, stars, chips, note }}
                     drafted={ownWords !== null}
+                    locked={sending}
                     onDraft={(draft) => {
                       setOwnWords(note);
                       setNote(draft);

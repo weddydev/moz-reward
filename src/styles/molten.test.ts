@@ -55,3 +55,18 @@ describe("[P3-14] tab panels keep their cards' shadows (FOLLOWUPS P3-B close: `.
     expect(`${panels}\n${sliding}`).not.toMatch(/overflow(-[xy])?: hidden/);
   });
 });
+
+describe("[P5-14] W8: the rating choices", () => {
+  it("[P5-14] W8: `m-pop` only fades under reduced motion; its normal motion is the reference's", () => {
+    const from = /@keyframes m-pop \{\s*from \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(from).toContain("opacity: 0;");
+    expect(from.replaceAll(/\s+/g, " ")).toContain(
+      "transform: translateY(calc(12px * var(--motion-on))) scale(calc(1 - 0.04 * var(--motion-on)));",
+    );
+  });
+
+  it("[P5-14] W8: the pill's padding grows with the text, 4px at normal size", () => {
+    expect(rule(".m-rate-actions button")).toContain("padding: max(4px, 0.25em) 6px;");
+    expect(rule(".m-rate-actions button")).toContain("font-size: 14px;");
+  });
+});

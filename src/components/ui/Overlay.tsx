@@ -144,18 +144,26 @@ export function Overlay({
 
   /** Focus back to the trigger; with none, to `fallbackFocus` if focus was left nowhere useful. Runs once per open. */
   const restoreFocus = useCallback((dialog: HTMLDialogElement | null) => {
-    const target = returnFocus.current;
+    const trigger = returnFocus.current;
     returnFocus.current = null;
+    // It opened by itself over another overlay, whose bare panel had focus: nobody pressed that, so the fallback the
+    // overlay names goes first, and the panel only gets focus when that can't take it (P5-14 W8).
+    const under = fallbackRef.current && trigger?.matches('[data-part="panel"]') ? trigger : null;
+    const target = under ? null : trigger;
     // Trigger removed while open (an approved request left the list): the fallback the overlay names (P1-D close QA
     // MINOR 7), else what is left around the trigger; with none on this page (it opened by itself, or by a link on the
     // page before: `?rate=1`), the page's heading (P5-09).
     if (target?.isConnected) target.focus({ preventScroll: true });
-    else if (lostFocus(dialog)) {
+    else if (lostFocus(dialog) || (under && document.activeElement === under)) {
       const fallback = fallbackRef.current?.();
       if (fallback?.isConnected) {
         if (!fallback.hasAttribute("tabindex")) fallback.setAttribute("tabindex", "-1");
         fallback.focus({ preventScroll: true });
-      } else document.dispatchEvent(new CustomEvent(FOCUS_LOST, { detail: dialog }));
+      }
+      if (under?.isConnected) {
+        if (!fallback || document.activeElement !== fallback) under.focus({ preventScroll: true });
+      } else if (!fallback?.isConnected)
+        document.dispatchEvent(new CustomEvent(FOCUS_LOST, { detail: dialog }));
     }
   }, []);
 

@@ -708,6 +708,36 @@ test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the shee
   await expect(page.getByTestId("shop-rate")).toBeVisible();
 });
 
+test("[P5-14] W8: [J5] a refresh with a kept note, then Enter twice on Send: sent once, focus on the message", async ({
+  page,
+  signInAs,
+}) => {
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  await page.goto(`/s/${shop.shopCode}`);
+  await page.getByTestId("landing-rate").click();
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await sheet.getByRole("radio", { name: "2 stars" }).click();
+  await sheet.getByTestId("review-submit").click();
+  const ask = askOf(page, shop.name);
+  await ask.getByLabel("Add a note (optional)").fill("Half a thought");
+  await page.reload();
+  await expect(ask).toBeVisible({ timeout: SERVER_MS });
+  await hydrated(page);
+  let sends = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) sends += 1;
+  });
+  await ask.getByRole("button", { name: "Send to the shop", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("review-message")).toBeFocused({ timeout: SERVER_MS });
+  await expect(ask).toBeHidden(SETTLE);
+  await expect(page.getByTestId("review-message")).toBeFocused();
+  expect(sends).toBe(1);
+});
+
 test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with its draft; Back closes it and stays", async ({
   page,
   signInAs,
