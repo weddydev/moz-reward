@@ -22,15 +22,24 @@ export function parseAmount(text: string, currency: Currency): number | null {
   return minor >= AMOUNT_PENCE.min && minor <= amountMax(currency) ? minor : null;
 }
 
-/** Until each form passes its shop's currency (IC-5 step E2): the pound forms. */
-export const parsePounds = (text: string): number | null => parseAmount(text, "GBP");
-
 /** "pounds", "Saudi riyals": what a refused amount is asked for in. */
 export const amountUnit = (currency: Currency): string =>
   currency === "GBP" ? "pounds" : `${CURRENCY_INFO[currency].name}s`;
 
-/** Minor units → "19.00" for an amount field. */
-export const poundsText = (pence: number): string => (pence / 100).toFixed(2);
+/** Minor units → "19.00" for an amount field; the currency stands in the field's label. */
+export const amountText = (minor: number): string => (minor / 100).toFixed(2);
+
+/** A payment field's label: "Amount paid (£)", "Amount paid (SAR)". */
+export const amountLabel = (label: string, currency: Currency): string =>
+  `${label} (${CURRENCY_INFO[currency].sign})`;
+
+/** What an amount that can't be read is answered with; `example` is in pounds, said as its rough equal elsewhere. */
+export const amountProblem = (currency: Currency, example: number): string =>
+  `Enter the amount paid in ${amountUnit(currency)}, like ${(example * CURRENCY_INFO[currency].perPound).toFixed(2)}.`;
+
+/** A plan's listed price in minor units: ours in pounds; null outside the UK, where the admin types what was paid. */
+export const listedPrice = (plan: PlanType, currency: Currency): number | null =>
+  currency === "GBP" ? PLANS[plan].pricePence : null;
 
 /** "20", "20%", "5.5" → basis points (1–10,000); null otherwise. */
 export function parseVatPercent(text: string): number | null {
@@ -60,13 +69,13 @@ export type ActivationDefaults = {
 export function activationDefaults(
   plan: PlanType,
   today: string,
-  price: number | null = PLANS[plan].pricePence,
+  price: number | null,
 ): ActivationDefaults {
   return {
     plan,
     startsOn: today,
     expiresOn: plan === "monthly" ? addMonthsClamped(today, 1) : "",
-    amount: price === null ? "" : poundsText(price),
+    amount: price === null ? "" : amountText(price),
     paidOn: today,
   };
 }
@@ -79,6 +88,7 @@ export type ChecklistItem = { key: string; label: string; done: boolean };
  */
 export function checklist(s: {
   settingsReady: boolean;
+  currency: Currency;
   amount: string;
   paidOn: string;
   startsOn: string;
@@ -91,7 +101,7 @@ export function checklist(s: {
     {
       key: "payment",
       label: "Payment recorded",
-      done: parsePounds(s.amount) !== null && s.paidOn !== "",
+      done: parseAmount(s.amount, s.currency) !== null && s.paidOn !== "",
     },
     {
       key: "plan",

@@ -7,8 +7,7 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
 import { formatDay, RENEWAL_MONTHS, type RenewalInput, renewedExpiry } from "@/lib/billing";
-import { PLANS } from "@/lib/registration-fields";
-import { parsePounds, poundsText } from "../billing-view";
+import { amountLabel, amountProblem, amountText, listedPrice, parseAmount } from "../billing-view";
 import { recordRenewalAction } from "./actions";
 import type { PlanRowView } from "./rows";
 
@@ -49,7 +48,8 @@ export function RenewalDialog({
   // One per dialog: a retry after a lost answer, or a double submit, records the renewal once (CR-H1).
   const [requestId] = useState(() => crypto.randomUUID());
   const [months, setMonths] = useState("1");
-  const [amount, setAmount] = useState(poundsText(PLANS.monthly.pricePence));
+  const price = listedPrice("monthly", plan.currency);
+  const [amount, setAmount] = useState(price === null ? "" : amountText(price));
   const [method, setMethod] = useState<Method>("bank_transfer");
   const [reference, setReference] = useState("");
   const [paidOn, setPaidOn] = useState(today);
@@ -61,9 +61,9 @@ export function RenewalDialog({
   const preview = plan.expiresOn ? formatDay(renewedExpiry(plan.expiresOn, n, today)) : null;
 
   async function save(): Promise<void> {
-    const amountPence = parsePounds(amount);
+    const amountPence = parseAmount(amount, plan.currency);
     if (amountPence === null) {
-      setErrors({ amount: "Enter the amount paid in pounds, like 19.00." });
+      setErrors({ amount: amountProblem(plan.currency, 19) });
       setTries((t) => t + 1);
       return;
     }
@@ -73,7 +73,13 @@ export function RenewalDialog({
         shopId: plan.shopId,
         requestId,
         months: n,
-        payment: { amountPence, method, reference: reference.trim() || null, paidOn },
+        payment: {
+          amountPence,
+          shownCurrency: plan.currency,
+          method,
+          reference: reference.trim() || null,
+          paidOn,
+        },
       });
       if (res.ok) {
         onDone(
@@ -133,7 +139,7 @@ export function RenewalDialog({
           value={months}
           onChange={(e) => {
             setMonths(e.target.value);
-            setAmount(poundsText(PLANS.monthly.pricePence * Number(e.target.value)));
+            if (price !== null) setAmount(amountText(price * Number(e.target.value)));
             setErrors({});
           }}
           error={errors["months"]}
@@ -142,7 +148,7 @@ export function RenewalDialog({
           data-testid="renewal-months"
         />
         <TextField
-          label="Amount paid (£)"
+          label={amountLabel("Amount paid", plan.currency)}
           inputMode="decimal"
           autoComplete="off"
           value={amount}

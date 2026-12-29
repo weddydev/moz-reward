@@ -92,6 +92,7 @@ const review = (): React.JSX.Element => (
     applicationId="a1"
     businessName="Brew & Bloom"
     appliedPlan="monthly"
+    currency="GBP"
     template="cafe"
     today="2026-12-03"
     canActivate
@@ -295,7 +296,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     offline();
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));
@@ -314,7 +321,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     });
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));
@@ -331,7 +344,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
   it("[P2-16] Plans: a credit note whose answer is lost online says to check the list before retrying", async () => {
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));

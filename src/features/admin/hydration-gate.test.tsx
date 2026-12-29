@@ -29,6 +29,7 @@ const forms = (): React.JSX.Element => (
       applicationId="a1"
       businessName="Brew & Bloom"
       appliedPlan="monthly"
+      currency="GBP"
       template="cafe"
       today="2026-12-03"
       canActivate

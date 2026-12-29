@@ -5,7 +5,8 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import type { ActivationInput, PlanType } from "@/lib/billing";
 import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
-import { activationDefaults } from "../billing-view";
+import type { Currency } from "@/lib/money";
+import { activationDefaults, amountLabel, listedPrice } from "../billing-view";
 
 export type Method = ActivationInput["payment"]["method"];
 
@@ -36,12 +37,15 @@ export type ActivationValues = {
  */
 export function ActivationFields({
   values: v,
+  currency,
   today,
   errors,
   tries,
   onChange,
 }: {
   values: ActivationValues;
+  /** The shop's currency: the payment is recorded in it. */
+  currency: Currency;
   today: string;
   errors: Record<string, string | undefined>;
   tries: number;
@@ -57,7 +61,7 @@ export function ActivationFields({
         ]}
         value={v.plan}
         onChange={(plan) => {
-          const d = activationDefaults(plan, today);
+          const d = activationDefaults(plan, today, listedPrice(plan, currency));
           onChange(
             {
               plan,
@@ -98,7 +102,7 @@ export function ActivationFields({
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
-          label="Amount paid (£)"
+          label={amountLabel("Amount paid", currency)}
           inputMode="decimal"
           autoComplete="off"
           value={v.amount}

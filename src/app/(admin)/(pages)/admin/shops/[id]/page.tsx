@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
-import { poundsText } from "@/features/admin/billing-view";
 import { SendPasswordLink } from "@/features/admin/password-link/PasswordLinkDialog";
 import { passwordLinkNote } from "@/features/admin/password-link/view";
 import { ResetTwoStep } from "@/features/admin/shops/ResetTwoStep";
@@ -15,6 +14,7 @@ import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { categoryLabel } from "@/features/landing/view";
 import { formatDay } from "@/lib/billing";
 import { formatDate, formatTime } from "@/lib/format-date";
+import { formatMoney } from "@/lib/money";
 import { adminShopActionProblem, closureRedeemUntil } from "@/lib/shop-admin";
 import { type ResetLink, resetLinkState, type ResetLinkState } from "@/lib/staff-second-factor";
 import { isAppError } from "@/server/errors";
@@ -303,7 +303,7 @@ export default async function AdminShopPage({
                           {METHOD[pay.method] ?? pay.method}
                         </span>
                         <span className="font-semibold tabular-nums">
-                          £{poundsText(pay.amountPence)}
+                          {formatMoney(pay.amountPence, pay.currency)}
                         </span>
                       </li>
                     ))}
@@ -327,7 +327,7 @@ export default async function AdminShopPage({
                           {inv.number}
                         </FileDownloadButton>
                         <span className="tabular-nums">
-                          {formatDay(inv.issuedOn)} · £{poundsText(inv.totalPence)}
+                          {formatDay(inv.issuedOn)} · {formatMoney(inv.totalPence, inv.currency)}
                         </span>
                       </li>
                     ))}

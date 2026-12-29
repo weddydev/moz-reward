@@ -15,6 +15,7 @@ import { templateFor } from "@/features/admin/billing-view";
 import { formatDay } from "@/lib/billing";
 import { COUNTRIES, countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format-date";
+import { currencyOf } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { isAppError } from "@/server/errors";
 import { gateAdminRoute } from "@/server/portal/gate";
@@ -202,6 +203,7 @@ export default async function AdminApplicationPage({
           applicationId={a.id}
           businessName={p.tradingName ?? a.businessName}
           appliedPlan={a.plan}
+          currency={currencyOf(a.country)}
           template={templateFor(p.category)}
           today={londonDate(new Date())}
           canActivate={canActivate}

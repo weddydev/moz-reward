@@ -7,7 +7,7 @@ import { PlansBoard } from "@/features/admin/plans/PlansBoard";
 import type { InvoiceRowView, PlanRowView } from "@/features/admin/plans/rows";
 import { formatDay } from "@/lib/billing";
 import { formatDateTime } from "@/lib/format-date";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readPlansPage } from "@/server/services/billing";
@@ -43,7 +43,7 @@ export default async function AdminPlansPage({
     invoiceNumber: n.invoiceNumber,
     shop: n.shopName,
     issued: formatDay(n.issuedOn),
-    amount: formatPence(n.totalPence),
+    amount: formatMoney(n.totalPence, n.currency),
     pdfReady: n.pdfReady,
   }));
 
@@ -51,6 +51,7 @@ export default async function AdminPlansPage({
     shopId: p.shopId,
     shop: p.shopName,
     code: p.shopCode,
+    currency: currencyOf(p.country),
     type: p.type,
     starts: formatDay(p.startsOn),
     expires: p.expiresOn ? formatDay(p.expiresOn) : null,
@@ -63,7 +64,8 @@ export default async function AdminPlansPage({
     number: i.number,
     shop: i.shopName,
     issued: formatDay(i.issuedOn),
-    amount: formatPence(i.totalPence),
+    amount: formatMoney(i.totalPence, i.currency),
+    currency: i.currency,
     pdfReady: i.pdfReady,
   }));
   const settings = page.settings

@@ -21,6 +21,7 @@ const slot = (id: string, phase: SlotRowView["phase"]): SlotRowView => ({
   shop: "Brew & Bloom",
   code: "BRW-001",
   country: null,
+  currency: "GBP",
   startsAt: "2026-12-07T09:00:00.000Z",
   endsAt: "2026-12-13T10:00:00.000Z",
   when: "7 Dec 2026, 09:00 to 13 Dec 2026, 10:00",

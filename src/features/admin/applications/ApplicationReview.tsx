@@ -12,8 +12,15 @@ import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import type { ActivationInput, PlanType } from "@/lib/billing";
 import type { TemplateId } from "@/lib/loyalty/programme";
+import type { Currency } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
-import { activationDefaults, checklist, parsePounds } from "../billing-view";
+import {
+  activationDefaults,
+  amountProblem,
+  checklist,
+  listedPrice,
+  parseAmount,
+} from "../billing-view";
 import { activateApplicationAction } from "./actions";
 import { ActivationChecklist } from "./ActivationChecklist";
 import { RejectDialog, StepUpDialog } from "./ActivationDialogs";
@@ -49,6 +56,7 @@ export function ApplicationReview({
   applicationId,
   businessName,
   appliedPlan,
+  currency,
   template: initialTemplate,
   today,
   canActivate,
@@ -61,6 +69,8 @@ export function ApplicationReview({
   applicationId: string;
   businessName: string;
   appliedPlan: PlanType;
+  /** The currency of the country applied from. */
+  currency: Currency;
   template: TemplateId;
   today: string;
   canActivate: boolean;
@@ -73,7 +83,7 @@ export function ApplicationReview({
   const router = useRouter();
   const formId = useId();
   const hydrated = useHydrated();
-  const defaults = activationDefaults(appliedPlan, today);
+  const defaults = activationDefaults(appliedPlan, today, listedPrice(appliedPlan, currency));
   const [values, setValues] = useState<ActivationValues>({
     ...defaults,
     method: "bank_transfer",
@@ -89,7 +99,16 @@ export function ApplicationReview({
   const confirmedAt = useRef(0);
 
   const { plan, startsOn, expiresOn, amount, method, reference, paidOn, template, tagUid } = values;
-  const items = checklist({ settingsReady, amount, paidOn, startsOn, expiresOn, plan, tagUid });
+  const items = checklist({
+    settingsReady,
+    currency,
+    amount,
+    paidOn,
+    startsOn,
+    expiresOn,
+    plan,
+    tagUid,
+  });
   const change = (patch: Partial<ActivationValues>, key: string): void => {
     setValues((v) => ({ ...v, ...patch }));
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -97,9 +116,9 @@ export function ApplicationReview({
   };
 
   const input = (): ActivationInput | null => {
-    const amountPence = parsePounds(amount);
+    const amountPence = parseAmount(amount, currency);
     if (amountPence === null) {
-      setErrors({ amount: "Enter the amount paid in pounds, like 19.00." });
+      setErrors({ amount: amountProblem(currency, 19) });
       setTries((n) => n + 1);
       return null;
     }
@@ -108,7 +127,13 @@ export function ApplicationReview({
       plan,
       startsOn,
       expiresOn: plan === "lifetime" ? null : expiresOn || null,
-      payment: { amountPence, method, reference: reference.trim() || null, paidOn },
+      payment: {
+        amountPence,
+        shownCurrency: currency,
+        method,
+        reference: reference.trim() || null,
+        paidOn,
+      },
       template,
       tagUid,
     };
@@ -255,6 +280,7 @@ export function ApplicationReview({
               >
                 <ActivationFields
                   values={values}
+                  currency={currency}
                   today={today}
                   errors={errors}
                   tries={tries}
