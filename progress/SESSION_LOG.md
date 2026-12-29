@@ -3637,3 +3637,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Badshah's run: newest dump PASS; point in time 23:12Z PASS (35 WAL files); 22:30Z FAIL (2,608 WAL files).
 - Same image, made-up data, 400 WAL files: 1 GB of room stops with "No space left on device", 4 GB more room passes. `wip/fu-B-pitrroom` `31bbe4af`: tests failed first, then 44 of 44, typecheck and lint clean.
 - NOT VERIFIED: test 3 on the real backup with the fix, CI. Next: Badshah repeats test 3.
+
+## 2026-12-29 (16:02 IST) — lane B — H-143 test 3: second cause found, fixed
+
+- Second real run of test 3 (more room): FAIL, "the archived WAL ends before 22:30Z", though 2,608 files up to about 23:00Z were fetched.
+- Reproduced with wal-g and made-up data: replay breaks at 247 files, `pthread_create failed`; with `--init` and 4 GB 607 of 607 files, with `--init` and 1 GB "No space left" at 334. `wip/fu-B-pitrroom` `c6d71c5f`, KI-400.
+- NOT VERIFIED: test 3 on the real backup, CI, `test:int backup-pitr`. Next: Badshah repeats test 3.
