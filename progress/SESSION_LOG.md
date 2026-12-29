@@ -3669,3 +3669,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Server looked at read-only: release `dbca4d9d1`, firewall `open`, memory and disk fine. Nothing was changed there, no freeze was opened.
 - NOT VERIFIED: CI and `gate:task P5-12` on `ff499d559`. Countries step F was only read, no file written.
 - Next: that CI and gate, then the freeze and release 1 (PROGRESS lane A, "First step now").
+- 22:43: H-144 set (seen in `gh secret list`); H-116 confirmation sent to Brevo, waits for its answer.
