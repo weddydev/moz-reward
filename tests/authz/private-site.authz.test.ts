@@ -5,6 +5,12 @@ import { runAsPrincipal } from "@/server/authz/principal";
 import type { Result } from "@/server/errors";
 import { world } from "./harness";
 
+// The feed's actions read the request's headers for the countries that are on (IC-2); there is no request here.
+vi.mock("next/headers", async () => ({
+  ...(await vi.importActual("next/headers")),
+  headers: () => Promise.resolve(new Headers()),
+}));
+
 /**
  * W3 test 4 (docs/plans/private-production.md §7): while the site is private, a signed-out caller runs no public
  * action but the ones that say `openWhilePrivate: true`. The actions are found in the source, so a new public one is
