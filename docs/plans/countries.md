@@ -195,3 +195,131 @@ Written 29 Dec 2026 from the code on main (`cc5f22d7a`). One branch, one release
 **Migration 0162** repeats `SET search_path`, stays `CREATE OR REPLACE` and invoker rights, never `SECURITY DEFINER`.
 
 **Tests to add:** today's reader on a clocked row gives no window, also after an old programme save on top · a clocked shop gets its notice, a paused one doesn't · 4 countries × 3 places with one off: the others keep all 3 and the label · staff, admin and recovery find a stored +966 number with SA off · the move tool refuses `clock` · approval refused by the action for an off country · bad `SHOP_COUNTRIES` at call time · feed cache with and without a country · cookie with junk, lower case or an off code · a split at exact midnight and over 3 a day · 0162 keeps `proconfig`, grants and `prosecdef = false` · saving with another country's clock is refused.
+
+## Release 2 brief (IC-4, IC-5, IC-7)
+
+Written 29 Dec 2026 from release 1's branch (`origin/wip/fu-A-countries1`, `fa749dc3f`); start from main once release 1 is on it. One branch, one release, eight steps A to H; each ends in a commit that builds and passes `pnpm check`, and fits one helper. **NOT CHECKED YET: the `security-reviewer` design check of this brief comes before step A; its corrections win over the steps.**
+
+**Decided, not open (talha.syed):** all three countries on; our own draft wording, "Draft — requires legal review" stays, no wait for a solicitor or accountant; 18 and over outside the UK, 13 and over in the UK; Market UK only; "Featured · Ad" everywhere; payment outside the app; bare minimum of customer data.
+**Checks:** the release is sensitive: `pnpm gate:task` and `security-reviewer` on the finished diff. **Sensitive steps: A and B (consent, age, migrations), E and F (money, migrations), G (host).** C and D are normal.
+**Migrations: 0163 (A), 0164 (B), 0165 (E), 0166 (F)**; look again for taken numbers when starting. No row is rewritten. New columns are nullable or have a default; replaced functions keep `SET search_path`, invoker rights and their grants, and start from their **latest** version (`customer_profiles_guard`: 0074; `payments_guard`, `invoices_guard`: 0053; `memberships_customer_guard`: search for it). Replaced CHECKs only get wider.
+
+### Step A · IC-4, the texts (sensitive, 0163)
+**What changes**
+- `src/content/legal/countries.ts` (new): one section each for Saudi Arabia, India and Pakistan, used by `privacy-policy.ts`, `terms-of-use.ts` and `shop-terms.ts`. Privacy: who runs the service, what is kept and why, stored in London with files and backups in Europe and US providers for email and error reports, rights, complaints to us and then to SDAIA (Saudi Arabia) or the Data Protection Board (India, from 13 May 2027); Pakistan: to us, no regulator named. Terms: 18 and over, how gold is earned, redeemed and expires, local consumer rights stay. Shop Terms: the person applying is 18 or over and may act for the business, fee in the shop's currency, taxes, its own local duties instead of the ICO fee.
+- The same pages lose what is wrong abroad: "your own UK mobile number", "13 or over" without "18 outside the UK", 'labelled "Featured"' (now "Featured · Ad"), the Market without "UK only". `marketplace-rules.ts` gets the UK-only line.
+- `operator.ts`: `privacyContactName: "[name of the privacy contact]"`, shown with `privacyEmail` on the Privacy Policy for every country. A placeholder until the client gives the name (add it to H-15's list).
+- New `version` and `updated` on every changed page. `src/lib/consent-versions.ts`: append the Shop Terms version; new kind `terms-of-use` with its current version.
+- `drizzle/0163_ic_4_shop_terms_version.sql`: `ALTER POLICY applications_public_insert` with the new version added and `2026-12-13` kept, as 0147 describes.
+- `docs/COMPLIANCE.md` §2.5, §4, §6, §7 and `docs/PRODUCT.md` (Featured label, ages, Market): the new rules in a line each.
+
+**Acceptance criteria**
+1. `/privacy`, `/terms` and `/terms/shop` each show three country sections and the draft marker; no page names a country other than these and the UK (the US and Europe only as places of storage).
+2. An application sent with the old or the new Shop Terms version is stored; an unknown or missing one is refused by the database.
+
+### Step B · IC-4, agreement and age at joining (sensitive, 0164)
+**What changes**
+- `drizzle/0164_ic_4_terms_and_age.sql`: `customer_profiles.terms_version` (text, 1 to 32) and `terms_agreed_at`, both or neither. `customer_profiles_guard` lets the customer set only this pair, only with `terms_agreed_at = now()`. `memberships_customer_guard`: a new or re-opened membership at a shop with `country <> 'GB'` needs `is_adult_confirmed`.
+- `src/features/join/{JoinSheet,ProfileFields}.tsx`, `actions.ts`, `profile-input.ts`: a required, unticked box "I agree to the Terms of Use" (link in a new tab), with a link to the Privacy Policy beside it, not inside the box. Shown when the customer's stored version isn't the current one. "I am 13 or over" stays for a UK shop with a UK number.
+- **18 and over is asked when the shop is outside the UK or the mobile number isn't a UK one**: the existing birth month and year question (`src/features/age/AgeCheck.tsx`) instead of the 13+ box. `is_adult_confirmed` true → not asked.
+- `src/server/services/join.ts`: checks the terms version like `consentVersion` (old wording → "The wording has just changed…"). New customer: `ageAnswer` (`src/lib/age.ts`) before any write, and an under-18 answer stores **nothing**; an adult's profile, `customer_confirm_adult`, then the membership, in one transaction. Existing customer: `confirmAdult` first, in its own transaction, so an under-18 answer is kept 12 months as today.
+- `src/server/services/profile.ts`: changing to a number from outside the UK needs `is_adult_confirmed`; otherwise refused with a link to the age check.
+- `src/lib/age.ts`: a message for joining, "Shops in Saudi Arabia are for people aged 18 or over." (today's names the Market).
+- `/join` for shops (`src/features/registration/JoinFields.tsx`): outside the UK the terms box reads "I am 18 or over and agree to the Shop Terms"; the version stored stays as it is.
+- `repos/dsar.ts` (export gets both fields), `docs/compliance/{ROPA,PRIVACY_COVERAGE,RETENTION_SCHEDULE}.md`: kept with the profile; erasure keeps the version and date, which name nobody.
+
+**Acceptance criteria**
+1. First join in the UK: without the box refused by the server too; with it, the current version and time are stored. A second shop doesn't ask again; after a new version it asks once.
+2. Saudi, Indian and Pakistani shop: an adult joins; an under-18 answer creates no profile, no membership and no row of any kind for a new account.
+3. A 13 to 17 year old in the UK joins UK shops as today; a shop abroad refuses, and their UK memberships and gold don't change.
+4. A membership insert by the web role for a shop abroad without the 18+ flag is refused by the database alone.
+5. No birth month or year in the database, logs, audit or Sentry.
+
+### Step C · IC-4, the Market is UK only
+**What changes**
+- `src/server/services/listings.ts` and `/market/sell`: always `UK_ONLY` (pounds and a UK contact number), whatever is switched on.
+- `src/server/repos/listing-reads.ts` (feed, search, seller profile, detail) and `services/listing-reveal.ts`: only `currency = 'GBP'`; anything else reads as not found. `KEY_VERSION` of `listing-feed-cache.ts` goes up.
+- `src/server/services/marketplace-gate.ts` `requireMarketplaceCustomer`: refuses a customer whose current shops are **all** outside the UK (release 1's own-countries read in `repos/memberships.ts`). `/market` shows them "The Market is open in the UK only." with a link to Offers. No shop yet, or one UK shop: open. "Mine", its delete, reports and appeals stay open to everyone.
+
+**Acceptance criteria**
+1. A posted listing in SAR, INR or PKR, or with a number from there, is refused with every country on.
+2. An existing one is gone from feed, search, seller page, direct link and number reveal; its owner still sees it under "Mine", marked "Not shown: the Market is UK only", and can delete it. Its row isn't changed.
+3. A customer with only a Pakistani shop can't open, sell or reveal, by page or by request; with a UK shop added, they can.
+
+### Step D · IC-4, "Featured · Ad"
+**What changes:** one constant `FEATURED_LABEL` in `src/lib/featured-slots.ts`, used by `offers-feed/FeedCard.tsx` and `OfferBody.tsx` (four badges), `dev/UiGallery.tsx`, and the heading "Featured shops · Ad" in `OffersPage.tsx`. Admin's "Featured slots" keeps its name. The Molten reference has no such label, so parity isn't touched; the visual baselines are renewed.
+**Acceptance criteria:** every paid place on `/offers`, the offer page and the shop's page says "Ad" as text a screen reader reads; no badge wraps or is cut off at 320 px beside a happy-hour badge; no other "Featured" is left on a customer page.
+
+### Step E · IC-5, money in the shop's currency (sensitive, 0165)
+**What changes**
+- `drizzle/0165_ic_5_billing_currency.sql`: `payments.currency` and `invoices.currency`, `NOT NULL DEFAULT 'GBP'`, one of the four; `featured_slots.payment_currency`, nullable (NULL = pounds). Column grants for the web role. On INSERT `payments_guard` requires the currency of the shop's country and `invoices_guard` the currency of its payment. The amount CHECKs on payments, credit notes and featured slots go from 10,000,000 to the values of `LISTING_PRICE_MAX` in `src/lib/money.ts` per currency (2,000,000,000 fits an integer); credit notes have no currency, so theirs is the highest one and the "never more than the invoice" rule bounds them.
+- **Credit notes get no column:** their currency is their invoice's, which never changes.
+- `src/lib/billing.ts`: `PAYMENT_INPUT` keeps `amountPence` (minor units) and takes no currency: **the server takes it from the shop's row, never from the form**; the maximum is checked against it. The `*_pence` names stay.
+- `src/server/services/{billing,application-activation,credit-notes,featured-slots}.ts`: store and audit the currency. `issueInvoice`: outside the UK no VAT split, no VAT rate, no supplier VAT number. The customer snapshot gets `taxNumber` when the shop has one (outside the UK only).
+- The tax number is the existing `shops.vat_number`: `src/lib/shop-settings.ts` takes 5 to 20 letters, digits or hyphens outside the UK (label "Tax number (VAT, GST or NTN)", optional), the UK rule stays; the approve form gets the same optional field (check the insert grant on `shops`).
+- `src/server/jobs/{invoice-pdf,credit-note-pdf}.ts`, `billing-mail.ts`, `emails/templates/shop.tsx`: `formatMoney` with the row's currency; in PDFs "INR" for "₹" (Helvetica has no such sign, as `receipt-pdf.ts` does). Outside the UK one line: "UK VAT not charged: the customer is outside the UK. The customer accounts for any local tax." No draft mark on the invoice itself.
+- Invoices not in pounds use **new job names** for PDF and mail: a release rolled back to doesn't know them, so it can't print "£" on them.
+
+**Acceptance criteria**
+1. Approving and renewing in each country gives a payment, invoice, PDF and mail in SAR, INR or PKR, without a VAT line even when we are VAT-registered, with the tax number when there is one.
+2. UK: with the same input, today's invoice, credit note and mail tests pass unchanged and the PDF has the same bytes.
+3. Every invoice issued before the release has the same row values, number, PDF key and download as before.
+4. Numbers go on in one series for all countries, `MOZ-` without a gap, also with a UK and a Saudi approval at once; credit notes keep `CN-<year>-`.
+5. The database alone refuses a pound payment for a Saudi shop and an invoice whose currency isn't its payment's.
+6. A Featured payment for an Indian shop shows in rupees and creates no invoice.
+
+### Step F · IC-5, admin screens and prices (sensitive, 0166)
+**What changes**
+- `src/features/admin/billing-view.ts` `parsePounds`/`poundsText` take the currency. Labels, amounts and limits follow it in `ApplicationReview.tsx`, `RenewalDialog.tsx`, `CreditNotes.tsx` (`src/lib/credit-notes.ts` messages too), `InvoicesList.tsx`, `featured/{rows.ts,PaymentDialog.tsx}`, `/admin/plans` and `/admin/shops/[id]` (which writes "£" by hand today).
+- **Nothing is ever converted or added up across currencies.** No screen or export adds up billing today; one that ever does shows a line per currency.
+- `drizzle/0166_ic_5_plan_prices.sql`: `plan_prices` (`currency` SAR, INR or PKR as key, `monthly_minor`, `lifetime_minor`, `updated_by`, `updated_at`), Row-Level Security: anyone reads, only the admin owner writes. Not in `content_settings`: moderators write those.
+- `/admin/plans`: a card "Prices outside the UK", two amounts per currency, each may be empty; owner edits, finance reads, every change audited.
+- `src/features/registration/PlanCards.tsx`: UK £19 and £299 as today, from code. Outside the UK the saved price, or, **while none is set, "Price agreed with you before you pay"**. No pound price is shown there, and none is worked out from pounds. The amount on the invoice is always what the admin records as paid.
+
+**Acceptance criteria**
+1. No "£" on any admin or `/join` screen for a shop outside the UK, except an old invoice issued in pounds.
+2. An empty price shows the sentence; a saved one shows on the next load of `/join`; finance, moderator, support, shop owner and visitor can't write it, by action or directly in the database.
+3. "SAR 1,250.5", "₹ 1250" and "1250" are read right; three decimals, zero and an amount over the limit are refused with that currency's name.
+
+### Step G · IC-4, logs, incidents and our records (sensitive: host)
+**What changes**
+- `infra/host/files/journald/60-moz.conf`: `MaxRetentionSec=180day`, `SystemMaxUse=24G` (measure a day's size first; `SystemKeepFree` stays). `infra/caddy/common.caddy`: `roll_keep_for 4320h`, `roll_keep 1000`. One journal serves both environments and all countries, so 180 days applies to all of them. These logs hold no names, emails, phone numbers or customer IP addresses; audit logs already stay 2 years. `scripts/infra-compose.test.ts`, RUNBOOK §15, COMPLIANCE §2.6, RETENTION_SCHEDULE and the Privacy Policy's retention lines follow.
+- `docs/RUNBOOK.md` §57, step 6: India, report to CERT-In within 6 hours of noticing, who sends it (the client, with our facts), what it holds; Saudi Arabia, SDAIA within 72 hours (from memory, not looked up: check the regulation when writing it); Pakistan, no duty found. The contact is the one on the Privacy Policy.
+- `docs/compliance/{DPIA,ROPA}.md`: a short part per country, with the Saudi transfer risk assessment as a paragraph in the DPIA, marked draft.
+- The host step (`harden.sh`) runs at the release inside `pnpm parallel staging freeze`, undo written first: the old file back and journald restarted.
+
+**Acceptance criteria:** the config tests name 180 days; after the host step `journalctl` still shows the oldest entry from before it; disk use stays under 80% with 180 days of today's daily size.
+
+### Step H · IC-7, check and release
+**What changes:** `tests/e2e/countries-journey.spec.ts` (new), one run per country: apply, approve, invoice, join with terms and 18+, earn, redeem, Featured with payment. Then gate, reviews, landing, staging, and Badshah's phone walk (one human task with exact steps, all three countries).
+**Acceptance criteria:** all three journeys pass on a production build; the UK's existing specs pass unchanged but for the terms box and the Ad label; **a Saudi shop open past 02:00** earns and redeems at 01:50 and 02:10 local time, and what the daily limit and dashboard do then is written down here, not changed; the condition in `go-live.md` list 2 is marked met.
+
+### Edge cases (all steps)
+- **Members from before the change** keep membership, gold, rewards and redeeming, and aren't interrupted. They are asked for the terms (and 18+) at their next new join. A repeat scan of a joined shop asks nothing. Real customers abroad can't exist before this release, so nobody is a member there without 18+.
+- **Old invoices** stay exactly as they are, also pound ones of shops abroad; a credit note on one is in pounds, by the invoice.
+- **Decimals:** all four currencies have two; amounts are whole minor units and nothing is rounded outside the UK. The VAT split stays UK only.
+- **A country switched off:** its shops still renew, get invoices and credit notes in their currency, and their members still need 18+. Its price leaves `/join` and stays saved.
+- **Going back a release:** the migrations stay. The old code can't approve or renew outside the UK (the database refuses a pound payment there) or join someone abroad without the 18+ flag; it shows amounts abroad with "£" on admin screens, and it stores no terms version, so that customer is asked later. Invoice jobs abroad wait; restart them after going forward (RUNBOOK §26). Say all this in the release note.
+- **An old page open during the deploy:** a join without the terms field is refused with "Please reload the page and try again.", nothing lost; an old `/join` form with the old Shop Terms version gets the "wording has changed" answer.
+- **Someone aged 13 to 17 opening a shop abroad:** they may look at its page and offers; joining is refused; applying as its owner is barred by the box and the Shop Terms.
+
+### Tests
+- **Unit:** `site-legal.test.ts`, `privacy-coverage.test.ts`, `consent-versions.test.ts` (texts, versions); `age.test.ts`; `billing.test.ts`, `credit-notes.test.ts`, `money.test.ts`, `billing-view.test.ts` (limits, parsing, no VAT abroad); `invoice-pdf` and `credit-note-pdf` tests (each currency, UK bytes the same); `shop-settings.test.ts` (tax number); `plan-cards.test.tsx`; `featured-slots.test.ts` (label); `infra-compose.test.ts`.
+- **Integration:** `join-countries` (terms, 18+, nothing stored for a minor, foreign number at a UK shop, locked answer, rejoin); `profile-guard` (new columns); `money-countries` and the billing, credit note and activation tests (each country, one number series with two at once, double submit, old invoice credited, country off); `featured-slots` (payment currency, NULL = pounds); listing tests (existing SAR listing hidden, gate by shops).
+- **Authorisation:** `registration.authz` (policy list equals the version list); `plan_prices` writes per role; a customer can't set another's terms or the 18+ flag; an owner reads only their own shop's invoices; `rls.test.ts` knows the new table.
+- **Going back:** an insert as the old release writes it (no currency, no terms) works for the UK and is refused abroad.
+- **E2E:** `countries-journey.spec.ts`; `featured-slots`, `offers-feed`, `visual-screens`, the join and Market specs updated. Titles carry `[IC-4]`, `[IC-5]`, `[IC-7]`.
+
+### Verify
+1. `pnpm gate:task` PASS, green CI on the exact commit, both reviews without an open BLOCK or HIGH.
+2. Looked at: the join sheet in the UK and abroad at 390, `/offers` with the label at 320, `/admin/plans`, one invoice PDF per currency.
+3. Staging, before: count invoices, payments and paid slots with their sums, listings not in pounds, invoices without a PDF. After: the same figures, health, `/market`, `/offers`, `/join`, a UK and a Saudi shop page, an old invoice downloads, Sentry quiet. Test approvals only on a test shop.
+
+### Choices made
+- **Terms on the profile, not a new table:** the last version agreed and its time are enough; a table would be more personal data to keep. A new version replaces the old one.
+- **The birth question, not an "18+" box:** it exists, keeps only yes and the date, and India asks for more than a tick.
+- **A foreign number also means 18+,** at a UK shop too: the Indian law looks at whose data it is, and the number is the only sign we have.
+- **Market by the customer's shops,** not by the `moz-country` cookie, which anyone can change.
+- **No price beats a wrong price** until the client gives them; an admin owner enters them without a release.
+- **One invoice series** for all countries: gap-free and nothing new to explain; the currency is on the invoice.
+- **180 days for all logs:** splitting one journal by country isn't possible and the logs name nobody.
