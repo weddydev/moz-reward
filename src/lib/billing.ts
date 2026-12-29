@@ -190,6 +190,7 @@ export const UK_TAX_NUMBER_MESSAGE = "Only a shop outside the UK has a tax numbe
  */
 export const TAX_NUMBER = z
   .string()
+  .max(60, TAX_NUMBER_MESSAGE)
   .transform((v) => v.replace(/\s+/g, ""))
   .refine((v) => v === "" || /^[A-Z0-9-]{5,20}$/i.test(v), TAX_NUMBER_MESSAGE)
   .transform((v) => (v === "" ? null : v.toUpperCase()));
