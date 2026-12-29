@@ -15,8 +15,8 @@ export const MARKETPLACE_RULES: LegalPage = {
   title: "Marketplace Rules",
   summary:
     "The rules for buying and selling on the Moz Rewards Market, and what happens when they are broken.",
-  updated: "12 Dec 2026",
-  version: "2026-12-12",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -38,6 +38,7 @@ export const MARKETPLACE_RULES: LegalPage = {
         {
           kind: "list",
           items: [
+            "The Market is open in the UK only. If every shop you have joined is outside the UK, you can't open it, sell or see a seller's number.",
             "You must be 18 or over to post a listing and to see a seller's phone number. We ask you to confirm this first.",
             "You need a Moz Rewards customer account. Shop staff and admin accounts can't sell.",
             "One person, one account. Don't sell for someone else or under someone else's name.",

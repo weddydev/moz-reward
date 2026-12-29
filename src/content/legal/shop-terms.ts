@@ -1,3 +1,4 @@
+import { SHOP_TERMS_BY_COUNTRY } from "./countries";
 import { OPERATOR } from "./operator";
 import type { LegalPage } from "./types";
 
@@ -11,8 +12,8 @@ export const SHOP_TERMS: LegalPage = {
   title: "Shop Terms",
   summary:
     "The agreement between Moz Rewards and each shop: plans, running a loyalty programme, offers, reviews, and how each side looks after member data.",
-  updated: "13 Dec 2026",
-  version: "2026-12-13",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -60,7 +61,7 @@ export const SHOP_TERMS: LegalPage = {
           kind: "list",
           items: [
             "The shop is responsible for the accuracy of its offers: price, availability, terms and end time.",
-            'Paid placements are always labelled "Featured". Age-restricted offers (for example alcohol) must be marked so they are shown only to adults.',
+            'Paid placements are always labelled "Featured · Ad". Age-restricted offers (for example alcohol) must be marked so they are shown only to adults.',
             "Marketing goes only through Moz Rewards' tools, only to members who agreed to the shop's marketing, and within the platform's limits: 2 announcements per 7 days, and no marketing push between 9pm and 8am.",
             "We may remove an offer or announcement that is misleading or breaks the law or our rules.",
           ],
@@ -110,13 +111,14 @@ export const SHOP_TERMS: LegalPage = {
             "Staff: the shop tells its own staff how their account data is used.",
             "Rights requests: a request the shop receives is passed to Moz Rewards within 2 working days; we handle export and deletion and tell the shop what it must do.",
             "Breaches: each side tells the other without undue delay, and within 24 hours, of a breach affecting the other's data.",
-            "Registration: the shop confirms it has paid the ICO data protection fee or is exempt.",
+            "Registration: A shop in the UK confirms it has paid the ICO data protection fee or is exempt. A shop outside the UK meets its own country's duties instead.",
             "When the relationship ends, members are told, rewards are honoured for 30 days, and the shop's access ends; member accounts stay with Moz Rewards.",
           ],
         },
         { kind: "see", text: "How customer data is used: Privacy Policy", slug: "privacy-policy" },
       ],
     },
+    ...SHOP_TERMS_BY_COUNTRY,
     {
       heading: "General",
       blocks: [

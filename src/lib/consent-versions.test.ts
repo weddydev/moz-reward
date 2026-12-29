@@ -27,6 +27,7 @@ describe("[P5-05] consent wording versions", () => {
       "notification-category": NOTIFICATION_CATEGORY_CONSENT_VERSION,
       "analytics-cookie": String(CONSENT_VERSION),
       "shop-terms": LEGAL_PAGES["shop-terms"]?.version,
+      "terms-of-use": LEGAL_PAGES["terms-of-use"]?.version,
     });
     expect(SHOP_TERMS_VERSION).toBe(LEGAL_PAGES["shop-terms"]?.version);
     for (const kind of CONSENT_RECORD_KINDS) {
@@ -66,6 +67,15 @@ describe("[P5-05] consent wording versions", () => {
       known: true,
     });
     expect(resolveConsentVersion("shop-terms", "2027-01-10", history).known).toBe(true);
+  });
+
+  it("[IC-4] the Shop Terms keep their first version beside the new one; the Terms of Use are a kind of their own", () => {
+    expect(CONSENT_VERSION_HISTORY["shop-terms"]).toEqual(["2026-12-13", "2026-12-29"]);
+    expect(SHOP_TERMS_VERSION).toBe("2026-12-29");
+    expect(isKnownConsentVersion("shop-terms", "2026-12-13")).toBe(true);
+    expect(CONSENT_VERSION_HISTORY["terms-of-use"]).toEqual(["2026-12-29"]);
+    // Nobody could agree to the earlier Terms of Use wording: no record names it (IC-4 step B stores the first).
+    expect(isKnownConsentVersion("terms-of-use", "2026-12-13")).toBe(false);
   });
 
   it("a record from before versions existed reads as v0; an unknown version is reported, not thrown", () => {

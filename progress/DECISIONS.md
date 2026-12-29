@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
+
+Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.
+Why: sdaia.gov.sa didn't answer from here, so the final Saudi text is **not checked** word for word. An October 2026 draft would drop the 90 days. Left out: the Saudi legal ground for storing abroad, registration with SDAIA, India's named officer rule and 180-day logs (step G), any regulator for Pakistan (no general law found).
+Consequence / revisit when: the client's adviser answers, or SDAIA adopts the draft. The Terms of Use version list starts at 2026-12-29, since no agreement to the earlier wording was ever stored. Texts describe steps B to G too, so they go live only with the whole release.
+
 ## 2026-12-29 — Happy hours carry their own clock (IC-3 step D; docs/plans/countries.md)
 
 Decision: (1) hours on a shop's clock hold `clock` (SA, IN, PK; none = London). They are stored as `paused: true` + `clock` + `on: <real state>` (`StoredHappyHours`); only `happyHoursToStored` and `happyHoursFromStored` cross that line, and the column's type refuses a raw write. A clocked row without `on: true`, or with an unknown clock, is paused. (2) A start notice names its end on the clock of the version in force at the window's start (L6). If that version doesn't have the window (saved just after its own start), it is the version the notice was taken from. (3) London hours become shop hours with `toShopClock`, by today's difference.

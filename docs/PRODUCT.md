@@ -40,7 +40,7 @@ A user can be a customer and also staff of a shop (separate role contexts, expli
   - Shop owners, staff and admins sign in with a password and a second factor. Shop teams reset a forgotten password by email (`/staff/forgot-password`: works once, for 30 minutes, never skips the second factor); an admin gets the link from another admin owner.
   - The magic link opens a confirm page ("Sign in to Moz Rewards" button). Opening the link (GET) never consumes the token; only the button's POST does. Mail scanners that pre-fetch links therefore cannot use it up.
 - **Complete profile** (first sign-in): full name (required), UK mobile (required, stored encrypted, not SMS-verified), birthday day+month (optional).
-  - **13+ declaration** (required tick: "I am 13 or over"). If not ticked, sign-up stops and no profile is stored.
+  - **13+ declaration** (required tick: "I am 13 or over"; UK shops with a UK number. A shop or number outside the UK needs the 18+ confirmation instead, IC-4). If not ticked, sign-up stops and no profile is stored.
   - **18+ confirmation** (P4-03): the customer gives their birth month and year once (from the Market, or the "Confirm you're 18 or over" row on Me); they are checked against this month (UK time) and not stored. Only the 18+ flag (`is_adult_confirmed` + confirmation date) is kept; an under-18 answer keeps only its date, for 12 months, so the customer isn't asked again. The flag is never shown to shops, never used for segments, offers or ads. Without it, the customer is treated as not 18+ confirmed.
 - **Marketing consent is per membership and asked at join**: `membership.marketing_opt_in` defaults to false; the join sheet asks clearly ("Get offers and news from {shop}?", unticked). It can be changed any time in Me → Notifications and offers (per shop). The full rule is in §9.
 - On sign-in from a shop landing page, the shop is joined automatically (membership created, consent asked on the join sheet) and the user returns to the shop page.
@@ -126,7 +126,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 
 - Fields: title (≤ 60), description (≤ 300), terms (≤ 500), banner (template or upload), validity, audience (all / members only / segment), optional notify (marketing: §9 rules; counts toward announcement cap), **age-restricted** flag (alcohol, etc.), claims per customer (default 1), optional stock limit.
 - **Age-restricted offers** are hidden (feed, shop page, notifications) from anyone who is not 18+ confirmed (§3), including visitors.
-- **Offers feed** (public): search by shop name or offer title; category chips; "Near me · 5 km" (asks for geolocation only on tap, postcode fallback via postcodes.io; never stores precise location); Featured shops (max 3, labelled "Featured"); bookmark.
+- **Offers feed** (public): search by shop name or offer title; category chips; "Near me · 5 km" (asks for geolocation only on tap, postcode fallback via postcodes.io; never stores precise location); Featured shops (max 3, labelled "Featured · Ad"); bookmark.
 - **Claim**: generates a one-time claim code (6 chars) valid until offer end; staff confirm in dashboard; counts claims.
   - One claim per customer per offer unless the shop sets more. When the stock limit is reached the offer shows "All claimed" and no new codes are issued.
   - Confirmation is atomic and single-use; stock and per-customer limits are checked in the same transaction.
@@ -156,7 +156,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 - **Refer a friend**: per-shop invite link with referral code. When the friend's first purchase at that shop is approved, both get the shop-defined bonus (or none if disabled). Cap 10 referral bonuses per referrer per month. Self-referral blocked (same user/device). Not re-earned after leaving and rejoining (§4).
 - **Monthly recap**: on the 1st (09:00 UK), customers with ≥1 visit last month get a recap card (visits, gold earned, ingots filled, favourite shop) + share.
 - **Open now / Directions**: weekly hours + special closures; "Closes soon" within 30 min.
-- **Featured slots**: admin-scheduled, max 3 concurrent in each shop country (IC-2), label "Featured".
+- **Featured slots**: admin-scheduled, max 3 concurrent in each shop country (IC-2), label "Featured · Ad" (IC-4).
 - **Weekly owner email**: Monday 09:00 UK, opt-out available.
 
 ## 11. Receipts, share cards, exports
@@ -177,6 +177,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 
 ## 13. Marketplace
 
+- **UK only (IC-4)**: pounds and a UK contact number; closed to a customer whose shops are all outside the UK.
 - **Create listing**: up to 5 photos, title (≤ 70), description (≤ 1,000), price (£, 0 allowed = "Free"), category, contact number, area (town or postcode district — not full address), seller type (Private / Business; Business requires business name and address shown on listing), rules checkbox.
 - Max 3 active listings per user; expiry 30 days; renew one tap.
 - Categories (10): Electronics, Mobiles and tablets, Home and furniture, Fashion, Kids and baby, Sports and outdoors, Books and hobbies, Vehicles and parts, Collectibles, Other.

@@ -1,4 +1,5 @@
 import { FRAUD_LIMITS } from "@/lib/fraud/rules";
+import { PRIVACY_BY_COUNTRY } from "./countries";
 import { OPERATOR } from "./operator";
 import type { LegalPage } from "./types";
 
@@ -17,8 +18,8 @@ export const PRIVACY_POLICY: LegalPage = {
   title: "Privacy Policy",
   summary:
     "What personal information Moz Rewards and the shops you join use, why, who sees it, how long it is kept and your rights.",
-  updated: "14 Dec 2026",
-  version: "2026-12-14",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -34,7 +35,7 @@ export const PRIVACY_POLICY: LegalPage = {
         },
         {
           kind: "p",
-          text: `Questions about your data: ${OPERATOR.privacyEmail}. You can ask us for your data or to delete your account, and we will deal with the shops for you.`,
+          text: `Our contact for questions and complaints about your data is ${OPERATOR.privacyContactName}: ${OPERATOR.privacyEmail}. You can ask us for your data or to delete your account, and we will deal with the shops for you.`,
         },
       ],
     },
@@ -67,8 +68,8 @@ export const PRIVACY_POLICY: LegalPage = {
           kind: "list",
           items: [
             "Account and sign-in: your email address and name, your Google account identifier if you sign in with Google, one-time sign-in links, and your signed-in sessions (browser name, a hashed IP address, when last seen). Why: to run your account (contract) and keep it secure (legitimate interests).",
-            "Your profile: full name, UK mobile number (stored encrypted, with a keyed hash so it can be looked up), member ID, and your sound and motion settings. Why: contract.",
-            'Your age: the "I am 13 or over" declaration when you sign up. If you take the 18+ check, we ask for your birth month and year once, check them and do not store them: we keep only that you confirmed you are 18 or over and the date. If the answer shows you are under 18, we keep only the date of that answer, for 12 months. Why: to keep children safe (legitimate interests).',
+            "Your profile: full name, mobile number (stored encrypted, with a keyed hash so it can be looked up), member ID, your sound and motion settings, and which version of our Terms of Use you agreed to and when. Why: contract.",
+            'Your age: the "I am 13 or over" declaration when you join a UK shop with a UK mobile number. If you take the 18+ check, which everyone else needs to join, we ask for your birth month and year once, check them and do not store them: we keep only that you confirmed you are 18 or over and the date. If the answer shows you are under 18, we keep only the date of that answer, for 12 months; if you were joining your first shop, we keep nothing from it, and your sign-in (email address and sessions) stays until you delete your account. Why: to keep children safe (legitimate interests).',
             "Loyalty: the shops you join, your points requests (time, amount spent, items, and the reason if one is turned down), the gold added to or taken from your progress, digital receipts and any receipt photo, rewards and the one-time codes used to redeem them, tiers and streaks. Why: to run each shop's programme (contract; the shop decides, we run the system).",
             "Messages: your inbox, the push address and keys your browser gives us for notifications, and your notification settings. Why: service messages (contract); marketing from a shop only with your consent (see below).",
             "Private feedback: your star rating, the phrases you choose, your note and the shop's reply. Review help writes a suggested Google review draft on our own server from what you chose and wrote; nothing is sent to an outside AI service. Why: contract (features you choose).",
@@ -77,7 +78,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Refer a friend: who referred whom at a shop, your invite code and the bonus paid; recent sign-in details are compared to stop someone referring themselves. Why: contract; fraud prevention (legitimate interests).",
             "Monthly recap: your visits, gold earned, ingots filled and favourite shop each month. Share cards never show your phone, email or member ID. Why: contract.",
             "The Market: your listings (photos with location data removed, title, description, price, town or postcode district, your contact number stored encrypted, whether you sell as a private person or a business, and a business seller's name and address), who revealed a seller's number and when, blocks, reports, moderation decisions, strikes and appeals. Why: contract; safety records (legitimate interests and the Online Safety Act).",
-            '"Near me": if you tap it, your location or the postcode you type is used for that one search and never stored or logged. A postcode is looked up with postcodes.io (the postcode only).',
+            '"Near me": if you tap it, your location (or, in the UK, the postcode you type) is used for that one search and never stored or logged. A postcode is looked up with postcodes.io (the postcode only).',
             "Support: when you contact us, a member of our team may look at the account details needed to help; every such look is recorded. Account recovery after lost access uses your member ID, the last shop you visited and your phone number, with a waiting period and a notice to your old email address.",
             "Rights requests and complaints: what you asked, the dates and the outcome, and any export file. Why: legal obligation.",
             "Security records: an audit log of who did what to which record and when (with a hashed IP address), application logs with tokens, phone numbers, emails and codes removed, error reports with personal data removed before they leave our server, and encrypted backups. Why: security and fault finding (legitimate interests; legal obligation where it applies).",
@@ -218,7 +219,7 @@ export const PRIVACY_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: "Moz Rewards is for people aged 13 or over. Listing or contacting sellers on the Market, age-restricted offers and review help need you to confirm you are 18 or over. If you haven't, your name is never shown on a leaderboard. We never profile anyone for advertising.",
+          text: "In the UK, Moz Rewards is for people aged 13 or over. If a shop you join is outside the UK, or your mobile number isn't a UK one, you must be 18 or over. The Market is UK only. Listing or contacting sellers on the Market, age-restricted offers and review help need you to confirm you are 18 or over. If you haven't, your name is never shown on a leaderboard. We never profile anyone for advertising.",
         },
       ],
     },
@@ -227,7 +228,7 @@ export const PRIVACY_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: `If you are unhappy with how we use your data, tell us: in the app under Me, Privacy and data, Make a complaint about my data; by email to ${OPERATOR.privacyEmail} (no account needed); or ask a shop to pass it to us. We acknowledge your complaint within 30 days, look into it, and tell you the outcome without undue delay. We keep a record of each complaint for 3 years after it is closed. If you delete your account, what you wrote is removed straight away; the record that a complaint was made, what it was about and its dates stays, no longer linked to your name.`,
+          text: `If you are unhappy with how we use your data, tell us: in the app under Me, Privacy and data, Make a complaint about my data; by email to ${OPERATOR.privacyContactName} at ${OPERATOR.privacyEmail} (no account needed); or ask a shop to pass it to us. We acknowledge your complaint within 30 days, look into it, and tell you the outcome without undue delay. We keep a record of each complaint for 3 years after it is closed. If you delete your account, what you wrote is removed straight away; the record that a complaint was made, what it was about and its dates stays, no longer linked to your name.`,
         },
         {
           kind: "p",
@@ -235,6 +236,7 @@ export const PRIVACY_POLICY: LegalPage = {
         },
       ],
     },
+    ...PRIVACY_BY_COUNTRY,
     {
       heading: "Changes to this policy",
       blocks: [

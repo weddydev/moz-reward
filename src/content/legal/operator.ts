@@ -7,6 +7,8 @@ export const OPERATOR = {
   address: "[Registered address]",
   companyNumber: "[Company number]",
   icoNumber: "[ICO registration number]",
+  /** Who answers privacy questions and complaints, for every country (IC-4); the client names the person (H-15). */
+  privacyContactName: "[name of the privacy contact]",
   privacyEmail: "[privacy email address]",
   supportEmail: "[support email address]",
 } as const;

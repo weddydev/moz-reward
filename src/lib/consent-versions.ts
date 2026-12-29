@@ -1,5 +1,6 @@
 import { findLegalPage, LEGAL_PAGES, type LegalRegistry } from "@/content/legal";
 import { SHOP_TERMS } from "@/content/legal/shop-terms";
+import { TERMS_OF_USE } from "@/content/legal/terms-of-use";
 import { CONSENT_VERSION } from "@/lib/consent";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { NOTIFICATION_CATEGORY_CONSENT_VERSION } from "@/lib/notification-preferences";
@@ -15,16 +16,19 @@ import { NOTIFICATION_CATEGORY_CONSENT_VERSION } from "@/lib/notification-prefer
  * - `notification-category`: `notification_category_consents.wording_version` (global marketing categories).
  * - `analytics-cookie`: the `v<N>` in the analytics consent cookie (not stored in the database).
  * - `shop-terms`: `applications.terms_version` (the Shop Terms page agreed on `/join`, C-132). The database keeps the
- *   same list in the `applications_public_insert` policy (0147, C-313): appending here needs a migration in the same
+ *   same list in the `applications_public_insert` policy (0147, C-313; the list today: 0163): appending here needs a migration in the same
  *   release that ALTERs the policy with the new list (earlier versions kept), or `/join` refuses every application.
+ * - `terms-of-use`: the Terms of Use a customer agrees to at joining (IC-4). Its list starts at the first wording a
+ *   record could name: the page is older, but nobody's agreement to it was stored before.
  *
- * Server and tests only (it pulls in the Shop Terms text); the `/join` page hands the form the version as a prop.
+ * Server and tests only (it pulls in the text of both pages); the `/join` page hands the form the version as a prop.
  */
 export const CONSENT_RECORD_KINDS = [
   "marketing",
   "notification-category",
   "analytics-cookie",
   "shop-terms",
+  "terms-of-use",
 ] as const;
 export type ConsentRecordKind = (typeof CONSENT_RECORD_KINDS)[number];
 
@@ -35,7 +39,8 @@ export const CONSENT_VERSION_HISTORY: ConsentVersionHistory = {
   marketing: ["2026-11-17", "2026-12-14"],
   "notification-category": ["2026-12-05"],
   "analytics-cookie": ["1", "2"],
-  "shop-terms": ["2026-12-13"],
+  "shop-terms": ["2026-12-13", "2026-12-29"],
+  "terms-of-use": ["2026-12-29"],
 };
 
 /** What a record of each kind stores if made now; null when the source page is missing from the registry. */
@@ -47,6 +52,7 @@ export function currentConsentVersions(
     "notification-category": NOTIFICATION_CATEGORY_CONSENT_VERSION,
     "analytics-cookie": String(CONSENT_VERSION),
     "shop-terms": findLegalPage(SHOP_TERMS.slug, pages)?.version ?? null,
+    "terms-of-use": findLegalPage(TERMS_OF_USE.slug, pages)?.version ?? null,
   };
 }
 

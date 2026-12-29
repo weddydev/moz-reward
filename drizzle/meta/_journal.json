@@ -1142,6 +1142,13 @@
       "when": 1798510774809,
       "tag": "0162_ic_2_featured_per_country",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798515725616,
+      "tag": "0163_ic_4_shop_terms_version",
+      "breakpoints": true
     }
   ]
 }
