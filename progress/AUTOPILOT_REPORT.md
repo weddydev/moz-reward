@@ -44,6 +44,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W4, countries: customers see one country at a time on Offers, `2c2eebdeb`; happy hours on the shop's clock in work
 - W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
 - W5, countries release 2: legal texts per country written as drafts, `e39cc9efe`; terms and 18+ in work
+- W4, countries release 1: all five steps built and security reviewed; three customer pages brought back under their size limits
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
@@ -55,6 +56,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
+- Two shop dashboard pages are about 1% over your size limits (208.7 of 207.0 KB and 215.5 of 214.2), as main already was before today. Suggested: accept for now; a cheap trim is in the follow-ups. Went with: no limit changed
 - For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
 - For the client: the name of the privacy contact. Went with: a placeholder
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite

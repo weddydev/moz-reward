@@ -52,7 +52,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: **in work**, `wip/fu-A-countries2` |
 | W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, after W8 · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
 | W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free: **lane B first**, after B1 to B3; lane A only after a signal row |
-| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec: next after W5 |
+| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec: **in work**, `wip/fu-A-rating` |
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
