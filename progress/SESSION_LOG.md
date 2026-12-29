@@ -3662,3 +3662,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Test 3 (point in time 28 Dec 22:30Z) on the real backup: 2,608 WAL files replayed, stopped at a commit at 22:30:00.061Z, 162 migrations, every check passed (Badshah's output).
 - `wip/fu-B-pitrroom` `c6d71c5f`: CI 52504965009 green.
 - Next: H-144 (Badshah); the sign-out release, lane A's go-ahead is there since 16:41.
+
+## 2026-12-29 (22:15 IST) — lane A — server work goes on after H-143: `wip/P5-12` rebased onto main
+
+- `ff499d559` on `454a4129b`: one import conflict in `scripts/deploy-env.test.ts`, range-diff shows the other nine commits unchanged; `infra/host` equals the installed version except Badshah's key file.
+- Server looked at read-only: release `dbca4d9d1`, firewall `open`, memory and disk fine. Nothing was changed there, no freeze was opened.
+- NOT VERIFIED: CI and `gate:task P5-12` on `ff499d559`. Countries step F was only read, no file written.
+- Next: that CI and gate, then the freeze and release 1 (PROGRESS lane A, "First step now").
