@@ -6,7 +6,7 @@
 
 **Goal:** real shops and customers in Saudi Arabia, India and Pakistan can use the live app beside the UK. There is no other country (talha.syed, 27 Dec). English only. Google Play availability is not part of this (talha.syed, 27 Dec). Featured places are paid (talha.syed, 27 Dec).
 
-**Rule (talha.syed, 29 Dec):** each country has its own switch on production, and all three are on. No country waits for a legal sign-off.
+**Rule (talha.syed, 29 Dec):** each country has its own switch on production, and all three are on. No country waits for a legal sign-off of its own: the client's one written approval comes before production opens at all (`go-live.md` §2).
 
 ## What exists (demo, staging only)
 Shop country on `/join`, approval, pin and postal code, phone numbers, money format, opening hours, announcement times, quiet hours, listing currency. `DEMO_MODE` turns all of it on and production refuses it (`src/server/env.ts`, `src/lib/countries.ts`).
