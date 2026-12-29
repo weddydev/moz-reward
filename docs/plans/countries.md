@@ -198,6 +198,8 @@ Written 29 Dec 2026 from the code on main (`cc5f22d7a`). One branch, one release
 
 ## Release 2 brief (IC-4, IC-5, IC-7)
 
+**Security check, 29 Dec 2026: GO with the "Corrections to release 2" at the end. Read them first; where a step says otherwise, the correction wins.**
+
 Written 29 Dec 2026 from release 1's branch (`origin/wip/fu-A-countries1`, `fa749dc3f`); start from main once release 1 is on it. One branch, one release, eight steps A to H; each ends in a commit that builds and passes `pnpm check`, and fits one helper. **NOT CHECKED YET: the `security-reviewer` design check of this brief comes before step A; its corrections win over the steps.**
 
 **Decided, not open (talha.syed):** all three countries on; our own draft wording, "Draft — requires legal review" stays, no wait for a solicitor or accountant; 18 and over outside the UK, 13 and over in the UK; Market UK only; "Featured · Ad" everywhere; payment outside the app; bare minimum of customer data.
@@ -323,3 +325,24 @@ Written 29 Dec 2026 from release 1's branch (`origin/wip/fu-A-countries1`, `fa74
 - **No price beats a wrong price** until the client gives them; an admin owner enters them without a release.
 - **One invoice series** for all countries: gap-free and nothing new to explain; the currency is on the invoice.
 - **180 days for all logs:** splitting one journal by country isn't possible and the logs name nobody.
+
+### Corrections to release 2 from the security check (29 Dec 2026; they win over the steps above)
+
+**H1, no "£" on foreign invoices, also after a rollback (E).** New job names alone don't stop the old release: its admin download queues `pdf:invoice` (`services/invoice-download.ts`) and a new credit note `pdf:credit-note` (`credit-notes.ts`, `credit-note-download.ts`); both print "£", and the PDF key is set once, so the error stays. So: PDFs not in GBP get a key with the currency in it; in 0165 `invoices_guard` and `credit_notes_guard` refuse any other `pdf_key` when the invoice isn't in GBP; the new job names cover credit notes too and are added to `repos/file-jobs.ts` and `ops-view.ts`.
+
+**H2, the 18+ guard spares existing members (B).** `joinOwnMembership` (`repos/memberships.ts`) inserts with `ON CONFLICT DO NOTHING` on every scan, and a BEFORE INSERT trigger fires first. The guard skips the rule when a current membership (`left_at IS NULL`) exists; the service looks for one before asking for terms or age.
+
+**H3, the tax number never in `shops.vat_number` (E).** That column goes onto every customer receipt (`repos/approvals.ts`, `jobs/receipt-pdf.ts`) and `shops_public` (0009) lets any web scope read it; for a sole trader the number can be a personal ID. Own table `shop_tax_numbers` with RLS (that shop's owner, admin owner and finance), never on receipts; the audit says only "has number".
+
+**M1** Approval and renewal forms send the currency they **showed**; the server uses the shop's and refuses a mismatch (an old page would turn 299 pounds into SAR 299).
+**M2** 0165 replaces `featured_slots_guard` from **0162**, not 0091, and adds `payment_currency` to its "recorded payment does not change" list; currency only together with an amount, equal to the shop's country (NULL = GBP).
+**M3** The limit of 10,000,000 minor units in `CREDIT_NOTE_INPUT`, `invoice-pdf.ts` and `credit-note-pdf.ts` skips an invoice over ₹100,000 without PDF or mail: raise it in all three.
+**M4** Two Market gates, with a list of which action uses which: looking, reveal (`listing-reveal-route.ts`), "more" and "near" (`features/marketplace/actions.ts`) and selling are refused outside the UK; delete, sold, unblock and report stay allowed. Edit and renew are refused on listings not in pounds.
+**M5** `joinShopAction` is one transaction, so `confirmAdult` runs before it. For a new customer every outcome except confirmed/already throws, or a refusal row is committed. New accounts share `age.confirm`'s limit of 10 an hour.
+**M6** Texts must be true: the sheet's "an under-18 date is kept 12 months" (`lib/age.ts`, `AgeCheck.tsx`) is false for a new account, and the sign-in account and session remain. Say so, offer deletion, update COMPLIANCE §7.
+**M7** "No emails or IP addresses in the logs" is false for the shared journal (sshd, fail2ban, an operator's IP). Correct the sentence, set Postgres `log_error_verbosity=terse`, write the reason for UK users into the DPIA.
+**M8** Log size: about `roll_keep 200`, not 1000 (up to 49 GB per environment on a 200 GB disk).
+
+**Low, built in the same steps:** `plan_prices` with column SELECT without `updated_by`, FORCE RLS, `updated_by`/`updated_at` checked, no DELETE · `customer_profiles_guard` checks the terms pair on INSERT too · A's criterion 2 ("old version is stored") holds for the database only, the service refuses it (`registration.ts`) · release note: after a rollback, applications abroad lack the 18+ wording, check before approving · the 180-day text is published before the host step; its undo deletes logs over 30 days · unknown jobs fail after an hour, they don't wait · Saudi Arabia's 72-hour report is from memory: look it up at an official source before writing it.
+
+**Tests to add:** old `pdf:invoice` and `pdf:credit-note` jobs on an INR invoice are refused by the database · a repeat scan by a member abroad without 18+ · receipt and public scope never show the tax number · a stale "£" form is refused · `payment_currency` fixed once recorded · a ₹200,000 invoice and its credit note · reveal, more and near refused but delete and report allowed for a customer with shops in Pakistan only · a new under-18 leaves no `age_refusals` row · the terms pair on INSERT with another time.

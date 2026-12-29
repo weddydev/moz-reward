@@ -42,6 +42,7 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W4, countries: a switch per country `4906929a3`, 3 Featured places per country `465b39db2`; one country at a time on Offers is in work
 - Joint release (emails, browser error reports, the lock) `9b0336154`: full gate PASS, all reviewed, waits for CI 52439752909
 - W4, countries: customers see one country at a time on Offers, `2c2eebdeb`; happy hours on the shop's clock in work
+- W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
@@ -52,6 +53,8 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
+- For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
+- For the client: the name of the privacy contact. Went with: a placeholder
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
 - W3: the sign-in page says "Moz Rewards is open by invitation for now" to everyone while private. Went with: yes
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting
