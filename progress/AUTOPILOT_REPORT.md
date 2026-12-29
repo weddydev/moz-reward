@@ -64,9 +64,9 @@ W1, W2 and W3 are done and on staging where they belong there (W1's branch waits
 - W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
-- Two shop dashboard pages are about 1% over your size limits (208.7 of 207.0 KB and 215.5 of 214.2), as main already was before today. Suggested: accept for now; a cheap trim is in the follow-ups. Went with: no limit changed
-- For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
-- For the client: the name of the privacy contact. Went with: a placeholder
+- **Answered 29 Dec, DECISIONS:** Two shop dashboard pages are about 1% over your size limits (208.7 of 207.0 KB and 215.5 of 214.2), as main already was before today. Suggested: accept for now; a cheap trim is in the follow-ups. Went with: no limit changed
+- **Answered 29 Dec, DECISIONS:** For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
+- **Answered 29 Dec, DECISIONS:** For the client: the name of the privacy contact. Went with: a placeholder
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
 - W3: the sign-in page says "Moz Rewards is open by invitation for now" to everyone while private. Went with: yes
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting

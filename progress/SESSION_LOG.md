@@ -3606,3 +3606,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - W4 `98e4aa1b4`: KI-299 fixed (test only). W6 `4dee6e7e5`: line 106.
 - NOT VERIFIED: CI on `98e4aa1b4`, `4d98903bc`, `69d6fb74b`, `4dee6e7e5`; `redemption.spec.ts:196` (iphone14, a known flaky one) and `foreign-numbers.spec.ts:30` (WebKit) were red once; no security review yet of W5's finished diff or of `4dee6e7e5`; signed-in pages and Sentry on staging after Deploy 52443755794 (Badshah).
 - Skipped: listed in AUTOPILOT_REPORT.
+
+## 2026-12-29 (12:50 IST) — lane A — PHASES.md is the tracker
+
+- `docs/PHASES.md` "Where we are now": the 8 go-live points with their steps, both lanes' work, the free items, what went live since 23 Dec; P5-11 to P5-14 and IC split into parts, ticked from SESSION_LOG and the plans. Lane B's lines are from its block of 28 Dec 23:29.
+- Rule in CLAUDE.md §1 and `/checkpoint` step 4; talha.syed's two answers in DECISIONS, T-29, C-237, `countries.md` step F. Docs only.

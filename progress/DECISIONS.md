@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-29 — Two dashboard pages 1% over, provisional prices abroad, the privacy contact (human talha.syed)
+Decision: (1) the dashboard may have 208.7 KB and dashboard-requests 215.5 KB of initial JS (were 207.0 and 214.2), for this one case. (2) "Select any random which is suitable": provisional prices, per month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (near £19 and £299, rounded down where shops there pay less). Never converted by the app; the admin owner can change them. (3) The privacy contact is shown as a role, "Privacy team", not an invented person's name.
+Why: the client hasn't decided the prices yet; a made-up name in a legal text would be false.
+Consequence / revisit when: the client confirms or changes the prices and names the contact before real customers (T-29, C-237).
+
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 
 Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so `scripts/deploy-env.mjs` refuses a missing or malformed one, naming the secret only, by the same email rule (a test keeps the two equal). It sends both keys to production's web role only, and no list once the site is open. Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
