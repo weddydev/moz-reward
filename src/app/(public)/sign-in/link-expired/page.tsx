@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AuthCard, primaryButtonClass, secondaryButtonClass } from "@/features/auth/AuthCard";
+import { SIGN_IN_REFUSAL_CODES } from "@/lib/customer-admin";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Link expired" };
@@ -32,6 +33,19 @@ export default async function LinkExpiredPage({
       <AuthCard
         title="Your account is being deleted"
         subtitle="You asked us to delete your account, so you can't sign in to it. This usually takes a few minutes."
+      >
+        <Link href="/" className={primaryButtonClass}>
+          Back to home
+        </Link>
+      </AuthCard>
+    );
+  }
+  if (error === SIGN_IN_REFUSAL_CODES.notInvited) {
+    // W3: production is private for now; only someone who used the link in their own inbox gets here.
+    return (
+      <AuthCard
+        title="Moz Rewards is open by invitation"
+        subtitle="This email address isn't on the list yet, so we haven't made an account for it."
       >
         <Link href="/" className={primaryButtonClass}>
           Back to home

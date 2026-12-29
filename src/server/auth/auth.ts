@@ -10,6 +10,7 @@ import { BREAK_GLASS_SEALED_MESSAGE, BREAK_GLASS_SEALED_PATHS } from "@/lib/brea
 import {
   BLOCKED_SIGN_IN_MESSAGE,
   DELETING_SIGN_IN_MESSAGE,
+  NOT_INVITED_SIGN_IN_MESSAGE,
   SIGN_IN_REFUSAL_CODES,
 } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
@@ -36,6 +37,7 @@ import { log } from "@/server/log";
 import { activeShopCookie } from "@/server/portal/active-shop";
 import { deleteSessionByToken } from "@/server/repos/sessions";
 import { clientIp } from "@/server/security/request";
+import { addressAllowed, noteSiteAccessRefusal } from "@/server/security/site-access";
 import { recordAudit } from "@/server/services/audit";
 import { accountSignInBlock } from "./account-state";
 import {
@@ -308,6 +310,14 @@ function createAuth() {
               throw new APIError("FORBIDDEN", {
                 message:
                   "Please use a Google account with a verified email address, or sign in by email.",
+              });
+            }
+            // W3: while the site is private only a listed address gets a new account (email link and Google alike).
+            if (!addressAllowed(user.email)) {
+              noteSiteAccessRefusal("account");
+              throw new APIError("FORBIDDEN", {
+                code: SIGN_IN_REFUSAL_CODES.notInvited,
+                message: NOT_INVITED_SIGN_IN_MESSAGE,
               });
             }
             return { data: user };

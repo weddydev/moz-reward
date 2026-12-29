@@ -12,18 +12,22 @@ export const BLOCKED_SIGN_IN_MESSAGE =
 /** P5-01 (plan §2 [4]): the account's own deletion is under way; it can't be signed in to again. */
 export const DELETING_SIGN_IN_MESSAGE =
   "Your account is being deleted, so you can't sign in to it. This usually takes a few minutes.";
+/** W3: production is private for now and this address isn't on the list; the person has proved the address is theirs. */
+export const NOT_INVITED_SIGN_IN_MESSAGE =
+  "Moz Rewards is open by invitation for now, and this email address isn't on the list yet.";
 /** The sign-in page after any other failed Google sign-in (our `errorCallbackURL` or a library OAuth code). */
 export const GOOGLE_SIGN_IN_FAILED_MESSAGE =
   "Google sign-in didn't finish. Please try again, or use an email link.";
 
 /**
- * The codes the session-create hook puts on its refusal (FOLLOWUPS L123, P5-01). On a Google sign-in better-auth
+ * The codes the session-create (and, `notInvited`, the account-create) hook puts on its refusal (FOLLOWUPS L123, P5-01). On a Google sign-in better-auth
  * appends `error=<code>` to our `errorCallbackURL`, so the sign-in page can say why; the email link compares the
  * message (`link-confirm.ts`).
  */
 export const SIGN_IN_REFUSAL_CODES = {
   blocked: "ACCOUNT_BLOCKED",
   deleting: "ACCOUNT_DELETING",
+  notInvited: "NOT_INVITED",
 } as const;
 
 /**
@@ -35,6 +39,7 @@ export function signInErrorMessage(params: URLSearchParams): string | null {
   if (codes.length === 0) return null;
   if (codes.includes(SIGN_IN_REFUSAL_CODES.deleting)) return DELETING_SIGN_IN_MESSAGE;
   if (codes.includes(SIGN_IN_REFUSAL_CODES.blocked)) return BLOCKED_SIGN_IN_MESSAGE;
+  if (codes.includes(SIGN_IN_REFUSAL_CODES.notInvited)) return NOT_INVITED_SIGN_IN_MESSAGE;
   return GOOGLE_SIGN_IN_FAILED_MESSAGE;
 }
 

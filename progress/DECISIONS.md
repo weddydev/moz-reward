@@ -55,10 +55,32 @@ Why: real shops in these countries use the live app, and production refuses `DEM
 Consequence / revisit when: `DEMO_MODE=1` alone opens no country, so a laptop that used it needs `SHOP_COUNTRIES` too. Until IC-5 is live, a shop outside the UK is approved only as a test on staging (M3: its invoice is in pounds).
 
 ## 2026-12-29 — Email limit split 300/100, browser error reports on in production (D4, D5; human talha.syed)
+## 2026-12-29 — A second release on one day is allowed when it is ready; the countries' release 1 goes before sign-out (human talha.syed)
+Decision: at most one release a day per lane stays the rule; a second one is fine when it is finished and tested and the other lane isn't releasing at that moment. IC-1 to IC-3 go live without waiting for `wip/fu-B-signout`.
+Why: finished work was waiting. The two clash only in small places (tested with a trial merge); lane B has the exact steps in SIGNALS.
+Consequence / revisit when: the lanes start redoing each other's work again.
 
-Decision: (1) `EMAIL_DAILY_CAP` is 300 on production and 100 on staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only. Staging builds its own image, so its browser reports stay off. (3) Click breadcrumbs lose the element's `aria-label`, `title` and `alt` in the browser and again in our tunnel.
-Why: (1) both environments use the same Resend and Brevo accounts, 400 a day together, and each counted 400 for itself. (3) Labels such as "Unblock <name>" would have gone to Sentry, and the privacy policy says personal data is removed first.
-Consequence / revisit when: the caps count both providers together. Resend's own 100 a day and 3,000 a month, and Sentry's 5,000 a month, are still counted per environment (FOLLOWUPS). Look again with a paid email plan or when staging goes quiet.
+## 2026-12-29 — Two dashboard pages 1% over, provisional prices abroad, the privacy contact (human talha.syed)
+Decision: (1) the dashboard may have 208.7 KB and dashboard-requests 215.5 KB of initial JS (were 207.0 and 214.2), for this one case. (2) "Select any random which is suitable": provisional prices, per month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (near £19 and £299, rounded down where shops there pay less). Never converted by the app; the admin owner can change them. (3) The privacy contact is shown as a role, "Privacy team", not an invented person's name.
+Why: the client hasn't decided the prices yet; a made-up name in a legal text would be false.
+Consequence / revisit when: the client confirms or changes the prices and names the contact before real customers (T-29, C-237).
+## 2026-12-29 — Rating flow, the shop hears first: what the plan left open (P5-14 W8, lane A, autopilot)
+
+Decision: the pop-up is a second sheet over the stars; closing it goes back to the stars with the words kept, Back closes everything. The chips keep their heading "What stood out?", since the list also holds praise. "Send to the shop privately" after Skip ends in "We heard you" too. Feedback saved on the phone never says "We heard you" before it is sent. A pointer press on the next step's buttons counts only 300 ms after the step changed (a double-click the browser reports: 1 s), so a double tap never sends, skips or opens Google by accident; key and screen reader presses count at once.
+Why: `docs/plans/rating-flow.md` names the screens, not these cases; every one is the same for 1 to 5 stars (COMPLIANCE §1).
+Consequence / revisit when: the solicitor's review of the policy.
+
+## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
+
+Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so `scripts/deploy-env.mjs` refuses a missing or malformed one, naming the secret only, by the same email rule (a test keeps the two equal). It sends both keys to production's web role only, and no list once the site is open. Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
+Why: docs/plans/private-production.md; a half-read list or a page that differs for a real code would tell a stranger something.
+Consequence / revisit when: production opens (`SITE_ACCESS=open`; T-28, C-236, RUNBOOK §65). With the setting absent, staging, tests and laptops are unchanged.
+
+## 2026-12-29 — Emails a day: staging 300, production 100 until launch; browser error reports on in production (D4, D5)
+
+Decision: (1) `EMAIL_DAILY_CAP` is 300 on staging and 100 on production; before launch production gets nearly all (T-27). talha.syed left the split to Claude; this replaces 300 for production and 100 for staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only; staging builds its own image, so its browser reports stay off. (3) Error reports lose the clicked element's `aria-label`, `title` and `alt`, and our tunnel forwards named fields only.
+Why: (1) both use the same Resend and Brevo accounts, 400 a day together; staging is in use, and production needs enough to be tested properly. (3) Labels such as "Unblock <name>" would have gone to Sentry.
+Consequence / revisit when: the caps are our own counts of both providers. On a day staging uses up Resend's 100, production's reset mail (Resend only) fails; accepted while production is private.
 
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 

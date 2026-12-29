@@ -6,13 +6,13 @@ Mode: parallel
 Landing: free
 Main: green
 Staging: open
-Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow, fu-A-signin, fu-B-p513low2, fu-A-p6low3, fu-B-rulesfocus, fu-B-flakes3, fu-A-switches, fu-A-intl, fu-B-flakes4, fu-A-privacy, fu-B-flakes5, fu-A-p6low4, fu-B-flakes6, fu-A-p511low, fu-A-walfolder, fu-A-p512low, fu-A-p512fix, fu-A-p511low2, fu-A-redisqueue, fu-A-p512fix2, fu-A-caddykeep, fu-B-backuptty, fu-B-pd09, fu-B-flakes7, fu-B-p513tail, fu-B-golive3, fu-A-pwreset
+Done: PX-01, PX-02, P3 brief, fix-parallel-slot, ci-webkit-5, weekly-unsubscribe, fu-B-p4idle, P4 brief, PX-03, fix-rate-google, fu-A-p410a, fix-qa-1212-storage, fu-A-p410b, fix-qa-1212-1, fix-qa-1212-2, fix-qa-1212-4, fix-qa-1212-3, fix-qa-1212-5, fu-B-steward, fix-seed-reset, fu-B-ki359, P5 brief, fu-B-pwa-staging, fu-B-idle4, fix-main-1213, PX-04, fu-B-contrast, fix-osv-domutils, fu-A-c313, fu-A-c231, fu-A-p512k, fu-A-p511prep, fu-A-p514low, fu-A-p514low2, fu-A-p514db, fu-A-p514ui, fu-B-p601tool, fu-A-p514visual, fu-A-p514tools, fu-A-camera, fu-B-c114, fu-B-c323, fu-B-ki112, fu-B-c324, fu-B-appdomain, fu-A-demofix, fu-A-p6low, fu-A-p512host, fu-A-rehash, fu-A-cispeed, fu-A-p6low2, fu-A-mfareset, fu-B-ki233, fu-B-p513low, fu-B-walletslow, fu-A-signin, fu-B-p513low2, fu-A-p6low3, fu-B-rulesfocus, fu-B-flakes3, fu-A-switches, fu-A-intl, fu-B-flakes4, fu-A-privacy, fu-B-flakes5, fu-A-p6low4, fu-B-flakes6, fu-A-p511low, fu-A-walfolder, fu-A-p512low, fu-A-p512fix, fu-A-p511low2, fu-A-redisqueue, fu-A-p512fix2, fu-A-caddykeep, fu-B-backuptty, fu-B-pd09, fu-B-flakes7, fu-B-p513tail, fu-B-golive3, fu-A-pwreset, fu-A-rel29
 
 ## Lanes
 | Lane | Developer | Match | IDs |
 |---|---|---|---|
 | A | talha.syed | talha | C-200–299, KI-200–299, H-60–79, H-100–119, H-140–159, T-20–29 |
-| B | Badshah | badeshah | C-300–399, KI-300–399, H-80–99, H-120–139, H-160–179, T-30–39 |
+| B | Badshah | badeshah | C-300–399, KI-300–499, H-80–99, H-120–139, H-160–179, T-30–39 |
 
 ## Queues
 _In order (human-approved split, 3 Dec 2026; P4 split approved 10 Dec 2026, `docs/plans/p4-parallel.md`; P5 split 13 Dec 2026 on the human's word, `docs/plans/p5-parallel.md`, P5 may start before the P4 close; P6 split 23 Dec 2026, `docs/plans/p6-parallel.md`). A lane takes its first unfinished item whose requirements are on main; else a later own item that is ready; else the other lane's last ready, unclaimed plain task (fallback). Closes, phase hardening, briefs and process items stay with their lane._
@@ -23,7 +23,7 @@ Lane B queue: P2-12, P2-13, P2-15, P2-C close, P2-16, P2 close, P4-06, P4-07, P4
 ## Claims
 | Item | Lane | Branch | Since | Areas |
 |---|---|---|---|---|
-| P5-12 | A | wip/P5-12 | 2026-12-24 12:54 | infra/, scripts/deploy-env.mjs, deploy.yml, docs/RUNBOOK.md |
+| P5-12 | A | wip/P5-12 | 2026-12-29 16:40 | infra/, scripts/deploy-env.mjs, deploy.yml, docs/RUNBOOK.md |
 
 ## Shared-file locks
 _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yaml, CLAUDE.md, AGENTS.md, root layout, globals.css, molten.css, proxy, next/playwright/eslint/prettier/ts config, tests/e2e/fixtures/, visual snapshots, .github/workflows/. A path ending in `/` locks the folder._

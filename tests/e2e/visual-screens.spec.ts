@@ -268,14 +268,14 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await expect(sheet).toBeVisible({ timeout: 15_000 });
     await sheet.getByRole("radio", { name: "5 stars" }).click();
     await sheet.getByTestId("review-submit").click();
-    await sheet.getByRole("button", { name: "Quick service" }).click();
-    await sheet
-      .getByLabel("Add a note (optional)")
-      .fill("Lovely oat latte, in and out in minutes.");
-    await expect(sheet.getByRole("button", { name: "Post on Google" })).toBeVisible();
+    // P5-14 W8: the pop-up over the stars is the screen's picture (DESIGN §15 row 6).
+    const ask = page.getByRole("dialog", { name: `What could ${SHOP} do better?` });
+    await ask.getByRole("button", { name: "Quick service" }).click();
+    await ask.getByLabel("Add a note (optional)").fill("Lovely oat latte, in and out in minutes.");
+    await expect(ask.getByRole("button", { name: "Skip" })).toBeVisible();
     await expect
       .poll(() =>
-        sheet.evaluate((el) =>
+        ask.evaluate((el) =>
           el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
         ),
       )

@@ -2,8 +2,8 @@
  * Sentry PII scrubbing (P0-13, C-26; SECURITY §7: no personal data or tokens leave in error reports). Shared by
  * the browser SDK (lazy-loaded) and the server/worker SDK, so it is plain TypeScript with no imports. Applied in
  * `beforeSend` and `beforeBreadcrumb`; the browser's events pass the tunnel route as they were scrubbed here.
- *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig, a search's q
- *    and any name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
+ *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig, a search's q,
+ *    an invite's ref and any name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
  *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes, slashes or brackets between: a
  *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2; or 9
  *    starting with 5, a Saudi mobile without its 0),
@@ -45,7 +45,7 @@ export const sentryDataCollection = (): DataCollection => ({
   frameContextLines: 0,
 });
 const SENSITIVE_PARAM =
-  /^(q|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
+  /^(q|ref|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password|signature|credential/i;
 const SENSITIVE_KEY =
   /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash|^details?$)/i;
 /** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */
@@ -102,6 +102,9 @@ export function scrubUrl(url: string): string {
   const out = absolute ? parsed.toString() : `${parsed.pathname}${parsed.search}`;
   return scrubText(out.replace(/\?$/, ""));
 }
+
+/** A stack frame's address says which file: its query is never needed. */
+const scrubFrameUrl = (url: string): string => scrubUrl(url.replace(/[?#].*$/s, ""));
 
 /** Strings scrubbed at any depth; with `byKey`, values under personal-looking keys are replaced too. */
 function scrubDeep(value: unknown, byKey = true, depth = 0): unknown {
@@ -199,8 +202,12 @@ export function scrubEvent<E extends object>(event: E): E {
                 // An inline script's frames carry the page URL (e.g. /sign-in/confirm?token=…).
                 frames: v.stacktrace.frames.map((f) => ({
                   ...f,
-                  ...(typeof f.filename === "string" ? { filename: scrubUrl(f.filename) } : {}),
-                  ...(typeof f.abs_path === "string" ? { abs_path: scrubUrl(f.abs_path) } : {}),
+                  ...(typeof f.filename === "string"
+                    ? { filename: scrubFrameUrl(f.filename) }
+                    : {}),
+                  ...(typeof f.abs_path === "string"
+                    ? { abs_path: scrubFrameUrl(f.abs_path) }
+                    : {}),
                 })),
               },
             }

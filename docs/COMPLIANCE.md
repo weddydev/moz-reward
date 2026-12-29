@@ -4,7 +4,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
 
 ## 1. Reviews (DMCC Act 2024, CMA fake-review guidance CMA208, Google Maps content policy)
 
-- **No review gating.** Every rating (1–5) shows the same two options with equal size, colour weight and order: "Post on Google" and "Send to the shop privately". No extra steps, questions, delays or exit buttons for low ratings. No logic anywhere branches on rating to change what the customer can do.
+- **No review gating.** Every rating (1–5) gets the same steps, questions and buttons, with the same size, colour weight and order; only the name of the rating differs ("the shop hears first", human, 29 Dec 2026): stars, "Submit rating", then one pop-up, "What could {shop} do better?", with two equal buttons, "Send to the shop" and "Skip". After Send, "We heard you" (only once the feedback is really sent) with "Post on Google", if the shop has a Google link, in the sheet's fixed bottom bar, in view without scrolling; after Skip, the same two options, equal: "Post on Google" (if the shop has a Google link) and "Send to the shop privately". What comes next depends only on Send or Skip, never on the stars. No extra steps, questions, delays or exit buttons for low ratings. No logic anywhere branches on rating to change what the customer can do.
 - **No incentives** for reviews: no points, offers, game plays or entries linked to rating or reviewing.
 - **Review-incentive guard** (shops must not reward or punish feedback indirectly):
   - The feedback inbox has no "send offer" or reward action.
@@ -14,7 +14,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
 - Review help only puts the customer's own chips and note into a draft, on our server (no outside AI service); never invents experiences; never defaults to 5 stars; the same for every rating; the customer edits before posting.
 - Shops cannot delete or hide private feedback.
 - We do not publish shop star ratings in the app at launch. If ever added: publish a fake-review policy, show all ratings including negative and recent ones, take reasonable steps against fake reviews.
-- Add a test asserting that the review sheet renders identical actions for ratings 1–5.
+- Add a test asserting that the review sheet renders identical actions for ratings 1–5: at the stars, in the pop-up, after Send and after Skip.
 
 ## 2. Personal data (UK GDPR, DPA 2018, Data (Use and Access) Act 2025)
 

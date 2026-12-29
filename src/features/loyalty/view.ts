@@ -2,12 +2,8 @@
  * What the loyalty settings page shows, from the version list (P1-05). Pure: the server page calls it, and the
  * unit test covers it. Dates go to the client as ISO strings.
  */
-import {
-  canonicalHappyHours,
-  describeHappyHourChange,
-  type HappyHours,
-  NO_HAPPY_HOURS,
-} from "@/lib/loyalty/happy-hour";
+import { canonicalHappyHours, type HappyHours, NO_HAPPY_HOURS } from "@/lib/loyalty/happy-hour";
+import { describeHappyHourChange } from "@/lib/loyalty/happy-hour-edit";
 import {
   describeChanges,
   pendingRewardChanges,

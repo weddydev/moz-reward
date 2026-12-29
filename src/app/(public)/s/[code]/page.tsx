@@ -28,6 +28,7 @@ import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
+import { closeToVisitors, visitorShutOut } from "@/server/portal/closed";
 import { isOwnMember } from "@/server/repos/memberships";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { readSetting } from "@/server/services/content-settings";
@@ -62,6 +63,7 @@ async function landing(raw: string): Promise<{ code: string | null; data: ShopLa
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   await connection();
+  if (await visitorShutOut()) return { title: "Open by invitation", robots: { index: false } };
   const { code, data } = await landing((await params).code);
   if (!code || data.kind === "none") return { title: "Shop not found", robots: { index: false } };
   if (data.kind === "gone") return { title: data.name, robots: { index: false, follow: false } };
@@ -82,6 +84,16 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
       ...(shop.coverUrl ? { images: [{ url: shop.coverUrl }] } : {}),
     },
   };
+}
+
+/** W3: this address again, for the closed page's sign-in link: the code as typed, how it was scanned, the invite. */
+function wayBack(rawCode: string, query: Awaited<SearchParams>): string {
+  const kept = new URLSearchParams();
+  const src = gateEntrySource(query.src);
+  const ref = inviteRef(query.ref);
+  if (src) kept.set("src", src);
+  if (ref) kept.set("ref", ref);
+  return `/s/${rawCode}${kept.size > 0 ? `?${kept.toString()}` : ""}`;
 }
 
 type Visitor =
@@ -110,6 +122,8 @@ export default async function ShopLandingPage({
   searchParams: SearchParams;
 }): Promise<React.JSX.Element> {
   await connection();
+  const query = await searchParams;
+  await closeToVisitors(wayBack((await params).code, query));
   const { code, data } = await landing((await params).code);
   if (!code || data.kind === "none") notFound();
 
@@ -134,7 +148,6 @@ export default async function ShopLandingPage({
     );
   }
 
-  const query = await searchParams;
   // P2-06: a visit from the counter's NFC tag stamps the tag's "last arrival" date, after the response.
   if (query.src === "nfc") {
     const shopId = data.shop.id;

@@ -1,6 +1,6 @@
 # Delivery phases — task index
 
-This file is the **checklist**. The detail for every task (read list, build notes, acceptance criteria, edge cases, tests, verification) lives in `docs/phases/<phase>.md`. Always open the phase file section for the task you are doing.
+This file is the **checklist** and the tracker: **"Where we are now"** below shows the current state, the phases after it hold every task. The detail for every task (read list, build notes, acceptance criteria, edge cases, tests, verification) lives in `docs/phases/<phase>.md`. Always open the phase file section for the task you are doing.
 
 Rules (gates are defined once, in TESTING §4):
 - Tick `- [x]` only when every acceptance criterion and incoming CARRIED row has evidence from the session (ENGINEERING.md §1), with ≤ 5 evidence lines in SESSION_LOG.md in the same commit.
@@ -11,6 +11,94 @@ Rules (gates are defined once, in TESTING §4):
 - **Phase start:** a brief review fills missing Edge cases / measurable Acceptance criteria in the phase file before its first task.
 - No dates and no deadline (human, 20 Nov 2026; CLAUDE.md "Pace"), except the **demo release by 21 Dec 2026** (phase DR, human 17 Dec 2026).
 - **Order (human, 20 Nov 2026):** phase **PD (Molten design)** runs first, before every other open task; then the P1-B close and P1-10 onward.
+
+## Where we are now
+
+**Updated: 29 Dec 2026, 16:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+
+**How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
+
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **2 of 8 points done** (2 and 3). The next thing everything waits for: Badshah's restore test, H-143.
+
+### Go-live, the 8 points
+Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
+
+- [ ] **1 · Forgotten password for shop teams and admins** · **waits for one real try on staging** (Badshah); on main and staging since 28 Dec
+- [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
+- [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
+- [ ] **4 · Full walk on staging on real phones** (H-142) · Badshah
+  - [x] Customer part (Android; no iPhone tested)
+  - [x] Admin: the System page
+  - [ ] Shop staff · **open**
+  - [ ] Shop owner · **open**
+  - [ ] The rest of admin · **open**
+- [ ] **5 · Server session on staging** · A
+  - [x] Fresh backup and the "before" count (29 Dec)
+  - [x] Server scripts updated, `harden.sh` (29 Dec)
+  - [x] New backups switched on (29 Dec)
+  - [ ] Restore test, H-143 · two of three pass (29 Dec); the third broke off twice on two limits of our own test tool, both found and **fixed on a branch**; **waits for Badshah** to run the third once more
+  - [ ] Release 1: staging gets its Tunnel · **built**, waits for the restore test
+  - [ ] Staging's address moved to the Tunnel, firewall closed · waits for release 1; Badshah for the Cloudflare record
+  - [ ] Release 2: port 443 gone · **built and approved**, waits for release 1
+  - [ ] "After" count compared with "before"
+- [ ] **6 · Production storage, Sentry key, Google sign-in**
+  - [x] Storage and keys set (H-141) · Badshah, 28 Dec
+  - [x] Google sign-in published (H-28b) · Badshah, 28 Dec
+  - [ ] Our settings for them on main · **built** by B (storage names and the audit bucket, only on `wip/fu-B-signout`; every key they need is in GitHub), comes with the sign-out release; nothing else is missing for this point
+- [ ] **7 · Production up** · A, with Badshah · waits for points 5 and 6
+  - [x] Plan, security-checked (29 Dec)
+  - [ ] The list of people who may use it, H-144 · **waits for Badshah** (needs talha.syed's addresses; not set in GitHub, checked 29 Dec)
+  - [ ] First deploy, behind the maintenance page
+  - [ ] Backups on, one restore proven
+  - [ ] Rollback proof, one test alert, one email through each provider
+  - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
+  - [ ] Emergency admin, uptime monitors
+- [ ] **8 · Production closed to strangers** · A
+  - [x] The lock built, reviewed and on main, off on staging (29 Dec)
+  - [ ] Proven on production · with point 7
+
+### In work now, and next in the bucket
+
+**Lane A · talha.syed's Claude**
+- [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
+- [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below
+- [ ] Follow-ups from the top of the list (W6), first batch · **in work**
+  - [x] Alert when a wrong setting refuses every sign-in (422)
+  - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
+  - [ ] Owners are told when an owner is added, demoted or removed (182) · **open**
+  - [ ] Demo sign-in check covers every team account (109) · **open**
+  - [ ] Signing in with a code while an old session lingers (395) · **open**
+  - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
+
+**Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
+- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
+- [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
+- [ ] Human tasks, all **open**: H-143 first, then H-144, H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
+
+**Free, nobody has started**
+- [ ] One locked test account for Google's reviewers (W7) · B first
+- [ ] Follow-ups from the bottom of the list (W6) · B, after the above
+- [ ] "After launch" follow-ups (W9)
+
+### Before real customers and shops
+- [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · **waits for the client**, asked 25 Dec
+- [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · **waits for the client**
+- [ ] Countries, release 2, is live
+- [ ] The client confirms the prices in SAR, INR and PKR and the privacy contact (T-29) · our own provisional ones until then
+- [ ] Load test (P5-11), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
+
+### Went live on staging since 23 Dec
+- [x] 29 Dec · Countries, release 1 (a switch per country, own shops and offers, happy hours on the shop's clock) and the rating flow · A
+- [x] 29 Dec · Email limits, browser error reports, the lock for production · A
+- [x] 28 Dec · Forgotten password for shop teams and admins · A
+- [x] 28 Dec · The user-facing fixes of point 3 · B
+- [x] 27 Dec · The leaner process (tests and CI) · A
+- [x] 25 Dec · Restore asks for the passphrase properly, flaky tests, Android build tools locked · B
+- [x] 25 Dec · A release no longer restarts the front server · A
+- [x] 25 Dec · Backup fixes, clear answers when the database is busy, second batch of server follow-ups · A
+- [x] 24 Dec · Admin switches, times and dates for shops outside the UK, upload and privacy fixes, sign-in refusal alert · A
+- [x] 24 Dec · Three rounds of flaky test fixes · B
 
 ## P0 — Foundation and design system
 Details: [`docs/phases/P0.md`](phases/P0.md)
@@ -279,10 +367,36 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 
 **P5-D · Production readiness**
 
-- [ ] P5-12 · Production infrastructure, backups, monitoring
-- [ ] P5-11 · Load test (on the production-shaped environment) and cross-device verification
-- [ ] P5-13 · Runbook, operator docs, release workflow
+- [ ] P5-12 · Production infrastructure, backups, monitoring (lane A; steps in `docs/plans/p5-12.md`)
+  - [x] A · Speed and error numbers per page on the System page (16 Dec)
+  - [x] B · How long logs and invoices are kept (16 Dec)
+  - [x] C · Warnings at 70% of every free limit (16 Dec; fired for real with step I)
+  - [x] D · Automatic check of the live site every 10 minutes (17 Dec)
+  - [x] E · Cost note and server instructions (16 Dec)
+  - [ ] F · Staging and production behind a Tunnel · **built**, go-live point 5
+  - [ ] G · Production up · go-live point 7
+  - [ ] H · Backups to R2: code done, staging backs up there (17 Dec) · left: production, proven by a restore
+  - [ ] I · Cloudflare rules, email authentication, every alert fired once · with point 7
+  - [ ] J · Staging checks carried over from P4 and P5-07 · **open** (H-78, H-104)
+  - [ ] K · Rebuild a server and restore: tool ready, passed on generated data (23 Dec) · left: the run with the real backup
+  - [ ] L · Criteria walk, gate, close
+- [ ] P5-11 · Load test (on the production-shaped environment) and cross-device verification (lane A)
+  - [x] Load test tools built and tried on a laptop (23 Dec)
+  - [x] TalkBack check on Android (H-127, 25 Dec)
+  - [ ] The load test on production · waits for go-live point 7
+  - [ ] Phone checks, iPhone included, notifications and VoiceOver (H-67) · waits for go-live point 7
+- [ ] P5-13 · Runbook, operator docs, release workflow (lane B)
+  - [x] A · Every procedure names its alert and its owner (23 Dec)
+  - [x] B · Runbook, admin guide and shop guide finished and reviewed (23 Dec)
+  - [ ] C · Practice release and rollback on production · waits for go-live point 7
+  - [ ] D · Repo back to private · **waits for a decision** (GitHub Pro costs money)
+  - [ ] E · Criteria walk, gate, close
 - [ ] P5-14 · Release candidate
+  - [x] Camera scan test back on iPhone and WebKit (23 Dec)
+  - [x] The database itself checks the version of the shop terms (23 Dec)
+  - [ ] No temporary choice left open (`progress/TEMPORARY.md`)
+  - [ ] Google Play: test build and closed test (H-12, H-125) · **waits for the client** and production
+  - [ ] The one heavy test run of everything, demo video, release note
 - [ ] P5-D closed with `/subphase-complete`
 - [ ] P5 closed with `/phase-complete`
 - [ ] P5 definition of done met and demo delivered
@@ -290,12 +404,19 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 ## IC — More countries (human talha.syed, 27 Dec 2026: approved, bare minimum)
 Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India and Pakistan, no other country; English only. IC-6 was dropped (talha.syed, 27 Dec). Lane A (talha.syed, 29 Dec; was lane B), work pool W4 and W5 of `docs/plans/go-live.md`.
 
-- [ ] IC-1 · A switch per country on production, apart from the demo
-- [ ] IC-2 · Each country sees its own shops, offers and Featured places
-- [ ] IC-3 · Happy hours on the shop's clock
-- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad"
-- [ ] IC-5 · Billing in the shop's currency
-- [ ] IC-7 · One full journey per country, release, phone check
+- [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
+- [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
+- [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
+- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; security review left
+  - [ ] Legal texts per country, terms and 18+ at joining · **built**
+  - [ ] Market UK only · **built**
+  - [ ] "Featured · Ad" · **built**
+  - [ ] Logs kept 180 days, incident steps, privacy records · **built**; the server step comes with the release
+- [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
+  - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
+  - [ ] Admin and owner screens · **in work**: amounts can be read in every currency, the forms are next
+  - [ ] Prices per country on `/join` and `/admin/plans` · **open**, next
+- [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5
 
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)

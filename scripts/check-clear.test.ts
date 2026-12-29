@@ -49,6 +49,31 @@ describe("[P0-17] clear:check (safe to /clear)", () => {
   ] as const)("fails on %s", (_name, over, check) => {
     expect(failing(facts(over))).toContain(check);
   });
+  // 29 Dec 2026: the next chat opened in a folder with old rules, and the check had said SAFE.
+  it("fails when the folder the next chat opens in has older rules than origin/main", () => {
+    const stale = { path: "/x/moz-reward", stale: ["CLAUDE.md", ".claude/commands/autopilot.md"] };
+    const check = clearChecks(facts({ chatFolder: stale })).find((c) => !c.ok);
+    expect(check?.name).toBe("the next chat's folder has main's rules");
+    expect(check?.detail).toContain("/x/moz-reward");
+    expect(check?.detail).toContain(".claude/commands/autopilot.md");
+    expect(failing(facts({ chatFolder: { path: "/x/moz-reward", stale: [] } }))).toEqual([]);
+  });
+  it("accepts a checkout without a branch only when its commit is on origin/main", () => {
+    const detached = { branch: "", upstream: null, head: "zzzzzzz" };
+    expect(failing(facts({ ...detached, headOnMain: true }))).toEqual([]);
+    expect(failing(facts({ ...detached, headOnMain: false }))).toEqual([
+      "HEAD without a branch is on origin/main",
+    ]);
+  });
+  it("accepts an untracked file only when the handoff names it", () => {
+    const dirty = ['?? "My Skill.zip"'];
+    expect(failing(facts({ dirty }))).toEqual(["working tree clean"]);
+    const progress = `${PROGRESS}\n- untracked "My Skill.zip" is the human's`;
+    expect(failing(facts({ dirty, progress }))).toEqual([]);
+    expect(failing(facts({ dirty: [' M "My Skill.zip"'], progress }))).toEqual([
+      "working tree clean",
+    ]);
+  });
   it("on main, does not ask the handoff to name a wip commit", () => {
     expect(failing(facts({ branch: "main", upstream: "origin/main", head: "zzzzzzz" }))).toEqual(
       [],

@@ -5,9 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { exitViewAsAction } from "@/features/admin/shops/view-as-actions";
 import { formatTime } from "@/lib/format-date";
-
-/** The banner's "changes are off" line: the viewed page's disabled controls are described by it. */
-export const VIEW_AS_REASON_ID = "view-as-reason";
+import { VIEW_AS_REASON_ID } from "./view-as-reason";
 
 /**
  * The view-as banner (P2-12 plan §3): a persistent bar at the top of the shop shell while an admin views a shop

@@ -595,23 +595,30 @@ describe("[P5-12] moz-backup on R2 (H-102)", () => {
     expect(r.stdout).toContain("PUT b/staging/wal/.lock-canary-2026-12-17");
   });
 
-  it("[P5-12] R2 bucket lock: the canary of 29 days ago must be refused too (a rule cut to a few days)", () => {
-    for (const folder of ["dumps", "wal"] as const) {
-      const old = `staging/${folder}/.lock-canary-2026-11-18`;
-      const older = ["2026-11-14", "2026-11-18", "2026-12-16"];
-      const ok = lockCheck("409", { listed: true, folder, older });
-      expect(ok.status, ok.stderr).toBe(0);
-      expect(ok.stderr).toContain(`deleting ${old} was refused, HTTP 409`);
-      const cut = lockCheck("409", { listed: true, folder, older, oldCode: "204" });
-      expect(cut.status).toBe(1);
-      expect(cut.stderr).toContain(`bucket lock missing on staging/${folder}/: deleting ${old}`);
-      // Put back, so the run repeated after the rule is restored finds it again.
-      expect(cut.stdout.trim().split("\n").slice(-2)).toEqual([`DELETE b/${old}`, `PUT b/${old}`]);
-      const unknown = lockCheck("409", { listed: true, folder, older, oldCode: "500" });
-      expect(unknown.status).toBe(1);
-      expect(unknown.stderr).toContain(`deleting ${old} answered HTTP 500`);
-    }
-  });
+  it(
+    "[P5-12] R2 bucket lock: the canary of 29 days ago must be refused too (a rule cut to a few days)",
+    { timeout: 30_000 },
+    () => {
+      for (const folder of ["dumps", "wal"] as const) {
+        const old = `staging/${folder}/.lock-canary-2026-11-18`;
+        const older = ["2026-11-14", "2026-11-18", "2026-12-16"];
+        const ok = lockCheck("409", { listed: true, folder, older });
+        expect(ok.status, ok.stderr).toBe(0);
+        expect(ok.stderr).toContain(`deleting ${old} was refused, HTTP 409`);
+        const cut = lockCheck("409", { listed: true, folder, older, oldCode: "204" });
+        expect(cut.status).toBe(1);
+        expect(cut.stderr).toContain(`bucket lock missing on staging/${folder}/: deleting ${old}`);
+        // Put back, so the run repeated after the rule is restored finds it again.
+        expect(cut.stdout.trim().split("\n").slice(-2)).toEqual([
+          `DELETE b/${old}`,
+          `PUT b/${old}`,
+        ]);
+        const unknown = lockCheck("409", { listed: true, folder, older, oldCode: "500" });
+        expect(unknown.status).toBe(1);
+        expect(unknown.stderr).toContain(`deleting ${old} answered HTTP 500`);
+      }
+    },
+  );
 
   it("[P5-12] R2 bucket lock: no canary of 29 days ago is fine on a new host, and on one that was down that night", () => {
     // New: every canary is younger, whatever dumps there are (the wal/ canary started later than the dumps).

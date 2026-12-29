@@ -3584,3 +3584,69 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-29 (07:17 IST) — lane A — lane B's Next corrected on talha.syed's word
 
 - Lane B's block still said "phase IC next" and its branch holds old rules: Next now starts with reading the rules from origin/main, and points to the work pool. Rest of the block untouched. The old text is in git (`42e5ca70a`).
+
+## 2026-12-29 (07:30 IST) — lane A — autopilot checkpoint: W1 done, W2 built, the lock and the countries in work
+
+- W1: `5084b3e84` approved by the security review, one LOW for its next rebase. W2: `9f6a438ca` pushed, CI 52429471073 queued.
+- Design checks before building: the lock GO (`docs/plans/private-production.md`); countries release 1 GO after one HIGH and four MEDIUM corrected in its brief.
+- New: H-144 (list of people for private production); the rule that every chat ends with what was skipped (CLAUDE.md "Finish fast").
+- NOT VERIFIED: W2 in CI; W3 and W4 steps A and B are not committed yet. Skipped: local browser tests beyond Chromium, wording and visual polish, a gate per branch.
+
+## 2026-12-29 (09:12 IST) — lane A — fu-A-rel29 landed: email limits, browser error reports, the lock for private production
+
+- `9b0336154`: CI 52439752909 green; `gate:task P5-14` PASS (unit 7306, integration 9165, E2E 118, 0 failed). Code on main is identical to that commit.
+- Security reviews: W2 approved after one HIGH (malformed error reports could use up the alert budget) and two MEDIUM fixed; the lock PASS, three LOW in `docs/plans/private-production.md` §10.
+- NOT VERIFIED: Deploy and staging (next), a real error report in Sentry, a production deploy with the list (H-144).
+- Skipped: local browser tests beyond the phone Chromium project (CI ran them), polish of the closed page.
+
+## 2026-12-29 (12:05 IST) — lane A — end of the autopilot run: rating flow finished, countries release 2 mostly built
+
+- W8 `addba79e9`, `4d98903bc`: 695 unit tests, 32 pixel7 E2E passed; compliance and design reviews PASS, points fixed. Screen 6's Linux baselines from CI run 52458590248, looked at.
+- W5 merged in `69d6fb74b` (C, D, E1, G): 2193 unit tests and typecheck pass; each step's integration, authz and pixel7 E2E runs passed on its own branch. Server logs measured read only: 24 to 336 MB on a normal day.
+- W4 `98e4aa1b4`: KI-299 fixed (test only). W6 `4dee6e7e5`: line 106.
+- NOT VERIFIED: CI on `98e4aa1b4`, `4d98903bc`, `69d6fb74b`, `4dee6e7e5`; `redemption.spec.ts:196` (iphone14, a known flaky one) and `foreign-numbers.spec.ts:30` (WebKit) were red once; no security review yet of W5's finished diff or of `4dee6e7e5`; signed-in pages and Sentry on staging after Deploy 52443755794 (Badshah).
+- Skipped: listed in AUTOPILOT_REPORT.
+
+## 2026-12-29 (12:50 IST) — lane A — PHASES.md is the tracker
+
+- `docs/PHASES.md` "Where we are now": the 8 go-live points with their steps, both lanes' work, the free items, what went live since 23 Dec; P5-11 to P5-14 and IC split into parts, ticked from SESSION_LOG and the plans. Lane B's lines are from its block of 28 Dec 23:29.
+- Rule in CLAUDE.md §1 and `/checkpoint` step 4; talha.syed's two answers in DECISIONS, T-29, C-237, `countries.md` step F. Docs only.
+
+## 2026-12-29 (12:52 IST) — lane B — state checked for talha.syed, five answers sent
+
+- Git: all 10 worktrees clean, no stash; `wip/fu-B-signout` local = pushed `7285de2f`, CI 52357277210 green; `gate:task` not run on it (last PASS is `99b84995`), pictures not done.
+- Point 6: `production.env` on the branch has the storage and audit names, all their secrets are in `gh secret list`; `ACCESS_ALLOWLIST_PRODUCTION` is missing (H-144).
+- Staging answers 200 on `/api/health/ready` and `/market`. H-143 prepared as one command for Badshah, not run.
+- NOT VERIFIED: Sentry since Deploy 52443755794, SSH from this laptop (key not loaded).
+
+## 2026-12-29 (13:13 IST) — lane B — checkpoint: sign-out release fitted onto the countries, pictures done
+
+- `wip/fu-B-signout-trial` `ea0213b0`: rebased onto `98e4aa1b`, conflicts in PortalShell, BottomNav, `production.env`, FOLLOWUPS resolved; 242 unit tests, `portal-shells.spec.ts` 51 passed, 18 skipped by design; both 1440 pictures looked at.
+- NOT VERIFIED: its CI, `gate:task P5-14`, H-143 (no result yet), SSH from this laptop, Sentry since 09:18.
+- Next: H-143's result, then land after IC-1 to IC-3; meanwhile W7.
+
+## 2026-12-29 (15:04 IST) — lane A — W4 and W8 joined into one release; stopped at the size limit
+
+- `wip/fu-A-countries1` `6cc9d71fe`: main and `wip/fu-A-rating` merged in, two conflicts resolved (FOLLOWUPS, `keyboard.spec.ts`). Pushed, the quick checks and Semgrep passed; its CI is 52491305940, running at 15:03.
+- CI read: 52459796876 (countries1), 52466117616 (rating) and 52465446305 (signin2) green; 52465436915 (countries2) red in `axe-sweep.spec.ts:740`, the join links 40 px high, fixed in `f1085a2b6`.
+- NOT VERIFIED: the combined tree in CI and `gate:task`; `f1085a2b6` in a browser. E2 and F of countries release 2 only read, no code.
+- Next: CI and `gate:task P5-14` on `6cc9d71fe`, then land and check staging.
+
+## 2026-12-29 (15:20 IST) — lane B — H-143: two of three pass, cause of the third found, fix built
+
+- Badshah's run: newest dump PASS; point in time 23:12Z PASS (35 WAL files); 22:30Z FAIL (2,608 WAL files).
+- Same image, made-up data, 400 WAL files: 1 GB of room stops with "No space left on device", 4 GB more room passes. `wip/fu-B-pitrroom` `31bbe4af`: tests failed first, then 44 of 44, typecheck and lint clean.
+- NOT VERIFIED: test 3 on the real backup with the fix, CI. Next: Badshah repeats test 3.
+
+## 2026-12-29 (16:02 IST) — lane B — H-143 test 3: second cause found, fixed
+
+- Second real run of test 3 (more room): FAIL, "the archived WAL ends before 22:30Z", though 2,608 files up to about 23:00Z were fetched.
+- Reproduced with wal-g and made-up data: replay breaks at 247 files, `pthread_create failed`; with `--init` and 4 GB 607 of 607 files, with `--init` and 1 GB "No space left" at 334. `wip/fu-B-pitrroom` `c6d71c5f`, KI-400.
+- NOT VERIFIED: test 3 on the real backup, CI, `test:int backup-pitr`. Next: Badshah repeats test 3.
+
+## 2026-12-29 (16:41 IST) — lane A — countries release 1 and the rating flow on staging
+
+- `gate:task P5-14` PASS on `6cc9d71fe` (unit 7390, integration 9198, e2e 133); CI 52491305940 green; merge `dbca4d9d1`, main CI 52504628319 green.
+- Deploy 52505359094: attempt 1 cancelled after 5 min in GitHub's checkout, attempt 2 success. Staging: 24 addresses as before, 12 pages in a phone browser without an error of ours.
+- Countries release 2: flaky guard test fixed (KI-295; 1 failed before, 29 pass after), E2 helper with tests, pushed as `15c259123`; CI 52505475761 not finished.
+- NOT VERIFIED: signed-in pages, Sentry. Next: H-143 passed → server work; else step E2's forms.

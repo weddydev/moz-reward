@@ -68,10 +68,11 @@ function productionRules(): { allow: string[]; disallow: string[] } {
  * robots.txt for one deployment (P5-08). Production: everything a visitor may open is allowed (`/`, `/s/*`,
  * `/offers`, `/join`, `/legal/*`, …); the customer app, the dashboard, admin, the API and the per-user pages are
  * disallowed, derived from the portal route table so a new signed-in route is covered without an edit here; the
- * sitemap sits on the app's own origin. Staging, local and test disallow everything and name no sitemap.
+ * sitemap sits on the app's own origin. Staging, local and test disallow everything and name no sitemap; so does production
+ * while it is private (W3).
  */
-export function robotsRules(appEnv: SeoAppEnv, appUrl: string): RobotsRules {
-  if (appEnv !== "production") return { rules: { userAgent: "*", disallow: "/" } };
+export function robotsRules(appEnv: SeoAppEnv, appUrl: string, sitePrivate = false): RobotsRules {
+  if (appEnv !== "production" || sitePrivate) return { rules: { userAgent: "*", disallow: "/" } };
   const { allow, disallow } = productionRules();
   return {
     rules: { userAgent: "*", allow, disallow },

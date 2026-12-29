@@ -28,6 +28,7 @@ import { lookupViewSession, viewAsScopeFor } from "@/server/authz/view-as";
 import { env } from "@/server/env";
 import { type OpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
 import { currentAdminAccess } from "@/server/security/admin-access";
+import { siteIsPrivate } from "@/server/security/site-access";
 import { isEnabled } from "@/server/services/flags";
 import { endExpiredView } from "@/server/services/view-as";
 import { activeShopCookie } from "./active-shop";
@@ -145,6 +146,7 @@ async function decide(
     now: new Date(),
     allowlist: (await currentAdminAccess()).allowlist,
     viewAs: view ? { shopId: view.shopId, expired: view.expired } : null,
+    sitePrivate: siteIsPrivate(),
   });
   if (d.kind === "redirect") redirect(d.to);
   if (d.kind === "forbidden") forbidden();
@@ -168,7 +170,7 @@ async function decide(
 
 const returnPathOfRoute = (route: PortalRoute): string => route.path;
 
-/** Customer portal page: a visitor on a public page gets `null`; a signed-in page redirects visitors. */
+/** Customer portal page: a visitor on a public page gets `null` (or `/not-open` while the site is private); a signed-in page redirects visitors. */
 export async function gateCustomerRoute(
   path: CustomerRoute["path"],
   ctx: GateCtx = {},
@@ -293,6 +295,7 @@ export async function signedInStaffDestination(): Promise<string | null> {
     shopCookie: await readShopCookie(),
     now: new Date(),
     allowlist: (await currentAdminAccess()).allowlist,
+    sitePrivate: siteIsPrivate(),
   });
   return d.kind === "allow" ? path : null;
 }

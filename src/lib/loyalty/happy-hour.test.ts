@@ -4,7 +4,6 @@ import {
   activeWindowAt,
   asHappyHourPercent,
   canonicalHappyHours,
-  describeHappyHourChange,
   HAPPY_HOUR_MESSAGES,
   HAPPY_HOUR_CLOCKS,
   type HappyHourClock,
@@ -22,17 +21,16 @@ import {
   minutesOf,
   multiplierLabel,
   NO_HAPPY_HOURS,
-  suggestNewWindow,
   nextChangeAt,
   nextWindowAfter,
   sameHappyHours,
   type StoredHappyHours,
   timeLabel,
-  toShopClock,
   weekdayOf,
   windowLabel,
   windowSpan,
 } from "./happy-hour";
+import { describeHappyHourChange, suggestNewWindow, toShopClock } from "./happy-hour-edit";
 import { type ProgrammeVersion, TEMPLATES } from "./programme";
 import {
   oldActiveWindowAt,

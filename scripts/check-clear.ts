@@ -7,7 +7,11 @@
  *   1. nothing unsaved locally (clean tree, no stash);
  *   2. the current branch and main are on GitHub (upstream set, nothing ahead);
  *   3. the handoff on origin/main is current: PROGRESS "Last updated" and a SESSION_LOG entry are dated
- *      today, and when work sits on a wip branch, PROGRESS names that branch and its pushed HEAD.
+ *      today, and when work sits on a wip branch, PROGRESS names that branch and its pushed HEAD;
+ *   4. the folder the next chat opens in (the main worktree) holds origin/main's CLAUDE.md and commands: a chat
+ *      loads them from disk, so an old copy means old rules (29 Dec 2026).
+ * A checkout without a branch is fine when its commit is on origin/main; an untracked file is fine when the
+ * handoff names it (the human's own file).
  * In parallel mode (PX-01, progress/PARALLEL.md on origin/main says `Mode: parallel`) the "Last updated" and
  * branch/HEAD checks read this developer's lane block in PROGRESS (`### Lane A · …`) instead of the whole file.
  */
@@ -28,6 +32,8 @@ export type ClearFacts = {
   sessionLog: string; // origin/main:progress/SESSION_LOG.md
   parallel?: string; // origin/main:progress/PARALLEL.md ("" when absent)
   user?: string; // git user.name
+  headOnMain?: boolean; // HEAD is an ancestor of origin/main
+  chatFolder?: { path: string; stale: readonly string[] } | undefined; // main worktree; rule files unlike origin/main's
 };
 
 export type Check = { name: string; ok: boolean; detail: string };
@@ -47,31 +53,46 @@ export function clearChecks(f: ClearFacts): Check[] {
   const handoff = lane ? laneBlock(f.progress, lane.id) : f.progress;
   const where = lane ? `lane ${lane.id} block of PROGRESS` : "PROGRESS";
   const lastUpdated = /^- \*\*Last updated:\*\*(.*)$/m.exec(handoff)?.[1] ?? "";
-  const onWip = f.branch !== "main";
+  const detached = f.branch === "";
+  const onWip = !detached && f.branch !== "main";
+  const named = (line: string) => {
+    const file = /^\?\? "?(.+?)"?$/.exec(line)?.[1];
+    return file !== undefined && handoff.includes(file);
+  };
+  const dirty = f.dirty.filter((line) => !named(line));
+  const stale = f.chatFolder?.stale ?? [];
   const checks: Check[] = [
     {
       name: "working tree clean",
-      ok: f.dirty.length === 0,
+      ok: dirty.length === 0,
       detail:
-        f.dirty.length === 0
+        dirty.length === 0
           ? ""
-          : `${String(f.dirty.length)} changed: ${f.dirty.slice(0, 5).join(", ")}`,
+          : `${String(dirty.length)} changed: ${dirty.slice(0, 5).join(", ")}`,
     },
     {
       name: "no stashed work",
       ok: f.stashes === 0,
       detail: f.stashes ? `${String(f.stashes)} stash(es)` : "",
     },
-    {
-      name: `branch ${f.branch} pushed`,
-      ok: f.upstream !== null && f.aheadOfUpstream === 0,
-      detail:
-        f.upstream === null
-          ? "no upstream: push with -u"
-          : f.aheadOfUpstream > 0
-            ? `${String(f.aheadOfUpstream)} commit(s) not on ${f.upstream}`
-            : "",
-    },
+    detached
+      ? {
+          name: "HEAD without a branch is on origin/main",
+          ok: f.headOnMain === true,
+          detail: f.headOnMain
+            ? ""
+            : "its commits are on no branch: `git switch -c wip/<id>`, push",
+        }
+      : {
+          name: `branch ${f.branch} pushed`,
+          ok: f.upstream !== null && f.aheadOfUpstream === 0,
+          detail:
+            f.upstream === null
+              ? "no upstream: push with -u"
+              : f.aheadOfUpstream > 0
+                ? `${String(f.aheadOfUpstream)} commit(s) not on ${f.upstream}`
+                : "",
+        },
     {
       name: "main pushed",
       ok: f.mainAheadOfOrigin === 0,
@@ -90,6 +111,17 @@ export function clearChecks(f: ClearFacts): Check[] {
       detail: "",
     },
   ];
+  if (f.chatFolder) {
+    checks.push({
+      name: "the next chat's folder has main's rules",
+      ok: stale.length === 0,
+      detail:
+        stale.length === 0
+          ? ""
+          : `${f.chatFolder.path} has old ${stale.slice(0, 5).join(", ")}: once its work is pushed, ` +
+            "`git switch --detach origin/main` there",
+    });
+  }
   if (onWip) {
     checks.push({
       name: `handoff names ${f.branch} and its HEAD ${f.head}`,
@@ -107,6 +139,16 @@ export function clearChecks(f: ClearFacts): Check[] {
 function git(args: string[]): { out: string; ok: boolean } {
   const r = spawnSync("git", args, { encoding: "utf8" });
   return { out: r.stdout.trim(), ok: r.status === 0 };
+}
+
+const RULE_FILES = ["CLAUDE.md", "AGENTS.md", ".claude"];
+
+function chatFolder(): ClearFacts["chatFolder"] {
+  // The first entry is always the main worktree.
+  const path = /^worktree (.+)$/m.exec(git(["worktree", "list", "--porcelain"]).out)?.[1];
+  if (!path) return undefined;
+  const diff = git(["-C", path, "diff", "--name-only", "origin/main", "--", ...RULE_FILES]);
+  return { path, stale: diff.ok ? diff.out.split("\n").filter(Boolean) : ["rules (unreadable)"] };
 }
 
 function gatherFacts(): ClearFacts {
@@ -130,6 +172,8 @@ function gatherFacts(): ClearFacts {
     sessionLog: git(["show", "origin/main:progress/SESSION_LOG.md"]).out,
     parallel: git(["show", "origin/main:progress/PARALLEL.md"]).out,
     user: git(["config", "user.name"]).out,
+    headOnMain: git(["merge-base", "--is-ancestor", "HEAD", "origin/main"]).ok,
+    chatFolder: chatFolder(),
   };
 }
 

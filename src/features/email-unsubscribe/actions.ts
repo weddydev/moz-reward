@@ -18,6 +18,7 @@ const LINK = publicScope("weekly email one-click unsubscribe: the signed token i
 export const weeklyUnsubscribeAction = defineAction({
   name: "email.weekly-unsubscribe",
   public: true,
+  openWhilePrivate: true,
   input: z.object({ token: z.string().max(200) }).strict(),
   authorize: () => Promise.resolve(LINK),
   handler: async ({ token }, _scope, { ip }): Promise<{ done: true }> => {

@@ -17,18 +17,18 @@ export type RatingChoice = (typeof RATING_CHOICES)[number];
  * The equal choices (reference `.rate-actions`): they pop in again for every new rating (.5 s spring, the second
  * .06 s later) and are the same for 1 to 5. Before a rating they keep their space, invisible and inert.
  */
-export function RatingChoices({
+export function RatingChoices<Choice extends string>({
   rating,
   onChoice,
-  choices = RATING_CHOICES,
+  choices,
   disabled = [],
 }: {
   /** 0 = not rated yet, else 1–5. */
   rating: number;
-  onChoice?: (choice: RatingChoice) => void;
-  /** A shop without a Google Place ID has only the second. */
-  choices?: readonly RatingChoice[];
-  disabled?: readonly RatingChoice[];
+  onChoice?: (choice: Choice) => void;
+  /** The buttons' labels, in order: `RATING_CHOICES`, one of them, or the review pop-up's own two (P5-14 W8). */
+  choices: readonly Choice[];
+  disabled?: readonly Choice[];
 }): React.JSX.Element {
   const actions = useRef<HTMLDivElement>(null);
   const shown = useRef(rating);

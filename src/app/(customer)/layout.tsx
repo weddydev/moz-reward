@@ -1,5 +1,5 @@
 import "@/features/portal/shell/customer-shell.css";
-import { PortalShell } from "@/features/portal/PortalShell";
+import { CustomerShell } from "@/features/portal/CustomerShell";
 import { customerNav } from "@/features/portal/routes";
 import { CustomerRealtime } from "@/features/realtime/CustomerRealtime";
 import { FeedbackSender } from "@/features/reviews/FeedbackSender";
@@ -28,9 +28,9 @@ export default async function CustomerLayout({
       {/* P1-11: sends "Request points" taps queued while offline, with their keys, once back online. */}
       {gate.principal ? <QueuedRequestSender userId={gate.principal.userId} /> : null}
       {gate.principal ? <FeedbackSender userId={gate.principal.userId} /> : null}
-      <PortalShell nav={customerNav(market)} chrome={chrome}>
+      <CustomerShell nav={customerNav(market)} chrome={chrome}>
         {children}
-      </PortalShell>
+      </CustomerShell>
     </>
   );
 }

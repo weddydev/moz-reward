@@ -29,16 +29,46 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 12:00 (talha.syed, this run only) · restart timer 09:06
+Run: 2026-12-29 · started 07:18 · ended 12:05 (talha.syed is back and asked for the stop)
 ### Summary
-Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
+W1, W2 and W3 are done and on staging where they belong there (W1's branch waits for the server work). Built but not landed: the countries' first release, the rating flow, and most of the countries' second release; lane A's next release is possible from 30 Dec. Go-live: 2 of 8 points done, the next one waits for the restore test (H-143). Still running at the end: CI only.
 ### Done
-- none yet
+- W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
+- W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
+- W2 built, `9f6a438ca`: production may send 300 emails a day and staging 100; browser error reports on for production only. A privacy fault fixed on the way: names from button labels no longer reach the error reports. Not landed yet
+- W3, the lock, step A: `f08278612`; while production is private, only listed addresses can open an account. Closing the public pages is in work
+- W2 finished and fully approved, `94fb87199`
+- W3, the lock: public pages closed, `8e5520031`, security review passed with three small notes; the deploy part and the full gate are in work on `wip/fu-A-rel29`
+- W4, countries: a switch per country `4906929a3`, 3 Featured places per country `465b39db2`; one country at a time on Offers is in work
+- **On staging, checked 09:28:** the joint release (email limits, browser error reports, the lock), Deploy 52443755794; every public page answers as before
+- W4, countries: customers see one country at a time on Offers, `2c2eebdeb`; happy hours on the shop's clock in work
+- W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
+- W5, countries release 2: legal texts per country written as drafts, `e39cc9efe`; terms and 18+ in work
+- W4, countries release 1: all five steps built and security reviewed; three customer pages brought back under their size limits
+- W8, the rating flow: built and proven in a phone browser, `4ebe9c514`; two reviews running
+- W5: joining asks for the terms, and 18+ abroad, proven in a phone browser, `38df8bf55`; billing database `cf8e5e87f`; Market UK only and billing services in work
+- W8, the rating flow: finished, `addba79e9`; both reviews passed and their points fixed; new pictures of screen 6 `4d98903bc`
+- W5, countries: Market UK only `d973bb824`, "Featured · Ad" `e59bba122`, logs 180 days with incident steps and privacy records `45ce28fa4` (a leak of visitor IP addresses into the log on a 502 stopped on the way), invoices and mails in the shop's currency `1f6667180`, tax number `595c8faa2`; all merged in `69d6fb74b`. Left: admin screens, prices, one journey per country, gate, security review
+- W6: re-sending an owner invite needs a fresh code, `4dee6e7e5`; one line was done already, four are open
+### Skipped, to be faster
+- W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
+- Everywhere: local browser tests beyond the phone Chromium project, visual and wording polish, some 1440 screenshots, macOS pictures of screen 6
+- One full gate for the joint release instead of one per branch; no second security round on corrected briefs or on medium and small findings; no repeat of tests that had passed
+- The Offers scale test with a country filter; why the page sizes had grown
 ### Parked (needs you)
+- H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
+- My mistake: a staging check printed the staging login in this local chat (not in the repo). Badshah decides whether it is changed, as on 24 Dec
+- Emails, left to Claude: staging 300 a day, production 100 until launch, then production gets nearly all
+- W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
+- **Answered 29 Dec, DECISIONS:** Two shop dashboard pages are about 1% over your size limits (208.7 of 207.0 KB and 215.5 of 214.2), as main already was before today. Suggested: accept for now; a cheap trim is in the follow-ups. Went with: no limit changed
+- **Answered 29 Dec, DECISIONS:** For the client: prices in SAR, INR and PKR. Went with: "Price agreed with you before you pay" until an admin enters them
+- **Answered 29 Dec, DECISIONS:** For the client: the name of the privacy contact. Went with: a placeholder
+- W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
+- W3: the sign-in page says "Moz Rewards is open by invitation for now" to everyone while private. Went with: yes
 - The client's answers to questions 18 to 20 in HUMAN_TASKS (first country, legal advisers, prices per currency); went with: not waiting
 ### Awaiting sign-off
 - none
