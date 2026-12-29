@@ -23,6 +23,7 @@ GRANT SELECT (currency, monthly_minor, lifetime_minor, updated_at) ON plan_price
 GRANT UPDATE (monthly_minor, lifetime_minor, updated_by) ON plan_prices TO moz_app;--> statement-breakpoint
 ALTER TABLE plan_prices ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE plan_prices FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+-- rls: open plan_prices — public prices: `/join` shows them to visitors; who saved them has no read grant
 CREATE POLICY plan_prices_read ON plan_prices AS PERMISSIVE FOR SELECT TO moz_app USING (true);--> statement-breakpoint
 CREATE POLICY plan_prices_owner_update ON plan_prices AS PERMISSIVE FOR UPDATE TO moz_app
   USING ((SELECT app_admin_role()) = 'owner')
