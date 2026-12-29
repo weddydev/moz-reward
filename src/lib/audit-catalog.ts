@@ -136,6 +136,7 @@ export const AUDIT_CATALOG = {
   "invoice.download": entry("Invoice downloaded", "invoice", "billing"),
   "invoice.download_not_ready": entry("Invoice download asked before ready", "invoice", "billing"),
   "invoice_settings.save": entry("Invoice settings saved", "invoice_settings", "billing"),
+  "plan_prices.save": entry("Prices outside the UK saved", "plan_prices", "billing", S),
   "credit_note.issue": entry("Credit note issued", "credit_note", "billing", S),
   "credit_note.download": entry("Credit note downloaded", "credit_note", "billing"),
   "featured_slot.create": entry("Featured slot booked", "featured_slot", "billing"),

@@ -2,6 +2,7 @@ import { symmetricEncrypt } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { beforeAll, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import type { ActionResult } from "@/server/actionTemplate";
 import { hotp } from "@/server/auth/totp";
 import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -27,7 +28,7 @@ const {
   resendOwnerInviteAction,
   stepUpForActivationAction,
 } = await import("@/features/admin/applications/actions");
-const { recordRenewalAction, saveInvoiceSettingsAction } =
+const { recordRenewalAction, saveInvoiceSettingsAction, savePlanPricesAction } =
   await import("@/features/admin/plans/actions");
 const { GET: adminInvoice } = await import("@/app/api/admin/invoices/[id]/route");
 const { GET: shopInvoice } = await import("@/app/api/shops/[shopId]/invoices/[id]/route");
@@ -140,6 +141,11 @@ authzMatrix("recordRenewalAction", {
 authzMatrix("saveInvoiceSettingsAction", {
   allow: ["admin_owner"],
   run: () => saveInvoiceSettingsAction(SETTINGS),
+});
+
+authzMatrix("savePlanPricesAction", {
+  allow: ["admin_owner"],
+  run: () => savePlanPricesAction(NO_PLAN_PRICES),
 });
 
 authzMatrix("GET /api/admin/invoices/[id]", {

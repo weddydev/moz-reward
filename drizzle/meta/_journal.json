@@ -1163,6 +1163,13 @@
       "when": 1798518903011,
       "tag": "0165_ic_5_billing_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1798563169628,
+      "tag": "0166_ic_5_plan_prices",
+      "breakpoints": true
     }
   ]
 }

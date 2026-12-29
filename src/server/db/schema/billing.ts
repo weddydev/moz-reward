@@ -294,6 +294,33 @@ export const shopTaxNumbers = pgTable(
   (t) => [check("shop_tax_numbers_shape", sql`${t.taxNumber} ~ '^[A-Z0-9-]{5,20}$'`)],
 );
 
+/**
+ * IC-5: the plan prices outside the UK, one row per currency (0166 creates all three). Everyone may read them (`/join`
+ * shows them), the admin owner alone changes them; NULL = no price set. `updated_by` has no read grant: it is an
+ * admin's id. It is NULL until the first save.
+ */
+export const planPrices = pgTable(
+  "plan_prices",
+  {
+    currency: text().$type<Exclude<Currency, "GBP">>().primaryKey(),
+    monthlyMinor: integer(),
+    lifetimeMinor: integer(),
+    updatedBy: uuid(),
+    updatedAt: tz().defaultNow().notNull(),
+  },
+  (t) => [
+    check("plan_prices_currency", sql`${t.currency} IN ('SAR', 'INR', 'PKR')`),
+    check(
+      "plan_prices_monthly",
+      sql`${t.monthlyMinor} BETWEEN 1 AND CASE ${t.currency} WHEN 'SAR' THEN 50000000 WHEN 'INR' THEN 1000000000 ELSE 2000000000 END`,
+    ),
+    check(
+      "plan_prices_lifetime",
+      sql`${t.lifetimeMinor} BETWEEN 1 AND CASE ${t.currency} WHEN 'SAR' THEN 50000000 WHEN 'INR' THEN 1000000000 ELSE 2000000000 END`,
+    ),
+  ],
+);
+
 export type PlanRow = typeof plans.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
 export type InvoiceRow = typeof invoices.$inferSelect;

@@ -833,6 +833,7 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   invoice_counter: "shop billing counter",
   invoice_settings: "the platform's invoice details",
   invoices: "shop billing documents",
+  plan_prices: "the platform's plan prices outside the UK, not about a customer",
   featured_slots: "paid homepage placements for shops (P3-05), not about a customer",
   job_cursors: "worker bookkeeping: where a scan stopped (P2-C close M4); no personal data",
   job_heartbeats: "worker health",
