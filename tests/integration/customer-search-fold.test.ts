@@ -313,7 +313,6 @@ describe("[P5-14] a term the app counts and the database refuses", () => {
         after: null,
         limit: 25,
         ip: IP,
-        phoneCountries: ["GB"],
       }),
     ).toEqual({ rows: [], next: null, searchTooShort: true });
   });

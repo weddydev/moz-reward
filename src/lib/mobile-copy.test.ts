@@ -25,6 +25,14 @@ describe("[DI-02] what the mobile field says", () => {
     const all = ["GB", "SA", "IN", "PK"] as const;
     expect(mobileRefusalMessage("not-mobile", all)).toBe(DEMO_MOBILE_ONLY);
     expect(mobileRefusalMessage("country-code", all)).toBe(COUNTRY_CODE_NEEDED);
+    // [IC-1] A country that is off is not named.
+    const two = ["GB", "PK"] as const;
+    expect(mobileRefusalMessage("not-mobile", two)).toBe(
+      "Enter a mobile number from the UK or Pakistan.",
+    );
+    expect(mobileRefusalMessage("country-code", two)).toBe(
+      "Include your country code (+44 or +92), so we know which country your number is from.",
+    );
     expect(mobileFieldCopy("Saudi Arabia")).toEqual({
       label: "Mobile number",
       empty: "Please enter your mobile number.",

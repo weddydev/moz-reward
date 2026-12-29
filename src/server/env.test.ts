@@ -225,6 +225,21 @@ describe("[P0-02] server env", () => {
     }
   });
 
+  it("[IC-1] SHOP_COUNTRIES: SA, IN, PK in any environment; empty = the UK only; anything else stops the boot by name", () => {
+    expect(parseServerEnv(base).SHOP_COUNTRIES).toBeUndefined();
+    expect(parseServerEnv({ ...base, SHOP_COUNTRIES: "" }).SHOP_COUNTRIES).toBeUndefined();
+    for (const good of ["SA", "SA,PK", "SA,IN,PK", "PK,IN"]) {
+      expect(parseServerEnv({ ...base, SHOP_COUNTRIES: good }).SHOP_COUNTRIES).toBe(good);
+    }
+    for (const APP_ENV of ["staging", "production"]) {
+      const e = parseServerEnv({ ...prod, APP_ENV, SHOP_COUNTRIES: "SA,IN,PK" });
+      expect(e.SHOP_COUNTRIES).toBe("SA,IN,PK");
+    }
+    for (const bad of ["GB", "GB,SA", "FR", "sa", "SA,SA", "SA, IN", "SA,", ",", "1"]) {
+      expect(() => parseServerEnv({ ...base, SHOP_COUNTRIES: bad }), bad).toThrow(/SHOP_COUNTRIES/);
+    }
+  });
+
   it("[DI-06] PLAY_STORE_URL: unset or blank = no Play link; only a Google Play listing is accepted", () => {
     expect(parseServerEnv(base).PLAY_STORE_URL).toBeUndefined();
     expect(parseServerEnv({ ...base, PLAY_STORE_URL: "" }).PLAY_STORE_URL).toBeUndefined();

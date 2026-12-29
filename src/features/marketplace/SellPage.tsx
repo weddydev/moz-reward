@@ -117,7 +117,7 @@ export function SellPage({
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
   edit?: { listingId: string; version: number };
-  /** DI-03: the currencies a new listing may use (pounds only outside demo mode). */
+  /** DI-03: the currencies a new listing may use (pounds only while just the UK is on). */
   currencies?: readonly Currency[];
   /** P4-03: for a new listing, this London month and any under-18 answer still locking the question. */
   age?: { today: YearMonth; refusal: AgeRefusal | null };

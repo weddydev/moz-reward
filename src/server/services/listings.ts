@@ -124,12 +124,12 @@ async function checkPlace(input: {
   return { lng: found.centre.lng, lat: found.centre.lat };
 }
 
-/** Outside demo mode a listing has a UK number and a price in pounds; the form only offers what is allowed. */
+/** With only the UK on, a listing has a UK number and a price in pounds; the form only offers what is allowed. */
 const UK_ONLY: readonly CountryCode[] = ["GB"];
 
 /**
  * DI-03: the currency a new listing asks for and the number it gives, against the countries this request may use
- * (`countries`, decided by the server from demo mode). A tampered form is refused under the field's own name.
+ * (`countries`, decided by the server from SHOP_COUNTRIES). A tampered form is refused under the field's own name.
  */
 function checkCountries(
   input: { currency?: ListingInput["currency"]; phone?: string | undefined },

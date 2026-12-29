@@ -1,8 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { activateApplicationAction } from "@/features/admin/applications/actions";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import { COMPANY_NUMBER_MESSAGE, PIN_REQUIRED } from "@/lib/registration";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import type { AdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { applications, shops } from "@/server/db/schema";
@@ -10,14 +12,13 @@ import type * as EnvModule from "@/server/env";
 import type { AppError } from "@/server/errors";
 import type * as PostcodesModule from "@/server/integrations/postcodes";
 import { TURNSTILE_BYPASS_TOKEN } from "@/server/security/turnstile";
-import { APPLICATION_MESSAGES } from "@/server/services/applications";
 import { type ApplicationSubmission, submitApplication } from "@/server/services/registration";
 import { testEmail } from "../fixtures/auth";
 import { activate, activation, admin, makeApplication, setSettings } from "../support/billing";
 
 /**
  * [DI-01] A shop outside the UK (phase DI, the international demo): the country rules of `/join` against the real
- * database and limiter, demo mode switched by the env (`vi.stubEnv`, read at call time), and the approval copying the
+ * database and limiter, the countries switched by the env (IC-1) (`vi.stubEnv`, read at call time), and the approval copying the
  * applications.country column (security design check M2, L8).
  */
 const lookups = vi.hoisted(() => ({ calls: 0 }));
@@ -31,6 +32,7 @@ vi.mock("@/server/integrations/postcodes", async (importOriginal) => {
     },
   };
 });
+vi.mock("next/headers", () => ({ headers: () => Promise.resolve(new Headers()) }));
 const appEnv = vi.hoisted(() => ({ production: false }));
 vi.mock("@/server/env", async (importOriginal) => {
   const actual = await importOriginal<typeof EnvModule>();
@@ -104,8 +106,8 @@ afterEach(() => {
 });
 
 describe("[DI-01] /join outside the UK", () => {
-  it("demo mode off: a Saudi application is refused on its country field, and nothing is stored", async () => {
-    vi.stubEnv("DEMO_MODE", "");
+  it("[IC-1] no country on: a Saudi application is refused on its country field, and nothing is stored", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "");
     const input = abroad("SA");
     const err = await refusal(submit(input));
     expect(err.code).toBe("VALIDATION");
@@ -114,8 +116,8 @@ describe("[DI-01] /join outside the UK", () => {
     expect(lookups.calls).toBe(0);
   });
 
-  it("demo mode on: Saudi, Indian and Pakistani shops apply with no postal code, and postcodes.io is never called", async () => {
-    vi.stubEnv("DEMO_MODE", "1");
+  it("[IC-1] all on: Saudi, Indian and Pakistani shops apply with no postal code, and postcodes.io is never called", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     for (const country of ["SA", "IN", "PK"] as const) {
       const input = abroad(country);
       expect(await submit(input)).toEqual({ status: "received" });
@@ -129,7 +131,7 @@ describe("[DI-01] /join outside the UK", () => {
   });
 
   it("keeps a typed postal code in the country's shape, still without a lookup", async () => {
-    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     const input = abroad("IN", { postcode: "110 001" });
     expect(await submit(input)).toEqual({ status: "received" });
     expect((await rowFor(input.email))?.payload.postcode).toBe("110001");
@@ -138,16 +140,27 @@ describe("[DI-01] /join outside the UK", () => {
     expect(lookups.calls).toBe(0);
   });
 
-  it("asks for the pin, and refuses one outside the country", async () => {
+  it("[IC-1] SA and PK on: an Indian application is refused by the server; DEMO_MODE alone opens nothing", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,PK");
+    expect(await submit(abroad("PK"))).toEqual({ status: "received" });
+    const india = await refusal(submit(abroad("IN")));
+    expect(india.fieldErrors?.["country"]?.[0]).toBe("Choose the country your shop is in.");
+    vi.stubEnv("SHOP_COUNTRIES", "");
     vi.stubEnv("DEMO_MODE", "1");
+    const demo = await refusal(submit(abroad("PK")));
+    expect(demo.fieldErrors?.["country"]?.[0]).toBe("Choose the country your shop is in.");
+  });
+
+  it("asks for the pin, and refuses one outside the country", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     const none = await refusal(submit(abroad("SA", { pin: null })));
     expect(none.fieldErrors?.["pin"]?.[0]).toBe(PIN_REQUIRED);
     const away = await refusal(submit(abroad("PK", { pin: { lat: 51.5074, lng: -0.1278 } })));
     expect(away.fieldErrors?.["pin"]?.[0]).toBe("The pin isn't in Pakistan.");
   });
 
-  it("refuses a tampered country even in demo mode", async () => {
-    vi.stubEnv("DEMO_MODE", "1");
+  it("refuses a tampered country with every country on", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     for (const country of ["US", "sa", "", "GBR"]) {
       const err = await refusal(submit(abroad("SA", { country })));
       expect(err.fieldErrors?.["country"]?.[0], country).toBe(
@@ -157,7 +170,7 @@ describe("[DI-01] /join outside the UK", () => {
   });
 
   it("a company registration number is free text outside the UK", async () => {
-    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     const input = abroad("IN", { companiesHouseNumber: "U72900KA2010PTC123456" });
     expect(await submit(input)).toEqual({ status: "received" });
     const err = await refusal(submit(abroad("SA", { companiesHouseNumber: "<script>" })));
@@ -165,7 +178,7 @@ describe("[DI-01] /join outside the UK", () => {
   });
 
   it("back to the UK, the UK rules run again: the postcode is looked up and required", async () => {
-    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     const uk = abroad("SA", {
       country: "GB",
       phone: "07911 123456",
@@ -188,7 +201,9 @@ describe("[DI-01] approval copies the country", () => {
     await setSettings();
   });
 
-  it("each demo country becomes the shop's country; a hand-written payload country has no effect", async () => {
+  it("[IC-1] each country that is on becomes the shop's country, on production too; a hand-written payload country has no effect", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
+    appEnv.production = true;
     for (const country of ["SA", "IN", "PK"] as const) {
       const app = await makeApplication({
         country,
@@ -210,16 +225,29 @@ describe("[DI-01] approval copies the country", () => {
     expect(ukShop?.country).toBe("GB");
   });
 
-  it("production refuses to approve a shop outside the UK, and nothing is written (L8)", async () => {
-    const app = await makeApplication({ country: "SA", payload: { postcode: null } });
-    appEnv.production = true;
+  it("[IC-1] a country that is off can't be approved, by the service or the action, and nothing is written (L1)", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,PK");
+    const app = await makeApplication({ country: "IN", payload: { postcode: null } });
     let err: AppError | undefined;
     try {
       await activate(finance, activation(app.id));
     } catch (e) {
       err = e as AppError;
     }
-    expect(err?.message).toBe(APPLICATION_MESSAGES.demoCountryOnly);
+    expect(err?.message).toBe("Shops in India are switched off.");
+    const sessionId = `sess-${newId()}`;
+    const principal = await loadPrincipal({
+      userId: finance.userId,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    const answer = await runAsPrincipal({ ...principal, sessionId }, () =>
+      activateApplicationAction(activation(app.id)),
+    );
+    expect(answer).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", message: "Shops in India are switched off." },
+    });
     const [row] = await db()
       .select({ status: applications.status })
       .from(applications)

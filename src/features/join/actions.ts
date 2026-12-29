@@ -5,7 +5,7 @@ import { z } from "zod";
 import { INVITE_REF_MAX } from "@/lib/referral-invite";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { AppError, isAppError } from "@/server/errors";
 import { limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { type JoinProfile, joinShop } from "@/server/services/join";
@@ -86,8 +86,8 @@ export const joinShopAction = defineAction({
     if (!tx) throw new Error("join.shop runs in a transaction");
     const result = await joinShop(
       scope,
-      // The server decides which countries' numbers it takes (demo mode on this request), never the form.
-      { ...input, phoneCountries: allowedCountries(await demoModeForRequest()) },
+      // The server decides which countries' numbers it takes (SHOP_COUNTRIES), never the form.
+      { ...input, phoneCountries: await shopCountriesForRequest() },
       tx,
     );
     // P1-A QA-MAJ1: the router kept the non-member landing from before the join, so browser back showed

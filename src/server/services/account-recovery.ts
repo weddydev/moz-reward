@@ -1,6 +1,6 @@
 import "server-only";
 import { normaliseMemberId } from "@/lib/codes";
-import type { CountryCode } from "@/lib/countries";
+import { COUNTRY_CODES } from "@/lib/countries";
 import { maskEmail } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { ADMIN_CODE_HINT, DEMO_MOBILE_ONLY, type MobileRefusal } from "@/lib/mobile-copy";
@@ -61,7 +61,6 @@ export const RECOVERY_MESSAGES = {
   stepUp: "Confirm it's you with your authenticator app, then approve again.",
   finished: "This request has already finished.",
   memberId: "Enter the 6-character member ID.",
-  phone: "Enter a UK mobile number.",
   email: "Enter a valid email address.",
   shop: "Choose the shop they visited last.",
 } as const;
@@ -119,15 +118,11 @@ export type OpenRecoveryInput = {
   shopId: string;
   newEmail: string;
   ip: string;
-  /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
-  phoneCountries: readonly CountryCode[];
 };
 
-/** Why the typed number can't be a proof at all; with the UK the only country, today's words. */
-function phoneProblem(reason: MobileRefusal, allowed: readonly CountryCode[]): string {
-  if (!allowed.some((c) => c !== "GB")) return RECOVERY_MESSAGES.phone;
-  return reason === "country-code" ? ADMIN_CODE_HINT : DEMO_MOBILE_ONLY;
-}
+/** Why the typed number can't be a proof at all. A stored one can, whatever countries are on (IC-1, M2). */
+const phoneProblem = (reason: MobileRefusal): string =>
+  reason === "country-code" ? ADMIN_CODE_HINT : DEMO_MOBILE_ONLY;
 
 type CleanOpen = { memberId: string; phoneHash: string; shopId: string; newEmail: string };
 
@@ -138,9 +133,9 @@ function cleanOpenInput(input: OpenRecoveryInput): CleanOpen {
   if (!memberId) errors.memberId = [RECOVERY_MESSAGES.memberId];
   const phone = parseMobile(input.phone, {
     defaultCountry: "GB",
-    allowed: input.phoneCountries,
+    allowed: COUNTRY_CODES,
   });
-  if (!phone.ok) errors.phone = [phoneProblem(phone.reason, input.phoneCountries)];
+  if (!phone.ok) errors.phone = [phoneProblem(phone.reason)];
   const newEmail = input.newEmail.trim().toLowerCase();
   if (!EMAIL.test(newEmail) || newEmail.length > MAX_EMAIL)
     errors.newEmail = [RECOVERY_MESSAGES.email];

@@ -82,7 +82,7 @@ export function JoinForm({
   countries = ["GB"],
 }: {
   termsVersion: string;
-  /** DI-01: the countries the server offers this request (the UK alone unless demo mode is on). */
+  /** DI-01: the countries the server offers this request (the UK alone unless SHOP_COUNTRIES names more). */
   countries?: readonly CountryCode[];
 }): React.JSX.Element {
   const ids = {

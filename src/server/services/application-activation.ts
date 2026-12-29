@@ -8,7 +8,7 @@ import {
   shopSlug,
 } from "@/lib/billing";
 import type { ShopId } from "@/lib/brand";
-import { countryName } from "@/lib/countries";
+import { type CountryCode, countryName } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import { templateRules } from "@/lib/loyalty/programme";
 import { currencyOf } from "@/lib/money";
@@ -17,7 +17,7 @@ import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
-import { env } from "@/server/env";
+import { shopCountries } from "@/server/demo-mode";
 import { AppError, validationError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
@@ -60,6 +60,8 @@ export async function activateApplication(
   scope: AdminScope,
   raw: ActivationInput & { sessionId: string | undefined; ip: string },
   now: Date = new Date(),
+  /** IC-1: the countries this request may approve a shop in (the action passes the request's); default from env. */
+  countries: readonly CountryCode[] = shopCountries(),
 ): Promise<ActivationResult> {
   requireRole(scope, ACTIVATORS);
   const { sessionId, ip, ...rest } = raw;
@@ -99,9 +101,9 @@ export async function activateApplication(
         throw new AppError("VALIDATION", APPLICATION_MESSAGES.adminEmail);
       }
       const p = approved.payload;
-      // DI-01 (security design check L8): shops outside the UK are demo data only, never in production (fail closed).
-      if (approved.country !== "GB" && env().APP_ENV === "production") {
-        throw new AppError("VALIDATION", APPLICATION_MESSAGES.demoCountryOnly);
+      // IC-1: no new shop in a country that is switched off, whenever its application came in.
+      if (!countries.includes(approved.country)) {
+        throw new AppError("VALIDATION", APPLICATION_MESSAGES.countryOff(approved.country));
       }
 
       // 2. The shop, live from today. The applicant's own phone is not the shop's public number (the owner sets

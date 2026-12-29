@@ -5,7 +5,7 @@ import { BIRTHDAY_INVALID, cleanPersonName, validBirthday } from "@/features/joi
 import { complaintInput } from "@/lib/complaints";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAccountDeletion, requireCustomer, requireOwnAccount } from "@/server/authz";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { startOwnDeletion } from "@/server/services/account-deletion";
 import { cancelOwnAccountRecovery } from "@/server/services/account-recovery";
 import { makeOwnComplaint } from "@/server/services/complaints";
@@ -110,7 +110,7 @@ export const updateMyProfileAction = defineAction({
     updateOwnProfile(ctx.scope, input, {
       sessionCreatedAt: ctx.sessionCreatedAt,
       ip,
-      phoneCountries: allowedCountries(await demoModeForRequest()),
+      phoneCountries: await shopCountriesForRequest(),
     }),
 });
 

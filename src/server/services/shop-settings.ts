@@ -296,7 +296,7 @@ export async function saveLocation(
 }
 
 /**
- * DI-01: a shop outside the UK (demo mode). No postcodes.io: the postal code is optional (the country's shape when
+ * DI-01: a shop outside the UK. No postcodes.io: the postal code is optional (the country's shape when
  * typed) and the pin, required, must be inside the country. The country comes from the shop's row.
  */
 async function saveLocationOutsideUk(

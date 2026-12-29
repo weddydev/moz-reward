@@ -50,7 +50,7 @@ beforeAll(() => {
   vi.stubEnv("FLAG_MARKETPLACE", "true");
 });
 afterEach(() => {
-  vi.stubEnv("DEMO_MODE", "");
+  vi.stubEnv("SHOP_COUNTRIES", "");
 });
 afterAll(() => {
   vi.unstubAllEnvs();
@@ -125,7 +125,7 @@ describe("[DI-03] a listing's own currency", () => {
     expect(await loadMyListings(s.scope)).toEqual([]);
   });
 
-  it("the action itself reads demo mode: SAR is refused with it off and taken with it on", async () => {
+  it("[IC-1] the action itself reads the country switch: SAR is refused with it off and taken with it on", async () => {
     const s = await seller();
     const p = await loadPrincipal({
       userId: s.id,
@@ -133,10 +133,10 @@ describe("[DI-03] a listing's own currency", () => {
       sessionCreatedAt: new Date(),
     });
     const post = () => runAsPrincipal(p, () => createListingAction(fields("SAR")));
-    vi.stubEnv("DEMO_MODE", "");
+    vi.stubEnv("SHOP_COUNTRIES", "");
     const off = await post();
     expect(off.ok ? null : off.error.fieldErrors).toHaveProperty("currency");
-    vi.stubEnv("DEMO_MODE", "1");
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
     const on = await post();
     expect(on.ok).toBe(true);
     if (!on.ok) return;

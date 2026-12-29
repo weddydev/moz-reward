@@ -24,7 +24,7 @@ import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { isOwnMember } from "@/server/repos/memberships";
 import { ownMemberId } from "@/server/repos/profiles";
@@ -144,11 +144,10 @@ export default async function ShopLandingPage({
   if (visitor.kind === "member" && query.join === "1") redirect(shopPage);
   // P3-11: an invite link (`?ref=`) is kept through sign-in and the join sheet; only a first join uses it.
   const ref = inviteRef(query.ref);
-  // DI-02: null (UK numbers only, today's words) unless demo mode is on for this request.
-  const demo = await demoModeForRequest();
-  const phoneHome = demo
-    ? countryInText(phoneHomeOf(data.shop.country, allowedCountries(demo)))
-    : null;
+  // DI-02: null (UK numbers only, today's words) unless another country is on (IC-1).
+  const countries = await shopCountriesForRequest();
+  const phoneHome =
+    countries.length > 1 ? countryInText(phoneHomeOf(data.shop.country, countries)) : null;
   const ctaClass = buttonClasses({ size: 54, block: true });
   const collect =
     visitor.kind === "signed-out" ? (

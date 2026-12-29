@@ -9,7 +9,7 @@ import { ProfileEdit } from "@/features/me/ProfileForm";
 import { countryInText } from "@/lib/countries";
 import { isPrivilegedUser } from "@/server/auth/privileged";
 import { requireCustomer } from "@/server/authz";
-import { demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { ownAccountEmail, readOwnProfile } from "@/server/repos/profiles";
 import { phoneForEdit } from "@/server/services/phone";
@@ -28,10 +28,10 @@ const PATH = "/me/profile";
 export default async function EditProfilePage(): Promise<React.JSX.Element> {
   const principal = await gateCustomerRoute("/me/profile");
   const scope = await requireCustomer(principal);
-  const [profile, account, demo, team] = await Promise.all([
+  const [profile, account, countries, team] = await Promise.all([
     readOwnProfile(scope),
     ownAccountEmail(scope),
-    demoModeForRequest(),
+    shopCountriesForRequest(),
     // The session hook's own rule (inactive team rows count too): who can't sign in with an email link.
     isPrivilegedUser(scope.userId),
   ]);
@@ -54,7 +54,7 @@ export default async function EditProfilePage(): Promise<React.JSX.Element> {
               day: profile.birthday ? String(profile.birthday.day) : "",
               month: profile.birthday ? String(profile.birthday.month) : "",
             }}
-            phoneHome={demo ? countryInText("GB") : null}
+            phoneHome={countries.length > 1 ? countryInText("GB") : null}
             signInAgain={
               account ? (
                 <FreshSignIn

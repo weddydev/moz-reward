@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { JoinForm } from "@/features/registration/JoinForm";
 import { JoinPhoneMock } from "@/features/registration/JoinPhoneMock";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -45,9 +45,9 @@ const BENEFITS = [
  * needed to apply.
  */
 export default async function JoinPage(): Promise<React.JSX.Element> {
-  // DI-01: the countries this request may use (the UK alone unless demo mode is on). Reading the request makes the
+  // DI-01: the countries this request may use (the UK and what SHOP_COUNTRIES names). Reading the request makes the
   // page render per request, never prerendered with the build's env (security design check M1).
-  const countries = allowedCountries(await demoModeForRequest());
+  const countries = await shopCountriesForRequest();
   return (
     <div className="flex w-full flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-4 py-4 sm:px-6">

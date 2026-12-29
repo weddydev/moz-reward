@@ -27,7 +27,7 @@ export type JoinInput = {
   consentShopName: string;
   /** Required when the caller has no profile yet; ignored (never overwrites) when they have one. */
   profile: JoinProfile | null;
-  /** DI-02: the countries whose mobiles this request may use; the caller reads the switch (demo mode). */
+  /** DI-02: the countries whose mobiles this request may use; the caller reads the switch (SHOP_COUNTRIES). */
   phoneCountries: readonly CountryCode[];
   /**
    * P3-11: the invite code the shop's landing page carried (`?ref=`), if any. Used only by a first join; a rejoin or a

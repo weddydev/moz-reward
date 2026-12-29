@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CustomersLookup } from "@/features/admin/customers/CustomersLookup";
 import { OpenRecovery } from "@/features/admin/customers/OpenRecovery";
-import { demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { gateAdminRoute } from "@/server/portal/gate";
 import type { Metadata } from "next";
 
@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminCustomersPage(): Promise<React.JSX.Element> {
   await gateAdminRoute("/admin/customers");
-  const phonesAbroad = await demoModeForRequest();
+  // The hint only: the look-ups take a stored number from any of the countries, on or off (IC-1, M2).
+  const phonesAbroad = (await shopCountriesForRequest()).length > 1;
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8">
       <div className="flex flex-col gap-1">

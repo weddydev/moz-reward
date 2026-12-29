@@ -1,5 +1,5 @@
 import "server-only";
-import { type CountryCode, phoneHomeOf } from "@/lib/countries";
+import { COUNTRY_CODES, phoneHomeOf } from "@/lib/countries";
 import {
   type CustomerCursor,
   type CustomerSegment,
@@ -61,8 +61,6 @@ export type DirectoryRequest = {
   after: CustomerCursor | null;
   limit: number;
   ip: string;
-  /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
-  phoneCountries: readonly CountryCode[];
 };
 
 export type DirectoryResult = DirectoryPage & {
@@ -74,12 +72,12 @@ export async function listCustomers(
   scope: ShopScope,
   req: DirectoryRequest,
 ): Promise<DirectoryResult> {
-  const allowed = req.phoneCountries;
-  // A number without a country code is read as the shop row's country (never the caller's word). UK only: no read.
-  const shopCountry = allowed.length > 1 && req.q.trim() ? await readShopCountry(scope) : "GB";
+  // A stored number is found whatever countries are on (IC-1, M2: "off" stops new numbers only). One without a country
+  // code is read as the shop row's country (never the caller's word).
+  const shopCountry = req.q.trim() ? await readShopCountry(scope) : "GB";
   const search = parseCustomerSearch(req.q, phoneBlindIndex, {
-    defaultCountry: phoneHomeOf(shopCountry, allowed),
-    allowed,
+    defaultCountry: phoneHomeOf(shopCountry, COUNTRY_CODES),
+    allowed: COUNTRY_CODES,
   });
   if (search?.kind === "phone") {
     await limitOrThrow({

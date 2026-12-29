@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  countriesOn,
+  isCountryList,
   COUNTRIES,
   COUNTRY_CODES,
   countryInText,
   countryName,
   isCountryCode,
   normalisePostalCode,
-  offeredCountries,
   phoneHomeOf,
   pinInCountry,
   ruleClock,
@@ -33,9 +34,22 @@ describe("[DI-01] country registry", () => {
     }
   });
 
-  it("offers only the UK unless demo mode is on", () => {
-    expect(offeredCountries(false)).toEqual(["GB"]);
-    expect(offeredCountries(true)).toEqual(["GB", "SA", "IN", "PK"]);
+  it("[IC-1] the countries that are on: the UK always, the listed ones in the registry's order", () => {
+    expect(countriesOn(undefined)).toEqual(["GB"]);
+    expect(countriesOn("")).toEqual(["GB"]);
+    expect(countriesOn("PK,SA")).toEqual(["GB", "SA", "PK"]);
+    expect(countriesOn("SA,IN,PK")).toEqual(["GB", "SA", "IN", "PK"]);
+  });
+
+  it("[IC-1] drops what it doesn't know at call time: the UK alone when nothing is left", () => {
+    expect(countriesOn("sa,XX,SA,SA")).toEqual(["GB", "SA"]);
+    expect(countriesOn("fr, IN,1")).toEqual(["GB"]);
+  });
+
+  it("[IC-1] a list for the settings: known codes, no UK, no repeat, no spaces", () => {
+    for (const ok of ["SA", "SA,IN,PK", "PK,IN"]) expect(isCountryList(ok), ok).toBe(true);
+    for (const bad of ["", "GB", "sa", "SA,SA", "SA, IN", "SA,", "SA;IN"])
+      expect(isCountryList(bad), bad).toBe(false);
   });
 
   it("names a country, and an unknown code falls back to the UK", () => {

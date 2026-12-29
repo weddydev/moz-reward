@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — A switch per country, apart from the demo (IC-1; docs/plans/countries.md)
+
+Decision: `SHOP_COUNTRIES` (a comma list of SA, IN, PK; the UK is always on) decides where new shops may apply and be approved and which countries' new phone numbers are taken, in every environment. `DEMO_MODE` keeps only the badge, the notice and `/demo-terms`. Staging and production have all three on.
+Why: real shops in these countries use the live app, and production refuses `DEMO_MODE`. "Off" means nobody new: the shop's, the admin's and a recovery's look-up take a stored number from any of the four countries whatever is on (security check M2), so those services no longer take a country list.
+Consequence / revisit when: `DEMO_MODE=1` alone opens no country, so a laptop that used it needs `SHOP_COUNTRIES` too. Until IC-5 is live, a shop outside the UK is approved only as a test on staging (M3: its invoice is in pounds).
+
 ## 2026-12-29 — Email limit split 300/100, browser error reports on in production (D4, D5; human talha.syed)
 
 Decision: (1) `EMAIL_DAILY_CAP` is 300 on production and 100 on staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only. Staging builds its own image, so its browser reports stay off. (3) Click breadcrumbs lose the element's `aria-label`, `title` and `alt` in the browser and again in our tunnel.

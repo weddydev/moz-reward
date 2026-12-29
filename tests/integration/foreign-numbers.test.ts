@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import { updateMyProfileAction } from "@/features/me/actions";
-import { COUNTRY_CODES, type CountryCode } from "@/lib/countries";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { ADMIN_CODE_HINT, DEMO_MOBILE_ONLY, UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { getAuth } from "@/server/auth/auth";
@@ -15,14 +14,7 @@ import {
   type ShopScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import {
-  accountRecoveries,
-  auditLogs,
-  customerProfiles,
-  memberships,
-  outbox,
-  sessions,
-} from "@/server/db/schema";
+import { auditLogs, customerProfiles, memberships, outbox, sessions } from "@/server/db/schema";
 import { AppError } from "@/server/errors";
 import { readOwnProfile } from "@/server/repos/profiles";
 import { phoneBlindIndex } from "@/server/security/field-keys";
@@ -50,22 +42,20 @@ import { approvedVisit, currentMembership } from "@/server/testing/visits";
 /**
  * [DI-02] Everything that reads or changes a stored number from Saudi Arabia, India or Pakistan (security design check
  * items 1, 5, 6, 7, 8): Edit profile, the shop's member search and reveal, the admin lookup, account recovery, and what
- * is left when demo mode is switched off with such accounts present.
+ * is left when their countries are switched off (IC-1) with such accounts present.
  */
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({
   headers: () => Promise.resolve(new Headers()),
   cookies: () => Promise.resolve({ get: () => undefined, set: () => undefined }),
 }));
-const demo = (on: boolean) => vi.stubEnv("DEMO_MODE", on ? "1" : "");
+const countries = (on: boolean) => vi.stubEnv("SHOP_COUNTRIES", on ? "SA,IN,PK" : "");
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
 const IP = "203.0.113.62";
 const HOUR = 3_600_000;
-const ON = COUNTRY_CODES;
-const OFF = ["GB"] as const;
 /** Random subscriber digits, so searches never meet another test's member. */
 const digits = (n: number): string =>
   Array.from({ length: n }, () => String(Math.floor(Math.random() * 10))).join("");
@@ -136,9 +126,9 @@ const NUMBERS = [
 
 describe("[DI-02] Edit profile keeps a number that wasn't touched (item 1)", () => {
   it.each(NUMBERS.flatMap(([c, n]) => [[c, n, true] as const, [c, n, false] as const]))(
-    "%s %s: a name-only save, demo mode %s, leaves the stored number alone and sends no notice",
+    "%s %s: a name-only save, the countries on %s, leaves the stored number alone and sends no notice",
     async (_country, e164, on) => {
-      demo(on);
+      countries(on);
       const m = await memberWith(e164);
       const before = await stored(m.userId);
       // Hours after signing in: only a changed number asks for a fresh sign-in.
@@ -152,7 +142,7 @@ describe("[DI-02] Edit profile keeps a number that wasn't touched (item 1)", () 
   );
 
   it("a changed number is read as the UK's unless it has a code, and still wants a fresh sign-in and sends the notice", async () => {
-    demo(true);
+    countries(true);
     const m = await memberWith("+917400123456");
     expect(await save(m.userId, "07400 123456", { signedInAgoMs: HOUR })).toMatchObject({
       ok: false,
@@ -168,7 +158,7 @@ describe("[DI-02] Edit profile keeps a number that wasn't touched (item 1)", () 
   });
 
   it("another country's number or a landline is refused on the phone field, never echoed", async () => {
-    demo(true);
+    countries(true);
     const m = await memberWith("+966501234567");
     for (const typed of ["+1 415 555 2671", "020 7946 0018"]) {
       const res = await save(m.userId, typed);
@@ -187,11 +177,7 @@ const team = async (shopId: string, role: "owner" | "staff" = "staff"): Promise<
   await makeStaff(shopId, u.id, role);
   return mintShopScope({ userId: u.id, shopId, role });
 };
-const find = async (
-  scope: ShopScope,
-  q: string,
-  phoneCountries: readonly CountryCode[] = ON,
-): Promise<string[]> =>
+const find = async (scope: ShopScope, q: string): Promise<string[]> =>
   (
     await listCustomers(scope, {
       now: new Date(),
@@ -201,7 +187,6 @@ const find = async (
       after: null,
       limit: 25,
       ip: IP,
-      phoneCountries,
     })
   ).rows.map((r) => r.membershipId);
 
@@ -248,26 +233,16 @@ async function admin(): Promise<AdminScope> {
   await makeAdmin(u.id, "support", { createdAt: new Date(Date.now() - 30 * 24 * HOUR) });
   return mintAdminScope({ userId: u.id, role: "support" });
 }
-const lookup = async (
-  scope: AdminScope,
-  q: string,
-  phoneCountries: readonly CountryCode[] = ON,
-) => {
-  const r = await searchCustomers(scope, { q, filters: {}, after: null, ip: IP, phoneCountries });
+const lookup = async (scope: AdminScope, q: string) => {
+  const r = await searchCustomers(scope, { q, filters: {}, after: null, ip: IP });
   return { kind: r.kind, users: r.items.map((i) => i.userId) };
 };
-const recovery = (
-  m: { memberId: string },
-  shopId: string,
-  phone: string,
-  phoneCountries: readonly CountryCode[] = ON,
-): OpenRecoveryInput => ({
+const recovery = (m: { memberId: string }, shopId: string, phone: string): OpenRecoveryInput => ({
   memberId: m.memberId,
   phone,
   shopId,
   newEmail: fakeEmail("moved"),
   ip: IP,
-  phoneCountries,
 });
 
 describe("[DI-02] admin lookup and account recovery (item 7)", () => {
@@ -317,9 +292,9 @@ describe("[DI-02] admin lookup and account recovery (item 7)", () => {
 
 type TestHelpers = { login(o: { userId: string }): Promise<{ token: string }> };
 
-describe("[DI-02] demo mode switched off with a Saudi member present (item 5)", () => {
-  it("sign-in, membership, earning, display, masking and reveal go on; the number can't be used or set anew", async () => {
-    demo(true);
+describe("[DI-02] every country switched off with a Saudi member present (item 5)", () => {
+  it("sign-in, membership, earning, display, masking and reveal go on; the number still finds and proves, but none can be set anew (IC-1, M2)", async () => {
+    countries(true);
     const shop = await makeShop({ country: "SA", name: "Riyadh Roasters" });
     await makeProgramme(shop.id);
     const user = await makeUser({ password: null });
@@ -345,7 +320,7 @@ describe("[DI-02] demo mode switched off with a Saudi member present (item 5)", 
     );
     expect(joined).toMatchObject({ ok: true });
 
-    demo(false);
+    countries(false);
     // Signing in: a new session for the account, which resolves to the same customer.
     const helpers = ((await getAuth().$context) as unknown as { test: TestHelpers }).test;
     await helpers.login({ userId: user.id });
@@ -372,21 +347,16 @@ describe("[DI-02] demo mode switched off with a Saudi member present (item 5)", 
       display: "+966 50 123 4567",
     });
 
-    // The number no longer finds or proves anything; the email address and the member ID do.
+    // Look-ups take a stored number whatever is switched on: the shop's search, the admin's and a recovery's proof.
     for (const q of ["0501234567", "+966 50 123 4567"])
-      expect(await find(owner, q, OFF), q).toEqual([]);
+      expect(await find(owner, q), q).toEqual([membership.id]);
     const memberId = own?.memberId ?? "";
-    expect(await find(owner, memberId, OFF)).toEqual([membership.id]);
-    expect(await lookup(support, "+966501234567", OFF)).toEqual({ kind: "invalid", users: [] });
-    expect((await lookup(support, user.email, OFF)).users).toEqual([user.id]);
-    expect((await lookup(support, memberId, OFF)).users).toContain(user.id);
-    const refused = await errorOf(() =>
-      openAccountRecovery(support, recovery({ memberId }, shop.id, "+966501234567", OFF)),
+    expect((await lookup(support, "+966501234567")).users).toContain(user.id);
+    const opened = await openAccountRecovery(
+      support,
+      recovery({ memberId }, shop.id, "+966501234567"),
     );
-    expect(refused.fieldErrors).toEqual({ phone: [RECOVERY_MESSAGES.phone] });
-    expect(
-      await db().select().from(accountRecoveries).where(eq(accountRecoveries.userId, user.id)),
-    ).toEqual([]);
+    expect(opened.userId).toBe(user.id);
 
     // A new or changed foreign number is refused with today's words; the name alone still saves.
     expect(await save(user.id, "+966 55 123 4567")).toMatchObject({

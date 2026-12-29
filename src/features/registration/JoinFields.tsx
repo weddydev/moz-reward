@@ -112,7 +112,7 @@ export function BusinessFields({
 }
 
 /** The address, the postcode lookup and the optional map pin. */
-/** DI-01: the shop's country, shown only while more than one is offered (demo mode); the UK first. */
+/** DI-01: the shop's country, shown only while more than one is offered; the UK first. */
 export function CountryField({
   countries,
   country,

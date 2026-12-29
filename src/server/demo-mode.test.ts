@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as TestApi from "@/server/testing/test-api";
 
 vi.mock("server-only", () => ({}));
@@ -18,8 +18,15 @@ vi.mock("@/server/testing/test-api", async (importActual) => {
 vi.mock("@/server/services/flags", () => ({ isEnabled: vi.fn() }));
 
 const { TEST_API_HEADER, testApiToken } = await import("@/lib/test-api-token");
-const { allowedCountries, demoMode, demoModeForRequest, DEMO_MODE_TEST_FLAG } =
-  await import("./demo-mode");
+const {
+  demoMode,
+  demoModeForRequest,
+  DEMO_MODE_TEST_FLAG,
+  SHOP_COUNTRIES_TEST_FLAG,
+  shopCountries,
+  shopCountriesForRequest,
+} = await import("./demo-mode");
+const ALL = ["GB", "SA", "IN", "PK"];
 
 describe("[DI-01] the demo-mode switch", () => {
   it('is on only for DEMO_MODE="1", and never with APP_ENV=production', () => {
@@ -28,10 +35,52 @@ describe("[DI-01] the demo-mode switch", () => {
     expect(demoMode({ APP_ENV: "staging", DEMO_MODE: "true" })).toBe(false);
     expect(demoMode({ APP_ENV: "production", DEMO_MODE: "1" })).toBe(false);
   });
+});
 
-  it("allows the UK alone when off, the four countries when on", () => {
-    expect(allowedCountries(false)).toEqual(["GB"]);
-    expect(allowedCountries(true)).toEqual(["GB", "SA", "IN", "PK"]);
+describe("[IC-1] the switch per country", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("follows SHOP_COUNTRIES alone, production included; DEMO_MODE opens no country", () => {
+    expect(shopCountries({ APP_ENV: "staging", DEMO_MODE: "1" })).toEqual(["GB"]);
+    expect(shopCountries({ APP_ENV: "production", SHOP_COUNTRIES: "SA,IN,PK" })).toEqual(ALL);
+    expect(shopCountries({ APP_ENV: "staging", SHOP_COUNTRIES: "SA,PK" })).toEqual([
+      "GB",
+      "SA",
+      "PK",
+    ]);
+  });
+
+  it("a bad list at call time gives the codes it knows, else the UK alone", () => {
+    expect(shopCountries({ SHOP_COUNTRIES: "sa,FR" })).toEqual(["GB"]);
+    expect(shopCountries({ SHOP_COUNTRIES: "FR,IN,IN" })).toEqual(["GB", "IN"]);
+  });
+
+  it("reads the request first, so no page is prerendered with the build's setting", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "SA,IN,PK");
+    headers.mockResolvedValue(new Headers());
+    headers.mockClear();
+    expect(await shopCountriesForRequest()).toEqual(ALL);
+    expect(headers).toHaveBeenCalledTimes(1);
+  });
+
+  it("E2E: `shop-countries` opens all three without the badge, `demo-mode` opens both; no token, nothing", async () => {
+    vi.stubEnv("SHOP_COUNTRIES", "");
+    vi.stubEnv("DEMO_MODE", "");
+    const flag = (v: string) => headers.mockResolvedValue(new Headers({ "x-test-flags": v }));
+    tokenOk = true;
+    flag(SHOP_COUNTRIES_TEST_FLAG);
+    expect(await shopCountriesForRequest()).toEqual(ALL);
+    expect(await demoModeForRequest()).toBe(false);
+    flag(DEMO_MODE_TEST_FLAG);
+    expect(await shopCountriesForRequest()).toEqual(ALL);
+    expect(await demoModeForRequest()).toBe(true);
+    flag("game_paused");
+    expect(await shopCountriesForRequest()).toEqual(["GB"]);
+    tokenOk = false;
+    flag(SHOP_COUNTRIES_TEST_FLAG);
+    expect(await shopCountriesForRequest()).toEqual(["GB"]);
   });
 });
 

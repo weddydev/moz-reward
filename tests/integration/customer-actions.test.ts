@@ -1193,7 +1193,6 @@ describe("[P2-03] phone search (service)", () => {
       after: { num: "9000000000000000", id: "ffffffff-ffff-4fff-bfff-ffffffffffff" },
       limit: 25,
       ip: nextIp(),
-      phoneCountries: ["GB"],
     });
     expect(await audited()).toBe(1);
   });
@@ -1210,7 +1209,6 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
-      phoneCountries: ["GB"],
     });
     expect(page.rows.map((r) => r.membershipId)).toEqual([m.membershipId]);
     const audits = await db()
@@ -1232,7 +1230,6 @@ describe("[P2-03] phone search (service)", () => {
         after: null,
         limit: 25,
         ip: nextIp(),
-        phoneCountries: ["GB"],
       });
     }
     expect(
@@ -1245,7 +1242,6 @@ describe("[P2-03] phone search (service)", () => {
           after: null,
           limit: 25,
           ip: nextIp(),
-          phoneCountries: ["GB"],
         }),
       ),
     ).toBe("RATE_LIMITED");
@@ -1258,7 +1254,6 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
-      phoneCountries: ["GB"],
     });
     expect(named.rows).toHaveLength(1);
   });
@@ -1275,7 +1270,6 @@ describe("[P2-03] phone search (service)", () => {
       after: null,
       limit: 25,
       ip: nextIp(),
-      phoneCountries: ["GB"],
     });
     expect(page).toMatchObject({ rows: [], searchTooShort: true });
   });

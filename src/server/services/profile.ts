@@ -60,7 +60,7 @@ export async function updateOwnProfile(
   input: {
     sessionCreatedAt: Date | null;
     ip: string;
-    /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
+    /** DI-02: the countries whose mobiles this request may use; the action reads the switch (SHOP_COUNTRIES). */
     phoneCountries: readonly CountryCode[];
     now?: Date;
   },
