@@ -2,11 +2,11 @@
 
 **Status: approved by talha.syed on 27 Dec 2026, with "just the bare minimum". Not started.** Anything not written here is not built: a new idea goes to `progress/FOLLOWUPS.md`, unless a shop or customer in these countries can't join, earn, redeem or be billed without it.
 
-**29 Dec 2026, talha.syed: the client has agreed; build everything, block nothing.** All features work in all three countries. Legal, privacy and invoice wording is written by Claude as a draft and keeps its "Draft — requires legal review" status; talha.syed takes care of the solicitor, advisers and accountant. The switches are on for all three on staging, and on production while it is private. Before production opens to real customers, talha.syed says which countries stay on.
+**29 Dec 2026, talha.syed: the client has agreed; build everything, block nothing.** All features work in all three countries. Legal, privacy and invoice wording is written by Claude as a draft and keeps its "Draft — requires legal review" status; the client deals with the solicitor and advisers, talha.syed only passes messages on. **All three countries are on, on staging and on production, and stay on when it opens to real customers.** The switch per country remains, to turn one off if ever needed.
 
 **Goal:** real shops and customers in Saudi Arabia, India and Pakistan can use the live app beside the UK. There is no other country (talha.syed, 27 Dec). English only. Google Play availability is not part of this (talha.syed, 27 Dec). Featured places are paid (talha.syed, 27 Dec).
 
-**Rule:** each country has its own switch on production, off by default. It goes on for real customers only when talha.syed says that country's legal side is settled (29 Dec); building and private use don't wait. So this never holds up the UK launch, and one slow country never holds up another.
+**Rule (talha.syed, 29 Dec):** each country has its own switch on production, and all three are on. No country waits for a legal sign-off.
 
 ## What exists (demo, staging only)
 Shop country on `/join`, approval, pin and postal code, phone numbers, money format, opening hours, announcement times, quiet hours, listing currency. `DEMO_MODE` turns all of it on and production refuses it (`src/server/env.ts`, `src/lib/countries.ts`).
@@ -69,6 +69,6 @@ Not built: other languages, right-to-left, online payment, local e-invoicing, st
 - **Badshah:** the country journeys on a phone (part of IC-7), nothing before.
 
 ## Order
-1. The go-live list comes first. 2. **Lane A's Claude builds this phase (talha.syed, 29 Dec; was lane B)**, whenever its go-live work waits, in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. Each country is switched on when its sign-off is in, after point 7 of `go-live.md`.
+1. The go-live list comes first. 2. **Lane A's Claude builds this phase (talha.syed, 29 Dec; was lane B)**, whenever its go-live work waits, in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. All three are on in production from its first release that has them.
 
 Migrations only add; the UK shops and today's demo shops keep working through every release. The demo shops from these countries stay demo and are not moved.

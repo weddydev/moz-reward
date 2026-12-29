@@ -23,11 +23,11 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the load test (P5-11), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
-Each country outside the UK stays on for real customers when talha.syed says its legal side is settled (`docs/plans/countries.md`).
+Saudi Arabia, India and Pakistan are on as well, with no wait for a legal sign-off (talha.syed, 29 Dec; `docs/plans/countries.md`).
 
 ## 3. After that, in batches
 
-The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human talha.syed, 27 Dec): the client has agreed, built from the work pool (W8; talha.syed, 29 Dec). talha.syed takes care of the solicitor.
+The new rating flow, the shop hears first (`docs/plans/rating-flow.md`; human talha.syed, 27 Dec): the client has agreed, built from the work pool (W8; talha.syed, 29 Dec). The client deals with the solicitor.
 
 Every other line of `progress/FOLLOWUPS.md`, flaky and visual test work included. Google Play (H-12, H-125) runs on its own clock: 12 testers, 14 days, once production answers.
 
@@ -56,7 +56,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 
 ## How we work until list 1 is done
 
-1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1, and the countries stay switched off on production. A flaky test is only touched when it blocks one of these releases.
+1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1. A flaky test is only touched when it blocks one of these releases.
 2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.

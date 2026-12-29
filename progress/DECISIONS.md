@@ -9,8 +9,8 @@ Template:
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 
 Decision: the client has agreed to both. Everything is built and works in all three countries, on staging and on private production, with Claude's draft wording. No draft is marked approved. Unimportant tasks and tests may be skipped, and are named in the report.
-Why: waiting for wording held up features; the sign-offs are talha.syed's.
-Consequence / revisit when: production opens to real customers: talha.syed says which countries stay on. The rating flow stays identical for every star rating (COMPLIANCE §1).
+Why: waiting for wording held up features; the client deals with the solicitor and advisers, talha.syed only passes messages on.
+Consequence / revisit when: all three countries stay on when production opens to real customers (talha.syed, 29 Dec), with their legal pages still marked as drafts until the client brings the answers; the client is told this. The rating flow stays identical for every star rating (COMPLIANCE §1).
 
 ## 2026-12-29 — Free work goes on while the go-live list waits; countries move to lane A (human talha.syed)
 
