@@ -120,6 +120,8 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
       "adult_confirmed",
       "adult_confirmed_at",
       "age_declared_at",
+      "terms_version",
+      "terms_agreed_at",
       "profile_created_at",
     ],
     query: (userId) => sql`
@@ -127,7 +129,7 @@ export const DSAR_SOURCES: readonly DsarSource[] = [
              u.created_at AS account_created_at, u.blocked_at,
              p.full_name, p.phone_enc, p.phone_key_id, p.birthday_day, p.birthday_month, p.member_id,
              p.sound_on, p.reduce_motion, p.is_adult_confirmed AS adult_confirmed, p.adult_confirmed_at,
-             p.age_declared_at, p.created_at AS profile_created_at
+             p.age_declared_at, p.terms_version, p.terms_agreed_at, p.created_at AS profile_created_at
         FROM public.users u LEFT JOIN public.customer_profiles p ON p.user_id = u.id
        WHERE u.id = ${userId}::uuid`,
     shape: (row: DsarRow, { userId, openPhone }: ShapeContext): DsarRow => {

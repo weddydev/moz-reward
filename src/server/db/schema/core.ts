@@ -74,6 +74,9 @@ export const customerProfiles = pgTable(
     adultConfirmedAt: tz(),
     /** When the "I am 13 or over" box was ticked (COMPLIANCE §7); set once, on profile creation (P1-04). */
     ageDeclaredAt: tz(),
+    /** IC-4 (0164): the Terms of Use version agreed at joining and when; null = never asked. A newer one replaces it. */
+    termsVersion: text(),
+    termsAgreedAt: tz(),
     /**
      * P2-03: when the customer's data was erased (set by P2-13's erasure, which anonymises the row and keeps it).
      * Set = "Former member" everywhere a shop sees them: no name, member ID or phone (definers 0040).
@@ -98,6 +101,10 @@ export const customerProfiles = pgTable(
     check(
       "customer_profiles_phone_sealed",
       sql`(${t.phoneEnc} IS NULL) = (${t.phoneKeyId} IS NULL) AND (${t.phoneEnc} IS NULL) = (${t.phoneHash} IS NULL)`,
+    ),
+    check(
+      "customer_profiles_terms_pair",
+      sql`(${t.termsVersion} IS NULL) = (${t.termsAgreedAt} IS NULL) AND char_length(${t.termsVersion}) BETWEEN 1 AND 32`,
     ),
     check("customer_profiles_full_name_length", sql`char_length(${t.fullName}) BETWEEN 1 AND 80`),
     check("customer_profiles_member_id_format", sql`${t.memberId} ~ '^[2-9A-HJKMNP-TV-Z]{6}$'`),

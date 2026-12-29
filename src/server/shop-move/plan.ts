@@ -172,12 +172,15 @@ export const MOVE_PLAN = {
         isAdultConfirmed: set("false", "as customer_erase"),
         adultConfirmedAt: set(null, "as customer_erase"),
         ageDeclaredAt: set(null, "as customer_erase"),
+        termsVersion: copyBecause("customer_erase keeps it: names nobody"),
+        termsAgreedAt: copyBecause("customer_erase keeps it: names nobody"),
         erasedAt: { export: "erasedAt", why: "when they were erased, else the time of the export" },
       },
     },
     columns: {
       ...copied("userId", "fullName", "memberId", "soundOn", "reduceMotion"),
       ...copied("isAdultConfirmed", "adultConfirmedAt", "ageDeclaredAt", "erasedAt"),
+      ...copied("termsVersion", "termsAgreedAt"),
       ...copied("createdAt", "updatedAt"),
       phoneEnc: {
         export: "openPhone",
