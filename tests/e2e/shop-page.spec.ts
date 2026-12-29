@@ -251,6 +251,7 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   await page.getByTestId("landing-collect").click();
   const join = page.getByRole("dialog", { name: `Join ${SHOP}` });
   await expect(join.getByTestId("join-marketing")).not.toBeChecked();
+  await join.getByTestId("join-terms").check(); // IC-4: a new join asks for terms not agreed yet
   await join.getByTestId("join-submit").click();
   await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
   await expect(page.getByTestId("mini-vault")).toContainText("720 / 1,000");

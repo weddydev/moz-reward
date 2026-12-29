@@ -45,6 +45,7 @@ async function fillProfile(
   if (p.day) await page.getByLabel("Day").selectOption(p.day);
   if (p.month) await page.getByLabel("Month").selectOption({ label: p.month });
   await page.getByRole("checkbox", { name: "I am 13 or over" }).check();
+  await page.getByTestId("join-terms").check();
 }
 
 test("[J1][P1-04] scan → gate → Collect points → email link → profile → joined with a member ID", async ({
@@ -134,6 +135,7 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   await sheet.getByTestId("join-submit").click();
   await expect(page.getByLabel("Full name")).toBeFocused();
   await expect(sheet.getByText("Please confirm you're 13 or over to join.")).toBeVisible();
+  await expect(sheet.getByText("Please agree to the Terms of Use to join.")).toBeVisible();
 
   // A French mobile: the server refuses it with the UK-only message on the phone field.
   await fillProfile(page, { name: "Tom Reid", phone: "+33 6 12 34 56 78" });
@@ -159,7 +161,8 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   const memberId = (await page.getByTestId("member-id").textContent())?.trim() ?? "";
   expect(memberId).toMatch(MEMBER_ID);
 
-  // A second shop, still restricted by its plan (joining is allowed): one question, no profile fields.
+  // A second shop, still restricted by its plan (joining is allowed): one question, no profile fields, and the terms
+  // agreed at the first shop aren't asked again (IC-4).
   const second = await seedShop(page.request, { status: "restricted", name: "Late Night Deli" });
   await page.setViewportSize({ width: 320, height: 720 });
   await page.goto(`/s/${second.shopCode}`);
@@ -167,6 +170,7 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   const sheet2 = joinSheet(page, "Late Night Deli");
   await expect(sheet2.getByText("One question, then you can start collecting.")).toBeVisible();
   await expect(page.getByLabel("Full name")).toHaveCount(0);
+  await expect(sheet2.getByTestId("join-terms")).toHaveCount(0);
   await expect(sheet2.getByTestId("join-marketing")).not.toBeChecked();
   await shoot("join-sheet-one-question-320", { fullPage: false });
   await sheet2.getByTestId("join-submit").click();
@@ -324,6 +328,7 @@ test("[P5-14] Back with the join sheet open closes it and keeps what was typed",
   await expect(page.getByLabel("Day")).toHaveValue("7");
   await expect(page.getByLabel("Month")).toHaveValue("5");
   await expect(page.getByRole("checkbox", { name: "I am 13 or over" })).toBeChecked();
+  await expect(page.getByTestId("join-terms")).toBeChecked();
 });
 
 test("[P1-04] back after joining shows the member landing, never the stale sheet (P1-A QA-MAJ1)", async ({
@@ -430,6 +435,7 @@ test("[P1-04] a double tap on Join makes one join and still shows the welcome (P
   await page.getByTestId("landing-collect").click();
   const sheet = joinSheet(page, shopName);
   await expect(sheet).toBeVisible();
+  await sheet.getByTestId("join-terms").check(); // IC-4: this customer hasn't agreed to the terms yet
   await sheet.getByTestId("join-submit").dblclick();
   await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
   await expect(page.getByTestId("join-welcome")).toBeVisible();
@@ -446,6 +452,7 @@ test("[P1-04] a session that ends while the sheet is open goes to sign-in and ba
   await page.getByTestId("landing-collect").click();
   const sheet = joinSheet(page, shopName);
   await expect(sheet).toBeVisible();
+  await sheet.getByTestId("join-terms").check(); // IC-4: this customer hasn't agreed to the terms yet
   await page.context().clearCookies();
   await sheet.getByTestId("join-submit").click();
   await expect(page).toHaveURL(`/sign-in?returnTo=${encodeURIComponent(`/s/${shopCode}?join=1`)}`);

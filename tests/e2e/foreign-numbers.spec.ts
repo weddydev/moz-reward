@@ -49,10 +49,19 @@ test("[DI-02] joining a Saudi shop: the country hint, a UK number asked for its 
   }
 
   await sheet.getByLabel("Full name").fill("Aisha Khan");
-  await sheet.getByRole("checkbox", { name: "I am 13 or over" }).check();
+  // IC-4: outside the UK the birth month and year take the place of the 13+ box, with one double-check before sending.
+  await expect(sheet.getByRole("checkbox", { name: "I am 13 or over" })).toHaveCount(0);
+  await sheet.getByTestId("age-month").selectOption("3");
+  await sheet.getByTestId("age-year").selectOption("1990");
+  await sheet.getByTestId("join-terms").check();
+  const submit = async (): Promise<void> => {
+    await sheet.getByTestId("join-submit").click();
+    await expect(sheet.getByTestId("age-double-check")).toHaveText("March 1990, is that right?");
+    await sheet.getByTestId("join-submit").click();
+  };
   // A UK visitor's number without its code: asked for the code, the number kept in the field.
   await phone.fill("07400 123456");
-  await sheet.getByTestId("join-submit").click();
+  await submit();
   await expect(
     sheet.getByText(/^Include your country code \(\+44, \+966, \+91 or \+92\)/),
   ).toBeVisible();
@@ -61,7 +70,7 @@ test("[DI-02] joining a Saudi shop: the country hint, a UK number asked for its 
   await shoot("join-sheet-sa-code-needed", { fullPage: false });
 
   await phone.fill("050 123 4567");
-  await sheet.getByTestId("join-submit").click();
+  await submit();
   await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
 });
 

@@ -44,7 +44,10 @@ export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
  * axe scan of the page a test ends on (P0-14 guard). Skipped for pages outside the app (about:blank in
  * API-only tests, external sites) and for tests that already failed (their own error is the one to read).
  */
-async function axeProblems(page: Page, baseURL: string | undefined): Promise<GuardProblem[]> {
+export async function axeProblems(
+  page: Page,
+  baseURL: string | undefined,
+): Promise<GuardProblem[]> {
   if (page.isClosed() || !baseURL) return [];
   const url = page.url();
   if (!url.startsWith(new URL(baseURL).origin)) return [];
