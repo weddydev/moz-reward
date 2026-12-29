@@ -17,7 +17,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 | H-115 | The demo fixes of 23 Dec tried on a real phone (staging) | 25 Dec 2026 | — |
 | H-142 | The whole app walked on staging, signed in, on a phone | 29 Dec 2026 | Not tested on an iPhone; the sign-out fix lands with lane B's next release |
 | H-144 | The list of addresses that may use production while it is private | 29 Dec 2026 | Checked for real at production's first deploy; add an address by setting the secret again |
-| H-143 | Staging's new backups restore (nightly dump, and point in time before and after the switch) | 29 Dec 2026 | One `ssh` sign-in try with Badshah's key (KI-294) is left, nothing waits for it |
+| H-143 | Staging's new backups restore (nightly dump, and point in time before and after the switch) | 29 Dec 2026 | — (the server accepts Badshah's key again, tried 29 Dec, KI-294) |
 | H-138 | P6-01: nine decisions on moving the UK demo shops to production | 23 Dec 2026 | Solicitor's part: H-23 item 6 |
 | H-137 | Sentry check after DI; SSH key loaded again on Badshah's laptop | 23 Dec 2026 | — (load the key again after a laptop or WSL restart) |
 | H-136 | DI-05: international demo walked once on staging (Saudi shop, join, earn, redeem, installs, camera re-ask) | 22 Dec 2026 | — (client handover: the human's own, not tracked) |
