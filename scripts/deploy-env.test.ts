@@ -129,7 +129,7 @@ describe("[P0-15] deploy env files", () => {
     expect(build).toMatch(/\bNEXT_PUBLIC_SENTRY_ENABLED=\$NEXT_PUBLIC_SENTRY_ENABLED\b/);
   });
 
-  it("[P5-12] the two environments share one email allowance: 300 + 100 a day, in web and worker (D4)", () => {
+  it("[P5-12] until launch staging has 300 of the shared 400 emails a day, production 100, in web and worker (D4, T-27)", () => {
     const caps = (["production", "staging"] as const).map((env) => {
       const file = path.join(root, "infra", "deploy", `${env}.env`);
       const settings = parseConfig(readFileSync(file, "utf8"));
@@ -140,8 +140,8 @@ describe("[P0-15] deploy env files", () => {
         );
       return Number(cap);
     });
-    // Together Resend's 100 and Brevo's 300 a day, on the same two accounts.
-    expect(caps).toEqual([300, 100]);
+    // One pair of accounts: Resend's 100 and Brevo's 300 a day. T-27 moves nearly all to production at launch.
+    expect(caps).toEqual([100, 300]);
   });
 
   it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {

@@ -999,7 +999,7 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 - **Failover** (every mail but the password link, §10): Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
   fallback`). Both down → critical mail (sign-in links, security notices, ops alerts) fails visibly and jobs retry with
   backoff, then dead-letter (re-run from the System page once a provider is back).
-- **Budget (`EMAIL_DAILY_CAP` a UK day: production 300, staging 100, on the same Resend and Brevo accounts, 400 together;
+- **Budget (`EMAIL_DAILY_CAP` a UK day: staging 300 and production 100 until launch, T-27; the same Resend and Brevo accounts, 400 together;
   `infra/deploy/<env>.env`):** near the cap the classes are shed in order: `weekly` owner
   emails wait from **70 %** (and are paced at ≤ 150 a day; a week's mail still unsent at the next Monday batch is
   dropped for that week); plan `reminder`s are dropped from **80 %** (the dashboard banner still shows them);

@@ -6,11 +6,11 @@ Template:
 
 ```
 
-## 2026-12-29 — Email limit split 300/100, browser error reports on in production (D4, D5; human talha.syed)
+## 2026-12-29 — Emails a day: staging 300, production 100 until launch; browser error reports on in production (D4, D5)
 
-Decision: (1) `EMAIL_DAILY_CAP` is 300 on production and 100 on staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only. Staging builds its own image, so its browser reports stay off. (3) Click breadcrumbs lose the element's `aria-label`, `title` and `alt` in the browser and again in our tunnel.
-Why: (1) both environments use the same Resend and Brevo accounts, 400 a day together, and each counted 400 for itself. (3) Labels such as "Unblock <name>" would have gone to Sentry, and the privacy policy says personal data is removed first.
-Consequence / revisit when: the caps count both providers together. Resend's own 100 a day and 3,000 a month, and Sentry's 5,000 a month, are still counted per environment (FOLLOWUPS). Look again with a paid email plan or when staging goes quiet.
+Decision: (1) `EMAIL_DAILY_CAP` is 300 on staging and 100 on production; before launch production gets nearly all (T-27). talha.syed left the split to Claude; this replaces 300 for production and 100 for staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only; staging builds its own image, so its browser reports stay off. (3) Error reports lose the clicked element's `aria-label`, `title` and `alt`, and our tunnel forwards named fields only.
+Why: (1) both use the same Resend and Brevo accounts, 400 a day together; staging is in use, and production needs enough to be tested properly. (3) Labels such as "Unblock <name>" would have gone to Sentry.
+Consequence / revisit when: the caps are our own counts of both providers. On a day staging uses up Resend's 100, production's reset mail (Resend only) fails; accepted while production is private.
 
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 
