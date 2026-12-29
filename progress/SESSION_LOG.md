@@ -3656,3 +3656,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Main merged into `wip/fu-A-countries2` (one conflict, ROPA rows 37 and 38: both sides kept); CI 52505475761 green on the commit before it.
 - `17e6e3e60`: four forms, two lists and the shop page; an amount typed with another currency's sign is refused, the form sends the currency it showed. 272 admin and money unit tests, typecheck and lint pass; five new form tests.
 - NOT VERIFIED: the branch's CI, E2E, the screens by eye. Next: H-143 passed → server work; else step F (`plan_prices`) and the tax number field.
+
+## 2026-12-29 (21:26 IST) — lane B — H-143 done: all three restore tests pass
+
+- Test 3 (point in time 28 Dec 22:30Z) on the real backup: 2,608 WAL files replayed, stopped at a commit at 22:30:00.061Z, 162 migrations, every check passed (Badshah's output).
+- `wip/fu-B-pitrroom` `c6d71c5f`: CI 52504965009 green.
+- Next: H-144 (Badshah); the sign-out release, lane A's go-ahead is there since 16:41.

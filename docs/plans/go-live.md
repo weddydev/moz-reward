@@ -56,7 +56,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
-| B3 | Badshah's human tasks: H-143, H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
+| B3 | Badshah's human tasks: H-143 (done 29 Dec), H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
 
 ## How we work until list 1 is done
 

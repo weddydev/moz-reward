@@ -14,11 +14,11 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 21:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 29 Dec 2026, 21:26 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **2 of 8 points done** (2 and 3). The next thing everything waits for: Badshah's restore test, H-143.
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **2 of 8 points done** (2 and 3). The restore test (H-143) passed on 29 Dec; next is lane A's server work (point 5).
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
@@ -36,7 +36,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Fresh backup and the "before" count (29 Dec)
   - [x] Server scripts updated, `harden.sh` (29 Dec)
   - [x] New backups switched on (29 Dec)
-  - [ ] Restore test, H-143 · two of three pass (29 Dec); the third broke off twice on two limits of our own test tool, both found and **fixed on a branch**; **waits for Badshah** to run the third once more
+  - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is **built**, it lands with the sign-out release
   - [ ] Release 1: staging gets its Tunnel · **built**, waits for the restore test
   - [ ] Staging's address moved to the Tunnel, firewall closed · waits for release 1; Badshah for the Cloudflare record
   - [ ] Release 2: port 443 gone · **built and approved**, waits for release 1
@@ -74,7 +74,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
 - [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] Human tasks, all **open**: H-143 first, then H-144, H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
+- [ ] Human tasks, all **open** (H-143 is done): H-144 first, then H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
 
 **Free, nobody has started**
 - [ ] One locked test account for Google's reviewers (W7) · B first
