@@ -3670,3 +3670,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - NOT VERIFIED: CI and `gate:task P5-12` on `ff499d559`. Countries step F was only read, no file written.
 - Next: that CI and gate, then the freeze and release 1 (PROGRESS lane A, "First step now").
 - 22:43: H-144 set (seen in `gh secret list`); H-116 confirmation sent to Brevo, waits for its answer.
+
+## 2026-12-29 (22:52 IST) — lane A — server release 1 ready to land; the countries' prices saved in the database
+
+- `wip/P5-12` `ff499d559`: `gate:task P5-12` PASS (unit 7483, integration 9214, E2E 6), CI 52566380342 green. Not landed: session at its size limit.
+- `wip/fu-A-countries2` `2b911c41b`: step F's server side (0166 `plan_prices`, service, action); `pnpm check` 7440 passed, `plan-prices` 5 of 5, billing authz, RLS and db-foundation green.
+- NOT VERIFIED: CI of `2b911c41b`; its screens aren't built. Staging was not touched.
+- Next: freeze staging, backup and "before" count, land release 1 (PROGRESS lane A, "First step now").
