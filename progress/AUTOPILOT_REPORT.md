@@ -45,6 +45,8 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W5, countries release 2 (law, privacy, billing): brief `21a3c8731`, security check done; three serious faults corrected before building
 - W5, countries release 2: legal texts per country written as drafts, `e39cc9efe`; terms and 18+ in work
 - W4, countries release 1: all five steps built and security reviewed; three customer pages brought back under their size limits
+- W8, the rating flow: built and proven in a phone browser, `4ebe9c514`; two reviews running
+- W5: joining asks for the terms, and 18+ abroad, proven in a phone browser, `38df8bf55`; billing database `cf8e5e87f`; Market UK only and billing services in work
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
