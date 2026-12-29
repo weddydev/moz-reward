@@ -3618,3 +3618,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Point 6: `production.env` on the branch has the storage and audit names, all their secrets are in `gh secret list`; `ACCESS_ALLOWLIST_PRODUCTION` is missing (H-144).
 - Staging answers 200 on `/api/health/ready` and `/market`. H-143 prepared as one command for Badshah, not run.
 - NOT VERIFIED: Sentry since Deploy 52443755794, SSH from this laptop (key not loaded).
+
+## 2026-12-29 (13:13 IST) — lane B — checkpoint: sign-out release fitted onto the countries, pictures done
+
+- `wip/fu-B-signout-trial` `ea0213b0`: rebased onto `98e4aa1b`, conflicts in PortalShell, BottomNav, `production.env`, FOLLOWUPS resolved; 242 unit tests, `portal-shells.spec.ts` 51 passed, 18 skipped by design; both 1440 pictures looked at.
+- NOT VERIFIED: its CI, `gate:task P5-14`, H-143 (no result yet), SSH from this laptop, Sentry since 09:18.
+- Next: H-143's result, then land after IC-1 to IC-3; meanwhile W7.
