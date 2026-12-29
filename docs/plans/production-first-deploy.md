@@ -25,7 +25,7 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 | `NEXT_PUBLIC_UMAMI_*`, `ANDROID_CERT_FINGERPRINTS`, `PLAY_STORE_URL`, `DATA_ENCRYPTION_OLD_KEYS` | absent, fine for now | later |
 | Break-glass admin (H-105, second half) | **missing**: its mailbox isn't chosen. No other way to make production's first admin was found | D7, then Badshah |
 | Point 8's lock | built on `wip/fu-A-rel29`; `SITE_ACCESS=private` is in `production.env` | lands with the next release |
-| `ACCESS_ALLOWLIST_PRODUCTION` | **missing** (H-144). A deploy with the lock refuses without it | Badshah |
+| `ACCESS_ALLOWLIST_PRODUCTION` | **set** 29 Dec (H-144). A deploy with the lock refuses without it | Badshah |
 | `wip/P5-12` | not on main; CI 52353554793 still running at 00:05 IST | Lane A |
 | Release 2 of the Tunnel move (staging without 443) | **not made** (`p5-12-f.md`) | Lane A |
 

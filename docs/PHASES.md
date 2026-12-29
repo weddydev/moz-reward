@@ -47,7 +47,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Our settings for them on main · **built** by B (storage names and the audit bucket, only on `wip/fu-B-signout`; every key they need is in GitHub), comes with the sign-out release; nothing else is missing for this point
 - [ ] **7 · Production up** · A, with Badshah · waits for points 5 and 6
   - [x] Plan, security-checked (29 Dec)
-  - [ ] The list of people who may use it, H-144 · **waits for Badshah** (needs talha.syed's addresses; not set in GitHub, checked 29 Dec)
+  - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [ ] First deploy, behind the maintenance page
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
