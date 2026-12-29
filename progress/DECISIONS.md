@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — Rating flow, the shop hears first: what the plan left open (P5-14 W8, lane A, autopilot)
+
+Decision: the pop-up is a second sheet over the stars; closing it goes back to the stars with the words kept, Back closes everything. The chips keep their heading "What stood out?", since the list also holds praise. "Send to the shop privately" after Skip ends in "We heard you" too. Feedback saved on the phone never says "We heard you" before it is sent.
+Why: `docs/plans/rating-flow.md` names the screens, not these cases; every one is the same for 1 to 5 stars (COMPLIANCE §1).
+Consequence / revisit when: the solicitor's review of the policy.
+
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 
 Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so `scripts/deploy-env.mjs` refuses a missing or malformed one, naming the secret only, by the same email rule (a test keeps the two equal). It sends both keys to production's web role only, and no list once the site is open. Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
