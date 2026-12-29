@@ -523,13 +523,30 @@ export function walGap(names: string[]): string | null {
 /** The volume a restore may fill: one environment's Compose Postgres volume (moz-deploy's project names). */
 export const restoreVolume = (env: BackupEnv): string => `moz-${env}_pgdata`;
 
-/** The two failures we name; any other server output stays in the container (it can quote row values). */
+/**
+ * Bytes of the scratch container's tmpfs mounts and its memory limit (charged only as they fill). The data directory
+ * needs the cluster plus the WAL that recovery keeps between two restartpoints: about 1 GB (`max_wal_size`) whatever
+ * the cluster's size, so 1 GB of room failed on a day of WAL (KI-400).
+ */
+export function scratchSizes(
+  bytes: number,
+  uncompressedBytes: number,
+): { restore: number; data: number; memory: number } {
+  const restore = Math.ceil(bytes * 1.1) + 64 * MIB;
+  const data = Math.ceil(uncompressedBytes * 1.2) + 4096 * MIB;
+  return { restore, data, memory: restore + data + 512 * MIB };
+}
+
+/** The three failures we name; any other server output stays in the container (it can quote row values). */
 export function recoveryFailure(serverLog: string, target: PitrTarget): string {
   if (
     target !== "latest" &&
     /recovery ended before configured recovery target was reached/.test(serverLog)
   ) {
     return `the archived WAL ends before ${target.toISOString()}: it is not archived yet, or was uploaded more than ${String(WAL_SLACK_MS / 60_000)} min after that time`;
+  }
+  if (/No space left on device/.test(serverLog)) {
+    return "the scratch container ran out of room during the replay: a limit of this test, not of the backup (KI-400)";
   }
   return "the point-in-time recovery stopped with an error (server log withheld: it can quote data)";
 }
@@ -1110,12 +1127,11 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       importPinnedKey(home, o.keyFile, o.constants.fingerprint);
       log(`private key ${o.constants.fingerprint} imported into a throwaway GNUPGHOME`);
 
-      // tmpfs sizes: the plaintext is about the size of the ciphertext; the data directory needs the cluster plus
-      // room for replayed WAL. Charged to the container's memory only as it fills.
-      const restoreBytes = Math.ceil(bytes * 1.1) + 64 * MIB;
-      const dataBytes =
-        Math.ceil(Math.min(chosen.uncompressedBytes, MAX_BYTES * 4) * 1.2) + 1024 * MIB;
-      const memory = restoreBytes + dataBytes + 512 * MIB;
+      const {
+        restore: restoreBytes,
+        data: dataBytes,
+        memory,
+      } = scratchSizes(bytes, Math.min(chosen.uncompressedBytes, MAX_BYTES * 4));
       const tmpfs = (dir: string, opts: string) => [
         "--tmpfs",
         `${dir}:rw,noexec,nosuid,nodev,${opts}`,
