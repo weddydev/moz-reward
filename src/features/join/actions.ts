@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { confirmAdultInput } from "@/features/age/input";
 import { INVITE_REF_MAX } from "@/lib/referral-invite";
 import { defineAction } from "@/server/actionTemplate";
 import { requireCustomer } from "@/server/authz";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { AppError, isAppError } from "@/server/errors";
 import { limitOrThrow, userKey } from "@/server/security/rate-limit";
-import { type JoinProfile, joinShop } from "@/server/services/join";
+import { type JoinProfile, joinShop, prepareJoin } from "@/server/services/join";
 import {
   BIRTHDAY_INVALID,
   cleanPersonName,
@@ -29,7 +30,8 @@ const profileInput = z
     phone: z.string().max(40),
     birthdayDay: z.number().int().min(1, BIRTHDAY_INVALID).max(31, BIRTHDAY_INVALID).nullable(),
     birthdayMonth: z.number().int().min(1, BIRTHDAY_INVALID).max(12, BIRTHDAY_INVALID).nullable(),
-    over13: z.literal(true, { error: OVER_13_REQUIRED }),
+    /** Left out where 18+ is asked instead; the service requires it otherwise (IC-4). */
+    over13: z.literal(true, { error: OVER_13_REQUIRED }).optional(),
   })
   .strict()
   .transform((p, ctx): JoinProfile => {
@@ -47,6 +49,7 @@ const profileInput = z
       // As typed: the service reads it once it knows the shop's country (DI-02, design check item 3).
       phone: p.phone,
       birthday: birthdayOk ? { day, month } : null,
+      over13: p.over13 ?? false,
     };
   });
 
@@ -65,6 +68,10 @@ export const joinShopAction = defineAction({
       marketingOptIn: z.boolean(),
       consentVersion: z.string().min(1).max(32),
       consentShopName: z.string().max(200),
+      /** IC-4: the Terms of Use version whose box was ticked; an old open page sends none and is asked to reload. */
+      termsVersion: z.string().min(1).max(32).nullable().default(null),
+      /** IC-4: the birth month and year where 18+ is needed: checked once, never stored, logged or sent back. */
+      born: confirmAdultInput.nullable().default(null),
       profile: profileInput.nullable(),
       /** P3-11: the landing page's `?ref=` (an invite code, unchecked here: the join attributes or flags it). */
       referralCode: z.string().max(INVITE_REF_MAX).nullable().default(null),
@@ -82,11 +89,13 @@ export const joinShopAction = defineAction({
           meta: { shopId: result.shopId, marketingOptIn: input.marketingOptIn },
         }
       : null,
+  // The server decides which countries' numbers it takes (SHOP_COUNTRIES), never the form.
+  before: async (input, scope) =>
+    prepareJoin(scope, { ...input, phoneCountries: await shopCountriesForRequest() }),
   handler: async (input, scope, { tx, afterCommit }): Promise<JoinShopResult> => {
     if (!tx) throw new Error("join.shop runs in a transaction");
     const result = await joinShop(
       scope,
-      // The server decides which countries' numbers it takes (SHOP_COUNTRIES), never the form.
       { ...input, phoneCountries: await shopCountriesForRequest() },
       tx,
     );

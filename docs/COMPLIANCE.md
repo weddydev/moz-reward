@@ -178,7 +178,7 @@ Device signals (fingerprint hash, user agent, IP hash) are used **only** for fra
 ## 7. Children
 
 - Customer app 13+: a required "I am 13 or over" declaration at sign-up; without it no profile is stored. Outside the UK it is 18+ (IC-4): joining a shop there, or using a mobile number from there, needs the 18+ confirmation instead (India asks for a parent's proven consent under 18; we don't build that).
-- The 18+ confirmation asks for the birth month and year once (P4-03): they are checked against this month (UK time) and not stored; only the 18+ flag (`is_adult_confirmed` + date) is kept, or for an under-18 answer only the date it was given (12 months, so the customer isn't asked again; an under-13 answer is told "Moz Rewards is for people aged 13 or over"). The flag is never shown to shops or used for segments, offers or ads.
+- The 18+ confirmation asks for the birth month and year once (P4-03): they are checked against this month (UK time) and not stored; only the 18+ flag (`is_adult_confirmed` + date) is kept, or for an under-18 answer only the date it was given (12 months, so the customer isn't asked again; at a first join nothing is kept, only the sign-in account remains; an under-13 answer is told "Moz Rewards is for people aged 13 or over"). The flag is never shown to shops or used for segments, offers or ads.
 - Age-restricted offers (alcohol, etc.) are hidden unless 18+ is confirmed.
 - Marketplace listing AND number reveal require 18+ confirmation.
 - Leaderboard is opt-in; names of anyone not 18+ confirmed are always hidden (anonymous handle).

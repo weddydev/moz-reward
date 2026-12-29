@@ -10,7 +10,7 @@ import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db, type Transaction } from "@/server/db/client";
 import { dbFailureKind } from "@/server/db/pg-error";
 import { auditLogs, featureFlags } from "@/server/db/schema";
-import { ERROR_MESSAGES } from "@/server/errors";
+import { AppError, ERROR_MESSAGES } from "@/server/errors";
 import { adminSnapshot, type Executor, transaction, withScope } from "@/server/repos/_base";
 import { upsertFlag } from "@/server/repos/flags";
 import { type FlagKey, readFlagStates } from "@/server/services/flags";
@@ -112,6 +112,52 @@ describe("[P0-07] sample action setFeatureFlag: every template step against the 
  * back: thrown inside the template's own transaction, before COMMIT, with no work on another connection. Anything
  * else stays INTERNAL, because part of the action may already be saved.
  */
+describe("[IC-4] an action's `before` step", () => {
+  const spec = (steps: string[], over: { before?: () => Promise<void> }) =>
+    defineAction({
+      name: "test.before",
+      input: z.object({}).strict(),
+      authorize: (_input, p) => requireAdminRole(["owner"], p),
+      transaction: true,
+      ...over,
+      handler: (_input, _scope, { tx }) => {
+        steps.push(tx ? "handler in a transaction" : "handler");
+        return Promise.resolve("done");
+      },
+    });
+
+  it("runs once, after authorisation and before the transaction opens; without one nothing changes", async () => {
+    const principal = await adminOwner();
+    const steps: string[] = [];
+    const before = () => {
+      steps.push("before");
+      return Promise.resolve();
+    };
+    expect(await runAsPrincipal(principal, () => spec(steps, { before })({}))).toEqual({
+      ok: true,
+      data: "done",
+    });
+    expect(steps).toEqual(["before", "handler in a transaction"]);
+    expect(await runAsPrincipal(null, () => spec(steps, { before })({}))).toMatchObject({
+      ok: false,
+      error: { code: "UNAUTHENTICATED" },
+    });
+    expect(steps).toHaveLength(2);
+    await runAsPrincipal(principal, () => spec(steps, {})({}));
+    expect(steps).toEqual(["before", "handler in a transaction", "handler in a transaction"]);
+  });
+
+  it("a refusal in it is the answer, and the handler never runs", async () => {
+    const steps: string[] = [];
+    const before = () => Promise.reject(new AppError("CONFLICT", "Not now."));
+    expect(await runAsPrincipal(await adminOwner(), () => spec(steps, { before })({}))).toEqual({
+      ok: false,
+      error: { code: "CONFLICT", message: "Not now." },
+    });
+    expect(steps).toEqual([]);
+  });
+});
+
 describe("[P5-11] C-209: busy only when nothing can have been saved", () => {
   const KEY = "game_rewards";
   type Handler = Parameters<typeof defineAction<z.ZodObject, AdminScope, unknown>>[0]["handler"];

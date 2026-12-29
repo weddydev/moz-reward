@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
@@ -77,7 +78,9 @@ const join = (c: Customer, shop: Shop, over: Partial<JoinInput> = {}) =>
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
         phoneCountries: ["GB"],
-        profile: { fullName: "Sam Reed", phone: "+447400123457", birthday: null },
+        termsVersion: TERMS_OF_USE_VERSION,
+        born: null,
+        profile: { fullName: "Sam Reed", phone: "+447400123457", birthday: null, over13: true },
         ...over,
       },
       tx,

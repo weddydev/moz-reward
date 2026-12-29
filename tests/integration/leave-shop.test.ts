@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -45,6 +46,8 @@ const join = (c: Customer, shop: Shop, marketingOptIn = true) =>
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
         phoneCountries: ["GB"],
+        termsVersion: TERMS_OF_USE_VERSION,
+        born: null,
         profile: null,
       },
       tx,

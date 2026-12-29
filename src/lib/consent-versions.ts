@@ -76,6 +76,9 @@ export function consentVersionProblems(
 /** The Shop Terms version `/join` shows and the application stores (C-132). */
 export const SHOP_TERMS_VERSION: string = SHOP_TERMS.version;
 
+/** The Terms of Use version the join sheet asks for and the profile stores (IC-4). */
+export const TERMS_OF_USE_VERSION: string = TERMS_OF_USE.version;
+
 /** How a record made before wording versions existed (a NULL version) is shown. */
 export const LEGACY_CONSENT_VERSION = "v0";
 

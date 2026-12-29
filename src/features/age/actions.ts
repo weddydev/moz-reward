@@ -3,7 +3,7 @@
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole, requireMarketCustomer } from "@/server/authz";
 import { CUSTOMER_ACTORS } from "@/server/services/admin-customers";
-import { clearAgeRefusal, confirmAdult } from "@/server/services/age";
+import { AGE_ANSWERS, clearAgeRefusal, confirmAdult } from "@/server/services/age";
 import { clearAgeRefusalInput, confirmAdultInput } from "./input";
 
 /**
@@ -16,7 +16,7 @@ export const confirmAdultAction = defineAction({
   name: "age.confirm",
   input: confirmAdultInput,
   authorize: (_input, p) => requireMarketCustomer(p),
-  rateLimit: { max: 10, windowSec: 3600, failMode: "closed" },
+  rateLimit: AGE_ANSWERS,
   handler: (input, scope) => confirmAdult(scope, input),
 });
 

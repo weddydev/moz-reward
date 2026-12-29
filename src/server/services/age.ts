@@ -1,6 +1,7 @@
 import "server-only";
 import { AGE_MESSAGES, type AgeClearReason, type YearMonth } from "@/lib/age";
 import type { AdminScope, CustomerScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { AppError } from "@/server/errors";
 import { adminRead, transaction } from "@/server/repos/_base";
 import {
@@ -11,6 +12,7 @@ import {
   readAgeCheckOf,
   readOwnAgeState,
 } from "@/server/repos/age";
+import { limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { CUSTOMER_ACTORS } from "@/server/services/admin-customers";
 import { audit } from "@/server/services/audit";
 
@@ -29,11 +31,23 @@ export type ConfirmAdultResult = {
   outcome: "confirmed" | "already" | "under_18" | "under_13" | "locked";
 };
 
+/** Answers per customer per hour, failing closed: the age check and joining (IC-4, M5) count in one bucket. */
+export const AGE_ANSWERS = { max: 10, windowSec: 3600, failMode: "closed" } as const;
+
+/** Counts an answer given outside `age.confirm` in that action's own bucket. */
+export async function countAgeAnswer(scope: CustomerScope): Promise<void> {
+  const { max, windowSec, failMode } = AGE_ANSWERS;
+  const key = userKey("action:age.confirm", scope.userId);
+  await limitOrThrow({ key, max, windowSec, onError: failMode });
+}
+
+/** With `tx` the answer is part of that transaction: a caller that throws on a refusal keeps nothing of it. */
 export async function confirmAdult(
   scope: CustomerScope,
   born: YearMonth,
+  tx?: Transaction,
 ): Promise<ConfirmAdultResult> {
-  const outcome = await confirmAdultInDb(scope, born);
+  const outcome = await confirmAdultInDb(scope, born, tx);
   switch (outcome) {
     case "confirmed":
     case "already":

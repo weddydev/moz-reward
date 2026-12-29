@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import { leftForfeitAt } from "@/lib/loyalty/engine";
 import { TEMPLATES } from "@/lib/loyalty/programme";
@@ -394,6 +395,8 @@ const join = (c: Customer, shop: Shop) =>
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
         phoneCountries: ["GB"],
+        termsVersion: TERMS_OF_USE_VERSION,
+        born: null,
         profile: null,
       },
       tx,

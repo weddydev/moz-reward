@@ -136,6 +136,44 @@ export async function ownMemberId(
   return row?.memberId ?? null;
 }
 
+/** IC-4: the caller's member ID and the Terms of Use version they agreed to, or null without a profile. */
+export async function ownTerms(
+  scope: CustomerScope,
+  tx: Transaction,
+): Promise<{ memberId: MemberId; termsVersion: string | null } | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({
+          memberId: customerProfiles.memberId,
+          termsVersion: customerProfiles.termsVersion,
+        })
+        .from(customerProfiles)
+        .where(ownedBy(customerProfiles.userId, scope))
+        .limit(1),
+    tx,
+  );
+  return row ?? null;
+}
+
+/** IC-4: records that the caller agreed to `version` of the Terms of Use now (the pair, as the guard wants it). */
+export async function agreeOwnTerms(
+  scope: CustomerScope,
+  version: string,
+  tx: Transaction,
+): Promise<void> {
+  await withScope(
+    scope,
+    (q) =>
+      q
+        .update(customerProfiles)
+        .set({ termsVersion: version, termsAgreedAt: sql`now()` })
+        .where(ownedBy(customerProfiles.userId, scope)),
+    tx,
+  );
+}
+
 /** What the member ID card shows (no phone, so nothing is decrypted), or null without a profile. */
 export async function ownMemberCard(
   scope: CustomerScope,
@@ -203,7 +241,7 @@ export async function readOwnProfile(
  */
 export async function createOwnProfile(
   scope: CustomerScope,
-  input: NewProfile,
+  input: NewProfile & { /** IC-4: agreed to with this join. */ termsVersion?: string },
   tx: Transaction,
   opts: { /** Tests only: force member-ID collisions. */ generate?: () => MemberId } = {},
 ): Promise<{ memberId: MemberId; created: boolean }> {
@@ -226,6 +264,9 @@ export async function createOwnProfile(
             birthdayMonth: input.birthday?.month ?? null,
             memberId: next(),
             ageDeclaredAt: sql`now()`,
+            ...(input.termsVersion === undefined
+              ? {}
+              : { termsVersion: input.termsVersion, termsAgreedAt: sql`now()` }),
           })
           .onConflictDoNothing()
           .returning({ memberId: customerProfiles.memberId });
