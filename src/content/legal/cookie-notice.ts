@@ -11,8 +11,8 @@ export const COOKIE_NOTICE: LegalPage = {
   title: "Cookie Notice",
   summary:
     "The cookies and storage Moz Rewards uses on your device, why, and how to change your analytics choice.",
-  updated: "16 Dec 2026",
-  version: "2026-12-16",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -66,6 +66,15 @@ export const COOKIE_NOTICE: LegalPage = {
         {
           kind: "p",
           text: "If you choose No thanks, it never loads. You can change your mind at any time with the Cookie settings button at the end of this page; after you switch analytics off, it stops from the next page you open.",
+        },
+      ],
+    },
+    {
+      heading: "Error reports",
+      blocks: [
+        {
+          kind: "p",
+          text: "When a page goes wrong, your browser sends us an error report: what failed, the page address, your last clicks and page changes, and your browser's name and version. We and our error tool (Sentry) use it only to find and fix faults. Nothing is stored on your device for this.",
         },
       ],
     },
