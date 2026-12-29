@@ -35,7 +35,7 @@ Arguments: `$ARGUMENTS` — `off` (switch off, human's word only), `status`, or 
 
 1. Run `pnpm parallel status` and `pnpm parallel watch` first; then the usual checkpoint steps.
 2. The progress commit on main touches **only your lane block** (Last updated, Now, Next, Handoff: branch + pushed HEAD, half-done, untested, CI still running) and adds one SESSION_LOG entry headed `## <YYYY-MM-DD> (<time> <zone>) — lane <id> — <what>`. `git pull --rebase` before pushing; a conflict in the other lane's block means you edited outside yours: keep theirs.
-3. `pnpm clear:check` (it reads your lane block), quote its verdict, end with the fixed line (section F).
+3. `/checkpoint` step 8 (the next chat's folder is up to date, no prompt to paste), then `pnpm clear:check` (it reads your lane block), quote its verdict, end with the fixed line (section F).
 
 ## D. Landing a task (replaces the merge part of CLAUDE.md §1 step 4)
 

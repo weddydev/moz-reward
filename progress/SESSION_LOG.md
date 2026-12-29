@@ -3575,3 +3575,8 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 ## 2026-12-29 (06:57 IST) — lane A — client agreed to countries and rating flow; "Finish fast"
 
 - Saved in CLAUDE.md §1, both plans, the work pool, DECISIONS, SIGNALS. Only docs changed. Next: pool W1.
+
+## 2026-12-29 (07:10 IST) — lane A — resume, autopilot, checkpoint and clear check cross-checked
+
+- Found and fixed: a chat could start with an old folder's rules; `/resume` step 1 failed while main is open in another folder; `/autopilot` still started two retired agents; CLAUDE.md gave the countries to lane B.
+- `wip/fu-A-clearcheck` `1084c30`: `clear:check` fails on an old folder (3 tests red first, 13 pass; tsc, eslint clean). Not on main yet. NOT VERIFIED: a real new chat with a bare `/autopilot`.
