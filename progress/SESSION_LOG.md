@@ -3631,3 +3631,9 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - CI read: 52459796876 (countries1), 52466117616 (rating) and 52465446305 (signin2) green; 52465436915 (countries2) red in `axe-sweep.spec.ts:740`, the join links 40 px high, fixed in `f1085a2b6`.
 - NOT VERIFIED: the combined tree in CI and `gate:task`; `f1085a2b6` in a browser. E2 and F of countries release 2 only read, no code.
 - Next: CI and `gate:task P5-14` on `6cc9d71fe`, then land and check staging.
+
+## 2026-12-29 (15:20 IST) — lane B — H-143: two of three pass, cause of the third found, fix built
+
+- Badshah's run: newest dump PASS; point in time 23:12Z PASS (35 WAL files); 22:30Z FAIL (2,608 WAL files).
+- Same image, made-up data, 400 WAL files: 1 GB of room stops with "No space left on device", 4 GB more room passes. `wip/fu-B-pitrroom` `31bbe4af`: tests failed first, then 44 of 44, typecheck and lint clean.
+- NOT VERIFIED: test 3 on the real backup with the fix, CI. Next: Badshah repeats test 3.
