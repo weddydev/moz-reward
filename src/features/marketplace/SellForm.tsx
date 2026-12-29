@@ -26,7 +26,7 @@ import {
   type SellerType,
   TITLE_MAX,
 } from "@/lib/marketplace/listing-fields";
-import { type Currency, CURRENCY_INFO } from "@/lib/money";
+import { CURRENCY_INFO } from "@/lib/money";
 import { useHydrated } from "@/lib/use-hydrated";
 import { createListingAction, editListingAction } from "./actions";
 import { ListingCard, SellerTypeBadge } from "./ListingCard";
@@ -60,13 +60,10 @@ export function SellForm({
   categories,
   initial,
   edit,
-  currencies = [],
   now,
 }: {
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
-  /** DI-03: the currencies a new listing may be priced in; the field shows only when there is a choice. */
-  currencies?: readonly Currency[];
   /** Editing one of the seller's listings: its id and the version this form read. */
   edit?: { listingId: string; version: number };
   now: number;
@@ -84,13 +81,7 @@ export function SellForm({
     setDraft((d) => ({ ...d, [key]: value }));
     // A field the seller changes drops its old message (the next save asks the server again).
     const names: readonly string[] =
-      key === "price"
-        ? ["price", "pricePence"]
-        : key === "currency"
-          ? ["currency", "price", "pricePence", "phone", "area"]
-          : key === "photos"
-            ? ["photoIds"]
-            : [key];
+      key === "price" ? ["price", "pricePence"] : key === "photos" ? ["photoIds"] : [key];
     setErrors((e) =>
       names.some((n) => n in e)
         ? Object.fromEntries(Object.entries(e).filter(([k]) => !names.includes(k)))
@@ -194,26 +185,6 @@ export function SellForm({
               data-testid="sell-description"
             />
             <div className="grid gap-5 sm:grid-cols-2">
-              {!edit && currencies.length > 1 ? (
-                <Select
-                  label="Currency"
-                  name="currency"
-                  className="sm:col-span-2"
-                  value={draft.currency}
-                  options={currencies.map((c) => ({
-                    value: c,
-                    label: `${CURRENCY_INFO[c].name} (${CURRENCY_INFO[c].sign})`,
-                  }))}
-                  onChange={(e) => {
-                    const picked = currencies.find((c) => c === e.target.value);
-                    if (picked) set("currency", picked);
-                  }}
-                  hint="You can't change it after you publish."
-                  error={errors.currency}
-                  errorKey={tries}
-                  data-testid="sell-currency"
-                />
-              ) : null}
               <TextField
                 label={`Price (${sign})`}
                 name="price"
@@ -267,12 +238,7 @@ export function SellForm({
                 onChange={(e) => {
                   set("area", e.target.value);
                 }}
-                // DI-03: a price in another currency is a seller outside the UK: no postcode district to give.
-                hint={
-                  draft.currency === "GBP"
-                    ? "A town or postcode district, like Camden or NW1. Never your full address."
-                    : "Your town or district. Never your full address."
-                }
+                hint="A town or postcode district, like Camden or NW1. Never your full address."
                 // Room to paste and see the "too long" words (QA Q5), as the other fields allow twice their limit.
                 maxLength={AREA_MAX * 2}
                 error={errors.area}
