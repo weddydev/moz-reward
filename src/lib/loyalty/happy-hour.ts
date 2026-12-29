@@ -374,10 +374,12 @@ const DAY_MINUTES = 24 * 60;
  * it by an hour, the other clocks never change). The owner checks and saves them; nothing stored is rewritten. A window
  * past the shop's midnight becomes two; one that ends exactly there ends at 23:59, without an empty second part (L5).
  * No window can cover the shop's minute from 23:59. The result can break the 3-a-day limit (`happyHourProblems`) or the
- * 21 in all: the form says so. Hours that already carry a clock come back as they are.
+ * 21 in all: the form says so. Hours that already carry a clock come back as they are; paused ones only get the clock,
+ * because a programme saved during a rollback leaves the shop's own times paused without it.
  */
 export function toShopClock(h: HappyHours, clock: HappyHourClock, at: Date): HappyHours {
   if (h.clock) return canonicalHappyHours(h);
+  if (h.paused) return canonicalHappyHours({ ...h, clock });
   const t = at.getTime();
   const ahead = (shopWall(t, clock) - shopWall(t, undefined)) / 60_000;
   const windows = h.windows.flatMap((w) => {

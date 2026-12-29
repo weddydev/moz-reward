@@ -10,7 +10,7 @@ Template:
 
 Decision: (1) hours on a shop's clock hold `clock` (SA, IN, PK; none = London). They are stored as `paused: true` + `clock` + `on: <real state>` (`StoredHappyHours`); only `happyHoursToStored` and `happyHoursFromStored` cross that line, and the column's type refuses a raw write. A clocked row without `on: true`, or with an unknown clock, is paused. (2) A start notice names its end on the clock of the version in force at the window's start (L6). If that version doesn't have the window (saved just after its own start), it is the version the notice was taken from. (3) London hours become shop hours with `toShopClock`, by today's difference.
 Why: (1) the release before drops unknown keys and would pay a Riyadh window on London time after a rollback. (2) L6 alone would name a London time for a window saved on the shop's clock a minute after it began.
-Consequence / revisit when: a programme saved during a rollback loses the clock and leaves the hours paused: the owner sets them again. No window can cover 23:59, so a 1-minute London window that lands there is dropped.
+Consequence / revisit when: a programme saved during a rollback loses the clock and leaves the hours paused: the owner sets them again. No window can cover 23:59, so a 1-minute London window that lands there is dropped. The owner's form (step E) opens London hours outside the UK already changed, on the server's time, and lets them be saved without an edit; paused ones keep their times, since a rollback can have left the shop's own there. Hours with a clock refuse a save without one.
 
 ## 2026-12-29 — /offers shows one country at a time (IC-2 step C; docs/plans/countries.md)
 

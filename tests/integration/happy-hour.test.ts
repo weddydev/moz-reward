@@ -564,6 +564,21 @@ describe("[IC-3] happy hours on the shop's own clock", () => {
     expect(await listProgrammeVersions(owner)).toHaveLength(1);
   });
 
+  it("[IC-3] hours on the shop's clock can't lose it to a form without one; a programme save still works", async () => {
+    const sa = hours([FRIDAY_3_TO_5], { clock: "SA" });
+    const { owner } = await world(sa, "SA");
+    for (const old of [hours([FRIDAY_3_TO_5]), hours([]), hours([FRIDAY_3_TO_5], { paused: true })])
+      expect(await failure(() => save(owner, 1, old))).toMatchObject({
+        code: "VALIDATION",
+        message: HAPPY_HOUR_WRONG_CLOCK,
+      });
+    expect(await listProgrammeVersions(owner)).toHaveLength(1);
+    await transaction(owner, (tx) =>
+      saveProgramme(owner, { baseVersion: 1, rules: { ...BASE, earnRate: 11 } }, tx),
+    );
+    expect((await listProgrammeVersions(owner))[1]?.happyHours).toEqual(sa);
+  });
+
   it.each(["SA", "PK", "IN"] as const)(
     "[IC-3] %s: a request is judged on the shop's clock, not on London's",
     async (clock) => {

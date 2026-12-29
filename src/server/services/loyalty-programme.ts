@@ -155,7 +155,8 @@ export type SaveHappyHoursResult =
  * reward picture) with the new windows, in force from now. Owner only, read-only while restricted (P2-10), stale
  * forms refused as for `saveProgramme`, identical windows create no version. Windows are checked here (bad times,
  * end not after start, overlaps on a day, 3 a day); the CHECK of migration 0106 is the second wall on the shape.
- * The clock (IC-3) is the shop's own country's, read from its row, or none (London: what an old page showed its owner).
+ * The clock (IC-3) is the shop's own country's, read from its row, or none (London: what an old page showed its owner),
+ * which hours that already carry a clock refuse.
  * A request keeps the multiplier in force at its `requestedAt`, so a pause or an edit never changes one already made.
  */
 export async function saveHappyHours(
@@ -184,6 +185,8 @@ export async function saveHappyHours(
   if (!latest) throw new AppError("CONFLICT", HAPPY_HOUR_NEEDS_PROGRAMME);
   if (latest.version !== input.baseVersion) throw new AppError("CONFLICT", STALE_PROGRAMME);
   const prev = latest.happyHours ?? NO_HAPPY_HOURS;
+  // The same digits without the clock would run on London time, hours off.
+  if (prev.clock && !next.clock) throw new AppError("VALIDATION", HAPPY_HOUR_WRONG_CLOCK);
   if (sameHappyHours(prev, next)) return { kind: "unchanged", version: latest.version };
 
   const rules = rulesOf(latest);

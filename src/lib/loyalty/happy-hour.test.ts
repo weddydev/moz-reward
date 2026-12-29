@@ -678,15 +678,20 @@ describe("[IC-3] London hours changed to the shop's clock (the editor opens with
   });
 
   it("[IC-3] keeps the switches and sets the clock; hours already on a shop's clock stay", () => {
-    const h = hh([win(FRI, "12:00", "14:00")], { paused: true, notify: true });
+    const h = hh([win(FRI, "12:00", "14:00")], { notify: true });
     expect(toShopClock(h, "SA", WINTER)).toEqual({
-      paused: true,
+      paused: false,
       notify: true,
       clock: "SA",
       windows: [win(FRI, "15:00", "17:00")],
     });
     const sa = clocked("SA", [win(FRI, "15:00", "17:00")]);
     expect(toShopClock(sa, "SA", WINTER)).toEqual(sa);
+  });
+
+  it("[IC-3] paused hours keep their times: after a rollback they can be the shop's already", () => {
+    const h = hh([win(FRI, "20:00", "23:00")], { paused: true });
+    expect(toShopClock(h, "SA", WINTER)).toEqual({ ...h, clock: "SA" });
   });
 
   it("[IC-3] splits a window that crosses the shop's midnight, Sunday into Monday too", () => {

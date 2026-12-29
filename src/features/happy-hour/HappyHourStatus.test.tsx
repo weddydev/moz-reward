@@ -35,4 +35,12 @@ describe("[P3-09] the Overview's happy-hour card names its clock outside the UK 
   ] as const)("[P3-09] %s: %o reads “%s”", (country, happyHours, text) => {
     expect(line(happyHours, country)).toBe(text);
   });
+
+  it.each([
+    // 15:30 in London is 18:30 in Riyadh and 21:00 in Kolkata.
+    ["SA", hours("18:00", "19:00"), "On now: 2× gold until 19:00"],
+    ["IN", hours("22:00", "23:00"), "Next: Thu 22:00–23:00 · 2×"],
+  ] as const)("[IC-3] %s: hours on the shop's own clock need no name: %o", (country, h, text) => {
+    expect(line({ ...h, clock: country }, country)).toBe(text);
+  });
 });
