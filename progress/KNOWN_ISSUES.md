@@ -4,6 +4,10 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-295 · A database guard test is red once in CI ("expected undefined to be '23514'") and green in the next run, with no change to the guard (`billing-currency-walls.test.ts` M2)** — 29 Dec 2026 (lane A, countries release 2).
+- Cause: another file replayed an older migration (`featured-slots.test.ts`, 0162) and committed it, so its older function replaced the newer one (0165) in that worker's database. Which files share a worker changes from run to run.
+- Fix: a test that replays a migration compares inside its transaction and rolls it back. To reproduce: both files with `--no-file-parallelism`.
+
 **KI-289 · `gate:task` test-int FAIL with 0 failed tests on a Mac: "Failed Suites 1 … backup-verify.test.ts … can't connect to the gpg-agent: IPC connect call failed"; CI and WSL pass** — 27 Dec 2026 (lane A, `process-lean`).
 - Cause: macOS's temp folder is long, and the test's `gnupg-locked` home pushed the agent's socket path over the system's limit of about 104 characters. A suite that fails in `beforeAll` counts no failed test, so the gate's table shows 0.
 - Fix: the home is called `gk`. Keep gpg homes in tests at a few characters.
