@@ -1076,3 +1076,67 @@ describe("[P5-09] with the app's watchers", () => {
     });
   });
 });
+
+describe("[P5-14] W8: an overlay that opened over another one's panel", () => {
+  /** Opened by itself (a reload with a kept draft) while the outer panel had focus. */
+  function Over({ fallback }: { fallback?: () => HTMLElement | null }) {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <BottomSheet open onClose={() => {}} title="Outer">
+          <p id="next" tabIndex={-1}>
+            Next
+          </p>
+          <button type="button" id="off" disabled>
+            Off
+          </button>
+        </BottomSheet>
+        <BottomSheet
+          open={open}
+          onClose={() => {
+            setOpen(false);
+          }}
+          title="Inner"
+          {...(fallback ? { fallbackFocus: fallback } : {})}
+        >
+          <button type="button">Done</button>
+        </BottomSheet>
+      </>
+    );
+  }
+  const outerPanel = () =>
+    screen.getByRole("dialog", { name: "Outer" }).querySelector('[data-part="panel"]');
+  const closeInner = async (ui: React.JSX.Element) => {
+    render(ui);
+    // As browsers do: closing a modal dialog gives focus back to what had it before.
+    const close = vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function (
+      this: HTMLDialogElement,
+    ) {
+      this.removeAttribute("open");
+      outerPanel()?.querySelector<HTMLElement>("button")?.blur();
+      (outerPanel() as HTMLElement).focus();
+    });
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Inner" }), { key: "Escape" });
+    await settle();
+    close.mockRestore();
+    expect(screen.queryByRole("dialog", { name: "Inner" })).toBeNull();
+  };
+
+  it("[P5-14] W8: with `fallbackFocus`, that one gets focus, not the bare panel", async () => {
+    await closeInner(<Over fallback={() => document.getElementById("next")} />);
+    expect(document.activeElement).toBe(document.getElementById("next"));
+  });
+
+  it("[P5-14] W8: without `fallbackFocus`, focus goes back to the panel as before", async () => {
+    await closeInner(<Over />);
+    expect(document.activeElement).toBe(outerPanel());
+  });
+
+  it.each([
+    ["is missing", () => null],
+    ["can't take focus", () => document.getElementById("off")],
+  ])("[P5-14] W8: a fallback that %s: focus goes back to the panel", async (_name, fallback) => {
+    await closeInner(<Over fallback={fallback} />);
+    expect(document.activeElement).toBe(outerPanel());
+  });
+});

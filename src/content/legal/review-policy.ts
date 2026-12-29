@@ -3,15 +3,15 @@ import type { LegalPage } from "./types";
 
 /**
  * Review and Fake Review Policy (COMPLIANCE §1, §8; DMCC Act 2024, CMA208; P5-05). A draft for the solicitor (H-15,
- * H-74). States the rules the product enforces: no review gating (the same two options for every rating), no
+ * H-74). States the rules the product enforces: no review gating (the same steps and options for every rating), no
  * incentives, the review-incentive guard, review help on our own server, no published star ratings at launch.
  */
 export const REVIEW_POLICY: LegalPage = {
   slug: "review-policy",
   title: "Review and Fake Review Policy",
   summary: "How feedback and reviews work on Moz Rewards, and what we do to keep reviews honest.",
-  updated: "13 Dec 2026",
-  version: "2026-12-13",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -19,7 +19,11 @@ export const REVIEW_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: 'After a visit you can rate it from 1 to 5 stars. At every star rating you see the same two options, the same size and in the same order: "Post on Google" and "Send to the shop privately". Nothing about a low rating adds steps, questions or delays, and you can always leave without choosing either.',
+          text: 'After a visit you can rate it from 1 to 5 stars. At every star rating the steps, the questions and the buttons are the same; only the name of your rating differs. First we ask what the shop could do better, and you choose "Send to the shop" or "Skip"; the two buttons are the same size.',
+        },
+        {
+          kind: "p",
+          text: 'If you send it, we tell you once the shop has it, and if the shop has a Google link you can still post on Google from the same screen. If you skip, you can still choose "Send to the shop privately", and if the shop has a Google link, "Post on Google" stands beside it, the same size and always in the same order. What you see next depends only on whether you send or skip, never on your stars. Nothing about a low rating adds steps, questions or delays, and you can always leave without choosing anything.',
         },
       ],
     },

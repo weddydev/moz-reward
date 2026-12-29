@@ -6,7 +6,7 @@ import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { STARS } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
 import { useHydrated } from "@/lib/use-hydrated";
-import { type RatingChoice, RatingChoices } from "./RatingChoices";
+import { RATING_CHOICES, type RatingChoice, RatingChoices } from "./RatingChoices";
 
 // Layout effects only run in the browser.
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -30,6 +30,7 @@ export function StarRating({
   onChoice,
   choices = true,
   label = "Rate your visit",
+  disabled = false,
   parity,
   className,
 }: {
@@ -41,6 +42,8 @@ export function StarRating({
   /** False when the caller places `RatingChoices` itself (the review sheet: under the note). */
   choices?: boolean;
   label?: string;
+  /** The rating can't change now (it is being sent). */
+  disabled?: boolean;
   parity?: string;
   className?: string;
 }): React.JSX.Element {
@@ -165,7 +168,7 @@ export function StarRating({
             aria-checked={value === n}
             aria-label={n === 1 ? "1 star" : `${String(n)} stars`}
             tabIndex={k === tabStop ? 0 : -1}
-            disabled={!hydrated}
+            disabled={disabled || !hydrated}
             className={cx("m-star", k < lit && "lit", k < preview && "pre")}
             onPointerEnter={(e) => {
               if (e.pointerType === "mouse") setPreview(n);
@@ -186,6 +189,7 @@ export function StarRating({
       {choices ? (
         <RatingChoices
           rating={value}
+          choices={RATING_CHOICES}
           onChoice={(choice) => {
             onChoice?.(choice, value);
           }}

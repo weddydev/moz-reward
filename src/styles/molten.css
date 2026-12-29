@@ -1534,10 +1534,11 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
   /* COMPLIANCE §1's "Send to the shop privately" is longer than the reference's "Send privately": at narrow
      widths it wraps to two balanced lines inside the same 44 px pill; the grid keeps both pills equal. */
   min-height: 44px;
-  padding: 4px 6px;
+  padding: max(4px, 0.25em) 6px;
   line-height: 1.15;
   text-wrap: balance;
-  border-radius: 999px;
+  /* Half the 44 px: the reference's pill, and at 200% text a taller button keeps its corners off the words. */
+  border-radius: 22px;
   border: 1.5px solid var(--gold);
   background: var(--surface);
   color: var(--ink);
@@ -1559,7 +1560,7 @@ fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
 @keyframes m-pop {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.96);
+    transform: translateY(calc(12px * var(--motion-on))) scale(calc(1 - 0.04 * var(--motion-on)));
   }
   to {
     opacity: 1;

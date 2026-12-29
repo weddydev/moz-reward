@@ -38,12 +38,15 @@ async function askForDraft(
 export function ReviewHelp({
   review,
   drafted,
+  locked = false,
   onDraft,
   onUndo,
 }: {
   review: Review;
   /** A draft took the note's place. */
   drafted: boolean;
+  /** The words are being sent: none change, and a draft that arrives meanwhile is dropped. */
+  locked?: boolean;
   onDraft: (draft: string) => void;
   onUndo: () => void;
 }): React.JSX.Element {
@@ -54,12 +57,12 @@ export function ReviewHelp({
   const body = JSON.stringify(review);
   const latest = useRef(body);
   useEffect(() => {
-    latest.current = body;
+    latest.current = locked ? "" : body;
     // Gone (the sheet turned into the modal): a draft still on its way is dropped.
     return () => {
       latest.current = "";
     };
-  }, [body]);
+  }, [body, locked]);
 
   async function help(): Promise<boolean> {
     setWriting(true);
@@ -76,7 +79,7 @@ export function ReviewHelp({
       return false;
     }
     if (latest.current !== body) {
-      setStatus("You changed your review, so we left it as it is.");
+      setStatus(latest.current === "" ? "" : "You changed your review, so we left it as it is.");
       return false;
     }
     onDraft(answer.draft);
@@ -94,8 +97,9 @@ export function ReviewHelp({
         // Sparks, no coins: help with a review must not look like a reward for one.
         celebrate={drafted ? false : { coins: 0 }}
         disabled={
-          !drafted &&
-          (limited || review.stars === 0 || (review.chips.length === 0 && !review.note.trim()))
+          locked ||
+          (!drafted &&
+            (limited || review.stars === 0 || (review.chips.length === 0 && !review.note.trim())))
         }
         onClick={() => {
           if (!drafted) return help();

@@ -17,6 +17,7 @@ import {
 } from "@/lib/legal-paths";
 import { findLegalPage, LEGAL_PAGES, missingLegalPages } from ".";
 import { OPERATOR } from "./operator";
+import { REVIEW_POLICY } from "./review-policy";
 import { legalPageText } from "./text";
 
 const page = (slug: string) => {
@@ -152,6 +153,27 @@ describe("[P5-05] the other drafts say what the product does", () => {
     for (const words of ["Post on Google", "Send to the shop privately", "every star rating"])
       expect(t, words).toContain(words);
     expect(t).toMatch(/never reward/i);
+  });
+
+  it("[P5-14] W8: Review policy says the steps depend only on Send or Skip, never on the stars, and stays a draft", () => {
+    const t = text("review-policy");
+    for (const words of [
+      "what the shop could do better",
+      '"Send to the shop" or "Skip"',
+      "we tell you once the shop has it",
+      "depends only on whether you send or skip, never on your stars",
+    ])
+      expect(t, words).toContain(words);
+    expect(REVIEW_POLICY.draft).toBe(true);
+  });
+
+  it("[P5-14] W8: Review policy is literally true: only the rating's name differs, Google only with a link", () => {
+    const t = text("review-policy");
+    expect(t).toContain(
+      "the steps, the questions and the buttons are the same; only the name of your rating differs",
+    );
+    expect(t).not.toContain("the steps, the words and the buttons are the same");
+    expect(t.match(/if the shop has a Google link/g)).toHaveLength(2);
   });
 
   it("Cookie Notice names strictly necessary cookies, Umami analytics and device signals (COMPLIANCE §2.8)", () => {

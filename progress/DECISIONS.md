@@ -40,6 +40,11 @@ Consequence / revisit when: the lanes start redoing each other's work again.
 Decision: (1) the dashboard may have 208.7 KB and dashboard-requests 215.5 KB of initial JS (were 207.0 and 214.2), for this one case. (2) "Select any random which is suitable": provisional prices, per month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (near £19 and £299, rounded down where shops there pay less). Never converted by the app; the admin owner can change them. (3) The privacy contact is shown as a role, "Privacy team", not an invented person's name.
 Why: the client hasn't decided the prices yet; a made-up name in a legal text would be false.
 Consequence / revisit when: the client confirms or changes the prices and names the contact before real customers (T-29, C-237).
+## 2026-12-29 — Rating flow, the shop hears first: what the plan left open (P5-14 W8, lane A, autopilot)
+
+Decision: the pop-up is a second sheet over the stars; closing it goes back to the stars with the words kept, Back closes everything. The chips keep their heading "What stood out?", since the list also holds praise. "Send to the shop privately" after Skip ends in "We heard you" too. Feedback saved on the phone never says "We heard you" before it is sent. A pointer press on the next step's buttons counts only 300 ms after the step changed (a double-click the browser reports: 1 s), so a double tap never sends, skips or opens Google by accident; key and screen reader presses count at once.
+Why: `docs/plans/rating-flow.md` names the screens, not these cases; every one is the same for 1 to 5 stars (COMPLIANCE §1).
+Consequence / revisit when: the solicitor's review of the policy.
 
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 
