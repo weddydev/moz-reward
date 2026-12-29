@@ -25,6 +25,8 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the load test (P5-11), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
+**Condition (29 Dec 2026): release 2 of the countries (IC-4, IC-5) is live before any outside user or shop gets in.** Until then these countries have no 18+ rule, the Market is open there, and an approval would issue an invoice in pounds.
+
 Saudi Arabia, India and Pakistan are on as well, with no wait for a legal sign-off (talha.syed, 29 Dec; `docs/plans/countries.md`).
 
 ## 3. After that, in batches
@@ -44,15 +46,15 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | # | Work | Details | Taken by |
 |---|---|---|---|
 | W1 | Security review of `wip/P5-12-r2` | `production-first-deploy.md` §2 step 10 | **done** 29 Dec, lane A: `5084b3e84` approved, one LOW |
-| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec |
-| W3 | Point 8: the lock against strangers | the same file, §5 option B | Lane A, 29 Dec |
-| W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec (was lane B) |
-| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec (was lane B) |
-| W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | free, per batch |
-| W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free |
-| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec |
+| W2 | Email limit split (D4), browser error reports (D5) | the same file, §1 and §6 | Lane A, 29 Dec: built, `wip/fu-A-w2` `9f6a438ca`, in review |
+| W3 | Point 8: the lock against strangers | `private-production.md` | Lane A, 29 Dec: **in work**, `wip/fu-A-private` |
+| W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | Lane A, 29 Dec: **in work**, `wip/fu-A-countries1` |
+| W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: next after W4 |
+| W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, after W8 · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
+| W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free: **lane B first**, after B1 to B3; lane A only after a signal row |
+| W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | Lane A, 29 Dec: next after W5 |
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
-| B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B |
+| B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
 | B3 | Badshah's human tasks: H-143, H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
 

@@ -164,7 +164,7 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 | D1 | How production is closed to strangers | B; the maintenance page stays until it is live | "Whichever is best", not much work, and mostly Claude's work: **B**, kept small |
 | D2 | Yes to the server session, and which quiet hour, with Badshah reachable for the passphrase; a few seconds of staging downtime accepted | first evening both are free, finished before 02:00 UK | **Yes, at any hour**: staging is not in use right now and this must not hold us up. The freeze, the backup and the counts stay, and so does the 02:15 to 04:45 UK gap (the server's own backup and reboot). Holds until talha.syed says staging is in use again |
 | D3 | May 7.0 to 7.5 follow on another day without a new yes | yes, if point 5 ended with an equal count | **Yes**, on the condition suggested |
-| D4 | Split the shared daily email limit | production 300, staging 100 | **Yes**, for now |
+| D4 | Split the shared daily email limit | production 300, staging 100 | **Left to Claude by talha.syed, 29 Dec: staging 300, production 100 until launch;** then production gets nearly all of it |
 | D5 | Browser error reports on for production before the page comes off | yes | **Yes** |
 | D6 | Limit admin sign-in to known IP addresses | not while private; two-step stays | **No**, not wanted; two-step sign-in stays |
 | D7 | Mailbox of the break-glass admin (question 11) | the shared Gmail behind `security@` | **The shared test mailbox for now**; after launch it goes to the client (T-26, C-234) |

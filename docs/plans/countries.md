@@ -72,3 +72,126 @@ Not built: other languages, right-to-left, online payment, local e-invoicing, st
 1. The go-live list comes first. 2. **Lane A's Claude builds this phase (talha.syed, 29 Dec; was lane B)**, whenever its go-live work waits, in two releases: IC-1 to IC-3 first, then IC-4 to IC-7. The security review covers IC-4 and IC-5 once, on the finished diff. 3. The client's advisers read the IC-4 drafts meanwhile. 4. All three are on in production from its first release that has them.
 
 Migrations only add; the UK shops and today's demo shops keep working through every release. The demo shops from these countries stay demo and are not moved.
+
+## Release 1 brief (IC-1 to IC-3)
+
+**Security check, 29 Dec 2026: GO with the "Corrections" at the end of this brief. Read them first; where a step says otherwise, the correction wins.**
+
+Written 29 Dec 2026 from the code on main (`cc5f22d7a`). One branch, one release, five commits in the order A to E; each one builds and passes `pnpm check`.
+
+**Checks (CLAUDE.md "Lean process" 1): the whole release is sensitive**, so `pnpm gate:task` and `security-reviewer` on this brief and on the finished diff. Sensitive parts: A (deploy settings, who may open a shop, which phone numbers are accepted), B (migration, paid places), D (how much gold a request earns). C and E alone would be normal.
+**Locks:** none of the `LOCK_REQUIRED` files change (`src/app/layout.tsx` keeps asking `demoModeForRequest()` for the badge). `drizzle/meta/` and `progress/MAP.md` are hot files: rebase just before landing.
+**Migration:** one, `0162` (main and every `origin/wip/*` end at `0161` or lower on 29 Dec; look again when starting). It replaces one function; no table, column or row changes.
+
+### Step A · IC-1, the switch
+**What changes**
+- `src/server/env.ts`: `SHOP_COUNTRIES`, a comma list of `SA`, `IN`, `PK`. The UK is always on and isn't written. Unset or empty = UK only. An unknown code, lower case or a repeat stops the boot with the setting's name.
+- `src/server/demo-mode.ts`: `shopCountries()` and `shopCountriesForRequest()` (reads the request headers first, as `demoModeForRequest` does, so no page is prerendered with the build's setting). They replace `allowedCountries(await demoModeForRequest())` in `/join`, `/s/[code]`, `/shops/[id]`, `/me/profile`, `/market/sell`, `/admin/customers` and the actions in `features/{registration,join,customers,marketplace,me,admin/customers}`, and the default in `services/registration.ts`. `offeredCountries(demoMode)` in `src/lib/countries.ts` goes.
+- `DEMO_MODE` keeps the badge, the notice, `/demo-terms` and the demo seed, and production still refuses it.
+- `src/server/services/application-activation.ts`: approval is refused when the application's country is off (today: always refused in production outside the UK). The admin reads "Shops in India are switched off." instead of the demo wording.
+- `scripts/deploy-env.mjs`: `SHOP_COUNTRIES` reaches web and worker. `infra/deploy/staging.env`, `production.env`: `SHOP_COUNTRIES=SA,IN,PK`; `.env.example`: a commented line.
+- E2E: a new test flag `shop-countries` opens all three without the badge; `demo-mode` keeps opening both, so today's specs stay as they are.
+
+**Acceptance criteria**
+1. Unset: `/join` shows no country choice and a posted `SA` application is refused, as today without demo mode.
+2. `SHOP_COUNTRIES=SA,PK`: `/join` offers the UK, Saudi Arabia and Pakistan; a posted `IN` is refused by the server.
+3. `APP_ENV=production` with all three boots, accepts and approves a shop in each; no demo badge, and `/demo-terms` is a 404.
+4. Staging with both settings behaves as before the release: same countries, same badge.
+5. `DEMO_MODE=1` without `SHOP_COUNTRIES` opens no country.
+
+### Step B · IC-2, three Featured places per country (database and admin)
+**What changes**
+- `drizzle/0162_ic_2_featured_per_country.sql`: `CREATE OR REPLACE` of `featured_slots_guard()`. The count of 3 looks only at slots of shops in the same country as the booked shop. Everything else in the function, the lock, its rights and the policies stay word for word. `shops.country` never changes after approval (0145), so a slot can't move country.
+- `src/server/repos/featured-slots.ts`: `overlappingSlots` joins `shops` and takes the shop's country; `SlotShop` and `SlotRow` carry it. `services/featured-slots.ts` passes it to `assertRoom`.
+- `src/lib/featured-slots.ts`: the "full" message names the country outside the UK. `src/features/admin/featured/{rows.ts,FeaturedBoard.tsx}`: a row outside the UK shows its country.
+
+**Acceptance criteria**
+1. With 3 UK slots running, a Saudi shop can be booked for the same hours; a 4th UK shop and a 4th Saudi shop are refused, by the service and by the trigger alone.
+2. Two admins booking the last place of one country at once: one succeeds.
+3. After the migration every booked, running, paid and cancelled slot has the same values as before.
+
+### Step C · IC-2, one country at a time
+**What changes**
+- `src/lib/offers/country.ts` (new, pure): which country the page shows: `?country=` in the address, else the `moz-country` cookie, else the country where the customer has most current memberships (a tie: the latest joined), else the UK. A code that is unknown or off is skipped. A small scoped read in `repos/memberships.ts` gives the customer's own countries.
+- `src/server/repos/offers-feed.ts`: `FeedFilter.countries` (a list) filters `shops.country`; `readFeatured` takes the country and its limit of 12 becomes 3 × the number of countries. `services/offers-feed.ts`: `loadFeed`, `loadDrops`, `loadFeatured` take the country and put it in the cache key; `KEY_VERSION` in `offers-feed-cache.ts` goes to `v4`. Reads of one shop, one offer and saved offers take no country.
+- `src/app/(customer)/(pages)/offers/page.tsx`, `src/features/offers-feed/{OffersPage,OffersBrowser,OffersSearch,href,input,actions}`: a row of plain links, "Country", in the style of the category chips, shown only when more than one country is on. Search, categories and "Show more" keep the country. Tapping one also writes the cookie (180 days, `Path=/`, `SameSite=Lax`, `Secure` on https); without scripts the address carries it.
+- Near me: when the page's country isn't the UK there is no postcode box, only "Allow your location in your browser to see offers near you." with "Try again"; the server refuses a postcode sent with such a country. The position decides what is shown, among all countries that are on.
+- `src/content/legal/cookie-notice.ts`: one line for `moz-country`, which holds a country code and nothing about the person.
+
+**Acceptance criteria**
+1. With offers, Drops and Featured shops in the UK and Saudi Arabia, `/offers?country=SA` and a search there show only Saudi ones, `/offers?country=GB` only UK ones; pages 2 and later too.
+2. Signed out, first visit: the UK. A customer whose only shop is in Pakistan: Pakistan. After choosing India and reloading `/offers`: India.
+3. Two visitors with different countries within 60 seconds each get their own list (cache).
+4. With only the UK on, `/offers` has no country row and today's screenshots don't change.
+5. Three Featured shops each in four countries: every country shows its own three.
+
+### Step D · IC-3, the rule for the clock
+**What changes**
+- `src/lib/loyalty/happy-hour.ts`: `HappyHours` gets an optional `clock` (`SA`, `IN` or `PK`; missing = London). `activeWindowAt`, `windowSpan`, `nextChangeAt` and `nextWindowAfter` read day and time on that clock through `shopWall`, `shopInstant` and `shopDate` in `src/lib/time.ts`. `canonicalHappyHours` keeps the field and leaves it out for London, so UK rows stay the same text; `sameHappyHours` and the version history notice a change of clock.
+- The windows travel with their clock, so the approval (`services/approvals.ts`), approve panel, badges, wallet, Overview and start notices follow without a rule of their own. `untilOf` in `services/happy-hour-notices.ts` uses the clock too.
+- `src/features/loyalty/happy-hour-input.ts` accepts `clock`; the move tool (`server/shop-move/app-rules.ts`) and the test API share it. No migration: the CHECK from 0106 allows the extra key, old versions are never rewritten, and `shop_happy_hours()` returns the whole value.
+- `src/server/services/loyalty-programme.ts` `saveHappyHours`: the clock sent must be the shop's own country (from its row), or missing; anything else is refused. Missing = London, which is what an old page showed its owner.
+
+**Acceptance criteria**
+1. Saudi shop, Friday 15:00 to 17:00: a request at 12:00 UTC earns the multiplier, at 14:00 UTC it doesn't, in January and in July alike.
+2. Same window in Pakistan: 10:00 to 12:00 UTC; in India: 09:30 to 11:30 UTC.
+3. Every existing test in `happy-hour.test.ts` passes unchanged; a UK save writes no `clock`.
+4. A version saved before the release gives the same multiplier as before, for a shop in any country.
+
+### Step E · IC-3, the owner's form
+**What changes**
+- `src/features/loyalty/HappyHourEditor.tsx`: outside the UK it says "Saudi Arabia time" (the country's name) and sends the clock. Windows still in London time open changed to the shop's time as it is today, split in two when they cross midnight, with the line "These hours are now in your shop's own time. Check them and save." Until saved, the old hours go on.
+- `src/features/happy-hour/HappyHourStatus.tsx`: "(London time)" only while the saved windows are still on London time. `ruleClock` stays for streak weeks and analytics. Test API and `demo-seed.ts`: nothing to change.
+
+**Acceptance criteria**
+1. A Saudi owner enters 15:00 to 17:00, saves, and reads 15:00 to 17:00 again after a reload and on the Overview, with no "London time".
+2. A UK owner sees the same page as today (`loyalty-settings.spec.ts` and `happy-hour.spec.ts` unchanged and green).
+
+### Edge cases (all steps)
+- **Clock changes:** UK windows on 28 Mar and 31 Oct 2027 as today; a Riyadh window of 04:00 to 05:00 on those days lasts exactly 60 minutes, and so in Karachi and Kolkata.
+- **Across midnight:** two windows (22:00 to 23:59, then 00:00 to 02:00 the next day), as in the UK today. The day is the shop's: Friday 21:30 UTC is Saturday 00:30 in Riyadh. The minute from 23:59 has no extra gold, as today.
+- **A request sent before the owner saves the new clock** keeps the hours in force when it was sent.
+- **A customer with shops in two countries:** wallet, shop pages, saved offers and direct offer links show both at all times; only the feed is one country at a time.
+- **Signed out:** the choice works; no membership is read and nothing about the visitor is guessed from their network address.
+- **An old page open during the deploy:** "Show more" and near me without a country answer from all countries that are on, as that page did; an old happy-hour form saves London time; an old badge reads the new hours as London time until a reload, while the gold is always worked out by the server.
+- **A country switched off with shops in it:** members still join, earn, redeem and open the shop's page, and its team still signs in. Gone: new applications and approvals, its place in the country choice, its offers in feed, search, Featured and near me, and new phone numbers from there. Numbers already stored stay. Bookings are kept and show again when it is switched on.
+- **Going back a release:** 0162 stays and the old service still counts 3 overall, so nothing breaks. New happy hours outside the UK are read as London time until the next release; say so in the release note.
+
+### Tests
+- **Unit:** `env.test.ts`, `demo-mode.test.ts`, `countries.test.ts`, `deploy-env.test.ts` (switch); `offers/country.test.ts` (new: order, tie, off and unknown codes); `featured-slots.test.ts`; `happy-hour.test.ts`, `time.test.ts` (three fixed clocks, both change days, midnight, missing clock = London, London hours to shop hours with a split); `happy-hour-editor.test.tsx`, `HappyHourStatus.test.tsx`; `near-postcode.test.tsx`.
+- **Integration:** `registration-countries`, `applications-activation`, `join-countries`, `foreign-numbers`, `money-countries` move from `DEMO_MODE` to `SHOP_COUNTRIES` and gain "production" and "country off" cases; `featured-slots` (per country, two bookers, trigger alone, rows unchanged by 0162); `offers-feed` (country, cache, paging, near me, country off); `happy-hour` and `happy-hour-notices` (one shop per country, old version, one notice per run); `shop-move-import` (accepts `clock`).
+- **Cross-shop and Row-Level Security:** `rls.test.ts`, `offers-feed-rls.test.ts` and `featured.authz.test.ts` stay green; new: a customer's country read never returns another customer's memberships (`offers-feed.authz.test.ts`), an owner can't save hours or a clock for another shop (`loyalty.authz.test.ts`), a visitor or shop owner still can't read or book a slot in any country.
+- **E2E:** `offers-countries.spec.ts` (new: choose, reload, search, near me refused outside the UK, no scripts, phone width, axe); `happy-hour.spec.ts` + one Saudi owner journey; `join-countries.spec.ts`, `demo-notice.spec.ts`, `featured-slots.spec.ts` stay green. Titles carry `[IC-1]`, `[IC-2]`, `[IC-3]`.
+
+### Verify
+1. `pnpm gate:task` PASS, green CI on the exact commit, both reviews without an open BLOCK or HIGH.
+2. Screenshots looked at: `/offers` with the country row at 390 and 1440, near me outside the UK, the happy-hour form of a Saudi shop.
+3. Before the deploy, on staging, read only: count shops outside the UK whose latest version has windows, and the running slots. After it: health, `/offers` for each country, a UK and a Saudi shop page, `/join`, `/admin/featured`, the same slots still running, Sentry quiet.
+4. Production gets the release with its next one; it is private until `go-live.md` list 2 is done.
+
+### Choices made
+- **The clock is stored with the windows**, not looked up from the shop: old versions keep their meaning, and no caller can forget to pass a country.
+- **Old London hours are changed in the form, not by a migration:** programme versions are never rewritten, and the owner sees the hours before they count.
+- **The country is a cookie, not browser storage:** the server draws the right list at once, without a flash of the wrong one.
+- **Near me ignores the chosen country:** where the phone is already decides it, and 5 km never reaches a second one in practice.
+- **Off means "nobody new"**, not "closed": members don't lose gold because of a setting.
+- **"Shop search" is the search on `/offers`:** it is the only one customers have.
+- **Order between releases:** the Market in these countries' currencies and customers under 18 are open there until IC-4 lands. No real customer uses production before that, so release 1 builds no stopgap; release 2 must land before it opens to them.
+
+### Corrections from the security check (29 Dec 2026; they win over the steps above)
+
+**H1, happy hours survive a rollback.** Old code (`src/lib/loyalty/happy-hour.ts`, `canonicalHappyHours`) drops unknown keys, so a Riyadh window would pay on London time, and an old programme save would lose the clock for good. So a window with a clock is stored as `paused: true` plus `clock` and `on: <real state>`; the new reader takes `paused = !on` when `clock` is set. Old code then sees "paused": no gold, badge or notice. The SQL filter in `src/server/repos/happy-hour-notices.ts` reads `on` for these rows. "Until the next release" about the rollback is wrong and falls away.
+
+**M1, Featured when a country is off.** `src/server/repos/offers-feed.ts`: the limit stays 3 × `COUNTRY_CODES.length` (12, as now), and the country filter comes after it. Not "3 × countries on": kept bookings of an off country would push out paid places.
+
+**M2, phone numbers.** Look-ups (staff search `services/customers.ts`, admin search `admin-customers.ts`, `account-recovery.ts`) accept every `COUNTRY_CODES` number, whatever is switched on. Only storing a **new** number uses `shopCountries`. With a country off: existing members go on as before, a new customer can't join its shops with a local number.
+
+**M3, invoices before release 2.** Approving a shop outside the UK would issue a numbered invoice in pounds, perhaps with UK VAT. Until release 2 (IC-5) is live, only test approvals outside the UK, on staging; condition written in `go-live.md` list 2.
+
+**M4, the shop-move tool refuses `clock`** (`shop-move/import.ts` takes UK shops only but shares the input schema in `app-rules.ts`). The planned `shop-move-import` test changes to that.
+
+**Low, built in the same steps:** L1 approval gets its countries from the action (`shopCountriesForRequest`), like registration. L2 `shopCountries()` drops unknown codes at call time (UK only if nothing is left); `scripts/deploy-env.mjs` refuses a bad list. L3 cache key: the resolved code, or the sorted list of on countries when none is sent, never raw input; actions take a strict enum and refuse an off country. L4 cookie: host-only, exact-match read, written only on a tap, never from memberships; add it to `cookie-notice.ts` (new version and date), `docs/compliance/ROPA.md` and `site-legal.test.ts`. L5 a window ending exactly at shop midnight gives 23:59 and no empty second part; if a split passes 3 a day or 21 in all, the form says why it can't save. L6 `untilOf` in `happy-hour-notices.ts` takes the clock from the programme version in force at `startsAt`. L7 migration 0145 stops owners and staff changing `shops.country`, not an admin-scope write (no code does that). Release note: after a rollback the old feed shows only the 3 oldest places across all countries.
+
+**Migration 0162** repeats `SET search_path`, stays `CREATE OR REPLACE` and invoker rights, never `SECURITY DEFINER`.
+
+**Tests to add:** today's reader on a clocked row gives no window, also after an old programme save on top · a clocked shop gets its notice, a paused one doesn't · 4 countries × 3 places with one off: the others keep all 3 and the label · staff, admin and recovery find a stored +966 number with SA off · the move tool refuses `clock` · approval refused by the action for an off country · bad `SHOP_COUNTRIES` at call time · feed cache with and without a country · cookie with junk, lower case or an off code · a split at exact midnight and over 3 a day · 0162 keeps `proconfig`, grants and `prosecdef = false` · saving with another country's clock is refused.

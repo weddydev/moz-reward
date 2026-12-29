@@ -34,9 +34,17 @@ Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 1
 Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
 - W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
+- W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
+- W2 built, `9f6a438ca`: production may send 300 emails a day and staging 100; browser error reports on for production only. A privacy fault fixed on the way: names from button labels no longer reach the error reports. Not landed yet
+- W3, the lock, step A: `f08278612`; while production is private, only listed addresses can open an account. Closing the public pages is in work
+### Skipped, to be faster
+- W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
+- H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
 ### Decisions to review
+- Emails, left to Claude: staging 300 a day, production 100 until launch, then production gets nearly all
+- W2's review found an older fault: broken error reports from a stranger could drown real alerts. Being fixed in W2
 - Carried over from the last run: two medium findings of the password reset review go to "before real customers" (a longer retry for reset mail, an email limit that counts Resend alone; FOLLOWUPS)
 ### Questions
 - W3, the lock: may a stranger send a shop application on `/join` while production is private? Went with: no, our own shops come in by invite
