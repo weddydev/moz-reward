@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { isTagPublicId } from "@/lib/nfc-tag";
 import { publicScope } from "@/server/authz/scope";
+import { closeToVisitors } from "@/server/portal/closed";
 import { resolveTagShopCode } from "@/server/repos/nfc-tags";
 import { shopEntryUrl } from "@/server/services/shop-qr";
 import type { Metadata } from "next";
@@ -21,6 +22,7 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
 export default async function TagLandingPage({ params }: { params: Params }): Promise<never> {
   await connection();
   const { id } = await params;
+  await closeToVisitors(`/t/${id}`); // W3: before the lookup, its redirect names the shop
   const code = isTagPublicId(id) ? await resolveTagShopCode(TAG_SCOPE, id) : null;
   if (!code) notFound();
   const target = new URL(shopEntryUrl(code, "nfc"));

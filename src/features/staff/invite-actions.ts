@@ -31,6 +31,7 @@ async function heldToken(): Promise<string> {
 export const holdInviteAction = defineAction({
   name: "staff-invite.hold",
   public: true,
+  openWhilePrivate: true,
   input: inviteTokenInput,
   authorize: invitee,
   rateLimit: { max: 30, windowSec: 60, failMode: "closed" },
@@ -44,6 +45,7 @@ export const holdInviteAction = defineAction({
 export const startInviteAccountAction = defineAction({
   name: "staff-invite.account",
   public: true,
+  openWhilePrivate: true,
   input: inviteAccountInput.omit({ token: true }),
   authorize: invitee,
   rateLimit: { max: 10, windowSec: 60 * 10, failMode: "closed" },
@@ -60,6 +62,7 @@ export const startInviteAccountAction = defineAction({
 export const acceptInviteAction = defineAction({
   name: "staff-invite.accept",
   public: true,
+  openWhilePrivate: true,
   input: emptyInput,
   authorize: invitee,
   rateLimit: { max: 10, windowSec: 60, failMode: "closed" },

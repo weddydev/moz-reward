@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-29 — The lock on private production: settings and closed page (P5-14, W3 steps A and B, lane A, autopilot)
+
+Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so the deploy script must refuse a malformed one (step C). Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
+Why: docs/plans/private-production.md; a half-read list or a page that differs for a real code would tell a stranger something.
+Consequence / revisit when: production opens (`SITE_ACCESS=open`). With the setting absent, staging, tests and laptops are unchanged.
+
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 
 Decision: the client has agreed to both. Everything is built and works in all three countries, on staging and on private production, with Claude's draft wording. No draft is marked approved. Unimportant tasks and tests may be skipped, and are named in the report.

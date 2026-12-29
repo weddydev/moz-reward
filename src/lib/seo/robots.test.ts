@@ -122,6 +122,14 @@ describe("[P5-08] robots.txt in production", () => {
   });
 });
 
+describe("[P5-14] W3: robots.txt while production is private", () => {
+  it("[P5-14] W3: Disallow: / for every crawler, and no sitemap line", () => {
+    expect(robotsRules("production", ORIGIN, true)).toEqual({
+      rules: { userAgent: "*", disallow: "/" },
+    });
+  });
+});
+
 describe("[P5-08] robots.txt outside production", () => {
   for (const appEnv of ["staging", "local", "test"] as const) {
     it(`[P5-08] ${appEnv}: Disallow: / for every crawler, and no sitemap line`, () => {
