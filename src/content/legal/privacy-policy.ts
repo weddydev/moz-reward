@@ -189,7 +189,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Offer claims and private offers: 24 months after the offer ends. Saved offers: 30 days after the offer ends.",
             "Data requests and account recoveries: 24 months after they finish; an export file is deleted after 7 days.",
             "Complaints about your data: 3 years after they are closed; if you delete your account, what you wrote is removed straight away.",
-            "Audit logs: 2 years. Application logs: 30 days. Backups: 35 days.",
+            "Audit logs: 2 years. Application logs: 180 days. Backups: 35 days.",
             "Shop invoices and payment records: 6 years (accounting law). A rejected shop application: 12 months.",
             "The record of gold added or taken away keeps only a membership number, no name or contact details, and stays after an account is deleted so each shop's books still add up.",
           ],

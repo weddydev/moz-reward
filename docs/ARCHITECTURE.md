@@ -31,7 +31,7 @@ Use the **latest stable** version of each at project start; record exact version
 | Bot protection | Cloudflare Turnstile | Forms and sign-in |
 | Analytics | Self-hosted Umami (own database in the production Postgres) | No advertising trackers |
 | Errors | Sentry Developer (free): one owner account, alert rules forward to both developers; sample rates keep errors under ~4,000/month | PII scrubbing on; quota alert at 70% |
-| Metrics / logs | Structured JSON logs on the host (rotated, 30 days) + Sentry + admin System page; no paid metrics backend | See §11 |
+| Metrics / logs | Structured JSON logs on the host (rotated, 180 days) + Sentry + admin System page; no paid metrics backend | See §11 |
 | Testing | Vitest, Testing Library, Playwright, axe-core, k6, Lighthouse CI | See TESTING.md |
 | Android app | Bubblewrap Trusted Web Activity | Google Play |
 | Hosting | One Hostinger KVM 4 VPS (UK; 4 vCPU, 16 GB RAM, 200 GB NVMe), Ubuntu LTS, Docker Compose. Cloudflare (free) → Cloudflare Tunnel → Caddy → 2 web replicas; worker (+ outbox relay); Postgres 17 + PostGIS; `redis-queue` + `redis-cache`; Umami. R2 for files and backups | Staging is a separate Compose project on the same VPS with CPU/memory limits and nothing shared with production. Topology and targets in §9 (H-21 answered: single VPS, free tiers) |
@@ -298,7 +298,7 @@ The human creates accounts; you write the integration and document the exact env
 
 Built in P0-13 (not P5).
 
-- Structured JSON logs (pino) with request IDs; never log tokens, phone numbers, emails, codes. Kept on the host with Docker log rotation, 30-day retention. No paid log or metrics backend.
+- Structured JSON logs (pino) with request IDs; never log tokens, phone numbers, emails, codes. Kept on the host with Docker log rotation, 180-day retention. No paid log or metrics backend.
 - Health split (P0-13): `/api/health/live` (public, process up, no detail), `/api/health/ready` (DB + redis-queue; deploys and UptimeRobot, and Caddy as `?for=caddy`: once a replica was ready only the DB counts, so a redis-queue restart leaves the web in Caddy and the fail modes of §12 apply; KI-292; public status only, per-check detail with `Authorization: Bearer <HEALTH_TOKEN>`) and `/api/health/worker` (the worker's health monitor ticked within 3 min; UptimeRobot). The worker is not part of `ready`, so a stopped worker never takes the web out of Caddy (RUNBOOK §3).
 - Sentry for web + worker (free Developer plan, one owner account): release tags per deploy; alert rules forward to both developers (email / webhook to the health-mail channel); the second developer gets details through the owner or the forwarded alert.
 - UptimeRobot monitors staging and production (one owner account; both developers' emails as alert contacts; the mobile app on both phones).

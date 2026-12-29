@@ -9,7 +9,7 @@ services:
   caddy:
     # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
     # scripts/infra-compose.test.ts` expects here.
-    image: moz-caddy:staging-eac1c193ec93d33b
+    image: moz-caddy:staging-b27adeb710bf96b6
     build:
       context: ${MOZ_INFRA:?}/caddy
       args: { CADDYFILE: Caddyfile.staging }
@@ -63,6 +63,9 @@ services:
       - password_encryption=scram-sha-256
       - -c
       - log_statement=none
+      # IC-4: no DETAIL, QUERY or CONTEXT lines: a refused insert's DETAIL would write the value (an email) to the log.
+      - -c
+      - log_error_verbosity=terse
       # WAL archiving to B2 through the wrapper (P0-15 D2): a forced segment switch every minute when anything was
       # written (the health monitor writes every minute), so the newest archived WAL is at most ~1 min old.
       - -c

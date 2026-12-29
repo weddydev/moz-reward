@@ -13,10 +13,20 @@
 			idle 2m
 		}
 	}
+	# IC-4: Caddy's error lines (every 502) hold the whole request; without this the visitor's IP and a link's query
+	# string would stay in the journal for 180 days. The same fields as access_log (common.caddy).
 	log default {
 		output stderr
-		format json
 		level WARN
+		format filter {
+			wrap json
+			request>uri regexp "\?.*$" ""
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+			request>tls delete
+		}
 	}
 }
 
