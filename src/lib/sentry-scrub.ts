@@ -45,7 +45,7 @@ export const sentryDataCollection = (): DataCollection => ({
   frameContextLines: 0,
 });
 const SENSITIVE_PARAM =
-  /^(q|ref|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
+  /^(q|ref|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password|signature|credential/i;
 const SENSITIVE_KEY =
   /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash|^details?$)/i;
 /** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */

@@ -14,6 +14,14 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     );
     expect(scrubUrl("/wallet#access_token=abc")).toBe("/wallet");
     expect(scrubUrl("/plain")).toBe("/plain");
+    // [P5-14] A signed upload address (its breadcrumb would hold a link that still works for a while).
+    expect(
+      scrubUrl(
+        "https://r2.example/k.webp?X-Amz-Credential=abc&X-Amz-Expires=300&X-Amz-Signature=def",
+      ),
+    ).toBe(
+      "https://r2.example/k.webp?X-Amz-Credential=[redacted]&X-Amz-Expires=300&X-Amz-Signature=[redacted]",
+    );
     // [P5-14] A member's invite code.
     expect(scrubUrl("/s/shop?ref=INVITE42&tab=offers")).toBe("/s/shop?ref=[redacted]&tab=offers");
     expect(scrubUrl("not a url ?token=zzz")).not.toContain("zzz");
