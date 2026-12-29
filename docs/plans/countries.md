@@ -75,6 +75,8 @@ Migrations only add; the UK shops and today's demo shops keep working through ev
 
 ## Release 1 brief (IC-1 to IC-3)
 
+**Security check, 29 Dec 2026: GO with the "Corrections" at the end of this brief. Read them first; where a step says otherwise, the correction wins.**
+
 Written 29 Dec 2026 from the code on main (`cc5f22d7a`). One branch, one release, five commits in the order A to E; each one builds and passes `pnpm check`.
 
 **Checks (CLAUDE.md "Lean process" 1): the whole release is sensitive**, so `pnpm gate:task` and `security-reviewer` on this brief and on the finished diff. Sensitive parts: A (deploy settings, who may open a shop, which phone numbers are accepted), B (migration, paid places), D (how much gold a request earns). C and E alone would be normal.
@@ -175,3 +177,21 @@ Written 29 Dec 2026 from the code on main (`cc5f22d7a`). One branch, one release
 - **Off means "nobody new"**, not "closed": members don't lose gold because of a setting.
 - **"Shop search" is the search on `/offers`:** it is the only one customers have.
 - **Order between releases:** the Market in these countries' currencies and customers under 18 are open there until IC-4 lands. No real customer uses production before that, so release 1 builds no stopgap; release 2 must land before it opens to them.
+
+### Corrections from the security check (29 Dec 2026; they win over the steps above)
+
+**H1, happy hours survive a rollback.** Old code (`src/lib/loyalty/happy-hour.ts`, `canonicalHappyHours`) drops unknown keys, so a Riyadh window would pay on London time, and an old programme save would lose the clock for good. So a window with a clock is stored as `paused: true` plus `clock` and `on: <real state>`; the new reader takes `paused = !on` when `clock` is set. Old code then sees "paused": no gold, badge or notice. The SQL filter in `src/server/repos/happy-hour-notices.ts` reads `on` for these rows. "Until the next release" about the rollback is wrong and falls away.
+
+**M1, Featured when a country is off.** `src/server/repos/offers-feed.ts`: the limit stays 3 × `COUNTRY_CODES.length` (12, as now), and the country filter comes after it. Not "3 × countries on": kept bookings of an off country would push out paid places.
+
+**M2, phone numbers.** Look-ups (staff search `services/customers.ts`, admin search `admin-customers.ts`, `account-recovery.ts`) accept every `COUNTRY_CODES` number, whatever is switched on. Only storing a **new** number uses `shopCountries`. With a country off: existing members go on as before, a new customer can't join its shops with a local number.
+
+**M3, invoices before release 2.** Approving a shop outside the UK would issue a numbered invoice in pounds, perhaps with UK VAT. Until release 2 (IC-5) is live, only test approvals outside the UK, on staging; condition written in `go-live.md` list 2.
+
+**M4, the shop-move tool refuses `clock`** (`shop-move/import.ts` takes UK shops only but shares the input schema in `app-rules.ts`). The planned `shop-move-import` test changes to that.
+
+**Low, built in the same steps:** L1 approval gets its countries from the action (`shopCountriesForRequest`), like registration. L2 `shopCountries()` drops unknown codes at call time (UK only if nothing is left); `scripts/deploy-env.mjs` refuses a bad list. L3 cache key: the resolved code, or the sorted list of on countries when none is sent, never raw input; actions take a strict enum and refuse an off country. L4 cookie: host-only, exact-match read, written only on a tap, never from memberships; add it to `cookie-notice.ts` (new version and date), `docs/compliance/ROPA.md` and `site-legal.test.ts`. L5 a window ending exactly at shop midnight gives 23:59 and no empty second part; if a split passes 3 a day or 21 in all, the form says why it can't save. L6 `untilOf` in `happy-hour-notices.ts` takes the clock from the programme version in force at `startsAt`. L7 migration 0145 stops owners and staff changing `shops.country`, not an admin-scope write (no code does that). Release note: after a rollback the old feed shows only the 3 oldest places across all countries.
+
+**Migration 0162** repeats `SET search_path`, stays `CREATE OR REPLACE` and invoker rights, never `SECURITY DEFINER`.
+
+**Tests to add:** today's reader on a clocked row gives no window, also after an old programme save on top · a clocked shop gets its notice, a paused one doesn't · 4 countries × 3 places with one off: the others keep all 3 and the label · staff, admin and recovery find a stored +966 number with SA off · the move tool refuses `clock` · approval refused by the action for an off country · bad `SHOP_COUNTRIES` at call time · feed cache with and without a country · cookie with junk, lower case or an off code · a split at exact midnight and over 3 a day · 0162 keeps `proconfig`, grants and `prosecdef = false` · saving with another country's clock is refused.

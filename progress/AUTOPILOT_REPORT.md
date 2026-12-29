@@ -34,7 +34,7 @@ Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 1
 Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
 ### Done
 - W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
-- W4, the brief for the countries' first release: `450b58657`; its security check is running
+- W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
 ### Parked (needs you)
