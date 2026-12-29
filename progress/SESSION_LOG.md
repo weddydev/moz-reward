@@ -3598,3 +3598,11 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Security reviews: W2 approved after one HIGH (malformed error reports could use up the alert budget) and two MEDIUM fixed; the lock PASS, three LOW in `docs/plans/private-production.md` §10.
 - NOT VERIFIED: Deploy and staging (next), a real error report in Sentry, a production deploy with the list (H-144).
 - Skipped: local browser tests beyond the phone Chromium project (CI ran them), polish of the closed page.
+
+## 2026-12-29 (12:05 IST) — lane A — end of the autopilot run: rating flow finished, countries release 2 mostly built
+
+- W8 `addba79e9`, `4d98903bc`: 695 unit tests, 32 pixel7 E2E passed; compliance and design reviews PASS, points fixed. Screen 6's Linux baselines from CI run 52458590248, looked at.
+- W5 merged in `69d6fb74b` (C, D, E1, G): 2193 unit tests and typecheck pass; each step's integration, authz and pixel7 E2E runs passed on its own branch. Server logs measured read only: 24 to 336 MB on a normal day.
+- W4 `98e4aa1b4`: KI-299 fixed (test only). W6 `4dee6e7e5`: line 106.
+- NOT VERIFIED: CI on `98e4aa1b4`, `4d98903bc`, `69d6fb74b`, `4dee6e7e5`; `redemption.spec.ts:196` (iphone14, a known flaky one) and `foreign-numbers.spec.ts:30` (WebKit) were red once; no security review yet of W5's finished diff or of `4dee6e7e5`; signed-in pages and Sentry on staging after Deploy 52443755794 (Badshah).
+- Skipped: listed in AUTOPILOT_REPORT.

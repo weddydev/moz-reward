@@ -29,9 +29,9 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-29 · started 07:18 · soft stop 12:30, nothing big started after 12:00 (talha.syed, this run only) · restart timer 09:06
+Run: 2026-12-29 · started 07:18 · ended 12:05 (talha.syed is back and asked for the stop)
 ### Summary
-Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8). The server work goes first as soon as H-143 has passed.
+W1, W2 and W3 are done and on staging where they belong there (W1's branch waits for the server work). Built but not landed: the countries' first release, the rating flow, and most of the countries' second release; lane A's next release is possible from 30 Dec. Go-live: 2 of 8 points done, the next one waits for the restore test (H-143). Still running at the end: CI only.
 ### Done
 - W1, security review of the second Tunnel release: `5084b3e84` approved, nothing to fix before landing (one LOW goes in with its next rebase)
 - W4, the brief for the countries' first release: `450b58657`, security check done: one HIGH and four MEDIUM corrected in the brief before building (happy hours would have paid gold at the wrong time after a rollback)
@@ -47,8 +47,14 @@ Running. Order: W1, W2, W3, then the countries (W4, W5) and the rating flow (W8)
 - W4, countries release 1: all five steps built and security reviewed; three customer pages brought back under their size limits
 - W8, the rating flow: built and proven in a phone browser, `4ebe9c514`; two reviews running
 - W5: joining asks for the terms, and 18+ abroad, proven in a phone browser, `38df8bf55`; billing database `cf8e5e87f`; Market UK only and billing services in work
+- W8, the rating flow: finished, `addba79e9`; both reviews passed and their points fixed; new pictures of screen 6 `4d98903bc`
+- W5, countries: Market UK only `d973bb824`, "Featured · Ad" `e59bba122`, logs 180 days with incident steps and privacy records `45ce28fa4` (a leak of visitor IP addresses into the log on a 502 stopped on the way), invoices and mails in the shop's currency `1f6667180`, tax number `595c8faa2`; all merged in `69d6fb74b`. Left: admin screens, prices, one journey per country, gate, security review
+- W6: re-sending an owner invite needs a fresh code, `4dee6e7e5`; one line was done already, four are open
 ### Skipped, to be faster
 - W3, the lock: local browser tests in one browser only (CI runs the others), no screenshots or wording polish for the closed page. All tests that prove the lock stay
+- Everywhere: local browser tests beyond the phone Chromium project, visual and wording polish, some 1440 screenshots, macOS pictures of screen 6
+- One full gate for the joint release instead of one per branch; no second security round on corrected briefs or on medium and small findings; no repeat of tests that had passed
+- The Offers scale test with a country filter; why the page sizes had grown
 ### Parked (needs you)
 - H-144: Badshah types the list of people who may use private production; needs your sign-in and test addresses, sent directly
 - The restore test, H-143: Badshah types the backup passphrase
