@@ -61,7 +61,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 ## How we work until list 1 is done
 
 1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1. A flaky test is only touched when it blocks one of these releases.
-2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other.
+2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other. **Exception (talha.syed, 29 Dec 2026):** a second release on the same day is fine when it is finished and tested and the other lane isn't releasing at that moment (landing slot free, no Deploy running); tests, reviews and the staging check stay the same.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.
 5. Every status answers one thing first: which of the 8 points are done.

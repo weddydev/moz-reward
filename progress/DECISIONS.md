@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-29 — A second release on one day is allowed when it is ready; the countries' release 1 goes before sign-out (human talha.syed)
+Decision: at most one release a day per lane stays the rule; a second one is fine when it is finished and tested and the other lane isn't releasing at that moment. IC-1 to IC-3 go live without waiting for `wip/fu-B-signout`.
+Why: finished work was waiting. The two clash only in small places (tested with a trial merge); lane B has the exact steps in SIGNALS.
+Consequence / revisit when: the lanes start redoing each other's work again.
+
 ## 2026-12-29 — Two dashboard pages 1% over, provisional prices abroad, the privacy contact (human talha.syed)
 Decision: (1) the dashboard may have 208.7 KB and dashboard-requests 215.5 KB of initial JS (were 207.0 and 214.2), for this one case. (2) "Select any random which is suitable": provisional prices, per month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (near £19 and £299, rounded down where shops there pay less). Never converted by the app; the admin owner can change them. (3) The privacy contact is shown as a role, "Privacy team", not an invented person's name.
 Why: the client hasn't decided the prices yet; a made-up name in a legal text would be false.
