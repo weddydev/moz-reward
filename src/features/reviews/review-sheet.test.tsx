@@ -52,12 +52,20 @@ const sheet = (
       onClose={() => undefined}
     />,
   );
-/** Picks the stars, then "Submit rating" the first time (fix-qa-1212 Customer 8): the choices appear after it. */
-const rate = (n: number) => {
+const pick = (n: number) => {
   fireEvent.click(screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }));
-  const submit = screen.queryByRole("button", { name: "Submit rating" });
-  if (submit) fireEvent.click(submit);
 };
+/** Picks the stars and presses "Submit rating": the pop-up with the chips and the note opens (P5-14 W8). */
+const rate = (n: number) => {
+  pick(n);
+  fireEvent.click(screen.getByRole("button", { name: "Submit rating" }));
+};
+const ASK = `What could ${SHOP.name} do better?`;
+const ask = () => screen.getByRole("dialog", { name: ASK });
+const actions = () => screen.getByTestId("review-actions");
+/** The message of the "We heard you" step. */
+const message = () => screen.getByTestId("review-message");
+const HEARD = `Your feedback is with ${SHOP.name} now. Thank you for helping them improve.`;
 const press = async (name: string) => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -100,6 +108,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The two ways out of the pop-up. */
+const send = () => press("Send to the shop");
+const skip = () => press("Skip");
 const NOTE = "Add a note (optional)";
 const write = (value: string) => {
   fireEvent.change(screen.getByLabelText(NOTE), { target: { value } });
@@ -141,7 +152,7 @@ describe("[P3-02] review help before the 18+ answer (human, 23 Dec 2026)", () =>
       expect(help()).toBeInTheDocument();
       expect(screen.queryByTestId("review-help-age")).toBeNull();
       expect(screen.getByLabelText(NOTE)).toHaveValue("Warm and quick.");
-      expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+      expect(ask()).toContainElement(document.activeElement as HTMLElement);
       expect(refresh).toHaveBeenCalledOnce();
     },
   );
@@ -153,62 +164,67 @@ describe("[P3-02] review help before the 18+ answer (human, 23 Dec 2026)", () =>
     await answerAge("2012");
     expect(screen.queryByTestId("review-help")).toBeNull();
     expect(screen.queryByTestId("age-form")).toBeNull();
+    await skip();
     expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
   });
 
   it("[P3-02] nothing is asked when the help is off", () => {
     sheet(SHOP.placeId);
+    rate(4);
     expect(screen.queryByRole("button", { name: "Confirm your age" })).toBeNull();
   });
 });
 
 describe("[P3-01] what Google needs from the customer (human, 23 Dec 2026)", () => {
-  it.each([1, 2, 3, 4, 5])("[P3-01] %i star: the same line before anything is pressed", (stars) => {
-    sheet();
-    expect(screen.queryByTestId("review-google-hint")).toBeNull();
-    rate(stars);
-    const hint = screen.getByTestId("review-google-hint");
-    expect(hint).toHaveTextContent("Google opens in a new tab. Press Post there.");
-    write("Warm and quick.");
-    expect(hint).toHaveTextContent("Google opens in a new tab. Paste your words, then press Post.");
-  });
+  it.each([1, 2, 3, 4, 5])(
+    "[P3-01] %i star: the same line before Google is pressed, after Send and after Skip",
+    async (stars) => {
+      for (const [words, line] of [
+        ["", "Google opens in a new tab. Press Post there."],
+        ["Warm and quick.", "Google opens in a new tab. Paste your words, then press Post."],
+      ] as const)
+        for (const next of [send, skip]) {
+          const { unmount } = sheet();
+          rate(stars);
+          expect(screen.queryByTestId("review-google-hint")).toBeNull();
+          write(words);
+          await next();
+          expect(screen.getByTestId("review-google-hint")).toHaveTextContent(line);
+          unmount();
+          localStorage.clear();
+        }
+    },
+  );
 
-  it("[P3-01] no line for a shop that isn't on Google", () => {
+  it("[P3-01] no line for a shop that isn't on Google", async () => {
     sheet(null);
     rate(5);
+    await skip();
     expect(screen.queryByTestId("review-google-hint")).toBeNull();
   });
 });
 
 describe("[P3-01] a Submit step before the choices (fix-qa-1212 Customer 8)", () => {
-  it("[fix-qa-1212] Submit is off until a star is picked; the choices appear only once it's pressed", () => {
+  it("[fix-qa-1212] Submit is off until a star is picked; the pop-up opens only once it's pressed", () => {
     sheet(SHOP.placeId);
     const submit = screen.getByRole("button", { name: "Submit rating" });
     expect(submit).toBeDisabled();
-    fireEvent.click(screen.getByRole("radio", { name: "2 stars" }));
+    pick(2);
     expect(submit).toBeEnabled();
+    expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+    expect(screen.queryByLabelText(NOTE)).toBeNull();
+    fireEvent.click(submit);
+    expect(ask()).toContainElement(screen.getByLabelText(NOTE));
     expect(screen.queryByRole("button", { name: "Post on Google" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
-    fireEvent.click(submit);
-    expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
-    expect(
-      screen
-        .getByTestId("review-actions")
-        .querySelector(".m-rate-actions")
-        ?.hasAttribute("data-show"),
-    ).toBe(true);
-    expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
   });
 
   it("[fix-qa-1212] before Submit the footer is byte-identical for ratings 1 to 5 too", () => {
     const seen = [1, 2, 3, 4, 5].map((n) => {
       const { unmount } = sheet(SHOP.placeId);
-      fireEvent.click(
-        screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }),
-      );
-      const html = screen.getByTestId("review-actions").outerHTML;
+      pick(n);
+      const html = actions().outerHTML;
       unmount();
       localStorage.clear(); // a fresh sheet per rating: no kept draft from the one before
       return html;
@@ -218,24 +234,169 @@ describe("[P3-01] a Submit step before the choices (fix-qa-1212 Customer 8)", ()
     expect(seen[0]).not.toContain("Post on Google");
     expect(seen[0]).not.toContain("Send to the shop privately");
   });
+});
 
-  it("[fix-qa-1212] a kept draft reopens on the same two choices for ratings 1 to 5", () => {
-    const seen = [1, 2, 3, 4, 5].map((n) => {
-      const first = sheet(SHOP.placeId);
-      fireEvent.click(
-        screen.getByRole("radio", { name: n === 1 ? "1 star" : `${String(n)} stars` }),
-      );
-      first.unmount(); // a refresh: the draft stays on the device
-      const { unmount } = sheet(SHOP.placeId);
-      expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
-      const html = screen.getByTestId("review-actions").outerHTML;
+/** The dialog without React's per-mount ids and without the stars' own row, which shows the rating. */
+const plain = (dialog: HTMLElement) => dialog.outerHTML.replaceAll(/_r_\w+_/g, "id");
+const OFFLINE = "You’re offline. Your feedback is saved and will be sent when you’re back online.";
+
+describe("[P5-14] W8: the shop hears first (rating flow, human 27 Dec 2026)", () => {
+  it.each([
+    ["with a Place ID", SHOP.placeId],
+    ["without a Place ID", null],
+  ])(
+    "[P5-14] W8: the pop-up and the step after Send are byte-identical for ratings 1 to 5 (%s)",
+    async (_name, placeId) => {
+      const seen: string[] = [];
+      for (const n of [1, 2, 3, 4, 5]) {
+        const { unmount } = sheet(placeId);
+        rate(n);
+        const popUp = plain(ask());
+        await send();
+        expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+        // The whole sheet: title, icon, words, buttons and their order.
+        seen.push(popUp + plain(screen.getByRole("dialog", { name: "We heard you" })));
+        expect(message()).toHaveTextContent(HEARD);
+        expect(screen.queryByRole("button", { name: "Post on Google" }) !== null).toBe(
+          placeId !== null,
+        );
+        expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
+        unmount();
+      }
+      expect(new Set(seen).size).toBe(1);
+    },
+  );
+
+  it("[P5-14] W8: the pop-up's two buttons, in one row of equals: Send to the shop, Skip", () => {
+    sheet();
+    rate(3);
+    const row = screen.getByTestId("review-ask-actions").querySelector(".m-rate-actions");
+    expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+      "Send to the shop",
+      "Skip",
+    ]);
+    expect(row).not.toHaveAttribute("style");
+  });
+
+  it("[P5-14] W8: after Skip, the two equal choices; nothing was sent", async () => {
+    sheet();
+    rate(3);
+    await skip();
+    expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+    const row = actions().querySelector(".m-rate-actions");
+    expect([...(row?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+      "Post on Google",
+      "Send to the shop privately",
+    ]);
+    expect(row).not.toHaveAttribute("style");
+    expect(action).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] W8: Send sends the chips and the note once; Google then copies the same words", async () => {
+    sheet();
+    rate(1);
+    fireEvent.click(screen.getByRole("button", { name: "Clean" }));
+    write("Cold tea");
+    fireEvent.click(screen.getByRole("button", { name: "Send to the shop" }));
+    await send();
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(action).toHaveBeenCalledWith(expect.objectContaining({ stars: 1, note: "Cold tea" }));
+    await press("Post on Google");
+    expect(writeText).toHaveBeenCalledWith("Cold tea");
+    expect(openTab).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["Send", send, () => message()],
+    ["Skip", skip, () => actions()],
+  ])("[P5-14] W8: after %s focus is on what came next", async (_name, next, target) => {
+    sheet();
+    rate(2);
+    await next();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(target());
+    });
+  });
+
+  it("[P5-14] W8: closing the pop-up goes back to the stars with the words kept", async () => {
+    sheet();
+    rate(2);
+    write("Cold tea");
+    fireEvent.keyDown(ask(), { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+    });
+    const submit = screen.getByRole("button", { name: "Submit rating" });
+    expect(document.activeElement).toBe(submit);
+    rate(4);
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
+    await send();
+    expect(action).toHaveBeenCalledWith(expect.objectContaining({ stars: 4, note: "Cold tea" }));
+  });
+
+  it("[P5-14] W8: a refused send stays in the pop-up with its reason; Skip clears it", async () => {
+    action.mockResolvedValue({
+      ok: false,
+      error: { code: "FORBIDDEN", message: "You can’t rate this shop." },
+    });
+    sheet();
+    rate(5);
+    write("Fine");
+    await send();
+    expect(ask()).toHaveTextContent("You can’t rate this shop.");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Fine");
+    await skip();
+    expect(actions()).not.toHaveTextContent("You can’t rate this shop.");
+    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeEnabled();
+  });
+
+  it("[P5-14] W8: offline it says it will be sent, not that the shop has it, for ratings 1 to 5", async () => {
+    online = false;
+    const seen: string[] = [];
+    for (const n of [1, 2, 3, 4, 5]) {
+      const { unmount } = sheet();
+      rate(n);
+      await send();
+      expect(message()).toHaveTextContent(OFFLINE);
+      expect(screen.queryByText("We heard you")).toBeNull();
+      expect(screen.getByRole("button", { name: "Post on Google" })).toBeDisabled();
+      seen.push(plain(screen.getByRole("dialog", { name: "Your feedback is saved" })));
       unmount();
       localStorage.clear();
-      return html;
-    });
+    }
     expect(new Set(seen).size).toBe(1);
-    expect(seen[0]).toContain("Post on Google");
-    expect(seen[0]).toContain("Send to the shop privately");
+  });
+
+  it("[P5-14] W8: offline and the phone can't save it: the pop-up stays and says so", async () => {
+    online = false;
+    sheet();
+    rate(3);
+    write("Fine");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    await send();
+    expect(ask()).toHaveTextContent("You’re offline. Check your connection and try again.");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("Fine");
+  });
+
+  it("[P5-14] W8: a kept draft with words reopens the pop-up, with stars only the stars, for ratings 1 to 5", () => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      let page = sheet();
+      pick(n);
+      page.unmount(); // a refresh: the draft stays on the device
+      page = sheet();
+      expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+      expect(screen.getByRole("button", { name: "Submit rating" })).toBeEnabled();
+      rate(n);
+      write("Half a thought");
+      page.unmount();
+      page = sheet();
+      expect(ask()).toBeInTheDocument();
+      expect(screen.getByLabelText(NOTE)).toHaveValue("Half a thought");
+      page.unmount();
+      localStorage.clear();
+    }
   });
 });
 
@@ -243,17 +404,19 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
   it.each([
     ["with a Place ID", SHOP.placeId],
     ["without a Place ID", null],
-  ])("[P3-01] the actions are byte-identical for ratings 1 to 5 (%s)", (_name, placeId) => {
-    const seen = [1, 2, 3, 4, 5].map((n) => {
+  ])("[P3-01] the actions are byte-identical for ratings 1 to 5 (%s)", async (_name, placeId) => {
+    const seen: string[] = [];
+    for (const n of [1, 2, 3, 4, 5]) {
       const { unmount } = sheet(placeId);
       rate(n);
+      await skip();
       expect(screen.queryByRole("button", { name: "Submit rating" })).toBeNull();
-      const html = screen.getByTestId("review-actions").outerHTML;
+      const html = actions().outerHTML;
       unmount();
       // A fresh sheet per rating: each goes stars → Submit (a kept draft has its own test above).
       localStorage.clear();
-      return html;
-    });
+      seen.push(html);
+    }
     expect(new Set(seen).size).toBe(1);
     expect(seen[0]).toContain("Send to the shop privately");
     expect(seen[0]?.includes("Post on Google")).toBe(placeId !== null);
@@ -265,7 +428,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       rate(n);
       fireEvent.click(screen.getByRole("button", { name: "Too cold" }));
       const chips = screen.getByRole("group", { name: "What stood out?" }).outerHTML;
-      const html = chips + screen.getByTestId("review-actions").outerHTML;
+      const html = chips + screen.getByTestId("review-ask-actions").outerHTML + actions().outerHTML;
       unmount();
       localStorage.clear();
       return html;
@@ -273,6 +436,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     expect(new Set(seen).size).toBe(1);
     // Active chips only, in the admin's order: the retired one is off the sheet.
     const { unmount } = sheet(SHOP.placeId, false, CUSTOM_CHIPS);
+    rate(3);
     const shown = screen.getByRole("group", { name: "What stood out?" }).querySelectorAll("button");
     expect([...shown].map((b) => b.textContent)).toEqual([
       "Comfy sofas",
@@ -288,6 +452,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     rate(2);
     fireEvent.click(screen.getByRole("button", { name: "Too cold" }));
     fireEvent.click(screen.getByRole("button", { name: "Comfy sofas" }));
+    await skip();
     await press("Post on Google");
     expect(writeText).toHaveBeenCalledWith("Comfy sofas, Too cold");
   });
@@ -376,7 +541,7 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
       const { unmount } = sheet(SHOP.placeId, true);
       rate(n);
       const snap = () => {
-        states.push(help().outerHTML + screen.getByTestId("review-actions").outerHTML);
+        states.push(help().outerHTML + screen.getByTestId("review-ask-actions").outerHTML);
       };
       snap();
       write("Cold tea");
@@ -446,12 +611,18 @@ describe("[P3-01] a visitor rates without signing in (fix-qa-1212 Visitor 1)", (
       for (const n of [1, 2, 3, 4, 5]) {
         const { unmount } = visitorSheet(placeId);
         rate(n);
-        const before = screen.getByTestId("review-actions").outerHTML;
+        const asked = () => screen.getByTestId("review-ask-actions");
+        const before = asked().outerHTML;
+        await send();
+        expect(asked()).toHaveTextContent(`Sign in to send this to ${SHOP.name} privately.`);
+        const inPopUp = before + asked().outerHTML;
+        // Skip goes on without an account, to the same choices.
+        await skip();
+        const choices = actions().outerHTML;
+        expect(actions()).not.toHaveTextContent("Sign in");
         await press("Send to the shop privately");
-        expect(screen.getByTestId("review-actions")).toHaveTextContent(
-          `Sign in to send this to ${SHOP.name} privately.`,
-        );
-        seen.push(before + screen.getByTestId("review-actions").outerHTML);
+        expect(actions()).toHaveTextContent(`Sign in to send this to ${SHOP.name} privately.`);
+        seen.push(inPopUp + choices + actions().outerHTML);
         unmount();
       }
       expect(new Set(seen).size).toBe(1);
@@ -466,7 +637,7 @@ describe("[P3-01] a visitor rates without signing in (fix-qa-1212 Visitor 1)", (
     visitorSheet();
     rate(2);
     fireEvent.change(screen.getByLabelText(NOTE), { target: { value: "Cold tea" } });
-    await press("Send to the shop privately");
+    await send();
     expect(screen.getByTestId("review-visitor-sign-in")).toHaveAttribute("href", SIGN_IN);
     expect(action).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
@@ -474,6 +645,7 @@ describe("[P3-01] a visitor rates without signing in (fix-qa-1212 Visitor 1)", (
 
   it("[fix-qa-1212] a visitor never gets review help (18+ members only), even if a caller passes it on", () => {
     visitorSheet(SHOP.placeId, true);
+    rate(3);
     expect(screen.queryByTestId("review-help")).toBeNull();
     expect(screen.queryByRole("button", { name: /Help me write it/ })).toBeNull();
     expect(screen.getByTestId("review-visitor-help")).toHaveTextContent(
@@ -489,6 +661,7 @@ describe("[P3-01] a visitor rates without signing in (fix-qa-1212 Visitor 1)", (
     visitorSheet();
     rate(4);
     fireEvent.change(screen.getByLabelText(NOTE), { target: { value: "Lovely" } });
+    await skip();
     await press("Post on Google");
     expect(writeText).toHaveBeenCalledWith("Lovely");
     expect(openTab).toHaveBeenCalled();
@@ -503,6 +676,7 @@ describe("[P3-01] Post on Google", () => {
     fireEvent.change(screen.getByLabelText("Add a note (optional)"), {
       target: { value: "Cold coffee" },
     });
+    await skip();
     await press("Post on Google");
     expect(writeText).toHaveBeenCalledWith("Cold coffee");
     expect(openTab).toHaveBeenCalledWith(
@@ -517,6 +691,7 @@ describe("[P3-01] Post on Google", () => {
     sheet();
     rate(5);
     fireEvent.click(screen.getByRole("button", { name: "Clean" }));
+    await skip();
     await press("Post on Google");
     expect(screen.getByLabelText("Your review")).toHaveValue("Clean");
     expect(screen.getByRole("link", { name: "Open Google" })).toBeVisible();
@@ -526,6 +701,7 @@ describe("[P3-01] Post on Google", () => {
     openTab.mockReturnValue(null);
     sheet();
     rate(3);
+    await skip();
     await press("Post on Google");
     expect(screen.getByRole("link", { name: "Open Google" })).toBeVisible();
   });
@@ -554,6 +730,7 @@ describe("[P3-01] Post on Google", () => {
         const { unmount } = sheet();
         rate(n);
         write(words);
+        await skip();
         await press("Post on Google");
         expect(screen.getByRole("status")).toHaveTextContent(
           line.replace("N out of 5", `${String(n)} out of 5`),
@@ -576,11 +753,12 @@ describe("[P3-01] Send to the shop privately", () => {
   it("[P3-01] a double tap sends once; Post on Google stays available", async () => {
     sheet();
     rate(2);
+    await skip();
     const button = screen.getByRole("button", { name: "Send to the shop privately" });
     fireEvent.click(button);
     await press("Send to the shop privately");
     expect(action).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+    expect(message()).toHaveTextContent(HEARD);
     expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
   });
 
@@ -588,20 +766,20 @@ describe("[P3-01] Send to the shop privately", () => {
     ["with a Place ID", SHOP.placeId],
     ["without a Place ID", null],
   ])(
-    "[P3-01] after a send, focus moves from the disabled button to the status line, for every rating (%s)",
+    "[P3-01] after a send, focus moves from the button to the message, for every rating (%s)",
     async (_name, placeId) => {
       for (const n of [1, 2, 3, 4, 5]) {
         const { unmount } = sheet(placeId);
         rate(n);
+        await skip();
         const button = screen.getByRole("button", { name: "Send to the shop privately" });
         button.focus();
         await press("Send to the shop privately");
-        expect(button).toBeDisabled();
-        const status = screen.getByRole("status");
+        expect(button).not.toBeInTheDocument();
         await waitFor(() => {
-          expect(document.activeElement).toBe(status);
+          expect(document.activeElement).toBe(message());
         });
-        expect(status).toHaveAttribute("tabindex", "-1");
+        expect(message()).toHaveAttribute("tabindex", "-1");
         unmount();
       }
     },
@@ -610,24 +788,26 @@ describe("[P3-01] Send to the shop privately", () => {
   it("[P3-01] a send that finishes after the customer moved on leaves their focus alone", async () => {
     sheet();
     rate(3);
+    await skip();
     screen.getByRole("button", { name: "Send to the shop privately" }).focus();
     let resolve: (v: unknown) => void = () => undefined;
     action.mockReturnValue(new Promise((r) => (resolve = r)));
     await press("Send to the shop privately");
-    const note = screen.getByLabelText(NOTE);
-    note.focus();
+    const google = screen.getByRole("button", { name: "Post on Google" });
+    google.focus();
     await act(async () => {
       resolve({ ok: true, data: { sent: true } });
       for (let i = 0; i < 5; i++) await Promise.resolve();
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
-    expect(document.activeElement).toBe(note);
+    expect(message()).toHaveTextContent(HEARD);
+    expect(document.activeElement).toBe(google);
   });
 
   it("[P3-01] offline: saved with its key and sent once when back online; Google is off with a message", async () => {
     online = false;
     sheet();
     rate(4);
+    await skip();
     expect(screen.getByRole("button", { name: "Post on Google" })).toBeDisabled();
     expect(screen.getByText("You need a connection to post on Google.")).toBeVisible();
     await press("Send to the shop privately");
@@ -655,14 +835,17 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
     rate(3);
     let resolve: (v: unknown) => void = () => undefined;
     action.mockReturnValue(new Promise((r) => (resolve = r)));
-    await press("Send to the shop privately");
+    await send();
+    expect(ask()).toHaveTextContent("Sending…");
+    await skip();
     expect(screen.getByRole("status")).toHaveTextContent("Sending…");
     expect(screen.getByRole("button", { name: "Post on Google" })).toBeEnabled();
     await act(async () => {
       resolve({ ok: true, data: { sent: true } });
       for (let i = 0; i < 5; i++) await Promise.resolve();
     });
-    expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+    expect(message()).toHaveTextContent(HEARD);
+    expect(action).toHaveBeenCalledTimes(1);
   });
 
   it("[P3-14] saved offline, then sent by the queue: the open sheet stops saying it is offline", async () => {
@@ -682,8 +865,9 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
       </>,
     );
     rate(4);
-    await press("Send to the shop privately");
-    expect(screen.getByRole("status")).toHaveTextContent("You’re offline. Your feedback is saved");
+    await send();
+    expect(message()).toHaveTextContent("You’re offline. Your feedback is saved");
+    expect(screen.queryByRole("dialog", { name: "We heard you" })).toBeNull();
     online = true;
     await act(async () => {
       window.dispatchEvent(new Event("online"));
@@ -691,8 +875,9 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
     });
     expect(action).toHaveBeenCalledTimes(1);
     await waitFor(() => {
-      expect(screen.getByRole("status")).toHaveTextContent("Sent to Brew & Bloom. Thank you.");
+      expect(message()).toHaveTextContent(HEARD);
     });
+    expect(screen.getByRole("dialog", { name: "We heard you" })).toBeInTheDocument();
   });
 
   it("[P3-14] saved offline, then refused when sent: the sheet shows why and the choice works again", async () => {
@@ -712,7 +897,7 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
       </>,
     );
     rate(1);
-    await press("Send to the shop privately");
+    await send();
     action.mockResolvedValue({
       ok: false,
       error: { code: "FORBIDDEN", message: "You can’t rate this shop." },
@@ -746,19 +931,20 @@ describe("[P3-14] Send privately: what the sheet says while and after it sends (
     sheet();
     rate(2);
     write("Cold coffee");
+    await skip();
     action.mockResolvedValue({
       ok: false,
       error: { code: "UNAUTHENTICATED", message: "Please sign in to continue." },
     });
     await press("Send to the shop privately");
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(message()).toHaveTextContent(
       "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
     );
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
       "/sign-in?returnTo=%2Fshops%2Fabc",
     );
-    expect(screen.getByRole("button", { name: "Send to the shop privately" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Send to the shop privately" })).toBeNull();
     const queue = JSON.parse(localStorage.getItem(FEEDBACK_QUEUE_KEY) ?? "[]") as {
       userId: string;
       input: { note: string; idempotencyKey: string };
@@ -799,16 +985,15 @@ describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () 
     });
     expect(screen.getByRole("radio", { name: "4 stars" })).toBeChecked();
     expect(chip("Great coffee")).toHaveAttribute("aria-pressed", "true");
-    await press("Send to the shop privately");
+    await send();
     const first = keyOf();
     page.unmount();
     // Sent: nothing comes back, and a fresh sheet has a fresh key.
     sheet();
-    await waitFor(() => {
-      expect(screen.getByLabelText(NOTE)).toHaveValue("");
-    });
+    expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
     rate(4);
-    await press("Send to the shop privately");
+    expect(screen.getByLabelText(NOTE)).toHaveValue("");
+    await send();
     expect(keyOf()).not.toBe(first);
   });
 
@@ -817,14 +1002,14 @@ describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () 
     const page = sheet();
     rate(2);
     write("Cold");
-    await press("Send to the shop privately");
+    await send();
     const first = keyOf();
     page.unmount();
     sheet();
     await waitFor(() => {
       expect(screen.getByLabelText(NOTE)).toHaveValue("Cold");
     });
-    await press("Send to the shop privately");
+    await send();
     expect(keyOf()).toBe(first);
   });
 
@@ -850,12 +1035,15 @@ describe("[P3-14] a refresh keeps the half-written review (FOLLOWUPS #184)", () 
     page.unmount();
 
     const mine = sheet();
+    rate(3);
     write("Mine");
     mine.unmount();
     render(<ReviewSheet {...props} userId="u2" open />);
     await waitFor(() => {
       expect(localStorage.length).toBe(0);
     });
+    expect(screen.queryByRole("dialog", { name: ASK })).toBeNull();
+    rate(3);
     expect(screen.getByLabelText(NOTE)).toHaveValue("");
   });
 });
@@ -885,11 +1073,11 @@ describe("[P3-02] Help me write it", () => {
     expect(screen.queryByTestId("review-help")).toBeNull();
   });
 
-  it("[P3-02] needs a rating and a chip or a note that isn't blank", () => {
+  it("[P3-02] needs a chip or a note that isn't blank", () => {
     sheet(SHOP.placeId, true);
-    write("Cold tea");
-    expect(button()).toBeDisabled();
     rate(3);
+    expect(button()).toBeDisabled();
+    write("Cold tea");
     expect(button()).toBeEnabled();
     write("  ");
     expect(button()).toBeDisabled();
@@ -920,6 +1108,7 @@ describe("[P3-02] Help me write it", () => {
 
   it("[P3-14] the note follows the writer's direction (dir=auto, P3-A close QA)", () => {
     sheet(SHOP.placeId, true);
+    rate(3);
     expect(screen.getByLabelText(NOTE)).toHaveAttribute("dir", "auto");
   });
 
@@ -942,6 +1131,7 @@ describe("[P3-02] Help me write it", () => {
     rate(1);
     write("Cold tea");
     await draft();
+    await skip();
     await press("Post on Google");
     expect(writeText).toHaveBeenCalledWith("The tea was cold. <b>Sorry</b>");
     expect(action).not.toHaveBeenCalled();
@@ -958,7 +1148,7 @@ describe("[P3-02] Help me write it", () => {
     write("Cold tea");
     await draft();
     typed.forEach(write);
-    await press("Send to the shop privately");
+    await send();
     expect(sent()).toMatchObject({ note: typed.at(-1), aiUsed });
   });
 
@@ -971,13 +1161,13 @@ describe("[P3-02] Help me write it", () => {
         await draft();
         await press("Undo the draft");
       }
-      await press("Send to the shop privately");
+      await send();
       expect(sent()).toMatchObject({ note: "Cold tea", aiUsed: false });
       unmount();
     }
   });
 
-  it("[P3-02] while a draft is slow both choices work, and newer words are kept", async () => {
+  it("[P3-02] while a draft is slow newer words are kept, and Send and Skip still work", async () => {
     let done!: (r: Response) => void;
     fetchDraft.mockReturnValue(new Promise((resolve) => (done = resolve)));
     sheet(SHOP.placeId, true);
@@ -985,20 +1175,26 @@ describe("[P3-02] Help me write it", () => {
     write("Cold tea");
     await press("Help me write it");
     write("Cold tea and cake");
-    await press("Post on Google");
-    expect(openTab).toHaveBeenCalled();
-    await press("Send to the shop privately");
-    expect(sent()).toMatchObject({ note: "Cold tea and cake", aiUsed: false });
+    for (const name of ["Send to the shop", "Skip"])
+      expect(screen.getByRole("button", { name })).toBeEnabled();
     done(answer({ data: { draft: "Late." } }));
     await says("we left it as it is");
     expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea and cake");
+    // One still on its way when the customer sends is dropped.
+    fetchDraft.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    await press("Help me write it");
+    await send();
+    expect(sent()).toMatchObject({ note: "Cold tea and cake", aiUsed: false });
+    done(answer({ data: { draft: "Later." } }));
+    await press("Post on Google");
+    expect(writeText).toHaveBeenCalledWith("Cold tea and cake");
   });
 
   it.each([
     ["refused", () => Promise.resolve(answer({ error: { message: "Used up." } }, 429)), "Used up."],
     ["no answer", () => Promise.reject(new TypeError("offline")), "You can type your own."],
     ["not JSON", () => Promise.resolve(new Response("<html>", { status: 502 })), "You can type"],
-  ])("[P3-02] a failed draft (%s) leaves the note and both choices", async (_, res, line) => {
+  ])("[P3-02] a failed draft (%s) leaves the note, Send and Skip", async (_, res, line) => {
     fetchDraft.mockImplementation(res);
     sheet(SHOP.placeId, true);
     rate(1);
@@ -1006,7 +1202,7 @@ describe("[P3-02] Help me write it", () => {
     await press("Help me write it");
     await says(line);
     expect(screen.getByLabelText(NOTE)).toHaveValue("Cold tea");
-    for (const name of ["Post on Google", "Send to the shop privately"])
+    for (const name of ["Send to the shop", "Skip"])
       expect(screen.getByRole("button", { name })).toBeEnabled();
   });
 });

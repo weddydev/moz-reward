@@ -6,7 +6,7 @@ import { anim, reducedMotionNow } from "@/lib/motion/anim";
 import { STARS } from "@/lib/motion/controls";
 import { burst } from "@/lib/motion/fx";
 import { useHydrated } from "@/lib/use-hydrated";
-import { type RatingChoice, RatingChoices } from "./RatingChoices";
+import { RATING_CHOICES, type RatingChoice, RatingChoices } from "./RatingChoices";
 
 // Layout effects only run in the browser.
 const useBrowserLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -186,6 +186,7 @@ export function StarRating({
       {choices ? (
         <RatingChoices
           rating={value}
+          choices={RATING_CHOICES}
           onChoice={(choice) => {
             onChoice?.(choice, value);
           }}

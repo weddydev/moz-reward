@@ -1,9 +1,11 @@
 "use client";
 
+import { Clock, HeartHandshake } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { Button } from "@/components/ui/Button";
 import { Chip, ChipGroup } from "@/components/ui/Chip";
+import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { RATING_CHOICES, type RatingChoice, RatingChoices } from "@/components/ui/RatingChoices";
 import { StarRating } from "@/components/ui/StarRating";
@@ -35,6 +37,15 @@ import { ReviewHelp } from "./ReviewHelp";
 import { ReviewHelpAge } from "./ReviewHelpAge";
 
 const [GOOGLE, PRIVATE] = RATING_CHOICES;
+/** The pop-up's two buttons, equal in size and look. */
+const ASK_CHOICES = ["Send to the shop", "Skip"] as const;
+const [SEND] = ASK_CHOICES;
+
+/**
+ * Where the sheet is (P5-14 W8, `docs/plans/rating-flow.md`): the stars, the pop-up over them, then what Send or Skip
+ * brings. No step, and nothing in one, depends on which rating it is (COMPLIANCE §1).
+ */
+type Step = "stars" | "ask" | "sent" | "choices";
 
 export type ReviewShop = { id: string; name: string; placeId: string | null };
 
@@ -62,8 +73,9 @@ function saveForLater(userId: string, input: FeedbackInput): boolean {
 }
 
 /**
- * "Rate your visit", screen 6 (P3-01, PRODUCT §7, DESIGN §15). COMPLIANCE §1: every rating gets the same two choices,
- * and nothing here depends on which rating it is. Each opening is one piece of feedback (one idempotency key).
+ * "Rate your visit", screen 6 (P3-01, P5-14 W8, PRODUCT §7, DESIGN §15): the stars, then a pop-up asking what the shop
+ * could do better, then "We heard you" with Post on Google, or after Skip both choices. COMPLIANCE §1: every rating
+ * gets the same steps, words and buttons. Each opening is one piece of feedback (one idempotency key).
  */
 export default function ReviewSheet({
   shop,
@@ -111,16 +123,18 @@ export default function ReviewSheet({
   const [key] = useState(() => draft?.key ?? newId());
   const inFlight = useRef(false);
   const [stars, setStars] = useState(draft?.stars ?? 0);
-  /**
-   * fix-qa-1212 Customer 8 (human, 12 Dec): stars, chips and a note first, then one "Submit rating"; only then the
-   * same two equal choices appear, for every rating (COMPLIANCE §1). A restored draft was already submitted once.
-   */
-  const [submitted, setSubmitted] = useState((draft?.stars ?? 0) > 0);
+  /** A kept draft that has words was written in the pop-up: it opens there again. */
+  const [step, setStep] = useState<Step>(() =>
+    draft === null || draft.stars === 0 || (draft.chips.length === 0 && draft.note.trim() === "")
+      ? "stars"
+      : "ask",
+  );
   const [chips, setChips] = useState<string[]>(draft?.chips ?? []);
   const [note, setNote] = useState(draft?.note ?? "");
   /** The customer's own words, while a suggested draft has their place in the note. */
   const [ownWords, setOwnWords] = useState<string | null>(draft?.ownWords ?? null);
-  const [sent, setSent] = useState(false);
+  /** Sent, but only as far as this phone (offline, or the session ended): what the customer is told meanwhile. */
+  const [waiting, setWaiting] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   /** The session ended mid-send: the status line carries a Sign in link (P3-14, P3-A close QA). */
   const [signIn, setSignIn] = useState(false);
@@ -135,7 +149,9 @@ export default function ReviewSheet({
   const focusHelp = (): void => {
     helpRef.current?.focus({ preventScroll: true });
   };
-  const statusRef = useRef<HTMLParagraphElement>(null);
+  const messageRef = useRef<HTMLParagraphElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const sent = step === "sent";
   // Kept while the sheet is open and unsent; closing it (Back too) or sending it lets the draft go.
   useEffect(() => {
     const storage = browserQueueStorage();
@@ -155,33 +171,51 @@ export default function ReviewSheet({
       });
   }, [open, sent, userId, shop.id, receiptId, key, stars, chips, note, ownWords]);
 
-  // A sent "Send to the shop privately" disables itself, which drops keyboard focus to <body>, outside the trap: the
-  // status line that says what happened takes it, as ReplyForm's heading does (P3-A QA). Focus the customer moved
-  // elsewhere while it was sending stays where it is.
+  // The button just pressed is gone with its step, which drops keyboard focus to <body>, outside the trap: what came
+  // next takes it (P3-A QA). Focus the customer moved elsewhere while it was sending stays where it is, and focus still
+  // in the closing pop-up is the pop-up's to hand over (`fallbackFocus`).
   useEffect(() => {
-    if (!sent) return;
+    if (step !== "sent" && step !== "choices") return;
     const active = document.activeElement;
     if (!active || active === document.body || (active as HTMLButtonElement).disabled)
-      statusRef.current?.focus({ preventScroll: true });
-  }, [sent]);
+      (step === "sent" ? messageRef : actionsRef).current?.focus({ preventScroll: true });
+  }, [step]);
 
   // Saved offline and then sent (or refused) by FeedbackSender while the sheet is still open: say what happened
-  // instead of "will be sent" (P3-A close QA). Refused → the choice works again (nothing was stored).
+  // instead of "will be sent" (P3-A close QA). Refused → both choices are back, with the reason (nothing was stored).
   useEffect(() => {
     const onSent = (e: Event): void => {
       const { idempotencyKey, error } = (e as CustomEvent<FeedbackSentDetail>).detail;
       if (idempotencyKey !== key) return;
-      setSent(error === null);
+      setWaiting(null);
       setSignIn(false);
-      setStatus(error ?? `Sent to ${shop.name}. Thank you.`);
+      setStatus(error ?? "");
+      setStep(error === null ? "sent" : "choices");
     };
     window.addEventListener(FEEDBACK_SENT_EVENT, onSent);
     return () => {
       window.removeEventListener(FEEDBACK_SENT_EVENT, onSent);
     };
-  }, [key, shop.name]);
+  }, [key]);
+
+  /** Out of the pop-up without sending: its message goes, unless a send is still on its way. */
+  function leaveAsk(to: Step): void {
+    if (!inFlight.current) setStatus("");
+    setVisitorAsked(false);
+    setSignIn(false);
+    setStep(to);
+  }
+
+  /** `message`: null once the shop has it, else what the customer is told while it waits on this phone. */
+  function showSent(message: string | null, signedOut = false): void {
+    setWaiting(message);
+    setSignIn(signedOut);
+    setStatus("");
+    setStep("sent");
+  }
 
   async function postOnGoogle(placeId: string): Promise<void> {
+    setVisitorAsked(false);
     const text = reviewText(chipList, note, chips);
     const copied = text === "" || (await copy(text));
     if (!copied) {
@@ -195,7 +229,8 @@ export default function ReviewSheet({
     setStatus(googleSteps(stars, text ? "copied" : "none"));
   }
 
-  async function sendPrivately(): Promise<void> {
+  /** Send in the pop-up, or "Send to the shop privately" after Skip. One that fails stays where it was pressed. */
+  async function sendToShop(): Promise<void> {
     if (userId === null) {
       setVisitorAsked(true);
       setStatus(`Sign in to send this to ${shop.name} privately.`);
@@ -214,13 +249,11 @@ export default function ReviewSheet({
       idempotencyKey: key,
     };
     const later = (): void => {
-      const saved = saveForLater(uid, input);
-      setSent(saved);
-      setStatus(
-        saved
-          ? "You’re offline. Your feedback is saved and will be sent when you’re back online."
-          : "You’re offline. Check your connection and try again.",
-      );
+      if (saveForLater(uid, input))
+        showSent(
+          "You’re offline. Your feedback is saved and will be sent when you’re back online.",
+        );
+      else setStatus("You’re offline. Check your connection and try again.");
     };
     try {
       if (!navigator.onLine) {
@@ -231,18 +264,19 @@ export default function ReviewSheet({
       const res = await sendFeedbackAction(input);
       if (!res.ok && res.error.code === "UNAUTHENTICATED") {
         // Kept with its key for the same account: the customer layout's FeedbackSender sends it once signed in.
-        const saved = saveForLater(uid, input);
-        setSent(saved);
-        setSignIn(true);
-        setStatus(
-          saved
-            ? `${res.error.message} Your feedback is saved and will be sent once you’re signed in.`
-            : res.error.message,
-        );
+        if (saveForLater(uid, input))
+          showSent(
+            `${res.error.message} Your feedback is saved and will be sent once you’re signed in.`,
+            true,
+          );
+        else {
+          setSignIn(true);
+          setStatus(res.error.message);
+        }
         return;
       }
-      setSent(res.ok);
-      setStatus(res.ok ? `Sent to ${shop.name}. Thank you.` : res.error.message);
+      if (res.ok) showSent(null);
+      else setStatus(res.error.message);
     } catch {
       later();
     } finally {
@@ -250,111 +284,183 @@ export default function ReviewSheet({
     }
   }
 
-  const disabled: RatingChoice[] = [];
-  if (!online) disabled.push(GOOGLE);
-  if (sent) disabled.push(PRIVATE);
+  const choices: RatingChoice[] = [];
+  if (shop.placeId) choices.push(GOOGLE);
+  if (!sent) choices.push(PRIVATE);
+
+  const statusLine = (
+    <p
+      role="status"
+      className="text-small text-ink-2 text-center empty:hidden"
+      data-testid="review-status"
+    >
+      {status}
+      {visitorAsked && visitorSignIn ? (
+        <>
+          {" "}
+          <a
+            href={visitorSignIn}
+            className="hit-44 font-semibold underline underline-offset-4"
+            data-testid="review-visitor-sign-in"
+          >
+            Sign in
+          </a>
+        </>
+      ) : null}
+      {signIn && !sent ? (
+        <>
+          {" "}
+          <SignInAgain base="/sign-in" testId="review-sign-in" />
+        </>
+      ) : null}
+    </p>
+  );
+
+  let title = `How was ${shop.name}?`;
+  if (sent) title = waiting === null ? "We heard you" : "Your feedback is saved";
 
   const Overlay = desktop ? Modal : BottomSheet;
   return (
-    <Overlay
-      open={open}
-      onClose={onClose}
-      title={`How was ${shop.name}?`}
-      className="lg:w-[860px] lg:max-w-full"
-      footer={
-        <div className="flex w-full flex-col gap-3" data-testid="review-actions">
-          {submitted ? (
-            // Mounted on Submit with the rating set, so the choices pop in once (and again per new rating).
-            <RatingChoices
-              rating={stars}
-              choices={shop.placeId ? RATING_CHOICES : [PRIVATE]}
-              disabled={disabled}
-              onChoice={(choice) => {
-                if (choice === PRIVATE) void sendPrivately();
-                else if (shop.placeId) void postOnGoogle(shop.placeId);
-              }}
-            />
-          ) : (
-            <Button
-              block
-              disabled={stars === 0}
-              onClick={() => {
-                setSubmitted(true);
-              }}
-              data-testid="review-submit"
+    <>
+      <Overlay
+        open={open}
+        onClose={onClose}
+        title={title}
+        // Sent, and no Google page to post on: nothing left to press.
+        footer={
+          choices.length === 0 ? undefined : (
+            <div
+              ref={actionsRef}
+              tabIndex={-1}
+              className="flex w-full flex-col gap-3 shadow-none! outline-none!"
+              data-testid="review-actions"
             >
-              Submit rating
-            </Button>
-          )}
-          {submitted && online && shop.placeId && !byHand && !status ? (
-            <p
-              className="text-small text-ink-2 text-center text-balance"
-              data-testid="review-google-hint"
-            >
-              {reviewText(chipList, note, chips) === ""
-                ? "Google opens in a new tab. Press Post there."
-                : "Google opens in a new tab. Paste your words, then press Post."}
-            </p>
-          ) : null}
-          {byHand && shop.placeId ? (
-            <div className="flex flex-col gap-2" data-testid="review-by-hand">
-              {byHand.text ? (
-                <TextField
-                  label="Your review"
-                  value={byHand.text}
-                  readOnly
-                  onFocus={(e) => {
-                    e.currentTarget.select();
+              {step === "sent" || step === "choices" ? (
+                // Mounted with the rating set, so the choices pop in once (and again per new rating).
+                <RatingChoices
+                  rating={stars}
+                  choices={choices}
+                  disabled={online ? [] : [GOOGLE]}
+                  onChoice={(choice) => {
+                    if (choice === PRIVATE) void sendToShop();
+                    else if (shop.placeId) void postOnGoogle(shop.placeId);
                   }}
                 />
-              ) : null}
-              <a
-                href={googleReviewUrl(shop.placeId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-small hit-44 self-center font-semibold underline underline-offset-2"
-              >
-                Open Google
-              </a>
-            </div>
-          ) : null}
-          <p
-            ref={statusRef}
-            role="status"
-            tabIndex={-1}
-            className="text-small text-ink-2 text-center shadow-none! outline-none! empty:hidden"
-          >
-            {status}
-            {visitorAsked && visitorSignIn ? (
-              <>
-                {" "}
-                <a
-                  href={visitorSignIn}
-                  className="hit-44 font-semibold underline underline-offset-4"
-                  data-testid="review-visitor-sign-in"
+              ) : (
+                <Button
+                  block
+                  disabled={stars === 0}
+                  onClick={() => {
+                    setStep("ask");
+                  }}
+                  data-testid="review-submit"
                 >
-                  Sign in
-                </a>
-              </>
-            ) : null}
-            {signIn ? (
-              <>
-                {" "}
-                <SignInAgain base="/sign-in" testId="review-sign-in" />
-              </>
-            ) : null}
-          </p>
-          {shop.placeId && !online ? (
-            <p className="text-small text-ink-2 text-center">
-              You need a connection to post on Google.
+                  Submit rating
+                </Button>
+              )}
+              {(step === "sent" || step === "choices") &&
+              online &&
+              shop.placeId &&
+              !byHand &&
+              !status ? (
+                <p
+                  className="text-small text-ink-2 text-center text-balance"
+                  data-testid="review-google-hint"
+                >
+                  {reviewText(chipList, note, chips) === ""
+                    ? "Google opens in a new tab. Press Post there."
+                    : "Google opens in a new tab. Paste your words, then press Post."}
+                </p>
+              ) : null}
+              {byHand && shop.placeId ? (
+                <div className="flex flex-col gap-2" data-testid="review-by-hand">
+                  {byHand.text ? (
+                    <TextField
+                      label="Your review"
+                      value={byHand.text}
+                      readOnly
+                      onFocus={(e) => {
+                        e.currentTarget.select();
+                      }}
+                    />
+                  ) : null}
+                  <a
+                    href={googleReviewUrl(shop.placeId)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-small hit-44 self-center font-semibold underline underline-offset-2"
+                  >
+                    Open Google
+                  </a>
+                </div>
+              ) : null}
+              {step === "ask" ? null : statusLine}
+              {shop.placeId && !online ? (
+                <p className="text-small text-ink-2 text-center">
+                  You need a connection to post on Google.
+                </p>
+              ) : null}
+            </div>
+          )
+        }
+      >
+        {sent ? (
+          <div className="flex flex-col items-center gap-4 py-6 text-center">
+            <span
+              aria-hidden="true"
+              className="text-gold-deep"
+              style={{ animation: "m-pop 0.5s var(--spring) both" }}
+            >
+              <Icon
+                icon={waiting === null ? HeartHandshake : Clock}
+                size={32}
+                className="size-18"
+              />
+            </span>
+            <p
+              ref={messageRef}
+              role="status"
+              tabIndex={-1}
+              className="text-body text-balance shadow-none! outline-none!"
+              data-testid="review-message"
+            >
+              {waiting ??
+                `Your feedback is with ${shop.name} now. Thank you for helping them improve.`}
+              {signIn ? (
+                <>
+                  {" "}
+                  <SignInAgain base="/sign-in" testId="review-sign-in" />
+                </>
+              ) : null}
             </p>
-          ) : null}
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-        <div className="flex flex-col gap-6">
+          </div>
+        ) : (
           <StarRating value={stars} onChange={setStars} choices={false} />
+        )}
+      </Overlay>
+      <Overlay
+        open={open && step === "ask"}
+        onClose={() => {
+          leaveAsk("stars");
+        }}
+        title={`What could ${shop.name} do better?`}
+        // Submit, which opened it, is gone after Send or Skip.
+        fallbackFocus={() => messageRef.current ?? actionsRef.current}
+        footer={
+          <div className="flex w-full flex-col gap-3" data-testid="review-ask-actions">
+            <RatingChoices
+              rating={stars}
+              choices={ASK_CHOICES}
+              onChoice={(choice) => {
+                if (choice === SEND) void sendToShop();
+                else leaveAsk("choices");
+              }}
+            />
+            {step === "ask" ? statusLine : null}
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-3">
             <h3 className="text-body font-semibold">What stood out?</h3>
             <ChipGroup label="What stood out?">
@@ -373,67 +479,70 @@ export default function ReviewSheet({
               ))}
             </ChipGroup>
           </div>
+          <div className="flex flex-col gap-3">
+            <TextArea
+              label="Add a note (optional)"
+              dir="auto"
+              value={note}
+              maxLength={NOTE_MAX}
+              hint={`${String(note.length)}/${String(NOTE_MAX)}`}
+              onChange={(e) => {
+                // The draft was cleared: what is typed now is the customer's own.
+                if (!note.trim()) setOwnWords(null);
+                setNote(e.target.value);
+              }}
+            />
+            {userId === null && visitorSignIn ? (
+              <p className="text-small text-ink-2" data-testid="review-visitor-help">
+                Want help writing it?{" "}
+                <a
+                  href={visitorSignIn}
+                  className="hit-44 font-semibold underline underline-offset-4"
+                >
+                  Sign in
+                </a>{" "}
+                to use review help.
+              </p>
+            ) : null}
+            {/* Review help is for signed-in members confirmed 18+ (P3-02): a visitor's age can't be known. */}
+            {userId !== null && (aiHelp || askAge) ? (
+              <div
+                ref={helpRef}
+                tabIndex={-1}
+                role="group"
+                aria-label="Writing help"
+                className="shadow-none! outline-none!"
+              >
+                {askAge && !aiHelp && !adultNow ? (
+                  <ReviewHelpAge
+                    today={askAge}
+                    keepFocus={focusHelp}
+                    onRefused={onAgeRefused}
+                    onConfirmed={() => {
+                      setAdultNow(true);
+                      focusHelp();
+                    }}
+                  />
+                ) : null}
+                {aiHelp || adultNow ? (
+                  <ReviewHelp
+                    review={{ shopId: shop.id, stars, chips, note }}
+                    drafted={ownWords !== null}
+                    onDraft={(draft) => {
+                      setOwnWords(note);
+                      setNote(draft);
+                    }}
+                    onUndo={() => {
+                      setNote(ownWords ?? "");
+                      setOwnWords(null);
+                    }}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         </div>
-        <div className="flex flex-col gap-3">
-          <TextArea
-            label="Add a note (optional)"
-            dir="auto"
-            value={note}
-            maxLength={NOTE_MAX}
-            hint={`${String(note.length)}/${String(NOTE_MAX)}`}
-            onChange={(e) => {
-              // The draft was cleared: what is typed now is the customer's own.
-              if (!note.trim()) setOwnWords(null);
-              setNote(e.target.value);
-            }}
-          />
-          {userId === null && visitorSignIn ? (
-            <p className="text-small text-ink-2" data-testid="review-visitor-help">
-              Want help writing it?{" "}
-              <a href={visitorSignIn} className="hit-44 font-semibold underline underline-offset-4">
-                Sign in
-              </a>{" "}
-              to use review help.
-            </p>
-          ) : null}
-          {/* Review help is for signed-in members confirmed 18+ (P3-02): a visitor's age can't be known. */}
-          {userId !== null && (aiHelp || askAge) ? (
-            <div
-              ref={helpRef}
-              tabIndex={-1}
-              role="group"
-              aria-label="Writing help"
-              className="shadow-none! outline-none!"
-            >
-              {askAge && !aiHelp && !adultNow ? (
-                <ReviewHelpAge
-                  today={askAge}
-                  keepFocus={focusHelp}
-                  onRefused={onAgeRefused}
-                  onConfirmed={() => {
-                    setAdultNow(true);
-                    focusHelp();
-                  }}
-                />
-              ) : null}
-              {aiHelp || adultNow ? (
-                <ReviewHelp
-                  review={{ shopId: shop.id, stars, chips, note }}
-                  drafted={ownWords !== null}
-                  onDraft={(draft) => {
-                    setOwnWords(note);
-                    setNote(draft);
-                  }}
-                  onUndo={() => {
-                    setNote(ownWords ?? "");
-                    setOwnWords(null);
-                  }}
-                />
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </Overlay>
+      </Overlay>
+    </>
   );
 }
