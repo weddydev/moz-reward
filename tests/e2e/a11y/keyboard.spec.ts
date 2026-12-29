@@ -242,7 +242,7 @@ test.describe("[P5-09] keyboard only", () => {
   });
 
   for (const stars of [1, 5]) {
-    test(`[J5] ${String(stars)} star: the same two choices, both by keyboard`, async ({
+    test(`[J5] ${String(stars)} star: the pop-up, Send, then Post on Google, all by keyboard`, async ({
       page,
       signInAs,
       shoot,
@@ -272,21 +272,23 @@ test.describe("[P5-09] keyboard only", () => {
       );
       await shoot(`focus-${String(stars)}-star`, { fullPage: false });
       await keys.enter(sheet.getByTestId("review-submit"));
-      await keys.keptFocus("the two choices appeared");
-      const chip = sheet.getByRole("button", { name: "Quick service" });
+      const ask = page.getByRole("dialog", { name: `What could ${shop.name} do better?` });
+      await expect(ask).toBeVisible();
+      await keys.keptFocus("the pop-up opened");
+      const chip = ask.getByRole("button", { name: "Quick service" });
       await keys.to(chip);
       await keys.press(" ");
       await expect(chip).toHaveAttribute("aria-pressed", "true");
-      await keys.type(sheet.getByLabel("Add a note (optional)"), "In and out in five minutes.");
+      await keys.type(ask.getByLabel("Add a note (optional)"), "In and out in five minutes.");
+      await keys.enter(ask.getByRole("button", { name: "Send to the shop" }));
+      const sent = page.getByRole("dialog", { name: "We heard you" });
+      await expect(sent.getByTestId("review-message")).toBeFocused({ timeout: SERVER_MS });
+      await keys.keptFocus("the feedback was sent");
       const popup = page.waitForEvent("popup");
-      await keys.enter(sheet.getByRole("button", { name: "Post on Google" }));
+      await keys.enter(sent.getByRole("button", { name: "Post on Google" }));
       await (await popup).close();
-      await keys.enter(sheet.getByRole("button", { name: "Send to the shop privately" }));
-      await expect(sheet.getByRole("status")).toHaveText(`Sent to ${shop.name}. Thank you.`, {
-        timeout: SERVER_MS,
-      });
       await keys.press("Escape");
-      await expect(sheet).toBeHidden();
+      await expect(sent).toBeHidden();
       // A rating is asked for once, so the button that opened the sheet may be gone: focus stays where it was.
       await keys.keptFocus("the sheet closed");
     });
@@ -294,10 +296,7 @@ test.describe("[P5-09] keyboard only", () => {
 
   test("[P5-14] on a slow connection the watchers arrive after the first press: focus is still kept", async ({
     page,
-    signInAs,
   }) => {
-    const { userId } = await signInAs("customer", { profile: true });
-    const shop = await seedShop(page, { memberUserId: userId, visits: 1 });
     // The one chunk that carries `keepFocus` waits until the button it should answer for is gone (KI-289).
     let release = (): void => undefined;
     const pressed = new Promise<void>((resolve) => (release = resolve));
@@ -311,21 +310,22 @@ test.describe("[P5-09] keyboard only", () => {
       }
       await route.fulfill({ response, body });
     });
-    await page.goto(`/shops/${shop.shopId}?rate=1`);
-    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
-    await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-    await sheet.getByRole("radio", { name: "5 stars" }).focus();
-    await page.keyboard.press(" ");
-    const submit = sheet.getByTestId("review-submit");
-    await submit.focus();
+    // The sign-in form: it goes when the email is on its way, and nothing on the page places focus itself (the review
+    // sheet, used here before P5-14 W8, now does).
+    await page.goto("/sign-in");
+    const field = page.getByLabel("Email");
+    await expect(field).toBeEnabled({ timeout: SERVER_MS });
+    await field.focus();
+    await page.keyboard.type(uniqueEmail("e2e-late-watch"));
     await page.keyboard.press("Enter");
-    await expect(submit).toHaveCount(0);
+    await expect(page.getByText("Check your email")).toBeVisible({ timeout: SERVER_MS });
+    await expect(field).toHaveCount(0);
     expect(held, "the watchers' chunk was asked for and held").toBe(1);
     await expect(page.locator("body")).toBeFocused();
     release();
-    await expect(sheet.getByTestId("review-actions")).toBeFocused({ timeout: SERVER_MS });
-    await page.keyboard.press("Tab");
-    await expect(sheet.getByRole("button", { name: "Post on Google" })).toBeFocused();
+    await expect(page.locator("body")).not.toBeFocused({ timeout: SERVER_MS });
+    // A chunk still on its way when the page closes would fail the test in its handler (KI-299).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("[J6] the owner posts a Daily Drop; an unfinished form points at what is missing", async ({

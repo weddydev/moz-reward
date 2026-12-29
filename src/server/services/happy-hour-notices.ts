@@ -1,9 +1,9 @@
 import "server-only";
 import { noticeFits } from "@/lib/announcements";
 import { newId } from "@/lib/id";
-import { activeWindowAt, asHappyHourPercent } from "@/lib/loyalty/happy-hour";
+import { activeWindowAt, asHappyHourPercent, type HappyHourClock } from "@/lib/loyalty/happy-hour";
 import { planAllows } from "@/lib/plan-state";
-import { londonWall } from "@/lib/time";
+import { shopWall } from "@/lib/time";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { log } from "@/server/log";
@@ -17,6 +17,7 @@ import {
   shopNoticeTimes,
 } from "@/server/repos/announcements";
 import {
+  happyHoursInForce,
   insertHappyHourNotice,
   lockHappyHourNoticeForSend,
   noticedHappyHourRuns,
@@ -180,7 +181,7 @@ export async function sendHappyHourNotice(
           shopId: n.shopId,
           noticeId: n.id,
           percent: asHappyHourPercent(n.percent),
-          until: untilOf(n.endsAt),
+          until: untilOf(n.endsAt, await clockOf(scope, tx, n)),
           endsAt: n.endsAt.toISOString(),
         },
         adultsOnly: false,
@@ -193,9 +194,26 @@ export async function sendHappyHourNotice(
   });
 }
 
-/** "HH:MM" London of the window's end, as the shop set it (`windowSpan` maps it back to this wall time). */
-const untilOf = (endsAt: Date): string =>
-  new Date(londonWall(endsAt.getTime())).toISOString().slice(11, 16);
+/** "HH:MM" of the window's end on its clock, as the shop set it (`windowSpan` maps it back to this wall time). */
+const untilOf = (endsAt: Date, clock: HappyHourClock | undefined): string =>
+  new Date(shopWall(endsAt.getTime(), clock)).toISOString().slice(11, 16);
+
+/**
+ * The clock the noticed window was set on: the programme version in force when it started (security check L6), so a
+ * clock saved while the notice goes out changes nothing. A window saved after its own start isn't in that version;
+ * then it is the version the notice was taken from (`sendAt`).
+ */
+async function clockOf(
+  scope: SystemScope,
+  tx: Transaction,
+  n: { shopId: string; startsAt: Date; endsAt: Date; sendAt: Date },
+): Promise<HappyHourClock | undefined> {
+  for (const at of [n.startsAt, n.sendAt]) {
+    const h = await happyHoursInForce(scope, tx, n.shopId, at);
+    if (h && activeWindowAt(h, n.startsAt)?.endsAt.getTime() === n.endsAt.getTime()) return h.clock;
+  }
+  return undefined;
+}
 
 /** The minute sweep's happy-hour half: plan, then send what is going out (each notice on its own). */
 export async function runHappyHourNotices(

@@ -318,7 +318,7 @@ async function named(fullName: string, over: { email?: string } = {}) {
 }
 
 const search = (scope: AdminScope, q: string, filters = {}) =>
-  searchCustomers(scope, { q, filters, after: null, ip: IP, phoneCountries: ["GB"] });
+  searchCustomers(scope, { q, filters, after: null, ip: IP });
 
 describe("[P2-13] customer lookup", () => {
   it("finds a customer by exact email (any case), UK mobile, member ID and part of the name", async () => {
@@ -400,7 +400,6 @@ describe("[P2-13] customer lookup", () => {
       filters: {},
       after: first.next,
       ip: IP,
-      phoneCountries: ["GB"],
     });
     expect(second.items.map((i) => i.name)).toEqual([`Pager ${t} 20`, `Pager ${t} 21`]);
     expect(second.next).toBeNull();

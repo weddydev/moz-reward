@@ -3,7 +3,6 @@
 import { stepUpProofOf } from "@/lib/step-up-proof";
 import { defineAction } from "@/server/actionTemplate";
 import { requireShopRole } from "@/server/authz";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import {
   type ExportRequestResult,
   type ExportState,
@@ -41,7 +40,6 @@ export const customerDirectoryAction = defineAction({
       after: input.after,
       limit: input.limit,
       ip,
-      phoneCountries: allowedCountries(await demoModeForRequest()),
     }),
 });
 

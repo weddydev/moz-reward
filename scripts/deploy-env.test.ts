@@ -200,6 +200,31 @@ describe("[P0-15] deploy env files", () => {
     expect(staging.get("DEMO_MODE")).toBe("1");
   });
 
+  it("[IC-1] SHOP_COUNTRIES reaches web and worker only; a bad list stops the deploy; staging and production have all three", () => {
+    const set = (v: string) =>
+      parseConfig(`APP_URL=https://staging.example.com\nSHOP_COUNTRIES=${v}`);
+    for (const role of ["web", "worker"]) {
+      expect(buildEnv("staging", role, set("SA,PK"), fullSecrets())).toMatch(
+        /^SHOP_COUNTRIES=SA,PK$/m,
+      );
+      expect(buildEnv("staging", role, set(""), fullSecrets())).toMatch(/^SHOP_COUNTRIES=$/m);
+      for (const bad of ["GB", "FR", "sa", "SA,SA", "SA, IN", "SA,"])
+        expect(() => buildEnv("staging", role, set(bad), fullSecrets()), bad).toThrow(
+          /SHOP_COUNTRIES/,
+        );
+      expect(keysOf(buildEnv("staging", role, CONFIG, fullSecrets()))).not.toContain(
+        "SHOP_COUNTRIES",
+      );
+    }
+    expect(keysOf(buildEnv("staging", "caddy", set("SA"), fullSecrets()))).not.toContain(
+      "SHOP_COUNTRIES",
+    );
+    for (const name of ["staging", "production"]) {
+      const file = readFileSync(path.join(root, "infra", "deploy", `${name}.env`), "utf8");
+      expect(parseConfig(file).get("SHOP_COUNTRIES"), name).toBe("SA,IN,PK");
+    }
+  });
+
   it("[DI-06] PLAY_STORE_URL reaches the web process only (the install page), and only when set", () => {
     const set = parseConfig(
       "APP_URL=https://staging.example.com\nPLAY_STORE_URL=https://play.google.com/store/apps/details?id=x",

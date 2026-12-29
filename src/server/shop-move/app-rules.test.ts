@@ -242,6 +242,27 @@ describe("[P6-01] the app's own rules on imported rows", () => {
       "loyaltyPrograms",
       [{ ...programme, happyHours: '{"windows": 1}' }],
     ],
+    // [IC-3] The tool moves UK shops only, and their hours carry no clock (security check M4).
+    [
+      "loyaltyPrograms.happyHours",
+      "loyaltyPrograms",
+      [
+        {
+          ...programme,
+          happyHours: '{"paused": false, "notify": false, "windows": [], "clock": "SA"}',
+        },
+      ],
+    ],
+    [
+      "loyaltyPrograms.happyHours",
+      "loyaltyPrograms",
+      [
+        {
+          ...programme,
+          happyHours: '{"paused": true, "notify": false, "windows": [], "clock": "SA", "on": true}',
+        },
+      ],
+    ],
     ["offers.title", "offers", [{ ...offer, title: "x".repeat(200) }]],
     ["offers.audienceSegment", "offers", [{ ...offer, audienceSegment: "lapsed" }]],
     ["applications.payload", "applications", [application({ ownerName: "www.evil.example" })]],

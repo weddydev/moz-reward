@@ -12,6 +12,7 @@ import { defineAction } from "@/server/actionTemplate";
 import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
 import { activateApplication } from "@/server/services/application-activation";
 import {
@@ -71,8 +72,13 @@ export const activateApplicationAction = defineAction({
   input: ACTIVATION_INPUT,
   authorize: withSession(ACTIVATORS),
   rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
-  handler: (input, { scope, sessionId }, { ip }) =>
-    activateApplication(scope, { ...input, sessionId, ip }),
+  handler: async (input, { scope, sessionId }, { ip }) =>
+    activateApplication(
+      scope,
+      { ...input, sessionId, ip },
+      new Date(),
+      await shopCountriesForRequest(),
+    ),
 });
 
 export const rejectApplicationAction = defineAction({

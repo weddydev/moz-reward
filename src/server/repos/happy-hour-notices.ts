@@ -1,9 +1,13 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
-import { canonicalHappyHours, type HappyHours } from "@/lib/loyalty/happy-hour";
+import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
+import {
+  type HappyHours,
+  happyHoursFromStored,
+  type StoredHappyHours,
+} from "@/lib/loyalty/happy-hour";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { happyHourNotices } from "@/server/db/schema";
+import { happyHourNotices, loyaltyPrograms } from "@/server/db/schema";
 import { withScope } from "./_base";
 
 /**
@@ -14,14 +18,15 @@ export type HappyHourNoticeRow = typeof happyHourNotices.$inferSelect;
 
 /**
  * Shops whose programme version in force at `now` asks for a start notice (notify on, not paused, with windows), in
- * a state whose offers are listed. Whether a window is running, and the plan wall, are the service's.
+ * a state whose offers are listed. A row with a clock always says paused and keeps its real state in `on`
+ * (`StoredHappyHours`). Whether a window is running, and the plan wall, are the service's.
  */
 export async function shopsWithStartNotice(
   scope: SystemScope,
   now: Date,
 ): Promise<{ shopId: string; happyHours: HappyHours }[]> {
   const rows = await withScope(scope, (q) =>
-    q.execute<{ shop_id: string; happy_hours: HappyHours }>(sql`
+    q.execute<{ shop_id: string; happy_hours: StoredHappyHours }>(sql`
       SELECT cur.shop_id, cur.happy_hours
         FROM (SELECT DISTINCT ON (lp.shop_id) lp.shop_id, lp.happy_hours
                 FROM loyalty_programs lp
@@ -30,14 +35,36 @@ export async function shopsWithStartNotice(
         JOIN shops s ON s.id = cur.shop_id
        WHERE s.status IN ('active', 'expiring', 'grace', 'restricted')
          AND (cur.happy_hours->>'notify')::boolean
-         AND NOT (cur.happy_hours->>'paused')::boolean
+         AND CASE WHEN cur.happy_hours->>'clock' IS NULL THEN NOT (cur.happy_hours->>'paused')::boolean
+                  ELSE cur.happy_hours->'on' = 'true'::jsonb END
          AND jsonb_array_length(cur.happy_hours->'windows') > 0
        ORDER BY cur.shop_id`),
   );
   return [...rows].map((r) => ({
     shopId: r.shop_id,
-    happyHours: canonicalHappyHours(r.happy_hours),
+    happyHours: happyHoursFromStored(r.happy_hours),
   }));
+}
+
+/** The happy hours of the shop's programme version in force at `at` (null before its first version). */
+export async function happyHoursInForce(
+  scope: SystemScope,
+  tx: Transaction,
+  shopId: string,
+  at: Date,
+): Promise<HappyHours | null> {
+  const [row] = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ happyHours: loyaltyPrograms.happyHours })
+        .from(loyaltyPrograms)
+        .where(and(eq(loyaltyPrograms.shopId, shopId), lte(loyaltyPrograms.activeFrom, at)))
+        .orderBy(desc(loyaltyPrograms.version))
+        .limit(1),
+    tx,
+  );
+  return row ? happyHoursFromStored(row.happyHours) : null;
 }
 
 /**

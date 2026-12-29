@@ -36,6 +36,7 @@ import {
   slotByRequest,
   slotShopByCode,
   slotShopById,
+  type SlotShop,
   updateSlotWindow,
 } from "@/server/repos/featured-slots";
 import { audit } from "./audit";
@@ -45,7 +46,7 @@ import { effectiveStatusOf } from "./plan-guard";
  * Featured slots (P3-13, PRODUCT §10, §15, §16; COMPLIANCE §6): admin owner and finance book a shop's slot, move or
  * cancel it and record its payment by hand. Every write runs in one READ COMMITTED transaction that takes the slots
  * lock first, checks the window, the shop's effective plan state (C-142: never restricted, suspended or closed) and
- * the max-3 / one-per-shop rules, writes, and audits. The guard trigger (0091) repeats the rules under the same lock,
+ * the max-3-per-country / one-per-shop rules, writes, and audits. The guard trigger (0091, 0162) repeats the rules under the same lock,
  * so two admins booking the 4th slot at once can't both succeed. Callers drop the feed cache after commit.
  */
 
@@ -73,7 +74,8 @@ function windowError(problem: NonNullable<WindowProblem>): AppError {
 export function guardError(err: unknown): AppError | null {
   const { code, constraint } = pgError(err);
   if (code !== PG.CHECK_VIOLATION) return null;
-  if (constraint === "featured_slots_max") return new AppError("CONFLICT", FEATURED_MESSAGES.full);
+  if (constraint === "featured_slots_max")
+    return new AppError("CONFLICT", FEATURED_MESSAGES.full());
   if (constraint === "featured_slots_shop_overlap")
     return new AppError("CONFLICT", FEATURED_MESSAGES.shopOverlap);
   if (constraint === "featured_slots_shop_state")
@@ -85,13 +87,18 @@ export function guardError(err: unknown): AppError | null {
 async function assertRoom(
   scope: AdminScope,
   tx: Transaction,
-  v: { shopId: string; startsAt: Date; endsAt: Date; exceptId?: string },
+  v: {
+    shop: Pick<SlotShop, "id" | "country">;
+    startsAt: Date;
+    endsAt: Date;
+    exceptId?: string;
+  },
 ): Promise<void> {
-  const others = await overlappingSlots(scope, tx, v);
-  if (others.some((o) => o.shopId === v.shopId))
+  const others = await overlappingSlots(scope, tx, { ...v, country: v.shop.country });
+  if (others.some((o) => o.shopId === v.shop.id))
     throw new AppError("CONFLICT", FEATURED_MESSAGES.shopOverlap);
   if (peakOverlap(others, v) >= FEATURED_LIMITS.maxConcurrent)
-    throw new AppError("CONFLICT", FEATURED_MESSAGES.full);
+    throw new AppError("CONFLICT", FEATURED_MESSAGES.full(v.shop.country));
 }
 
 function assertFeaturable(gate: Parameters<typeof effectiveStatusOf>[0], now: Date): void {
@@ -144,7 +151,7 @@ export async function createSlot(
           shopCode: [FEATURED_MESSAGES.noShop],
         });
       assertFeaturable(shop.gate, now);
-      await assertRoom(scope, tx, { shopId: shop.id, ...input });
+      await assertRoom(scope, tx, { shop, ...input });
       const slotId = await insertSlot(scope, tx, {
         shopId: shop.id,
         startsAt: input.startsAt,
@@ -211,7 +218,7 @@ export async function editSlot(
       if (!shop) throw new AppError("NOT_FOUND");
       assertFeaturable(shop.gate, now);
       await assertRoom(scope, tx, {
-        shopId: slot.shopId,
+        shop,
         startsAt: input.startsAt,
         endsAt: input.endsAt,
         exceptId: slot.id,

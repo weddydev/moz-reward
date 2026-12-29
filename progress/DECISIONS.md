@@ -6,6 +6,31 @@ Template:
 
 ```
 
+## 2026-12-29 — Happy hours carry their own clock (IC-3 step D; docs/plans/countries.md)
+
+Decision: (1) hours on a shop's clock hold `clock` (SA, IN, PK; none = London). They are stored as `paused: true` + `clock` + `on: <real state>` (`StoredHappyHours`); only `happyHoursToStored` and `happyHoursFromStored` cross that line, and the column's type refuses a raw write. A clocked row without `on: true`, or with an unknown clock, is paused. (2) A start notice names its end on the clock of the version in force at the window's start (L6). If that version doesn't have the window (saved just after its own start), it is the version the notice was taken from. (3) London hours become shop hours with `toShopClock`, by today's difference.
+Why: (1) the release before drops unknown keys and would pay a Riyadh window on London time after a rollback. (2) L6 alone would name a London time for a window saved on the shop's clock a minute after it began.
+Consequence / revisit when: a programme saved during a rollback loses the clock and leaves the hours paused: the owner sets them again. No window can cover 23:59, so a 1-minute London window that lands there is dropped. The owner's form (step E) opens London hours outside the UK already changed, on the server's time, and lets them be saved without an edit; paused ones keep their times, since a rollback can have left the shop's own there. Hours with a clock refuse a save without one.
+
+## 2026-12-29 — /offers shows one country at a time (IC-2 step C; docs/plans/countries.md)
+
+Decision: address, then `moz-country` cookie, then the customer's own shops, then the UK. While only the UK is on, no link names a country. A position given to Near me counts for the country page it was given on: choosing another country opens that country's full list, and Near me there asks for the location again.
+Why: otherwise tapping a country in Near me would change nothing, and a UK postcode's position would carry over to a page that must use the phone's location only.
+Consequence / revisit when: reads of one shop, one offer and saved offers take no country. A new list of offers must name its countries (`FeedQuery.countries` is required).
+
+## 2026-12-29 — Three Featured places per country (IC-2 step B; migration 0162)
+
+Decision: the 3 places count per shop country, in the guard trigger and in the service. The advisory lock stays one for all countries. The admin board shows one "N of 3 places taken now" line per country: the UK always, another one while it has a running or upcoming slot.
+Why: a Saudi shop's paid place must not use up a UK one. One lock is simpler and bookings are rare. The trigger's own "full" refusal (reached only if service and trigger ever drift) doesn't name the country.
+Consequence / revisit when: after a rollback 0162 stays and the old service still refuses a 4th slot in all, so nothing breaks; the old board can then read "4 of 3".
+
+## 2026-12-29 — A switch per country, apart from the demo (IC-1; docs/plans/countries.md)
+
+Decision: `SHOP_COUNTRIES` (a comma list of SA, IN, PK; the UK is always on) decides where new shops may apply and be approved and which countries' new phone numbers are taken, in every environment. `DEMO_MODE` keeps only the badge, the notice and `/demo-terms`. Staging and production have all three on.
+Why: real shops in these countries use the live app, and production refuses `DEMO_MODE`. "Off" means nobody new: the shop's, the admin's and a recovery's look-up take a stored number from any of the four countries whatever is on (security check M2), so those services no longer take a country list.
+Consequence / revisit when: `DEMO_MODE=1` alone opens no country, so a laptop that used it needs `SHOP_COUNTRIES` too. Until IC-5 is live, a shop outside the UK is approved only as a test on staging (M3: its invoice is in pounds).
+
+## 2026-12-29 — Email limit split 300/100, browser error reports on in production (D4, D5; human talha.syed)
 ## 2026-12-29 — A second release on one day is allowed when it is ready; the countries' release 1 goes before sign-out (human talha.syed)
 Decision: at most one release a day per lane stays the rule; a second one is fine when it is finished and tested and the other lane isn't releasing at that moment. IC-1 to IC-3 go live without waiting for `wip/fu-B-signout`.
 Why: finished work was waiting. The two clash only in small places (tested with a trial merge); lane B has the exact steps in SIGNALS.
@@ -15,6 +40,11 @@ Consequence / revisit when: the lanes start redoing each other's work again.
 Decision: (1) the dashboard may have 208.7 KB and dashboard-requests 215.5 KB of initial JS (were 207.0 and 214.2), for this one case. (2) "Select any random which is suitable": provisional prices, per month and lifetime: SAR 95 and 1,499, INR 1,999 and 29,999, PKR 6,999 and 99,999 (near £19 and £299, rounded down where shops there pay less). Never converted by the app; the admin owner can change them. (3) The privacy contact is shown as a role, "Privacy team", not an invented person's name.
 Why: the client hasn't decided the prices yet; a made-up name in a legal text would be false.
 Consequence / revisit when: the client confirms or changes the prices and names the contact before real customers (T-29, C-237).
+## 2026-12-29 — Rating flow, the shop hears first: what the plan left open (P5-14 W8, lane A, autopilot)
+
+Decision: the pop-up is a second sheet over the stars; closing it goes back to the stars with the words kept, Back closes everything. The chips keep their heading "What stood out?", since the list also holds praise. "Send to the shop privately" after Skip ends in "We heard you" too. Feedback saved on the phone never says "We heard you" before it is sent. A pointer press on the next step's buttons counts only 300 ms after the step changed (a double-click the browser reports: 1 s), so a double tap never sends, skips or opens Google by accident; key and screen reader presses count at once.
+Why: `docs/plans/rating-flow.md` names the screens, not these cases; every one is the same for 1 to 5 stars (COMPLIANCE §1).
+Consequence / revisit when: the solicitor's review of the policy.
 
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 

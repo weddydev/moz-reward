@@ -1,5 +1,5 @@
 import "server-only";
-import type { CountryCode } from "@/lib/countries";
+import { COUNTRY_CODES } from "@/lib/countries";
 import { customerSearchKind } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { reasonProblem } from "@/lib/shop-admin";
@@ -153,8 +153,6 @@ export type CustomerSearchRequest = {
   filters: AdminCustomerFilters;
   after: AdminCustomerCursor | null;
   ip: string;
-  /** DI-02: the countries whose mobiles this request may use; the action reads the switch (demo mode). */
-  phoneCountries: readonly CountryCode[];
 };
 
 export type CustomerSearchResult = {
@@ -165,17 +163,15 @@ export type CustomerSearchResult = {
 };
 
 /** What the database matches on; null = nothing to search (no query and no filter, or an unusable query). */
-function toMatch(
-  q: string,
-  allowed: readonly CountryCode[],
-): { kind: CustomerSearchResult["kind"]; match: AdminCustomerMatch } {
+function toMatch(q: string): { kind: CustomerSearchResult["kind"]; match: AdminCustomerMatch } {
   if (!q.trim()) return { kind: "filters", match: { kind: "none" } };
   const s = customerSearchKind(q);
   switch (s.kind) {
     case "email":
       return { kind: "email", match: { kind: "email", email: s.email } };
     case "phone": {
-      const parsed = parseMobile(s.phone, { defaultCountry: "GB", allowed });
+      // A stored number is found whatever countries are on (IC-1, M2).
+      const parsed = parseMobile(s.phone, { defaultCountry: "GB", allowed: COUNTRY_CODES });
       return parsed.ok
         ? { kind: "phone", match: { kind: "phone", phoneHash: phoneBlindIndex(parsed.e164) } }
         : { kind: "invalid", match: { kind: "none" } };
@@ -206,7 +202,7 @@ export async function searchCustomers(
   req: CustomerSearchRequest,
 ): Promise<CustomerSearchResult> {
   requireRole(scope, CUSTOMER_ACTORS);
-  const { kind, match } = toMatch(req.q, req.phoneCountries);
+  const { kind, match } = toMatch(req.q);
   const hasFilter = hasCustomerFilter(req.filters);
   if (kind === "invalid" || (kind === "filters" && !hasFilter))
     return { kind, items: [], next: null };

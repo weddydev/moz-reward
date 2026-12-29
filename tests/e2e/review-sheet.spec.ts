@@ -1,5 +1,5 @@
 import { expect, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** P3-01 (journey 5) on the production build: rate a visit, post on Google, send to the shop privately. */
 const SERVER_MS = 15_000;
@@ -41,6 +41,43 @@ async function stubGoogle(page: Page, clipboard: "allowed" | "denied"): Promise<
   }, clipboard === "allowed");
 }
 
+/** P5-14 W8: the pop-up over the stars, and the step after Send. */
+const askOf = (page: Page, name: string) =>
+  page.getByRole("dialog", { name: `What could ${name} do better?` });
+const heardOf = (page: Page) => page.getByRole("dialog", { name: "We heard you" });
+const heard = (name: string) =>
+  `Your feedback is with ${name} now. Thank you for helping them improve.`;
+/** The sizes a test shoots at: live resizes on Chromium only (KI-104), else the size the page loaded at. */
+const sizesFor = (page: Page, browserName: string): readonly (readonly [number, number])[] => {
+  const loaded = page.viewportSize();
+  return browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height]];
+};
+/** Layout size: the pop-in's scale doesn't change it. */
+const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
+
+/** Every animation in it has ended. */
+const still = (dialog: Locator) =>
+  expect
+    .poll(
+      () =>
+        dialog.evaluate((el) =>
+          el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
+        ),
+      SETTLE,
+    )
+    .toBe(true);
+
+/** Text at 200% (WCAG 1.4.4), as sign-in-screens.spec does it: every font size in the dialog doubled, once. */
+const doubleText = (dialog: Locator) =>
+  dialog.evaluate((root) => {
+    const all = [...root.querySelectorAll<HTMLElement>("*")].filter((e) => !e.dataset.doubled);
+    const sizes = all.map((e) => parseFloat(getComputedStyle(e).fontSize));
+    all.forEach((e, i) => {
+      e.dataset.doubled = "1";
+      e.style.setProperty("font-size", `${String((sizes[i] ?? 16) * 2)}px`, "important");
+    });
+  });
+
 const hydrated = (page: Page) =>
   page.waitForFunction(
     () =>
@@ -49,7 +86,7 @@ const hydrated = (page: Page) =>
   );
 
 for (const stars of [1, 5]) {
-  test(`[P3-01] [J5] ${String(stars)} star: post on Google and send to the shop, both`, async ({
+  test(`[P3-01] [J5] ${String(stars)} star: send to the shop, then post on Google`, async ({
     page,
     signInAs,
     shoot,
@@ -64,35 +101,37 @@ for (const stars of [1, 5]) {
     const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
-    await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
-    await sheet.getByRole("button", { name: "Quick service" }).click();
-    await sheet.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
+    // A double tap: the second one must not press Send or Skip, which come up in the same place (P5-14 W8).
+    await sheet.getByTestId("review-submit").dblclick(); // fix-qa-1212 Customer 8
+    const ask = askOf(page, shop.name);
+    await ask.getByRole("button", { name: "Quick service" }).click();
+    await ask.getByLabel("Add a note (optional)").fill("In and out in five minutes.");
     // Not confirmed 18+: no review help, whether or not another spec has turned the flag on.
-    await expect(sheet.getByTestId("review-help")).toHaveCount(0);
-    const google = sheet.getByRole("button", { name: "Post on Google" });
-    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-    // Live resizes on Chromium only: Linux WebKit switches the sheet to the modal seconds late (KI-104). WebKit
-    // checks the size it loaded at, a phone (iphone14) and a desktop (webkit).
-    const loaded = page.viewportSize();
-    const sizes =
-      browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
+    await expect(ask.getByTestId("review-help")).toHaveCount(0);
+    const send = ask.getByRole("button", { name: "Send to the shop" });
+    const skip = ask.getByRole("button", { name: "Skip" });
+    const sizes = sizesFor(page, browserName);
     for (const [width, height] of sizes) {
       if (browserName === "chromium") await page.setViewportSize({ width, height });
-      await expect
-        .poll(
-          () =>
-            sheet.evaluate((el) =>
-              el.getAnimations({ subtree: true }).every((a) => a.playState !== "running"),
-            ),
-          SETTLE,
-        )
-        .toBe(true);
+      await still(ask);
+      await expect(send).toBeInViewport({ ratio: 1, ...SETTLE });
+      await expect(skip).toBeInViewport({ ratio: 1, ...SETTLE });
+      expect(await send.evaluate(size)).toEqual(await skip.evaluate(size));
+      await shoot(`review-ask-${String(stars)}-star-${String(width)}`, { fullPage: false });
+    }
+    await send.click();
+    const sent = heardOf(page);
+    await expect(sent.getByTestId("review-message")).toHaveText(heard(shop.name), {
+      timeout: SERVER_MS,
+    });
+    await expect(ask).toBeHidden(SETTLE);
+    await expect(sent.getByRole("button", { name: "Send to the shop privately" })).toHaveCount(0);
+    const google = sent.getByRole("button", { name: "Post on Google" });
+    for (const [width, height] of sizes) {
+      if (browserName === "chromium") await page.setViewportSize({ width, height });
+      await still(sent);
       await expect(google).toBeInViewport({ ratio: 1, ...SETTLE });
-      await expect(toShop).toBeInViewport({ ratio: 1, ...SETTLE });
-      // Layout size: the pop-in's scale doesn't change it.
-      const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
-      expect(await google.evaluate(size)).toEqual(await toShop.evaluate(size));
-      await shoot(`review-${String(stars)}-star-${String(width)}`, { fullPage: false });
+      await shoot(`review-heard-${String(stars)}-star-${String(width)}`, { fullPage: false });
     }
     const popup = page.waitForEvent("popup");
     await google.click();
@@ -103,24 +142,197 @@ for (const stars of [1, 5]) {
       "In and out in five minutes.",
     );
     // C-207: Google's link carries neither stars nor words, so the sheet names what is left there.
-    await expect(sheet.getByRole("status")).toHaveText(
+    const status = sent.getByTestId("review-status");
+    await expect(status).toHaveText(
       `Your words are copied. On Google, choose ${String(stars)} out of 5 stars, paste, then Post.`,
     );
     for (const [width, height] of sizes) {
       if (browserName === "chromium") await page.setViewportSize({ width, height });
-      await expect(sheet.getByRole("status")).toBeInViewport({ ratio: 1, ...SETTLE });
+      await expect(status).toBeInViewport({ ratio: 1, ...SETTLE });
       await shoot(`review-google-steps-${String(stars)}-star-${String(width)}`, {
         fullPage: false,
       });
     }
-    await toShop.click();
-    await expect(sheet.getByRole("status")).toHaveText(`Sent to ${shop.name}. Thank you.`, {
-      timeout: SERVER_MS,
-    });
-    await expect(toShop).toBeDisabled();
-    await shoot(`review-sent-${String(stars)}-star`, { fullPage: false });
   });
 }
+
+test("[P5-14] W8: [J5] 1 to 5 stars: the same steps, words and buttons after Skip and after Send", async ({
+  page,
+  signInAs,
+  shoot,
+  browserName,
+}) => {
+  test.setTimeout(150_000); // ten walks through the sheet: comparing them is the test
+  // Other specs switch review help on and add a "Test chip …" for the whole run, now and then between two walks here
+  // (KI-211): help is on from the start (for another member; this one gets the 18+ question), their chips are left out.
+  const other = await signInAs("customer", { profile: true });
+  const helpOn = await page.request.post("/api/test/review-help", {
+    data: { userId: other.userId },
+    headers: testApiHeaders(),
+  });
+  expect(helpOn.status()).toBe(200);
+  const { userId } = await signInAs("customer", { profile: true });
+  const seen: string[] = [];
+  for (const stars of [1, 2, 3, 4, 5]) {
+    const shop = await seedShop(page, userId);
+    await page.goto(`/shops/${shop.shopId}?rate=1`);
+    const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+    const ask = askOf(page, shop.name);
+    const walk: string[] = [];
+    for (const next of ["Skip", "Send to the shop"]) {
+      await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+      await sheet
+        .getByRole("radio", { name: stars === 1 ? "1 star" : `${String(stars)} stars` })
+        .click();
+      await sheet.getByTestId("review-submit").click();
+      await expect(ask).toBeVisible(SETTLE);
+      walk.push(await ask.ariaSnapshot());
+      await ask.getByRole("button", { name: next, exact: true }).click();
+      await expect(ask).toBeHidden({ timeout: SERVER_MS });
+      if (next === "Skip") {
+        const google = sheet.getByRole("button", { name: "Post on Google" });
+        const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+        await expect(google).toBeInViewport({ ratio: 1, ...SETTLE });
+        await expect(toShop).toBeInViewport({ ratio: 1, ...SETTLE });
+        expect(await google.evaluate(size)).toEqual(await toShop.evaluate(size));
+        walk.push(await sheet.getByTestId("review-actions").ariaSnapshot());
+        if (stars === 1)
+          for (const [width, height] of sizesFor(page, browserName)) {
+            const loaded = page.viewportSize();
+            if (browserName === "chromium") await page.setViewportSize({ width, height });
+            await still(sheet);
+            await expect(google).toBeInViewport({ ratio: 1, ...SETTLE });
+            await shoot(`review-skipped-${String(width)}`, { fullPage: false });
+            if (loaded) await page.setViewportSize(loaded);
+          }
+        await page.reload(); // stars only are kept: the walk starts again from the stars
+      } else {
+        const sent = heardOf(page);
+        await expect(sent.getByTestId("review-message")).toHaveText(heard(shop.name));
+        await expect(sent.getByRole("button", { name: "Post on Google" })).toBeInViewport({
+          ratio: 1,
+          ...SETTLE,
+        });
+        walk.push(await sent.ariaSnapshot());
+      }
+    }
+    const same = walk.join("\n---\n").replaceAll(shop.name, "the shop");
+    seen.push(same.replace(/^.*"Test chip .*\n/gm, ""));
+  }
+  for (const walk of seen) expect(walk).toBe(seen[0]);
+});
+
+test("[P5-14] W8: [J5] text at 200%, 320 and 390 px, reduced motion: Post on Google needs no scrolling", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  for (const [width, height] of [
+    [320, 640],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const next of ["Skip", "Send to the shop"]) {
+      await page.goto(`/shops/${shop.shopId}`);
+      await hydrated(page);
+      await page.getByRole("button", { name: "Rate your visit" }).click();
+      const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+      await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+      await sheet.getByRole("radio", { name: "2 stars" }).click();
+      await sheet.getByTestId("review-submit").click();
+      const ask = askOf(page, shop.name);
+      await expect(ask).toBeVisible(SETTLE);
+      await doubleText(ask);
+      const button = ask.getByRole("button", { name: next, exact: true });
+      await expect(button).toBeInViewport({ ratio: 1, ...SETTLE });
+      if (next === "Skip") await shoot(`review-ask-200-${String(width)}`, { fullPage: false });
+      // By key: with no motion to wait for, a robot's click can come inside the double-tap guard.
+      await button.press("Enter");
+      await expect(ask).toBeHidden({ timeout: SERVER_MS });
+      const after = next === "Skip" ? sheet : heardOf(page);
+      await expect(after).toBeVisible({ timeout: SERVER_MS });
+      await doubleText(after);
+      const google = after.getByRole("button", { name: "Post on Google" });
+      await expect(google).toHaveCSS("font-size", "28px");
+      await expect(google).toBeInViewport({ ratio: 1, ...SETTLE });
+      // The words above it can still be reached: the sheet's text keeps room to scroll in.
+      const room = await after.locator('[data-part="body"]').evaluate((el) => el.clientHeight);
+      expect(room, "room left for the text").toBeGreaterThanOrEqual(80);
+      await shoot(`review-${next === "Skip" ? "skipped" : "heard"}-200-${String(width)}`, {
+        fullPage: false,
+      });
+    }
+  }
+});
+
+test("[P5-14] W8: [J5] offline: saved, says it will be sent, then 'We heard you' once it is", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(60_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  await page.goto(`/shops/${shop.shopId}?rate=1`);
+  await hydrated(page);
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await sheet.getByRole("radio", { name: "1 star" }).click();
+  await sheet.getByTestId("review-submit").click();
+  await page.context().setOffline(true);
+  await askOf(page, shop.name).getByRole("button", { name: "Send to the shop" }).click();
+  const saved = page.getByRole("dialog", { name: "Your feedback is saved" });
+  await expect(saved.getByTestId("review-message")).toHaveText(
+    "You’re offline. Your feedback is saved and will be sent when you’re back online.",
+    SETTLE,
+  );
+  await expect(heardOf(page)).toHaveCount(0);
+  await expect(saved.getByRole("button", { name: "Post on Google" })).toBeDisabled();
+  await still(saved);
+  await shoot("review-saved-offline", { fullPage: false });
+  await page.context().setOffline(false);
+  await expect(heardOf(page).getByTestId("review-message")).toHaveText(heard(shop.name), {
+    timeout: SERVER_MS,
+  });
+  await expect(heardOf(page).getByRole("button", { name: "Post on Google" })).toBeEnabled();
+});
+
+test("[P5-14] W8: [J5] a shop without a Place ID: no Google button after Skip or Send", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(60_000);
+  const { userId } = await signInAs("customer", { profile: true });
+  const name = `No Place ${Math.random().toString(36).slice(2, 8)}`;
+  const res = await page.request.post("/api/test/shop", {
+    data: { status: "active", name, programme: "sample", memberUserId: userId, visits: 1 },
+    headers: testApiHeaders(),
+  });
+  expect(res.status()).toBe(200);
+  const { shopId } = (await res.json()) as { shopId: string };
+  await page.goto(`/shops/${shopId}?rate=1`);
+  const sheet = page.getByRole("dialog", { name: `How was ${name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await sheet.getByRole("radio", { name: "3 stars" }).click();
+  await sheet.getByTestId("review-submit").click();
+  // A double tap: the second one must not press what comes up under it.
+  await askOf(page, name).getByRole("button", { name: "Skip" }).dblclick();
+  const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
+  await expect(toShop).toBeVisible(SETTLE);
+  await expect(page.getByRole("button", { name: "Post on Google" })).toHaveCount(0);
+  await toShop.click();
+  await expect(heardOf(page).getByTestId("review-message")).toHaveText(heard(name), {
+    timeout: SERVER_MS,
+  });
+  await expect(page.getByRole("button", { name: "Post on Google" })).toHaveCount(0);
+  await still(heardOf(page));
+  await shoot("review-heard-no-google", { fullPage: false });
+});
 
 test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc closes", async ({
   page,
@@ -142,7 +354,8 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
-  await sheet.getByLabel("Add a note (optional)").fill("Good tea.");
+  await askOf(page, shop.name).getByLabel("Add a note (optional)").fill("Good tea.");
+  await askOf(page, shop.name).getByRole("button", { name: "Skip" }).click();
   await sheet.getByRole("button", { name: "Post on Google" }).click();
   await expect(sheet.getByLabel("Your review")).toHaveValue("Good tea.");
   await expect(sheet.getByRole("link", { name: "Open Google" })).toBeVisible();
@@ -177,23 +390,29 @@ for (const [presses, to] of [
     await firstStar.focus();
     for (let i = 0; i < presses; i++) await page.keyboard.press("ArrowRight");
     await expect(sheet.getByRole("radio", { name: to })).toBeChecked();
-    // fix-qa-1212 Customer 8: Submit by keyboard, then the choices.
-    await sheet.getByTestId("review-submit").focus();
+    // fix-qa-1212 Customer 8: Submit by keyboard, then the pop-up; Esc goes back to Submit (P5-14 W8).
+    const submit = sheet.getByTestId("review-submit");
+    await submit.focus();
     await page.keyboard.press("Enter");
-    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-    await toShop.focus();
+    const ask = askOf(page, shop.name);
+    await expect(ask).toBeVisible(SETTLE);
+    await page.keyboard.press("Escape");
+    await expect(ask).toBeHidden(SETTLE);
+    await expect(submit).toBeFocused();
     await page.keyboard.press("Enter");
-    const status = sheet.getByRole("status");
-    await expect(status).toHaveText(`Sent to ${shop.name}. Thank you.`, { timeout: SERVER_MS });
-    await expect(toShop).toBeDisabled();
-    await expect(status).toBeFocused();
-    const focusInside = () => sheet.evaluate((el) => el.contains(document.activeElement));
+    await ask.getByRole("button", { name: "Send to the shop" }).focus();
+    await page.keyboard.press("Enter");
+    const sent = heardOf(page);
+    const message = sent.getByTestId("review-message");
+    await expect(message).toHaveText(heard(shop.name), { timeout: SERVER_MS });
+    await expect(message).toBeFocused(SETTLE);
+    const focusInside = () => sent.evaluate((el) => el.contains(document.activeElement));
     for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
       await page.keyboard.press(key);
       expect(await focusInside()).toBe(true);
     }
     await page.keyboard.press("Escape");
-    await expect(sheet).toBeHidden();
+    await expect(sent).toBeHidden();
   });
 }
 
@@ -207,7 +426,8 @@ async function openSheet(page: Page, userId: string) {
   await page.goto(`/shops/${shop.shopId}?rate=1`);
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-  return { shop, sheet, help: sheet.getByTestId("review-help") };
+  const ask = askOf(page, shop.name);
+  return { shop, sheet, ask, help: ask.getByTestId("review-help") };
 }
 
 for (const stars of [1, 5]) {
@@ -219,14 +439,13 @@ for (const stars of [1, 5]) {
   }) => {
     test.setTimeout(90_000);
     const { userId } = await signInAs("customer", { profile: true });
-    const { shop, sheet, help } = await openSheet(page, userId);
-    const note = sheet.getByLabel("Add a note (optional)");
+    const { shop, sheet, ask, help } = await openSheet(page, userId);
+    const note = ask.getByLabel("Add a note (optional)");
     const button = help.getByRole("button", { name: "Help me write it" });
-    await expect(button).toBeDisabled();
     await sheet.getByRole("radio", { name: stars === 1 ? "1 star" : "5 stars" }).click();
     await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     await expect(button).toBeDisabled();
-    await sheet.getByRole("button", { name: "Long wait" }).click();
+    await ask.getByRole("button", { name: "Long wait" }).click();
     await note.fill("The tea was cold.");
     await button.focus();
     await page.keyboard.press("Enter");
@@ -261,19 +480,18 @@ for (const stars of [1, 5]) {
     await expect(button).toBeFocused();
     await expect(help.getByTestId("review-help-mark")).toHaveCount(0);
 
-    // A draft that never answers holds up neither choice (server actions would queue behind it).
+    // A draft that never answers doesn't hold up the send (server actions would queue behind it).
     let asked = false;
     await page.route("**/api/me/review-help", () => {
       asked = true;
     });
     await button.click();
     await expect.poll(() => asked).toBe(true);
-    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
-    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
-      `Sent to ${shop.name}. Thank you.`,
-      { timeout: SERVER_MS },
-    );
     await expect(help.getByRole("status")).toHaveText("Writing a draft…");
+    await ask.getByRole("button", { name: "Send to the shop" }).click();
+    await expect(heardOf(page).getByTestId("review-message")).toHaveText(heard(shop.name), {
+      timeout: SERVER_MS,
+    });
   });
 }
 
@@ -298,12 +516,13 @@ test("[P3-02] [J5] help for a member who hasn't confirmed 18+: asked in the shee
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click();
-  await sheet.getByLabel("Add a note (optional)").fill("The tea was cold.");
-  await expect(sheet.getByTestId("review-help")).toHaveCount(0);
+  const popUp = askOf(page, shop.name);
+  await popUp.getByLabel("Add a note (optional)").fill("The tea was cold.");
+  await expect(popUp.getByTestId("review-help")).toHaveCount(0);
   const loaded = page.viewportSize();
   const sizes =
     browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
-  const ask = sheet.getByRole("button", { name: "Confirm your age" });
+  const ask = popUp.getByRole("button", { name: "Confirm your age" });
   for (const [width, height] of sizes) {
     if (browserName === "chromium") await page.setViewportSize({ width, height });
     await expect(async () => {
@@ -314,15 +533,15 @@ test("[P3-02] [J5] help for a member who hasn't confirmed 18+: asked in the shee
   }
   if (loaded) await page.setViewportSize(loaded);
   await ask.click();
-  await sheet.getByTestId("age-month").selectOption("3");
-  await sheet.getByTestId("age-year").selectOption("1990");
+  await popUp.getByTestId("age-month").selectOption("3");
+  await popUp.getByTestId("age-year").selectOption("1990");
   await shoot("review-help-age-form", { fullPage: false });
-  await sheet.getByTestId("age-submit").click();
-  await sheet.getByRole("button", { name: "Yes, that's right" }).click();
-  await expect(sheet.getByRole("button", { name: "Help me write it" })).toBeEnabled({
+  await popUp.getByTestId("age-submit").click();
+  await popUp.getByRole("button", { name: "Yes, that's right" }).click();
+  await expect(popUp.getByRole("button", { name: "Help me write it" })).toBeEnabled({
     timeout: SERVER_MS,
   });
-  await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue("The tea was cold.");
+  await expect(popUp.getByLabel("Add a note (optional)")).toHaveValue("The tea was cold.");
 });
 
 test.describe("Review help unavailable", () => {
@@ -336,7 +555,7 @@ test.describe("Review help unavailable", () => {
     await stubGoogle(page, "allowed");
     await page.emulateMedia({ reducedMotion: "reduce" });
     const { userId } = await signInAs("customer", { profile: true });
-    const { shop, sheet, help } = await openSheet(page, userId);
+    const { shop, sheet, ask, help } = await openSheet(page, userId);
     await sheet.getByRole("radio", { name: "2 stars" }).click();
     await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
     // The route answers as it does when the day's counter can't be reached (fails closed).
@@ -354,23 +573,25 @@ test.describe("Review help unavailable", () => {
       }),
     );
     const words = "The flat white was lovely";
-    await sheet.getByLabel("Add a note (optional)").fill(words);
+    await ask.getByLabel("Add a note (optional)").fill(words);
     await help.getByRole("button", { name: "Help me write it" }).click();
     await expect(help.getByRole("status")).toHaveText(
       "We couldn't write a draft. You can type your own.",
       { timeout: SERVER_MS },
     );
     await shoot("review-help-down", { fullPage: false });
-    await expect(sheet.getByLabel("Add a note (optional)")).toHaveValue(words);
+    await expect(ask.getByLabel("Add a note (optional)")).toHaveValue(words);
+    await ask.getByRole("button", { name: "Skip" }).click();
     const popup = page.waitForEvent("popup");
-    await sheet.getByRole("button", { name: "Post on Google" }).click();
+    await expect(ask).toBeHidden(SETTLE); // it leaves first: the sheet under it takes no key before that
+    // By key: a robot's click can come inside the double-tap guard (no motion to wait for).
+    await sheet.getByRole("button", { name: "Post on Google" }).press("Enter");
     await (await popup).close();
     await expect(page.locator("html")).toHaveAttribute("data-copied", words);
-    await sheet.getByRole("button", { name: "Send to the shop privately" }).click();
-    await expect(sheet.getByTestId("review-actions").getByRole("status")).toHaveText(
-      `Sent to ${shop.name}. Thank you.`,
-      { timeout: SERVER_MS },
-    );
+    await sheet.getByRole("button", { name: "Send to the shop privately" }).press("Enter");
+    await expect(heardOf(page).getByTestId("review-message")).toHaveText(heard(shop.name), {
+      timeout: SERVER_MS,
+    });
   });
 });
 
@@ -400,13 +621,14 @@ test.describe("Review sheet, session ended", () => {
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
     await sheet.getByRole("radio", { name: "2 stars" }).click();
     await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
-    await sheet.getByLabel("Add a note (optional)").fill("Cold coffee today.");
+    const ask = askOf(page, shop.name);
+    await ask.getByLabel("Add a note (optional)").fill("Cold coffee today.");
     // The session ends while the sheet is open (P3-A close QA): no cookie on the send.
     const session = await page.context().cookies();
     await page.context().clearCookies();
-    const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
-    await toShop.click();
-    const status = sheet.getByRole("status");
+    await ask.getByRole("button", { name: "Send to the shop" }).click();
+    const saved = page.getByRole("dialog", { name: "Your feedback is saved" });
+    const status = saved.getByTestId("review-message");
     await expect(status).toContainText(
       "Please sign in to continue. Your feedback is saved and will be sent once you’re signed in.",
       { timeout: SERVER_MS },
@@ -417,7 +639,7 @@ test.describe("Review sheet, session ended", () => {
       "href",
       `/sign-in?returnTo=${encodeURIComponent(new URL(page.url()).pathname)}`,
     );
-    await expect(toShop).toBeDisabled();
+    await expect(ask).toBeHidden(SETTLE);
     const loaded = page.viewportSize();
     const sizes =
       browserName === "chromium" || !loaded ? SIZES : [[loaded.width, loaded.height] as const];
@@ -448,10 +670,12 @@ test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the shee
   await page.getByTestId("landing-rate").click();
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-  const note = sheet.getByLabel("Add a note (optional)");
+  const ask = askOf(page, shop.name);
+  const note = ask.getByLabel("Add a note (optional)");
   const stars = sheet.getByRole("radio", { name: "4 stars" });
-  const chip = sheet.getByRole("button", { name: "Great coffee" });
+  const chip = ask.getByRole("button", { name: "Great coffee" });
   await stars.click();
+  await sheet.getByTestId("review-submit").click();
   await chip.click();
   await note.fill("Half a thought");
   await expect(page).toHaveURL(/[?&]rate=1\b/);
@@ -477,10 +701,41 @@ test("[P3-14] [J5] a refresh keeps the half-written review; Back closes the shee
   // Opened again from the page: a fresh sheet, and Back closes it again.
   await page.getByRole("button", { name: "Rate your visit" }).click();
   await expect(sheet).toBeVisible(SETTLE);
-  await expect(note).toHaveValue("");
+  await expect(ask).toBeHidden();
+  await expect(sheet.getByTestId("review-submit")).toBeDisabled();
   await page.goBack();
   await expect(sheet).toBeHidden(SETTLE);
   await expect(page.getByTestId("shop-rate")).toBeVisible();
+});
+
+test("[P5-14] W8: [J5] a refresh with a kept note, then Enter twice on Send: sent once, focus on the message", async ({
+  page,
+  signInAs,
+}) => {
+  const { userId } = await signInAs("customer", { profile: true });
+  const shop = await seedShop(page, userId);
+  await page.goto(`/s/${shop.shopCode}`);
+  await page.getByTestId("landing-rate").click();
+  const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
+  await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+  await sheet.getByRole("radio", { name: "2 stars" }).click();
+  await sheet.getByTestId("review-submit").click();
+  const ask = askOf(page, shop.name);
+  await ask.getByLabel("Add a note (optional)").fill("Half a thought");
+  await page.reload();
+  await expect(ask).toBeVisible({ timeout: SERVER_MS });
+  await hydrated(page);
+  let sends = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) sends += 1;
+  });
+  await ask.getByRole("button", { name: "Send to the shop", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("review-message")).toBeFocused({ timeout: SERVER_MS });
+  await expect(ask).toBeHidden(SETTLE);
+  await expect(page.getByTestId("review-message")).toBeFocused();
+  expect(sends).toBe(1);
 });
 
 test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with its draft; Back closes it and stays", async ({
@@ -504,9 +759,10 @@ test("[P3-14] [J5] from a receipt: a refresh reopens that receipt's sheet with i
   await page.getByTestId("shop-receipt-open").first().click();
   await page.getByRole("button", { name: "Rate this visit" }).click();
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
-  const note = sheet.getByLabel("Add a note (optional)");
+  const note = askOf(page, shop.name).getByLabel("Add a note (optional)");
   const stars = sheet.getByRole("radio", { name: "2 stars" });
   await stars.click();
+  await sheet.getByTestId("review-submit").click();
   await note.fill("About that visit");
   // P3 close review M2: the address names the receipt, so a refresh can reopen its sheet.
   await expect(page).toHaveURL(/[?&]rate=[0-9a-f-]{36}$/);
@@ -557,11 +813,21 @@ test("[fix-qa-1212] [J5] a visitor rates without signing in; sending privately a
   await expect(page).toHaveURL(new RegExp(`/s/${shop.shopCode}`));
   await sheet.getByRole("radio", { name: "4 stars" }).click();
   await sheet.getByTestId("review-submit").click();
-  await expect(sheet.getByTestId("review-visitor-help")).toContainText("Sign in");
+  const ask = askOf(page, shop.name);
+  await expect(ask.getByTestId("review-visitor-help")).toContainText("Sign in");
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await shoot(`review-visitor-${String(width)}`, { fullPage: false });
   }
+  const signInHref = `/sign-in?returnTo=${encodeURIComponent(`/shops/${shop.shopId}?rate=1`)}`;
+  await ask.getByRole("button", { name: "Send to the shop" }).click();
+  await expect(ask.getByRole("status")).toContainText(
+    `Sign in to send this to ${shop.name} privately.`,
+  );
+  await expect(ask.getByTestId("review-visitor-sign-in")).toHaveAttribute("href", signInHref);
+  await shoot("review-visitor-asked", { fullPage: false });
+  await ask.getByRole("button", { name: "Skip" }).click();
+  await expect(ask).toBeHidden(SETTLE);
 
   await sheet.getByRole("button", { name: "Post on Google" }).click();
   await expect(sheet.getByRole("status")).toContainText("choose 4 out of 5 stars", SETTLE);
@@ -570,10 +836,7 @@ test("[fix-qa-1212] [J5] a visitor rates without signing in; sending privately a
   await expect(sheet.getByRole("status")).toContainText(
     `Sign in to send this to ${shop.name} privately.`,
   );
-  await expect(sheet.getByTestId("review-visitor-sign-in")).toHaveAttribute(
-    "href",
-    `/sign-in?returnTo=${encodeURIComponent(`/shops/${shop.shopId}?rate=1`)}`,
-  );
+  await expect(sheet.getByTestId("review-visitor-sign-in")).toHaveAttribute("href", signInHref);
   // Nothing about a visitor's rating is kept on the device, and nothing was sent.
   expect(await page.evaluate(() => localStorage.getItem("moz:review-draft:v1"))).toBeNull();
   expect(sent).toEqual([]);

@@ -126,7 +126,7 @@ export type ApplicationCheck =
 
 /**
  * The shop's country for this request (DI-01): missing = the UK (a page from before DI-01, or one that offers no
- * choice); otherwise an exact code among the `countries` the server allows (the UK alone unless demo mode is on).
+ * choice); otherwise an exact code among the `countries` the server allows (the UK alone unless SHOP_COUNTRIES names more).
  * null = refused. Not part of the payload: the service stores it in `applications.country`, the one source the
  * approval copies (security design check DI-01, M2).
  */
@@ -140,7 +140,7 @@ export function resolveCountry(
 
 /**
  * Every field checked; all failures returned together. `countries` are the ones this request may use (the server's
- * demo-mode switch decides, never the form): the UK alone unless demo mode is on (DI-01).
+ * SHOP_COUNTRIES decides, never the form): the UK alone unless SHOP_COUNTRIES names more (DI-01).
  */
 export function validateApplication(
   input: ApplicationInput,

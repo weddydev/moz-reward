@@ -15,7 +15,7 @@ export type SellDraft = {
   description: string;
   /** The price as typed, in `currency` ("120", "12.50", "£1,200", "Free"). */
   price: string;
-  /** DI-03: chosen on a new listing where more than one is offered (demo mode); fixed after that. */
+  /** DI-03: chosen on a new listing where more than one is offered; fixed after that. */
   currency: Currency;
   category: string;
   /** Blank on an edit keeps the number already given (the form never receives it). */

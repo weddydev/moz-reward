@@ -162,11 +162,16 @@ test("[P4-09] the owner adds a review chip and a customer's review sheet offers 
     await customer.getByTestId("landing-rate").click();
     const sheet = customer.getByRole("dialog", { name: /^How was / });
     await expect(sheet).toBeVisible({ timeout: SERVER_MS });
+    const ask = customer.getByRole("dialog", { name: /^What could / });
     await sheet.getByRole("radio", { name: "5 stars" }).click();
-    await expect(sheet.getByRole("button", { name: label })).toBeVisible();
+    await sheet.getByTestId("review-submit").click();
+    await expect(ask.getByRole("button", { name: label })).toBeVisible();
     // The same chips for every rating (COMPLIANCE §1, P3-01): the edited list offers the new chip at 1 star too.
+    await customer.keyboard.press("Escape");
+    await expect(ask).toBeHidden();
     await sheet.getByRole("radio", { name: "1 star" }).click();
-    await expect(sheet.getByRole("button", { name: label })).toBeVisible();
+    await sheet.getByTestId("review-submit").click();
+    await expect(ask.getByRole("button", { name: label })).toBeVisible();
   } finally {
     await member.close();
   }

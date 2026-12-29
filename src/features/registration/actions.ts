@@ -2,7 +2,7 @@
 
 import { defineAction } from "@/server/actionTemplate";
 import { publicScope } from "@/server/authz/scope";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
+import { shopCountriesForRequest } from "@/server/demo-mode";
 import { lookupPostcode } from "@/server/integrations/postcodes";
 import { submitApplication } from "@/server/services/registration";
 import { applicationInput, joinPostcodeInput } from "./input";
@@ -25,8 +25,8 @@ export const submitApplicationAction = defineAction({
     submitApplication(input, {
       ip,
       turnstileToken: turnstileToken || null,
-      // DI-01: the server decides the countries (demo mode on this request), never the form.
-      countries: allowedCountries(await demoModeForRequest()),
+      // DI-01: the server decides the countries (SHOP_COUNTRIES), never the form.
+      countries: await shopCountriesForRequest(),
     }),
 });
 

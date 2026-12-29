@@ -94,6 +94,7 @@ Listed here so the Cookie Notice (Phase 5) can be written from one place. Everyt
 | `moz-push` cookie (30 days at most) | Turns notifications back on when the browser has cleared its own storage, only for the same sign-in | No: the person turned notifications on (solicitor, H-23) |
 | `moz:install` (storage): installed, or the date "Install" was declined | Keeps the Install button away after that (14 days when declined) | No: remembers the person's own choice |
 | `moz:android-app` (this browser session only) | Hides the Install button inside the Android app | No: appearance only |
+| `moz-country` cookie (180 days) | Remembers the country chosen on the Offers page: a country code, nothing about the person. Written only when they tap a country | No: remembers the person's own choice |
 | Push subscription | Notifications | Asked through the browser permission, after a pre-prompt |
 | Analytics script | Visit statistics | Yes as built — README question 2 |
 | Device signals | Fraud and security only. As built (option b): nothing stored on or read from the device; browser family and hashed IP come from the request itself. A passive header fingerprint is built but off (DPIA §7) | No for option b (draft view); the fingerprint stays off until README question 4 is answered |

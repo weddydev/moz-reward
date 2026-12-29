@@ -1,7 +1,7 @@
 import "@/features/portal/shell/shop-shell.css";
 import { PasskeyStepUpProvider } from "@/features/auth/passkey-step-up";
-import { PortalShell } from "@/features/portal/PortalShell";
 import { navFor } from "@/features/portal/routes";
+import { StaffShell } from "@/features/portal/StaffShell";
 import { ShopRealtime } from "@/features/realtime/ShopRealtime";
 import { gatePortalLayout } from "@/server/portal/gate";
 import { shellChrome } from "@/server/portal/shell";
@@ -21,12 +21,12 @@ export default async function ShopLayout({
   const chrome = await shellChrome("shop", gate);
   return (
     <>
-      <PortalShell nav={navFor("shop", gate.role ?? null)} chrome={chrome}>
+      <StaffShell nav={navFor("shop", gate.role ?? null)} chrome={chrome}>
         {/* P5-07: the step-up dialogs offer "Use a passkey" only to an account that has one. */}
         <PasskeyStepUpProvider hasPasskey={gate.principal?.hasPasskey ?? false}>
           {children}
         </PasskeyStepUpProvider>
-      </PortalShell>
+      </StaffShell>
       {/* No realtime stream in an admin's read-only view (P2-12): the SSE route is the team's only. */}
       {gate.shopId && !gate.viewAs ? <ShopRealtime key={gate.shopId} shopId={gate.shopId} /> : null}
     </>

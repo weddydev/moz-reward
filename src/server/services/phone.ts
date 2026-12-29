@@ -8,7 +8,7 @@ import type { MobileRefusal } from "@/lib/mobile-copy";
  * Customer phone numbers (PRODUCT §3, SECURITY §7, P1-04; DI-02). A mobile from an allowed country: its calling code is
  * one of ours and libphonenumber's full metadata says exactly "mobile". The UK rule stays on +44 (which also covers
  * the Crown Dependencies' 07 ranges, DECISIONS 17 Nov); Saudi Arabia, India and Pakistan only while the caller allows
- * them (demo mode; the switch is read by the action, never here). Stored as E.164, sealed with `sealField`, and looked
+ * them (SHOP_COUNTRIES; the switch is read by the action, never here). Stored as E.164, sealed with `sealField`, and looked
  * up by a blind index (HMAC-SHA256 with the "blind-index" purpose key, never `BLIND_INDEX_KEY` itself). Server only:
  * the full metadata is far too big for the browser, which checks nothing beyond "required". The input is personal
  * data: it never goes into a result, an error or a log.

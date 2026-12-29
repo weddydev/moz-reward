@@ -1,4 +1,5 @@
 import { CONSENT_COOKIE } from "@/lib/consent";
+import { COUNTRY_COOKIE } from "@/lib/offers/country";
 import type { LegalPage } from "./types";
 
 /**
@@ -43,6 +44,7 @@ export const COOKIE_NOTICE: LegalPage = {
             "moz-push cookie: only if you turn on notifications. It remembers that for up to 30 days, so they keep working if your browser clears its storage while you're signed in.",
             "Install choice (moz:install): remembers that you installed the app, or the date you said no to installing it, so we don't keep offering. If you said no, we may offer again after 14 days.",
             "Android app marker (moz:android-app): only in our Android app, until you close it. It hides the Install button, as you already have the app.",
+            `${COUNTRY_COOKIE} cookie: only if you choose a country on the Offers page. It remembers that country for 180 days. It holds a country code and nothing about you.`,
           ],
         },
       ],

@@ -9,15 +9,15 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
 import { coarsePosition, type LngLat } from "@/lib/geo";
-import type { FeedCategory, FeedPage } from "@/lib/offers/feed";
+import type { FeedPage } from "@/lib/offers/feed";
 import { formValue } from "@/lib/use-hydrated";
 import { type FeedAnswer, moreOffersAction, nearMeAction, type NearMeAnswer } from "./actions";
 import { FeedCard, FIRST_SCREEN_CARDS } from "./FeedCard";
 import { setPosition, usePosition } from "./position";
 import { useSaved } from "./Saved";
+import type { OffersQuery } from "./href";
 
 type Mode = "all" | "near";
-type Query = { search: string | null; category: FeedCategory | null };
 /** Near me's answer for one position and query; `key` tells an old answer from the current one. */
 type Near = { key: string; page: FeedPage | null; error: string | null };
 
@@ -40,7 +40,7 @@ const onUkClock = (): boolean => [0, -60].includes(new Date().getTimezoneOffset(
 
 const FAILED = "We couldn't load offers. Please try again.";
 
-const keyOf = (at: LngLat, q: Query): string =>
+const keyOf = (at: LngLat, q: Pick<OffersQuery, "search" | "category">): string =>
   JSON.stringify([at.lat, at.lng, q.search, q.category]);
 
 /**
@@ -62,7 +62,7 @@ export function OffersBrowser({
    * row loads at once either way: under the strips its top still shows on a phone's first screen (fix-qa-1212).
    */
   eager: boolean;
-  query: Query;
+  query: OffersQuery;
   now: string;
   search: React.ReactNode;
   categories: React.ReactNode;
@@ -70,7 +70,10 @@ export function OffersBrowser({
   highlights: React.ReactNode;
 }): React.JSX.Element {
   const { add } = useSaved();
-  const position = usePosition();
+  const { search: text, category, country } = query;
+  // IC-2: outside the UK there is no postcode look-up, so only the phone's own location counts.
+  const locationOnly = country !== null && country !== "GB";
+  const position = usePosition(country);
   // Back from an offer opened in Near me: the position is still in memory, so the list returns.
   const [chosen, setChosen] = useState<Mode | null>(null);
   const mode: Mode = chosen ?? (position ? "near" : "all");
@@ -87,35 +90,38 @@ export function OffersBrowser({
 
   const key = position ? keyOf(position, query) : null;
   const current = near !== null && near.key === key ? near : null;
-  const { search: text, category } = query;
 
   useEffect(() => {
     if (mode !== "near" || !position || current) return;
     let live = true;
     const q = { search: text, category };
-    void callAction(() => nearMeAction({ ...q, after: null, from: position })).then((res) => {
-      if (!live) return;
-      const found = res.ok && res.data.kind === "found" ? res.data : null;
-      if (found) add(found.savedIds);
-      setNear({
-        key: keyOf(position, q),
-        page: found,
-        error: found ? null : res.ok ? FAILED : res.error.message,
-      });
-    });
+    void callAction(() => nearMeAction({ ...q, country, after: null, from: position })).then(
+      (res) => {
+        if (!live) return;
+        const found = res.ok && res.data.kind === "found" ? res.data : null;
+        if (found) add(found.savedIds);
+        setNear({
+          key: keyOf(position, q),
+          page: found,
+          error: found ? null : res.ok ? FAILED : res.error.message,
+        });
+      },
+    );
     return () => {
       live = false;
     };
-  }, [mode, position, current, text, category, add]);
+  }, [mode, position, current, text, category, country, add]);
 
   function locate(): void {
-    // Denied, unsupported or too slow: the postcode field is the way on.
+    // Denied, unsupported or too slow: the postcode field is the way on (outside the UK, the browser's setting).
     const noPosition = (): void => {
       setLocating(false);
       setAskPostcode(
-        onUkClock()
-          ? "We couldn't get your location. Enter a postcode instead."
-          : "We couldn't get your location. Allow it in your browser to see offers near you, or enter a UK postcode.",
+        locationOnly
+          ? "Allow your location in your browser to see offers near you."
+          : onUkClock()
+            ? "We couldn't get your location. Enter a postcode instead."
+            : "We couldn't get your location. Allow it in your browser to see offers near you, or enter a UK postcode.",
       );
     };
     if (!("geolocation" in navigator)) {
@@ -127,7 +133,7 @@ export function OffersBrowser({
       ({ coords }) => {
         setLocating(false);
         setAskPostcode(null);
-        setPosition(coarsePosition({ lat: coords.latitude, lng: coords.longitude }));
+        setPosition(coarsePosition({ lat: coords.latitude, lng: coords.longitude }), country);
       },
       noPosition,
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
@@ -166,7 +172,7 @@ export function OffersBrowser({
     add(savedIds);
     setNear({ key: keyOf(centre, query), page: res.data, error: null });
     setAskPostcode(null);
-    setPosition(centre);
+    setPosition(centre, country);
   }
 
   const all = extra?.base === page ? extra.page : page;
@@ -214,7 +220,23 @@ export function OffersBrowser({
             <h2 id="offers-list" className="text-h2">
               {heading}
             </h2>
-            {mode === "near" && askPostcode ? (
+            {mode === "near" && askPostcode && locationOnly ? (
+              <Card className="flex flex-col items-start gap-4 p-5" data-testid="near-location">
+                <p role="status" className="text-body text-ink-2">
+                  {askPostcode}
+                </p>
+                <Button
+                  variant="orbit"
+                  size={46}
+                  loading={locating}
+                  celebrate={false}
+                  onClick={locate}
+                >
+                  Try again
+                </Button>
+              </Card>
+            ) : null}
+            {mode === "near" && askPostcode && !locationOnly ? (
               <Card className="flex flex-col gap-4 p-5" data-testid="near-postcode">
                 <p role="status" className="text-body text-ink-2">
                   {askPostcode}

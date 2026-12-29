@@ -1,4 +1,4 @@
-import { londonWall } from "@/lib/time";
+import { londonWall, shopWall } from "@/lib/time";
 import { trackRsc } from "./support/rsc";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import type { APIRequestContext, Page } from "@playwright/test";
@@ -249,4 +249,59 @@ test("[P3-09] staff can't open the windows editor (owner only)", async ({ page, 
   const res = await page.goto("/dashboard/loyalty");
   expect(res?.status()).toBe(403);
   await expect(page.getByTestId("happy-hour-editor")).toHaveCount(0);
+});
+
+test("[IC-3] a Saudi owner's London hours open in Riyadh time; 15:00 to 17:00 saved reads the same after a reload and on the Overview", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  test.setTimeout(60_000);
+  const now = Date.now();
+  // Two days on in Riyadh: the window is always the next one, never running, and clear of the week's turn.
+  const day = ((new Date(shopWall(now, "SA")).getUTCDay() + 1) % 7) + 1;
+  const ahead = (shopWall(now, "SA") - londonWall(now)) / (60 * MIN);
+  const { shopId } = await seedShop(page.request, {
+    country: "SA",
+    happyHours: happyHours([{ day, start: "10:00", end: "12:00", percent: 200 }]),
+  });
+  await signInAs("owner", { shopId });
+  const overview = page.getByTestId("overview-happy-hour-status");
+  await page.goto("/dashboard");
+  await expect(overview).toContainText("10:00–12:00 · 2× (London time)");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard/loyalty");
+  const editor = page.getByTestId("happy-hour-editor");
+  const moved = editor.getByTestId("happy-hour-moved");
+  const row = editor.getByTestId("happy-hour-window");
+  const starts = row.getByLabel("Starts", { exact: true });
+  const ends = row.getByLabel("Ends", { exact: true });
+  await expect(editor).toContainText("Saudi Arabia time; a window starts");
+  await expect(moved).toHaveText(
+    "These hours are now in your shop's own time. Check them and save.",
+  );
+  await expect(starts).toHaveValue(hhmm((10 + ahead) * 60));
+  await expect(ends).toHaveValue(hhmm((12 + ahead) * 60));
+  await editor.scrollIntoViewIfNeeded();
+  await shoot("happy-hour-editor-saudi-390", { fullPage: false });
+
+  await starts.fill("15:00");
+  await ends.fill("17:00");
+  const rsc = trackRsc(page);
+  const mark = rsc.mark();
+  await editor.getByTestId("happy-hour-save").click();
+  await expect(toasts(page)).toContainText("Happy hours saved. They apply from now.");
+  await rsc.refreshed(mark);
+  await expect(moved).toHaveCount(0);
+
+  await page.reload();
+  await expect(starts).toHaveValue("15:00");
+  await expect(ends).toHaveValue("17:00");
+  await expect(moved).toHaveCount(0);
+  await expect(editor).not.toContainText("London time");
+  await expect(editor.getByTestId("happy-hour-save")).toBeDisabled();
+  await page.goto("/dashboard");
+  await expect(overview).toContainText("15:00–17:00 · 2×");
+  await expect(overview).not.toContainText("London time");
 });

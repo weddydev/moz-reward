@@ -45,7 +45,7 @@ export const priceMessage = (currency: Currency): string =>
     ? LISTING_MESSAGES.pricePence
     : `Enter a price in ${CURRENCY_INFO[currency].sign} (0 for free), up to ${formatMoneyShort(LISTING_PRICE_MAX[currency], currency)}.`;
 
-/** DI-03: the phone message where numbers from all four countries are taken (demo mode). */
+/** DI-03: the phone message where numbers from all four countries are taken. */
 const phoneMessage = (home: CountryCode): string =>
   home === "GB"
     ? LISTING_MESSAGES.phone
@@ -56,7 +56,7 @@ const PHONE_INPUT_MAX = 40;
 
 /**
  * A contact number as E.164 (DI-03): one without a country code is read in the currency's own country; one typed with
- * a code (+ or 00) may be from any of the four. The service takes the non-UK ones only while demo mode is on
+ * a code (+ or 00) may be from any of the four. The service takes the non-UK ones only while their country is on
  * (`contactPhoneAllowed`).
  */
 function contactPhone(input: string, home: CountryCode): string | null {
@@ -72,7 +72,7 @@ function contactPhone(input: string, home: CountryCode): string | null {
 export const contactPhoneAllowed = (e164: string, countries: readonly CountryCode[]): boolean =>
   countries.some((c) => phoneE164(e164, c) !== null);
 
-/** A listing may be priced in the currency of any country in play: pounds only, outside demo mode. */
+/** A listing may be priced in the currency of any country in play: pounds only while just the UK is on. */
 export const currencyAllowed = (currency: Currency, countries: readonly CountryCode[]): boolean =>
   countries.some((c) => COUNTRY_CURRENCIES[c] === currency);
 
@@ -222,7 +222,7 @@ function withBusiness<T extends BusinessFields>(
 /**
  * DI-03: the seller picks the currency on the form, and the price cap, the messages and the reading of a local phone
  * number follow it. One strict object per code, so an unknown code is refused; none at all is pounds (every form
- * outside demo mode). Whether a non-UK currency or number may be used at all is the service's check.
+ * while just the UK is on). Whether a non-UK currency or number may be used at all is the service's check.
  */
 const createIn = <C extends Currency>(currency: C) =>
   z

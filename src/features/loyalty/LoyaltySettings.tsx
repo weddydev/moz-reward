@@ -130,6 +130,7 @@ export function LoyaltySettings({
   history,
   totalVersions,
   happyHours,
+  serverNow,
   rewardPicture,
   planLock = null,
   currency = "GBP",
@@ -138,6 +139,8 @@ export function LoyaltySettings({
   game = null,
 }: {
   shopId: string;
+  /** The server's time (ISO), for the happy-hour form. */
+  serverNow: string;
   /** P3-11: the Refer a friend card (its own form), under Happy hour. */
   referral?: React.ReactNode;
   /** P4-07: the Stack the Gold rewards card (its own form), under Refer a friend. */
@@ -531,6 +534,7 @@ export function LoyaltySettings({
             shopId={shopId}
             version={version}
             happyHours={happyHours}
+            serverNow={serverNow}
             planLock={planLock}
             country={country}
           />

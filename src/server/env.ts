@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { parseFingerprints } from "@/lib/android-app";
+import { isCountryList } from "@/lib/countries";
 import { formatEnvError } from "@/lib/env";
 import { asBase64, isVapidPrivateKey, isVapidPublicKey, vapidPublicKeyOf } from "@/lib/vapid-keys";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
@@ -245,10 +246,21 @@ export const serverEnvSchema = z
      */
     LOAD_SEED_ALLOWED: z.literal("1").optional(),
     /**
-     * DI-01 (phase DI, the international demo): "1" opens the demo countries (Saudi Arabia, India, Pakistan) and,
-     * from DI-04, the demo notice. Staging only: a production boot with it set fails (below).
+     * DI-01, DI-04 (phase DI, the international demo): "1" shows the demo badge, the notice and /demo-terms. Staging
+     * only: a production boot with it set fails (below). It opens no country; that is SHOP_COUNTRIES.
      */
     DEMO_MODE: z.literal("1").optional(),
+    /**
+     * IC-1: the countries that are on beside the UK, which always is and isn't written: "SA,IN,PK". Unset or empty = the
+     * UK alone. Read at call time by `shopCountries()` (src/server/demo-mode.ts).
+     */
+    SHOP_COUNTRIES: z.preprocess(
+      (v) => (v === "" ? undefined : v),
+      z
+        .string()
+        .refine(isCountryList, "must be a comma list of SA, IN, PK (no spaces, no repeat, no GB)")
+        .optional(),
+    ),
     /**
      * W3: production closed to strangers (server/security/site-access.ts, which reads both at call time and says what
      * an absent or bad value means). Never a boot failure: this schema is shared with the worker and the CLIs, which

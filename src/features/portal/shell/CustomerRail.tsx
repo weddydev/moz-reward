@@ -9,7 +9,7 @@ import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
 import { InstallChip } from "@/features/install/InstallChip";
 import { cx } from "@/lib/cx";
-import { navIcon } from "../nav-icons";
+import { customerNavIcon } from "../customer-nav-icons";
 import { activeRoute, type PortalRoute } from "../routes";
 import { plainClick } from "./dock-placement";
 import { NAV_LABEL } from "./labels";
@@ -129,7 +129,7 @@ export function CustomerRail({
                     if (plainClick(e)) setPending({ from: pathname, index: i });
                   }}
                 >
-                  {Molten ? <Molten className="rail-icon" /> : <Icon icon={navIcon(r.icon)} />}
+                  {Molten ? <Molten className="rail-icon" /> : <Icon icon={customerNavIcon()} />}
                   <span className="rail-label">{r.label}</span>
                   <NavCount n={chrome.counts[r.path]} path={r.path} />
                 </TransitionLink>

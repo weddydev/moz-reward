@@ -2,19 +2,20 @@
  * Featured slots (P3-13, PRODUCT §10, §16; COMPLIANCE §6): a shop's paid place in the offers feed's Featured block,
  * booked by an admin owner or finance for `[startsAt, endsAt)`. Pure: no database, no clock (callers pass `now`).
  *
- * The wall is the database (migration 0091's `featured_slots_guard`, under one advisory lock): at most 3 slots at any
- * instant, and one shop never holds two slots at once. `peakOverlap` is the same count in TypeScript, so the page can
+ * The wall is the database (`featured_slots_guard`, migrations 0091 and 0162, under one advisory lock): at most 3 slots
+ * at any instant in each shop country (IC-2), and one shop never holds two slots at once. `peakOverlap` is the same count in TypeScript, so the page can
  * say how full a window is and the unit tests pin the rule's edges (touching ends share no instant).
  */
 import { z } from "zod";
 import { PAYMENT_INPUT } from "./billing";
+import { COUNTRIES, type CountryCode } from "./countries";
 import { FEATURED_MAX } from "./offers/feed";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 export const FEATURED_LIMITS = {
-  /** PRODUCT §10/§16: at most 3 featured shops at any instant (the feed also shows at most 3). */
+  /** PRODUCT §10/§16: at most 3 featured shops at any instant in each country (the feed also shows at most 3). */
   maxConcurrent: FEATURED_MAX,
   /** A slot's shortest and longest run (DECISIONS 5 Dec "P3-13"). */
   minMinutes: 60,
@@ -33,7 +34,9 @@ export const FEATURED_MESSAGES = {
   tooLong: "A slot runs for up to 92 days.",
   startLocked: "This slot has started, so only its end can change.",
   endPast: "The end can't be in the past.",
-  full: "Three shops are already featured for part of that time. Pick another time, or cancel a slot first.",
+  /** Three places per country (IC-2): outside the UK the message says which country is full. */
+  full: (country: CountryCode = "GB"): string =>
+    `Three shops ${country === "GB" ? "" : `in ${COUNTRIES[country].name} `}are already featured for part of that time. Pick another time, or cancel a slot first.`,
   shopOverlap: "This shop already has a slot for part of that time.",
   notAllowed: (status: string): string => `This shop can't be featured while it is ${status}.`,
   ended: "This slot has ended, so it can't be changed.",

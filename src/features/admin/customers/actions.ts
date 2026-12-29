@@ -6,7 +6,6 @@ import { defineAction } from "@/server/actionTemplate";
 import { stepUp } from "@/server/auth/step-up-proof";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
-import { allowedCountries, demoModeForRequest } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
 import {
   approveAccountRecovery,
@@ -70,7 +69,6 @@ export const searchCustomersAction = defineAction({
       filters: filtersOf(input.filter),
       after: input.after,
       ip,
-      phoneCountries: allowedCountries(await demoModeForRequest()),
     }),
 });
 
@@ -137,7 +135,6 @@ export const openRecoveryAction = defineAction({
     openAccountRecovery(scope, {
       ...input,
       ip,
-      phoneCountries: allowedCountries(await demoModeForRequest()),
     }),
 });
 

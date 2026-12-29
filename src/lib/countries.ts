@@ -1,8 +1,8 @@
 /**
  * The shop countries (DI-01, the international demo; DECISIONS 21 Dec "International demo"). The one registry: every
  * per-country value (name, time zone, money, dialling code, postal code, company number, map) lives here. Client-safe
- * and dependency-free. The UK is the only country outside demo mode (`DEMO_MODE`, staging only; production refuses
- * it); the server decides which countries a request may use, never the form.
+ * and dependency-free. The UK is always on, the others by `SHOP_COUNTRIES` (IC-1); the server decides which countries a
+ * request may use, never the form.
  */
 import { COUNTRY_CURRENCIES, type Currency } from "./money";
 import { normalisePostcode } from "./postcode";
@@ -101,9 +101,20 @@ export const isCountryCode = (v: unknown): v is CountryCode =>
 export const countryOfCurrency = (currency: Currency): CountryCode =>
   COUNTRY_CODES.find((c) => COUNTRY_CURRENCIES[c] === currency) ?? "GB";
 
-/** The countries a shop may be in: the UK, plus the demo countries while demo mode is on. */
-export const offeredCountries = (demoMode: boolean): readonly CountryCode[] =>
-  demoMode ? COUNTRY_CODES : ["GB"];
+/**
+ * IC-1: the countries `SHOP_COUNTRIES` ("SA,IN,PK") switches on, in the registry's order. The UK is always on. A code it
+ * doesn't know is dropped, so a bad value never opens anything; the boot and the deploy refuse one (`isCountryList`).
+ */
+export function countriesOn(list: string | undefined): readonly CountryCode[] {
+  const on = (list ?? "").split(",");
+  return COUNTRY_CODES.filter((c) => c === "GB" || on.includes(c));
+}
+
+/** A valid `SHOP_COUNTRIES`: codes from the registry, comma-separated, without the UK, a repeat or a space. */
+export function isCountryList(list: string): boolean {
+  const codes = list.split(",");
+  return codes.every((c) => isCountryCode(c) && c !== "GB") && new Set(codes).size === codes.length;
+}
 
 /** The country's name; anything that isn't a code reads as the UK (every shop before DI-01 is GB). */
 export const countryName = (code: string): string =>
@@ -114,7 +125,7 @@ export const countryInText = (code: CountryCode): string =>
   code === "GB" ? "the UK" : COUNTRIES[code].name;
 
 /**
- * The clock a rule that runs on UK time (T-31: happy hours, streak weeks, analytics days) is named on:
+ * The clock a rule that runs on UK time (T-31: streak weeks, analytics days, happy hours saved without a clock) is named on:
  * "UK time" at a UK shop, as today; "London time" at a shop elsewhere, so its owner is told the truth without the
  * word "UK" on their screens (DI-03).
  */

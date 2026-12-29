@@ -152,13 +152,13 @@ it("[P3-06] a removal drops the visitors' cached feed at once", async () => {
   await bumpOffersFeed();
   const now = new Date();
   const shown = async () =>
-    (await loadFeed(null, { search: null, category: null, after: null }, now)).cards.some(
-      (c) => c.id === offerId,
-    );
+    (
+      await loadFeed(null, { search: null, category: null, after: null, countries: ["GB"] }, now)
+    ).cards.some((c) => c.id === offerId);
   expect(await shown()).toBe(true);
   // The page is stored after it is served.
   await vi.waitFor(async () => {
-    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v4:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const res = await runAsPrincipal(w.principals.admin_moderator, () =>
@@ -177,12 +177,12 @@ it("[P3-06] the last claim turns the visitors' cached card to All claimed at onc
   await bumpOffersFeed();
   const now = new Date();
   const soldOut = async () =>
-    (await loadFeed(null, { search: null, category: null, after: null }, now)).cards.find(
-      (c) => c.id === offerId,
-    )?.soldOut;
+    (
+      await loadFeed(null, { search: null, category: null, after: null, countries: ["GB"] }, now)
+    ).cards.find((c) => c.id === offerId)?.soldOut;
   expect(await soldOut()).toBe(false);
   await vi.waitFor(async () => {
-    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v3:*`);
+    const keys = await scanKeys(cacheUrl(), `${env().REDIS_KEY_PREFIX}cache:offers-feed:v4:*`);
     expect(keys.length).toBeGreaterThan(0);
   });
   const principal = await loadPrincipal({

@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { OwnCountry } from "@/lib/offers/country";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, shops } from "@/server/db/schema";
@@ -24,6 +25,16 @@ export async function isOwnMember(scope: CustomerScope, shopId: string): Promise
   );
   return Boolean(row);
 }
+
+/** IC-2: the country and joining date of each of the caller's current shops (which country /offers opens on). */
+export const listOwnCountries = (scope: CustomerScope): Promise<OwnCountry[]> =>
+  withScope(scope, (q) =>
+    q
+      .select({ country: shops.country, joinedAt: memberships.joinedAt })
+      .from(memberships)
+      .innerJoin(shops, eq(shops.id, memberships.shopId))
+      .where(ownedBy(memberships.userId, scope, isNull(memberships.leftAt))),
+  );
 
 export type OwnMemberShop = {
   shopId: string;

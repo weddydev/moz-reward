@@ -28,6 +28,7 @@ export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
     readShopCountry(scope),
   ]);
   const latest = versions.at(-1);
+  const now = new Date();
   const key = latest?.mainReward.imageKey;
   // C-61: the latest version's picture; the form sends its upload back unchanged unless the owner changes it.
   const rewardPicture =
@@ -55,7 +56,8 @@ export default async function ShopLoyaltyPage(): Promise<React.JSX.Element> {
       }
       currency={currencyOf(country)}
       country={country}
-      {...historyView(versions, new Date(), currencyOf(country))}
+      serverNow={now.toISOString()}
+      {...historyView(versions, now, currencyOf(country))}
     />
   );
 }

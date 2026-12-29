@@ -50,14 +50,15 @@ const STORAGE_SECRETS = ["S3_ENDPOINT", ...Object.values(STORAGE.worker).flat()]
 /** Settings each role takes from infra/deploy/<env>.env (only those present are written). */
 const CONFIG_KEYS = {
   // ANDROID_CERT_FINGERPRINTS (P5-04): the web process answers /.well-known/assetlinks.json; public values.
-  // DEMO_MODE (DI-04): the demo badge, notice, /demo-terms and the Country picker (web); the demo seed and the
-  // non-UK phone rules (worker). PLAY_STORE_URL (DI-06): the customer install page links the Play listing.
+  // DEMO_MODE (DI-04): the demo badge, notice and /demo-terms (web); the demo seed (worker). SHOP_COUNTRIES (IC-1): the
+  // countries that are on beside the UK, in both processes. PLAY_STORE_URL (DI-06): the customer install page links the Play listing.
   web: [
     ...APP_CONFIG,
     ...STORAGE_CONFIG,
     ...Object.keys(STORAGE.web),
     "ANDROID_CERT_FINGERPRINTS",
     "DEMO_MODE",
+    "SHOP_COUNTRIES",
     "PLAY_STORE_URL",
     // The production web process answers /.well-known/security.txt from these (P5); staging leaves them out.
     "SECURITY_CONTACT",
@@ -75,6 +76,7 @@ const CONFIG_KEYS = {
     "BACKUPS_ENABLED",
     "VAPID_SUBJECT",
     "DEMO_MODE",
+    "SHOP_COUNTRIES",
   ],
   caddy: ["APP_HOST", "BASIC_AUTH_USER", "UMAMI_HOST", "MAINTENANCE"],
   cloudflared: [],
@@ -226,6 +228,19 @@ export function parseConfig(text) {
 const UNSAFE = /[\r\n']/;
 
 /**
+ * IC-1: SHOP_COUNTRIES as the app's boot takes it (src/lib/countries.ts `isCountryList`; this file runs without the app's
+ * code), so a typing mistake stops the deploy here, not the new release's boot. Empty = the UK alone.
+ * @param {string} list
+ */
+const countryListOk = (list) => {
+  const codes = list.split(",");
+  return (
+    list === "" ||
+    (codes.every((c) => ["SA", "IN", "PK"].includes(c)) && new Set(codes).size === codes.length)
+  );
+};
+
+/**
  * The lock on production (W3, docs/plans/private-production.md §4), for its web role: SITE_ACCESS and, unless that is
  * "open", the allow list. As at run time (src/server/security/site-access.ts), a missing or unknown setting is private.
  * At run time one bad entry empties the whole list, so a missing or malformed list is refused here; an open site's
@@ -271,6 +286,8 @@ export function buildEnv(env, role, config, secrets) {
     const value = config.get(key);
     if (value === undefined) continue;
     if (UNSAFE.test(value)) throw new Error(`settings: ${key} has a newline or single quote`);
+    if (key === "SHOP_COUNTRIES" && !countryListOk(value))
+      throw new Error("settings: SHOP_COUNTRIES must be a comma list of SA, IN, PK");
     lines.push(`${key}=${value}`);
   }
   if (env === "production" && role === "web")

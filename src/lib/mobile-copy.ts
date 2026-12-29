@@ -1,16 +1,24 @@
 /**
  * What the mobile-number fields say (DI-02; the rule itself is `parseMobile`, server only). Pure and client-safe.
- * With the UK the only country on offer (demo mode off, so always in production) the words are exactly today's.
+ * With the UK the only country on offer (IC-1) the words are exactly today's.
  */
-import type { CountryCode } from "./countries";
+import { COUNTRIES, COUNTRY_CODES, type CountryCode, countryInText } from "./countries";
 
 export const UK_MOBILE_ONLY =
   "Please enter a UK mobile number, like 07400 123456. We can't take numbers from other countries yet.";
-export const DEMO_MOBILE_ONLY =
-  "Enter a mobile number from the UK, Saudi Arabia, India or Pakistan.";
+/** "a, b or c". */
+const orList = (items: readonly string[]): string =>
+  items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items.at(-1) ?? ""}`;
+/** Only the countries that are on are named (IC-1). */
+const mobileFrom = (allowed: readonly CountryCode[]): string =>
+  `Enter a mobile number from ${orList(allowed.map(countryInText))}.`;
 /** A number typed without its country code that isn't, or may not be, from the shop's country. */
-export const COUNTRY_CODE_NEEDED =
-  "Include your country code (+44, +966, +91 or +92), so we know which country your number is from.";
+const codeNeeded = (allowed: readonly CountryCode[]): string =>
+  `Include your country code (${orList(allowed.map((c) => COUNTRIES[c].dialCode))}), so we know which country your number is from.`;
+
+/** The two with all four countries on. */
+export const DEMO_MOBILE_ONLY = mobileFrom(COUNTRY_CODES);
+export const COUNTRY_CODE_NEEDED = codeNeeded(COUNTRY_CODES);
 
 /** The same for support, who type a customer's number into the admin lookup or a recovery (read as the UK's). */
 export const ADMIN_CODE_HINT = "Include the country code for numbers outside the UK.";
@@ -23,7 +31,7 @@ export function mobileRefusalMessage(
   allowed: readonly CountryCode[],
 ): string {
   if (!allowed.some((c) => c !== "GB")) return UK_MOBILE_ONLY;
-  return reason === "country-code" ? COUNTRY_CODE_NEEDED : DEMO_MOBILE_ONLY;
+  return reason === "country-code" ? codeNeeded(allowed) : mobileFrom(allowed);
 }
 
 /**

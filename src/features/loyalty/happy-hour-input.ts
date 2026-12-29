@@ -4,7 +4,12 @@
  * returns field errors keyed `windows.<i>.<field>`.
  */
 import { z } from "zod";
-import { HAPPY_HOUR_LIMITS, HAPPY_HOUR_PERCENTS, WEEKDAYS } from "@/lib/loyalty/happy-hour";
+import {
+  HAPPY_HOUR_CLOCKS,
+  HAPPY_HOUR_LIMITS,
+  HAPPY_HOUR_PERCENTS,
+  WEEKDAYS,
+} from "@/lib/loyalty/happy-hour";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Enter a time like 15:00.");
 
@@ -30,6 +35,8 @@ export const happyHoursInput = z
     windows: z
       .array(window)
       .max(HAPPY_HOUR_LIMITS.total, `At most ${String(HAPPY_HOUR_LIMITS.total)} windows.`),
+    // IC-3: missing = London. `saveHappyHours` takes only the shop's own country's.
+    clock: z.enum(HAPPY_HOUR_CLOCKS).exactOptional(),
   })
   .strict();
 

@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { callAction } from "@/features/offers/call-action";
+import { COUNTRIES } from "@/lib/countries";
 import { FEATURED_LIMITS } from "@/lib/featured-slots";
 import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
@@ -18,7 +19,7 @@ import { cancelFeaturedSlotAction } from "./actions";
 import { PaymentDialog } from "./PaymentDialog";
 import { SlotDialog } from "./SlotDialog";
 import { ConfirmDialog } from "../customers/ConfirmDialog";
-import type { SlotRowView } from "./rows";
+import type { CountryPlaces, SlotRowView } from "./rows";
 
 type Open =
   | { kind: "book" }
@@ -28,7 +29,7 @@ type Open =
   | null;
 
 /**
- * Featured slots (P3-13, PRODUCT §10, §16): admin owner and finance see how many of the 3 places are taken now, book
+ * Featured slots (P3-13, PRODUCT §10, §16): admin owner and finance see how many of each country's 3 places are taken now, book
  * a slot for a shop, move or cancel a running or upcoming one, and record a slot's payment by hand. Running and
  * upcoming slots (and cancelled ones still ahead) first, then the latest ended ones. A table from the desktop
  * breakpoint, cards below it.
@@ -36,12 +37,12 @@ type Open =
 export function FeaturedBoard({
   current,
   ended,
-  takenNow,
+  taken,
   today,
 }: {
   current: SlotRowView[];
   ended: SlotRowView[];
-  takenNow: number;
+  taken: CountryPlaces[];
   today: string;
 }): React.JSX.Element {
   const router = useRouter();
@@ -115,7 +116,10 @@ export function FeaturedBoard({
       cell: (r) => (
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-semibold">{r.shop}</span>
-          <span className="text-small text-ink-2 font-mono">{r.code}</span>
+          <span className="text-small text-ink-2">
+            <span className="font-mono">{r.code}</span>
+            {r.country ? ` · ${r.country}` : null}
+          </span>
         </div>
       ),
     },
@@ -169,7 +173,10 @@ export function FeaturedBoard({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-col">
                   <span className="font-semibold [overflow-wrap:anywhere]">{r.shop}</span>
-                  <span className="text-small text-ink-2 font-mono">{r.code}</span>
+                  <span className="text-small text-ink-2">
+                    <span className="font-mono">{r.code}</span>
+                    {r.country ? ` · ${r.country}` : null}
+                  </span>
                 </div>
                 <Badge tone={r.tone} className="shrink-0">
                   {r.phaseLabel}
@@ -190,9 +197,12 @@ export function FeaturedBoard({
     <div className="flex flex-col gap-6" data-testid="featured">
       <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-1">
-          <p className="text-h3" data-testid="featured-taken">
-            {takenNow} of {FEATURED_LIMITS.maxConcurrent} places taken now
-          </p>
+          {taken.map((c) => (
+            <p key={c.country} className="text-h3" data-testid="featured-taken">
+              {taken.length > 1 ? `${COUNTRIES[c.country].name}: ` : ""}
+              {c.taken} of {FEATURED_LIMITS.maxConcurrent} places taken now
+            </p>
+          ))}
           <p className="text-small text-ink-2">
             Featured shops show first in the offers feed, always labelled &ldquo;Featured&rdquo;.
           </p>

@@ -11,7 +11,8 @@ import {
 /**
  * The Overview's happy-hour card body (P3-09, PRODUCT §14): "On now: 2× gold until 17:00", the next window, paused or
  * none, on the server's clock in the browser, so it changes at a window's start and end while the page is open. The
- * windows run on UK time (T-31), so a shop outside the UK reads "(London time)" after them.
+ * windows are on the shop's own time (IC-3); a shop outside the UK whose hours are still on London's reads
+ * "(London time)" after them, until its owner saves them again.
  */
 export function HappyHourStatus({
   happyHours,
@@ -30,7 +31,7 @@ export function HappyHourStatus({
   );
   const status = JSON.parse(json) as Status;
   if (status.kind === "none") return <>{empty}</>;
-  const clock = country === "GB" ? "" : ` (${ruleClock(country)})`;
+  const clock = country === "GB" || happyHours?.clock ? "" : ` (${ruleClock(country)})`;
   return (
     <p className="text-body" data-testid="overview-happy-hour-status" data-kind={status.kind}>
       {status.kind === "paused" ? (

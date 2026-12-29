@@ -12,7 +12,7 @@ import {
 import { validatePin } from "@/lib/shop-settings";
 import { publicScope } from "@/server/authz/scope";
 import { PG, pgError } from "@/server/db/pg-error";
-import { allowedCountries, demoMode } from "@/server/demo-mode";
+import { shopCountries } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
 import { lookupPostcode } from "@/server/integrations/postcodes";
 import { writeOutbox } from "@/server/jobs/outbox";
@@ -117,7 +117,7 @@ export async function submitApplication(
     limiter?: Limiter;
     verify?: typeof verifyTurnstile;
     now?: Date;
-    /** DI-01: the countries this request may use (the action passes the request's demo mode); default from env. */
+    /** DI-01: the countries this request may use (the action passes the request's); default from env. */
     countries?: readonly CountryCode[];
   },
 ): Promise<SubmitOutcome> {
@@ -126,7 +126,7 @@ export async function submitApplication(
     ipLimit("registration-attempt", ctx.ip, REGISTRATION_LIMITS.attemptsPerIp),
   ]);
 
-  const countries = ctx.countries ?? allowedCountries(demoMode());
+  const countries = ctx.countries ?? shopCountries();
   const checked = validateApplication(input, { countries });
   const errors: Partial<Record<ApplicationField, string>> = checked.ok ? {} : { ...checked.errors };
   // An unticked box keeps its own message; a ticked one must be for the wording in force now.

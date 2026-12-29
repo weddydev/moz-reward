@@ -5,12 +5,16 @@
  * Windows belong to the versioned programme (`ProgrammeVersion.happyHours`), so the multiplier a request gets is the
  * one in force at its server `requestedAt` (`happyHourMultipliers`): pausing or editing later never changes it.
  *
- * Times are London wall-clock minutes on one day (`HH:MM`, start inclusive, end exclusive, end ≤ 23:59). A window's
- * span on a given date runs from the first instant its start is on the clock to the last instant its end is
- * (`windowSpan`), so on the March change day 01:00–03:00 lasts 1 h (01:00–02:00 never happens) and on the October
+ * Times are wall-clock minutes on one day (`HH:MM`, start inclusive, end exclusive, end ≤ 23:59), in London unless the
+ * happy hours carry a `clock` (IC-3): then day and time are that country's, which never changes its clocks. The clock
+ * is stored with the windows, so an old version keeps its meaning and no caller has to know the shop's country.
+ *
+ * A window's span on a given date runs from the first instant its start is on the clock to the last instant its end is
+ * (`windowSpan`), so on London's March change day 01:00–03:00 lasts 1 h (01:00–02:00 never happens) and on the October
  * day 01:00–02:00 covers both repeated hours.
  */
-import { addDays, lastLondonInstant, londonDate, londonInstant } from "@/lib/time";
+import type { CountryCode } from "@/lib/countries";
+import { addDays, lastLondonInstant, shopDate, shopInstant } from "@/lib/time";
 import { type VersionDates, versionActiveAt } from "./programme";
 import type { Multiplier } from "./engine";
 
@@ -40,12 +44,21 @@ export const WEEKDAY_NAMES: Readonly<Record<Weekday, string>> = {
 
 export type HappyHourWindow = {
   day: Weekday;
-  /** `HH:MM`, London time. */
+  /** `HH:MM`, on the happy hours' clock (London without one). */
   start: string;
-  /** `HH:MM`, London time, later than `start` on the same day. */
+  /** `HH:MM`, later than `start` on the same day. */
   end: string;
   percent: HappyHourPercent;
 };
+
+/** IC-3: the clocks windows can carry; London is the absence of one, so UK rows stay the same text. */
+export const HAPPY_HOUR_CLOCKS = ["SA", "IN", "PK"] as const satisfies readonly Exclude<
+  CountryCode,
+  "GB"
+>[];
+export type HappyHourClock = (typeof HAPPY_HOUR_CLOCKS)[number];
+const isClock = (v: unknown): v is HappyHourClock =>
+  (HAPPY_HOUR_CLOCKS as readonly unknown[]).includes(v);
 
 export type HappyHours = {
   /** Paused: no window applies (badges, multiplier, notice), the windows are kept. */
@@ -53,7 +66,24 @@ export type HappyHours = {
   /** Send members a marketing notice when a window starts (PRODUCT §9 rules; counts toward the shop's cap). */
   notify: boolean;
   windows: HappyHourWindow[];
+  /** The country whose clock the windows are on; missing = London. */
+  clock?: HappyHourClock;
 };
+
+/**
+ * `loyalty_programs.happy_hours` as stored (security check H1). Code from before IC-3 drops `clock` and would pay a
+ * Riyadh window on London time after a rollback, so a clocked row always says `paused: true`, which that code obeys,
+ * and keeps its real state in `on`. A London row is as it always was.
+ */
+export type StoredHappyHours =
+  | { paused: boolean; notify: boolean; windows: HappyHourWindow[]; clock?: never; on?: never }
+  | {
+      paused: true;
+      notify: boolean;
+      windows: HappyHourWindow[];
+      clock: HappyHourClock;
+      on: boolean;
+    };
 
 export const NO_HAPPY_HOURS: HappyHours = { paused: false, notify: false, windows: [] };
 
@@ -93,7 +123,7 @@ export const windowLabel = (w: HappyHourWindow): string =>
 const byDayThenStart = (a: HappyHourWindow, b: HappyHourWindow): number =>
   a.day - b.day || (minutesOf(a.start) ?? 0) - (minutesOf(b.start) ?? 0);
 
-/** Canonical form (windows sorted by day then start), for comparison and storage. */
+/** Canonical form (windows sorted by day then start, no key for London), for comparison. Storage: `happyHoursToStored`. */
 export function canonicalHappyHours(h: HappyHours): HappyHours {
   return {
     paused: h.paused,
@@ -101,7 +131,29 @@ export function canonicalHappyHours(h: HappyHours): HappyHours {
     windows: [...h.windows]
       .sort(byDayThenStart)
       .map((w) => ({ day: w.day, start: w.start, end: w.end, percent: w.percent })),
+    ...(h.clock ? { clock: h.clock } : {}),
   };
+}
+
+/** What is written to the row (`StoredHappyHours`). */
+export function happyHoursToStored(h: HappyHours): StoredHappyHours {
+  const { clock, ...london } = canonicalHappyHours(h);
+  return clock ? { ...london, paused: true, clock, on: !h.paused } : london;
+}
+
+/**
+ * The one reader of a stored row. Fails closed: a clocked row is on only when it says so (`on: true`), and a clock this
+ * release doesn't know pauses the windows instead of running them on London time.
+ */
+export function happyHoursFromStored(row: StoredHappyHours): HappyHours {
+  const { clock, on, paused, notify, windows } = row as Omit<HappyHours, "clock"> & {
+    clock?: unknown;
+    on?: unknown;
+  };
+  if (clock === undefined) return canonicalHappyHours({ paused, notify, windows });
+  return isClock(clock)
+    ? canonicalHappyHours({ paused: on !== true, notify, windows, clock })
+    : canonicalHappyHours({ paused: true, notify, windows });
 }
 
 export const sameHappyHours = (a: HappyHours, b: HappyHours): boolean =>
@@ -161,78 +213,26 @@ export function happyHourProblems(windows: readonly HappyHourWindow[]): HappyHou
 }
 
 /** True when the happy hours can ever apply (not paused, at least one window): a badge is worth placing. */
-const LAST_MINUTE = 23 * 60 + 59;
-const SUGGESTED = { start: 15 * 60, length: 2 * 60 } as const;
-const hhmm = (m: number): string =>
-  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-
-/** The free stretches of one day around its windows (end exclusive, so touching ends leave no gap). */
-function freeGaps(onDay: readonly HappyHourWindow[]): { from: number; to: number }[] {
-  const taken = onDay
-    .map((w) => ({ from: minutesOf(w.start), to: minutesOf(w.end) }))
-    .filter((t): t is { from: number; to: number } => t.from !== null && t.to !== null)
-    .sort((a, b) => a.from - b.from);
-  const gaps: { from: number; to: number }[] = [];
-  let at = 0;
-  for (const t of taken) {
-    if (t.from > at) gaps.push({ from: at, to: t.from });
-    at = Math.max(at, t.to);
-  }
-  if (LAST_MINUTE > at) gaps.push({ from: at, to: LAST_MINUTE });
-  return gaps;
-}
-
-/**
- * The row "Add a window" adds (QA Q11: it must be valid as added): the first weekday without a window, else the
- * first with room for another; 15:00–17:00 at 2× when that is free (an afternoon lull is the common case), else
- * the first free 2 hours, else the longest free stretch. Null when no day can take another window.
- */
-export function suggestNewWindow(windows: readonly HappyHourWindow[]): HappyHourWindow | null {
-  const onDay = (d: Weekday): HappyHourWindow[] => windows.filter((w) => w.day === d);
-  const days = [
-    ...WEEKDAYS.filter((d) => onDay(d).length === 0),
-    ...WEEKDAYS.filter((d) => onDay(d).length > 0 && onDay(d).length < HAPPY_HOUR_LIMITS.perDay),
-  ];
-  for (const day of days) {
-    const gaps = freeGaps(onDay(day));
-    const make = (from: number, to: number): HappyHourWindow => ({
-      day,
-      start: hhmm(from),
-      end: hhmm(to),
-      percent: 200,
-    });
-    const end = SUGGESTED.start + SUGGESTED.length;
-    if (gaps.some((g) => g.from <= SUGGESTED.start && end <= g.to))
-      return make(SUGGESTED.start, end);
-    const roomy = gaps.find((g) => g.to - g.from >= SUGGESTED.length);
-    if (roomy) return make(roomy.from, roomy.from + SUGGESTED.length);
-    const longest = gaps.reduce<{ from: number; to: number } | null>(
-      (best, g) => (best === null || g.to - g.from > best.to - best.from ? g : best),
-      null,
-    );
-    if (longest) return make(longest.from, longest.to);
-  }
-  return null;
-}
-
 export const hasWindows = (h: HappyHours | null | undefined): h is HappyHours =>
   h != null && !h.paused && h.windows.length > 0;
 
-/** The ISO weekday of a London calendar date (YYYY-MM-DD). */
+/** The ISO weekday of a calendar date (YYYY-MM-DD). */
 export function weekdayOf(isoDate: string): Weekday {
   const d = new Date(`${isoDate}T00:00:00Z`).getUTCDay(); // 0 = Sunday
   return (d === 0 ? 7 : d) as Weekday;
 }
 
-/** The instants a window runs on a London date: [startsAt, endsAt). */
+/** The instants a window runs on a date of its clock (London without one): [startsAt, endsAt). */
 export function windowSpan(
   isoDate: string,
   w: Pick<HappyHourWindow, "start" | "end">,
+  clock?: HappyHourClock,
 ): { startsAt: Date; endsAt: Date } {
   const wall = (hhmm: string): number => Date.parse(`${isoDate}T${hhmm}:00Z`);
   return {
-    startsAt: new Date(londonInstant(wall(w.start))),
-    endsAt: new Date(lastLondonInstant(wall(w.end))),
+    startsAt: new Date(shopInstant(wall(w.start), clock)),
+    // Only London repeats an hour, so only there is the last instant another one.
+    endsAt: new Date(clock ? shopInstant(wall(w.end), clock) : lastLondonInstant(wall(w.end))),
   };
 }
 
@@ -241,12 +241,12 @@ export type ActiveWindow = HappyHourWindow & { startsAt: Date; endsAt: Date };
 /** The window running at `at` (the first by start if two spans meet in the October repeat), or null. */
 export function activeWindowAt(h: HappyHours | undefined, at: Date): ActiveWindow | null {
   if (!h || h.paused) return null;
-  const date = londonDate(at);
+  const date = shopDate(at, h.clock);
   const day = weekdayOf(date);
   const t = at.getTime();
   for (const w of [...h.windows].sort(byDayThenStart)) {
     if (w.day !== day || minutesOf(w.start) === null || minutesOf(w.end) === null) continue;
-    const span = windowSpan(date, w);
+    const span = windowSpan(date, w, h.clock);
     if (span.startsAt.getTime() <= t && t < span.endsAt.getTime()) return { ...w, ...span };
   }
   return null;
@@ -278,14 +278,14 @@ const LOOKAHEAD_DAYS = 8;
 export function nextChangeAt(h: HappyHours | undefined, at: Date): Date | null {
   if (!h || h.paused || h.windows.length === 0) return null;
   const t = at.getTime();
-  const today = londonDate(at);
+  const today = shopDate(at, h.clock);
   let best: number | null = null;
   for (let d = -1; d <= LOOKAHEAD_DAYS; d++) {
     const date = addDays(today, d);
     const day = weekdayOf(date);
     for (const w of h.windows) {
       if (w.day !== day || minutesOf(w.start) === null || minutesOf(w.end) === null) continue;
-      const span = windowSpan(date, w);
+      const span = windowSpan(date, w, h.clock);
       for (const edge of [span.startsAt.getTime(), span.endsAt.getTime()]) {
         if (edge > t && (best === null || edge < best)) best = edge;
       }
@@ -298,14 +298,14 @@ export function nextChangeAt(h: HappyHours | undefined, at: Date): Date | null {
 export function nextWindowAfter(h: HappyHours | undefined, at: Date): ActiveWindow | null {
   if (!hasWindows(h)) return null;
   const t = at.getTime();
-  const today = londonDate(at);
+  const today = shopDate(at, h.clock);
   let best: ActiveWindow | null = null;
   for (let d = 0; d <= LOOKAHEAD_DAYS; d++) {
     const date = addDays(today, d);
     const day = weekdayOf(date);
     for (const w of h.windows) {
       if (w.day !== day || minutesOf(w.start) === null || minutesOf(w.end) === null) continue;
-      const span = windowSpan(date, w);
+      const span = windowSpan(date, w, h.clock);
       if (span.startsAt.getTime() > t && (!best || span.startsAt < best.startsAt))
         best = { ...w, ...span };
     }
@@ -335,21 +335,4 @@ export function happyHourStatus(h: HappyHours | null | undefined, at: Date): Hap
         text: `${WEEKDAY_NAMES[next.day].slice(0, 3)} ${next.start}–${next.end} · ${multiplierLabel(next.percent)}`,
       }
     : { kind: "none" };
-}
-
-/** One plain line for the version history when the happy hour changed, else null. */
-export function describeHappyHourChange(
-  prev: HappyHours | undefined,
-  next: HappyHours | undefined,
-): string | null {
-  const a = canonicalHappyHours(prev ?? NO_HAPPY_HOURS);
-  const b = canonicalHappyHours(next ?? NO_HAPPY_HOURS);
-  if (sameHappyHours(a, b)) return null;
-  const list = (h: HappyHours): string => h.windows.map(windowLabel).join("; ") || "none";
-  const parts: string[] = [];
-  if (list(a) !== list(b)) parts.push(`Happy hour: ${list(a)} → ${list(b)}`);
-  if (a.paused !== b.paused) parts.push(b.paused ? "Happy hour paused" : "Happy hour resumed");
-  if (a.notify !== b.notify)
-    parts.push(b.notify ? "Happy hour start notice on" : "Happy hour start notice off");
-  return parts.join(". ");
 }

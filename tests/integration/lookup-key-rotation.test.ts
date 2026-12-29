@@ -148,7 +148,6 @@ describe("[P5-14] re-hashing phones after a lookup key rotation", () => {
         after: null,
         limit: 10,
         ip: IP,
-        phoneCountries: ["GB"],
       });
       return page.rows.map((r) => r.membershipId);
     };
@@ -159,7 +158,6 @@ describe("[P5-14] re-hashing phones after a lookup key rotation", () => {
           filters: {},
           after: null,
           ip: IP,
-          phoneCountries: ["GB"],
         })
       ).items.map((r) => r.userId);
     const first = people[0]!;

@@ -182,3 +182,15 @@ describe("[P3-13] featured slots: the create input", () => {
     expect(SLOT_CREATE_INPUT.safeParse({ ...ok, shopCode: "  " }).success).toBe(false);
   });
 });
+
+describe("[IC-2] featured slots: the message when a country is full", () => {
+  it("[IC-2] names the country outside the UK only", () => {
+    expect(FEATURED_MESSAGES.full()).toBe(FEATURED_MESSAGES.full("GB"));
+    expect(FEATURED_MESSAGES.full("GB")).toBe(
+      "Three shops are already featured for part of that time. Pick another time, or cancel a slot first.",
+    );
+    expect(FEATURED_MESSAGES.full("SA")).toBe(
+      "Three shops in Saudi Arabia are already featured for part of that time. Pick another time, or cancel a slot first.",
+    );
+  });
+});
