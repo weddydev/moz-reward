@@ -22,7 +22,7 @@ Everything that can be done ahead is in sitting 1, so no Claude waits for it lat
 **Sitting 1: now** (about 45 min at the computer, then 60 to 90 min on phones; any order)
 1. **H-141** production's storage and Sentry key: **Badshah's part finished 28 Dec 2026**; Claude's part is left (its row).
 2. **H-28b** Google sign-in: **published 28 Dec 2026** ("In production", Badshah's screenshot). The rest waits for production and the client's answer (its row).
-3. **H-116**: Brevo answered (request #5769766, an AI agent, 28 Dec 19:10): its team can review switching click tracking off once we confirm the scope and accept losing click data. **Badshah sends the reply Claude drafted 29 Dec** (transactional and marketing, clicks and opens, loss accepted), then passes the answer on. Reset mail stays on Resend only until a test mail shows an unchanged link.
+3. **H-116**: Brevo answered (request #5769766, an AI agent, 28 Dec 19:10): its team can review switching click tracking off once we confirm the scope and accept losing click data. **Reply sent 29 Dec (Badshah's word)**: transactional and marketing, clicks and opens, loss accepted. Waits for Brevo's written confirmation; Badshah passes it on. Reset mail stays on Resend only until a test mail shows an unchanged link.
 4. **H-143** the restore test: **done 29 Dec 2026**, all three passed.
    Next, **H-144**: the addresses that may use production while it is private (5 min).
 5. **H-142** the walk on staging, signed in, on phones (60 to 90 min). **Customer part passed 28 Dec 2026** (Badshah); staff, owner and admin parts can start now (point 3 is on staging since 28 Dec 21:27). What you find goes into the 10 fixes; afterwards you only look again at what was fixed.

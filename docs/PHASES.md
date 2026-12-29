@@ -74,7 +74,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
 - [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] Human tasks, all **open** (H-143 is done): H-144 first, then H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (Brevo answered: it needs our confirmation, reply drafted 29 Dec), a look at Sentry since the 09:18 release
+- [ ] Human tasks, all **open** (H-143 is done): H-144 first, then H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (our confirmation sent 29 Dec; waits for Brevo to switch tracking off), a look at Sentry since the 09:18 release
 
 **Free, nobody has started**
 - [ ] One locked test account for Google's reviewers (W7) · B first
