@@ -614,6 +614,7 @@ export const MOVE_PLAN = {
   invoices: BILLING,
   invoiceCounter: BILLING,
   invoiceSettings: BILLING,
+  shopTaxNumbers: BILLING,
   creditNotes: BILLING,
   creditNoteCounter: BILLING,
   auditExportBatches: RECORD,

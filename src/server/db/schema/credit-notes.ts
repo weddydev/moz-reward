@@ -72,7 +72,8 @@ export const creditNotes = pgTable(
       sql`${t.number} = 'CN-' || ${t.year}::text || '-' || lpad(${t.seq}::text, greatest(5, length(${t.seq}::text)), '0')`,
     ),
     check("credit_notes_year_of_issue", sql`${t.year} = extract(year FROM ${t.issuedOn})`),
-    check("credit_notes_total", sql`${t.totalPence} BETWEEN 1 AND 10000000`),
+    // The highest limit of any currency (a credit note's currency is its invoice's); the guard caps it at the invoice.
+    check("credit_notes_total", sql`${t.totalPence} BETWEEN 1 AND 2000000000`),
     check(
       "credit_notes_vat_shape",
       sql`(${t.vatPence} IS NULL) = (${t.vatRateBps} IS NULL) AND (${t.vatRateBps} IS NULL OR ${t.vatRateBps} BETWEEN 1 AND 10000)`,

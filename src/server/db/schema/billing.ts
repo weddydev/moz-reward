@@ -30,6 +30,7 @@ import {
   text,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Currency } from "@/lib/money";
 import { LONDON_TZ } from "@/lib/time";
 import { id, timestamps, tz } from "./_columns";
 import { applications } from "./applications";
@@ -51,7 +52,12 @@ export type InvoiceSupplier = {
   vatNumber?: string;
 };
 /** The customer block: the shop's legal name and address at issue. */
-export type InvoiceCustomer = { legalName: string; address: string };
+export type InvoiceCustomer = {
+  legalName: string;
+  address: string;
+  /** IC-5: the shop's tax number at issue, outside the UK only and only when it gave one. */
+  taxNumber?: string;
+};
 
 /** An admin's note on an application (owner/support/finance; append-only). */
 export const applicationNotes = pgTable(
@@ -130,7 +136,10 @@ export const payments = pgTable(
       .notNull()
       .references(() => shops.id, { onDelete: "restrict" }),
     kind: text().$type<PaymentKind>().notNull(),
+    /** Minor units of `currency` (the `*_pence` names stay; docs/plans/countries.md step E). */
     amountPence: integer().notNull(),
+    /** IC-5: the currency of the shop's country, taken by the server; payments_guard (0165) refuses any other. */
+    currency: text().$type<Currency>().notNull().default("GBP"),
     method: text().$type<PaymentMethod>().notNull(),
     reference: text(),
     paidOn: date({ mode: "string" }).notNull(),
@@ -146,7 +155,12 @@ export const payments = pgTable(
     index("payments_shop_paid_idx").on(t.shopId, t.paidOn),
     index("payments_created_idx").on(t.createdAt),
     check("payments_kind", sql`${t.kind} IN ('activation', 'renewal')`),
-    check("payments_amount", sql`${t.amountPence} BETWEEN 1 AND 10000000`),
+    check("payments_currency", sql`${t.currency} IN ('GBP', 'SAR', 'INR', 'PKR')`),
+    // LISTING_PRICE_MAX (lib/money.ts) per currency.
+    check(
+      "payments_amount",
+      sql`${t.amountPence} BETWEEN 1 AND CASE ${t.currency} WHEN 'SAR' THEN 50000000 WHEN 'INR' THEN 1000000000 WHEN 'PKR' THEN 2000000000 ELSE 10000000 END`,
+    ),
     check("payments_method", sql`${t.method} IN ('bank_transfer', 'card', 'cash', 'other')`),
     check(
       "payments_reference_length",
@@ -170,6 +184,8 @@ export const invoices = pgTable(
     issuedOn: date({ mode: "string" }).notNull(),
     supplyDate: date({ mode: "string" }).notNull(),
     description: text().notNull(),
+    /** IC-5: its payment's currency (invoices_guard, 0165); credit notes follow their invoice. */
+    currency: text().$type<Currency>().notNull().default("GBP"),
     totalPence: integer().notNull(),
     netPence: integer().notNull(),
     vatPence: integer(),
@@ -195,6 +211,9 @@ export const invoices = pgTable(
       "invoices_number_shape",
       sql`${t.number} = 'MOZ-' || lpad(${t.seq}::text, greatest(6, length(${t.seq}::text)), '0')`,
     ),
+    check("invoices_currency", sql`${t.currency} IN ('GBP', 'SAR', 'INR', 'PKR')`),
+    // Outside the UK no UK VAT is charged, so no VAT line can be stored.
+    check("invoices_vat_gbp_only", sql`${t.currency} = 'GBP' OR ${t.vatPence} IS NULL`),
     check("invoices_total_positive", sql`${t.totalPence} >= 1`),
     check(
       "invoices_vat_shape",
@@ -256,6 +275,23 @@ export const invoiceSettings = pgTable(
       sql`${t.vatNumber} IS NULL OR ${t.vatNumber} ~ '^GB[0-9]{9}([0-9]{3})?$'`,
     ),
   ],
+);
+
+/**
+ * IC-5: the tax number (VAT, GST or NTN) of a shop outside the UK, for its invoices only. Not `shops.vat_number`: that
+ * column is on every customer receipt and in the public shop view, and a sole trader's number can be a personal ID.
+ * Read and written by the shop's owner and admin owner/finance alone (RLS, 0165); clearing it deletes the row.
+ */
+export const shopTaxNumbers = pgTable(
+  "shop_tax_numbers",
+  {
+    shopId: uuid()
+      .primaryKey()
+      .references(() => shops.id, { onDelete: "cascade" }),
+    taxNumber: text().notNull(),
+    updatedAt: tz().defaultNow().notNull(),
+  },
+  (t) => [check("shop_tax_numbers_shape", sql`${t.taxNumber} ~ '^[A-Z0-9-]{5,20}$'`)],
 );
 
 export type PlanRow = typeof plans.$inferSelect;

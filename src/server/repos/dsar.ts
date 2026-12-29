@@ -885,6 +885,7 @@ export const DSAR_EXCLUDED: Readonly<Record<string, string>> = {
   shop_hours: "shop opening hours",
   shop_receipt_counters: "shop receipt numbering",
   shop_suspensions: "admin actions on shops",
+  shop_tax_numbers: "a shop's tax number for its invoices (shop billing details)",
   shops: "shop profiles (named in each row as `shop`)",
   spatial_ref_sys: "PostGIS reference data",
   password_resets:
