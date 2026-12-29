@@ -17,8 +17,8 @@ export const PRIVACY_POLICY: LegalPage = {
   title: "Privacy Policy",
   summary:
     "What personal information Moz Rewards and the shops you join use, why, who sees it, how long it is kept and your rights.",
-  updated: "14 Dec 2026",
-  version: "2026-12-14",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -80,7 +80,8 @@ export const PRIVACY_POLICY: LegalPage = {
             '"Near me": if you tap it, your location or the postcode you type is used for that one search and never stored or logged. A postcode is looked up with postcodes.io (the postcode only).',
             "Support: when you contact us, a member of our team may look at the account details needed to help; every such look is recorded. Account recovery after lost access uses your member ID, the last shop you visited and your phone number, with a waiting period and a notice to your old email address.",
             "Rights requests and complaints: what you asked, the dates and the outcome, and any export file. Why: legal obligation.",
-            "Security records: an audit log of who did what to which record and when (with a hashed IP address), application logs with tokens, phone numbers, emails and codes removed, error reports with personal data removed before they leave our server, and encrypted backups. Why: security and fault finding (legitimate interests; legal obligation where it applies).",
+            "Security records: an audit log of who did what to which record and when (with a hashed IP address), application logs with tokens, phone numbers, emails and codes removed, error reports, and encrypted backups. Why: security and fault finding (legitimate interests; legal obligation where it applies).",
+            "Error reports: when a page goes wrong, your browser sends us a report with the error message, the page address, your last taps, page changes and network requests, which box you typed in (never what you typed), and your browser, operating system and sometimes device model. We take out the labels of what you tapped, and emails, phone numbers and sign-in codes where we recognise them, but an error message can still hold other text. Nothing is stored on your device for this. Why: fault finding (legitimate interests).",
           ],
         },
         {
@@ -154,7 +155,7 @@ export const PRIVACY_POLICY: LegalPage = {
           items: [
             "Each shop you join, as set out above.",
             "Other members, only where you choose: your leaderboard name and score, and a seller's number when a signed-in adult taps to reveal it on a Market listing.",
-            "Service providers who work for us under contract: Hostinger (our servers, in the UK), Cloudflare (network protection, the Turnstile bot check and file storage), Backblaze (our encrypted backups, stored in the EU; we hold the only key), Resend and Brevo (sign-in and service emails), Sentry (error reports, with personal data removed first), Google (if you sign in with Google) and your browser's push service (to deliver notifications).",
+            "Service providers who work for us under contract: Hostinger (our servers, in the UK), Cloudflare (network protection, the Turnstile bot check and file storage), Backblaze (our encrypted backups, stored in the EU; we hold the only key), Resend and Brevo (sign-in and service emails), Sentry (error reports, with the personal details we recognise removed first), Google (if you sign in with Google) and your browser's push service (to deliver notifications).",
             "Map tiles on a shop owner's settings page come from OpenStreetMap, and postcodes are looked up with postcodes.io; neither receives your account details.",
           ],
         },

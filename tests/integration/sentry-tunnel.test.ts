@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { POST } from "@/app/api/monitoring/route";
 import { BROWSER_SENTRY_DSN } from "@/lib/sentry-scrub";
 import {
   envelopeUrl,
@@ -156,6 +157,136 @@ describe("[P0-13] Sentry tunnel (/api/monitoring)", () => {
 
 describe("[P0-13] security review HIGH-1: the tunnel can't silence server reporting or burn the quota", () => {
   const always = (): Promise<boolean> => Promise.resolve(true);
+
+  it.each<[string, unknown]>([
+    ["breadcrumbs: {}", { breadcrumbs: {} }],
+    ["a breadcrumb that is null", { breadcrumbs: [null] }],
+    ["exception.values: {}", { exception: { values: {} } }],
+    ["an exception that is null", { exception: { values: [null] } }],
+    ["frames: {}", { exception: { values: [{ stacktrace: { frames: {} } }] } }],
+    ["transaction: {}", { transaction: {} }],
+    ["request.url: 5", { request: { url: 5 } }],
+    ["request: text", { request: "x" }],
+    ["an event that is a list", []],
+  ])(
+    "[P5-14] a malformed event (%s) is a 400: nothing thrown, so nothing reported, and no budget spent",
+    async (_shape, event) => {
+      const box = capture();
+      let budget = 0;
+      // An answer, not a rejection: Next's onRequestError (reportUnexpected) runs only for a handler that throws.
+      const res = await tunnelResponse(
+        post(envelope(BROWSER_SENTRY_DSN, [[{ type: "event" }, event]])),
+        { dsn: DSN, forward: box.forward, budget: () => Promise.resolve(++budget > 0) },
+      );
+      expect(res.status).toBe(400);
+      expect(box.calls).toHaveLength(0);
+      expect(budget).toBe(0);
+    },
+  );
+
+  it("[P5-14] an item header that is null, or a body cut off while it is sent, is a 400 too", async () => {
+    const nullHeader = [JSON.stringify({ dsn: BROWSER_SENTRY_DSN }), "null", "{}"].join("\n");
+    expect((await tunnelResponse(post(nullHeader), { dsn: DSN })).status).toBe(400);
+    const cut = new ReadableStream({
+      start: (c) => {
+        c.error(new Error("aborted"));
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/monitoring`, {
+      method: "POST",
+      headers: { origin: ORIGIN },
+      body: cut,
+      duplex: "half",
+    } as RequestInit);
+    expect((await POST(request)).status).toBe(400);
+  });
+
+  it("[P5-14] only the named fields of an event are forwarded, and no address keeps its query or invite code", async () => {
+    const box = capture();
+    const secret = "Jane Smith";
+    const page = "https://moz.example/s/shop?ref=INVITE42";
+    const event = {
+      event_id: "0123456789abcdef0123456789abcdef",
+      timestamp: 1_798_000_000.5,
+      platform: "javascript",
+      level: "error",
+      surprise: secret,
+      extra: { note: secret },
+      contexts: { state: { value: secret } },
+      request: { url: page, data: secret, headers: { "User-Agent": "UA", Cookie: secret } },
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "x is undefined",
+            surprise: secret,
+            mechanism: { type: "onerror", handled: false, data: { note: secret } },
+            stacktrace: {
+              frames: [
+                {
+                  filename: page,
+                  function: "render",
+                  lineno: 3,
+                  colno: 9,
+                  in_app: true,
+                  vars: { name: secret },
+                  context_line: secret,
+                  pre_context: [secret],
+                },
+              ],
+            },
+          },
+        ],
+      },
+      breadcrumbs: [
+        {
+          timestamp: 1_798_000_000,
+          category: "navigation",
+          data: { from: page, to: "/wallet", note: secret },
+        },
+        { category: "fetch", type: "http", data: { method: "GET", url: page, status_code: 500 } },
+      ],
+    };
+    const res = await tunnelResponse(
+      post(envelope(BROWSER_SENTRY_DSN, [[{ type: "event" }, event]])),
+      { dsn: DSN, forward: box.forward, budget: always },
+    );
+    expect(res.status).toBe(204);
+    const body = box.calls[0]?.body ?? "";
+    expect(body).not.toMatch(/Jane|INVITE42|surprise|context_line|"vars"/);
+    const sent = JSON.parse(body.split("\n")[2] ?? "{}") as Record<string, unknown>;
+    expect(sent).toMatchObject({
+      event_id: event.event_id,
+      timestamp: event.timestamp,
+      platform: "javascript",
+      level: "error",
+      request: { headers: { "user-agent": "UA" } },
+      exception: {
+        values: [
+          {
+            type: "TypeError",
+            value: "x is undefined",
+            mechanism: { type: "onerror", handled: false },
+            stacktrace: {
+              frames: [
+                {
+                  filename: "https://moz.example/s/shop",
+                  function: "render",
+                  lineno: 3,
+                  colno: 9,
+                  in_app: true,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      breadcrumbs: [
+        { category: "navigation", data: { to: "/wallet" } },
+        { category: "fetch", type: "http", data: { method: "GET", status_code: 500 } },
+      ],
+    });
+  });
 
   it("an envelope naming another DSN is refused before any budget is touched", async () => {
     let budgetCalls = 0;

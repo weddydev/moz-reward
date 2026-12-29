@@ -14,6 +14,16 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     );
     expect(scrubUrl("/wallet#access_token=abc")).toBe("/wallet");
     expect(scrubUrl("/plain")).toBe("/plain");
+    // [P5-14] A signed upload address (its breadcrumb would hold a link that still works for a while).
+    expect(
+      scrubUrl(
+        "https://r2.example/k.webp?X-Amz-Credential=abc&X-Amz-Expires=300&X-Amz-Signature=def",
+      ),
+    ).toBe(
+      "https://r2.example/k.webp?X-Amz-Credential=[redacted]&X-Amz-Expires=300&X-Amz-Signature=[redacted]",
+    );
+    // [P5-14] A member's invite code.
+    expect(scrubUrl("/s/shop?ref=INVITE42&tab=offers")).toBe("/s/shop?ref=[redacted]&tab=offers");
     expect(scrubUrl("not a url ?token=zzz")).not.toContain("zzz");
   });
 
@@ -86,6 +96,29 @@ describe("[P0-13] C-26: Sentry events carry no PII and no sign-in tokens", () =>
     });
   });
 
+  it("[P5-12] a click breadcrumb keeps the element, never its label, title or alt (they hold people's names)", () => {
+    const message = (text: string): string | undefined =>
+      scrubBreadcrumb({ category: "ui.click", message: text })?.message;
+    expect(message('ul[aria-label="Jane Smith: purchase history"] > li.py-3 > p')).toBe(
+      'ul[aria-label="[redacted]"] > li.py-3 > p',
+    );
+    expect(
+      message('div > button.m-btn[aria-label="Unblock Jane "JJ" [Smith]"][type="button"]'),
+    ).toBe('div > button.m-btn[aria-label="[redacted]"][type="button"]');
+    expect(message('a[title="Jane Smith"] > img[alt="Jane Smith"]')).toBe(
+      'a[title="[redacted]"] > img[alt="[redacted]"]',
+    );
+    // A field's name is ours, not the person's. A label with no end is dropped to the end.
+    expect(message('input[type="text"][name="shopName"]')).toBe(
+      'input[type="text"][name="shopName"]',
+    );
+    expect(message('button[aria-label="Unblock Jane Smi')).toBe('button[aria-label="[redacted]"]');
+    // The tunnel is public: a hostile message stays quick.
+    const started = performance.now();
+    message('[alt="'.repeat(10_000));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it("breadcrumbs: navigation and fetch URLs lose their tokens; console text is scrubbed", () => {
     expect(
       scrubBreadcrumb({
@@ -136,7 +169,8 @@ describe("[P0-13] security review 6: no token in stack frames, logentry, tags or
     });
     const text = JSON.stringify(event);
     expect(text).not.toMatch(/token=abc|jane|#frag/);
-    expect(text).toContain("confirm?token=[redacted]");
+    // The file's address without its query (P5-14).
+    expect(text).toContain('"filename":"https://moz.example/sign-in/confirm"');
     expect(event.tags).toEqual({ where: "x", note: "[redacted]" });
   });
 

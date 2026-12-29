@@ -115,6 +115,35 @@ describe("[P0-15] deploy env files", () => {
     expect(workflow).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY_");
   });
 
+  it("[P5-12] production sends browser error reports, staging doesn't: the image is built per environment (D5)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(workflow).toMatch(
+      /^ +NEXT_PUBLIC_SENTRY_ENABLED=\$\{\{ needs\.resolve\.outputs\.env == 'production' \}\}$/m,
+    );
+    // An image name per environment, so production's setting can't reach staging.
+    expect(workflow).toMatch(/^ +IMAGE: moz-rewards-\$\{\{ needs\.resolve\.outputs\.env \}\}:/m);
+    // Next inlines it: the build stage must have it before `next build`. Any other build leaves it off.
+    const dockerfile = readFileSync(path.join(root, "Dockerfile"), "utf8");
+    const build = dockerfile.slice(0, dockerfile.indexOf("next build"));
+    expect(build).toMatch(/^ARG NEXT_PUBLIC_SENTRY_ENABLED=false$/m);
+    expect(build).toMatch(/\bNEXT_PUBLIC_SENTRY_ENABLED=\$NEXT_PUBLIC_SENTRY_ENABLED\b/);
+  });
+
+  it("[P5-12] until launch staging has 300 of the shared 400 emails a day, production 100, in web and worker (D4, T-27)", () => {
+    const caps = (["production", "staging"] as const).map((env) => {
+      const file = path.join(root, "infra", "deploy", `${env}.env`);
+      const settings = parseConfig(readFileSync(file, "utf8"));
+      const cap = settings.get("EMAIL_DAILY_CAP");
+      for (const role of ["web", "worker"])
+        expect(buildEnv(env, role, settings, fullSecrets()).split("\n"), role).toContain(
+          `EMAIL_DAILY_CAP=${cap ?? "missing"}`,
+        );
+      return Number(cap);
+    });
+    // One pair of accounts: Resend's 100 and Brevo's 300 a day. T-27 moves nearly all to production at launch.
+    expect(caps).toEqual([100, 300]);
+  });
+
   it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {
     const set = parseConfig("APP_URL=https://staging.example.com\nANDROID_CERT_FINGERPRINTS=AB:CD");
     expect(buildEnv("staging", "web", set, fullSecrets())).toMatch(

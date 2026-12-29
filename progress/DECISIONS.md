@@ -11,6 +11,11 @@ Template:
 Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so the deploy script must refuse a malformed one (step C). Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
 Why: docs/plans/private-production.md; a half-read list or a page that differs for a real code would tell a stranger something.
 Consequence / revisit when: production opens (`SITE_ACCESS=open`). With the setting absent, staging, tests and laptops are unchanged.
+## 2026-12-29 — Emails a day: staging 300, production 100 until launch; browser error reports on in production (D4, D5)
+
+Decision: (1) `EMAIL_DAILY_CAP` is 300 on staging and 100 on production; before launch production gets nearly all (T-27). talha.syed left the split to Claude; this replaces 300 for production and 100 for staging. (2) `NEXT_PUBLIC_SENTRY_ENABLED` is a build arg, true for production only; staging builds its own image, so its browser reports stay off. (3) Error reports lose the clicked element's `aria-label`, `title` and `alt`, and our tunnel forwards named fields only.
+Why: (1) both use the same Resend and Brevo accounts, 400 a day together; staging is in use, and production needs enough to be tested properly. (3) Labels such as "Unblock <name>" would have gone to Sentry.
+Consequence / revisit when: the caps are our own counts of both providers. On a day staging uses up Resend's 100, production's reset mail (Resend only) fails; accepted while production is private.
 
 ## 2026-12-29 — Countries and rating flow built in full now; finish fast (human talha.syed)
 

@@ -2,12 +2,13 @@
  * Sentry PII scrubbing (P0-13, C-26; SECURITY §7: no personal data or tokens leave in error reports). Shared by
  * the browser SDK (lazy-loaded) and the server/worker SDK, so it is plain TypeScript with no imports. Applied in
  * `beforeSend` and `beforeBreadcrumb`; the browser's events pass the tunnel route as they were scrubbed here.
- *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig, a search's q
- *    and any name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
+ *  - URLs: sensitive query parameters (token, code, otp, state, email, phone, password, secret, key, sig, a search's q,
+ *    an invite's ref and any name containing token/code) are replaced; the fragment is dropped (OAuth tokens can sit there).
  *  - Free text: emails, phone numbers (10+ digits in a run with spaces, dots, dashes, slashes or brackets between: a
  *    UK number national, spaced or E.164, e.g. a revealed seller number in a click breadcrumb, P4-03 §9 MUST 2; or 9
  *    starting with 5, a Saudi mobile without its 0),
  *    bearer tokens and sensitive URL parameters.
+ *  - Click breadcrumbs: an element's `aria-label`, `title` and `alt` are replaced ("Unblock <name>").
  *  - Events: no `user`, no cookies, no body, no query string; headers reduced to the request id + user agent.
  */
 import { redactBoundValues } from "./bound-values";
@@ -44,7 +45,7 @@ export const sentryDataCollection = (): DataCollection => ({
   frameContextLines: 0,
 });
 const SENSITIVE_PARAM =
-  /^(q|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password/i;
+  /^(q|ref|token|code|otp|state|email|phone|password|secret|key|sig|signature)$|token|code|secret|password|signature|credential/i;
 const SENSITIVE_KEY =
   /(email|phone|token|code|password|secret|cookie|authorization|otp|name|address|endpoint|p256dh|^auth$|^keys$|ip_?hash|fp_?hash|^details?$)/i;
 /** P4-08 (S4): a position is hidden whatever its type (coordinates are numbers, which the key rule above keeps). */
@@ -55,6 +56,11 @@ const KEPT_HEADERS = new Set(["x-request-id", "user-agent"]);
 const EMAIL = /(?<![^\s@"'<>()])[^\s@"'<>()]+@[^\s@"'<>()]+\.[^\s@"'<>()]+/g;
 const BEARER = /\b(Bearer)\s+[^\s)"']+/gi;
 const PARAM_IN_TEXT = /([?&]([^=\s&#]{1,256})=)([^&\s#)"']+)/g;
+/**
+ * The SDK describes a clicked element with these attributes. An attribute ends at a `"]` followed by the next part;
+ * with no such end it runs to the end of the text, so a match never fails and long text stays quick.
+ */
+const LABEL_ATTRIBUTE = /\[(aria-label|title|alt)="[^]*?(?:"\](?=\[| > |$)|$)/g;
 const LONG_DIGITS = /\p{Nd}{10,}/gu;
 /**
  * Request ids and other UUIDs are not PII, but a random one can hold 10+ digits in a row and look like a
@@ -97,6 +103,9 @@ export function scrubUrl(url: string): string {
   return scrubText(out.replace(/\?$/, ""));
 }
 
+/** A stack frame's address says which file: its query is never needed. */
+const scrubFrameUrl = (url: string): string => scrubUrl(url.replace(/[?#].*$/s, ""));
+
 /** Strings scrubbed at any depth; with `byKey`, values under personal-looking keys are replaced too. */
 function scrubDeep(value: unknown, byKey = true, depth = 0): unknown {
   if (depth > 6) return "[truncated]";
@@ -118,7 +127,8 @@ type Crumb = { message?: string; data?: Record<string, unknown>; category?: stri
 
 export function scrubBreadcrumb<B extends Crumb>(crumb: B): B | null {
   const out = { ...crumb };
-  if (typeof out.message === "string") out.message = scrubText(out.message);
+  if (typeof out.message === "string")
+    out.message = scrubText(out.message.replace(LABEL_ATTRIBUTE, `[$1="${REDACTED}"]`));
   if (out.data) {
     const data: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(out.data)) {
@@ -192,8 +202,12 @@ export function scrubEvent<E extends object>(event: E): E {
                 // An inline script's frames carry the page URL (e.g. /sign-in/confirm?token=…).
                 frames: v.stacktrace.frames.map((f) => ({
                   ...f,
-                  ...(typeof f.filename === "string" ? { filename: scrubUrl(f.filename) } : {}),
-                  ...(typeof f.abs_path === "string" ? { abs_path: scrubUrl(f.abs_path) } : {}),
+                  ...(typeof f.filename === "string"
+                    ? { filename: scrubFrameUrl(f.filename) }
+                    : {}),
+                  ...(typeof f.abs_path === "string"
+                    ? { abs_path: scrubFrameUrl(f.abs_path) }
+                    : {}),
                 })),
               },
             }

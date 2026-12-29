@@ -19,8 +19,8 @@ Names from `gh secret list` (29 Dec) against `scripts/deploy-env.mjs` and `src/s
 | Bucket names, region, `cdn.` address, `AUDIT_S3_BUCKET` in `production.env` | **missing on main**, right on `wip/fu-B-signout` (H-141). Without them the deploy passes, with no uploads | Lane B lands it |
 | Addresses, proxy, email, `VAPID_SUBJECT`, `SECURITY_*`, `MAINTENANCE=on` in `production.env` | present, match the schema | – |
 | `BACKUPS_ENABLED`, `SYNTHETIC_ENABLED` | absent, correct for now (7.6, 7.7) | Lane A |
-| `EMAIL_DAILY_CAP` | **absent in both environments**: each counts 400 a day for itself, on the same Resend and Brevo accounts (100 + 300) | D4, lane A |
-| `NEXT_PUBLIC_SENTRY_ENABLED` | **not passed** by `Dockerfile` or `deploy.yml`: browser errors are off in every built image, server errors work | D5, lane A |
+| `EMAIL_DAILY_CAP` | built on `wip/fu-A-w2`: staging 300, production 100 until launch (T-27), on the same Resend and Brevo accounts (100 + 300) | D4, lands with the next release |
+| `NEXT_PUBLIC_SENTRY_ENABLED` | built on `wip/fu-A-w2`: on in production's image, off in staging's (one image per environment) | D5, lands with the next release |
 | `ADMIN_IP_ALLOWLIST` | never passed (known, FOLLOWUPS) | D6 |
 | `NEXT_PUBLIC_UMAMI_*`, `ANDROID_CERT_FINGERPRINTS`, `PLAY_STORE_URL`, `DATA_ENCRYPTION_OLD_KEYS` | absent, fine for now | later |
 | Break-glass admin (H-105, second half) | **missing**: its mailbox isn't chosen. No other way to make production's first admin was found | D7, then Badshah |
@@ -164,7 +164,7 @@ Today there is no sign-up switch, invite list or bypass in the code. Customers a
 | D1 | How production is closed to strangers | B; the maintenance page stays until it is live | "Whichever is best", not much work, and mostly Claude's work: **B**, kept small |
 | D2 | Yes to the server session, and which quiet hour, with Badshah reachable for the passphrase; a few seconds of staging downtime accepted | first evening both are free, finished before 02:00 UK | **Yes, at any hour**: staging is not in use right now and this must not hold us up. The freeze, the backup and the counts stay, and so does the 02:15 to 04:45 UK gap (the server's own backup and reboot). Holds until talha.syed says staging is in use again |
 | D3 | May 7.0 to 7.5 follow on another day without a new yes | yes, if point 5 ended with an equal count | **Yes**, on the condition suggested |
-| D4 | Split the shared daily email limit | production 300, staging 100 | **Left to Claude by talha.syed, 29 Dec: staging 300, production 100 until launch;** then production gets nearly all of it |
+| D4 | Split the shared daily email limit | production 300, staging 100 | **Left to Claude by talha.syed, 29 Dec: staging 300, production 100 until launch;** then production gets nearly all of it (T-27) |
 | D5 | Browser error reports on for production before the page comes off | yes | **Yes** |
 | D6 | Limit admin sign-in to known IP addresses | not while private; two-step stays | **No**, not wanted; two-step sign-in stays |
 | D7 | Mailbox of the break-glass admin (question 11) | the shared Gmail behind `security@` | **The shared test mailbox for now**; after launch it goes to the client (T-26, C-234) |

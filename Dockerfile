@@ -27,9 +27,12 @@ COPY . .
 ARG APP_ENV=production
 ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=""
 ARG NEXT_PUBLIC_VAPID_PUBLIC_KEY=""
+# Browser error reports: deploy.yml turns them on for production only (D5, 29 Dec 2026).
+ARG NEXT_PUBLIC_SENTRY_ENABLED=false
 ENV APP_ENV=$APP_ENV \
     NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY \
     NEXT_PUBLIC_VAPID_PUBLIC_KEY=$NEXT_PUBLIC_VAPID_PUBLIC_KEY \
+    NEXT_PUBLIC_SENTRY_ENABLED=$NEXT_PUBLIC_SENTRY_ENABLED \
     NEXT_OUTPUT=standalone
 # Web: .next/standalone (server.js + traced node_modules). Worker and CLIs: dist/cli/*.mjs (scripts/bundle-cli.ts).
 RUN pnpm exec next build && pnpm exec tsx scripts/bundle-cli.ts
