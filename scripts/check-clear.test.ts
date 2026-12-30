@@ -7,6 +7,8 @@ const PROGRESS = [
 ].join("\n");
 const LOG = "## 2026-11-11 (13:40–14:20 IST) — P0 — step B\nDone: …";
 
+const PHASES = "## Where we are now\n\n**Updated: 11 Nov 2026, 14:20 IST, lane A.** This part …";
+
 const facts = (over: Partial<ClearFacts> = {}): ClearFacts => ({
   today: "2026-11-11",
   branch: "wip/P0-09",
@@ -18,6 +20,7 @@ const facts = (over: Partial<ClearFacts> = {}): ClearFacts => ({
   head: "a3246f9",
   progress: PROGRESS,
   sessionLog: LOG,
+  phases: PHASES,
   ...over,
 });
 const failing = (f: ClearFacts): string[] =>
@@ -48,6 +51,22 @@ describe("[P0-17] clear:check (safe to /clear)", () => {
     ],
   ] as const)("fails on %s", (_name, over, check) => {
     expect(failing(facts(over))).toContain(check);
+  });
+  // 29 Dec 2026: talha.syed follows the work in PHASES.md (CLAUDE.md "PHASES.md is the tracker").
+  it.each([
+    ["dated yesterday", PHASES.replace("11 Nov", "10 Nov")],
+    ["dated the 1st, not the 11th", PHASES.replace("11 Nov", "1 Nov")],
+    ["without its Updated line", "# PHASES"],
+    ["with today's date only in another line", `${PHASES.replace("11 Nov", "9 Nov")}\n11 Nov 2026`],
+  ])("fails on a PHASES tracker %s", (_name, phases) => {
+    expect(failing(facts({ phases }))).toEqual(["PHASES tracker on origin/main updated today"]);
+  });
+  it("reads the tracker's date on a one-digit day", () => {
+    const today = "2026-12-01";
+    const phases = PHASES.replace("11 Nov", "1 Dec");
+    expect(failing(facts({ today, phases }))).not.toContain(
+      "PHASES tracker on origin/main updated today",
+    );
   });
   // 29 Dec 2026: the next chat opened in a folder with old rules, and the check had said SAFE.
   it("fails when the folder the next chat opens in has older rules than origin/main", () => {
