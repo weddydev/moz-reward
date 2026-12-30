@@ -70,7 +70,8 @@ function publish(): void {
       if (more === "") return now;
       const joined = burstWrote[region] && now !== "" ? `${now} ${more}` : more;
       burstWrote[region] = true;
-      return joined;
+      // The same words again within the second: unchanged text is not read out, so a no-break space comes or goes.
+      return joined === now ? `${joined}\u00A0` : joined;
     };
     polite = next("polite", polite, say(false));
     assertive = next("assertive", assertive, say(true));
@@ -134,7 +135,7 @@ const subscribe = (l: () => void) => {
 };
 const getSnapshot = () => snapshot;
 
-function ToastView({ item }: { item: ToastItem }) {
+function ToastView({ item, giveFocusBack }: { item: ToastItem; giveFocusBack: () => void }) {
   const ref = useRef<HTMLLIElement>(null);
   const { action } = item;
   const sticky = action !== undefined;
@@ -270,6 +271,7 @@ function ToastView({ item }: { item: ToastItem }) {
           onClick={() => {
             // A second press while it leaves does nothing.
             if (item.leaving) return;
+            giveFocusBack();
             dismissToast(item.id);
             action.onPress();
           }}
@@ -283,6 +285,7 @@ function ToastView({ item }: { item: ToastItem }) {
       <button
         type="button"
         onClick={() => {
+          giveFocusBack();
           if (!item.leaving) action?.onDismiss?.();
           dismissToast(item.id);
         }}
@@ -302,6 +305,12 @@ function ToastView({ item }: { item: ToastItem }) {
 
 export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element {
   const { visible, polite, assertive } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const list = useRef<HTMLOListElement>(null);
+  /** What had the focus before it came to the toasts: a toast closed from the keyboard gives it back (WCAG 2.4.3). */
+  const cameFrom = useRef<HTMLElement | null>(null);
+  const giveFocusBack = (): void => {
+    if (list.current?.contains(document.activeElement)) cameFrom.current?.focus();
+  };
   return (
     <>
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
@@ -315,9 +324,18 @@ export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element
         aria-label="Notifications"
         className="[--toast-bottom:max(var(--fixed-bottom),calc(20px+env(safe-area-inset-bottom,0px)))]"
       >
-        <ol className="m-toasts" data-parity={parity}>
+        <ol
+          ref={list}
+          className="m-toasts"
+          data-parity={parity}
+          onFocus={(e) => {
+            const from = e.relatedTarget;
+            if (from instanceof HTMLElement && !e.currentTarget.contains(from))
+              cameFrom.current = from;
+          }}
+        >
           {visible.map((t) => (
-            <ToastView key={t.id} item={t} />
+            <ToastView key={t.id} item={t} giveFocusBack={giveFocusBack} />
           ))}
         </ol>
       </section>

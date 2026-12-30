@@ -220,7 +220,7 @@ export function Tabs<T extends string>({
                 ref={(el) => {
                   refs.current[i] = el;
                 }}
-                id={`${base}-tab-${t.value}`}
+                id={`${base}-tab-${String(i)}`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
@@ -250,7 +250,7 @@ export function Tabs<T extends string>({
           ref={panel}
           id={`${base}-panel`}
           role="tabpanel"
-          aria-labelledby={`${base}-tab-${value}`}
+          aria-labelledby={`${base}-tab-${String(index)}`}
           tabIndex={0}
           className="m-tabpanel"
         >

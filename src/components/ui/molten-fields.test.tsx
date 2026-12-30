@@ -112,6 +112,22 @@ describe("[PD-06] Tabs", () => {
     for (const tab of screen.getAllByRole("tab")) expect(tab).toBeEnabled();
   });
 
+  it("[W6] the panel is named by its tab, also when a value has a space or none is chosen", () => {
+    const items = [
+      { value: "all shops", label: "All" },
+      { value: "near me", label: "Near me" },
+    ];
+    const tabs = (value: string): React.JSX.Element => (
+      <Tabs label="Shops" items={items} value={value} onChange={() => undefined}>
+        <p>x</p>
+      </Tabs>
+    );
+    const { rerender } = render(tabs("near me"));
+    expect(screen.getByRole("tabpanel", { name: "Near me" })).toBeInTheDocument();
+    rerender(tabs("gone"));
+    expect(screen.getByRole("tabpanel", { name: "All" })).toBeInTheDocument();
+  });
+
   it("[PD-06] 2 and 4 tabs: --n follows, the pill moves to the chosen one", () => {
     const two = [
       { value: "a", label: "One" },

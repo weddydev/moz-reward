@@ -146,6 +146,65 @@ describe("[P0-09] toast", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/^Offline$/);
   });
 
+  it("[W6] the same message again within the second: the region's text changes, so it is read again", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    const texts: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      act(() => {
+        toast("Link copied");
+      });
+      texts.push(screen.getByRole("status").textContent);
+      advance(100);
+    }
+    expect(texts.map((t) => t.trim())).toEqual(["Link copied", "Link copied", "Link copied"]);
+    expect(texts[1]).not.toBe(texts[0]);
+    expect(texts[2]).not.toBe(texts[1]);
+  });
+
+  it("[W6] dismissed from the keyboard: focus goes back to where the person was", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      toast("First");
+      toast("Second");
+    });
+    const save = screen.getByRole("button", { name: "Save" });
+    const [first, second] = screen.getAllByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      first?.focus();
+      second?.focus();
+    });
+    fireEvent.click(second as HTMLElement);
+    expect(save).toHaveFocus();
+  });
+
+  it("[W6] dismissed without the focus being in it: focus stays where it is", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <input aria-label="Name" />
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      screen.getByRole("button", { name: "Save" }).focus();
+      dismiss.focus();
+      screen.getByRole("textbox").focus();
+    });
+    fireEvent.click(dismiss);
+    expect(screen.getByRole("textbox")).toHaveFocus();
+  });
+
   it("clears the announcement after a second so it is not read twice", () => {
     vi.useFakeTimers();
     render(<Toaster />);
