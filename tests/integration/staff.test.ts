@@ -9,7 +9,7 @@ import { storeStepUpGrant } from "@/server/auth/step-up";
 import { loadPrincipal } from "@/server/authz/principal";
 import { mintShopScope, systemScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { privilegedWithoutTotp } from "@/server/db/demo-seed";
+import { privilegedTotpCheck, privilegedWithoutTotp } from "@/server/db/demo-seed";
 import {
   accounts,
   auditLogs,
@@ -423,7 +423,11 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
     const owner = await ownerOf(shop.id);
     const email = fakeEmail("resend");
     const first = await invite(owner, email);
-    const re = await resendInvite(owner, { inviteId: first.inviteId, ip: IP });
+    const re = await resendInvite(owner, {
+      inviteId: first.inviteId,
+      sessionId: undefined,
+      ip: IP,
+    });
     expect(re.emailSent).toBe(true);
     const mail = await latestEmailTo(email);
     const token2 = /token=([A-Za-z0-9_-]{43})/.exec(mail.text)?.[1] ?? "";
@@ -444,6 +448,34 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
     ).toBe("NOT_FOUND");
   });
 
+  it("[P2-04] re-sending an owner invite needs the step-up; without it the old link and its expiry stay as they were", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    await grant(owner);
+    const { inviteId } = await inviteStaff(owner, {
+      email: fakeEmail("co-owner-resend"),
+      role: "owner",
+      perAwardLimit: null,
+      canRevealPhone: false,
+      sessionId: sid(owner),
+      ip: IP,
+    });
+    const expired = new Date(Date.now() - 60_000);
+    await db()
+      .update(staffInvites)
+      .set({ expiresAt: expired })
+      .where(eq(staffInvites.id, inviteId));
+    const before = await inviteRow(inviteId);
+    const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+    expect(await codeOf(resend)).toBe("MFA_REQUIRED");
+    expect(await inviteRow(inviteId)).toEqual(before);
+    await grant(owner);
+    expect((await resend()).emailSent).toBe(true);
+    const after = await inviteRow(inviteId);
+    expect(after.sendCount).toBe(2);
+    expect(after.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
   it("an owner can't touch another shop's invites or team", async () => {
     const shopA = await makeShop();
     const shopB = await makeShop();
@@ -452,7 +484,9 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
     const { inviteId } = await invite(ownerA, fakeEmail("cross"));
     const staffA = await staffOf(shopA.id);
     expect(await codeOf(() => revokeInvite(ownerB, { inviteId, ip: IP }))).toBe("NOT_FOUND");
-    expect(await codeOf(() => resendInvite(ownerB, { inviteId, ip: IP }))).toBe("NOT_FOUND");
+    expect(
+      await codeOf(() => resendInvite(ownerB, { inviteId, sessionId: sid(ownerB), ip: IP })),
+    ).toBe("NOT_FOUND");
     expect(
       await codeOf(() =>
         updateStaffMember(ownerB, {
@@ -657,7 +691,7 @@ describe("[P2-04] owner: team changes", () => {
           ip: IP,
         }),
       ),
-      codeOf(() => resendInvite(asStaff, { inviteId, ip: IP })),
+      codeOf(() => resendInvite(asStaff, { inviteId, sessionId: sid(asStaff), ip: IP })),
       codeOf(() => revokeInvite(asStaff, { inviteId, ip: IP })),
       codeOf(() =>
         updateStaffMember(asStaff, {
@@ -1238,5 +1272,32 @@ describe("[P2-04] sweep and seed check", () => {
     const owner = await ownerOf(shop.id);
     await invite(owner, lonely.email);
     expect(await privilegedWithoutTotp(db())).not.toContain(lonely.email);
+  });
+
+  it("[W6] an open invite doesn't hide an active team or admin account without TOTP: reported, never a stopped deploy", async () => {
+    const check = () => privilegedTotpCheck(db());
+    const owner = await ownerOf((await makeShop()).id);
+    // Between setting a password and enrolling: not on a team yet, so nothing to say.
+    const joining = await makeUser();
+    await invite(owner, joining.email);
+    expect((await check()).onTeamUnderInviteIds).not.toContain(joining.id);
+
+    // Already on another shop's team (or an admin): flagged while no invite is open, reported while one is.
+    const member = await makeUser();
+    await makeStaff((await makeShop()).id, member.id, "staff");
+    const admin = await makeUser();
+    await makeAdmin(admin.id, "support");
+    for (const u of [member, admin]) {
+      const before = await check();
+      expect(before.unprotectedIds).toContain(u.id);
+      expect(before.onTeamUnderInviteIds).not.toContain(u.id);
+      await invite(owner, u.email);
+      const after = await check();
+      expect(after.unprotectedIds).not.toContain(u.id);
+      expect(after.onTeamUnderInviteIds).toContain(u.id);
+      // With two-step on there is nothing to report.
+      await withTotp(u.id);
+      expect((await check()).onTeamUnderInviteIds).not.toContain(u.id);
+    }
   });
 });

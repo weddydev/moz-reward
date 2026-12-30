@@ -7,6 +7,7 @@ import {
   assertSeedAllowed,
   excludeLoadSeedStaff,
   loadSeedNote,
+  teamUnderInviteNote,
 } from "./seed";
 
 const LOCAL = "postgres://moz:moz@localhost:5432/moz";
@@ -137,6 +138,16 @@ describe("[P2-16] db:seed leaves the load seed's staff out of the C-07 check onl
     expect(note).toMatch(
       /^\[db\] 20 load-seed staff account\(s\) without two-step verification left out/,
     );
+    expect(note).not.toMatch(/@/);
+  });
+});
+
+describe("[W6] db:seed reports team accounts without two-step that an open invite covers", () => {
+  it("a count and the user ids, never an email; absent when there are none", () => {
+    expect(teamUnderInviteNote([])).toBeNull();
+    const note = teamUnderInviteNote(["0193a1b2-0000-7000-8000-000000000004"]) ?? "";
+    expect(note).toMatch(/^\[db\] warning: 1 active staff\/admin account\(s\)/);
+    expect(note).toContain("0193a1b2-0000-7000-8000-000000000004");
     expect(note).not.toMatch(/@/);
   });
 });

@@ -727,6 +727,7 @@ describe("[PX-01] clear:check reads the lane block in parallel mode", () => {
     head: "ab31274",
     progress,
     sessionLog: "## 2026-12-04 (18:00) — lane A — checkpoint",
+    phases: "**Updated: 4 Dec 2026, 18:00 IST, lane A.** …",
     parallel: PARALLEL,
     user: "talha.syed",
     ...over,

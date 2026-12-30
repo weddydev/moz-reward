@@ -224,9 +224,11 @@ describe("[P2-10] restricted mode is enforced server-side (PRODUCT §15)", () =>
       ip: IP,
     });
     await planFor(t.shopId, -10);
-    expect(await codeOf(() => resendInvite(t.owner, { inviteId: inv.inviteId, ip: IP }))).toBe(
-      "PLAN_RESTRICTED",
-    );
+    expect(
+      await codeOf(() =>
+        resendInvite(t.owner, { inviteId: inv.inviteId, sessionId: undefined, ip: IP }),
+      ),
+    ).toBe("PLAN_RESTRICTED");
     expect(
       await codeOf(() => revokeInvite(t.owner, { inviteId: inv.inviteId, ip: IP })),
     ).toBeUndefined();

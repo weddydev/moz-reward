@@ -15,6 +15,7 @@ import {
 import { readUserFirstName, userEmailById } from "@/server/repos/users";
 import { newInviteToken } from "@/server/security/invite-token";
 import { audit } from "@/server/services/audit";
+import { JobDeferral } from "./defer";
 
 /*
  * The admin team's mail jobs (P2-15; plan §2, design check MEDIUM 9). Kept apart from services/admin-team.ts on
@@ -125,16 +126,38 @@ export async function sendAdminTeamNotice(payload: AdminTeamNotice): Promise<"se
 }
 
 /**
- * Job `email:admin-owner-alert`: an owner was invited, or a second factor was reset (P5-14: a shop member's too); every other active owner is
- * told (MEDIUM 9). One mail per owner; a retry after a partial send may repeat a notice (harmless, never lost).
+ * Jobs `email:admin-owner-alert` (an owner was invited, or a second factor was reset; P5-14: a shop member's too) and
+ * `email:admin-owner-changed` (`targetUserId` became or stopped being an owner): every other active owner is told
+ * (MEDIUM 9), never the one who did it or the target, who has a notice of their own. One mail per owner. Every address
+ * is tried before a provider error fails the job, so one that always fails can't keep the alert from the others; the
+ * retry may repeat a notice (harmless, never lost). Over the day's budget the job is parked at once, as it holds for all.
  */
 export async function sendAdminOwnerAlert(payload: {
   event: AdminOwnerAlert;
   exceptUserId: string;
+  targetUserId?: string;
 }): Promise<number> {
-  const owners = await readOtherOwnerEmails(READ, payload.exceptUserId);
+  const except = [payload.exceptUserId, payload.targetUserId].filter((id) => id !== undefined);
+  const owners = await readOtherOwnerEmails(READ, except);
+  if (owners.length === 0) {
+    log().warn({ event: payload.event }, "admin owner alert: no other active owner to tell");
+    return 0;
+  }
+  const failures: unknown[] = [];
   for (const email of owners) {
-    await sendTemplateFromJob("admin-owner-alert", email, { event: payload.event });
+    try {
+      await sendTemplateFromJob("admin-owner-alert", email, { event: payload.event });
+    } catch (err) {
+      if (err instanceof JobDeferral) throw err;
+      failures.push(err);
+    }
+  }
+  if (failures.length > 0) {
+    log().warn(
+      { event: payload.event, failed: failures.length, owners: owners.length },
+      "admin owner alert: some owners were not mailed; the job is retried",
+    );
+    throw failures[0];
   }
   return owners.length;
 }

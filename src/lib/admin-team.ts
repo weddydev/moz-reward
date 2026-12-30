@@ -22,7 +22,12 @@ export const ADMIN_OWNER_ALERTS = [
   "second_factor_reset",
   "staff_second_factor_reset",
   "password_reset",
+  "owner_promoted",
+  "owner_demoted",
+  "owner_removed",
 ] as const;
+/** The alerts about an owner's own place on the team (job `admin-owner-changed`). */
+export const ADMIN_OWNER_CHANGES = ["owner_promoted", "owner_demoted", "owner_removed"] as const;
 export type AdminOwnerAlert = (typeof ADMIN_OWNER_ALERTS)[number];
 
 /** Invite lives (design check MEDIUM 8): a `join` invite 72 h, a re-enrolment invite 24 h, from each (re-)send. */
