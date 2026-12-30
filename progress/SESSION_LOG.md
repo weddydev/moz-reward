@@ -1,3 +1,9 @@
+## 2026-12-31 (03:28 IST) — lane A — autopilot: W6 second and third batch on staging
+- Landed `2e38c7c93` (CI 52832616354 green on `33b47d345`, attempt 2: WebKit shard 5/8 was cut off at 45 min on a slow runner, no failure), Deploy 52847280684 success, no migration.
+- Staging: counts unchanged except audit logs, verifications and one new heartbeat; 0 errors in five containers for 8 minutes; 9 public pages opened at phone size without a page error. Signed-in pages, Sentry: NOT VERIFIED.
+- Skipped: a second full `gate:task` after the third batch joined (it had its own unit and integration tests, and CI ran everything).
+- `wip/fu-A-a11y` `178e1d2ee`: 8 accessibility items, reviewed, two MEDIUMs fixed, E2E 306 and 120 passed; CI 52843434011 running with 10 WebKit shards.
+
 ## 2026-12-31 (01:36 IST) — lane A — autopilot: countries release 2 on staging
 - Landed `b5045dc40` (CI 52821602595 green on `1be00a232`), main CI 52827822603 green, Deploy 52828565288 success, migrations 163 → 168.
 - Staging: counts equal to `count-before.txt` except audit logs, verifications and the new tables; 0 errors in web, worker, Postgres and Caddy logs for 8 minutes; 9 public pages opened at phone size without a page error; `/join` shows ₹1,999 for India. Signed-in pages, Sentry: NOT VERIFIED.

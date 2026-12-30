@@ -45,10 +45,11 @@ In work.
 - **Countries release 2 is live on staging since 01:33**, checked: no data lost, no errors, all four countries in the application form. Left: a signed-in look, a real phone, Sentry
 - Server: logs are now kept 180 days, as the new Privacy Policy says (01:43, one change, nothing restarted, no log lost). Badshah's own server sign-in after it is not tried; the keys didn't change
 - Fourth batch, accessibility, built: today's opening hours are read out, focus stays where it was after messages and pop-ups, address labels fit at 200% text, a visible focus ring on dark cards. Reviewed, last fixes running
+- **The small release (16 lines) is on staging since 03:25,** checked: data unchanged, no errors, public pages fine. A signed-in look and Sentry are left
 - 02:37: one Safari test part ran out of its 45 minutes on a slow machine, no test failed; re-run, and CI gets ten parts instead of eight
 - Third batch built, `wip/fu-A-shopfix2`: backup check with time-outs, footer on the unknown-shop page, smaller photo previews, an alert when the demo sign-in check fails
 ### Skipped, to be faster
-- none
+- The full local gate a second time after the third batch joined the small release; CI ran everything
 ### Parked (needs you)
 - Server work step 8: H-145, Badshah, 10 minutes in Cloudflare. Steps 9 and 10 follow it, by Claude
 ### Decisions to review
