@@ -409,7 +409,6 @@ test("[P1-02] install on iPhone (fix-qa-1212) Safari: the Add to Home Screen ste
   browser,
   baseURL,
   request,
-  shoot,
 }) => {
   const { shopCode } = await seedShop(request, { status: "active", details: true });
   const iphone = await newClientContext(browser, baseURL ?? "", {
@@ -425,7 +424,12 @@ test("[P1-02] install on iPhone (fix-qa-1212) Safari: the Add to Home Screen ste
     await install.click();
     const steps = page.getByTestId("install-ios-steps");
     await expect(steps).toContainText("Add to Home Screen");
-    await shoot("landing-install-ios-390", { fullPage: false });
+    // Not the `shoot` fixture: it captures the test's own page, which stays blank here.
+    await page.screenshot({
+      path: `.artifacts/screens/P1-02/landing-install-ios-390--${test.info().project.name}.png`,
+      animations: "disabled",
+      caret: "initial",
+    });
   } finally {
     await iphone.close();
   }
