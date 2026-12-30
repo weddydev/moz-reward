@@ -55,6 +55,8 @@ const StackStill = dynamic(() => loadEngine().then((m) => m.StackStill), {
 
 /** Bars in the still: enough to reach the foot of its card at its tallest (520 px). */
 const STILL_BARS = 18;
+/** More bars than any card can show. */
+const STILL_MAX = 40;
 
 /** From md up the start and game-over screens are two columns (game.css). */
 const WIDE = "(min-width: 768px)";
@@ -564,7 +566,8 @@ export function GamePage({
         <div className="m-game-panel" data-testid="game-over" ref={overPanel}>
           {wide ? (
             <div className="m-game-aside m-game-in" style={riseAt(0)}>
-              <StackStill height={Math.max(STILL_BARS, Math.min(phase.result.score + 1, 40))} />
+              {/* The stack that was built: the first bar and one per point (a taller one runs off the card's foot). */}
+              <StackStill height={Math.min(phase.result.score + 1, STILL_MAX)} over />
             </div>
           ) : null}
           <div className="m-game-side">
