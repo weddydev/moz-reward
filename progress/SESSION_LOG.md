@@ -4,6 +4,13 @@
 - `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
 - NOT VERIFIED: the new card and `/join` abroad by eye; CI on `7f8f9f80f` (the price schema in its own file: the first push was refused, `/join` had loaded zod). Next: the tax number field, in the lane block.
 
+## 2026-12-30 (17:05 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
+- Rebased onto main `32e1b45a` (after P5-12 release 1), pushed `4a207bce`; CI 52725486659 red: `feedback-inbox.spec` [P3-03] 3/3, cause KI-401 (taps within 300 ms of a review step are dropped).
+- J5 no-Place-ID: 1 of 3 failed alone before the fix, 5/5 after; both review specs 25/25 after `asAPerson`.
+- `happy-hour.test.ts` IC-3 timed out at 5 s twice under load (1.5 s alone): own 20 s timeout.
+- gate:task P5-14 on `f52e1eb6`: unit 7509 PASS, int 71 FAIL all `caddy-mtls.test.ts` ECONNREFUSED (local Caddy not up, NOT PROVEN).
+- Signals: reply to lane A 15:16 (took C-326), KI-401 cause, Badshah did not restart the server.
+
 ## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
 
 - `8f9efd98e` on `wip/fu-A-countries2`: audit checklist names `plan_prices.save` (integration, 2 files, 58 passed); KI-296 (the rating specs were quicker than the double-tap guard: 280 ms of 300, step times in the report of CI 52573699723); KI-297 (random email wrapped at 390 px).
