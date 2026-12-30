@@ -24,11 +24,11 @@ import { expect, test, testApiHeaders } from "./support/test";
  * is the parity harness's (`/dev/molten` phone, tests/parity).
  */
 
-async function seedShop(page: Page, userId: string): Promise<string> {
+async function seedShop(page: Page, userId: string, name = "Brew & Bloom Café"): Promise<string> {
   const res = await page.request.post("/api/test/shop", {
     data: {
       status: "active",
-      name: "Brew & Bloom Café",
+      name,
       programme: true,
       details: true,
       memberUserId: userId,
@@ -422,6 +422,41 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       )
       .toBe(true);
   });
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`[P5-14] back on the Wallet, the card that was opened has the focus and is on screen, also from a folded stack (motion: ${reducedMotion})`, async ({
+      page,
+      signInAs,
+    }) => {
+      await page.emulateMedia({ reducedMotion });
+      const me = await signInAs("customer");
+      for (const n of [1, 2, 3, 4, 5]) await seedShop(page, me.userId, `Focus Café ${String(n)}`);
+      await page.goto("/wallet");
+      const more = page.getByTestId("wallet-show-all");
+      if (await more.isVisible()) await more.click();
+      const last = page.getByTestId("wallet-card").last();
+      const href = (await last.getAttribute("href")) ?? "";
+      const opened = page.locator(`a[data-testid="wallet-card"][href="${href}"]`);
+      for (const way of ["the back link", "browser back"]) {
+        await opened.click({ position: { x: 60, y: 24 } });
+        await expect(page).toHaveURL(href);
+        await expect(page.getByTestId("member-shop-name")).toHaveText(/^Focus Café/);
+        await settled(page);
+        if (way === "browser back") await page.goBack();
+        else await page.getByTestId("shop-back").click();
+        await expect(page).toHaveURL("/wallet");
+        await expect(opened, way).toBeFocused();
+        await settled(page);
+        await expect(opened, way).toBeInViewport();
+        // A tap leaves no focus ring behind.
+        expect(await opened.evaluate((el) => el.matches(":focus-visible")), way).toBe(false);
+      }
+      // The keyboard carries on from the card, and any other page forgets it.
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(href);
+      await settled(page);
+    });
+  }
 
   test("[PD-08] slow network: the metal holds over the Wallet until the shop commits, then opens", async ({
     page,

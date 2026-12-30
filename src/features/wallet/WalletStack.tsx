@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
 import { Button } from "@/components/ui/Button";
+import { isOpenedCard } from "@/lib/opened-card";
 import { STACK_SIZE, stackGroups } from "./view";
 
 /**
@@ -15,10 +16,11 @@ export function WalletStack({
   cards,
 }: {
   /** The cards in Wallet order, rendered by the page (each a `.m-wcard`); `--i` (its place in its stack, the
-   *  shine's stagger and the fan-out offset) is set on its slot. */
-  cards: readonly { key: string; card: React.ReactNode }[];
+   *  shine's stagger and the fan-out offset) is set on its slot. `path`: the page the card opens. */
+  cards: readonly { key: string; path: string; card: React.ReactNode }[];
 }): React.JSX.Element {
-  const [all, setAll] = useState(false);
+  // Back from a shop whose card is past the first group: its stack is open, or there is no card to go back to.
+  const [all, setAll] = useState(() => cards.slice(STACK_SIZE).some((c) => isOpenedCard(c.path)));
   const root = useRef<HTMLDivElement>(null);
   usePauseOffscreen(root);
   const groups = stackGroups(cards);
