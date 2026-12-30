@@ -200,6 +200,21 @@ it.each(["pointerdown", "keydown"] as const)(
   },
 );
 
+it.each(["Control", "Shift", "Alt", "Meta"])(
+  "[W6] %s alone, pressed once the control has gone, is not moving on: its place is kept",
+  async (key) => {
+    stop();
+    rememberFocus();
+    el("ask").focus();
+    press("keydown");
+    el("slot").innerHTML = "<p>Request sent</p>";
+    await seen();
+    press("keydown", { key });
+    stop = keepFocus();
+    expect(document.activeElement).toBe(el("slot"));
+  },
+);
+
 it("[P5-14] a control that goes while the person is in another window: their place is kept", async () => {
   el("ask").focus();
   leaveWindow();
