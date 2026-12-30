@@ -102,7 +102,7 @@ function TaskRow({ task }: { task: TaskView }): React.JSX.Element {
       <fieldset
         disabled={!hydrated || busy !== null}
         data-hydrating={hydrated ? undefined : ""}
-        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+        className="flex flex-col gap-3 sm:flex-row sm:items-end"
       >
         {sent ? (
           <Button
@@ -123,7 +123,7 @@ function TaskRow({ task }: { task: TaskView }): React.JSX.Element {
           <>
             <Select
               label="Spare tag to send"
-              className="sm:w-96 sm:max-w-full"
+              className="sm:min-w-64"
               value={chosen}
               onChange={(e) => {
                 setSpare(e.target.value);
