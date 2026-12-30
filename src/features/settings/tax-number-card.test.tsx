@@ -14,7 +14,8 @@ const { TaxNumberCard } = await import("./TaxNumberCard");
 const { BusinessCard } = await import("./BusinessCard");
 
 const SHOP = "0b5f6c1e-6a4e-4c39-9a51-6f1f2b0e7c11";
-const LABEL = "Tax number (VAT, GST or NTN)";
+/** By role: the card itself is also labelled "Tax number". */
+const field = (): HTMLElement => screen.getByRole("textbox", { name: "Tax number" });
 
 afterEach(() => {
   cleanup();
@@ -32,11 +33,11 @@ describe("[IC-5] the tax number card (a shop outside the UK)", () => {
   it("[IC-5] sends the number for its shop and then shows it as it is stored; empty clears it", async () => {
     const save = vi.fn().mockResolvedValue({ ok: true, data: { hasNumber: true } });
     render(<TaxNumberCard shopId={SHOP} initial="" save={save} />);
-    fireEvent.change(screen.getByLabelText(LABEL), { target: { value: " 27aapfu 0939f1zv" } });
+    fireEvent.change(field(), { target: { value: " 27aapfu 0939f1zv" } });
     await press("settings-tax-number-save");
     expect(save).toHaveBeenCalledWith({ shopId: SHOP, taxNumber: " 27aapfu 0939f1zv" });
-    expect(screen.getByLabelText(LABEL)).toHaveValue("27AAPFU0939F1ZV");
-    fireEvent.change(screen.getByLabelText(LABEL), { target: { value: "" } });
+    expect(field()).toHaveValue("27AAPFU0939F1ZV");
+    fireEvent.change(field(), { target: { value: "" } });
     await press("settings-tax-number-save");
     expect(save).toHaveBeenLastCalledWith({ shopId: SHOP, taxNumber: "" });
   });
@@ -48,10 +49,10 @@ describe("[IC-5] the tax number card (a shop outside the UK)", () => {
       error: { code: "VALIDATION", message, fieldErrors: { taxNumber: [message] } },
     });
     render(<TaxNumberCard shopId={SHOP} initial="300-123456789" save={save} />);
-    fireEvent.change(screen.getByLabelText(LABEL), { target: { value: "12_4" } });
+    fireEvent.change(field(), { target: { value: "12_4" } });
     await press("settings-tax-number-save");
     expect(screen.getByText(message)).toBeInTheDocument();
-    expect(screen.getByLabelText(LABEL)).toHaveValue("12_4");
+    expect(field()).toHaveValue("12_4");
     expect(refresh).not.toHaveBeenCalled();
   });
 });

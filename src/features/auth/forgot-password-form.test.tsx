@@ -109,6 +109,10 @@ describe("[P5-14] the forgotten password form", () => {
     render(<ForgotPasswordForm />);
     ask("sam@shop.test");
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't reach Moz Rewards.");
+    // The new security check hands over its token a moment after the message shows; a click before that is refused.
+    await waitFor(() => {
+      expect(mocks.mounts).toBe(2);
+    });
     fireEvent.click(screen.getByRole("button", { name: SEND }));
     expect(await screen.findByTestId("password-link-sent")).toBeInTheDocument();
   });

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { TOTP } from "otpauth";
 import { demoModeOn } from "./support/demo-mode";
 import { relay } from "./support/relay";
+import { trackRsc } from "./support/rsc";
 import { expect, newClientContext, test, testApiHeaders, uniqueEmail } from "./support/test";
 import type { Browser, Page } from "@playwright/test";
 
@@ -150,6 +151,8 @@ for (const c of COUNTRIES) {
     const tag = randomBytes(3).toString("hex");
     const business = `${c.town} Roasters ${tag}`;
     const email = uniqueEmail(`ic7-${c.code.toLowerCase()}`);
+    // Each save refreshes the page behind its message: a load before that has ended cancels it in WebKit (KI-52).
+    const rsc = trackRsc(page);
     await demoModeOn(page);
     await applyAbroad(page, c, business, email);
 
@@ -162,8 +165,10 @@ for (const c of COUNTRIES) {
     await details.getByTestId("invoice-supplier-name").fill("Moz Rewards Ltd");
     await details.getByTestId("invoice-company-number").fill("12345678");
     await details.getByTestId("invoice-supplier-address").fill("2 Market Street, London, E1 6AN");
+    let mark = rsc.mark();
     await details.getByTestId("invoice-details-save").click();
     await expect(toasts(page)).toContainText("Invoice details saved.");
+    await rsc.refreshed(mark);
 
     await page.goto("/admin/applications");
     await page.getByTestId("application-link").filter({ hasText: business }).click();
@@ -176,6 +181,7 @@ for (const c of COUNTRIES) {
     await shootWidths(page, `application-${c.code}`);
     await page.getByTestId("activation-submit").click();
     await page.getByTestId("step-up-code").fill(totp.generate());
+    mark = rsc.mark();
     await page.getByTestId("step-up-confirm").click();
     await expect(page.getByTestId("application-status")).toHaveText("Activated", {
       timeout: SERVER_MS,
@@ -184,6 +190,7 @@ for (const c of COUNTRIES) {
       (await page.getByTestId("outcome-shop-link").getAttribute("href", { timeout: SERVER_MS })) ??
       "";
     const shopCode = shopHref.split("/").at(-1) ?? "";
+    await rsc.refreshed(mark);
 
     // The invoice goes through the job an older release doesn't know (H1), and its mail names the right amount.
     const { ran } = await post<{ ran: string[] }>(page, "application-jobs", { applicationId });
@@ -216,7 +223,7 @@ for (const c of COUNTRIES) {
     // The admin's shop page shows the tax number and the money in the shop's currency.
     await page.goto(`/admin/shops/${shopId}`);
     await expect(
-      page.getByTestId("settings-tax-number").getByLabel("Tax number (VAT, GST or NTN)"),
+      page.getByTestId("settings-tax-number").getByRole("textbox", { name: "Tax number" }),
     ).toHaveValue(c.taxNumber);
     await noPounds(page);
     if (c.code === "SA") await shootWidths(page, "admin-shop");
@@ -227,12 +234,13 @@ for (const c of COUNTRIES) {
       // The owner sees the same number, and no UK VAT field.
       await owner.page.goto("/dashboard/settings");
       await expect(
-        owner.page.getByTestId("settings-tax-number").getByLabel("Tax number (VAT, GST or NTN)"),
+        owner.page.getByTestId("settings-tax-number").getByRole("textbox", { name: "Tax number" }),
       ).toHaveValue(c.taxNumber);
       await expect(owner.page.getByLabel(/VAT number/)).toHaveCount(0);
       if (c.code === "SA") await shootWidths(owner.page, "settings", [320, 390, 1440]);
 
       // A customer with a local number joins: the terms and the birth month and year.
+      const memberRsc = trackRsc(member.page);
       await member.page.goto(`/s/${shopCode}?join=1`);
       const sheet = member.page.getByRole("dialog", { name: `Join ${business}` });
       await expect(sheet).toBeVisible();
@@ -243,8 +251,10 @@ for (const c of COUNTRIES) {
       await sheet.getByTestId("join-terms").check();
       await sheet.getByTestId("join-submit").click();
       await expect(sheet.getByTestId("age-double-check")).toBeVisible();
+      const joining = memberRsc.mark();
       await sheet.getByTestId("join-submit").click();
       await expect(member.page).toHaveURL(`/shops/${shopId}?welcome=1`, { timeout: SERVER_MS });
+      await memberRsc.refreshed(joining);
 
       // Earn: asked for on the phone, approved by the team.
       await member.page.goto(`/shops/${shopId}`);

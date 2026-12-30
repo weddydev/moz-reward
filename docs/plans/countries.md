@@ -62,6 +62,7 @@ Our server is in London, files and backups are in Europe, email and error monito
 
 ### Left as it is, on purpose
 Daily limits, streak weeks, expiry and "today" on the dashboard keep changing day at midnight UK time: about 02:00 to 05:30 in these three countries, when most shops are shut, and an expiry always falls later than the date shown, never earlier. Moving all of them touches about 69 files. **Check in IC-7:** shops that are open past 02:00 (Saudi evenings, Ramadan).
+**Checked 30 Dec 2026 (`tests/integration/late-night-countries.test.ts`):** in Riyadh the day turns at 02:00 in the British summer and at 03:00 in winter. A shop open past that keeps giving gold and rewards without a break. What the team can notice: a customer who reached the limit of five requests can ask again from that hour, in the middle of the same evening; and the analytics page puts a visit at 01:50 and a reward at 02:10 on two dates in summer, on one in winter. Nothing is lost or counted twice. Not changed (T-31).
 Not built: other languages, right-to-left, online payment, local e-invoicing, storing data inside each country.
 
 ## What we need from people
@@ -258,7 +259,7 @@ Written 29 Dec 2026 from release 1's branch (`origin/wip/fu-A-countries1`, `fa74
 - **Credit notes get no column:** their currency is their invoice's, which never changes.
 - `src/lib/billing.ts`: `PAYMENT_INPUT` keeps `amountPence` (minor units) and takes no currency: **the server takes it from the shop's row, never from the form**; the maximum is checked against it. The `*_pence` names stay.
 - `src/server/services/{billing,application-activation,credit-notes,featured-slots}.ts`: store and audit the currency. `issueInvoice`: outside the UK no VAT split, no VAT rate, no supplier VAT number. The customer snapshot gets `taxNumber` when the shop has one (outside the UK only).
-- The tax number is the existing `shops.vat_number`: `src/lib/shop-settings.ts` takes 5 to 20 letters, digits or hyphens outside the UK (label "Tax number (VAT, GST or NTN)", optional), the UK rule stays; the approve form gets the same optional field (check the insert grant on `shops`).
+- The tax number is the existing `shops.vat_number`: `src/lib/shop-settings.ts` takes 5 to 20 letters, digits or hyphens outside the UK (label "Tax number", its three names in the hint, optional), the UK rule stays; the approve form gets the same optional field (check the insert grant on `shops`).
 - `src/server/jobs/{invoice-pdf,credit-note-pdf}.ts`, `billing-mail.ts`, `emails/templates/shop.tsx`: `formatMoney` with the row's currency; in PDFs "INR" for "₹" (Helvetica has no such sign, as `receipt-pdf.ts` does). Outside the UK one line: "UK VAT not charged: the customer is outside the UK. The customer accounts for any local tax." No draft mark on the invoice itself.
 - Invoices not in pounds use **new job names** for PDF and mail: a release rolled back to doesn't know them, so it can't print "£" on them.
 
