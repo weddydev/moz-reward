@@ -17,6 +17,13 @@ const WEEKDAY_NAMES = [
   "Sunday",
 ] as const;
 
+/**
+ * The Directions and Call row (W6): equal widths, side by side from two 8.5rem columns (the shop page at 320),
+ * otherwise one under the other. The buttons take `px-3!`: "Directions" with its icon needs the room.
+ */
+export const CONTACT_BUTTONS_CLASS =
+  "grid max-w-sm grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2";
+
 /** "24:00" and "00:00" as a closing time read as midnight. */
 const time = (t: string, closing = false): string =>
   closing && (t === "24:00" || t === "00:00") ? "midnight" : t;

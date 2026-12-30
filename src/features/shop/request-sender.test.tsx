@@ -117,6 +117,7 @@ describe("[P1-11] the queued card says what is happening", () => {
     );
     await settle();
     expect(screen.getByTestId("request-queued")).toHaveTextContent(REQUEST_QUEUED_TEXT);
+    expect(screen.getByText("Request saved")).toBeInTheDocument();
     // Back online, but the first send fails: the card no longer says "offline".
     action.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(ok);
     online = true;

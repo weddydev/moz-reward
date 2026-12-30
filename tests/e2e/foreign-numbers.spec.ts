@@ -71,7 +71,7 @@ test("[DI-02] joining a Saudi shop: the country hint, a UK number asked for its 
 
   await phone.fill("050 123 4567");
   await submit();
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
 });
 
 test("[DI-02] Edit profile shows a Saudi number with its code, and a name-only save keeps it", async ({

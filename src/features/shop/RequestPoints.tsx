@@ -175,9 +175,12 @@ export function RequestPoints({
       >
         <Icon icon={online ? Clock : WifiOff} className="text-gold-deep mt-1 shrink-0" />
         <div className="flex min-w-0 flex-col items-start gap-3">
-          <p className="text-body text-ink-2">
-            {online ? REQUEST_SENDING_TEXT : REQUEST_QUEUED_TEXT}
-          </p>
+          <div className="flex flex-col gap-1">
+            <p className="text-h2">Request saved</p>
+            <p className="text-body text-ink-2">
+              {online ? REQUEST_SENDING_TEXT : REQUEST_QUEUED_TEXT}
+            </p>
+          </div>
           {online ? (
             <Button
               size={46}

@@ -13,7 +13,14 @@ import { shopDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { InstallButton } from "./InstallButton";
 import { SocialIcons } from "./SocialIcons";
-import { addressLine, areaLine, knownStatusLabel, shopAddressParts, weekRows } from "./view";
+import {
+  addressLine,
+  areaLine,
+  CONTACT_BUTTONS_CLASS,
+  knownStatusLabel,
+  shopAddressParts,
+  weekRows,
+} from "./view";
 
 type Live = Extract<ShopLandingData, { kind: "live" }>;
 
@@ -153,19 +160,22 @@ export function ShopLanding({
           </h2>
           {address ? <p className="text-small text-ink-2">{address}</p> : null}
           {directions || tel ? (
-            <div className="flex flex-wrap gap-2">
+            <div className={CONTACT_BUTTONS_CLASS}>
               {directions ? (
                 <a
                   href={directions}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonClasses({ variant: "orbit", size: 46 })}
+                  className={buttonClasses({ variant: "orbit", size: 46, className: "px-3!" })}
                 >
                   <Icon icon={Navigation} size={16} /> Directions
                 </a>
               ) : null}
               {tel ? (
-                <a href={tel} className={buttonClasses({ variant: "orbit", size: 46 })}>
+                <a
+                  href={tel}
+                  className={buttonClasses({ variant: "orbit", size: 46, className: "px-3!" })}
+                >
                   <Icon icon={Phone} size={16} /> Call
                 </a>
               ) : null}
@@ -186,9 +196,7 @@ export function ShopLanding({
             </span>
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <h2 className="text-h3">Stack the Gold</h2>
-              <p className="text-small text-ink-2">
-                A quick stacking game, free to play, with a weekly board for this shop.
-              </p>
+              <p className="text-small text-ink-2">A quick stacking game, free to play.</p>
             </div>
             <a
               href={gameHref}
