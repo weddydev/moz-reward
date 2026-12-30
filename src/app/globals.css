@@ -254,6 +254,20 @@
 }
 
 /*
+ * A whole-page state (not found, an error) inside a portal's shell is centred in the content area, above the dock: the
+ * area and the route's wrapper become columns only then, so the state's own `flex-1` has a height to fill. Long or
+ * enlarged text makes the area taller, as on any page.
+ */
+main:has([data-state-body]),
+main:has([data-state-body]) > [data-route-content] {
+  display: flex;
+  flex-direction: column;
+}
+main:has([data-state-body]) > [data-route-content] {
+  flex: 1;
+}
+
+/*
  * Global reduced-motion safety net (DESIGN §7): nothing moves. Only colour and opacity may still transition
  * (the duration tokens cap those at 150ms), so a transform or position change lands at once; keyframe
  * animations run once, briefly, to their end state.
