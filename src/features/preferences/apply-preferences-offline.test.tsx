@@ -28,6 +28,10 @@ async function openOffline(account: AccountState, shell: boolean): Promise<void>
   await settle();
   online = true;
   window.dispatchEvent(new Event("online"));
+  // The lazy chunk can take longer than a settle on a busy machine; until it is here nothing below is proven.
+  await vi.waitFor(() => {
+    expect(watching.started).toBe(1);
+  });
   await settle();
 }
 
