@@ -48,7 +48,7 @@ In work.
 - Fifth batch: 8 of 10 items built (game-over picture, sound and motion choices leave with the account, going back to the Wallet returns to the card you opened). The review found one serious fault, choices lost after a short loss of connection: fixed, tested, reviewed again
 - Sixth batch, admin screens: 6 items built and reviewed ("Zoe" finds "Zoë", no dead end on the "no access" page, messages show above dialogs, centred "not found" pages, menu label and fade, fewer false Safari alarms). The fraud message (307) needs a database change and waits
 - The Cookie Notice now names the account code kept with the preferences while signed in; still a draft
-- **The fourth, fifth and sixth batches are one release for 1 Jan**, waiting for CI and the full gate
+- **The fourth, fifth and sixth batches are one release for 1 Jan**, ready to land: full gate passed 05:01, CI green 05:14
 - Seventh and eighth batch (database, headers, privacy; `wip/fu-A-dbguard`): 7 items built, for a later release; five need a database change and have their recipe written down
 - **A slip, 05:00:** a helper ran `npx biome`, a tool the repo doesn't use. npm downloaded and ran an unrelated old package of that name (0.3.3, from 2016, for environment variables; no install script). Its files are removed; the repo, shell files, scheduled jobs and home folder show no change from it. Its source wasn't read. Helpers may now only use tools that are already installed
 - Three new security advisories in our tools (not in the app): fixed on the same branch, lane B told how to take the fix
