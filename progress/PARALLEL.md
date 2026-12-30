@@ -36,3 +36,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | src/app/globals.css | A | fu-A-a11y | 2026-12-31 02:30 |
 | .github/workflows/ci.yml | A | fu-A-a11y | 2026-12-31 02:39 |
 | pnpm-lock.yaml | A | fu-A-a11y | 2026-12-31 03:35 |
+| src/proxy.ts | A | fu-A-dbguard | 2026-12-31 04:49 |
