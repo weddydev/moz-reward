@@ -126,11 +126,6 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     job: "shops-archive",
     note: "removed with the shop's receipts when a closed shop is archived (P2-12)",
   },
-  "Tax number saved for a shop outside the UK": {
-    by: "job",
-    job: "shops-archive",
-    note: "deleted when a closed shop is archived (0167); its owner or an admin can remove it before",
-  },
   "Receipt photos": {
     by: "job",
     job: "uploads-sweep",
@@ -188,5 +183,10 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Copies on the customer's own phone": {
     by: "kept",
     note: "on the device only: public/sw.js stops using a copy after a day and deletes it when the app next opens, sign-out removes all; the moz-push cookie expires after 30 days",
+  },
+  "Tax number saved for a shop outside the UK": {
+    by: "job",
+    job: "shops-archive",
+    note: "deleted when a closed shop is archived (0167); its owner or an admin can remove it before",
   },
 };

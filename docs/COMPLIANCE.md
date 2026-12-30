@@ -104,7 +104,6 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
 | Account recoveries and data requests | 24 months after they finished (an export's file goes after 7 days) |
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |
-| Tax number saved for a shop outside the UK | Until the shop removes it, or 30 days after the shop closes; the copy printed on an invoice stays with the invoice (IC-5) |
 | Receipt photos | 12 months |
 | Audit logs | 2 years (monthly partitions; dropping a partition is the only removal, and only once the hourly write-once export has covered that month with a matching row count, P5-07). The exported copy (hourly objects in the locked audit bucket, the same scrubbed rows) is kept 25 months by the bucket's lock rule and lifecycle, then deleted |
 | Application logs | 180 days (IC-4: India's CERT-In asks for 180, and one journal serves every country; the server's own sign-in log is in it too) |
@@ -123,6 +122,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 | Copies on the customer's own phone | For use without signal: the member card with its latest QR token and a short copy of the Wallet, not used after a day and deleted the next time the app opens after that; up to 60 of the app's own sample shop photos. The card, the Wallet copy and the sample photos are all removed at sign-out, when a page loads signed out, and when another account signs in (P5-02, P5-13); notifications still showing from the app are closed at sign-out (P5-14). The `moz-push` cookie (this browser had notifications on for this sign-in; no personal data readable in it): 30 days at most |
 | Password reset links | 30 days after a shop team member or admin asked for one: ids, times and the token's hash, never the address (P5-14) |
+| Tax number saved for a shop outside the UK | Until the shop removes it, or 30 days after the shop closes; the copy printed on an invoice stays with the invoice (IC-5) |
 
 ### 2.7 Ledger, erasure and DSAR
 
