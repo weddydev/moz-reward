@@ -67,6 +67,11 @@ describe("[IC-5] plan prices outside the UK", () => {
         },
       },
     });
+    const [row] = await db().execute<{ entity: string; actor: string }>(
+      sql`SELECT entity, actor_id AS actor FROM audit_logs
+          WHERE action = ${"plan_prices.save"} ORDER BY id DESC LIMIT 1`,
+    );
+    expect(row).toEqual({ entity: "plan_prices", actor: owner.userId });
   });
 
   it("[IC-5] the service refuses every other admin role and a bad price", async () => {
