@@ -69,7 +69,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · **built**, reviewed, on CI; goes live from 1 Jan (two releases went live on 31 Dec)
 - [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **built**, 8 of 10 items, reviewed and tested; goes live with the fourth (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), sixth batch, admin screens · **built**, 6 items, reviewed and tested; goes live with the fourth and fifth (31 Dec)
-- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **in work** (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **built**, 4 of 8 items, in review; the others need a database change (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), eighth batch, security and privacy points moved back from "after" · **in work** (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
