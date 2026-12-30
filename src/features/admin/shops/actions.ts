@@ -21,6 +21,7 @@ import {
   suspendShop,
 } from "@/server/services/admin-shops";
 import { bumpOffersFeed } from "@/server/services/offers-feed-cache";
+import { saveShopTaxNumber } from "@/server/services/shop-tax-number";
 
 /**
  * Admin shop actions (P2-12, PRODUCT §16; plan docs/phases/P2-12-plan.md §1–2). The admin gate (requireAdminRole:
@@ -66,6 +67,15 @@ export const restoreShopAction = defineAction({
     afterCommit(bumpOffersFeed);
     return out;
   },
+});
+
+/** Outside the UK only (IC-5): the shop's tax number, for its invoices. Admin owner and finance, as its RLS (0165). */
+export const saveShopTaxNumberAction = defineAction({
+  name: "admin-shops.tax-number",
+  input: z.object({ shopId: uuid, taxNumber: z.string().max(200) }).strict(),
+  authorize: (_input, p) => requireAdminRole(["owner", "finance"], p),
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (input, scope, { ip }) => saveShopTaxNumber(scope, { ...input, ip }),
 });
 
 export const stepUpForShopCloseAction = defineAction({

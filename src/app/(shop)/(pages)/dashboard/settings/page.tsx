@@ -1,4 +1,5 @@
 import { PlanLock, PlanLockNotice } from "@/features/dashboard/PlanLock";
+import { saveTaxNumberAction } from "@/features/settings/actions";
 import { BusinessCard } from "@/features/settings/BusinessCard";
 import { ClosuresCard } from "@/features/settings/ClosuresCard";
 import { HoursCard } from "@/features/settings/HoursCard";
@@ -8,6 +9,7 @@ import { PhotosCard } from "@/features/settings/PhotosCard";
 import { ProfileCard } from "@/features/settings/ProfileCard";
 import { QuickPicksCard } from "@/features/settings/QuickPicksCard";
 import { SocialCard, type SocialView } from "@/features/settings/SocialCard";
+import { TaxNumberCard } from "@/features/settings/TaxNumberCard";
 import { currencyOf } from "@/lib/money";
 import { readSocialLinks, SOCIAL_NETWORKS } from "@/lib/social-links";
 import type { UploadVariant } from "@/lib/uploads";
@@ -15,6 +17,7 @@ import { pickVariant, publicImageUrl } from "@/server/images/cdn";
 import { gateShopRoute } from "@/server/portal/gate";
 import { readPlanView } from "@/server/services/plan-guard";
 import { readSettingsPage } from "@/server/services/shop-settings";
+import { readShopTaxNumber } from "@/server/services/shop-tax-number";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -44,6 +47,9 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
   ]);
   // P2-10: a restricted (or admin-held) shop's settings are read-only; each save's own check stays the wall.
   const editLock = planView?.locks.edit ?? null;
+  // IC-5: the owner's own only; an admin viewing as the shop doesn't see it (`readShopTaxNumber` refuses them too).
+  const hasTaxNumber = scope.kind === "shop" && shop.country !== "GB";
+  const taxNumber = hasTaxNumber ? await readShopTaxNumber(scope, shopId) : null;
   return (
     <div
       className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8"
@@ -97,7 +103,11 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
           <BusinessCard
             shopId={shopId}
             initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
+            country={shop.country}
           />
+          {hasTaxNumber ? (
+            <TaxNumberCard shopId={shopId} initial={taxNumber ?? ""} save={saveTaxNumberAction} />
+          ) : null}
           <NotificationsCard
             shopId={shopId}
             initial={{

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { TextField } from "@/components/ui/TextField";
+import type { CountryCode } from "@/lib/countries";
 import { saveBusinessAction } from "./actions";
 import { SettingsCard } from "./SettingsCard";
 import { useSettingsSave } from "./use-settings-save";
@@ -15,14 +16,17 @@ export const PLACE_ID_FINDER_URL =
 
 /**
  * Google Place ID (where "Post on Google" sends a review, PRODUCT §7) and the optional VAT number. The format
- * checks run on the server; a bad value names its field and nothing is saved.
+ * checks run on the server; a bad value names its field and nothing is saved. Outside the UK there is no VAT field: it
+ * takes UK numbers only and prints on customers' receipts (IC-5, H3); such a shop has the `TaxNumberCard`.
  */
 export function BusinessCard({
   shopId,
   initial,
+  country,
 }: {
   shopId: string;
   initial: { googlePlaceId: string; vatNumber: string };
+  country: CountryCode;
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
@@ -35,7 +39,11 @@ export function BusinessCard({
     <SettingsCard
       signedOut={signedOut}
       title="Business details"
-      description="Your Google listing, for reviews, and your VAT number if you have one."
+      description={
+        country === "GB"
+          ? "Your Google listing, for reviews, and your VAT number if you have one."
+          : "Your Google listing, for reviews."
+      }
       testId="settings-business"
       footer={
         <Button
@@ -75,16 +83,18 @@ export function BusinessCard({
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </div>
-        <TextField
-          label="VAT number"
-          hint="Optional. For example GB123456789."
-          autoComplete="off"
-          spellCheck={false}
-          value={form.vatNumber}
-          error={errors["vatNumber"]}
-          errorKey={attempt}
-          onChange={set("vatNumber")}
-        />
+        {country === "GB" ? (
+          <TextField
+            label="VAT number"
+            hint="Optional. For example GB123456789."
+            autoComplete="off"
+            spellCheck={false}
+            value={form.vatNumber}
+            error={errors["vatNumber"]}
+            errorKey={attempt}
+            onChange={set("vatNumber")}
+          />
+        ) : null}
       </div>
     </SettingsCard>
   );

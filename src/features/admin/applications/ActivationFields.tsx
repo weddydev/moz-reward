@@ -7,6 +7,7 @@ import type { ActivationInput, PlanType } from "@/lib/billing";
 import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
 import type { Currency } from "@/lib/money";
 import { type PlanPrices, planPrice } from "@/lib/plan-prices";
+import { TAX_NUMBER_HINT, TAX_NUMBER_LABEL } from "@/lib/tax-number";
 import { activationDefaults, amountLabel } from "../billing-view";
 
 export type Method = ActivationInput["payment"]["method"];
@@ -29,6 +30,8 @@ export type ActivationValues = {
   paidOn: string;
   template: TemplateId;
   tagUid: string;
+  /** Asked outside the UK only (IC-5). */
+  taxNumber: string;
 };
 
 /**
@@ -151,6 +154,23 @@ export function ActivationFields({
           errorKey={tries}
           data-testid="activation-paid-on"
         />
+        {currency === "GBP" ? null : (
+          <TextField
+            label={TAX_NUMBER_LABEL}
+            hint={TAX_NUMBER_HINT}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={60}
+            value={v.taxNumber}
+            onChange={(e) => {
+              onChange({ taxNumber: e.target.value }, "taxNumber");
+            }}
+            error={errors["taxNumber"]}
+            errorKey={tries}
+            data-testid="activation-tax-number"
+          />
+        )}
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select

@@ -202,13 +202,13 @@ describe("[IC-5] admin billing forms in the shop's currency", () => {
     });
   });
 
-  const activation = (prices: PlanPrices): void => {
+  const activation = (prices: PlanPrices, currency: Currency = "SAR"): void => {
     render(
       <ApplicationReview
         applicationId="a1"
         businessName="Qahwa"
         appliedPlan="monthly"
-        currency="SAR"
+        currency={currency}
         prices={prices}
         template="cafe"
         today="2026-12-29"
@@ -240,5 +240,25 @@ describe("[IC-5] admin billing forms in the shop's currency", () => {
     expect(
       screen.getByText("Enter the amount paid in Saudi riyals, like 95.00."),
     ).toBeInTheDocument();
+  });
+
+  it("[IC-5] an activation abroad takes the shop's tax number and shows a refusal on it; the UK form has none", async () => {
+    const message = "Enter a tax number of 5 to 20 letters, digits or hyphens.";
+    vi.mocked(activateApplicationAction).mockResolvedValue({
+      ok: false,
+      error: { code: "VALIDATION", message, fieldErrors: { taxNumber: [message] } },
+    } as never);
+    activation(SAVED);
+    type("activation-tax-number", "12_4");
+    fireEvent.click(screen.getByTestId("activation-submit"));
+    type("step-up-code", "123456");
+    fireEvent.click(screen.getByTestId("step-up-confirm"));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(activateApplicationAction).toHaveBeenCalledWith(
+      expect.objectContaining({ taxNumber: "12_4" }),
+    );
+    cleanup();
+    activation(NO_PLAN_PRICES, "GBP");
+    expect(screen.queryByTestId("activation-tax-number")).toBeNull();
   });
 });

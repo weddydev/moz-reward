@@ -36,6 +36,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   "payment.reference": "reference",
   tagUid: "tagUid",
   template: "template",
+  taxNumber: "taxNumber",
 };
 
 /**
@@ -88,6 +89,7 @@ export function ApplicationReview({
     reference: "",
     template: initialTemplate,
     tagUid: "",
+    taxNumber: "",
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -96,7 +98,18 @@ export function ApplicationReview({
   const [dialog, setDialog] = useState<"step-up" | "reject" | null>(null);
   const confirmedAt = useRef(0);
 
-  const { plan, startsOn, expiresOn, amount, method, reference, paidOn, template, tagUid } = values;
+  const {
+    plan,
+    startsOn,
+    expiresOn,
+    amount,
+    method,
+    reference,
+    paidOn,
+    template,
+    tagUid,
+    taxNumber,
+  } = values;
   const items = checklist({
     settingsReady,
     currency,
@@ -134,6 +147,8 @@ export function ApplicationReview({
       },
       template,
       tagUid,
+      // Never sent for a UK shop, which has no such field.
+      ...(currency === "GBP" ? {} : { taxNumber }),
     };
   };
 
