@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 21:58 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 22:28 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -62,7 +62,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too; next: four places where the legal texts and the app differ, then lane B's release first, the full gate and the landing
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too, and the places where the legal texts and the app differed are fixed; next: lane B's release first, then the full gate and the landing
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: the "safe to clear" check now also looks at the date of this page (**built**)
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
@@ -407,7 +407,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
 - [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
 - [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
 - [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
-- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; both security looks done (30 Dec), four differences between the legal texts and the app left to fix
+- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; both security looks done, and the differences between the legal texts and the app are fixed (30 Dec)
   - [ ] Legal texts per country, terms and 18+ at joining · **built**
   - [ ] Market UK only · **built**
   - [ ] "Featured · Ad" · **built**

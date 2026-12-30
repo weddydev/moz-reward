@@ -1,3 +1,10 @@
+## 2026-12-30 (22:28 IST) — lane A — countries release 2: legal time limits fixed and reviewed; session stopped at its size limit
+
+- `ef5653fcc`, `5009f826f`, `0b6d7e21e`, `870d05fcb` (migration 0167): requests due in one month or 30 days if sooner; an archived shop's tax number deleted; a restricted owner can remove theirs; policy, schedule and processes match the code.
+- Tests red first; the related integration and unit files pass, typecheck clean. The archive-against-save test fails without the row lock and passes with it.
+- Security review of `ef5653fcc`: no BLOCK or HIGH; 1 MEDIUM (Settings failed for an archived shop abroad) and 2 LOWs, all fixed in `0b6d7e21e`, whose own diff nobody else has read yet.
+- NOT VERIFIED: CI on `870d05fcb`, `gate:task`, the tax number card by eye. Next: PROGRESS lane A, "First step for the next chat".
+
 ## 2026-12-30 (21:58 IST) — lane A — countries release 2: second security look, legal time limits; session stopped at its size limit
 
 - Second security look: no BLOCK, HIGH or MEDIUM; 2 LOWs fixed in `f23f00b3c` (tests red on the old code first; tax number and approvals 37 of 37, typecheck, lint, format clean), 2 are FOLLOWUPS lines.
