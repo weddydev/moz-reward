@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { popoverTabTarget } from "@/components/ui/focus-trap";
 import { cx } from "@/lib/cx";
 import { originCss, placePopover, transformOriginFor } from "@/lib/motion/presets";
 
@@ -40,7 +41,8 @@ export type PopoverProps = {
  * when it doesn't fit), 16px inside the viewport, and it grows from the trigger: `transform-origin` comes from
  * `transformOriginFor` (the `.popover` preset: scale .95 + fade, `--dur-quiet`, never from 0). Closing plays
  * the exit, then unmounts; re-opening mid-exit reverses it from where it is (CSS transitions). Esc closes and
- * returns focus to the trigger; a press outside or focus leaving closes it.
+ * returns focus to the trigger; a press outside or focus leaving closes it. The panel is the last thing in
+ * `<body>`, so Tab is led by hand: from the trigger into it, and past either end back to the trigger's place.
  *
  * Not for use inside a Modal, SidePanel or BottomSheet yet: those are `showModal()` dialogs in the top
  * layer, and this panel is portalled to `<body>`, so it would sit underneath and be inert (CARRIED C-39).
@@ -123,7 +125,16 @@ export function Popover({
   }, [phase, place, close]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Escape" || phase !== "open") return;
+    if (phase !== "open") return;
+    const target =
+      panelRef.current && triggerRef.current
+        ? popoverTabTarget(e.nativeEvent, panelRef.current, triggerRef.current)
+        : null;
+    if (target) {
+      e.preventDefault();
+      target.focus();
+    }
+    if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
     close(true);
@@ -149,6 +160,7 @@ export function Popover({
           setPhase((p) => (p === "open" ? "closing" : "open"));
         }}
         onKeyDown={onKeyDown}
+        onBlur={onBlur}
       >
         {label}
       </button>
