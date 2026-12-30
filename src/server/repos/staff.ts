@@ -702,7 +702,8 @@ export const CLOSED_INVITE_ADDRESS_DAYS = 30;
  * Replaces the address of team invites that ended (accepted, revoked or expired) over 30 days ago with the placeholder
  * an erasure writes; the rows stay. An expired one is closed in the same write, so nobody re-sends it to a placeholder.
  * Left alone: an invite whose credential the sweep hasn't looked at, and an expired owner invite of a shop without an
- * active owner (an admin still re-sends those: `readOpenOwnerInvite`). Two-step set-up links (`reenrol`) and admin
+ * active owner (an admin still re-sends those: `readOpenOwnerInvite`) until that shop has been closed for over 30 days
+ * (nobody can join a closed shop). Two-step set-up links (`reenrol`) and admin
  * invites keep theirs: the worker may not write them (guard 0153, grants 0086). Returns how many changed, at most
  * `limit`; a row a re-send or an accept is holding waits for the next run.
  */
@@ -720,7 +721,10 @@ export async function clearClosedInviteAddresses(
          AND (i.credential_user_id IS NULL OR i.accepted_at IS NOT NULL OR i.swept_at IS NOT NULL)
          AND (i.role <> 'owner' OR i.accepted_at IS NOT NULL OR i.revoked_at IS NOT NULL
               OR EXISTS (SELECT 1 FROM shop_staff s
-                          WHERE s.shop_id = i.shop_id AND s.role = 'owner' AND s.active))
+                          WHERE s.shop_id = i.shop_id AND s.role = 'owner' AND s.active)
+              OR EXISTS (SELECT 1 FROM shops h
+                          WHERE h.id = i.shop_id AND h.status = 'closed'
+                            AND h.closed_at < now() - make_interval(days => ${CLOSED_INVITE_ADDRESS_DAYS})))
        ORDER BY i.id LIMIT ${limit} FOR UPDATE OF i SKIP LOCKED
     )
     UPDATE staff_invites i

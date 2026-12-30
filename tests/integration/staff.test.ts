@@ -17,6 +17,7 @@ import {
   customerProfiles,
   memberships,
   sessions,
+  shops,
   shopStaff,
   staffInvites,
   twoFactors,
@@ -1316,6 +1317,21 @@ describe("[P2-04] sweep and seed check", () => {
     });
     kept.push(waiting);
     gone.push(waitingRevoked);
+
+    // Nobody can join a closed shop: its owner invite goes too, 30 days after the shop closed.
+    for (const [closedDays, list] of [
+      [31, gone],
+      [29, kept],
+    ] as const) {
+      const closed = await makeShop();
+      await db().update(shops).set({ status: "closed" }).where(eq(shops.id, closed.id));
+      // A second write: the trigger of 0034 stamps the closing itself with now().
+      await db()
+        .update(shops)
+        .set({ closedAt: daysAgo(closedDays) })
+        .where(eq(shops.id, closed.id));
+      list.push(await inserted({ shopId: closed.id, role: "owner", perAwardLimit: null }));
+    }
 
     const before = new Map<string, Awaited<ReturnType<typeof inviteRow>>>();
     for (const i of [...gone, ...kept]) before.set(i.id, await inviteRow(i.id));

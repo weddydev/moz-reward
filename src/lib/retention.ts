@@ -192,6 +192,6 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
   "Closed team invites": {
     by: "job",
     job: "staff-invites-sweep",
-    note: "the address is replaced by a placeholder 30 days after the invite ended; two-step set-up links and admin invites wait for a migration (FOLLOWUPS P2-04)",
+    note: "the address is replaced by a placeholder 30 days after the invite ended; one that expired unused is revoked with it, so it leaves the owner's Staff list and can't be re-sent; two-step set-up links and admin invites wait for a migration (FOLLOWUPS P2-04)",
   },
 };
