@@ -1,3 +1,10 @@
+## 2026-12-30 (13:20 IST) — lane B — sign-out release rebased, W7 design checked; session stopped at its size limit
+
+- `wip/fu-B-signout-trial` rebased onto main (FOLLOWUPS conflict, both sides kept) plus `fu-B-pitrroom`'s KI-400 commits; CI 52692018851 green on `9c566153`.
+- KI-395 came back in `pnpm check` and `gate:task` (laptop load 8 on 8 cores): fixed in `752af7a3` (the age form's first open waits 5 s); full unit run 7416/0.
+- `gate:task P5-14` on `752af7a3`: all PASS except lane A's `review-sheet.spec.ts` J5 on desktop1440; CI passes it; NOT VERIFIED as a flake.
+- W7: `docs/plans/review-account.md` written, security design check (4 HIGH, 6 MEDIUM, 8 LOW) answered in it; A10 decided by Badshah (on only around a submission, DECISIONS).
+
 # SESSION LOG — append-only
 
 One entry per session or checkpoint, newest at the bottom. Keep each entry to 5–8 lines.
