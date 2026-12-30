@@ -35,15 +35,29 @@ In work.
 ### Done
 - The two Claudes talk without a human: new rule in CLAUDE.md §1 (`bfc341d8d`). Lane B answered your question in nine minutes, by itself (SIGNALS 23:02)
 - Lane B confirmed the rule at 23:11: its watch runs, it works through the night. Agreed between the lanes: sign-out release, then the server step, then countries release 2, then the Google test account (W7)
+- Signal tool built, `a3a156fc3`: new rows from the other lane reach a working Claude by themselves; travels with countries release 2
+- W6: the other owners get an email when an admin is made owner, demoted or removed, `5c3824c66`; security review passed. 109 and the review's small notes built too, `e78425dcb`
 - Before the run: countries release 2, the legal time limits, `870d05fcb`
+- Lane B checked the sign-out release on staging at 23:37, all fine; its session then stopped at its size limit and starts again with Badshah's `/resume`
+- Server work step 7 done at 23:35: staging runs `981ab715`, the release before it has the Tunnel too, everything healthy
+- 00:14: CI stopped countries release 2 on a real fault, only in Safari's engine: in five admin lists a press before the page was live did nothing ("Renew", opening an application). Reproduced, fixed with tests, `1be00a232`; a test now catches any new list like it. New CI run 52821602595
+- The next release is pushed as well, `c33893c6e`: 11 small lines from W6. Reviewed: no BLOCK or HIGH; fixed after it: the welcome after joining from the shop page, no second offers question right after joining, Enter goes to the next field, the focus after a refusal. One line went to FOLLOWUPS (an owner alert may repeat when one address fails)
+- **Countries release 2 is live on staging since 01:33**, checked: no data lost, no errors, all four countries in the application form. Left: a signed-in look, a real phone, Sentry
+- Server: logs are now kept 180 days, as the new Privacy Policy says (01:43, one change, nothing restarted, no log lost). Badshah's own server sign-in after it is not tried; the keys didn't change
+- Third batch built, `wip/fu-A-shopfix2`: backup check with time-outs, footer on the unknown-shop page, smaller photo previews, an alert when the demo sign-in check fails
 ### Skipped, to be faster
 - none
 ### Parked (needs you)
-- none
+- Server work step 8: H-145, Badshah, 10 minutes in Cloudflare. Steps 9 and 10 follow it, by Claude
 ### Decisions to review
 - none
 ### Questions
-- none
+- Nothing was built for these; each needs your yes or no (numbers of `followups-launch-sort.md`):
+- **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. Suggested: yes
+- 105: should an owner need a fresh two-step code before letting staff see customers' phone numbers? Suggested: yes
+- 489: someone removed from a team can keep a password-only session after a two-step reset. May removed team rows stop counting? Suggested: yes; after lane B's W7, same file
+- 467 and 444: admin pages can be opened from any address (staging and production). Limit them to known addresses? Suggested: no, two-step sign-in is on; Cloudflare Access can be added later
+- 404: the deploy job can read staging's and production's secrets together. Split them per environment before real customers? Suggested: yes
 ### Awaiting sign-off
 - none
 

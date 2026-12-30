@@ -14,11 +14,11 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 23:20 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 01:46 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec.
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec, and the release after it too, so the next step is Badshah's 10 minutes in Cloudflare (H-145).
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
@@ -26,7 +26,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] **1 · Forgotten password for shop teams and admins** · on staging since 28 Dec, tried for real by Badshah 29 Dec
 - [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
 - [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
-- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed: on main 30 Dec (`705e2e37`), staging check after its Deploy
+- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed: on staging 30 Dec (`981ab715`); the signed-in menus are seen at the next walk
   - [x] Customer part (Android; no iPhone tested)
   - [x] Admin: the System page
   - [x] Shop staff (29 Dec)
@@ -62,7 +62,9 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too, and the places where the legal texts and the app differed are fixed; next: lane B's release first, then the full gate and the landing
+- [x] Countries, release 2 (IC-4, IC-5, IC-7) · live on staging 31 Dec (`b5045dc40`), public pages, data counts and logs checked; what is left stands under "IC" below
+- [ ] Follow-ups from the top of the list (W6), second batch, 11 lines with the sign-in ones · **built**, reviewed, full gate passed, last test run on CI (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), third batch · **built** (31 Dec), review left; clearing old invite addresses waits for talha.syed's yes
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: the "safe to clear" check now also looks at the date of this page (**built**)
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
@@ -84,7 +86,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 ### Before real customers and shops
 - [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · **waits for the client**, asked 25 Dec
 - [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · **waits for the client**
-- [ ] Countries, release 2, is live
+- [x] Countries, release 2, is live · 31 Dec
 - [ ] The client confirms the prices in SAR, INR and PKR and the privacy contact (T-29) · our own provisional ones until then
 - [ ] Phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
 
@@ -407,17 +409,17 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
 - [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
 - [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
 - [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
-- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; both security looks done, and the differences between the legal texts and the app are fixed (30 Dec)
-  - [ ] Legal texts per country, terms and 18+ at joining · **built**
-  - [ ] Market UK only · **built**
-  - [ ] "Featured · Ad" · **built**
-  - [ ] Logs kept 180 days, incident steps, privacy records · **built**; the server step comes with the release
-- [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
-  - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
-  - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
-  - [ ] The field for a shop's tax number (admin and owner) · **built** (30 Dec), with a shorter label for small phones; a look at it is left
-  - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
-- [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country passes, also in Safari's engine and at iPhone size, and a Saudi shop open past 02:00 is tested (30 Dec)
+- [x] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · live on staging 31 Dec, release 2; logs kept 180 days on the server too
+  - [x] Legal texts per country, terms and 18+ at joining · live on staging 31 Dec
+  - [x] Market UK only · live on staging 31 Dec
+  - [x] "Featured · Ad" · live on staging 31 Dec
+  - [x] Logs kept 180 days, incident steps, privacy records · on the server and live 31 Dec
+- [ ] IC-5 · Billing in the shop's currency · live on staging 31 Dec, release 2; a signed-in look at the admin and owner screens there is left
+  - [ ] Payments, invoices, mails and tax number in the shop's currency · live on staging 31 Dec, signed-in look left
+  - [ ] Admin forms and lists in the shop's currency · live on staging 31 Dec, signed-in look left
+  - [ ] The field for a shop's tax number (admin and owner) · live on staging 31 Dec; seen on the Mac at phone and desktop size, signed-in look on staging left
+  - [ ] Prices per country on `/join` and `/admin/plans`, provisional ones · live on staging 31 Dec; `/join` seen there, `/admin/plans` left
+- [ ] IC-7 · One full journey per country, release, phone check · the journeys pass on CI in every browser and the release is live (31 Dec); the check on a real phone is left
 
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)
