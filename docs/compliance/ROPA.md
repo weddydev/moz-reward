@@ -86,7 +86,7 @@ Listed here so the Cookie Notice (Phase 5) can be written from one place. Everyt
 |---|---|---|
 | Session cookie | Keeps the person signed in | No: strictly necessary |
 | `moz_consent` cookie | Remembers the analytics choice | No: strictly necessary |
-| Preference storage (sound, reduced motion) | Remembers settings before sign-in | No: the person asked for it |
+| Preference storage (sound, reduced motion; while a customer is signed in, the sync marker also holds a one-way tag of the account, removed at sign-out) | Remembers settings before sign-in, and keeps one account's settings from being saved to another's | No: the person asked for it |
 | Per-shop entry-animation marker (this browser session only) | Stops the welcome animation replaying | No: appearance only |
 | Offline member card and last QR token (not used after a day, then deleted when the app next opens) | Lets the member card show without signal | No: the person asked for it |
 | Offline Wallet copy: shops, gold, next reward (not used after a day, then deleted when the app next opens) | Lets the Wallet show without signal | No: the person asked for it (solicitor, H-23) |

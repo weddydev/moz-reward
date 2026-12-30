@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-31 — P5-14: whose sound and motion choices a device holds
+Decision: the sync marker carries the account's tag (`synced:<tag>`, `pending:<tag>`, `cardOwnerTag`), and the server refuses a save whose tag isn't the signed-in account's. The offline shell's "none" is ignored, only there: it is built without a session, so it says nothing about who is signed in; on every other page "none" still clears an account's choices.
+Why: a stale tab or an unsent change could write one person's choices to another's profile, and opening the app offline wiped them.
+Consequence / revisit when: the tag is one-way but not keyed (SHA-256 of a fixed label and the user id), so it is a pseudonymous id: kept in the browser, sent back only with a save, removed at sign-out. A save without a tag (a page open across the deploy) is still accepted.
+
 ## 2026-12-31 — P5-14: sounds and "Reduce animations" leave with the account
 Decision: when a session is over (sign-out, account deletion, a session that ended by itself), a device whose choices followed a profile goes back to its own system setting with sounds on. Choices no profile holds (made signed out, or by staff) stay on the device. Changes P0-08's "signed out → device-only" and P5-14's "device preferences stay".
 Why: on a shared phone the next person got the last one's choices, and an unsent one could be saved to their profile. The profile keeps them, so signing in again brings them back; nothing new is stored.
