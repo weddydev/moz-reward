@@ -366,6 +366,30 @@ describe("[P2-13] customer lookup", () => {
     expect((await search(support, a.email)).items).toEqual([]);
   });
 
+  it("[P5-14] finds a name typed without its accents and the other way round, account names included", async () => {
+    const support = await admin("support");
+    const t = token();
+    const zoe = await named(`Zoë ${t}`);
+    const plain = await named(`Zoe ${t}`);
+    const noProfile = await makeUser({ name: `Renée ${t}`, password: null });
+    const ids = async (q: string) => (await search(support, q)).items.map((i) => i.userId).sort();
+    const both = [zoe.id, plain.id].sort();
+    expect(await ids(`Zoe ${t}`)).toEqual(both);
+    expect(await ids(`ZOË ${t}`)).toEqual(both);
+    expect(await ids(`Zoe\u0308 ${t}`)).toEqual(both);
+    expect(await ids(`renee ${t}`)).toEqual([noProfile.id]);
+  });
+
+  it("[P5-14] text that folds to a wildcard or to nothing never matches everyone", async () => {
+    const support = await admin("support");
+    await named(`Folded ${token()}`);
+    for (const q of ["％％", "＿＿", "\u0301\u0301", "¨¨"])
+      expect((await search(support, q)).items, JSON.stringify(q)).toEqual([]);
+    const t = token();
+    const percent = await named(`Half 50％ ${t}`);
+    expect((await search(support, `50% ${t}`)).items.map((i) => i.userId)).toEqual([percent.id]);
+  });
+
   it("shows an erased account as Former member with no email or member ID, and filters by state", async () => {
     const support = await admin("owner");
     const t = token();

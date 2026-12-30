@@ -1,5 +1,16 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  type SQLWrapper,
+  sql,
+} from "drizzle-orm";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
@@ -58,8 +69,9 @@ export type AdminCustomerCursor = { name: string; id: string };
 export type AdminCustomerMatch =
   | { kind: "email"; email: string }
   | { kind: "phone"; phoneHash: string }
-  | { kind: "member"; memberId: string; namePattern: string | null }
-  | { kind: "name"; namePattern: string }
+  | { kind: "member"; memberId: string; nameTerm: string | null }
+  /** `nameTerm` is the name as typed: the query folds it, then escapes it. */
+  | { kind: "name"; nameTerm: string }
   | { kind: "none" };
 
 /**
@@ -92,6 +104,18 @@ export type AdminCustomerListItem = {
 const sortName = sql<string>`coalesce(${customerProfiles.fullName}, ${users.name})`;
 
 /**
+ * `name` contains the term, whatever its accents, case or width (`public.moz_fold`, migration 0138). The raw term is
+ * folded first and escaped after: folding turns ％ ＿ ＼ into LIKE's own characters. A term that folds to nothing
+ * (accents only) matches nobody.
+ */
+const nameContains = (name: SQLWrapper, term: string): SQL =>
+  sql`public.moz_fold(${name}) LIKE '%' || replace(replace(replace(nullif(btrim(public.moz_fold(${term}::text)), ''), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' ESCAPE '\\'`;
+
+/** The account's profile name contains the term: a subquery, so the folded-name trigram index can serve it. */
+const profileNamed = (term: string): SQL =>
+  sql`${users.id} IN (SELECT ${customerProfiles.userId} FROM ${customerProfiles} WHERE ${nameContains(customerProfiles.fullName, term)})`;
+
+/**
  * One page of customer accounts for the admin lookup (plan §2). Admin accounts are left out (the Team page owns
  * them). An erased account shows "Former member" and no email or member ID.
  */
@@ -115,12 +139,12 @@ export async function searchAdminCustomers(
         : m.kind === "member"
           ? or(
               eq(customerProfiles.memberId, m.memberId as never),
-              m.namePattern ? ilike(customerProfiles.fullName, m.namePattern) : undefined,
+              m.nameTerm ? profileNamed(m.nameTerm) : undefined,
             )
           : m.kind === "name"
             ? or(
-                ilike(customerProfiles.fullName, m.namePattern),
-                and(isNull(customerProfiles.userId), ilike(users.name, m.namePattern)),
+                profileNamed(m.nameTerm),
+                and(isNull(customerProfiles.userId), nameContains(users.name, m.nameTerm)),
               )
             : undefined;
   const rows = await withScope(

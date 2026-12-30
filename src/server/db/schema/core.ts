@@ -90,7 +90,8 @@ export const customerProfiles = pgTable(
     // built CONCURRENTLY (drizzle/concurrent/0040_…).
     index("customer_profiles_full_name_trgm_idx").using("gin", t.fullName.op("gin_trgm_ops")),
     // P4-10 (FOLLOWUPS L131): the shop Customers search on the folded name (moz_fold: NFKC, unaccent, lower; 0138),
-    // built CONCURRENTLY (drizzle/concurrent/0138_…). The plain index above stays while the admin search uses ILIKE.
+    // built CONCURRENTLY (drizzle/concurrent/0138_…). The admin search uses it too (P5-14), so
+    // the plain index above has no reader left and goes in a later contract migration.
     index("customer_profiles_full_name_fold_trgm_idx").using(
       "gin",
       sql`public.moz_fold(${t.fullName}) gin_trgm_ops`,

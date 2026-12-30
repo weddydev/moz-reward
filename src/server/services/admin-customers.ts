@@ -32,7 +32,6 @@ import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
-import { escapeLike } from "@/server/services/customer-search";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { maskPhone, parseMobile } from "@/server/services/phone";
 
@@ -182,11 +181,11 @@ function toMatch(q: string): { kind: CustomerSearchResult["kind"]; match: AdminC
         match: {
           kind: "member",
           memberId: s.memberId,
-          namePattern: s.name ? `%${escapeLike(s.name)}%` : null,
+          nameTerm: s.name,
         },
       };
     case "name":
-      return { kind: "name", match: { kind: "name", namePattern: `%${escapeLike(s.name)}%` } };
+      return { kind: "name", match: { kind: "name", nameTerm: s.name } };
     case "invalid":
       return { kind: "invalid", match: { kind: "none" } };
   }
