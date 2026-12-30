@@ -160,7 +160,7 @@ for (const c of COUNTRIES) {
     const admin = await signInAs("admin_owner", { totp: true });
     const totp = new TOTP({ secret: admin.totpSecret ?? "", digits: 6, period: 30 });
     await page.goto("/admin/plans");
-    await expect(page.getByTestId("plan-price-SAR-monthly")).toBeEnabled();
+    await expect(page.getByTestId("plan-price-SAR-monthly")).toBeEnabled({ timeout: SERVER_MS });
     const details = page.getByTestId("invoice-details-form");
     await details.getByTestId("invoice-supplier-name").fill("Moz Rewards Ltd");
     await details.getByTestId("invoice-company-number").fill("12345678");

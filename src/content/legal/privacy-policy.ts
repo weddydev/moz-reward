@@ -87,7 +87,7 @@ export const PRIVACY_POLICY: LegalPage = {
         },
         {
           kind: "p",
-          text: "If you run or work at a shop, we also keep: the shop application (business and trading name, owner name, email, phone, address, optional Companies House number and plan choice; a bot check by Cloudflare Turnstile), plans, payment records and invoices (contract; accounting law), and staff accounts (email, password hash, second-factor secret and recovery codes, passkeys, role and award limit; contract and security). Shop owners who get the weekly summary email can turn it off in Settings or from the link in each email.",
+          text: "If you run or work at a shop, we also keep: the shop application (business and trading name, owner name, email, phone, address, optional Companies House number and plan choice; a bot check by Cloudflare Turnstile), plans, payment records and invoices (contract; accounting law), for a shop outside the UK its tax number for invoices, if it gives one (contract; accounting law), and staff accounts (email, password hash, second-factor secret and recovery codes, passkeys, role and award limit; contract and security). Shop owners who get the weekly summary email can turn it off in Settings or from the link in each email.",
         },
       ],
     },
@@ -191,7 +191,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Data requests and account recoveries: 24 months after they finish; an export file is deleted after 7 days.",
             "Complaints about your data: 3 years after they are closed; if you delete your account, what you wrote is removed straight away.",
             "Audit logs: 2 years. Application logs: 180 days. Backups: 35 days.",
-            "Shop invoices and payment records: 6 years (accounting law). A rejected shop application: 12 months.",
+            "Shop invoices and payment records, with the tax number printed on them: 6 years (accounting law). The tax number saved for a shop outside the UK: until the shop removes it or its record is deleted. A rejected shop application: 12 months.",
             "The record of gold added or taken away keeps only a membership number, no name or contact details, and stays after an account is deleted so each shop's books still add up.",
           ],
         },

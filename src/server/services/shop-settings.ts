@@ -350,7 +350,10 @@ export async function saveBusinessDetails(
   ownerOnly(scope);
   const placeId = validatePlaceId(input.googlePlaceId);
   if (!placeId.ok) throw invalid("googlePlaceId", SETTINGS_MESSAGES.placeId);
-  const vat = normaliseVatNumber(input.vatNumber, { allowEmpty: true });
+  // The number is printed on customers' receipts, and only a UK shop has one (IC-5, H3): abroad the field isn't shown,
+  // so an old value the form sends back is dropped, not refused.
+  const uk = (await readShopCountry(scope)) === "GB";
+  const vat = normaliseVatNumber(uk ? input.vatNumber : "", { allowEmpty: true });
   if (!vat.ok) throw invalid("vatNumber", SETTINGS_MESSAGES.vat);
   return write(scope, async (tx) => {
     await updateShopSettings(scope, { googlePlaceId: placeId.value, vatNumber: vat.value }, tx);

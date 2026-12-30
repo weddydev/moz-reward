@@ -109,8 +109,8 @@ describe("[IC-4] legal texts per country", () => {
     expect(legalPageText(page("marketplace-rules"))).toContain("open in the UK only");
   });
 
-  it("[IC-4] the privacy contact is a placeholder, named beside the address in the shared text", () => {
-    expect(OPERATOR.privacyContactName).toBe("[name of the privacy contact]");
+  it("[IC-4] the privacy contact is a role, not an invented person, named beside the address in the shared text", () => {
+    expect(OPERATOR.privacyContactName).toBe("Privacy team");
     const shared = page("privacy-policy").sections.filter(
       (s) => s.heading === "Who is responsible" || s.heading === "Complaints",
     );

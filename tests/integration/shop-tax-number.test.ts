@@ -19,6 +19,7 @@ import { withScope } from "@/server/repos/_base";
 import { recordRenewal } from "@/server/services/billing";
 import { issueCreditNote } from "@/server/services/credit-notes";
 import { loadShopLanding } from "@/server/services/shop-landing";
+import { saveBusinessDetails } from "@/server/services/shop-settings";
 import { readShopTaxNumber, saveShopTaxNumber } from "@/server/services/shop-tax-number";
 import {
   makeMembership,
@@ -250,6 +251,19 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     });
     const res = await db().execute(sql`SELECT status FROM applications WHERE id = ${uk.id}`);
     expect([...res]).toEqual([{ status: "pending" }]);
+  });
+
+  it("[IC-5] a shop abroad keeps no UK VAT number, sent by hand or left from before; a UK shop does", async () => {
+    const vatOf = async (id: Awaited<ReturnType<typeof shopWithOwner>>["id"]) =>
+      (await db().select({ vat: shops.vatNumber }).from(shops).where(eq(shops.id, id)))[0]?.vat;
+    const details = { googlePlaceId: "", vatNumber: "GBGD001", ip: IP };
+    const abroad = await shopWithOwner("SA");
+    await db().update(shops).set({ vatNumber: "GBGD001" }).where(eq(shops.id, abroad.id));
+    await saveBusinessDetails(abroad.owner, details);
+    expect(await vatOf(abroad.id)).toBeNull();
+    const uk = await shopWithOwner("GB");
+    await saveBusinessDetails(uk.owner, details);
+    expect(await vatOf(uk.id)).toBe("GBGD001");
   });
 
   it("[IC-5] H3: never on a customer's receipt, in the public scope or in the shop page's data", async () => {

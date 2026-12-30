@@ -35,7 +35,7 @@ Columns: **Sources** are `ROPA <row>` and table names, separated by `;`. **Priva
 | ROPA 25; `data_requests` | Rights requests | Rights requests; export file | |
 | ROPA 26 | Inactive account review | no activity for 24 months | |
 | ROPA 27; `applications` | Shop applications | shop application; Companies House number; Cloudflare Turnstile | |
-| ROPA 28; `plans`; `payments`; `invoices` | Plans, payments, invoices | payment records and invoices; accounting law | |
+| ROPA 28; `plans`; `payments`; `invoices`; `shop_tax_numbers` | Plans, payments, invoices, tax number outside the UK | payment records and invoices; accounting law; its tax number for invoices | |
 | ROPA 29; `shop_staff`; `two_factor`; `passkeys` | Staff and admin accounts | staff accounts; second-factor secret; passkeys | |
 | ROPA 30 | Shop customer list and notes | notes its team writes about you; phone number is hidden until | |
 | ROPA 31 | Shop reports and the weekly owner email | weekly summary email | |

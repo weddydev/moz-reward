@@ -21,7 +21,8 @@ Removal is a scheduled job that deletes or anonymises row by row, except audit l
 | Audit logs | 2 years | Month of the event | Whole monthly partition dropped | Accountability; security investigations |
 | Application logs | 180 days | Written | Log rotation on the server | Fault finding, security investigations; India asks for 180 days (DPIA section 5H) |
 | Backups (dumps, base backups, write-ahead logs) | 35 days | Creation | Storage lifecycle rule and wal-g retention | Recovery; this is why erasure completes in backups within 35 days |
-| Shop invoices and payment records | 6 years | End of the financial year | Retention job | Accounting records |
+| Shop invoices and payment records (with the tax number printed on them) | 6 years | End of the financial year | Retention job | Accounting records |
+| Tax number saved for a shop outside the UK (`shop_tax_numbers`) | Until the shop removes it | The shop empties the field, or its record is deleted (cascade) | The shop's owner or our admin owner or finance | Only for the next invoice; the copy on an issued invoice follows the row above |
 | Saved offers (a customer's bookmarks) | 30 days after the offer ends, is stopped or is removed | The offer's end | Retention job (P2-13) | A bookmark of an offer that has ended has no use and no dispute value |
 | Offer claims (with their claim codes), private-offer responses and targets | 24 months after the offer ends, is stopped or is removed (proposed in G3; solicitor to confirm) | The offer's end | Retention job (P2-13) | Disputes about a claim and repeat patterns, as rejected requests; a customer's private-offer responses go at once on deletion |
 | Inactive customer accounts | Reviewed at 24 months without activity | Last activity | Notice to the customer, then erasure; never automatic without notice | Data minimisation |
