@@ -40,6 +40,8 @@ In work.
 - Before the run: countries release 2, the legal time limits, `870d05fcb`
 - Lane B checked the sign-out release on staging at 23:37, all fine; its session then stopped at its size limit and starts again with Badshah's `/resume`
 - Server work step 7 done at 23:35: staging runs `981ab715`, the release before it has the Tunnel too, everything healthy
+- 00:14: CI stopped countries release 2 on a real fault, only in Safari's engine: in five admin lists a press before the page was live did nothing ("Renew", opening an application). Reproduced, fixed with tests, `1be00a232`; a test now catches any new list like it. New CI run 52821602595
+- The next release is pushed as well, `c33893c6e`: 11 small lines from W6; review running
 ### Skipped, to be faster
 - none
 ### Parked (needs you)
