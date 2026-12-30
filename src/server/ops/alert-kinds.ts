@@ -17,6 +17,8 @@ export const ALERT_KINDS = [
   "health.origin_firewall",
   /** P5-12 step D: a synthetic check (public pages, wallet with the test account) failed, or none ran for 30 min. */
   "health.synthetic",
+  /** The demo owner's sign-in check (staging releases and demo resets, C-38) failed and hasn't passed since. */
+  "health.demo_signin",
   "quota.email",
   "quota.email_month",
   "quota.sentry",

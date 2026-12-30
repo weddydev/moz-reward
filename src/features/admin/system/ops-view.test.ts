@@ -34,6 +34,7 @@ const snap = (takenSec: number, schedulerSec: number | null) =>
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
+    demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 0, cap: 400 },
     sentry: { sentThisMonth: null, quota: 5000 },
     sse: { connections: null },

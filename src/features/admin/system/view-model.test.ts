@@ -33,6 +33,7 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   },
   originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
   synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
+  demoSignIn: { lastOkAt: null, lastFailedAt: null },
   email: { sentToday: 290, cap: 400 },
   emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
@@ -208,6 +209,25 @@ describe("[P0-13] System page view model", () => {
       label: "Origin firewall",
       ok: false,
       detail: "last refresh failed 10 min ago",
+    });
+  });
+
+  it("[W6] the demo sign-in check shows as a status row only once it has run, with the alert's rule", () => {
+    const row = (f: Partial<HealthSnapshot["demoSignIn"]>) =>
+      systemView(
+        snapshot({ demoSignIn: { lastOkAt: null, lastFailedAt: null, ...f } }),
+        NOW,
+      ).status.find((s) => s.label === "Demo sign-in check");
+    expect(row({})).toBeUndefined();
+    expect(row({ lastOkAt: ago(300) })).toEqual({
+      label: "Demo sign-in check",
+      ok: true,
+      detail: "last pass 5 min ago",
+    });
+    expect(row({ lastOkAt: ago(900), lastFailedAt: ago(300) })).toEqual({
+      label: "Demo sign-in check",
+      ok: false,
+      detail: "last run failed 5 min ago",
     });
   });
 
