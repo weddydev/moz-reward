@@ -9,7 +9,7 @@ import { storeStepUpGrant } from "@/server/auth/step-up";
 import { loadPrincipal } from "@/server/authz/principal";
 import { mintShopScope, systemScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { privilegedWithoutTotp } from "@/server/db/demo-seed";
+import { privilegedTotpCheck, privilegedWithoutTotp } from "@/server/db/demo-seed";
 import {
   accounts,
   auditLogs,
@@ -1272,5 +1272,32 @@ describe("[P2-04] sweep and seed check", () => {
     const owner = await ownerOf(shop.id);
     await invite(owner, lonely.email);
     expect(await privilegedWithoutTotp(db())).not.toContain(lonely.email);
+  });
+
+  it("[W6] an open invite doesn't hide an active team or admin account without TOTP: reported, never a stopped deploy", async () => {
+    const check = () => privilegedTotpCheck(db());
+    const owner = await ownerOf((await makeShop()).id);
+    // Between setting a password and enrolling: not on a team yet, so nothing to say.
+    const joining = await makeUser();
+    await invite(owner, joining.email);
+    expect((await check()).onTeamUnderInviteIds).not.toContain(joining.id);
+
+    // Already on another shop's team (or an admin): flagged while no invite is open, reported while one is.
+    const member = await makeUser();
+    await makeStaff((await makeShop()).id, member.id, "staff");
+    const admin = await makeUser();
+    await makeAdmin(admin.id, "support");
+    for (const u of [member, admin]) {
+      const before = await check();
+      expect(before.unprotectedIds).toContain(u.id);
+      expect(before.onTeamUnderInviteIds).not.toContain(u.id);
+      await invite(owner, u.email);
+      const after = await check();
+      expect(after.unprotectedIds).not.toContain(u.id);
+      expect(after.onTeamUnderInviteIds).toContain(u.id);
+      // With two-step on there is nothing to report.
+      await withTotp(u.id);
+      expect((await check()).onTeamUnderInviteIds).not.toContain(u.id);
+    }
   });
 });

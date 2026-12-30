@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-30 — The seed's two-step check reports team accounts under an open invite, it doesn't fail on them (W6, line 109, lane A, autopilot)
+
+Decision: `privilegedTotpCheck` no longer passes over an account in silence when it has an active team or admin row, no two-step and an open staff invite: the seed prints a warning with the count and user ids, on staging as on a laptop. It stops nothing. What stopped a staging deploy before (such an account without an open invite) still does. Production is unchanged: `db:seed`, the only caller, refuses to run there.
+Why: staging is a live service; failing on this could stop its deploys because of an account that already exists, or because a shop owner invites someone. Such an account gets no more access than before; the gap was only that nobody was told.
+Consequence / revisit when: a Deploy log shows the warning: reset or remove that account. Make it a failure only once staging has shown none for a while.
+
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 
 Decision: (1) The run-time key is `ACCESS_ALLOWLIST`; `ACCESS_ALLOWLIST_PRODUCTION` is only the GitHub secret's name. One bad entry empties the whole list, so `scripts/deploy-env.mjs` refuses a missing or malformed one, naming the secret only, by the same email rule (a test keeps the two equal). It sends both keys to production's web role only, and no list once the site is open. Both keys are read at call time, not from the cached env. (2) A signed-out visitor gets `/not-open` for every public offers, Market, `/s/`, `/t/` and `/join` address, known or not; the page is a 404 while the site is open. A public action answers "sign in" unless it says `openWhilePrivate: true`, so a new one starts closed. Signed-in people see everything, `/join` included.
