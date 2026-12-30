@@ -2,7 +2,6 @@ import type { BadgeTone } from "@/components/ui/Badge";
 import { AMOUNT_PENCE, addMonthsClamped, amountMax, type PlanType } from "@/lib/billing";
 import type { TemplateId } from "@/lib/loyalty/programme";
 import { CURRENCY_INFO, type Currency, stripSign } from "@/lib/money";
-import { PLANS } from "@/lib/registration-fields";
 
 /**
  * Client-safe view rules of the admin billing pages (P2-09): money and VAT typed by an admin, the activation
@@ -37,10 +36,6 @@ export const amountLabel = (label: string, currency: Currency): string =>
 export const amountProblem = (currency: Currency, example: number): string =>
   `Enter the amount paid in ${amountUnit(currency)}, like ${(example * CURRENCY_INFO[currency].perPound).toFixed(2)}.`;
 
-/** A plan's listed price in minor units: ours in pounds; null outside the UK, where the admin types what was paid. */
-export const listedPrice = (plan: PlanType, currency: Currency): number | null =>
-  currency === "GBP" ? PLANS[plan].pricePence : null;
-
 /** "20", "20%", "5.5" → basis points (1–10,000); null otherwise. */
 export function parseVatPercent(text: string): number | null {
   const v = text.trim().replace(/%$/, "").trim();
@@ -63,8 +58,8 @@ export type ActivationDefaults = {
 };
 
 /**
- * The activation form as it opens: the plan applied for, from today, a month for monthly, the plan's listed price in
- * the shop's currency (null: none is set, so the amount is left empty).
+ * The activation form as it opens: the plan applied for, from today, a month for monthly, the plan's price in the
+ * shop's currency (`planPrice`; null: none is set, so the amount is left empty).
  */
 export function activationDefaults(
   plan: PlanType,

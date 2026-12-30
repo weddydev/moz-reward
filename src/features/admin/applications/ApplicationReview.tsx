@@ -13,14 +13,9 @@ import { SettingsCard } from "@/features/settings/SettingsCard";
 import type { ActivationInput, PlanType } from "@/lib/billing";
 import type { TemplateId } from "@/lib/loyalty/programme";
 import type { Currency } from "@/lib/money";
+import { type PlanPrices, planPrice } from "@/lib/plan-prices";
 import { useHydrated } from "@/lib/use-hydrated";
-import {
-  activationDefaults,
-  amountProblem,
-  checklist,
-  listedPrice,
-  parseAmount,
-} from "../billing-view";
+import { activationDefaults, amountProblem, checklist, parseAmount } from "../billing-view";
 import { activateApplicationAction } from "./actions";
 import { ActivationChecklist } from "./ActivationChecklist";
 import { RejectDialog, StepUpDialog } from "./ActivationDialogs";
@@ -57,6 +52,7 @@ export function ApplicationReview({
   businessName,
   appliedPlan,
   currency,
+  prices,
   template: initialTemplate,
   today,
   canActivate,
@@ -71,6 +67,8 @@ export function ApplicationReview({
   appliedPlan: PlanType;
   /** The currency of the country applied from. */
   currency: Currency;
+  /** What the amount starts from outside the UK (IC-5). */
+  prices: PlanPrices;
   template: TemplateId;
   today: string;
   canActivate: boolean;
@@ -83,7 +81,7 @@ export function ApplicationReview({
   const router = useRouter();
   const formId = useId();
   const hydrated = useHydrated();
-  const defaults = activationDefaults(appliedPlan, today, listedPrice(appliedPlan, currency));
+  const defaults = activationDefaults(appliedPlan, today, planPrice(appliedPlan, currency, prices));
   const [values, setValues] = useState<ActivationValues>({
     ...defaults,
     method: "bank_transfer",
@@ -281,6 +279,7 @@ export function ApplicationReview({
                 <ActivationFields
                   values={values}
                   currency={currency}
+                  prices={prices}
                   today={today}
                   errors={errors}
                   tries={tries}

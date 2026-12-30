@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/Toast";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import { rejectApplicationAction } from "./actions";
 import { ApplicationReview } from "./ApplicationReview";
 
@@ -57,6 +58,7 @@ describe("[P2-09] a stale-tab reject", () => {
         businessName="Corner Shop"
         appliedPlan="monthly"
         currency="GBP"
+        prices={NO_PLAN_PRICES}
         template="cafe"
         today="2026-12-07"
         canActivate={false}
@@ -100,6 +102,7 @@ describe("[P2-09] a stale-tab reject", () => {
         businessName="Corner Shop"
         appliedPlan="monthly"
         currency="GBP"
+        prices={NO_PLAN_PRICES}
         template="cafe"
         today="2026-12-07"
         canActivate={false}

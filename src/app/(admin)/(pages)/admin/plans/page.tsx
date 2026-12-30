@@ -3,6 +3,7 @@ import { parsePlanFilter, parsePlansPage } from "@/features/admin/params";
 import { type CreditNoteRowView, CreditNotesList } from "@/features/admin/plans/CreditNotes";
 import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
 import { InvoicesList } from "@/features/admin/plans/InvoicesList";
+import { PlanPricesCard } from "@/features/admin/plans/PlanPricesCard";
 import { PlansBoard } from "@/features/admin/plans/PlansBoard";
 import type { InvoiceRowView, PlanRowView } from "@/features/admin/plans/rows";
 import { formatDay } from "@/lib/billing";
@@ -22,7 +23,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 /**
  * Plans & payments (P2-09, PRODUCT §15–16): admin owner and finance. Every shop's plan with its standing and the
  * renewal panel, the latest invoices with their PDFs (each can be corrected by a credit note, P2-12), the latest
- * credit notes, and the supplier's invoice details (admin owner edits,
+ * credit notes, the supplier's invoice details and the prices outside the UK (IC-5; admin owner edits both,
  * finance reads; H2). One audited read (M6). The filter and page come from the URL as untrusted text.
  */
 export default async function AdminPlansPage({
@@ -94,11 +95,13 @@ export default async function AdminPlansPage({
         page={pageNo}
         hasMore={page.hasMore}
         today={today}
+        prices={page.prices}
       />
       {/* Full width: five invoice columns don't fit half of a 1440 content area. */}
       <InvoicesList invoices={invoices} />
       <CreditNotesList notes={notes} />
       <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
+      <PlanPricesCard prices={page.prices} canEdit={role === "owner"} />
     </div>
   );
 }

@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import { JoinForm } from "./JoinForm";
 import { JoinResult } from "./JoinResult";
 
@@ -58,4 +59,27 @@ it("[IC-4] outside the UK the terms box also says 18 or over, and a tick for oth
     "I am 18 or over and agree to the Moz Rewards Shop Terms and Privacy Policy. *",
   );
   expect(terms).not.toBeChecked();
+});
+
+it("[IC-5] the plan cards follow the chosen country, and the plan picked stays picked", () => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    },
+  );
+  const prices = { ...NO_PLAN_PRICES, SAR: { monthly: 9_500, lifetime: 149_900 } };
+  render(<JoinForm termsVersion="2026-12-13" countries={["GB", "SA", "PK"]} prices={prices} />);
+  const lifetime = screen.getByTestId("join-plan-lifetime");
+  expect(lifetime).toHaveTextContent("£299");
+  fireEvent.click(screen.getByRole("radio", { name: /Lifetime/ }));
+  fireEvent.change(screen.getByTestId("join-country"), { target: { value: "SA" } });
+  expect(lifetime).toHaveTextContent("SAR 1,499 one-time");
+  expect(screen.getByRole("radio", { name: /Lifetime/ })).toBeChecked();
+  fireEvent.change(screen.getByTestId("join-country"), { target: { value: "PK" } });
+  expect(lifetime).toHaveTextContent("Price agreed with you before you pay");
+  fireEvent.change(screen.getByTestId("join-country"), { target: { value: "GB" } });
+  expect(lifetime).toHaveTextContent("£299 one-time");
 });

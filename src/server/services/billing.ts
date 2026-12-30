@@ -12,6 +12,7 @@ import {
 } from "@/lib/billing";
 import { newId } from "@/lib/id";
 import { type Currency, currencyOf } from "@/lib/money";
+import type { PlanPrices } from "@/lib/plan-prices";
 import { londonDate } from "@/lib/time";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
@@ -39,6 +40,7 @@ import {
   takeInvoiceSeq,
   invoicePdfJob,
 } from "@/server/repos/invoices";
+import { readPlanPrices } from "@/server/repos/plan-prices";
 import { audit } from "./audit";
 import type { z } from "zod";
 
@@ -397,6 +399,7 @@ export type PlansPage = {
   plans: PlanListItem[];
   invoices: InvoiceListItem[];
   settings: (InvoiceSettings & { updatedAt: Date }) | null;
+  prices: PlanPrices;
   hasMore: boolean;
 };
 
@@ -422,10 +425,12 @@ export async function readPlansPage(
         offset: 0,
       });
       const settings = await readInvoiceSettings(scope, tx);
+      const prices = await readPlanPrices(scope, tx);
       return {
         plans: rows.slice(0, PLANS_PAGE_SIZE),
         invoices,
         settings,
+        prices,
         hasMore: rows.length > PLANS_PAGE_SIZE,
       };
     },

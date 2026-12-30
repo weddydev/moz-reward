@@ -7,7 +7,8 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { networkErrorMessage } from "@/features/auth/network";
 import { formatDay, RENEWAL_MONTHS, type RenewalInput, renewedExpiry } from "@/lib/billing";
-import { amountLabel, amountProblem, amountText, listedPrice, parseAmount } from "../billing-view";
+import { type PlanPrices, planPrice } from "@/lib/plan-prices";
+import { amountLabel, amountProblem, amountText, parseAmount } from "../billing-view";
 import { recordRenewalAction } from "./actions";
 import type { PlanRowView } from "./rows";
 
@@ -35,11 +36,13 @@ const FIELD_OF: Readonly<Record<string, string>> = {
  */
 export function RenewalDialog({
   plan,
+  prices,
   today,
   onClose,
   onDone,
 }: {
   plan: PlanRowView;
+  prices: PlanPrices;
   today: string;
   onClose: () => void;
   onDone: (message: string) => void;
@@ -48,7 +51,7 @@ export function RenewalDialog({
   // One per dialog: a retry after a lost answer, or a double submit, records the renewal once (CR-H1).
   const [requestId] = useState(() => crypto.randomUUID());
   const [months, setMonths] = useState("1");
-  const price = listedPrice("monthly", plan.currency);
+  const price = planPrice("monthly", plan.currency, prices);
   const [amount, setAmount] = useState(price === null ? "" : amountText(price));
   const [method, setMethod] = useState<Method>("bank_transfer");
   const [reference, setReference] = useState("");

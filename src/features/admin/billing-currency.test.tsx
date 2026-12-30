@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Currency } from "@/lib/money";
+import { NO_PLAN_PRICES, type PlanPrices } from "@/lib/plan-prices";
 
 /**
  * IC-5 step E2 (docs/plans/countries.md release 2, M1): every admin billing form names the shop's currency, reads the
@@ -63,7 +64,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renewal = (currency: Currency): void => {
+/** What an admin owner has saved for Saudi Arabia: a month and lifetime. */
+const SAVED: PlanPrices = { ...NO_PLAN_PRICES, SAR: { monthly: 9_500, lifetime: 149_900 } };
+
+const renewal = (currency: Currency, prices = NO_PLAN_PRICES): void => {
   render(
     <RenewalDialog
       plan={{
@@ -78,6 +82,7 @@ const renewal = (currency: Currency): void => {
         standing: { tone: "open", label: "Active" },
         renewable: true,
       }}
+      prices={prices}
       today="2026-12-29"
       onClose={() => {}}
       onDone={() => {}}
@@ -119,6 +124,16 @@ describe("[IC-5] admin billing forms in the shop's currency", () => {
     expect(screen.getByLabelText("Amount paid (£)")).toHaveValue("19.00");
     type("renewal-months", "3");
     expect(screen.getByTestId("renewal-amount")).toHaveValue("57.00");
+  });
+
+  it("[IC-5] a renewal abroad opens with the saved price, times the months", () => {
+    renewal("SAR", SAVED);
+    expect(screen.getByLabelText("Amount paid (SAR)")).toHaveValue("95.00");
+    type("renewal-months", "3");
+    expect(screen.getByTestId("renewal-amount")).toHaveValue("285.00");
+    cleanup();
+    renewal("PKR", SAVED);
+    expect(screen.getByLabelText("Amount paid (PKR)")).toHaveValue("");
   });
 
   it("[IC-5] a credit note is in its invoice's currency", async () => {
@@ -187,13 +202,14 @@ describe("[IC-5] admin billing forms in the shop's currency", () => {
     });
   });
 
-  it("[IC-5] an activation abroad opens without a pound price, also after a change of plan", () => {
+  const activation = (prices: PlanPrices): void => {
     render(
       <ApplicationReview
         applicationId="a1"
         businessName="Qahwa"
         appliedPlan="monthly"
         currency="SAR"
+        prices={prices}
         template="cafe"
         today="2026-12-29"
         canActivate
@@ -204,6 +220,17 @@ describe("[IC-5] admin billing forms in the shop's currency", () => {
         notes={null}
       />,
     );
+  };
+
+  it("[IC-5] an activation abroad opens with the plan's saved price, also after a change of plan", () => {
+    activation(SAVED);
+    expect(screen.getByLabelText("Amount paid (SAR)")).toHaveValue("95.00");
+    fireEvent.click(screen.getByRole("radio", { name: "Lifetime" }));
+    expect(screen.getByTestId("activation-amount")).toHaveValue("1499.00");
+  });
+
+  it("[IC-5] an activation abroad without a saved price opens empty, never in pounds, also after a change of plan", () => {
+    activation(NO_PLAN_PRICES);
     expect(screen.getByLabelText("Amount paid (SAR)")).toHaveValue("");
     fireEvent.click(screen.getByRole("radio", { name: "Lifetime" }));
     expect(screen.getByTestId("activation-amount")).toHaveValue("");

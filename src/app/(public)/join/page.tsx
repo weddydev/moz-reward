@@ -5,8 +5,10 @@ import { Icon } from "@/components/ui/Icon";
 import { JoinForm } from "@/features/registration/JoinForm";
 import { JoinPhoneMock } from "@/features/registration/JoinPhoneMock";
 import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { closeToVisitors } from "@/server/portal/closed";
+import { readPublicPlanPrices } from "@/server/services/plan-prices";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -50,6 +52,7 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
   // DI-01: the countries this request may use (the UK and what SHOP_COUNTRIES names). Reading the request makes the
   // page render per request, never prerendered with the build's env (security design check M1).
   const countries = await shopCountriesForRequest();
+  const prices = countries.length > 1 ? await readPublicPlanPrices() : NO_PLAN_PRICES; // IC-5
   return (
     <div className="flex w-full flex-1 flex-col">
       <header className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-4 py-4 sm:px-6">
@@ -113,7 +116,7 @@ export default async function JoinPage(): Promise<React.JSX.Element> {
 
         <Card gilded className="rounded-[var(--r-lg)] p-5 sm:p-8" data-testid="join-card">
           {/* The form brings its own heading and intro, so the answer replaces them (DR-M4). */}
-          <JoinForm termsVersion={SHOP_TERMS_VERSION} countries={countries} />
+          <JoinForm termsVersion={SHOP_TERMS_VERSION} countries={countries} prices={prices} />
         </Card>
       </main>
     </div>

@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CountryCode } from "@/lib/countries";
 import { newId } from "@/lib/id";
 import { type Currency, currencyOf } from "@/lib/money";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, creditNotes, invoices, payments } from "@/server/db/schema";
+import { auditLogs, creditNotes, invoices, payments, planPrices } from "@/server/db/schema";
 import { readAdminShopDetail } from "@/server/services/admin-shops";
 import { readPlansPage, readShopInvoices, recordRenewal } from "@/server/services/billing";
 import { issueCreditNote, readCreditNotesPage } from "@/server/services/credit-notes";
@@ -187,7 +188,10 @@ describe("[IC-5] billing in the shop's currency", () => {
   it("[IC-5] the lists name each row's currency", async () => {
     const pk = await approve(owner, "PK");
     const uk = await approve(owner, "GB", 1900);
+    await db().insert(planPrices).values({ currency: "PKR", monthlyMinor: 699_900 });
     const page = await readPlansPage(owner, { type: null, page: 0 });
+    // Step F: the renewal form and the prices card get what is saved, in the same read.
+    expect(page.prices).toEqual({ ...NO_PLAN_PRICES, PKR: { monthly: 699_900, lifetime: null } });
     const currencies = new Map(page.invoices.map((i) => [i.shopId, i.currency]));
     expect([currencies.get(pk.shopId), currencies.get(uk.shopId)]).toEqual(["PKR", "GBP"]);
     const countries = new Map(page.plans.map((p) => [p.shopId, p.country]));

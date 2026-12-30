@@ -16,12 +16,14 @@ import { formatDay } from "@/lib/billing";
 import { COUNTRIES, countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { currencyOf } from "@/lib/money";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import { londonDate } from "@/lib/time";
 import { isAppError } from "@/server/errors";
 import { gateAdminRoute } from "@/server/portal/gate";
 import type { ActivatedShop } from "@/server/repos/application-reviews";
 import { type ApplicationDetailPage, readApplicationDetail } from "@/server/services/applications";
 import { invoiceSettingsReady } from "@/server/services/billing";
+import { readPublicPlanPrices } from "@/server/services/plan-prices";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Application" };
@@ -140,6 +142,7 @@ export default async function AdminApplicationPage({
   const canReject = role === "owner" || role === "support";
   const pending = a.status === "pending";
   const settingsReady = pending && canActivate ? await invoiceSettingsReady(scope) : false;
+  const prices = pending && canActivate ? await readPublicPlanPrices() : NO_PLAN_PRICES;
   const view: ApplicationDetailsView = {
     businessName: p.businessName,
     tradingName: p.tradingName,
@@ -204,6 +207,7 @@ export default async function AdminApplicationPage({
           businessName={p.tradingName ?? a.businessName}
           appliedPlan={a.plan}
           currency={currencyOf(a.country)}
+          prices={prices}
           template={templateFor(p.category)}
           today={londonDate(new Date())}
           canActivate={canActivate}

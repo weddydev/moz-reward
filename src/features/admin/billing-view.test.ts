@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { type Currency, LISTING_PRICE_MAX } from "@/lib/money";
+import { NO_PLAN_PRICES, planPrice } from "@/lib/plan-prices";
 import {
   activationDefaults,
   amountLabel,
   amountProblem,
   amountUnit,
   checklist,
-  listedPrice,
   parseAmount,
   parseVatPercent,
   planStanding,
@@ -100,9 +100,9 @@ describe("[P2-09] admin billing view helpers", () => {
     expect(amountProblem("PKR", 120)).toBe(
       "Enter the amount paid in Pakistani rupees, like 24000.00.",
     );
-    expect(listedPrice("monthly", "GBP")).toBe(1900);
-    expect(listedPrice("lifetime", "GBP")).toBe(29_900);
-    expect(listedPrice("monthly", "SAR")).toBeNull();
+    expect(planPrice("monthly", "GBP", NO_PLAN_PRICES)).toBe(1900);
+    expect(planPrice("lifetime", "GBP", NO_PLAN_PRICES)).toBe(29_900);
+    expect(planPrice("monthly", "SAR", NO_PLAN_PRICES)).toBeNull();
   });
 
   it("[IC-5] the activation form opens with the saved price, or an empty amount when none is set", () => {
@@ -126,14 +126,18 @@ describe("[P2-09] admin billing view helpers", () => {
   });
 
   it("[P2-09] activation defaults: the applied plan, today, one month, the listed price", () => {
-    expect(activationDefaults("monthly", "2026-12-03", listedPrice("monthly", "GBP"))).toEqual({
+    expect(
+      activationDefaults("monthly", "2026-12-03", planPrice("monthly", "GBP", NO_PLAN_PRICES)),
+    ).toEqual({
       plan: "monthly",
       startsOn: "2026-12-03",
       expiresOn: "2027-01-03",
       amount: "19.00",
       paidOn: "2026-12-03",
     });
-    expect(activationDefaults("lifetime", "2026-01-31", listedPrice("lifetime", "GBP"))).toEqual({
+    expect(
+      activationDefaults("lifetime", "2026-01-31", planPrice("lifetime", "GBP", NO_PLAN_PRICES)),
+    ).toEqual({
       plan: "lifetime",
       startsOn: "2026-01-31",
       expiresOn: "",
@@ -142,7 +146,8 @@ describe("[P2-09] admin billing view helpers", () => {
     });
     // The month's end clamps (31 Jan → 28 Feb).
     expect(
-      activationDefaults("monthly", "2026-01-31", listedPrice("monthly", "GBP")).expiresOn,
+      activationDefaults("monthly", "2026-01-31", planPrice("monthly", "GBP", NO_PLAN_PRICES))
+        .expiresOn,
     ).toBe("2026-02-28");
   });
 

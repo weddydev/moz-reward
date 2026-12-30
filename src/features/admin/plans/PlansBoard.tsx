@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { type Column, Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { type PlanType } from "@/lib/billing";
+import type { PlanPrices } from "@/lib/plan-prices";
 import { PLANS } from "@/lib/registration-fields";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { RenewalDialog } from "./RenewalDialog";
@@ -31,12 +32,15 @@ export function PlansBoard({
   page,
   hasMore,
   today,
+  prices,
 }: {
   filter: Filter;
   plans: PlanRowView[];
   page: number;
   hasMore: boolean;
   today: string;
+  /** What a renewal outside the UK starts from (IC-5). */
+  prices: PlanPrices;
 }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
@@ -206,6 +210,7 @@ export function PlansBoard({
         <RenewalDialog
           key={renewing.shopId}
           plan={renewing}
+          prices={prices}
           today={today}
           onClose={() => {
             setRenewing(null);
