@@ -15,7 +15,8 @@ import {
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, creditNotes, invoices, receipts, shops } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
+import { readReceiptShop } from "@/server/repos/approvals";
 import { recordRenewal } from "@/server/services/billing";
 import { issueCreditNote } from "@/server/services/credit-notes";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -259,11 +260,28 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     const details = { googlePlaceId: "", vatNumber: "GBGD001", ip: IP };
     const abroad = await shopWithOwner("SA");
     await db().update(shops).set({ vatNumber: "GBGD001" }).where(eq(shops.id, abroad.id));
+    // Left from before and nobody has saved since: no receipt prints it.
+    const onReceipt = (scope: ShopScope) =>
+      transaction(scope, async (tx) => (await readReceiptShop(scope, tx)).vatNumber);
+    expect(await onReceipt(abroad.owner)).toBeNull();
     await saveBusinessDetails(abroad.owner, details);
     expect(await vatOf(abroad.id)).toBeNull();
     const uk = await shopWithOwner("GB");
     await saveBusinessDetails(uk.owner, details);
     expect(await vatOf(uk.id)).toBe("GBGD001");
+    expect(await onReceipt(uk.owner)).toBe("GBGD001");
+  });
+
+  it("[IC-5] a restricted shop's owner can still remove the number, but not save one", async () => {
+    const shop = await shopWithOwner("IN");
+    await save(shop.owner, shop.id, NUMBER);
+    await db().update(shops).set({ status: "restricted" }).where(eq(shops.id, shop.id));
+    expect((await refusal(() => save(shop.owner, shop.id, "300-123456789")))?.code).toBe(
+      "PLAN_RESTRICTED",
+    );
+    expect(await storedNumber(shop.id)).toBe(NUMBER);
+    expect(await save(shop.owner, shop.id, "")).toEqual({ hasNumber: false });
+    expect(await storedNumber(shop.id)).toBeNull();
   });
 
   it("[IC-5] H3: never on a customer's receipt, in the public scope or in the shop page's data", async () => {

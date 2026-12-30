@@ -78,9 +78,10 @@ export async function saveShopTaxNumber(
   const taxNumber = parsed.data;
   return transaction(scope, async (tx) => {
     if (scope.kind === "shop") {
-      // As every owner's settings write: the shop's row locked, and a restricted shop's dashboard is read-only.
+      // As every owner's settings write: the shop's row locked, and a restricted shop's dashboard is read-only. Only
+      // removing the number is always allowed: it can be a personal ID, and the policy keeps it "until the shop removes it".
       if (!(await lockSettingsShop(scope, tx))) throw new AppError("NOT_FOUND");
-      await assertPlanAllows(scope, tx, "dashboard-edit");
+      if (taxNumber !== null) await assertPlanAllows(scope, tx, "dashboard-edit");
     }
     const shop = await readShopTax(scope, tx, shopId);
     if (!shop) throw new AppError("NOT_FOUND");
