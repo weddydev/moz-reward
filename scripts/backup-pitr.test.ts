@@ -25,6 +25,8 @@ import {
   pgTime,
   recoveryFailure,
   restoreVolume,
+  SCRATCH_LIMITS,
+  scratchSizes,
   selectObjects,
   sentinelBase,
   sentinelsBefore,
@@ -643,4 +645,38 @@ describe("[P5-12] backup:verify --wal lists R2 without versions (H-102)", () => 
       expect(untimed).toHaveLength(1_001);
     },
   );
+});
+
+describe("[P0-15] room for a long replay (KI-400)", () => {
+  const MIB = 1024 * 1024;
+
+  it("[P0-15] the scratch data directory has 4 GB for WAL beside the cluster", () => {
+    const s = scratchSizes(70 * MIB, 100 * MIB);
+    // Restored segments pile up to about 1 GB between two restartpoints, however small the cluster is.
+    expect(s.data).toBe(120 * MIB + 4096 * MIB);
+    expect(s.memory).toBeGreaterThan(s.restore + s.data);
+  });
+
+  it("[P0-15] the scratch container reaps wal-g's orphaned prefetch processes", () => {
+    // Without an init they stay as zombies, one per WAL file, until --pids-limit stops the replay at ~250 files.
+    expect(SCRATCH_LIMITS).toContain("--init");
+    expect(SCRATCH_LIMITS).toContain("--pids-limit");
+  });
+
+  it("[P0-15] a process limit is named, also when Postgres then says the WAL ended", () => {
+    const line = recoveryFailure(
+      "runtime/cgo: pthread_create failed: Resource temporarily unavailable\nFATAL:  recovery ended before configured recovery target was reached\n",
+      new Date("2026-12-28T22:30:00Z"),
+    );
+    expect(line).toContain("ran out of processes");
+  });
+
+  it("[P0-15] a full scratch disk is named, not reported as a broken backup", () => {
+    const line = recoveryFailure(
+      'FATAL:  could not write to file "pg_wal/x": No space left on device\n',
+      new Date("2026-12-28T22:30:00Z"),
+    );
+    expect(line).toContain("ran out of room");
+    expect(line).not.toContain("pg_wal/x");
+  });
 });

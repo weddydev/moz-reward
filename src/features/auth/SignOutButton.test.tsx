@@ -7,6 +7,10 @@ import { bestKey } from "@/lib/game/best";
 import { SignOutButton } from "./SignOutButton";
 
 const endSession = vi.hoisted(() => vi.fn());
+const leaveSheets = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/components/ui/sheet-history", () => ({ leaveSheets }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/Toast", () => ({ toast }));
 vi.mock("@/lib/auth-sign-out", () => ({ endSession }));
 vi.mock("@/features/member-card/card-cache", () => ({ clearCardCache: () => Promise.resolve() }));
 
@@ -144,5 +148,55 @@ describe("[P3-03] sign-out and this phone's offline queues", () => {
     await screen.findByRole("alert");
     fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  // Security review of H-142's menus (MEDIUM): the phone's More sheet unmounts the button when it closes, and the
+  // failure went with it. A shared shop phone would stay signed in without a word.
+  it("[P5-14] a sign-out that fails after its button left the screen says so in a toast that stays, with Try again", async () => {
+    let answer: (r: string) => void = () => undefined;
+    endSession
+      .mockReturnValueOnce(new Promise<string>((resolve) => (answer = resolve)))
+      .mockResolvedValueOnce("ended");
+    const { unmount } = render(<SignOutButton to="/staff/sign-in" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    unmount();
+    answer("refused");
+    await waitFor(() => {
+      expect(toast).toHaveBeenCalledOnce();
+    });
+    const [message, tone, action] = toast.mock.calls[0] as [
+      string,
+      string,
+      { label: string; onPress: () => void },
+    ];
+    expect(message).toContain("you may still be signed in");
+    expect(tone).toBe("error");
+    expect(action.label).toBe("Try again");
+    expect(assign).not.toHaveBeenCalled();
+    action.onPress();
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledWith("/staff/sign-in");
+    });
+  });
+
+  it("[P5-14] a failure with the button still on screen is said beside it, not in a toast", async () => {
+    endSession.mockResolvedValue("refused");
+    render(<SignOutButton to="/sign-in" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("alert");
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] an open sheet's history entry is taken off before the page is left", async () => {
+    endSession.mockResolvedValue("ended");
+    render(<SignOutButton to="/sign-in" />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await waitFor(() => {
+      expect(assign).toHaveBeenCalledOnce();
+    });
+    expect(leaveSheets).toHaveBeenCalledOnce();
+    expect(leaveSheets.mock.invocationCallOrder[0]).toBeLessThan(
+      assign.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 });
