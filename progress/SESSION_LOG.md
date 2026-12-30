@@ -1,3 +1,10 @@
+## 2026-12-30 (21:58 IST) — lane A — countries release 2: second security look, legal time limits; session stopped at its size limit
+
+- Second security look: no BLOCK, HIGH or MEDIUM; 2 LOWs fixed in `f23f00b3c` (tests red on the old code first; tax number and approvals 37 of 37, typecheck, lint, format clean), 2 are FOLLOWUPS lines.
+- Legal time limits against the code: retention periods match; 4 MEDIUM and 5 LOW written into `countries.md` (`c6c9b0ad9`), not fixed yet.
+- `373248a69` (W6): `clear:check` fails when PHASES isn't dated today; 79 of 79 in its two test files.
+- NOT VERIFIED: CI on both branches, `gate:task`, the tax number label at 320 px. The run on `bb913113e` was replaced by the new push before its browser jobs ended.
+
 ## 2026-12-30 (21:29 IST) — lane A — countries release 2: security review done and fixed, main merged in; session stopped at its size limit
 
 - `e950dfa54`: main merged in; the log filter was on both sides, `infra-compose.test.ts` 54 of 54, the Caddy image names follow the files. On it: unit 7,548 passed, lint, format, titles and typecheck clean.
