@@ -1,3 +1,9 @@
+## 2026-12-30 (21:10 IST) — lane A — countries release 2: red CI fixed, the night past 02:00; session stopped at its size limit
+
+- CI 52770594944 on `a466ea078` was red: the IC-7 journeys in WebKit (KI-52, a `goto` cut the refresh after a save), one unit test clicking before its new security check was ready, and shard 5/8 past its 45 min limit.
+- `1d4edd419`: both tests fixed, journeys 6 of 6 (webkit, iphone14, production build, no retries); the label is "Tax number"; `late-night-countries.test.ts` 4 of 4, the finding in `countries.md`.
+- NOT VERIFIED: CI on `1d4edd419`, the label at 320 px by eye, the invoice mail and PDFs. Next: lane B's staging row first (server work), else the look, in the lane block.
+
 ## 2026-12-30 (19:55 IST) — lane A — countries release 2: one journey per country; session stopped at its size limit
 
 - `a466ea078` on `wip/fu-A-countries2`: `countries-journey.spec.ts` (IC-7), 3 of 3 on the production build, Chromium. First run red by the spec itself: the invoice mail writes "INR", and the celebration of the seeded visits covered the customer's page.

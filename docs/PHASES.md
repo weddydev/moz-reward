@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 19:55 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 21:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -62,7 +62,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), next: a label too long for small phones, a look at the invoice mail and PDFs, the shop open past 02:00, then the full gate and the security review
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the label for small phones and the shop open past 02:00 are done too; next: a look at the invoice mail and PDFs, then the full gate and the security review
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
@@ -417,7 +417,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
   - [ ] The field for a shop's tax number (admin and owner) · **built** and looked at (30 Dec); its label is too long for small phones, a shorter one is left
   - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
-- [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country is written and passes (30 Dec)
+- [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country passes, also in Safari's engine and at iPhone size, and a Saudi shop open past 02:00 is tested (30 Dec)
 
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)
