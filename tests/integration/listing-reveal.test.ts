@@ -369,6 +369,18 @@ describe("[P4-03] 20 a UK day, counted per buyer across every listing", () => {
     expect(await rowsOf(b.id)).toHaveLength(20);
   });
 
+  it("[P5-14] after a Redis flush the day's repeats are still free: all 20 different numbers, the 21st refused", async () => {
+    const b = await buyer();
+    const ids = await listingsOf(await seller(), 21);
+    const open = (id: string) => reveal(b, id, { token: BYPASS, limiter: noBurst });
+    for (const id of ids.slice(0, 10)) await open(id);
+    await limiterRedis().del(userSet(b.id), ipSet("local"));
+    // The same ten again, then ten new ones: a repeat's place in Redis never takes one of the database's 20.
+    for (const id of ids.slice(0, 20)) expect((await open(id)).e164).toBe(NUMBER);
+    expect(await rowsOf(b.id)).toHaveLength(20);
+    expect(await refusal(() => open(ids[20]!))).toMatchObject({ reason: "DAILY_LIMIT" });
+  });
+
   it("yesterday's reveals don't count today (the database's London day)", async () => {
     const b = await buyer();
     const s = await seller();
