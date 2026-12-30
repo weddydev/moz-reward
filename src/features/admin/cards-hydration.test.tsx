@@ -48,7 +48,7 @@ const LISTS: ReadonlyArray<[label: string, ui: React.JSX.Element]> = [
           starts: "30 Dec 2026",
           expires: "30 Jan 2027",
           expiresOn: "2027-01-30",
-          standing: { tone: "success", label: "Active" },
+          standing: { tone: "open", label: "Active" },
           renewable: true,
         },
       ]}
