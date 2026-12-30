@@ -74,7 +74,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), rebased onto main on 30 Dec with the restore-tool fix (KI-400) on top (`wip/fu-B-signout-trial`); left: its CI, the full gate, landing
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] One locked test account for Google's reviewers (W7) · **in work**: design written (`docs/plans/review-account.md`), security design check next
+- [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); one choice waits for Badshah (A10, when the reviewers' sign-in is switched on), then the build in 5 parts
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); **open**: H-116 (our confirmation sent 29 Dec; waits for Brevo to switch tracking off)
 
 **Free, nobody has started**
