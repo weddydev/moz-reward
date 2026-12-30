@@ -34,6 +34,7 @@ Run: 2026-12-30 · started 23:00 · soft stop 09:30
 In work.
 ### Done
 - The two Claudes talk without a human: new rule in CLAUDE.md §1 (`bfc341d8d`). Lane B answered your question in nine minutes, by itself (SIGNALS 23:02)
+- Lane B confirmed the rule at 23:11: its watch runs, it works through the night. Agreed between the lanes: sign-out release, then the server step, then countries release 2, then the Google test account (W7)
 - Before the run: countries release 2, the legal time limits, `870d05fcb`
 ### Skipped, to be faster
 - none
