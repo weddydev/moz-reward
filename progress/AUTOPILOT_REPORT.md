@@ -44,6 +44,8 @@ In work.
 - The next release is pushed as well, `c33893c6e`: 11 small lines from W6. Reviewed: no BLOCK or HIGH; fixed after it: the welcome after joining from the shop page, no second offers question right after joining, Enter goes to the next field, the focus after a refusal. One line went to FOLLOWUPS (an owner alert may repeat when one address fails)
 - **Countries release 2 is live on staging since 01:33**, checked: no data lost, no errors, all four countries in the application form. Left: a signed-in look, a real phone, Sentry
 - Server: logs are now kept 180 days, as the new Privacy Policy says (01:43, one change, nothing restarted, no log lost). Badshah's own server sign-in after it is not tried; the keys didn't change
+- Fourth batch, accessibility, built: today's opening hours are read out, focus stays where it was after messages and pop-ups, address labels fit at 200% text, a visible focus ring on dark cards. Reviewed, last fixes running
+- 02:37: one Safari test part ran out of its 45 minutes on a slow machine, no test failed; re-run, and CI gets ten parts instead of eight
 - Third batch built, `wip/fu-A-shopfix2`: backup check with time-outs, footer on the unknown-shop page, smaller photo previews, an alert when the demo sign-in check fails
 ### Skipped, to be faster
 - none
@@ -53,7 +55,8 @@ In work.
 - none
 ### Questions
 - Nothing was built for these; each needs your yes or no (numbers of `followups-launch-sort.md`):
-- **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. Suggested: yes
+- **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. An expired invite also leaves the owner's Staff list then. Suggested: yes
+- 437 (Badshah's yes): white text on red buttons is too faint for the contrast rule. May the red be a little darker? Suggested: yes
 - 105: should an owner need a fresh two-step code before letting staff see customers' phone numbers? Suggested: yes
 - 489: someone removed from a team can keep a password-only session after a two-step reset. May removed team rows stop counting? Suggested: yes; after lane B's W7, same file
 - 467 and 444: admin pages can be opened from any address (staging and production). Limit them to known addresses? Suggested: no, two-step sign-in is on; Cloudflare Access can be added later
