@@ -197,28 +197,36 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
   });
 
   it.each(["owner", "staff"] as const)(
-    "[P5-14] a removed %s reads and changes nothing with a scope from before the removal",
+    "[P5-14] a removed %s neither locks nor changes the shop with a scope from before the removal, and sees no team row but their own",
     async (role) => {
       const [t, user] = await Promise.all([team(), makeUser()]);
       const row = await makeStaff(t.shop.id, user.id, role);
       const scope = mintShopScope({ userId: user.id, shopId: t.shop.id, role });
-      const ownRow = () =>
+      const teamRows = () =>
         withScope(scope, (q) =>
-          q.select({ id: shopStaff.id }).from(shopStaff).where(eq(shopStaff.id, row.id)),
+          q
+            .select({ id: shopStaff.id, active: shopStaff.active })
+            .from(shopStaff)
+            .where(eq(shopStaff.shopId, t.shop.id)),
         );
-      const readShop = () =>
+      // FOR UPDATE also needs the UPDATE policy, so this proves the lock, not a plain read of the shop's public row.
+      const lockShop = () =>
         withScope(scope, (q) =>
           q.select().from(shops).where(eq(shops.id, t.shop.id)).for("update"),
         );
       // The same scope works while the person is on the team, so the refusals below come from `active` alone.
-      expect(await readShop()).toHaveLength(1);
+      expect(await lockShop()).toHaveLength(1);
       if (role === "owner")
         expect(await update(scope, t.shop.id, { name: "Before removal" })).toHaveLength(1);
-      expect(await ownRow()).toHaveLength(1);
+      const before = await teamRows();
+      expect(before).toContainEqual({ id: row.id, active: true });
+      expect(before.length).toBeGreaterThan(1);
 
       await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.id, row.id));
 
-      expect(await readShop()).toEqual([]);
+      expect(await lockShop()).toEqual([]);
+      // `shop_staff_own` lets everyone read their own row, active or not; the colleagues' rows are gone.
+      expect(await teamRows()).toEqual([{ id: row.id, active: false }]);
       for (const set of [
         { name: "Back again" },
         { logoUrl: null, logoUploadId: null },
