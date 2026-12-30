@@ -16,6 +16,7 @@ import {
   type SyncState,
   writeKey,
 } from "./preferences";
+import { forgetAccountPreferences } from "./preferences-forget";
 
 /**
  * The device's preferences against the signed-in customer's profile, the system setting and other tabs. Nothing here
@@ -69,8 +70,9 @@ export function reconcile(device: DevicePreferences, account: AccountPreferences
 export function connectAccount(account: AccountState, save: PreferenceSaver): Promise<void> {
   if (account === "unknown") return Promise.resolve(); // couldn't read the profile: change nothing
   if (account === "none") {
+    // Also a session that ended by itself: the next person on this phone gets none of the last one's choices.
     setSaver(null);
-    writeKey(STORAGE_KEYS.sync, null);
+    forgetAccountPreferences();
     return Promise.resolve();
   }
   setSaver(save);

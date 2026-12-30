@@ -378,6 +378,32 @@ describe("[P0-08] profile sync", () => {
     expect(readMotionPreference()).toBe("full"); // kept on the device
   });
 
+  it("[P5-14] signed out: the last person's choices go, an unsent one too, and the next account gets its own", async () => {
+    mockSystem(true);
+    const save = saved();
+    await connectAccount({ reduceMotion: false, soundOn: false }, save);
+    resetPreferencesForTest();
+    await connectAccount("unknown", save);
+    await setMotionPreference("full"); // pending
+    await connectAccount("none", save);
+    expect(localStorage.length).toBe(0);
+    expect(readMotionPreference()).toBe("system");
+    expect(isReducedMotion()).toBe(true); // the system's own setting still counts
+    expect(attr()).toBeNull();
+    expect(readSoundPreference()).toBe(true);
+    await connectAccount(NO_CHOICE, save);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] signed out: a choice no profile ever held stays on the device", async () => {
+    const save = saved();
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    await connectAccount("none", save);
+    expect(readMotionPreference()).toBe("reduce");
+    expect(readSoundPreference()).toBe(false);
+  });
+
   it("a change made while the profile can't be reached is kept and sent on the next load", async () => {
     // The device follows a profile that says "reduce".
     const save = saved();

@@ -105,6 +105,19 @@ test("[P0-08] AC8: a signed-in customer's choice is saved to the profile and app
     );
     // From now on this device paints it before hydration too.
     expect(await fresh.evaluate(() => window.localStorage.getItem("moz:motion"))).toBe("reduce");
+
+    // [P5-14] The session over, the choices go with it: the next person on this phone starts from their own system's.
+    await other.clearCookies();
+    await fresh.reload();
+    await expect(fresh.locator(html)).toHaveAttribute("data-hydrated", "true");
+    await expect
+      .poll(() =>
+        fresh.evaluate(() =>
+          ["moz:motion", "moz:sound", "moz:prefs-sync"].map((k) => window.localStorage.getItem(k)),
+        ),
+      )
+      .toEqual([null, null, null]);
+    await expect(fresh.locator(html)).not.toHaveAttribute(ATTR);
   } finally {
     await other.close();
   }

@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2026-12-31 — P5-14: sounds and "Reduce animations" leave with the account
+Decision: when a session is over (sign-out, account deletion, a session that ended by itself), a device whose choices followed a profile goes back to its own system setting with sounds on. Choices no profile holds (made signed out, or by staff) stay on the device. Changes P0-08's "signed out → device-only" and P5-14's "device preferences stay".
+Why: on a shared phone the next person got the last one's choices, and an unsent one could be saved to their profile. The profile keeps them, so signing in again brings them back; nothing new is stored.
+
 ## 2026-12-30 — Legal time limits before countries release 2 (IC-4, IC-5; migration 0167)
 
 Decision: a data request is due after one calendar month or 30 days, whichever is sooner, in every country. A closed shop's saved tax number goes with its receipts, 30 days after closing; a restricted shop's owner can remove it but not save one. The Privacy Policy no longer promises word in the app before every change, only before a new purpose (in the app or by email).

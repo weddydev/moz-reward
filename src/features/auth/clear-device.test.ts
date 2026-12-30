@@ -52,7 +52,7 @@ const LEDGER: readonly Entry[] = [
     in: "local" as const,
     file: "lib/preferences.ts",
     on: "kept" as const,
-    why: "how this device plays sound and motion",
+    why: "how this device plays sound and motion; they go when they followed a profile (next test)",
   })),
   {
     key: INSTALL_KEY,
@@ -169,6 +169,7 @@ const storeOf = (e: Entry): Storage =>
 const deleted: string[] = [];
 beforeEach(() => {
   deleted.length = 0;
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("caches", {
     delete: (name: string) => {
       deleted.push(name);
@@ -194,6 +195,15 @@ describe("[P5-14] what a sign-out leaves on this device", () => {
         .filter((name) => CACHES[name] === "cleared")
         .sort(),
     );
+  });
+
+  it.each(["synced", "pending"])("[P5-14] the account's sound and motion go (%s)", async (sync) => {
+    window.localStorage.setItem(STORAGE_KEYS.motion, "reduce");
+    window.localStorage.setItem(STORAGE_KEYS.sound, "off");
+    window.localStorage.setItem(STORAGE_KEYS.sync, sync);
+    await clearAccountDataOnDevice();
+    for (const key of Object.values(STORAGE_KEYS))
+      expect(window.localStorage.getItem(key), key).toBeNull();
   });
 
   it("only the listed files write to storage", () => {
