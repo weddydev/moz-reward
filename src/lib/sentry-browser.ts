@@ -5,6 +5,7 @@ import {
   httpContextIntegration,
   init,
   linkedErrorsIntegration,
+  type ErrorEvent,
 } from "@sentry/browser";
 import {
   BROWSER_SENTRY_DSN,
@@ -21,6 +22,37 @@ import {
  * breadcrumbs: that is a separate integration we do not add). Events go to our tunnel, scrubbed here and again there, at most 10 per page load.
  */
 const MAX_EVENTS_PER_PAGE = 10;
+
+/**
+ * Safari reports a request that a page load cut off as an uncaught error, even when the code catches it (KI-64):
+ * "<address> due to access control checks." Dropped only for our own origin and the background requests known to be
+ * cut this way: page prefetches and refreshes, the realtime streams, the member card and the celebration check. The bare
+ * "Load failed" (KI-52) stays reported: Safari uses the same words when the connection is really lost.
+ */
+const CANCELLED_LOAD = /(\S+) due to access control checks\.?$/;
+const CANCELLED_PATHS =
+  /^\/api\/(?:sse\/(?:me|shop\/[0-9a-f-]{36})|me\/(?:member-qr|celebration))$/;
+
+function isCancelledRequest(message: string): boolean {
+  const address = CANCELLED_LOAD.exec(message)?.[1];
+  if (!address) return false;
+  try {
+    // Not `URL.parse`: Safari has it from version 18 only.
+    const url = new URL(address, location.origin);
+    return (
+      url.origin === location.origin &&
+      (url.searchParams.has("_rsc") || CANCELLED_PATHS.test(url.pathname))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** The whole event is a cancelled request; an error of ours with one as its cause is reported. */
+function isCancelledLoad(event: ErrorEvent): boolean {
+  const values = event.exception?.values ?? [];
+  return values.length > 0 && values.every((v) => isCancelledRequest(v.value ?? ""));
+}
 
 export function initBrowserSentry(): void {
   let sent = 0;
@@ -40,6 +72,7 @@ export function initBrowserSentry(): void {
     sampleRate: 1,
     maxBreadcrumbs: 30,
     beforeSend(event) {
+      if (isCancelledLoad(event)) return null;
       if (sent >= MAX_EVENTS_PER_PAGE) return null;
       sent++;
       return scrubEvent(event);
