@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 01:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 01:55 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -409,11 +409,11 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
 - [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
 - [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
 - [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
-- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · live on staging 31 Dec, release 2; only the 180-day log step on the server is left
+- [x] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · live on staging 31 Dec, release 2; logs kept 180 days on the server too
   - [x] Legal texts per country, terms and 18+ at joining · live on staging 31 Dec
   - [x] Market UK only · live on staging 31 Dec
   - [x] "Featured · Ad" · live on staging 31 Dec
-  - [ ] Logs kept 180 days, incident steps, privacy records · documents on main 31 Dec; the server step is next
+  - [x] Logs kept 180 days, incident steps, privacy records · on the server and live 31 Dec
 - [ ] IC-5 · Billing in the shop's currency · live on staging 31 Dec, release 2; a signed-in look at the admin and owner screens there is left
   - [ ] Payments, invoices, mails and tax number in the shop's currency · live on staging 31 Dec, signed-in look left
   - [ ] Admin forms and lists in the shop's currency · live on staging 31 Dec, signed-in look left

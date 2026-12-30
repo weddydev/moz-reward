@@ -43,6 +43,7 @@ In work.
 - 00:14: CI stopped countries release 2 on a real fault, only in Safari's engine: in five admin lists a press before the page was live did nothing ("Renew", opening an application). Reproduced, fixed with tests, `1be00a232`; a test now catches any new list like it. New CI run 52821602595
 - The next release is pushed as well, `c33893c6e`: 11 small lines from W6. Reviewed: no BLOCK or HIGH; fixed after it: the welcome after joining from the shop page, no second offers question right after joining, Enter goes to the next field, the focus after a refusal. One line went to FOLLOWUPS (an owner alert may repeat when one address fails)
 - **Countries release 2 is live on staging since 01:33**, checked: no data lost, no errors, all four countries in the application form. Left: a signed-in look, a real phone, Sentry
+- Server: logs are now kept 180 days, as the new Privacy Policy says (01:50, one change, nothing restarted, no log lost). Badshah's own server sign-in after it is not tried; the keys didn't change
 - Third batch built, `wip/fu-A-shopfix2`: backup check with time-outs, footer on the unknown-shop page, smaller photo previews, an alert when the demo sign-in check fails
 ### Skipped, to be faster
 - none
