@@ -2,7 +2,7 @@
 
 - `30f4c614f` on `wip/fu-A-countries2`: `PlanPricesCard` on `/admin/plans`, `planPrice` in the renewal and activation forms and on `/join`, `listedPrice` gone. Red first (4 tests and the missing card), then 45 files / 267 tests green; `billing-countries` and billing authz 203 of 203.
 - `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
-- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `30f4c614f`. Next: the tax number field, in the lane block.
+- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `7f8f9f80f` (the price schema in its own file: the first push was refused, `/join` had loaded zod). Next: the tax number field, in the lane block.
 
 ## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
 
