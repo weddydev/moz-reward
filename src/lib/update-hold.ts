@@ -37,21 +37,27 @@ export function subscribeUpdateHold(listener: () => void): () => void {
   };
 }
 
-let starting = false;
+/** How long a tapped version may keep the offline copies from refreshing; far more than the old worker's half minute. */
+export const UPDATE_START_MS = 5 * 60_000;
+
+/** When "Update" was tapped, while the version it was for hasn't started. */
+let startingSince: number | null = null;
 
 /**
- * True from the tap on "Update" until the new version starts (or the tap is forgotten). Meanwhile the app sends the old
+ * True from the tap on "Update" until the new version starts (or the tap is forgotten), for five minutes at most: a
+ * version that never starts must not leave the phone without a fresh card and Wallet (P5-14). Meanwhile the app sends the old
  * worker nothing it can do without: in Chromium an event that reaches it just after the tap keeps it running, and the
  * new version then starts only once the old one has been idle for about half a minute (KI-370).
  */
-export const updateStarting = (): boolean => starting;
+export const updateStarting = (): boolean =>
+  startingSince !== null && Date.now() - startingSince < UPDATE_START_MS;
 export function setUpdateStarting(value: boolean): void {
-  starting = value;
+  startingSince = value ? Date.now() : null;
 }
 
 /** Test helper. */
 export function __resetUpdateHolds(): void {
   holds.clear();
-  starting = false;
+  startingSince = null;
   listeners.clear();
 }
