@@ -20,7 +20,7 @@ import { incomingStorage, privateStorage, storage } from "@/server/integrations/
 import { runImageJob, sweepUploads } from "@/server/jobs/images-job";
 import { publishIn, writeVariants } from "@/server/jobs/images-pipeline";
 import { transaction, withScope } from "@/server/repos/_base";
-import { lockUploadForJob, markSubmitted } from "@/server/repos/uploads";
+import { lockUploadForJob, markSubmitted, setShopPhoto } from "@/server/repos/uploads";
 import { landingCacheKey } from "@/server/services/shop-landing";
 import {
   GALLERY_FULL,
@@ -251,6 +251,26 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
       previewUrl: shop.logoUrl,
     });
   }, 60_000);
+
+  it("[P5-14] a logo or cover is stored by its key: an address, a private key or a path out of `public/` is refused", async () => {
+    const t = await team();
+    const before = await shopRow(t.shopId);
+    for (const which of ["logo", "cover"] as const)
+      for (const key of [
+        "https://evil.example/x.png",
+        "//evil.example/public/x.png",
+        "javascript:alert(1)",
+        "private/receipts/x.webp",
+        "public/../private/x.webp",
+        "public/x.webp?next=https://evil.example",
+        "",
+      ])
+        await expect(
+          transaction(SYS, (tx) => setShopPhoto(tx, t.shopId, which, newId(), key)),
+          `${which} ${key}`,
+        ).rejects.toThrow(/not a public image key/);
+    expect(await shopRow(t.shopId)).toEqual(before);
+  });
 
   it("a newer logo replaces the live one (released); an older upload finishing later never does", async () => {
     const t = await team();

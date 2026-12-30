@@ -15,6 +15,7 @@ import {
   uploads,
   users,
 } from "@/server/db/schema";
+import { publicImageKey, publicImageUrl } from "@/server/images/cdn";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -551,7 +552,9 @@ export async function lockShopPhoto(
 }
 
 /**
- * Puts a processed logo or cover live and returns the shop's code. The shop landing page shows these URLs: the
+ * Puts a processed logo or cover live and returns the shop's code. It takes the storage key, never an address: the
+ * stored `logo_url`/`cover_url` is always one of our own image host (SECURITY §8; the web role can only clear it,
+ * `shops_team_guard`). The shop landing page shows these URLs: the
  * caller (images-job.ts) drops the landing cache after its commit (shop-landing.test.ts guard).
  */
 export async function setShopPhoto(
@@ -559,8 +562,10 @@ export async function setShopPhoto(
   shopId: string,
   which: "logo" | "cover",
   uploadId: string,
-  url: string,
+  key: string,
 ): Promise<string | null> {
+  const url = publicImageUrl(key);
+  if (publicImageKey(url) !== key) throw new Error(`not a public image key: ${key}`);
   const [row] = await tx
     .update(shops)
     .set(
