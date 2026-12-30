@@ -41,6 +41,7 @@ import {
 import { HANDLERS } from "@/server/jobs/handlers";
 import { JOBS } from "@/server/jobs/registry";
 import { sweepStaffInvites } from "@/server/jobs/staff-invites-sweep";
+import { log } from "@/server/log";
 import { withScope } from "@/server/repos/_base";
 import { readOtherOwnerEmails } from "@/server/repos/admin-team";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
@@ -84,18 +85,21 @@ vi.mock("@/server/env", async (importOriginal) => {
   };
 });
 // The mail provider, for "the send failed" (P5-14).
-const hooks = vi.hoisted(() => ({ mailDown: false }));
+const hooks = vi.hoisted(() => ({ mailDown: false, mailDownFor: "" }));
 vi.mock("@/server/integrations/email", async (importOriginal) => {
   const actual = await importOriginal<typeof Email>();
   return {
     ...actual,
     sendEmail: (...a: Parameters<typeof Email.sendEmail>) =>
-      hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a),
+      hooks.mailDown || a[0].to === hooks.mailDownFor
+        ? Promise.reject(new Error("provider down"))
+        : actual.sendEmail(...a),
   };
 });
 afterEach(() => {
   allow.list = undefined;
   hooks.mailDown = false;
+  hooks.mailDownFor = "";
 });
 
 const IP = "local";
@@ -840,6 +844,38 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
         exceptUserId: owner.userId,
       }).success,
     ).toBe(false);
+  });
+
+  it("[W6] one owner's failing address doesn't keep the alert from the owners after it; the job still fails", async () => {
+    const { scope: owner } = await newAdmin("owner");
+    const a = await newAdmin("owner", "Alex Alert");
+    const b = await newAdmin("owner", "Bo Alert");
+    await onlyOwners([owner.userId, a.user.id, b.user.id], async () => {
+      const read = systemScope("W6 tests: the order the owners are mailed in");
+      const [first, second] = await readOtherOwnerEmails(read, [owner.userId]);
+      if (!first || !second) throw new Error("two other owners expected");
+      hooks.mailDownFor = first;
+      await expect(
+        sendAdminOwnerAlert({ event: "owner_invited", exceptUserId: owner.userId }),
+      ).rejects.toThrow("provider down");
+      expect((await latestEmailTo(second)).subject).toBe(
+        "A new admin owner was invited to Moz Rewards",
+      );
+    });
+  });
+
+  it("[W6] an alert with nobody else to tell is logged, without an address", async () => {
+    const { scope: owner } = await newAdmin("owner");
+    await onlyOwners([owner.userId], async () => {
+      const warn = vi.spyOn(log(), "warn");
+      expect(
+        await sendAdminOwnerAlert({ event: "owner_invited", exceptUserId: owner.userId }),
+      ).toBe(0);
+      expect(warn).toHaveBeenCalledWith(
+        { event: "owner_invited" },
+        "admin owner alert: no other active owner to tell",
+      );
+    });
   });
 
   it("M7: removal ends sessions, revokes the invites they sent, cancels the recoveries they opened, mails them; no way back but a new invite", async () => {
