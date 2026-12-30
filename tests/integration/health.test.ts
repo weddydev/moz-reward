@@ -5,6 +5,7 @@ import { newId } from "@/lib/id";
 import { mintAdminScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { opsSnapshot } from "@/server/db/schema";
+import { recordDemoSignInRun } from "@/server/jobs/demo-signin-run";
 import {
   collectHealth,
   healthTick,
@@ -319,6 +320,36 @@ describe("[P5-12] step D: the health monitor reads the synthetic checks' heartbe
       expect(raised.map((a) => a.kind)).not.toContain("health.synthetic");
     } finally {
       await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'synthetic:%'`);
+    }
+  });
+});
+
+describe("[P0-15] the health monitor reads the demo sign-in check's heartbeats", () => {
+  it("[W6] a failed run raises health.demo_signin, a later pass clears it; the row holds a name and a duration only", async () => {
+    const alerter = createAlerter({
+      redis: limiterRedis,
+      keyPrefix: `t-${newId()}`,
+      send: () => Promise.resolve(),
+    });
+    try {
+      expect((await healthTick({ alerter })).snapshot.demoSignIn).toEqual({
+        lastOkAt: null,
+        lastFailedAt: null,
+      });
+      await recordDemoSignInRun({ ok: false, ms: 1234.6 });
+      const bad = await healthTick({ alerter });
+      expect(bad.snapshot.demoSignIn.lastFailedAt).not.toBeNull();
+      expect(bad.raised.map((a) => a.kind)).toContain("health.demo_signin");
+      const rows = await db().execute(
+        sql`SELECT name, value::float8 AS value FROM job_heartbeats WHERE name LIKE 'demo:%'`,
+      );
+      expect([...rows]).toEqual([{ name: "demo:signin-check-failed", value: 1235 }]);
+      await recordDemoSignInRun({ ok: true, ms: 900 });
+      const good = await healthTick({ alerter });
+      expect(good.snapshot.demoSignIn.lastOkAt).not.toBeNull();
+      expect(good.raised.map((a) => a.kind)).not.toContain("health.demo_signin");
+    } finally {
+      await db().execute(sql`DELETE FROM job_heartbeats WHERE name LIKE 'demo:%'`);
     }
   });
 });

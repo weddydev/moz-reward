@@ -76,6 +76,12 @@ export type HealthSnapshot = {
    * `synthetic:check`, or `synthetic:check-failed` when a page failed. Checked only when SYNTHETIC_ENABLED.
    */
   synthetic: { enabled: boolean; lastOkAt: string | null; lastFailedAt: string | null };
+  /**
+   * The demo sign-in check (scripts/demo-signin-check.ts, C-38) writes `demo:signin-check`, or
+   * `demo:signin-check-failed`. It runs at staging releases and demo resets only, so nothing recorded, or an old
+   * pass, is normal.
+   */
+  demoSignIn: { lastOkAt: string | null; lastFailedAt: string | null };
   email: { sentToday: number | null; cap: number };
   /** P5-12: emails handed to a provider this UK calendar month vs Resend's free 3,000 (EMAIL_MONTHLY_CAP). */
   emailMonth: { sent: number | null; cap: number };
@@ -156,6 +162,10 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
   synthetic: z
     .object({ enabled: z.boolean(), lastOkAt: iso, lastFailedAt: iso })
     .default({ enabled: false, lastOkAt: null, lastFailedAt: null }),
+  // Added 31 Dec 2026: snapshots stored before then have no such field.
+  demoSignIn: z
+    .object({ lastOkAt: iso, lastFailedAt: iso })
+    .default({ lastOkAt: null, lastFailedAt: null }),
   email: z.object({ sentToday: nn, cap: n }),
   // Added in P5-12: snapshots stored before then have no such field.
   emailMonth: z.object({ sent: nn, cap: n }).default({ sent: null, cap: 3000 }),
@@ -445,6 +455,12 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
         failed,
       });
     }
+  }
+
+  // No "too old" rule: it runs with a release or a demo reset, not on a clock.
+  if (failedSinceSuccess(s.demoSignIn.lastFailedAt, s.demoSignIn.lastOkAt)) {
+    const okAge = ageSec(s.demoSignIn.lastOkAt, now);
+    ops("health.demo_signin", { lastOkAgeHours: okAge === null ? null : Math.floor(okAge / 3600) });
   }
 
   const emailPct = pct(s.email.sentToday, s.email.cap);

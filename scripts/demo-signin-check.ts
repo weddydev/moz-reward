@@ -6,15 +6,20 @@
  * `moz-deploy seed-reset staging` run it from a worker container on the internal network, after the web
  * replicas are up. Locally: `pnpm demo:signin-check --url http://localhost:3000` against `pnpm start`.
  *
+ * The result is also recorded for the health monitor (`demo:signin-check` or `demo:signin-check-failed`): a failed run
+ * raises health.demo_signin, so a weekly reset nobody watches doesn't fail in the journal only.
+ *
  * Output is one pass/fail line per step with HTTP statuses only: never the password, the email, a cookie or a
  * response body. The requests carry a TEST-NET-1 client address (192.0.2.10), so the staff-login limits and
  * logs file them apart from real traffic.
  */
 import "./load-env";
 import { isDirectRun } from "@/lib/is-direct-run";
+import { setDbProcess } from "@/server/db/client";
 import { demoCredentials, demoEmailBase } from "@/server/db/demo-seed";
 import { assertSeedAllowed } from "@/server/db/seed";
 import { env } from "@/server/env";
+import { recordDemoSignInRun } from "@/server/jobs/demo-signin-run";
 import { purposeKey } from "@/server/security/keys";
 
 export type Send = (path: string, body: unknown, cookie?: string) => Promise<Response>;
@@ -95,6 +100,43 @@ export async function checkDemoSignIn(
   return [challenge, enrol];
 }
 
+const RECORD_TIMEOUT_MS = 10_000;
+
+/**
+ * Runs the check and records how it ended, a throw included. The check's own result always stands: a write that fails
+ * or hangs is one line with the error's name (a message could quote the database address).
+ */
+export async function recordedRun(
+  run: () => Promise<boolean>,
+  record: (r: { ok: boolean; ms: number }) => Promise<void>,
+  opts: { write?: (line: string) => void; timeoutMs?: number } = {},
+): Promise<boolean> {
+  const write = opts.write ?? ((line: string) => process.stdout.write(`${line}\n`));
+  const start = performance.now();
+  let ok = false;
+  try {
+    ok = await run();
+    return ok;
+  } finally {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        record({ ok, ms: performance.now() - start }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new DOMException("too slow", "TimeoutError"));
+          }, opts.timeoutMs ?? RECORD_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (err: unknown) {
+      const name = err instanceof Error ? err.name : typeof err;
+      write(`demo sign-in check: result not recorded (${name})`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 async function main(): Promise<void> {
   const appEnv = process.env.APP_ENV;
   assertSeedAllowed(appEnv);
@@ -103,6 +145,14 @@ async function main(): Promise<void> {
   if (!checkUrl(base)) {
     throw new Error("--url must be http://web-1:3000, http://web-2:3000 or a localhost URL");
   }
+  // From here on it is a run, not a wrong call: whatever happens is recorded.
+  setDbProcess("worker");
+  const ok = await recordedRun(() => run(appEnv, base), recordDemoSignInRun);
+  // The database pool would keep the process open.
+  process.exit(ok ? 0 : 1);
+}
+
+async function run(appEnv: string | undefined, base: string): Promise<boolean> {
   const origin = new URL(env().APP_URL).origin;
   const owner = demoCredentials(
     purposeKey("demo-seed"),
@@ -127,7 +177,7 @@ async function main(): Promise<void> {
   for (const r of results) {
     process.stdout.write(`${resultLine(r)}\n`);
   }
-  if (results.some((r) => !r.ok)) process.exit(1);
+  return results.every((r) => r.ok);
 }
 
 if (isDirectRun(import.meta.url)) {
