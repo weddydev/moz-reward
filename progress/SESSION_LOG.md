@@ -1,3 +1,9 @@
+## 2026-12-30 (19:18 IST) — lane A — countries release 2: the tax number field; session stopped at its size limit
+
+- `bf33bea53` on `wip/fu-A-countries2`: `TaxNumberCard` in the owner's Settings and on the shop's admin page, the field in the activation form, two actions with authz-matrix entries; the UK VAT field is gone outside the UK. 333 unit and 406 integration and authz tests, types and lint clean.
+- CI 52730441181 on `7f8f9f80f` green on every job. Told lane B that its CI on `f52e1eb6` is green, `caddy-mtls` included.
+- NOT VERIFIED: the new screens by eye; CI 52762821547 on `bf33bea53`. Next: lane B's staging row first (server work), else the look in a browser and the `invoice-issued` mail, in the lane block.
+
 ## 2026-12-30 (17:05 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
 - Rebased onto main `32e1b45a` (after P5-12 release 1), pushed `4a207bce`; CI 52725486659 red: `feedback-inbox.spec` [P3-03] 3/3, cause KI-401 (taps within 300 ms of a review step are dropped).
 - J5 no-Place-ID: 1 of 3 failed alone before the fix, 5/5 after; both review specs 25/25 after `asAPerson`.
