@@ -31,6 +31,8 @@ Top risks, in order:
 - [x] Lockout cannot be used for denial of service: when an account is locked, the next attempt requires a Turnstile challenge instead of a flat refusal; repeated failures from one source lock by account + IP, not the account alone. Every lockout raises an alert.
 - [x] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures. A passkey **sign-in** has no password step before it, so its failures lock by account + IP, never the account alone; every refused passkey gets the same answer, and its counter must increase (0 → 0 aside, synced passkeys); the stored counter never goes down (a trigger). A passkey belongs to one account: one that is already registered, to anyone, is refused like any failed registration.
 - [x] Re-authentication (2FA) for sensitive actions: changing staff roles, exporting customer lists, deleting a shop, admin team changes.
+  - **Owner invites:** inviting a shop owner, or sending that invite again, from the shop's team page needs the step-up too, as either grants the owner role (W6).
+  - **Other admin owners are told by email** when an admin owner is invited, made, demoted or removed: every active one except who did it and who it is about (W6).
 - [x] Sign-out all devices; session list in Me and in dashboard.
 - [x] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.
 - [x] Staff and admin sign-ins (success and failure) are audit-logged (§12).
