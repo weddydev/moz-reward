@@ -201,7 +201,7 @@ it.each(["pointerdown", "keydown"] as const)(
 );
 
 it.each(["Control", "Shift", "Alt", "Meta"])(
-  "[W6] %s alone, pressed once the control has gone, is not moving on: its place is kept",
+  "[P5-14] %s alone, pressed once the control has gone, is not moving on: its place is kept",
   async (key) => {
     stop();
     rememberFocus();

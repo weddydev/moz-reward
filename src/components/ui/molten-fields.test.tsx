@@ -112,7 +112,7 @@ describe("[PD-06] Tabs", () => {
     for (const tab of screen.getAllByRole("tab")) expect(tab).toBeEnabled();
   });
 
-  it("[W6] the panel is named by its tab, also when a value has a space or none is chosen", () => {
+  it("[P5-14] the panel is named by its tab, also when a value has a space or none is chosen", () => {
     const items = [
       { value: "all shops", label: "All" },
       { value: "near me", label: "Near me" },

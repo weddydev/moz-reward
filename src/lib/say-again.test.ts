@@ -11,7 +11,7 @@ afterEach(() => {
   heard.mockClear();
 });
 
-it("[W6] the same outcome again is said again; a new one is left to the status that shows it", () => {
+it("[P5-14] the same outcome again is said again; a new one is left to the status that shows it", () => {
   expect(sayAgain("Link copied.", "")).toBe("Link copied.");
   expect(sayAgain("Couldn't copy.", "Link copied.")).toBe("Couldn't copy.");
   expect(sayAgain("", "")).toBe("");

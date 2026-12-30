@@ -146,7 +146,7 @@ describe("[P0-09] toast", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/^Offline$/);
   });
 
-  it("[W6] the same message again within the second: the region's text changes, so it is read again", () => {
+  it("[P5-14] the same message again within the second: the region's text changes, so it is read again", () => {
     vi.useFakeTimers();
     render(<Toaster />);
     const texts: string[] = [];
@@ -162,7 +162,7 @@ describe("[P0-09] toast", () => {
     expect(texts[2]).not.toBe(texts[1]);
   });
 
-  it("[W6] dismissed from the keyboard: focus goes back to where the person was", () => {
+  it("[P5-14] dismissed from the keyboard: focus goes back to where the person was", () => {
     render(
       <>
         <button type="button">Save</button>
@@ -184,7 +184,7 @@ describe("[P0-09] toast", () => {
     expect(save).toHaveFocus();
   });
 
-  it("[W6] dismissed without the focus being in it: focus stays where it is", () => {
+  it("[P5-14] dismissed without the focus being in it: focus stays where it is", () => {
     render(
       <>
         <button type="button">Save</button>
