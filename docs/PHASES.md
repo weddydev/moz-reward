@@ -14,11 +14,11 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 23:20 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 01:03 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec.
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec, and the release after it too, so the next step is Badshah's 10 minutes in Cloudflare (H-145).
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
@@ -26,7 +26,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] **1 · Forgotten password for shop teams and admins** · on staging since 28 Dec, tried for real by Badshah 29 Dec
 - [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
 - [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
-- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed: on main 30 Dec (`705e2e37`), staging check after its Deploy
+- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed: on staging 30 Dec (`981ab715`); the signed-in menus are seen at the next walk
   - [x] Customer part (Android; no iPhone tested)
   - [x] Admin: the System page
   - [x] Shop staff (29 Dec)
@@ -62,7 +62,9 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too, and the places where the legal texts and the app differed are fixed; next: lane B's release first, then the full gate and the landing
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **built**, last test run before it goes live (31 Dec; the first one found a fault in Safari, fixed), parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too, and the places where the legal texts and the app differed are fixed; next: lane B's release first, then the full gate and the landing
+- [ ] Follow-ups from the top of the list (W6), second batch, 11 lines with the sign-in ones · **built**, tests on CI, in review (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), third batch · **in work** (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: the "safe to clear" check now also looks at the date of this page (**built**)
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
