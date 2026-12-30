@@ -1,10 +1,16 @@
 import { relay } from "./support/relay";
 import { expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Locator } from "@playwright/test";
 
 /** P3-03 on the production build: a low private rating reaches the shop's team. */
 test.use({ realtime: true });
 const SERVER_MS = 15_000;
+/** ReviewSheet drops a tap within 300 ms of a new step (`DOUBLE_TAP_MS`): a person can't read and tap that fast, a
+ * script can, so a click on a just-shown step waits as a person would (KI-401). */
+const asAPerson = async (step: Locator): Promise<void> => {
+  await expect(step).toBeVisible({ timeout: 15_000 });
+  await step.page().waitForTimeout(400);
+};
 
 async function seed<T>(
   request: APIRequestContext,
@@ -49,8 +55,10 @@ test("[P3-03] 1 star badges Feedback on the owner's open dashboard; opening the 
     await member.getByTestId("landing-rate").click();
     await member.getByRole("radio", { name: "1 star" }).click();
     await member.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
-    // By key: a click this soon after Submit can fall in the double-tap guard (KI-296).
-    await member.getByRole("button", { name: "Send to the shop", exact: true }).press("Enter");
+    await asAPerson(
+      member.getByRole("dialog", { name: "What could Brew & Bloom Café do better?" }),
+    );
+    await member.getByRole("button", { name: "Send to the shop", exact: true }).click();
     await expect(member.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible({
       timeout: SERVER_MS,
     });
@@ -266,6 +274,7 @@ for (const stars of [1, 5]) {
         .click({ timeout: SERVER_MS });
       await sheet.getByTestId("review-submit").click();
       const ask = member.getByRole("dialog", { name: "What could Brew & Bloom Café do better?" });
+      await asAPerson(ask);
       await ask.getByLabel("Add a note (optional)").fill(NOTE);
       // By key: a click this soon after Submit can fall in the double-tap guard (KI-296).
       await ask.getByRole("button", { name: "Send to the shop" }).press("Enter");

@@ -132,7 +132,9 @@ describe("[P3-02] review help before the 18+ answer (human, 23 Dec 2026)", () =>
   const TODAY = { month: 12, year: 2026 };
   const answerAge = async (year: string) => {
     fireEvent.click(screen.getByRole("button", { name: "Confirm your age" }));
-    fireEvent.change(await screen.findByLabelText("Month"), { target: { value: "3" } });
+    // `lazy()` suspends once even with the module loaded; on a loaded laptop that render outlasted 1 s (KI-395).
+    const month = await screen.findByLabelText("Month", undefined, { timeout: 5000 });
+    fireEvent.change(month, { target: { value: "3" } });
     fireEvent.change(screen.getByLabelText("Year"), { target: { value: year } });
     await press("Continue");
     await press("Yes, that's right");

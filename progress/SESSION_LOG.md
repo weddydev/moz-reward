@@ -1,3 +1,31 @@
+## 2026-12-30 (23:20 IST) — lane B — sign-out release landed (`705e2e37`)
+
+- Merged `wip/fu-B-signout-trial` `d5642807` (CI 52795121109 green): Sign out in shop/admin menus and the phone's More sheet, failed sign-out said, menu pictures, production storage (H-141 Claude's part), KI-400/401/395 test fixes, `d5642807` caddy-mtls waits for its ports (KI-347).
+- `gate:task P5-14` run 1: test-int over 25 min (all 9200 passed, load). Run 2 (`GATE_TIMEOUT_SCALE=2`, KI-02 one-off): every step PASS (unit 7509, int 9214/0 in 21.5 min, build, bundle, sast) except E2E 138/1: `password-reset.spec.ts:314` pixel7, 27/27 alone (KI-393b; lane A's test, their word to land). Perf step: 0 P5-14 @perf tests.
+- caddy-mtls alone 78/78 before and after the change.
+- NOT VERIFIED yet: main CI on the merge, Deploy, staging check (next).
+
+## 2026-12-30 (22:28 IST) — lane A — countries release 2: legal time limits fixed and reviewed; session stopped at its size limit
+
+- `ef5653fcc`, `5009f826f`, `0b6d7e21e`, `870d05fcb` (migration 0167): requests due in one month or 30 days if sooner; an archived shop's tax number deleted; a restricted owner can remove theirs; policy, schedule and processes match the code.
+- Tests red first; the related integration and unit files pass, typecheck clean. The archive-against-save test fails without the row lock and passes with it.
+- Security review of `ef5653fcc`: no BLOCK or HIGH; 1 MEDIUM (Settings failed for an archived shop abroad) and 2 LOWs, all fixed in `0b6d7e21e`, whose own diff nobody else has read yet.
+- NOT VERIFIED: CI on `870d05fcb`, `gate:task`, the tax number card by eye. Next: PROGRESS lane A, "First step for the next chat".
+
+## 2026-12-30 (21:58 IST) — lane A — countries release 2: second security look, legal time limits; session stopped at its size limit
+
+- Second security look: no BLOCK, HIGH or MEDIUM; 2 LOWs fixed in `f23f00b3c` (tests red on the old code first; tax number and approvals 37 of 37, typecheck, lint, format clean), 2 are FOLLOWUPS lines.
+- Legal time limits against the code: retention periods match; 4 MEDIUM and 5 LOW written into `countries.md` (`c6c9b0ad9`), not fixed yet.
+- `373248a69` (W6): `clear:check` fails when PHASES isn't dated today; 79 of 79 in its two test files.
+- NOT VERIFIED: CI on both branches, `gate:task`, the tax number label at 320 px. The run on `bb913113e` was replaced by the new push before its browser jobs ended.
+
+## 2026-12-30 (21:29 IST) — lane A — countries release 2: security review done and fixed, main merged in; session stopped at its size limit
+
+- `e950dfa54`: main merged in; the log filter was on both sides, `infra-compose.test.ts` 54 of 54, the Caddy image names follow the files. On it: unit 7,548 passed, lint, format, titles and typecheck clean.
+- Security review of the whole diff: no BLOCK or HIGH; 2 MEDIUM and 3 LOW fixed in `bb913113e`, three FOLLOWUPS lines. New test red on the old code first; 42 of 42 settings and tax number tests, 104 legal and settings unit tests.
+- Looked at: invoice PDFs (GBP, SAR, INR; PKR rendered, not opened), the invoice mail's text and width in SAR, INR, PKR.
+- NOT VERIFIED: CI on `bb913113e`, `gate:task`, the tax number label at 320 px, the parts the review didn't read (lane block).
+
 ## 2026-12-30 (21:10 IST) — lane A — countries release 2: red CI fixed, the night past 02:00; session stopped at its size limit
 
 - CI 52770594944 on `a466ea078` was red: the IC-7 journeys in WebKit (KI-52, a `goto` cut the refresh after a save), one unit test clicking before its new security check was ready, and shard 5/8 past its 45 min limit.

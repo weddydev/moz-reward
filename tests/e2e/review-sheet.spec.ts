@@ -5,6 +5,12 @@ import type { Locator, Page } from "@playwright/test";
 const SERVER_MS = 15_000;
 /** An end state that needs a drawn frame: Linux WebKit can go seconds without one (KI-10). */
 const SETTLE = { timeout: 15_000 };
+/** ReviewSheet drops a tap within 300 ms of a new step (`DOUBLE_TAP_MS`): a person can't read and tap that fast, a
+ * script can, so a click on a just-shown step waits as a person would (KI-401). */
+const asAPerson = async (step: Locator): Promise<void> => {
+  await expect(step).toBeVisible({ timeout: 15_000 });
+  await step.page().waitForTimeout(400);
+};
 const SIZES = [
   [320, 640],
   [390, 844],
@@ -58,7 +64,6 @@ const sizesFor = (page: Page, browserName: string): readonly (readonly [number, 
  */
 const press = (button: Locator) => button.press("Enter");
 /** Past that guard, for a pointer's own press (the double tap). */
-const pastGuard = (page: Page) => page.waitForTimeout(350);
 /** Layout size: the pop-in's scale doesn't change it. */
 const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
 
@@ -291,7 +296,8 @@ test("[P5-14] W8: [J5] offline: saved, says it will be sent, then 'We heard you'
   await sheet.getByRole("radio", { name: "1 star" }).click();
   await sheet.getByTestId("review-submit").click();
   await page.context().setOffline(true);
-  await press(askOf(page, shop.name).getByRole("button", { name: "Send to the shop" }));
+  await asAPerson(askOf(page, shop.name));
+  await askOf(page, shop.name).getByRole("button", { name: "Send to the shop" }).click();
   const saved = page.getByRole("dialog", { name: "Your feedback is saved" });
   await expect(saved.getByTestId("review-message")).toHaveText(
     "You’re offline. Your feedback is saved and will be sent when you’re back online.",
@@ -328,10 +334,8 @@ test("[P5-14] W8: [J5] a shop without a Place ID: no Google button after Skip or
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click();
   // A double tap: the second one must not press what comes up under it.
-  const skip = askOf(page, name).getByRole("button", { name: "Skip" });
-  await expect(skip).toBeVisible(SETTLE);
-  await pastGuard(page);
-  await skip.dblclick();
+  await asAPerson(askOf(page, name));
+  await askOf(page, name).getByRole("button", { name: "Skip" }).dblclick();
   const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
   await expect(toShop).toBeVisible(SETTLE);
   await expect(page.getByRole("button", { name: "Post on Google" })).toHaveCount(0);
@@ -365,6 +369,7 @@ test("[P3-01] [J5] from a receipt, clipboard refused: copy field and link; Esc c
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click(); // fix-qa-1212 Customer 8
+  await asAPerson(askOf(page, shop.name));
   await askOf(page, shop.name).getByLabel("Add a note (optional)").fill("Good tea.");
   await press(askOf(page, shop.name).getByRole("button", { name: "Skip" }));
   await expect(askOf(page, shop.name)).toBeHidden(SETTLE);

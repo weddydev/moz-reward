@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 21:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 23:20 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -26,7 +26,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] **1 · Forgotten password for shop teams and admins** · on staging since 28 Dec, tried for real by Badshah 29 Dec
 - [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
 - [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
-- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed on a branch and lands with lane B's next release
+- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed: on main 30 Dec (`705e2e37`), staging check after its Deploy
   - [x] Customer part (Android; no iPhone tested)
   - [x] Admin: the System page
   - [x] Shop staff (29 Dec)
@@ -36,9 +36,9 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Fresh backup and the "before" count (29 Dec)
   - [x] Server scripts updated, `harden.sh` (29 Dec)
   - [x] New backups switched on (29 Dec)
-  - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is **built**, it lands with the sign-out release
+  - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is on main (30 Dec, sign-out release)
   - [x] Release 1: staging gets its Tunnel · on staging and checked, 30 Dec
-  - [ ] Staging's address moved to the Tunnel, firewall closed · waits for one more deploy (lane B's sign-out release), then Badshah for the Cloudflare record
+  - [ ] Staging's address moved to the Tunnel, firewall closed · lane B's sign-out release is on main (30 Dec); next lane A's step 7 (staging frozen), then Badshah for the Cloudflare record
   - [ ] Release 2: port 443 gone · **built and approved**, waits for the address move
   - [ ] "After" count compared with "before"
 - [ ] **6 · Production storage, Sentry key, Google sign-in**
@@ -62,8 +62,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the label for small phones and the shop open past 02:00 are done too; next: a look at the invoice mail and PDFs, then the full gate and the security review
-- [ ] Follow-ups from the top of the list (W6), first batch · **in work**
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the invoice mail and PDFs are looked at, the security review is done and its findings fixed; the second look is done too, and the places where the legal texts and the app differed are fixed; next: lane B's release first, then the full gate and the landing
+- [ ] Follow-ups from the top of the list (W6), first batch · **in work**: the "safe to clear" check now also looks at the date of this page (**built**)
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
   - [ ] Owners are told when an owner is added, demoted or removed (182) · **open**
@@ -407,7 +407,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
 - [x] IC-1 · A switch per country on production, apart from the demo · live on staging 29 Dec, release 1
 - [x] IC-2 · Each country sees its own shops, offers and Featured places · live on staging 29 Dec, release 1
 - [x] IC-3 · Happy hours on the shop's clock · live on staging 29 Dec, release 1
-- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; security review left
+- [ ] IC-4 · Law and privacy: country sections, recorded agreement, 18+ outside the UK, Market UK only, "Featured · Ad" · **built**, release 2; both security looks done, and the differences between the legal texts and the app are fixed (30 Dec)
   - [ ] Legal texts per country, terms and 18+ at joining · **built**
   - [ ] Market UK only · **built**
   - [ ] "Featured · Ad" · **built**
@@ -415,7 +415,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
 - [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
   - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
   - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
-  - [ ] The field for a shop's tax number (admin and owner) · **built** and looked at (30 Dec); its label is too long for small phones, a shorter one is left
+  - [ ] The field for a shop's tax number (admin and owner) · **built** (30 Dec), with a shorter label for small phones; a look at it is left
   - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
 - [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country passes, also in Safari's engine and at iPhone size, and a Saudi shop open past 02:00 is tested (30 Dec)
 
