@@ -23,7 +23,7 @@ describe("[P5-14] ProfileFields: nothing typed before the page is ready is lost 
   });
 });
 
-describe("[W6] ProfileFields: the phone keyboard and the empty birthday", () => {
+describe("[P5-14] W6: ProfileFields: the phone keyboard and the empty birthday", () => {
   it("the name starts each word with a capital, and the keyboard's key says Next", () => {
     render(fields);
     expect(screen.getByLabelText("Full name")).toHaveAttribute("autocapitalize", "words");

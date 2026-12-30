@@ -19,7 +19,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("[W6] the welcome shows once after joining", () => {
+describe("[P5-14] W6: the welcome shows once after joining", () => {
   it("shows, and takes `welcome` alone out of the address, so a refresh doesn't bring it back", () => {
     window.history.replaceState(null, "", "/shops/abc?welcome=1&rate=1");
     render(<JoinWelcome show shopName="Brew & Bloom" />);

@@ -19,7 +19,7 @@ beforeEach(() => {
   landing.mockReset();
 });
 
-describe("[W6] the shop page's tab title follows the page's own access rule", () => {
+describe("[P5-14] W6: the shop page's tab title follows the page's own access rule", () => {
   it("a member's shop: its name, also while it is suspended or closed", async () => {
     own.mockResolvedValue({ name: "Brew & Bloom" });
     expect(await shopPageTitle(scope, shopId)).toBe("Brew & Bloom");

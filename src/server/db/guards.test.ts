@@ -142,7 +142,7 @@ describe("[P2-16] db:seed leaves the load seed's staff out of the C-07 check onl
   });
 });
 
-describe("[W6] db:seed reports team accounts without two-step that an open invite covers", () => {
+describe("[P5-14] W6: db:seed reports team accounts without two-step that an open invite covers", () => {
   it("a count and the user ids, never an email; absent when there are none", () => {
     expect(teamUnderInviteNote([])).toBeNull();
     const note = teamUnderInviteNote(["0193a1b2-0000-7000-8000-000000000004"]) ?? "";

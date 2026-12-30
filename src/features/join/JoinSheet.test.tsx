@@ -155,7 +155,7 @@ describe("[IC-4] the join sheet asks for the terms", () => {
   });
 });
 
-describe("[W6] a shop that stopped taking members", () => {
+describe("[P5-14] W6: a shop that stopped taking members", () => {
   it("the form keeps what was typed but can't be edited; the button only closes the sheet", async () => {
     refuse("FORBIDDEN", "This shop isn't taking new members right now.");
     show(NEW_UK);
