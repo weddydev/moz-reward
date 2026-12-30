@@ -252,11 +252,22 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
     });
   }, 60_000);
 
-  it("[P5-14] a logo or cover is stored by its key: an address, a private key or a path out of `public/` is refused", async () => {
+  it("[P5-14] a logo or cover is stored by its key, a file of this shop's own upload: anything else is refused", async () => {
     const t = await team();
     const before = await shopRow(t.shopId);
+    const id = newId();
+    const own = `public/shops/${t.shopId}/${id}/`;
     for (const which of ["logo", "cover"] as const)
       for (const key of [
+        `public/shops/${newId()}/${id}/a-128.webp`,
+        `public/shops/${t.shopId}/${newId()}/a-128.webp`,
+        `public/shops/${t.shopId}/a-128.webp`,
+        `public/listings/${id}/a-128.webp`,
+        `receipt-photos/${t.shopId}/${id}/a-128.webp`,
+        "public/x.webp",
+        own,
+        `${own}../a-128.webp`,
+        `${own}a-128.webp?next=https://evil.example`,
         "https://evil.example/x.png",
         "//evil.example/public/x.png",
         "javascript:alert(1)",
@@ -266,7 +277,7 @@ describe("[P2-05] upload pipeline: issue → PUT → submit → images job", () 
         "",
       ])
         await expect(
-          transaction(SYS, (tx) => setShopPhoto(tx, t.shopId, which, newId(), key)),
+          transaction(SYS, (tx) => setShopPhoto(tx, t.shopId, which, id, key)),
           `${which} ${key}`,
         ).rejects.toThrow(/not a public image key/);
     expect(await shopRow(t.shopId)).toEqual(before);
