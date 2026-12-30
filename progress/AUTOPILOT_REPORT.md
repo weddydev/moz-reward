@@ -38,6 +38,7 @@ In work.
 - Signal tool built, `a3a156fc3`: new rows from the other lane reach a working Claude by themselves; travels with countries release 2
 - W6: the other owners get an email when an admin is made owner, demoted or removed, `5c3824c66`; security review passed. 109 and the review's small notes built too, `e78425dcb`
 - Before the run: countries release 2, the legal time limits, `870d05fcb`
+- Lane B checked the sign-out release on staging at 23:37, all fine; its session then stopped at its size limit and starts again with Badshah's `/resume`
 - Server work step 7 done at 23:35: staging runs `981ab715`, the release before it has the Tunnel too, everything healthy
 ### Skipped, to be faster
 - none
@@ -46,7 +47,11 @@ In work.
 ### Decisions to review
 - none
 ### Questions
-- none
+- Nothing was built for these; each needs your yes or no (numbers of `followups-launch-sort.md`):
+- 105: should an owner need a fresh two-step code before letting staff see customers' phone numbers? Suggested: yes
+- 489: someone removed from a team can keep a password-only session after a two-step reset. May removed team rows stop counting? Suggested: yes; after lane B's W7, same file
+- 467 and 444: admin pages can be opened from any address (staging and production). Limit them to known addresses? Suggested: no, two-step sign-in is on; Cloudflare Access can be added later
+- 404: the deploy job can read staging's and production's secrets together. Split them per environment before real customers? Suggested: yes
 ### Awaiting sign-off
 - none
 
