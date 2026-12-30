@@ -7,14 +7,14 @@ import {
   notify,
   type PreferenceSaver,
   push,
-  readSync,
+  readMarker,
   reread,
   setSaver,
   storeMotion,
   storeSound,
   STORAGE_KEYS,
   type SyncState,
-  writeKey,
+  writeMarker,
 } from "./preferences";
 import { forgetAccountPreferences } from "./preferences-forget";
 
@@ -75,15 +75,18 @@ export function connectAccount(account: AccountState, save: PreferenceSaver): Pr
     forgetAccountPreferences();
     return Promise.resolve();
   }
-  setSaver(save);
-  const plan = reconcile({ ...deviceValues(), sync: readSync() }, account);
+  setSaver({ save, owner: account.owner });
+  // Somebody else's choices, with no signed-out page in between (a sign-in link opened in the same browser).
+  const { owner } = readMarker();
+  if (owner !== null && owner !== account.owner) forgetAccountPreferences();
+  const plan = reconcile({ ...deviceValues(), sync: readMarker().sync }, account);
   if (plan.adopt) {
     storeMotion(motionFromAccount(plan.adopt.reduceMotion));
     storeSound(plan.adopt.soundOn);
     notify();
   }
   if (plan.push) return push();
-  writeKey(STORAGE_KEYS.sync, "synced");
+  writeMarker("synced", account.owner);
   return Promise.resolve();
 }
 

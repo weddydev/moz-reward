@@ -105,6 +105,43 @@ test("[P5-02] one visit to the Wallet is enough: the card and the Wallet show of
   await context.setOffline(false);
 });
 
+test("[P5-14] back online on the offline page, a signed-in person's unsent choice is still there, and is sent", async ({
+  page,
+  context,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  await signInAs("customer");
+  await visitWallet(page);
+  const keys = (): Promise<(string | null)[]> =>
+    page.evaluate(() =>
+      ["moz:motion", "moz:sound", "moz:prefs-sync"].map((k) => window.localStorage.getItem(k)),
+    );
+  await expect.poll(async () => (await keys())[2]).toMatch(/^synced:.+/);
+  // A choice whose save never arrived.
+  await page.evaluate(() => {
+    const marker = window.localStorage.getItem("moz:prefs-sync") ?? "";
+    window.localStorage.setItem("moz:motion", "reduce");
+    window.localStorage.setItem("moz:sound", "off");
+    window.localStorage.setItem("moz:prefs-sync", marker.replace("synced", "pending"));
+  });
+  const unsent = await keys();
+
+  await goOffline(page, context);
+  await page.goto("/wallet");
+  await expect(page.getByRole("heading", { level: 1, name: "You’re offline" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
+  await context.setOffline(false);
+  // The page fetches what it skipped offline; the kept HTML says "signed out", which must clear nothing.
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1_000);
+  expect(await keys()).toEqual(unsent);
+
+  await page.goto("/wallet");
+  await expect.poll(async () => (await keys())[2], { timeout: 15_000 }).toMatch(/^synced:.+/);
+  expect((await keys()).slice(0, 2)).toEqual(["reduce", "off"]);
+});
+
 test("[P5-14] /offline signed out asks for no member card; its page still says what to do", async ({
   page,
 }) => {

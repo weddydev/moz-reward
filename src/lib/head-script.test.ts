@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HEAD_SCRIPT, JS_ATTRIBUTE } from "./head-script";
+import { HEAD_SCRIPT } from "./head-script";
+import { JS_ATTRIBUTE } from "./preferences-prepaint";
 
 describe("[P0-10] HEAD_SCRIPT", () => {
   afterEach(() => {

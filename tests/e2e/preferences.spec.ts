@@ -87,7 +87,7 @@ test("[P0-08] AC8: a signed-in customer's choice is saved to the profile and app
   await toggles.getByRole("switch", { name: "Sounds" }).click();
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("moz:prefs-sync")))
-    .toBe("synced");
+    .toMatch(/^synced:/);
 
   // Same account, another browser: the session only, no local storage.
   const other = await browser.newContext({

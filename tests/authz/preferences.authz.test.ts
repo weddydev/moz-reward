@@ -6,6 +6,7 @@ import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles } from "@/server/db/schema";
 import { ownPreferences } from "@/server/repos/profiles";
+import { cardOwnerTag } from "@/server/services/member-qr";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
 import { authzMatrix, type Role, world } from "./harness";
 
@@ -51,7 +52,7 @@ it("[P0-08] savePreferences writes the caller's own profile and no one else's", 
     savePreferences({ reduceMotion: true, soundOn: false }),
   );
 
-  expect(res).toEqual({ ok: true, data: { saved: true } });
+  expect(res).toEqual({ ok: true, data: { saved: true, other: false } });
   expect(await prefsOf(me.userId)).toEqual({ reduceMotion: true, soundOn: false });
   expect(await prefsOf(other.id)).toEqual({ reduceMotion: false, soundOn: true });
 
@@ -60,6 +61,28 @@ it("[P0-08] savePreferences writes the caller's own profile and no one else's", 
   expect(await ownPreferences(scope)).toEqual({ reduceMotion: true, soundOn: false });
   await runAsPrincipal(me, () => savePreferences({ reduceMotion: null, soundOn: null }));
   expect(await ownPreferences(scope)).toEqual({ reduceMotion: null, soundOn: null });
+});
+
+it("[P5-14] a tab of the account before can't save to the profile of whoever is signed in now", async () => {
+  const w = await world();
+  const me = w.principals.customer;
+  if (!me) throw new Error("world has no customer");
+  if (!(await prefsOf(me.userId))) await makeCustomerProfile(me.userId);
+  const before = await makeUser();
+  await makeCustomerProfile(before.id);
+  await runAsPrincipal(me, () => savePreferences({ reduceMotion: null, soundOn: true }));
+
+  const theirs = { reduceMotion: true, soundOn: false, owner: cardOwnerTag(before.id) };
+  expect(await runAsPrincipal(me, () => savePreferences(theirs))).toEqual({
+    ok: true,
+    data: { saved: false, other: true },
+  });
+  expect(await prefsOf(me.userId)).toEqual({ reduceMotion: null, soundOn: true });
+  expect(await prefsOf(before.id)).toEqual({ reduceMotion: null, soundOn: null });
+
+  const mine = { reduceMotion: true, soundOn: false, owner: cardOwnerTag(me.userId) };
+  await runAsPrincipal(me, () => savePreferences(mine));
+  expect(await prefsOf(me.userId)).toEqual({ reduceMotion: true, soundOn: false });
 });
 
 it("[P0-08] savePreferences cannot name another user: a userId in the input is rejected", async () => {
@@ -87,7 +110,7 @@ it("[P0-08] an account without a customer profile is told so and nothing is writ
     savePreferences({ reduceMotion: true, soundOn: null }),
   );
 
-  expect(res).toEqual({ ok: true, data: { saved: false } });
+  expect(res).toEqual({ ok: true, data: { saved: false, other: false } });
   expect(await db().select().from(customerProfiles)).toEqual(before);
   const { scope } = await requireOwnAccount(staff);
   expect(await ownPreferences(scope)).toBeNull();

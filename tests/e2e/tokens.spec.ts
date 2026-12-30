@@ -295,9 +295,7 @@ test("[P0-08] AC8: a choice made signed out is saved to the profile at sign-in",
   await expect(page.locator(html)).toHaveAttribute(ATTR, "true");
   // Signed out: kept on this device only.
   expect(await page.evaluate(() => window.localStorage.getItem("moz:motion"))).toBe("reduce");
-  expect(await page.evaluate(() => window.localStorage.getItem("moz:prefs-sync"))).not.toBe(
-    "synced",
-  );
+  expect(await page.evaluate(() => window.localStorage.getItem("moz:prefs-sync"))).toBeNull();
 
   // A new customer: the profile has no choice yet, so the device's choice is sent to it.
   await signInAs("customer");
@@ -305,7 +303,7 @@ test("[P0-08] AC8: a choice made signed out is saved to the profile at sign-in",
   await expect(page.locator(html)).toHaveAttribute(ATTR, "true");
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("moz:prefs-sync")))
-    .toBe("synced");
+    .toMatch(/^synced:/);
 
   // Same account in a browser that never saw the choice: it comes from the profile.
   const other = await browser.newContext({

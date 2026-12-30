@@ -197,14 +197,17 @@ describe("[P5-14] what a sign-out leaves on this device", () => {
     );
   });
 
-  it.each(["synced", "pending"])("[P5-14] the account's sound and motion go (%s)", async (sync) => {
-    window.localStorage.setItem(STORAGE_KEYS.motion, "reduce");
-    window.localStorage.setItem(STORAGE_KEYS.sound, "off");
-    window.localStorage.setItem(STORAGE_KEYS.sync, sync);
-    await clearAccountDataOnDevice();
-    for (const key of Object.values(STORAGE_KEYS))
-      expect(window.localStorage.getItem(key), key).toBeNull();
-  });
+  it.each(["synced", "pending", "synced:tag"])(
+    "[P5-14] the account's sound and motion go (%s)",
+    async (sync) => {
+      window.localStorage.setItem(STORAGE_KEYS.motion, "reduce");
+      window.localStorage.setItem(STORAGE_KEYS.sound, "off");
+      window.localStorage.setItem(STORAGE_KEYS.sync, sync);
+      await clearAccountDataOnDevice();
+      for (const key of Object.values(STORAGE_KEYS))
+        expect(window.localStorage.getItem(key), key).toBeNull();
+    },
+  );
 
   it("only the listed files write to storage", () => {
     const writers = [...sources]
