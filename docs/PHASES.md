@@ -67,7 +67,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), third batch, 5 lines · on staging 31 Dec, with the second
 - [ ] Old staff invites lose their email address after 30 days (102) · **built**, reviewed, waits for talha.syed's yes
 - [ ] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · **built**, reviewed, on CI; goes live from 1 Jan (two releases went live on 31 Dec)
-- [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **in work**, 6 of 10 built (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **built**, 8 of 10 items, browser tests running; goes live with the fourth (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), sixth batch, admin screens · **in work** (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
