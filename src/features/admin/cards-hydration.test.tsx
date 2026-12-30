@@ -117,8 +117,10 @@ const LISTS: ReadonlyArray<[label: string, ui: React.JSX.Element]> = [
 describe("[IC-7] a list that is cards on a phone and a table on a desktop waits for React (KI-321)", () => {
   it.each(LISTS)("[IC-7] %s: the server's cards are inert and data-hydrating", (label, ui) => {
     const html = renderToString(ui);
-    const list = new RegExp(`<ul[^>]*aria-label="${label}"[^>]*>`).exec(html)?.[0] ?? "";
-    expect(list).not.toBe("");
+    const list = (html.match(/<ul[^>]*>/g) ?? []).find((ul) =>
+      ul.includes(`aria-label="${label}"`),
+    );
+    expect(list).toBeDefined();
     expect(list).toContain('inert=""');
     expect(list).toContain('data-hydrating=""');
   });
