@@ -1,4 +1,4 @@
-## 2026-12-31 (01:10 IST) — lane A — autopilot: countries release 2 stopped by CI on a real fault, fixed; next release pushed
+## 2026-12-31 (00:55 IST) — lane A — autopilot: countries release 2 stopped by CI on a real fault, fixed; next release pushed
 - CI 52808243999 red: `countries-journey` in WebKit, 13 of 15 alone, "Renew" opened nothing. Cause KI-321: five admin lists without the hydration gate. Same stop shown in `pnpm e2e:linux` with 2 workers on the old code (2 of 6 runs), none with the fix; on this Mac the old code passed 9 of 9.
 - Fix `fdd03b6df` to `1be00a232`: test first (6 red, then 6 green), and a sweep test for every such list. Pre-push check PASS (unit 7,585). CI 52821602595 running.
 - With the fix the container still stopped 5 of 6 runs at other steps, time-outs that CI did not have: the full journey in WebKit is NOT VERIFIED until CI is green.

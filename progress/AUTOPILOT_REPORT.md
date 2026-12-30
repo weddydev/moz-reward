@@ -41,7 +41,8 @@ In work.
 - Lane B checked the sign-out release on staging at 23:37, all fine; its session then stopped at its size limit and starts again with Badshah's `/resume`
 - Server work step 7 done at 23:35: staging runs `981ab715`, the release before it has the Tunnel too, everything healthy
 - 00:14: CI stopped countries release 2 on a real fault, only in Safari's engine: in five admin lists a press before the page was live did nothing ("Renew", opening an application). Reproduced, fixed with tests, `1be00a232`; a test now catches any new list like it. New CI run 52821602595
-- The next release is pushed as well, `c33893c6e`: 11 small lines from W6; review running
+- The next release is pushed as well, `c33893c6e`: 11 small lines from W6. Reviewed: no BLOCK or HIGH; fixed after it: the welcome after joining from the shop page, no second offers question right after joining, Enter goes to the next field, the focus after a refusal. One line went to FOLLOWUPS (an owner alert may repeat when one address fails)
+- Third batch of six small lines started 00:55 by a helper, `wip/fu-A-shopfix2`
 ### Skipped, to be faster
 - none
 ### Parked (needs you)
