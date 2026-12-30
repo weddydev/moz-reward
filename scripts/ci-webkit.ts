@@ -7,7 +7,7 @@
  * A push that touches a file every page depends on (`EVERY_PAGE_GLOBS`: root layout, global CSS, proxy, Next
  * config, E2E fixtures) runs every spec on both projects instead (CLAUDE.md "every-page" rule; `--only-changed`
  * follows test-side imports only, so it would miss them: PD-A close review HIGH). So does a range that can't be
- * computed, and so does every manual run (workflow_dispatch, any branch: 8 shards like every run; KI-54).
+ * computed, and so does every manual run (workflow_dispatch, any branch: 10 shards like every run; KI-54).
  * Base of the pushed range: the previous main on a push to main, else the fork point from origin/main (every
  * commit of a wip branch, each push). Needs fetch-depth 0. Exit 0 only if every run passed.
  */
@@ -78,7 +78,7 @@ function main(): void {
   console.warn(
     `[e2e:ci-webkit] base ${base.slice(0, 7)}, tasks ${ids.join(", ") || "(none)"}${everyPage ? "; manual run, every-page change or no range: every spec" : ""}`,
   );
-  // WEBKIT_SHARD="1/5" ("1/8" on a manual run): CI splits the WebKit job so an every-spec run (≈ 1,040 tests)
+  // WEBKIT_SHARD="1/10": CI splits the WebKit job so an every-spec run (≈ 1,040 tests)
   // and its flake confirmation fit the job's time limit (KI-54).
   const shard = process.env.WEBKIT_SHARD ? [`--shard=${process.env.WEBKIT_SHARD}`] : [];
   for (const [i, args] of ciWebkitRuns(ids, base, everyPage).entries()) {

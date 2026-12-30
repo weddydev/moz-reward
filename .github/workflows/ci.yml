@@ -218,8 +218,9 @@ jobs:
       matrix:
         # 8 on every event since 23 Dec (was 6 on pushes since 15 Dec, 8 on manual runs since 9 Dec): the longest of
         # the 6 took 41-44 of 45 min on every-page pushes and one was cut off (51316091187; KI-54, DECISIONS 23 Dec).
+        # 10 since 31 Dec: a slow runner was cut off at 160 of a shard's 211 tests (52832616354; KI-342).
         # Same specs, same limit. Public repo: minutes are free.
-        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+        shard: ["1/10", "2/10", "3/10", "4/10", "5/10", "6/10", "7/10", "8/10", "9/10", "10/10"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
