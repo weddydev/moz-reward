@@ -457,7 +457,8 @@ test.describe("[P0-08] AC4: focus ring", () => {
             `<div class="overlay-panel"><p><button data-ring="${c} sheet">B</button></p></div></div>`,
         )
         .join("");
-      document.querySelector("main")?.append(box);
+      // On the body: inside `main` a part that React still hydrates would find it and complain (#418).
+      document.body.append(box);
     });
     const colour = async (name: string): Promise<string> => {
       const target = page.locator(`[data-ring="${name}"]`);
