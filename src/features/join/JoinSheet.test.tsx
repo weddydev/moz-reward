@@ -155,6 +155,38 @@ describe("[IC-4] the join sheet asks for the terms", () => {
   });
 });
 
+describe("[W6] a shop that stopped taking members", () => {
+  it("the form keeps what was typed but can't be edited; the button only closes the sheet", async () => {
+    refuse("FORBIDDEN", "This shop isn't taking new members right now.");
+    show(NEW_UK);
+    fillProfile();
+    fireEvent.click(screen.getByTestId("join-over13"));
+    fireEvent.click(screen.getByTestId("join-terms"));
+    expect(screen.getByLabelText(/Full name/)).toBeEnabled();
+    await press();
+    expect(screen.getByTestId("join-error")).toHaveTextContent("isn't taking new members");
+    expect(screen.getByLabelText(/Full name/)).toHaveValue("Asha Patel");
+    const form = screen.getByTestId("join-form");
+    const controls = [...form.querySelectorAll("input, select")];
+    expect(controls.length).toBeGreaterThan(5);
+    for (const c of controls) expect(c).toBeDisabled();
+    expect(screen.getByTestId("join-submit")).toHaveTextContent("Close");
+    expect(screen.getByTestId("join-submit")).toBeEnabled();
+  });
+
+  it("a refusal the customer can put right leaves the form open", async () => {
+    refuse("VALIDATION", "Please check the form.", {
+      "profile.phone": ["Enter a UK mobile number."],
+    });
+    show(NEW_UK);
+    fillProfile("+33 6 12 34 56 78");
+    fireEvent.click(screen.getByTestId("join-over13"));
+    fireEvent.click(screen.getByTestId("join-terms"));
+    await press();
+    expect(screen.getByLabelText(/obile number/)).toBeEnabled();
+  });
+});
+
 describe("[IC-4] the join sheet asks for 18+", () => {
   const ABROAD: JoinAsks = { ...NEW_UK, age: "adult", termsVersion: null };
 

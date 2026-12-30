@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_PROFILE, ProfileFields } from "./ProfileFields";
 
 const fields = <ProfileFields value={EMPTY_PROFILE} onChange={vi.fn()} errors={{}} />;
+afterEach(cleanup);
 
 describe("[P5-14] ProfileFields: nothing typed before the page is ready is lost (KI-20)", () => {
   it("every field of the server's page is locked", () => {
@@ -19,5 +20,20 @@ describe("[P5-14] ProfileFields: nothing typed before the page is ready is lost 
     render(fields);
     expect(screen.getByLabelText("Full name")).toBeEnabled();
     expect(screen.getByLabelText("UK mobile number")).toBeEnabled();
+  });
+});
+
+describe("[W6] ProfileFields: the phone keyboard and the empty birthday", () => {
+  it("the name starts each word with a capital, and the keyboard's key says Next", () => {
+    render(fields);
+    expect(screen.getByLabelText("Full name")).toHaveAttribute("autocapitalize", "words");
+    expect(screen.getByLabelText("Full name")).toHaveAttribute("enterkeyhint", "next");
+    expect(screen.getByLabelText("UK mobile number")).toHaveAttribute("enterkeyhint", "next");
+  });
+
+  it("an empty Day or Month doesn't repeat its label", () => {
+    render(fields);
+    for (const label of ["Day", "Month"])
+      expect(screen.getByLabelText(label)).toHaveDisplayValue("–");
   });
 });
