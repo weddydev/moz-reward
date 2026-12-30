@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { withNetworkGuard } from "@/features/auth/network";
 import { SignInAgain } from "@/features/auth/SignInAgain";
 import { referralLink } from "@/lib/referral-invite";
+import { sayAgain } from "@/lib/say-again";
 import { useHydrated } from "@/lib/use-hydrated";
 import { inviteCodeAction } from "./actions";
 import { inviteBonusLine, inviteShareText } from "./view";
@@ -88,9 +89,10 @@ export function InviteCard({
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setStatus({ text: "Link copied.", error: false });
+      setStatus({ text: sayAgain("Link copied.", status?.text), error: false });
     } catch {
-      setStatus({ text: "Couldn't copy. Press and hold the link to copy it.", error: true });
+      const failed = "Couldn't copy. Press and hold the link to copy it.";
+      setStatus({ text: sayAgain(failed, status?.text), error: true });
     }
   }
 

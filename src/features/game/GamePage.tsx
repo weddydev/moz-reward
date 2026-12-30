@@ -25,6 +25,7 @@ import type { StartEligibility } from "@/lib/game/rewards";
 import { type GameShareResult, shareScore } from "@/lib/game/share";
 import { haptic } from "@/lib/haptics";
 import { GAME_RULES_PATH } from "@/lib/legal-paths";
+import { sayAgain } from "@/lib/say-again";
 import { play } from "@/lib/sound";
 import { startGameAction, submitGameScoreAction } from "./actions";
 import { nextLine, overLines, rankLine, type SendState, startChangedLine, startLine } from "./copy";
@@ -407,7 +408,8 @@ export function GamePage({
   );
 
   const share = async (score: number): Promise<void> => {
-    setShareSaid(SHARE_SAID[await shareScore(score, window.location.origin, navigator)]);
+    const outcome = SHARE_SAID[await shareScore(score, window.location.origin, navigator)];
+    setShareSaid(sayAgain(outcome, shareSaid));
   };
 
   const startText = startLine(

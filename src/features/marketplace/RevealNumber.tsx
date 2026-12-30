@@ -19,6 +19,7 @@ import {
   revealAnswer,
   type RevealCardState,
 } from "@/lib/marketplace/reveal";
+import { sayAgain } from "@/lib/say-again";
 
 /**
  * Code the card needs only after a tap, fetched then (P4-10 criterion 6): the 18+ sheet (preloaded on pointerdown or
@@ -132,9 +133,9 @@ export function RevealNumber({
   async function copy(display: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(display);
-      setCopied("Number copied.");
+      setCopied(sayAgain("Number copied.", copied));
     } catch {
-      setCopied("Couldn't copy. Press and hold the number to copy it.");
+      setCopied(sayAgain("Couldn't copy. Press and hold the number to copy it.", copied));
     }
   }
 

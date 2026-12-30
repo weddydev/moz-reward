@@ -25,6 +25,7 @@ import {
 import { haptic } from "@/lib/haptics";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { burst } from "@/lib/motion/fx";
+import { sayAgain } from "@/lib/say-again";
 import { holdSoundBuild, play } from "@/lib/sound";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import "./celebration.css";
@@ -221,12 +222,12 @@ export default function CelebrationMoment({
         return true;
       }
       await navigator.clipboard.writeText(`${text} ${url}`);
-      setShared("Link copied.");
+      setShared(sayAgain("Link copied.", shared));
       return true;
     } catch (err) {
       // The person closed the share sheet: not an error, nothing to say.
       if (err instanceof DOMException && err.name === "AbortError") return false;
-      setShared("Couldn't share just now.");
+      setShared(sayAgain("Couldn't share just now.", shared));
       return false;
     }
   };
