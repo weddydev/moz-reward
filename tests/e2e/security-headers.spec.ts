@@ -27,8 +27,8 @@ test.describe("[P0-05] security headers and CSP", () => {
   });
 });
 
-test.describe("[P0-19] prefetch responses carry the static security headers (SEC-10)", () => {
-  // The proxy skips prefetch requests (a nonce is useless there), so next.config adds the static set.
+test.describe("[P0-19] prefetch responses carry the security headers (SEC-10)", () => {
+  // The proxy runs for prefetches as for any page (P5-14), so they get its CSP too.
   for (const prefetch of [
     { "next-router-prefetch": "1", rsc: "1" },
     { purpose: "prefetch" },
@@ -42,6 +42,8 @@ test.describe("[P0-19] prefetch responses carry the static security headers (SEC
       expect(h["cross-origin-opener-policy"]).toBe("same-origin");
       expect(h["permissions-policy"]).toContain("camera=(self)");
       expect(h["x-frame-options"]).toBe("DENY");
+      expect(h["content-security-policy"]).toContain("'nonce-");
+      expect(h["cache-control"]).toContain("no-store");
     });
   }
 

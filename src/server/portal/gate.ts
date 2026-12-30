@@ -62,7 +62,7 @@ const requestPrincipal = cache(currentPrincipal);
 /** One view-session lookup per request (P2-12): the admin's open view of a shop, from this auth session. */
 const requestView = cache(lookupViewSession);
 
-/** A router prefetch (the proxy lets these through without `x-pathname`). */
+/** A router prefetch (Next hides this header from the proxy and puts it back for the page). */
 async function isRouterPrefetch(): Promise<boolean> {
   try {
     return (await headers()).has("next-router-prefetch");
@@ -236,7 +236,10 @@ export async function gatePortalLayout(portal: Portal): Promise<{
   /** The admin's open read-only view of this shop (P2-12): the shell shows the banner, no realtime stream. */
   viewAs?: OpenViewSession;
 }> {
-  const route = layoutRoute(portal, await requestPathname());
+  // The router keeps a prefetched layout and reuses it for the portal's other pages, so its answer must be one that
+  // holds for all of them: the portal's own gate (P5-14). The page's gate decides when the page is opened.
+  const path = (await isRouterPrefetch()) ? null : await requestPathname();
+  const route = layoutRoute(portal, path);
   if (!route) return { principal: await requestPrincipal() };
   const d = await decide(route, {}, "layout");
   return {

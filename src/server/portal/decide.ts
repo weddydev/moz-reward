@@ -178,7 +178,7 @@ export function reachableHome(
  * The route a portal's group layout gates (P0-12). The proxy forwards the request path as `x-pathname`
  * (overwriting any client value); the layout gates the **table route** that path belongs to, so a deny lands
  * above the loading boundary as a real 403 / 307, and the path used (incl. `returnTo`) is the table's literal,
- * never the header's text. A missing header (prefetches skip the proxy) or a path outside this portal falls
+ * never the header's text. No path (a router prefetch, see `gatePortalLayout`) or a path outside this portal falls
  * back to the portal root (every role of the portal) for shop and admin, and to no layout gate for the
  * customer portal, whose public pages share the layout. The page gate is the control in every case.
  */
