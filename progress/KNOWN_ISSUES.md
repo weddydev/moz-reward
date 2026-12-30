@@ -825,6 +825,8 @@ _Update 12 Dec (P4-09 step E):_ string *values* are scrubbed too: `redactText` c
 
 **KI-297 · `screen-20-application-review` on iphone14 differs by one line (24 px)** — 30 Dec 2026. Cause: the applicant's random test address was just as wide as the column, so it took one line or two by its letters. Fix: a short label (`uniqueEmail("va")`), always one line; new Linux picture from CI 52573699723, the `-darwin` one with the next local visual run.
 
+**KI-298 · E2E guard: `axe: document-title on /shops/<id>: html` once on a test that ends just after Back (`review-sheet.spec.ts` "from a receipt … Back closes it and stays"); passes alone** — 30 Dec 2026 (lane A, countries release 2, pixel7, 5 workers). Back to an address whose search differs (`?rate=` gone) makes Next fetch that address's metadata again, and until it arrives the page has no `<title>`: 75 to 120 ms measured, longer under load. The guard waited for a title once at its start, before the title went. Fix: it waits again just before the scan (`axeProblems`, `tests/e2e/support/test.ts`; a page that never gets a title still fails).
+
 **KI-299 · "apiResponse.text: Response has been disposed" from a `page.route` handler, now and then, with no failed expectation (`a11y/keyboard.spec` "on a slow connection the watchers arrive")** — 29 Dec 2026 (lane A, CI 52454248102).
 - Cause: Playwright drops intercepted responses when the browser context closes. The test had passed; a chunk still on its way threw in its handler afterwards.
 - Fix: end a test that routes many requests with `await page.unrouteAll({ behavior: "ignoreErrors" })`.
