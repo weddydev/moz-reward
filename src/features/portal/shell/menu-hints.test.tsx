@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { watchScrolled } from "@/lib/a11y-watch";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { SideNav } from "./SideNav";
 import type { ShellProps } from "./types";
@@ -55,7 +54,6 @@ describe("[P5-14] the shop and admin menu's scroll cue", () => {
     const box = { scrollHeight: 900, clientHeight: 400 };
     for (const key of ["scrollHeight", "clientHeight"] as const)
       vi.spyOn(HTMLElement.prototype, key, "get").mockImplementation(() => box[key]);
-    const off = watchScrolled();
     const chrome: ShellProps = {
       portal: "shop",
       signedIn: true,
@@ -74,7 +72,6 @@ describe("[P5-14] the shop and admin menu's scroll cue", () => {
     fireEvent.scroll(list);
     expect(list.hasAttribute("data-overflow")).toBe(false);
     expect(list.hasAttribute("data-scrolled")).toBe(true);
-    off();
     vi.restoreAllMocks();
   });
 });

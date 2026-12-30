@@ -58,12 +58,14 @@ export function SideNav({
     index,
     axis: "y",
   });
-  // While more of the menu sits below, `data-overflow` fades its bottom edge; `watchScrolled` does the top one.
+  // `data-overflow` fades the bottom edge while more of the menu sits below, `data-scrolled` the top one while more is
+  // above. Both here: the overlays' `watchScrolled` comes in a later chunk and missed an early scroll.
   useEffect(() => {
     const el = list.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const update = (): void => {
       el.toggleAttribute("data-overflow", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+      el.toggleAttribute("data-scrolled", el.scrollTop > 1);
     };
     const observer = new ResizeObserver(update);
     observer.observe(el);
