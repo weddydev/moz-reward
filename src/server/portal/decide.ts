@@ -151,6 +151,29 @@ export function decideRouteGate(input: {
     }
   }
 }
+
+/**
+ * Where the 403 page sends a signed-in user: their first portal (admin, shop, then the wallet) whose gate doesn't
+ * refuse them, so the way on is never another 403 (an admin away from the allowed addresses). A portal that asks for
+ * a step first (sign in again, set up an authenticator) still counts. A link only: the target's gate decides.
+ */
+export function reachableHome(
+  input: Omit<Parameters<typeof decideRouteGate>[0], "route" | "principal" | "viewAs"> & {
+    principal: Principal;
+  },
+): string {
+  const { principal: p } = input;
+  const portals: Portal[] = [
+    ...(p.adminRole ? (["admin"] as const) : []),
+    ...(p.shopRoles.length > 0 ? (["shop"] as const) : []),
+  ];
+  const open = portals.find((portal) => {
+    const route = routeByPath(PORTAL_ROOT[portal]);
+    return route !== undefined && decideRouteGate({ ...input, route }).kind !== "forbidden";
+  });
+  return PORTAL_ROOT[open ?? "customer"];
+}
+
 /**
  * The route a portal's group layout gates (P0-12). The proxy forwards the request path as `x-pathname`
  * (overwriting any client value); the layout gates the **table route** that path belongs to, so a deny lands
