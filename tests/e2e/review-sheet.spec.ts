@@ -320,8 +320,13 @@ test("[P5-14] W8: [J5] a shop without a Place ID: no Google button after Skip or
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "3 stars" }).click();
   await sheet.getByTestId("review-submit").click();
-  // A double tap: the second one must not press what comes up under it.
-  await askOf(page, name).getByRole("button", { name: "Skip" }).dblclick();
+  // A double tap: the second one must not press what comes up under it. A tap within 300 ms of Skip appearing counts
+  // as Submit's second tap and is dropped (ReviewSheet DOUBLE_TAP_MS); a person can't read and tap that fast, a
+  // script can, so the test waits as a person would (KI-401).
+  const skip = askOf(page, name).getByRole("button", { name: "Skip" });
+  await expect(skip).toBeVisible(SETTLE);
+  await page.waitForTimeout(400);
+  await skip.dblclick();
   const toShop = sheet.getByRole("button", { name: "Send to the shop privately" });
   await expect(toShop).toBeVisible(SETTLE);
   await expect(page.getByRole("button", { name: "Post on Google" })).toHaveCount(0);
