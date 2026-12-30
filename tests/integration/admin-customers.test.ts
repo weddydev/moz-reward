@@ -390,6 +390,17 @@ describe("[P2-13] customer lookup", () => {
     expect((await search(support, `50% ${t}`)).items.map((i) => i.userId)).toEqual([percent.id]);
   });
 
+  it("[P5-14] one letter and its accent is still one letter: too short to search", async () => {
+    const support = await admin("support");
+    await named(`Aa ${token()}`);
+    for (const q of ["a\u0301", "a¨", "\u0301a", "％\u0301"])
+      expect(await search(support, q), JSON.stringify(q)).toMatchObject({
+        kind: "invalid",
+        items: [],
+      });
+    expect((await search(support, "Jo\u0301")).kind).toBe("name");
+  });
+
   it("shows an erased account as Former member with no email or member ID, and filters by state", async () => {
     const support = await admin("owner");
     const t = token();

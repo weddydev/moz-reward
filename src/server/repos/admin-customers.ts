@@ -111,7 +111,10 @@ const sortName = sql<string>`coalesce(${customerProfiles.fullName}, ${users.name
 const nameContains = (name: SQLWrapper, term: string): SQL =>
   sql`public.moz_fold(${name}) LIKE '%' || replace(replace(replace(nullif(btrim(public.moz_fold(${term}::text)), ''), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%' ESCAPE '\\'`;
 
-/** The account's profile name contains the term: a subquery, so the folded-name trigram index can serve it. */
+/**
+ * The account's profile name contains the term. This reads every profile (EXPLAIN as moz_app, 31 Dec 2026): LIKE and
+ * moz_fold aren't leakproof, so no trigram index can serve them under RLS (as in listing-reads.ts).
+ */
 const profileNamed = (term: string): SQL =>
   sql`${users.id} IN (SELECT ${customerProfiles.userId} FROM ${customerProfiles} WHERE ${nameContains(customerProfiles.fullName, term)})`;
 
