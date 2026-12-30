@@ -3,7 +3,7 @@
 - Merged `wip/fu-B-signout-trial` `d5642807` (CI 52795121109 green): Sign out in shop/admin menus and the phone's More sheet, failed sign-out said, menu pictures, production storage (H-141 Claude's part), KI-400/401/395 test fixes, `d5642807` caddy-mtls waits for its ports (KI-347).
 - `gate:task P5-14` run 1: test-int over 25 min (all 9200 passed, load). Run 2 (`GATE_TIMEOUT_SCALE=2`, KI-02 one-off): every step PASS (unit 7509, int 9214/0 in 21.5 min, build, bundle, sast) except E2E 138/1: `password-reset.spec.ts:314` pixel7, 27/27 alone (KI-393b; lane A's test, their word to land). Perf step: 0 P5-14 @perf tests.
 - caddy-mtls alone 78/78 before and after the change.
-- NOT VERIFIED yet: main CI on the merge, Deploy, staging check (next).
+- Deploy 52807345171 success; staging 23:37: health ready/live/worker ok, `/market`, a listing, `/sign-in`, `/staff/sign-in` 200; slot released. NOT VERIFIED: signed-in Sign out menus, More sheet, Sentry.
 
 ## 2026-12-30 (22:28 IST) — lane A — countries release 2: legal time limits fixed and reviewed; session stopped at its size limit
 
