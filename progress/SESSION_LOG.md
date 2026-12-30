@@ -3,7 +3,7 @@
 - E2E on the production build: fifth batch 266 passed, 0 failed; sixth 221 passed, 2 failed (the long menu's top fade, fixed in `22f3f567c`, passes).
 - The Cookie Notice names the account code kept with the preferences (`62866d4dd`); our own legal test had stopped the push.
 - A toast hid a sheet's confirm button: errors over a dialog now sit at the top (`5ea16588e`).
-- NOT VERIFIED: a real phone, a real Safari, a screen reader; `gate:task` on `eb0293954` still to run.
+- NOT VERIFIED: a real phone, a real Safari, a screen reader. `gate:task P5-14` PASS on `eb0293954` 05:01 (unit 7,708, integration 9,347, E2E 173).
 
 ## 2026-12-31 (03:28 IST) — lane A — autopilot: W6 second and third batch on staging
 - Landed `2e38c7c93` (CI 52832616354 green on `33b47d345`, attempt 2: WebKit shard 5/8 was cut off at 45 min on a slow runner, no failure), Deploy 52847280684 success, no migration.
