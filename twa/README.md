@@ -10,7 +10,7 @@ Moz Rewards on Google Play is a Trusted Web Activity: a small Android app that o
 
 Package names can't be changed after the first upload. They are written in `src/lib/android-app.ts` and the two `twa-manifest.json` files (a test compares them).
 
-**Not done yet (16 Dec 2026):** the project has been generated, never compiled, signed or run on a phone. Compiling needs the Android SDK, whose licence a person has to accept.
+**State (31 Dec 2026):** staging 1.0.0 was built, signed as an APK and checked on two phones on 16 Dec (H-123, H-124). Never done yet: a signed bundle (`.aab`), and a build with the changes `scripts/twa.ts` got on 31 Dec.
 
 ## What is here
 
@@ -22,8 +22,12 @@ Package names can't be changed after the first upload. They are written in `src/
 
 ## Once per laptop
 
-1. JDK 17, and Android command-line tools with platform 36 and build tools. **A person reads and accepts the SDK licence** (`sdkmanager --licenses`).
-2. `twa/.tools/node_modules/.bin/bubblewrap doctor` finds both (it asks for their folders the first time).
+1. JDK 17 (Ubuntu: `sudo apt install openjdk-17-jdk-headless`).
+2. The Android command-line tools (developer.android.com, "Command line tools only"; compare the checksum on that page), unpacked so that `sdkmanager` is at `~/android-sdk/cmdline-tools/latest/bin/sdkmanager`.
+3. `export ANDROID_HOME="$HOME/android-sdk"` in the shell's profile: the commands below use it.
+4. `"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;36.1.0"`. **A person reads and accepts the SDK licence** it shows.
+5. Bubblewrap 1.28.1 looks for `tools/` in the SDK folder: `ln -s cmdline-tools/latest "$ANDROID_HOME/tools"`.
+6. `twa/.tools/node_modules/.bin/bubblewrap doctor` finds both (it asks for their folders the first time and keeps them in `~/.bubblewrap/config.json`). `.tools` is there after the first `twa.ts generate`.
 
 ## Once ever: the upload key
 
@@ -40,7 +44,7 @@ The SHA-256 line goes into `ANDROID_CERT_FINGERPRINTS` in `infra/deploy/staging.
 
 ## Every build
 
-**Untested:** steps 1–3 were written from Bubblewrap 1.28.1's source and the tools' documented options; none has been run yet.
+**Untested:** the bundle's lines in steps 2 and 3 (`jarsigner`, `keytool`) come from the tools' documented options; no bundle has been signed yet.
 
 **1. Build, unsigned (Claude can run this).** It never asks for the key:
 
@@ -64,10 +68,15 @@ This leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (
 
 ```
 "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs app-release-signed.apk
-jarsigner -verify app-release-bundle.aab
+jarsigner -J-Duser.language=en -verify app-release-bundle.aab | grep -E "^jar verified|unsigned"
+keytool -J-Duser.language=en -printcert -jarfile app-release-bundle.aab | grep "SHA256:"
 ```
 
-The APK's SHA-256 must be the upload key's. If the build in step 1 offers to **regenerate the project, say no**: that would drop the changes `scripts/twa.ts` makes (Custom Tabs, then WebView; only our own address opens; no copy of the app's data to a cloud backup or a new phone).
+- `jarsigner` must print **"jar verified"** and no line with "unsigned". Its exit code proves nothing: it is 0 for an unsigned bundle too. The warning about a self-signed certificate is expected.
+- The SHA-256 of the APK (`apksigner`) **and** of the bundle (`keytool`) must both be the upload key's: the fingerprint in `infra/deploy/staging.env`, all 32 pairs. No SHA256 line means the bundle isn't signed.
+- Anything else: don't install and don't upload; sign again (step 2).
+
+If the build in step 1 offers to **regenerate the project, say no**: that would drop the changes `scripts/twa.ts` makes (Custom Tabs, then WebView; only our own address opens; no copy of the app's data to a cloud backup or a new phone).
 
 Each upload needs a higher `appVersionCode` in the `twa-manifest.json`; `appVersion` is what people see.
 
