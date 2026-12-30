@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { HEAD_SCRIPT } from "./head-script";
+import { HEAD_SCRIPT, JS_ATTRIBUTE } from "./head-script";
 
 describe("[P0-10] HEAD_SCRIPT", () => {
   afterEach(() => {
@@ -16,6 +17,16 @@ describe("[P0-10] HEAD_SCRIPT", () => {
       (new Function(HEAD_SCRIPT) as () => void)();
     }).not.toThrow();
     expect(document.documentElement.getAttribute("data-reduce-motion")).toBe("true");
+  });
+
+  it("[P5-14] marks <html data-js>, which hides the ingot's gold until it pours (iOS 16.4 has no `scripting` query)", () => {
+    document.documentElement.removeAttribute(JS_ATTRIBUTE);
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    (new Function(HEAD_SCRIPT) as () => void)();
+    expect(document.documentElement.hasAttribute(JS_ATTRIBUTE)).toBe(true);
+    const css = readFileSync("src/components/motion/ingot-pour.css", "utf8");
+    expect(css).toContain(`html[${JS_ATTRIBUTE}] .ingot-pour[data-ingot-state="pending"]`);
+    expect(css).not.toMatch(/@media[^{]*scripting/);
   });
 });
 
