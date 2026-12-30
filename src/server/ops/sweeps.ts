@@ -121,7 +121,7 @@ export const SWEEPS = {
     everySec: 3_600,
     graceSec: 3_600,
     maxRunSec: 120,
-    audit: { entity: "staff_invites", changes: ["removed", "kept"] },
+    audit: { entity: "staff_invites", changes: ["removed", "kept", "cleared"] },
   },
   /** P2-05: hourly; abandoned, stalled, released and past-retention uploads (a few files each). */
   "uploads-sweep": {

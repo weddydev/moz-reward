@@ -189,4 +189,9 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     job: "shops-archive",
     note: "deleted when a closed shop is archived (0167); its owner or an admin can remove it before",
   },
+  "Closed team invites": {
+    by: "job",
+    job: "staff-invites-sweep",
+    note: "the address is replaced by a placeholder 30 days after the invite ended; two-step set-up links and admin invites wait for a migration (FOLLOWUPS P2-04)",
+  },
 };

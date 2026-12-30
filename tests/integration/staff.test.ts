@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { newId } from "@/lib/id";
@@ -24,6 +25,7 @@ import {
 import { isAppError } from "@/server/errors";
 import { sweepStaffInvites } from "@/server/jobs/staff-invites-sweep";
 import { withScope } from "@/server/repos/_base";
+import { clearClosedInviteAddresses } from "@/server/repos/staff";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import {
   changeStaffRole,
@@ -56,6 +58,7 @@ import { latestEmailTo } from "../support/mailpit";
  * bound to the invite (C-07), accept), the credential sweep and the staging seed check.
  */
 const IP = "local";
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 const SWEEP = systemScope("P2-04 tests: staff invite sweep");
 
 async function codeOf(run: () => Promise<unknown>): Promise<string | undefined> {
@@ -1263,6 +1266,98 @@ describe("[P2-04] sweep and seed check", () => {
         ),
       );
     expect(keptRows).toHaveLength(0);
+  });
+
+  it("[W6] an invite's address goes 30 days after it was accepted, revoked or expired; the row stays", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const placeholder = (id: string) => `erased+${id}@erased.invalid`;
+    const inserted = async (over: Partial<typeof staffInvites.$inferInsert> = {}) => {
+      const id = newId();
+      const email = fakeEmail();
+      await db()
+        .insert(staffInvites)
+        .values({
+          id,
+          shopId: shop.id,
+          email,
+          role: "staff",
+          perAwardLimit: 100,
+          tokenHash: randomBytes(32).toString("base64url"),
+          expiresAt: daysAgo(60),
+          ...over,
+        });
+      return { id, email };
+    };
+    const member = await makeUser();
+
+    const accepted = await inserted({ acceptedAt: daysAgo(31), acceptedBy: member.id });
+    const revoked = await inserted({ revokedAt: daysAgo(31) });
+    const expired = await inserted({ expiresAt: daysAgo(31) });
+    const sweptCredential = await inserted({ credentialUserId: member.id, sweptAt: daysAgo(40) });
+    const ownerInvite = await inserted({ role: "owner", perAwardLimit: null });
+    const gone = [accepted, revoked, expired, sweptCredential, ownerInvite];
+
+    // Under 30 days since it ended (an old expiry doesn't count once it was accepted or revoked), or still open.
+    const acceptedLately = await inserted({ acceptedAt: daysAgo(29), acceptedBy: member.id });
+    const revokedLately = await inserted({ revokedAt: daysAgo(29) });
+    const expiredLately = await inserted({ expiresAt: daysAgo(29) });
+    const open = await inserted({ expiresAt: daysAgo(-7) });
+    const kept = [acceptedLately, revokedLately, expiredLately, open];
+
+    // A shop with no active owner: an admin still re-sends its owner invite; once revoked, that one goes too.
+    const ownerless = await makeShop();
+    const waiting = await inserted({ shopId: ownerless.id, role: "owner", perAwardLimit: null });
+    const waitingRevoked = await inserted({
+      shopId: ownerless.id,
+      role: "owner",
+      perAwardLimit: null,
+      revokedAt: daysAgo(31),
+    });
+    kept.push(waiting);
+    gone.push(waitingRevoked);
+
+    const before = new Map<string, Awaited<ReturnType<typeof inviteRow>>>();
+    for (const i of [...gone, ...kept]) before.set(i.id, await inviteRow(i.id));
+
+    // The credential sweep hasn't looked at this one: the clearing leaves it alone.
+    const unswept = await inserted({ credentialUserId: member.id });
+    // Two at a time, as the job loops: never more than the limit, and it comes to an end.
+    const batches: number[] = [];
+    do batches.push(await clearClosedInviteAddresses(SWEEP, 2));
+    while (batches.at(-1) === 2);
+    expect(Math.max(...batches)).toBe(2);
+    expect((await inviteRow(unswept.id)).email).toBe(unswept.email);
+
+    for (const i of gone) {
+      const row = await inviteRow(i.id);
+      const was = before.get(i.id);
+      if (!was) throw new Error("no row from before");
+      expect(row.email).toBe(placeholder(i.id));
+      // An expired one is closed as well, by nobody; nothing else about the invite changes.
+      const closedNow = !was.acceptedAt && !was.revokedAt;
+      if (closedNow) expect(row.revokedAt).not.toBeNull();
+      expect({ ...row, email: "", updatedAt: null, revokedAt: null }).toEqual({
+        ...was,
+        email: "",
+        updatedAt: null,
+        revokedAt: null,
+      });
+      if (!closedNow) expect(row.revokedAt).toEqual(was.revokedAt);
+    }
+    for (const i of kept) expect(await inviteRow(i.id)).toEqual(before.get(i.id));
+
+    // The whole job: it sweeps the leftover credential first, then clears that invite in the same run.
+    const run = await sweepStaffInvites(SWEEP);
+    expect(run.cleared).toBeGreaterThanOrEqual(1);
+    expect((await inviteRow(unswept.id)).email).toBe(placeholder(unswept.id));
+
+    // A second run finds nothing, and the freed address can be invited again.
+    const settled = await inviteRow(expired.id);
+    expect((await sweepStaffInvites(SWEEP)).cleared).toBe(0);
+    expect(await inviteRow(expired.id)).toEqual(settled);
+    const again = await invite(owner, expired.email);
+    expect((await inviteRow(again.inviteId)).email).toBe(expired.email);
   });
 
   it("the staging seed check flags a password account without TOTP unless its address has an open invite", async () => {
