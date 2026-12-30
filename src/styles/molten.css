@@ -1448,6 +1448,66 @@ fieldset:is([data-plan-locked], [data-locked]) :is(button:disabled, .m-chk) {
   color: var(--ink-2);
   pointer-events: none;
 }
+/*
+ * Large text (WCAG 1.4.4; text at 200% read "Address li…" for both address lines): the label wraps and the field grows
+ * with it. Each range below starts at a width in px and ends at that width over 20 px in em, so none can match until
+ * the field's own text is 20 px or more: at the normal size the field stays the reference's, however narrow. The
+ * label joins the layout, in one grid cell with the control, so its lines set the field's height.
+ */
+.m-field-wrap {
+  container: m-field / inline-size;
+}
+@container m-field ((min-width: 100px) and (max-width: 5em)) or ((min-width: 160px) and (max-width: 8em)) or ((min-width: 256px) and (max-width: 12.8em)) or ((min-width: 400px) and (max-width: 20em)) {
+  .m-field {
+    --label-end: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The tick and the select's chevron keep their room at the right. */
+  .m-field:is([data-state="good"], .m-field-select) {
+    --label-end: 44px;
+  }
+  .m-field > :is(input, textarea, select, label) {
+    grid-area: 1 / 1;
+  }
+  .m-field > :is(input, select) {
+    height: auto;
+    min-height: 3.625em;
+    padding-top: 1.95em;
+  }
+  .m-field > textarea {
+    border-top-width: 1.95em;
+  }
+  .m-field label {
+    position: relative;
+    inset: auto;
+    align-self: center;
+    justify-self: start;
+    max-width: none;
+    margin: 0.75em var(--label-end) 0.75em 16px;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    line-height: 1.15;
+    transform-origin: 0 0;
+  }
+  .m-field-area label {
+    align-self: start;
+  }
+  /* Up: right above the value (one line sits at the foot of the two-line box), with the wider line its smaller
+     letters leave room for. */
+  .m-field :is(input, textarea):focus + label,
+  .m-field :is(input, textarea):not(:placeholder-shown) + label,
+  .m-field input:autofill + label,
+  .m-field[data-placeholder] label {
+    display: grid;
+    align-content: end;
+    align-self: start;
+    min-height: 2.3em;
+    margin-right: calc(var(--label-end) - (100% - 16px - var(--label-end)) * 0.316);
+    transform: translateY(-0.65em) scale(0.76);
+  }
+}
 .m-field-msg {
   margin: 0;
   font-size: 13px;
