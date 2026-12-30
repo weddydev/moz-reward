@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 23:19 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 11:10 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -71,13 +71,13 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Signing in with a code while an old session lingers (395) · **open**
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 
-**Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
-- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
+**Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
+- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), rebased onto main on 30 Dec with the restore-tool fix (KI-400) on top (`wip/fu-B-signout-trial`); left: its CI, the full gate, landing
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
+- [ ] One locked test account for Google's reviewers (W7) · **in work**: design written (`docs/plans/review-account.md`), security design check next
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); **open**: H-116 (our confirmation sent 29 Dec; waits for Brevo to switch tracking off)
 
 **Free, nobody has started**
-- [ ] One locked test account for Google's reviewers (W7) · B first
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [ ] "After launch" follow-ups (W9)
 
