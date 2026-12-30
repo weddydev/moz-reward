@@ -417,7 +417,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
   - [ ] The field for a shop's tax number (admin and owner) · **built** and looked at (30 Dec); its label is too long for small phones, a shorter one is left
   - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
-- [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5 · **in work**: one test journey per country is written and passes (30 Dec)
+- [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country is written and passes (30 Dec)
 
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)
