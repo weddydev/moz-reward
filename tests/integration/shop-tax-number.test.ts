@@ -19,6 +19,7 @@ import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
 import { readReceiptShop } from "@/server/repos/approvals";
 import { deleteReceiptsAndArchive } from "@/server/repos/shop-archive";
+import { setShopTaxNumber } from "@/server/repos/shop-tax-numbers";
 import { recordRenewal } from "@/server/services/billing";
 import { issueCreditNote } from "@/server/services/credit-notes";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -290,9 +291,10 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     const [gone, open] = [await shopWithOwner("IN"), await shopWithOwner("IN")];
     await save(gone.owner, gone.id, NUMBER);
     await save(open.owner, open.id, NUMBER);
+    await db().update(shops).set({ status: "closed" }).where(eq(shops.id, gone.id));
     await db()
       .update(shops)
-      .set({ status: "closed", closedAt: sql`now() - interval '29 days'` })
+      .set({ closedAt: sql`now() - interval '29 days'` })
       .where(eq(shops.id, gone.id));
     const worker = systemScope("test: the shops-archive sweep");
     // Before the 30 redeem days are over, and at a shop that is open, the worker deletes none; it never reads one.
@@ -325,12 +327,34 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     expect(await storedNumber(open.id)).toBe(NUMBER);
     const finance = await admin("finance");
     expect((await refusal(() => save(finance, gone.id, NUMBER)))?.code).toBe("NOT_FOUND");
+    // Its owner still opens Settings (the team's access doesn't end with the shop): no number, not an error.
+    expect(await readShopTaxNumber(gone.owner, gone.id)).toBeNull();
     // The wall under it: no role writes one for an archived shop.
     await expect(
       db().execute(
         sql`INSERT INTO shop_tax_numbers (shop_id, tax_number) VALUES (${gone.id}, ${NUMBER})`,
       ),
     ).rejects.toMatchObject({ cause: { code: "23514" } });
+  });
+
+  it("[IC-5] a number being saved while the shop is archived goes too: the archive waits for the save", async () => {
+    const shop = await shopWithOwner("IN");
+    await db().update(shops).set({ status: "closed" }).where(eq(shops.id, shop.id));
+    // Closing stamps the time itself, so it is moved back afterwards.
+    await db()
+      .update(shops)
+      .set({ closedAt: sql`now() - interval '31 days'` })
+      .where(eq(shops.id, shop.id));
+    const worker = systemScope("test: the shops-archive sweep");
+    const finance = await admin("finance");
+    let archive: Promise<unknown> = Promise.resolve();
+    await transaction(finance, async (tx) => {
+      await setShopTaxNumber(finance, tx, { shopId: shop.id, taxNumber: NUMBER });
+      archive = transaction(worker, (w) => deleteReceiptsAndArchive(worker, w, shop.id));
+      await new Promise((r) => setTimeout(r, 300)); // the archive has reached the shop, and must be waiting
+    });
+    expect(await archive).not.toBeNull();
+    expect(await storedNumber(shop.id)).toBeNull();
   });
 
   it("[IC-5] H3: never on a customer's receipt, in the public scope or in the shop page's data", async () => {

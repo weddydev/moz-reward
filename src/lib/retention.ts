@@ -126,6 +126,11 @@ export const RETENTION_SCHEDULE: Record<string, RetentionHandling> = {
     job: "shops-archive",
     note: "removed with the shop's receipts when a closed shop is archived (P2-12)",
   },
+  "Tax number saved for a shop outside the UK": {
+    by: "job",
+    job: "shops-archive",
+    note: "deleted when a closed shop is archived (0167); its owner or an admin can remove it before",
+  },
   "Receipt photos": {
     by: "job",
     job: "uploads-sweep",

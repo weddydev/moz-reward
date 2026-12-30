@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { CountryCode } from "@/lib/countries";
 import type { AdminScope, ShopScope } from "@/server/authz/scope";
@@ -13,20 +13,24 @@ import { withScope } from "./_base";
  * which authorise and audit. The insert is raw SQL naming only the granted columns (KI-78).
  */
 
-/** admin-scope: one named shop's country and tax number, null once it is archived (an owner's `shopId` is their own; the service checks it). */
+/** admin-scope: one named shop's country, tax number and whether it is archived (an owner's `shopId` is their own; the service checks it). */
 export async function readShopTax(
   scope: ShopScope | AdminScope,
   tx: Transaction,
   shopId: string,
-): Promise<{ country: CountryCode; taxNumber: string | null } | null> {
+): Promise<{ country: CountryCode; taxNumber: string | null; archived: boolean } | null> {
   const [row] = await withScope(
     scope,
     (q) =>
       q
-        .select({ country: shops.country, taxNumber: shopTaxNumbers.taxNumber })
+        .select({
+          country: shops.country,
+          taxNumber: shopTaxNumbers.taxNumber,
+          archived: sql<boolean>`${shops.archivedAt} IS NOT NULL`,
+        })
         .from(shops)
         .leftJoin(shopTaxNumbers, eq(shopTaxNumbers.shopId, shops.id))
-        .where(and(eq(shops.id, shopId as ShopId), isNull(shops.archivedAt)))
+        .where(eq(shops.id, shopId as ShopId))
         .limit(1),
     tx,
   );

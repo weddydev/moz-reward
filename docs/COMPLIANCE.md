@@ -19,7 +19,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
 ## 2. Personal data (UK GDPR, DPA 2018, Data (Use and Access) Act 2025)
 
 - Privacy notice explains: what we collect, why, sharing with the joined shop (name, phone, member ID, visit history, birthday day+month if given), retention, rights.
-- Data export and deletion available in-app; admin queue tracks deadlines (1 month).
+- Data export and deletion available in-app; admin queue tracks deadlines (1 month, or 30 days if sooner).
 - Minimise: no precise location stored; birthday day+month only; the birth month and year asked by the 18+ check are checked once and not stored (only the flag and its date); phone not shown in share cards or public pages.
 - Shops are told (Shop Terms) how they may use customer data (only for their own loyalty/offers, no export for other purposes). Customer list export is owner-only, 2FA re-auth, audit-logged.
 
@@ -104,6 +104,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Rejected shop applications | 12 months after the rejection, with their review notes (C-134) |
 | Account recoveries and data requests | 24 months after they finished (an export's file goes after 7 days) |
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |
+| Tax number saved for a shop outside the UK | Until the shop removes it, or 30 days after the shop closes; the copy printed on an invoice stays with the invoice (IC-5) |
 | Receipt photos | 12 months |
 | Audit logs | 2 years (monthly partitions; dropping a partition is the only removal, and only once the hourly write-once export has covered that month with a matching row count, P5-07). The exported copy (hourly objects in the locked audit bucket, the same scrubbed rows) is kept 25 months by the bucket's lock rule and lifecycle, then deleted |
 | Application logs | 180 days (IC-4: India's CERT-In asks for 180, and one journal serves every country; the server's own sign-in log is in it too) |
@@ -127,7 +128,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 
 - The ledger holds no personal data: membership / subject IDs only. Receipts carry the approving staff member's initials (at most 3 letters), kept after that staff member's erasure.
 - **Erasure** anonymises the user and the customer profile (name, email, phone ciphertext, birthday, the 18+ flag and its date, any under-18 answer's date). Ledger and audit rows stay, pseudonymous.
-- **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request.
+- **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request, or 30 days if sooner.
 - **DSAR export scope**: profile, memberships, ledger, requests (incl. a reject's preset reason and the shop's note), receipts (incl. their PDFs), rewards, redemptions, claims, feedback, listings, reveal logs, notifications, consents, devices, fraud flags (where lawful to disclose), notes about the customer, referrals and invite codes (P3-11), moderation records (P4-04: reports the customer made, decisions about their listings or seller profile with their appeals, strikes, a suspension and removed-listing snapshots; never the reporter's or the moderator's identity).
 - Google Play requires a public web URL for account deletion: `/delete-account` (PRODUCT.md §17).
 

@@ -84,7 +84,8 @@ export async function saveShopTaxNumber(
       if (taxNumber !== null) await assertPlanAllows(scope, tx, "dashboard-edit");
     }
     const shop = await readShopTax(scope, tx, shopId);
-    if (!shop) throw new AppError("NOT_FOUND");
+    // An archived shop's number is gone for good (0167); its owner can still open Settings, so only a save is refused.
+    if (!shop || shop.archived) throw new AppError("NOT_FOUND");
     assertTaxNumberAllowed(shop.country);
     if (taxNumber) await setShopTaxNumber(scope, tx, { shopId, taxNumber });
     const changed = taxNumber !== null || (await clearShopTaxNumber(scope, tx, shopId));
