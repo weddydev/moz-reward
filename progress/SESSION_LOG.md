@@ -1,3 +1,9 @@
+## 2026-12-31 (01:45 IST) — lane A — autopilot: countries release 2 on staging
+- Landed `b5045dc40` (CI 52821602595 green on `1be00a232`), main CI 52827822603 green, Deploy 52828565288 success, migrations 163 → 168.
+- Staging: counts equal to `count-before.txt` except audit logs, verifications and the new tables; 0 errors in web, worker, Postgres and Caddy logs for 8 minutes; 9 public pages opened at phone size without a page error; `/join` shows ₹1,999 for India. Signed-in pages, Sentry: NOT VERIFIED.
+- `wip/fu-A-shopfix`: review findings fixed, `gate:task P5-14` PASS (unit 7,614, integration 9,342, E2E 142), CI's six changed pictures looked at and accepted, `f3aeaf28c`.
+- Third batch built on `wip/fu-A-shopfix2`; the invite clean-up split off to `wip/fu-A-invites`, it needs the human's yes.
+
 ## 2026-12-31 (00:55 IST) — lane A — autopilot: countries release 2 stopped by CI on a real fault, fixed; next release pushed
 - CI 52808243999 red: `countries-journey` in WebKit, 13 of 15 alone, "Renew" opened nothing. Cause KI-321: five admin lists without the hydration gate. Same stop shown in `pnpm e2e:linux` with 2 workers on the old code (2 of 6 runs), none with the fix; on this Mac the old code passed 9 of 9.
 - Fix `fdd03b6df` to `1be00a232`: test first (6 red, then 6 green), and a sweep test for every such list. Pre-push check PASS (unit 7,585). CI 52821602595 running.
