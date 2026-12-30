@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/Tabs";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 
 export type ApplicationsTab = "pending" | "approved" | "rejected";
@@ -62,6 +63,7 @@ export function ApplicationsBoard({
   const router = useRouter();
   const pathname = usePathname();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [shown, setShown] = useState<ApplicationsTab>(tab);
   const [lastTab, setLastTab] = useState<ApplicationsTab>(tab);
   const [switching, startSwitch] = useTransition();
@@ -141,7 +143,14 @@ export function ApplicationsBoard({
             empty={empty}
           />
         ) : (
-          <ul aria-label={`${LABELS[tab]} applications`} className="flex flex-col gap-3">
+          // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+          // hydrated, so a press on a card before that waits for the live layout instead of being lost (KI-321).
+          <ul
+            aria-label={`${LABELS[tab]} applications`}
+            className="flex flex-col gap-3"
+            inert={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
+          >
             {rows.map((r) => (
               <li key={r.id} data-testid="application-row" data-application-id={r.id}>
                 <Link

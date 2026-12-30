@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { SettingsCard } from "@/features/settings/SettingsCard";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { CreditNoteButton } from "./CreditNotes";
 import type { InvoiceRowView } from "./rows";
@@ -16,6 +17,7 @@ import type { InvoiceRowView } from "./rows";
  */
 export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   // fix-qa-1212 Admin 1: fetched in the page (no JSON in a tab); a failed PDF offers Try again.
   const link = (r: InvoiceRowView): React.JSX.Element => (
     <FileDownloadButton
@@ -74,7 +76,14 @@ export function InvoicesList({ invoices }: { invoices: InvoiceRowView[] }): Reac
           empty={empty}
         />
       ) : (
-        <ul aria-label="Latest invoices" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+        // hydrated, so a press on a card before that waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Latest invoices"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {invoices.map((r) => (
             <li
               key={r.id}
