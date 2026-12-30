@@ -164,7 +164,10 @@ describe("[P5-14] W6: a shop that stopped taking members", () => {
     fireEvent.click(screen.getByTestId("join-terms"));
     expect(screen.getByLabelText(/Full name/)).toBeEnabled();
     expect(document.querySelector("[data-locked]")).toBeNull();
+    screen.getByTestId("join-terms").focus();
     await press();
+    // The field that had the focus is locked now: the one button left takes it.
+    expect(screen.getByTestId("join-submit")).toHaveFocus();
     expect(screen.getByTestId("join-error")).toHaveTextContent("isn't taking new members");
     expect(screen.getByLabelText(/Full name/)).toHaveValue("Asha Patel");
     const form = screen.getByTestId("join-form");
@@ -265,7 +268,9 @@ describe("[IC-4] the join sheet asks for 18+", () => {
     fillProfile("050 123 4567");
     born(1, 2012);
     await press();
+    screen.getByTestId("age-year").focus();
     await pressYes();
+    expect(screen.getByTestId("join-submit")).toHaveFocus();
     const refused = screen.getByTestId("join-age-refused");
     expect(refused).toHaveTextContent(words);
     expect(refused).toHaveTextContent(AGE_MESSAGES.nothingKept);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_PROFILE, ProfileFields } from "./ProfileFields";
@@ -35,5 +35,27 @@ describe("[P5-14] W6: ProfileFields: the phone keyboard and the empty birthday",
     render(fields);
     for (const label of ["Day", "Month"])
       expect(screen.getByLabelText(label)).toHaveDisplayValue("–");
+  });
+
+  it("Enter goes to the next field, as the key says, and doesn't send the form", () => {
+    render(fields);
+    const name = screen.getByLabelText("Full name");
+    const mobile = screen.getByLabelText("UK mobile number");
+    name.focus();
+    // `false`: the browser's own answer to Enter (sending the form) was prevented.
+    expect(fireEvent.keyDown(name, { key: "Enter" })).toBe(false);
+    expect(mobile).toHaveFocus();
+    expect(fireEvent.keyDown(mobile, { key: "Enter" })).toBe(false);
+    expect(screen.getByLabelText("Day")).toHaveFocus();
+  });
+
+  it("other keys, and the Enter that picks a word in an input method, are left alone", () => {
+    render(fields);
+    const name = screen.getByLabelText("Full name");
+    name.focus();
+    expect(fireEvent.keyDown(name, { key: "a" })).toBe(true);
+    const picking = createEvent.keyDown(name, { key: "Enter", isComposing: true });
+    expect(fireEvent(name, picking)).toBe(true);
+    expect(name).toHaveFocus();
   });
 });

@@ -44,6 +44,7 @@ const FIELD_IDS = { ...PROFILE_FIELD_IDS, born: "join-born-month", terms: "join-
 const FIELD_ORDER = [...PROFILE_FIELD_ORDER, "born", "terms"] as const;
 const BORN_YEAR_ID = "join-born-year";
 const BORN_ERROR_ID = "join-born-error";
+const CLOSE_ID = "join-close";
 
 /**
  * The join sheet for a signed-in visitor who isn't a member (PRODUCT §3, P1-04, C-52): BottomSheet on phones,
@@ -118,6 +119,11 @@ export function JoinSheet({
       window.clearTimeout(timer);
     };
   }, [settling]);
+
+  // A final refusal locks or removes the field that had the focus: the one button left takes it (W6).
+  useEffect(() => {
+    if (refused || ageRefusal !== null) document.getElementById(CLOSE_ID)?.focus();
+  }, [refused, ageRefusal]);
 
   function check(): JoinErrors {
     const out: JoinErrors = needsProfile ? checkProfile() : {};
@@ -291,7 +297,14 @@ export function JoinSheet({
               ) : null}
             </div>
             {closed ? (
-              <Button size={54} block variant="orbit" onClick={close} data-testid="join-submit">
+              <Button
+                id={CLOSE_ID}
+                size={54}
+                block
+                variant="orbit"
+                onClick={close}
+                data-testid="join-submit"
+              >
                 Close
               </Button>
             ) : (
