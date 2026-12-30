@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-116 | Click tracking off in Resend and Brevo | 30 Dec 2026 | Brevo can't switch it off: T-35 and C-326 stay open (the backup provider for link mail is replaced before launch) |
 | H-51 | Leftovers of the old Windows laptop | 29 Dec 2026, closed as no longer needed | — |
 | H-53 | New password for the staging site login | 29 Dec 2026, closed as no longer needed, not rotated | T-11 (TEMPORARY): a new password before that login ever comes back |
 | H-127 | The app listened to with a screen reader (TalkBack, staging) | 25 Dec 2026 | — |
@@ -139,6 +140,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done by | Date |
 | H-142 | Customer part and admin System page 28 Dec; shop staff, owner, a real "Forgotten password" and the rest of admin 29 Dec. Badshah's word: "all parts completed", no new fault named. One fault from 28 Dec: no visible sign-out in the portals (fix built). Sentry screenshot 29 Dec 23:18 IST: project mozrewards, staging, last 24 h, no unresolved issue. | Badshah (human) | 29 Dec 2026 |
+| H-116 | Resend: click and open tracking off (Badshah's screenshot 25 Dec). Brevo: no off switch; "Anonymous email tracking" set to Yes 25 Dec; support asked 25 Dec, again 28 Dec (#5769766), scope confirmed 29 Dec. Brevo's written answer, 30 Dec 2026 (request #5769766, pasted by Badshah): click and open tracking can't be switched off on our account, for transactional or marketing mail. It offers a branded subdomain (links still pass through Brevo, only on our own address), anonymous tracking (already on since 25 Dec) and per-contact consent; none keeps a link off Brevo's server. Outcome per talha.syed's answer of 29 Dec (Questions #7): sign-in links keep the failover to Brevo, password reset stays Resend only. | Badshah (human) | 30 Dec 2026 |
 | H-144 | Badshah set `ACCESS_ALLOWLIST_PRODUCTION` on GitHub's website. Claude's check: `gh secret list` shows the name with today's date. No address is written here. | Badshah (human) | 29 Dec 2026 |
 | H-143 | Badshah ran all three on the real staging backups and pasted the output; each ended with PASS. (1) Newest nightly dump, 162 migrations. (2) Point in time 28 Dec 23:12Z, new WAL folder. (3) Point in time 28 Dec 22:30Z, old folder: base of 27 Dec 03:30Z plus 2,608 WAL files, stopped at a commit at 22:30:00.061Z; migrations, row security, grants, PostGIS and outbox checks pass. Test 3 had failed twice before on limits of our test tool (KI-400, fixed on `wip/fu-B-pitrroom` `c6d71c5f`, CI green) and passed with the fix. | Badshah (human) | 29 Dec 2026 |
 | H-51 | Closed on talha.syed's word, 29 Dec 2026: the old Windows laptop is gone (18 Dec). Nothing was done |
