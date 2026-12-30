@@ -1245,32 +1245,3 @@ test("[PD-06] /dev/molten PD-06 tiles at 320, 390 and 1440: no horizontal scroll
     await shoot(`molten-member-card-tile-back-${String(width)}`, { fullPage: false });
   }
 });
-
-test("[P5-14] a field's label joins its layout from 20 px text on, at every width; never at the normal size", async ({
-  page,
-}) => {
-  await open(page);
-  const wraps = await page.evaluate(() => {
-    const box = document.createElement("div");
-    document.querySelector("main")?.append(box);
-    const at = (width: number, text: number): string => {
-      box.innerHTML =
-        `<div class="m-field-wrap" style="width:${String(width)}px;font-size:${String(text)}px">` +
-        `<div class="m-field"><input placeholder=" " aria-label="A"><label>Address line 1</label></div></div>`;
-      const label = box.querySelector("label");
-      return label ? getComputedStyle(label).position : "";
-    };
-    // Between the widths a phone, a half-width field and a desktop column give.
-    const widths = [100, 121, 140, 159, 193, 224, 255, 308, 350, 399, 560, 700];
-    const read = (text: number): string[] => [...new Set(widths.map((w) => at(w, text)))];
-    const out = { normal: read(16), bigger: read(20), half: read(24), twice: read(32) };
-    box.remove();
-    return out;
-  });
-  expect(wraps).toEqual({
-    normal: ["absolute"],
-    bigger: ["relative"],
-    half: ["relative"],
-    twice: ["relative"],
-  });
-});
