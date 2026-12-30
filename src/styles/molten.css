@@ -1064,9 +1064,10 @@ fieldset:disabled:not([data-hydrating]) .m-trow {
 /*
  * DR-M1 (P2-B close): a plan-locked area (`PlanLock`: `<fieldset disabled data-plan-locked>`) disables its controls
  * natively, so they look it too: the buttons that dim only from their own prop (IconButton, Chip) and the seal
- * checkbox row. The hydration lock carries no such marker, so it still never flashes dim.
+ * checkbox row. The hydration lock carries no such marker, so it still never flashes dim. `data-locked`: any other
+ * form locked for good (the join sheet after a final refusal).
  */
-fieldset[data-plan-locked] :is(button:disabled, .m-chk) {
+fieldset:is([data-plan-locked], [data-locked]) :is(button:disabled, .m-chk) {
   cursor: not-allowed;
   opacity: 0.55;
 }

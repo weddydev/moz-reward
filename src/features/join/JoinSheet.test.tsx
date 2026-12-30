@@ -163,6 +163,7 @@ describe("[W6] a shop that stopped taking members", () => {
     fireEvent.click(screen.getByTestId("join-over13"));
     fireEvent.click(screen.getByTestId("join-terms"));
     expect(screen.getByLabelText(/Full name/)).toBeEnabled();
+    expect(document.querySelector("[data-locked]")).toBeNull();
     await press();
     expect(screen.getByTestId("join-error")).toHaveTextContent("isn't taking new members");
     expect(screen.getByLabelText(/Full name/)).toHaveValue("Asha Patel");
@@ -170,6 +171,8 @@ describe("[W6] a shop that stopped taking members", () => {
     const controls = [...form.querySelectorAll("input, select")];
     expect(controls.length).toBeGreaterThan(5);
     for (const c of controls) expect(c).toBeDisabled();
+    // …and they look it: the ticked boxes dim with the fields (molten.css `fieldset[data-locked]`).
+    expect(form.querySelector("fieldset")).toHaveAttribute("data-locked");
     expect(screen.getByTestId("join-submit")).toHaveTextContent("Close");
     expect(screen.getByTestId("join-submit")).toBeEnabled();
   });

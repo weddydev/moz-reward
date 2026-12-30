@@ -50,6 +50,16 @@ describe("[P2-10] a plan-locked area looks locked; a hydrating form doesn't dim 
     expect(look(row as Element)).toBe("0.55 not-allowed");
   });
 
+  it("[P2-10] a form locked for good (`data-locked`, the join sheet after a refusal) dims its checkbox too", () => {
+    render(
+      <fieldset disabled data-locked="">
+        <Checkbox label="Show on the map" />
+      </fieldset>,
+    );
+    const row = screen.getByLabelText("Show on the map").closest(".m-chk");
+    expect(look(row as Element)).toBe("0.55 not-allowed");
+  });
+
   it("[P2-10] without a plan lock the same controls keep full strength", () => {
     render(
       <>

@@ -320,7 +320,11 @@ export function JoinSheet({
         ) : (
           <form id="join-form" noValidate onSubmit={(e) => void submit(e)} data-testid="join-form">
             {/* After a final refusal there is nothing left to send: what was typed stays, locked. */}
-            <fieldset disabled={refused} className="flex min-w-0 flex-col gap-4">
+            <fieldset
+              disabled={refused}
+              data-locked={refused ? "" : undefined}
+              className="flex min-w-0 flex-col gap-4"
+            >
               {needsProfile ? (
                 <ProfileFields
                   value={profile}
