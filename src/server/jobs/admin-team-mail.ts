@@ -125,14 +125,18 @@ export async function sendAdminTeamNotice(payload: AdminTeamNotice): Promise<"se
 }
 
 /**
- * Job `email:admin-owner-alert`: an owner was invited, or a second factor was reset (P5-14: a shop member's too); every other active owner is
- * told (MEDIUM 9). One mail per owner; a retry after a partial send may repeat a notice (harmless, never lost).
+ * Jobs `email:admin-owner-alert` (an owner was invited, or a second factor was reset; P5-14: a shop member's too) and
+ * `email:admin-owner-changed` (`targetUserId` became or stopped being an owner): every other active owner is told
+ * (MEDIUM 9), never the one who did it or the target, who has a notice of their own. One mail per owner; a retry after
+ * a partial send may repeat a notice (harmless, never lost).
  */
 export async function sendAdminOwnerAlert(payload: {
   event: AdminOwnerAlert;
   exceptUserId: string;
+  targetUserId?: string;
 }): Promise<number> {
-  const owners = await readOtherOwnerEmails(READ, payload.exceptUserId);
+  const except = [payload.exceptUserId, payload.targetUserId].filter((id) => id !== undefined);
+  const owners = await readOtherOwnerEmails(READ, except);
   for (const email of owners) {
     await sendTemplateFromJob("admin-owner-alert", email, { event: payload.event });
   }

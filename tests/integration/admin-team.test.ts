@@ -38,8 +38,11 @@ import {
   sendAdminOwnerAlert,
   sendAdminTeamNotice,
 } from "@/server/jobs/admin-team-mail";
+import { HANDLERS } from "@/server/jobs/handlers";
+import { JOBS } from "@/server/jobs/registry";
 import { sweepStaffInvites } from "@/server/jobs/staff-invites-sweep";
 import { withScope } from "@/server/repos/_base";
+import { readOtherOwnerEmails } from "@/server/repos/admin-team";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
 import { inviteTokenHash } from "@/server/security/invite-token";
 import {
@@ -205,6 +208,10 @@ async function inviteRow(id: string) {
   return row;
 }
 
+const ownerAlertsOf = async (id: string) =>
+  (await outboxFor(id))
+    .filter((o) => o.jobName === "admin-owner-changed")
+    .map((o) => (o.payload as { data: unknown }).data);
 const outboxFor = async (id: string) =>
   db()
     .select({ queue: outbox.queue, jobName: outbox.jobName, payload: outbox.payload })
@@ -772,6 +779,9 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
       (o) => o.jobName === "admin-team-notice",
     );
     expect(notices).toHaveLength(1);
+    expect(await ownerAlertsOf(owner.userId)).toEqual([
+      { change: "owner_demoted", userId: target.user.id, exceptUserId: owner.userId },
+    ]);
     await sendAdminTeamNotice({ userId: target.user.id, notice: "role-changed", role: "finance" });
     expect((await latestEmailTo(target.user.email)).subject).toBe(
       "Your Moz Rewards admin role has changed",
@@ -787,6 +797,49 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
         }),
       ),
     ).toEqual({ code: "VALIDATION", message: ADMIN_TEAM_MESSAGES.sameRole });
+  });
+
+  it("L-3: making an admin an owner alerts the other owners, not the two people it is about; other roles alert nobody", async () => {
+    const { user: me, scope: owner } = await newAdmin("owner");
+    const watcher = await newAdmin("owner", "Wendy Watcher");
+    const target = await newAdmin("support", "Pia Promoted");
+    const change = async (role: AdminTeamRole) => {
+      await grant(owner, { action: "role", userId: target.user.id, role });
+      await changeAdminRole(owner, {
+        userId: target.user.id,
+        role,
+        sessionId: sid(owner),
+        ip: IP,
+      });
+    };
+    await change("finance");
+    expect(await ownerAlertsOf(owner.userId)).toEqual([]);
+    await change("owner");
+    const [alert, ...more] = await ownerAlertsOf(owner.userId);
+    expect(more).toEqual([]);
+    expect(alert).toEqual({
+      change: "owner_promoted",
+      userId: target.user.id,
+      exceptUserId: owner.userId,
+    });
+    // The worker's side: the stored payload is readable, and its handler mails the owner it isn't about.
+    const payload = JOBS.email["admin-owner-changed"].schema.parse(alert);
+    const job = {} as Parameters<(typeof HANDLERS.email)["admin-owner-changed"]>[1];
+    await HANDLERS.email["admin-owner-changed"](payload, job, { scope: owner });
+    const subject = "An admin was made an owner of Moz Rewards";
+    expect((await latestEmailTo(watcher.user.email)).subject).toBe(subject);
+    const read = systemScope("P2-15 tests: who the owner alert goes to");
+    const others = await readOtherOwnerEmails(read, [owner.userId, target.user.id]);
+    expect(others).toContain(watcher.user.email);
+    expect(others).not.toContain(target.user.email);
+    expect(others).not.toContain(me.email);
+    // A name of its own: the release before would dead-letter an event it can't read.
+    expect(
+      JOBS.email["admin-owner-alert"].schema.safeParse({
+        event: "owner_promoted",
+        exceptUserId: owner.userId,
+      }).success,
+    ).toBe(false);
   });
 
   it("M7: removal ends sessions, revokes the invites they sent, cancels the recoveries they opened, mails them; no way back but a new invite", async () => {
@@ -836,6 +889,9 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
     expect(cancelled?.meta).toEqual({ recoveryId, reason: "opener_removed" });
     const [removed] = await auditFor("admin.removed", target.user.id);
     expect(removed?.meta).toEqual({ role: "owner", revokedInvites: 1, cancelledRecoveries: 1 });
+    expect(await ownerAlertsOf(owner.userId)).toEqual([
+      { change: "owner_removed", userId: target.user.id, exceptUserId: owner.userId },
+    ]);
     await sendAdminTeamNotice({ userId: target.user.id, notice: "removed" });
     expect((await latestEmailTo(target.user.email)).subject).toBe(
       "You've been removed from the Moz Rewards admin team",

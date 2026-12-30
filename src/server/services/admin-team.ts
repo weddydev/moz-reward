@@ -315,6 +315,13 @@ export async function changeAdminRole(
         notice: "role-changed",
         role: input.role,
       });
+      if (member.role === "owner" || input.role === "owner") {
+        await writeOutbox(scope, tx, "email", "admin-owner-changed", {
+          change: input.role === "owner" ? "owner_promoted" : "owner_demoted",
+          userId: input.userId,
+          exceptUserId: scope.userId,
+        });
+      }
       await audit(tx, {
         actor: scope,
         action: "admin.role_changed",
@@ -375,6 +382,13 @@ export async function removeAdmin(
         userId: input.userId,
         notice: "removed",
       });
+      if (member.role === "owner") {
+        await writeOutbox(scope, tx, "email", "admin-owner-changed", {
+          change: "owner_removed",
+          userId: input.userId,
+          exceptUserId: scope.userId,
+        });
+      }
       await audit(tx, {
         actor: scope,
         action: "admin.removed",

@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { ADMIN_OWNER_ALERTS, ADMIN_TEAM_ROLES } from "@/lib/admin-team";
+import { ADMIN_OWNER_ALERTS, ADMIN_OWNER_CHANGES, ADMIN_TEAM_ROLES } from "@/lib/admin-team";
 import { PLAY } from "@/lib/game/plausibility";
 import { GAME_FLAG_REASONS, type GameFlagReason } from "@/lib/game/sessions";
 import { KIT_KINDS } from "@/lib/kit";
@@ -300,9 +300,18 @@ export const JOBS = {
     "admin-owner-alert": defineJob(
       z
         .object({
-          event: z
-            .enum(ADMIN_OWNER_ALERTS)
-            .exclude(["staff_second_factor_reset", "password_reset"]),
+          event: z.enum(ADMIN_OWNER_ALERTS).extract(["owner_invited", "second_factor_reset"]),
+          exceptUserId: z.uuid(),
+        })
+        .strict(),
+      { runAs: "tenant" },
+    ),
+    /** An owner was made, demoted or removed: the other owners hear it. A name of its own, for the reason below. */
+    "admin-owner-changed": defineJob(
+      z
+        .object({
+          change: z.enum(ADMIN_OWNER_CHANGES),
+          userId: z.uuid(),
           exceptUserId: z.uuid(),
         })
         .strict(),
