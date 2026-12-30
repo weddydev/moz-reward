@@ -33,7 +33,6 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | .github/workflows/deploy.yml | A | P5-12 | 2026-12-29 22:05 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-1440-chromium-linux.png | B | — | 2026-12-30 15:02 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-owner-1440-chromium-linux.png | B | — | 2026-12-30 15:02 |
-| src/styles/molten.css | A | fu-A-a11y | 2026-12-31 02:29 |
 | src/app/globals.css | A | fu-A-a11y | 2026-12-31 02:30 |
 | .github/workflows/ci.yml | A | fu-A-a11y | 2026-12-31 02:39 |
 | pnpm-lock.yaml | A | fu-A-a11y | 2026-12-31 03:35 |
