@@ -1,3 +1,10 @@
+## 2026-12-31 (05:23 IST) — lane A — autopilot: 1 Jan release ready, seventh and eighth batch on CI
+- 1 Jan release `eb0293954`: CI 52859757911 green, `gate:task P5-14` PASS. Not landed: two releases went live on 31 Dec.
+- `wip/fu-A-dbguard` `2088a9eba`: photo addresses, data download without a lock and two reads at once at most, prefetches through the proxy, offline copies emptied, the update hold ends after 5 minutes. Two security reviews, no BLOCK/HIGH.
+- The review found that Next hides `next-router-prefetch` from `headers()`, and our test's mock didn't; 18 gate tests failed on the old code with a true mock. A sticking refusal was seen in a production build with the old gate, none with the new one (3 projects).
+- Need a migration, recipes on their FOLLOWUPS lines (branch): 107, 183, 108, 494, 397, 307.
+- NOT VERIFIED: a real phone, a real Safari; most E2E specs of the last branch (CI runs them).
+
 ## 2026-12-31 (04:36 IST) — lane A — autopilot: W6 fifth and sixth batch built, for 1 Jan
 - CI 52850810370 green on `3b5ff6f36` with 10 WebKit shards (slowest 32 min of 45). The fifth batch's HIGH (the offline shell cleared a signed-in person's sound and motion choices) fixed test first, `6fa1b8f4f`; re-review: no BLOCK/HIGH/MEDIUM.
 - E2E on the production build: fifth batch 266 passed, 0 failed; sixth 221 passed, 2 failed (the long menu's top fade, fixed in `22f3f567c`, passes).
