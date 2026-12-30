@@ -95,7 +95,7 @@ function Actions({
         </Button>
         <Button
           size={46}
-          variant="ghost"
+          variant="orbit"
           icon={<Icon icon={X} size={18} />}
           aria-label={`Reject ${row.name}`}
           disabled={offline}

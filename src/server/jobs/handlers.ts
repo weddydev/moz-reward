@@ -247,6 +247,9 @@ export const HANDLERS: Handlers = {
     "admin-owner-alert": async (payload) => {
       await sendAdminOwnerAlert(payload);
     },
+    "admin-owner-changed": async ({ change, userId, exceptUserId }) => {
+      await sendAdminOwnerAlert({ event: change, exceptUserId, targetUserId: userId });
+    },
     // P5-14: a shop member's two-step reset: their link, the shops' other owners, both developers.
     "staff-second-factor-link": async ({ inviteId }, _job, { scope }) => {
       await sendStaffSecondFactorLink(scope, inviteId);

@@ -7,7 +7,7 @@
  *   1. nothing unsaved locally (clean tree, no stash);
  *   2. the current branch and main are on GitHub (upstream set, nothing ahead);
  *   3. the handoff on origin/main is current: PROGRESS "Last updated" and a SESSION_LOG entry are dated
- *      today, and when work sits on a wip branch, PROGRESS names that branch and its pushed HEAD;
+ *      today, so is the "Updated" line of PHASES' "Where we are now", and when work sits on a wip branch, PROGRESS names that branch and its pushed HEAD;
  *   4. the folder the next chat opens in (the main worktree) holds origin/main's CLAUDE.md and commands: a chat
  *      loads them from disk, so an old copy means old rules (29 Dec 2026).
  * A checkout without a branch is fine when its commit is on origin/main; an untracked file is fine when the
@@ -30,6 +30,7 @@ export type ClearFacts = {
   head: string; // short sha of HEAD
   progress: string; // origin/main:progress/PROGRESS.md
   sessionLog: string; // origin/main:progress/SESSION_LOG.md
+  phases: string; // origin/main:docs/PHASES.md
   parallel?: string; // origin/main:progress/PARALLEL.md ("" when absent)
   user?: string; // git user.name
   headOnMain?: boolean; // HEAD is an ancestor of origin/main
@@ -37,6 +38,13 @@ export type ClearFacts = {
 };
 
 export type Check = { name: string; ok: boolean; detail: string };
+
+/** "2026-12-01" as PHASES writes it: "1 Dec 2026". */
+function trackerDate(today: string): string {
+  const [year = "", month = "", day = ""] = today.split("-");
+  const names = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  return `${String(Number(day))} ${names[Number(month) - 1] ?? ""} ${year}`;
+}
 
 export function clearChecks(f: ClearFacts): Check[] {
   const state = parseParallel(f.parallel ?? "");
@@ -53,6 +61,8 @@ export function clearChecks(f: ClearFacts): Check[] {
   const handoff = lane ? laneBlock(f.progress, lane.id) : f.progress;
   const where = lane ? `lane ${lane.id} block of PROGRESS` : "PROGRESS";
   const lastUpdated = /^- \*\*Last updated:\*\*(.*)$/m.exec(handoff)?.[1] ?? "";
+  const tracker = /^\*\*Updated: ([^,*]+)/m.exec(f.phases)?.[1]?.trim() ?? "";
+  const trackerOk = tracker === trackerDate(f.today);
   const detached = f.branch === "";
   const onWip = !detached && f.branch !== "main";
   const named = (line: string) => {
@@ -109,6 +119,11 @@ export function clearChecks(f: ClearFacts): Check[] {
       name: "SESSION_LOG on origin/main has an entry today",
       ok: f.sessionLog.split("\n").some((line) => line.startsWith(`## ${f.today}`)),
       detail: "",
+    },
+    {
+      name: "PHASES tracker on origin/main updated today",
+      ok: trackerOk,
+      detail: trackerOk ? "" : `Updated: ${tracker || "(missing)"}`,
     },
   ];
   if (f.chatFolder) {
@@ -170,6 +185,7 @@ function gatherFacts(): ClearFacts {
     head: git(["rev-parse", "--short=7", "HEAD"]).out,
     progress: git(["show", "origin/main:progress/PROGRESS.md"]).out,
     sessionLog: git(["show", "origin/main:progress/SESSION_LOG.md"]).out,
+    phases: git(["show", "origin/main:docs/PHASES.md"]).out,
     parallel: git(["show", "origin/main:progress/PARALLEL.md"]).out,
     user: git(["config", "user.name"]).out,
     headOnMain: git(["merge-base", "--is-ancestor", "HEAD", "origin/main"]).ok,

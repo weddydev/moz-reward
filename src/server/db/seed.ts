@@ -171,6 +171,16 @@ export const loadSeedNote = (n: number): string | null =>
     ? `[db] ${String(n)} load-seed staff account(s) without two-step verification left out of the check (no credential or passkey; P2-16 load seed)`
     : null;
 
+/**
+ * Active team or admin accounts without two-step that the check passes because an invite to their address is open
+ * (P2-A review LOW): a warning on every environment, never a failure, so an account that already exists can't stop a
+ * staging deploy (DECISIONS 30 Dec). Ids only: the line lands in deploy logs.
+ */
+export const teamUnderInviteNote = (userIds: string[]): string | null =>
+  userIds.length > 0
+    ? `[db] warning: ${String(userIds.length)} active staff/admin account(s) without two-step verification passed because an invite to their address is open (user ids: ${userIds.join(", ")})`
+    : null;
+
 async function main(): Promise<void> {
   const appEnv = process.env.APP_ENV;
   assertSeedAllowed(appEnv);
@@ -205,6 +215,8 @@ async function main(): Promise<void> {
   });
   const note = loadSeedNote(totp.loadSeedLeftOut);
   if (note) console.warn(note);
+  const underInvite = teamUnderInviteNote(totp.onTeamUnderInviteIds);
+  if (underInvite) console.warn(underInvite);
   assertNoPasswordOnlyStaff(appEnv, totp.unprotectedIds);
   process.exit(0);
 }

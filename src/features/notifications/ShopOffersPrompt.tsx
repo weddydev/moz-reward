@@ -18,24 +18,29 @@ const readFolded = (key: string): boolean => {
  * The shop page's "Get offers" card with "Not now" (demo fix, 23 Dec): the card sits above the vault, so a member who
  * isn't interested folds it to one quiet line, remembered for this shop on this device. The line opens the question
  * again; it never says yes by itself (the tap that does is the card's, under the full wording).
+ * Straight after joining (`justJoined`) nothing shows until the page is opened again: the join sheet has just asked, and
+ * `?welcome=1` leaves the address while the page is open (W6).
  */
 export function ShopOffersPrompt({
   shopId,
   shopName,
   consent,
-}: Pick<
-  ComponentProps<typeof OffersPrompt>,
-  "shopId" | "shopName" | "consent"
->): React.JSX.Element {
+  justJoined = false,
+}: Pick<ComponentProps<typeof OffersPrompt>, "shopId" | "shopName" | "consent"> & {
+  justJoined?: boolean;
+}): React.JSX.Element | null {
   const key = offersAskKey(shopId);
   const hydrated = useHydrated();
   const [chosen, setChosen] = useState<"open" | "folded" | null>(null);
+  const [held, setHeld] = useState(justJoined);
+  if (justJoined && !held) setHeld(true);
   const folded = chosen === "folded" || (chosen === null && hydrated && readFolded(key));
   const box = useRef<HTMLDivElement>(null);
   // The button just pressed is gone: the one that took its place gets the focus.
   useEffect(() => {
     if (chosen) box.current?.querySelector("button")?.focus({ preventScroll: true });
   }, [chosen]);
+  if (held) return null;
   return (
     <div ref={box} className="empty:hidden">
       {folded ? (

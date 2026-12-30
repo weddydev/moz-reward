@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { CoverPhoto } from "@/components/ui/CoverPhoto";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
-import { ShopCoin } from "@/components/ui/ShopImage";
+import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
 import { toast } from "@/components/ui/Toast";
 import {
   contentTypeOf,
@@ -291,13 +291,21 @@ export function PhotosCard({
   );
 }
 
+/** The widths a photo is shown at here: the browser fetches that size, not the largest file (DESIGN §12). */
+type ThumbShape = "logo" | "cover" | "gallery";
+const THUMB_SIZES: Readonly<Record<ThumbShape, string>> = {
+  logo: "96px",
+  cover: "(min-width: 512px) 448px, 100vw",
+  gallery: "(min-width: 1024px) 180px, (min-width: 640px) 33vw, 50vw",
+};
+
 function Thumb({
   url,
   shape,
   monogram,
 }: {
   url: string | null;
-  shape: CropPurpose;
+  shape: ThumbShape;
   /** The shop's name: an empty logo slot shows its monogram coin. */
   monogram?: string;
 }): React.JSX.Element {
@@ -320,9 +328,7 @@ function Thumb({
           fallback={<ShopCoin name={monogram} size={96} />}
         />
       ) : url ? (
-        // Uploaded photos are already sized variants on the CDN (ARCHITECTURE §8).
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+        <ShopImage src={url} sizes={THUMB_SIZES[shape]} className="size-full object-cover" />
       ) : monogram ? (
         // DESIGN §6.4: no bare initials; the shop's metal monogram coin until a logo is uploaded.
         <span className="grid size-full place-items-center">

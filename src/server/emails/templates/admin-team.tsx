@@ -134,6 +134,18 @@ const ALERT = {
     subject: "An admin's password was changed with an emailed link",
     line: "An admin chose a new password with a link that an admin owner sent to their email address. They were signed out everywhere, and their two-step verification is unchanged.",
   },
+  owner_promoted: {
+    subject: "An admin was made an owner of Moz Rewards",
+    line: "An admin owner gave another admin the Owner role.",
+  },
+  owner_demoted: {
+    subject: "An admin owner's role was changed",
+    line: "An owner of the admin team was given another role, so they are no longer an Owner.",
+  },
+  owner_removed: {
+    subject: "An admin owner was removed from Moz Rewards",
+    line: "An owner was removed from the admin team and can no longer sign in to the admin console.",
+  },
 } as const satisfies Record<AdminOwnerAlert, { subject: string; line: string }>;
 
 /** To every other active admin owner (design check MEDIUM 9): no names, the Team page has the detail. */

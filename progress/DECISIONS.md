@@ -86,6 +86,11 @@ Consequence / revisit when: the client confirms or changes the prices and names 
 Decision: the pop-up is a second sheet over the stars; closing it goes back to the stars with the words kept, Back closes everything. The chips keep their heading "What stood out?", since the list also holds praise. "Send to the shop privately" after Skip ends in "We heard you" too. Feedback saved on the phone never says "We heard you" before it is sent. A pointer press on the next step's buttons counts only 300 ms after the step changed (a double-click the browser reports: 1 s), so a double tap never sends, skips or opens Google by accident; key and screen reader presses count at once.
 Why: `docs/plans/rating-flow.md` names the screens, not these cases; every one is the same for 1 to 5 stars (COMPLIANCE §1).
 Consequence / revisit when: the solicitor's review of the policy.
+## 2026-12-30 — The seed's two-step check reports team accounts under an open invite, it doesn't fail on them (W6, line 109, lane A, autopilot)
+
+Decision: `privilegedTotpCheck` no longer passes over an account in silence when it has an active team or admin row, no two-step and an open staff invite: the seed prints a warning with the count and user ids, on staging as on a laptop. It stops nothing. What stopped a staging deploy before (such an account without an open invite) still does. Production is unchanged: `db:seed`, the only caller, refuses to run there.
+Why: staging is a live service; failing on this could stop its deploys because of an account that already exists, or because a shop owner invites someone. Such an account gets no more access than before; the gap was only that nobody was told.
+Consequence / revisit when: a Deploy log shows the warning: reset or remove that account. Make it a failure only once staging has shown none for a while.
 
 ## 2026-12-29 — The lock on private production: settings, closed page and deploy (P5-14, W3 steps A to C, lane A, autopilot)
 

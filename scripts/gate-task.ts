@@ -35,8 +35,12 @@ import { writeStamp, workingTreeHash } from "./lib/gate-stamp";
 import { isDirectRun } from "../src/lib/is-direct-run";
 import { e2eServerEnv } from "../tests/e2e/support/server-env";
 
-// Phase tasks (P1-10), design-phase tasks (PD-01, phase PD), security items (S-03), journeys (J2).
-export const TASK_ID = /\b((?:P\d|PD|PX|DR|DI|S)-\d{2}[a-z]?|J\d{1,2})\b/g;
+// Phase tasks (P1-10), design-phase tasks (PD-01, phase PD), countries tasks (IC-4: one digit), security items
+// (S-03), journeys (J2). The same IDs as a test title's tag (scripts/check-test-titles.ts).
+const PHASE_ID = String.raw`(?:P\d|PD|PX|DR|DI|S)-\d{2}[a-z]?|IC-\d`;
+export const TASK_ID = new RegExp(String.raw`\b(${PHASE_ID}|J\d{1,2})\b`, "g");
+const TASK_ARG = new RegExp(String.raw`^(?:${PHASE_ID}|J\d{1,2})$`);
+const TASK_BRANCH = new RegExp(String.raw`^(?:wip|t)/(${PHASE_ID})$`);
 
 /** Splits the `check` script ("pnpm a && pnpm b …") into its pnpm script names. */
 export function checkParts(checkScript: string): string[] {
@@ -49,21 +53,27 @@ export function checkParts(checkScript: string): string[] {
 
 /** The first unticked task line in PHASES.md (`- [ ] P0-14 · …`). */
 export function nextUntickedTask(phasesMd: string): string | null {
-  return /^- \[ \] ((?:P\d|PD|DR|DI|S)-\d{2}[a-z]?)\b/m.exec(phasesMd)?.[1] ?? null;
+  return /^- \[ \] ((?:P\d|PD|DR|DI|S)-\d{2}[a-z]?|IC-\d)\b/m.exec(phasesMd)?.[1] ?? null;
 }
 
+/** Throws on an argument that is no task ID: dropped, it let the gate pass with no E2E test run (KI-210). */
 export function resolveTaskIds(
   args: string[],
   unpushedMessages: string,
   phasesMd: string,
   branch = "",
 ): { ids: string[]; source: string } {
-  const fromArgs = args.filter((a) => /^((?:P\d|PD|PX|DR|DI|S)-\d{2}[a-z]?|J\d{1,2})$/.test(a));
+  const fromArgs = args.filter((a) => a !== "--"); // `pnpm gate:task -- P0-14`
+  const unknown = fromArgs.filter((a) => !TASK_ARG.test(a));
+  if (unknown.length > 0)
+    throw new Error(
+      `not a task ID: ${unknown.map((a) => `"${a}"`).join(", ")} (expected e.g. P2-12, P3-02b, PD-03, IC-4, S-01, J2)`,
+    );
   if (fromArgs.length > 0) return { ids: fromArgs, source: "arguments" };
   const fromCommits = [...new Set([...unpushedMessages.matchAll(TASK_ID)].map((m) => m[1] ?? ""))];
   if (fromCommits.length > 0) return { ids: fromCommits, source: "unpushed commits" };
   // A task branch names its task (`wip/P2-12`): in parallel mode the next unticked task can be the other lane's.
-  const fromBranch = /^(?:wip|t)\/((?:P\d|PD|PX|DR|DI|S)-\d{2}[a-z]?)$/.exec(branch)?.[1];
+  const fromBranch = TASK_BRANCH.exec(branch)?.[1];
   if (fromBranch) return { ids: [fromBranch], source: `branch ${branch}` };
   const next = nextUntickedTask(phasesMd);
   return next
@@ -189,6 +199,20 @@ export function e2eStep(
   };
 }
 
+function taskIdsOrExit(): ReturnType<typeof resolveTaskIds> {
+  try {
+    return resolveTaskIds(
+      process.argv.slice(2),
+      unpushedCommitMessages(),
+      readFileSync(path.join("docs", "PHASES.md"), "utf8"),
+      currentBranch(),
+    );
+  } catch (err) {
+    console.error(`[gate:task] ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
 function main(): void {
   const before = treeState();
   const testedTree = workingTreeHash();
@@ -197,12 +221,7 @@ function main(): void {
   };
   const checkScript = pkg.scripts.check;
   if (!checkScript) throw new Error("package.json has no check script");
-  const { ids, source } = resolveTaskIds(
-    process.argv.slice(2),
-    unpushedCommitMessages(),
-    readFileSync(path.join("docs", "PHASES.md"), "utf8"),
-    currentBranch(),
-  );
+  const { ids, source } = taskIdsOrExit();
   console.warn(`[gate:task] task ${ids.join(", ") || "(none)"} — from ${source}`);
   const windows = nativeWindowsWarning(process.platform);
   if (windows) console.warn(windows);

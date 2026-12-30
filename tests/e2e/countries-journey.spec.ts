@@ -253,7 +253,7 @@ for (const c of COUNTRIES) {
       await expect(sheet.getByTestId("age-double-check")).toBeVisible();
       const joining = memberRsc.mark();
       await sheet.getByTestId("join-submit").click();
-      await expect(member.page).toHaveURL(`/shops/${shopId}?welcome=1`, { timeout: SERVER_MS });
+      await expect(member.page).toHaveURL(`/shops/${shopId}`, { timeout: SERVER_MS });
       await memberRsc.refreshed(joining);
 
       // Earn: asked for on the phone, approved by the team.

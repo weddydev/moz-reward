@@ -44,6 +44,7 @@ const FIELD_IDS = { ...PROFILE_FIELD_IDS, born: "join-born-month", terms: "join-
 const FIELD_ORDER = [...PROFILE_FIELD_ORDER, "born", "terms"] as const;
 const BORN_YEAR_ID = "join-born-year";
 const BORN_ERROR_ID = "join-born-error";
+const CLOSE_ID = "join-close";
 
 /**
  * The join sheet for a signed-in visitor who isn't a member (PRODUCT §3, P1-04, C-52): BottomSheet on phones,
@@ -118,6 +119,11 @@ export function JoinSheet({
       window.clearTimeout(timer);
     };
   }, [settling]);
+
+  // A final refusal locks or removes the field that had the focus: the one button left takes it (W6).
+  useEffect(() => {
+    if (refused || ageRefusal !== null) document.getElementById(CLOSE_ID)?.focus();
+  }, [refused, ageRefusal]);
 
   function check(): JoinErrors {
     const out: JoinErrors = needsProfile ? checkProfile() : {};
@@ -291,7 +297,14 @@ export function JoinSheet({
               ) : null}
             </div>
             {closed ? (
-              <Button size={54} block variant="orbit" onClick={close} data-testid="join-submit">
+              <Button
+                id={CLOSE_ID}
+                size={54}
+                block
+                variant="orbit"
+                onClick={close}
+                data-testid="join-submit"
+              >
                 Close
               </Button>
             ) : (
@@ -318,69 +331,76 @@ export function JoinSheet({
         {refusal !== null ? (
           <JoinAgeRefused words={refusal} newAccount={needsProfile} />
         ) : (
-          <form
-            id="join-form"
-            noValidate
-            className="flex flex-col gap-4"
-            onSubmit={(e) => void submit(e)}
-            data-testid="join-form"
-          >
-            {needsProfile ? (
-              <ProfileFields
-                value={profile}
-                onChange={(patch) => {
-                  setProfile((p) => ({ ...p, ...patch }));
-                }}
-                errors={errors}
-                askOver13={!askBorn}
-                phoneHome={phoneHome}
-              />
-            ) : null}
-            {askBorn ? (
-              <div className="flex flex-col gap-3">
-                <BirthFields
-                  today={today}
-                  value={birth}
-                  onChange={(next) => {
-                    setBirth(next);
-                    setChecking(false);
-                    setErrors(({ born: _born, ...rest }) => rest);
+          <form id="join-form" noValidate onSubmit={(e) => void submit(e)} data-testid="join-form">
+            {/* After a final refusal there is nothing left to send: what was typed stays, locked. */}
+            <fieldset
+              disabled={refused}
+              data-locked={refused ? "" : undefined}
+              className="flex min-w-0 flex-col gap-4"
+            >
+              {needsProfile ? (
+                <ProfileFields
+                  value={profile}
+                  onChange={(patch) => {
+                    setProfile((p) => ({ ...p, ...patch }));
                   }}
-                  error={errors.born !== undefined}
-                  errorId={BORN_ERROR_ID}
-                  monthId={FIELD_IDS.born}
-                  yearId={BORN_YEAR_ID}
+                  errors={errors}
+                  askOver13={!askBorn}
+                  phoneHome={phoneHome}
                 />
-                {errors.born ? (
-                  <p id={BORN_ERROR_ID} className="text-small text-danger" data-testid="age-error">
-                    {errors.born}
-                  </p>
-                ) : null}
-                <div className="text-small text-ink-2 flex flex-col gap-1" data-testid="age-kept">
-                  <p>We ask this for shops and mobile numbers outside the UK.</p>
-                  <p>{AGE_MESSAGES.kept}</p>
-                  <p>{needsProfile ? AGE_MESSAGES.keptNothingUnder18 : AGE_MESSAGES.keptUnder18}</p>
+              ) : null}
+              {askBorn ? (
+                <div className="flex flex-col gap-3">
+                  <BirthFields
+                    today={today}
+                    value={birth}
+                    onChange={(next) => {
+                      setBirth(next);
+                      setChecking(false);
+                      setErrors(({ born: _born, ...rest }) => rest);
+                    }}
+                    error={errors.born !== undefined}
+                    errorId={BORN_ERROR_ID}
+                    monthId={FIELD_IDS.born}
+                    yearId={BORN_YEAR_ID}
+                  />
+                  {errors.born ? (
+                    <p
+                      id={BORN_ERROR_ID}
+                      className="text-small text-danger"
+                      data-testid="age-error"
+                    >
+                      {errors.born}
+                    </p>
+                  ) : null}
+                  <div className="text-small text-ink-2 flex flex-col gap-1" data-testid="age-kept">
+                    <p>We ask this for shops and mobile numbers outside the UK.</p>
+                    <p>{AGE_MESSAGES.kept}</p>
+                    <p>
+                      {needsProfile ? AGE_MESSAGES.keptNothingUnder18 : AGE_MESSAGES.keptUnder18}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ) : null}
-            {termsVersion !== null ? (
-              <JoinTerms
-                id={FIELD_IDS.terms}
-                checked={terms}
-                onCheckedChange={(on) => {
-                  setTerms(on);
-                  if (on) setErrors(({ terms: _terms, ...rest }) => rest);
-                }}
-                error={errors.terms}
+              ) : null}
+              {termsVersion !== null ? (
+                <JoinTerms
+                  id={FIELD_IDS.terms}
+                  checked={terms}
+                  onCheckedChange={(on) => {
+                    setTerms(on);
+                    if (on) setErrors(({ terms: _terms, ...rest }) => rest);
+                  }}
+                  error={errors.terms}
+                />
+              ) : null}
+              <Checkbox
+                label={consent.question}
+                description={consent.details}
+                checked={optIn}
+                onCheckedChange={setOptIn}
+                data-testid="join-marketing"
               />
-            ) : null}
-            <Checkbox
-              label={consent.question}
-              description={consent.details}
-              checked={optIn}
-              onCheckedChange={setOptIn}
-              data-testid="join-marketing"
-            />
+            </fieldset>
           </form>
         )}
       </Overlay>

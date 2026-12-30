@@ -493,6 +493,7 @@ export async function makeOpsSnapshot(now = new Date()): Promise<HealthSnapshot>
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
+    demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 12, cap: 400 },
     emailMonth: { sent: 240, cap: 3000 },
     sentry: { sentThisMonth: 3, quota: 5000 },

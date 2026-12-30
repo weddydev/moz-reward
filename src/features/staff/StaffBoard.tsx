@@ -97,6 +97,7 @@ export function StaffBoard({
     | { kind: "role"; member: StaffMemberView }
     | { kind: "transfer"; member: StaffMemberView }
     | { kind: "deactivate"; member: StaffMemberView }
+    | { kind: "resend"; invite: StaffInviteView }
     | null
   >(null);
   const close = (): void => {
@@ -127,14 +128,18 @@ export function StaffBoard({
       toast(res.error.message, "error");
       return;
     }
-    if (kind === "resend" && "emailQueued" in res.data && res.data.emailQueued) {
-      toast(QUEUED_MESSAGE, "success");
-    } else if (kind === "resend" && "emailSent" in res.data && !res.data.emailSent) {
+    if ("emailSent" in res.data) resent(res.data);
+    else done(cancelled);
+  }
+
+  function resent({ emailSent, emailQueued }: { emailSent: boolean; emailQueued: boolean }): void {
+    if (emailSent) done("New invite link sent.");
+    else if (emailQueued) done(QUEUED_MESSAGE);
+    else {
+      setDialog(null);
       toast("The invite is saved, but the email didn't send. Try Resend again shortly.", "error");
-    } else {
-      toast(kind === "resend" ? "New invite link sent." : cancelled, "success");
+      router.refresh();
     }
-    router.refresh();
   }
 
   return (
@@ -218,7 +223,10 @@ export function StaffBoard({
                         size={46}
                         icon={<Icon icon={RotateCw} size={16} />}
                         disabled={planLocks.invite !== null}
-                        onClick={() => inviteAction("resend", i.id)}
+                        onClick={() => {
+                          if (i.role === "owner") setDialog({ kind: "resend", invite: i });
+                          else return inviteAction("resend", i.id);
+                        }}
                         data-testid="staff-invite-resend"
                       >
                         Resend
@@ -314,6 +322,17 @@ export function StaffBoard({
             if (dialog.member.isYou) signedOut();
             else done("Role changed. They'll sign in again.");
           }}
+        />
+      ) : null}
+      {dialog?.kind === "resend" ? (
+        <CodeDialog
+          shopId={shopId}
+          title="Resend owner invite"
+          description={`${dialog.invite.email} gets a new link that lasts 7 days. Once they join, they can do everything you can.`}
+          confirmLabel="Resend invite"
+          run={() => resendInviteAction({ shopId, inviteId: dialog.invite.id })}
+          onClose={close}
+          onDone={resent}
         />
       ) : null}
       {dialog?.kind === "transfer" ? (
@@ -729,7 +748,7 @@ function EditDialog({
 }
 
 /** A team change that needs the owner's authenticator code (or a passkey, P5-07) first (step-up), then `run`. */
-function CodeDialog({
+function CodeDialog<T>({
   shopId,
   title,
   description,
@@ -744,9 +763,9 @@ function CodeDialog({
   description: string;
   confirmLabel: string;
   destructive?: boolean;
-  run: () => Promise<Result<unknown>>;
+  run: () => Promise<Result<T>>;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (data: T) => void;
 }): React.JSX.Element {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -774,7 +793,7 @@ function CodeDialog({
         setTries((n) => n + 1);
         return;
       }
-      onDone();
+      onDone(res.data);
     } finally {
       (withPasskey ? setPasskeyBusy : setBusy)(false);
     }

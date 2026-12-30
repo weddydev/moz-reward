@@ -136,5 +136,5 @@ test("[IC-4] a UK join asks one thing more than before: the terms box", async ({
   await shoot("join-sheet-uk", { fullPage: false });
   await sheet.getByTestId("join-terms").check();
   await sheet.getByTestId("join-submit").click();
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
 });

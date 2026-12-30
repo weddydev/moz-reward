@@ -60,6 +60,7 @@ import {
   importPinnedKey,
   isOpenPgp,
   printable,
+  S3_LIMITS,
   type VerifyResult,
   withRun,
 } from "./lib/backup-common";
@@ -1044,6 +1045,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         region: o.constants.region,
         forcePathStyle: true,
         credentials: o.credentials,
+        ...S3_LIMITS,
       });
       const notAfter = new Date(until.getTime() + WAL_SLACK_MS);
       const { objects, overwritten } = oldestVersions(

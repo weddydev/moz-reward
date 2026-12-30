@@ -87,9 +87,10 @@ test("[J1][P1-04] scan → gate → Collect points → email link → profile �
   await fillProfile(page, { name: "Asha Patel", phone: "07400 123456", day: "14", month: "March" });
   await sheet.getByTestId("join-submit").click();
 
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
   await expect(page.getByTestId("join-welcome")).toContainText(`Welcome to ${shopName}`);
   await expect(page.getByTestId("member-shop-name")).toHaveText(shopName);
+  await expect(page).toHaveTitle(`${shopName} · Moz Rewards`);
   const card = page.getByTestId("member-card");
   await expect(card).toContainText("Asha Patel");
   const memberId = (await page.getByTestId("member-id").textContent())?.trim() ?? "";
@@ -100,6 +101,10 @@ test("[J1][P1-04] scan → gate → Collect points → email link → profile �
   expect(await page.locator("body").innerText()).not.toContain("7400");
   expect(await page.content()).not.toMatch(/7400\D{0,3}123\D{0,3}456/);
   await shoot("shop-page-welcome");
+  // W6: once. A refresh opens the plain shop page.
+  await page.reload();
+  await expect(page.getByTestId("member-card")).toBeVisible();
+  await expect(page.getByTestId("join-welcome")).toHaveCount(0);
 
   // Re-scan: a member gets their shop page, never the sheet, and no second membership.
   await page.goto(`/s/${shopCode}?src=qr`);
@@ -157,7 +162,7 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   await fillProfile(page, { name: "Tom Reid", phone: "+44 7400 654321" });
   await sheet.getByTestId("join-marketing").check();
   await sheet.getByTestId("join-submit").click();
-  await expect(page).toHaveURL(`/shops/${first.shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${first.shopId}`);
   const memberId = (await page.getByTestId("member-id").textContent())?.trim() ?? "";
   expect(memberId).toMatch(MEMBER_ID);
 
@@ -174,7 +179,7 @@ test("[J1][P1-04] international number refused with the UK-only message; abandon
   await expect(sheet2.getByTestId("join-marketing")).not.toBeChecked();
   await shoot("join-sheet-one-question-320", { fullPage: false });
   await sheet2.getByTestId("join-submit").click();
-  await expect(page).toHaveURL(`/shops/${second.shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${second.shopId}`);
   // The member ID is the same at every shop.
   await expect(page.getByTestId("member-id")).toHaveText(memberId);
   const overflow = await page.evaluate(
@@ -264,6 +269,7 @@ test("[P1-04] /shops/[id] is for members only: everyone else gets the same not-f
     const res = await page.goto(path);
     expect([200, 404], path).toContain(res?.status());
     await expect(page.getByRole("heading", { name: "We can't find that page" })).toBeVisible();
+    await expect(page, path).toHaveTitle("Shop · Moz Rewards");
     const robots = await page
       .locator('meta[name="robots"]')
       .evaluateAll((els) => els.map((el) => el.getAttribute("content") ?? ""));
@@ -301,7 +307,7 @@ test("[P1-04] sheet and shop page at 1440: the sheet is a centred modal", async 
   await shoot("join-modal-1440", { fullPage: false });
   await fillProfile(page, { name: "Priya Shah", phone: "07400 333444" });
   await sheet.getByTestId("join-submit").click();
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
   await shoot("shop-page-welcome-1440");
 });
 
@@ -345,7 +351,7 @@ test("[P1-04] back after joining shows the member landing, never the stale sheet
   await expect(sheet).toBeVisible();
   await fillProfile(page, { name: "Ben Carter", phone: "07400 555666" });
   await sheet.getByTestId("join-submit").click();
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
 
   // Browser back: the landing the router kept from before the join must not come back.
   await page.goBack();
@@ -437,7 +443,7 @@ test("[P1-04] a double tap on Join makes one join and still shows the welcome (P
   await expect(sheet).toBeVisible();
   await sheet.getByTestId("join-terms").check(); // IC-4: this customer hasn't agreed to the terms yet
   await sheet.getByTestId("join-submit").dblclick();
-  await expect(page).toHaveURL(`/shops/${shopId}?welcome=1`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
   await expect(page.getByTestId("join-welcome")).toBeVisible();
 });
 

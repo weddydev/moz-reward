@@ -7,6 +7,7 @@ import {
   nextUntickedTask,
   perfE2eArgs,
   resolveTaskIds,
+  grepFor,
   linuxArgs,
   taskE2eArgs,
 } from "./gate-task";
@@ -81,6 +82,34 @@ describe("[DI-01] gate:task knows the international demo phase's task IDs (phase
   });
   it("[DI-01] the next unticked task can be a DI task", () => {
     expect(nextUntickedTask(phases)).toBe("DI-01");
+  });
+});
+
+describe("[IC-4] gate:task knows the countries phase's task IDs, and refuses an argument it can't read (KI-210)", () => {
+  const phases =
+    "- [x] Countries, release 1 (IC-1 to IC-3)\n- [ ] IC-4 · Law\n- [ ] P6-01 · Later\n";
+  it("[IC-4] takes an IC ID from arguments, unpushed commits and the branch name", () => {
+    expect(resolveTaskIds(["IC-4", "IC-5", "IC-7"], "", phases).ids).toEqual([
+      "IC-4",
+      "IC-5",
+      "IC-7",
+    ]);
+    expect(resolveTaskIds([], "feat(billing): IC-5 step A", phases).ids).toEqual(["IC-5"]);
+    expect(resolveTaskIds([], "", phases, "wip/IC-7").ids).toEqual(["IC-7"]);
+  });
+  it("[IC-4] the next unticked task can be an IC task", () => {
+    expect(nextUntickedTask(phases)).toBe("IC-4");
+  });
+  it("[IC-4] the E2E step's grep selects that ID's titles alone", () => {
+    const grep = new RegExp(grepFor(["IC-4", "IC-7"]));
+    expect(grep.test("[IC-4] an offer in India")).toBe(true);
+    expect(grep.test("[P1-04][IC-7] India: apply, activate")).toBe(true);
+    expect(grep.test("[IC-5] billing")).toBe(false);
+    expect(grep.test("IC-4 without a tag")).toBe(false);
+  });
+  it("[IC-4] an argument that is not a task ID stops the gate instead of being dropped", () => {
+    for (const bad of ["IC-44", "IC4", "ic-4", "P2-1", "--fast", ""])
+      expect(() => resolveTaskIds(["IC-4", bad], "", phases), bad).toThrow(/not a task ID/);
   });
 });
 

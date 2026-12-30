@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { AdminInviteKind, AdminTeamRole } from "@/lib/admin-team";
 import type { AdminScope, AuthScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -391,10 +391,10 @@ export async function openRecoveriesOpenedBy(
 
 // ── Worker (system scope) ─────────────────────────────────────────────────────────────────────────────────
 
-/** Every active admin owner's address except `exceptUserId` (the owner alert, MEDIUM 9; read at send time). */
+/** Every active admin owner's address except `exceptUserIds`, by account ID (the owner alert, MEDIUM 9; read at send time). */
 export async function readOtherOwnerEmails(
   scope: SystemScope,
-  exceptUserId: string,
+  exceptUserIds: readonly string[],
 ): Promise<string[]> {
   const rows = await poolFor(scope)
     .select({ email: users.email })
@@ -404,10 +404,11 @@ export async function readOtherOwnerEmails(
       and(
         eq(adminMembers.role, "owner"),
         eq(adminMembers.active, true),
-        ne(adminMembers.userId, exceptUserId),
+        notInArray(adminMembers.userId, [...exceptUserIds]),
         isNull(users.erasedAt),
       ),
     )
+    .orderBy(adminMembers.userId)
     .limit(100);
   return rows.map((r) => r.email);
 }

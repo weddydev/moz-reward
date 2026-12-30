@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { JoinCta } from "@/features/join/JoinCta";
 import { LazyPushExplainer } from "@/features/notifications/LazyPushExplainer";
 import { ShopOffersPrompt } from "@/features/notifications/ShopOffersPrompt";
@@ -21,18 +22,18 @@ import { shopCountriesForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { readOwnFeedback } from "@/server/repos/feedback";
-import { listOwnOffersPromptShops, readOwnMemberShop } from "@/server/repos/memberships";
+import { listOwnOffersPromptShops } from "@/server/repos/memberships";
 import { readOwnOpenRequest } from "@/server/repos/point-requests";
 import { ownMemberCard } from "@/server/repos/profiles";
 import { readOwnReceipts } from "@/server/repos/receipts";
 import { readOwnReferralCode, readReferralBonus } from "@/server/repos/referrals";
-import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
 import { readSetting } from "@/server/services/content-settings";
 import { joinAsks } from "@/server/services/join";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
 import { reviewHelpFor } from "@/server/services/review-help";
 import { loadShopLanding } from "@/server/services/shop-landing";
+import { readJoinableShop, readPageShop, shopPageTitle } from "@/server/services/shop-page";
 import type { Metadata } from "next";
 
 /**
@@ -41,14 +42,32 @@ import type { Metadata } from "next";
  * CTA instead of the member sections (DECISIONS 19 Nov). Everyone else (a malformed or unknown id, a pending,
  * suspended or closed shop they aren't in) gets the same not-found page. Rendered here, not thrown: a
  * `notFound()` after the loading fallback has streamed is React error #419 in the browser (DECISIONS 19 Nov).
- * `?welcome=1` (set by the join sheet) shows the first-join welcome; it only changes copy on the caller's own
- * page. `?rate=1` or `?rate=<one of the caller's receipts listed here>` opens the review sheet (`rateFromQuery`).
+ * `?welcome=1` (set by the join sheet) shows the first-join welcome once (`JoinWelcome` takes it out of the address); it only changes copy on the
+ * caller's own page. `?rate=1` or `?rate=<one of the caller's receipts listed here>` opens the review sheet (`rateFromQuery`).
  * The shop's public profile comes from the cached landing data (60 s), as on `/s/[code]`.
  */
 type Params = Promise<{ id: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export const metadata: Metadata = { title: "Shop", robots: { index: false, follow: false } };
+/** The gate, the id and the customer's scope, once per request: the title and the page share it and its reads. */
+const openShop = cache(async (id: string) => {
+  const principal = await gateCustomerRoute("/shops/[id]");
+  const shopId = parseShopId(id);
+  return shopId ? { principal, shopId, scope: await requireCustomer(principal) } : null;
+});
+
+/** The tab carries the shop's name only where the page shows the shop (W6); otherwise the plain "Shop". */
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { id } = await params;
+  let name: string | null = null;
+  try {
+    const opened = await openShop(id);
+    if (opened) name = await shopPageTitle(opened.scope, opened.shopId);
+  } catch {
+    // Signed out, refused or a failed read: the page answers it (it awaits the same promises).
+  }
+  return { title: name ?? "Shop", robots: { index: false, follow: false } };
+}
 
 export default async function ShopPage({
   params,
@@ -57,14 +76,14 @@ export default async function ShopPage({
   params: Params;
   searchParams: SearchParams;
 }): Promise<React.JSX.Element> {
-  const principal = await gateCustomerRoute("/shops/[id]");
+  await gateCustomerRoute("/shops/[id]");
   const { id } = await params;
-  const shopId = parseShopId(id);
-  if (!shopId) return <PortalNotFound portal="customer" />;
-  const scope = await requireCustomer(principal);
+  const opened = await openShop(id);
+  if (!opened) return <PortalNotFound portal="customer" />;
+  const { principal, shopId, scope } = opened;
   const now = new Date();
   const [shop, member, vault, open, receipts, offerCards, feedback] = await Promise.all([
-    readOwnMemberShop(scope, shopId),
+    readPageShop(scope, shopId),
     ownMemberCard(scope),
     readOwnVault(scope, shopId),
     readOwnOpenRequest(scope, shopId),
@@ -140,11 +159,12 @@ export default async function ShopPage({
         offersPrompt={
           <>
             {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card,
-                but not straight after joining: the join sheet has just asked. */}
-            {landing.kind === "live" && askOffers.length > 0 && query.welcome !== "1" ? (
+                but not straight after joining (`justJoined`): the join sheet has just asked. */}
+            {landing.kind === "live" && askOffers.length > 0 ? (
               <ShopOffersPrompt
                 shopId={shopId}
                 shopName={shop.name}
+                justJoined={query.welcome === "1"}
                 consent={{
                   version: MARKETING_CONSENT_VERSION,
                   ...marketingConsentParts(shop.name),
@@ -175,9 +195,9 @@ export default async function ShopPage({
     );
   }
 
-  const code = await findJoinableShopCode(scope, shopId);
-  const landing = code ? await loadShopLanding(code) : null;
-  if (!code || landing?.kind !== "live") return <PortalNotFound portal="customer" />;
+  const joinable = await readJoinableShop(scope, shopId);
+  if (!joinable) return <PortalNotFound portal="customer" />;
+  const { code, landing } = joinable;
   const name = landing.shop.name;
   // DI-02: null (UK numbers only, today's words) unless another country is on (IC-1).
   const [countries, asks] = await Promise.all([

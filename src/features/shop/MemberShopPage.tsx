@@ -6,9 +6,8 @@ import {
   Info,
   MapPin,
   Navigation,
-  PartyPopper,
   Phone,
-  Receipt,
+  ReceiptText,
   Settings,
 } from "lucide-react";
 import { IngotPour } from "@/components/motion/IngotPour";
@@ -23,6 +22,7 @@ import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import {
   addressLine,
   areaLine,
+  CONTACT_BUTTONS_CLASS,
   knownStatusLabel,
   shopAddressParts,
   weekRows,
@@ -36,6 +36,7 @@ import { formatMonthYear } from "@/lib/format-date";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { shopDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { JoinWelcome } from "./JoinWelcome";
 import { MembershipControls } from "./MembershipControls";
 import { ReceiptOpen } from "./ReceiptOpen";
 import { type OpenRequestView, RequestPoints } from "./RequestPoints";
@@ -144,13 +145,13 @@ export function MemberShopPage({
             </div>
           ) : null}
           {directions || tel ? (
-            <div className="flex flex-wrap gap-2" data-testid="shop-contact">
+            <div className={CONTACT_BUTTONS_CLASS} data-testid="shop-contact">
               {directions ? (
                 <a
                   href={directions}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonClasses({ variant: "orbit" })}
+                  className={buttonClasses({ variant: "orbit", className: "px-3!" })}
                   data-testid="shop-directions"
                 >
                   <Icon icon={Navigation} size={18} /> Directions
@@ -159,7 +160,7 @@ export function MemberShopPage({
               {tel ? (
                 <a
                   href={tel}
-                  className={buttonClasses({ variant: "orbit" })}
+                  className={buttonClasses({ variant: "orbit", className: "px-3!" })}
                   data-testid="shop-call"
                 >
                   <Icon icon={Phone} size={18} /> Call
@@ -188,22 +189,7 @@ export function MemberShopPage({
         </div>
       ) : null}
 
-      {welcome && member ? (
-        <Card
-          className="flex items-start gap-3 p-5"
-          role="status"
-          data-testid="join-welcome"
-          data-rise={5}
-        >
-          <Icon icon={PartyPopper} className="text-gold-deep mt-1 shrink-0" />
-          <div className="flex flex-col gap-1">
-            <p className="text-h2">Welcome to {shop.name}</p>
-            <p className="text-body text-ink-2">
-              You&rsquo;re a member now. Collect gold on every visit and it builds towards rewards.
-            </p>
-          </div>
-        </Card>
-      ) : null}
+      {member ? <JoinWelcome show={welcome} shopName={shop.name} /> : null}
 
       {/* Phones: offers first, then each column. From lg the offers head the right column (P3-B close review) while
           the left column spans both rows; the second row takes the left column's extra height, so the offers row
@@ -234,7 +220,7 @@ export function MemberShopPage({
               />
               <Card className="flex flex-col gap-3 p-5" data-testid="shop-receipts">
                 <h2 className="text-h2 flex items-center gap-2">
-                  <Icon icon={Receipt} className="text-gold-deep" /> Recent receipts
+                  <Icon icon={ReceiptText} className="text-gold-deep" /> Recent receipts
                 </h2>
                 {receipts.length === 0 ? (
                   <EmptyState

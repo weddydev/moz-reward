@@ -3,6 +3,7 @@ import {
   checkDemoSignIn,
   checkUrl,
   REQUEST_TIMEOUT_MS,
+  recordedRun,
   resultLine,
   type Send,
 } from "./demo-signin-check";
@@ -131,5 +132,50 @@ describe("[P0-15] demo sign-in check on staging (C-38)", () => {
     ["", false],
   ])("[P0-15] --url %s is accepted: %s (internal targets only)", (url, ok) => {
     expect(checkUrl(url)).toBe(ok);
+  });
+});
+
+describe("[W6] the demo sign-in check's result is recorded for the health monitor", () => {
+  const recorder = () => {
+    const rows: { ok: boolean; ms: number }[] = [];
+    return {
+      rows,
+      record: (r: { ok: boolean; ms: number }) => {
+        rows.push(r);
+        return Promise.resolve();
+      },
+    };
+  };
+
+  it("[W6] a pass and a failed step are recorded as such, with a duration and nothing else", async () => {
+    for (const ok of [true, false]) {
+      const r = recorder();
+      expect(await recordedRun(() => Promise.resolve(ok), r.record)).toBe(ok);
+      expect(r.rows).toEqual([{ ok, ms: expect.any(Number) as number }]);
+    }
+  });
+
+  it("[W6] a run that throws is recorded as failed, and its error still reaches the caller", async () => {
+    const r = recorder();
+    await expect(
+      recordedRun(() => Promise.reject(new Error("no demo owner account")), r.record),
+    ).rejects.toThrow("no demo owner account");
+    expect(r.rows).toEqual([{ ok: false, ms: expect.any(Number) as number }]);
+  });
+
+  it("[W6] a write that fails or hangs never changes the result; only the error's name is printed", async () => {
+    const lines: string[] = [];
+    const opts = { write: (line: string) => lines.push(line), timeoutMs: 20 };
+    const broken = () => Promise.reject(new TypeError("postgres://user:secret@host"));
+    const hangs = () => new Promise<void>(() => undefined);
+    expect(await recordedRun(() => Promise.resolve(true), broken, opts)).toBe(true);
+    expect(await recordedRun(() => Promise.resolve(false), broken, opts)).toBe(false);
+    expect(await recordedRun(() => Promise.resolve(true), hangs, opts)).toBe(true);
+    await expect(
+      recordedRun(() => Promise.reject(new Error("no demo owner account")), broken, opts),
+    ).rejects.toThrow("no demo owner account");
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe("demo sign-in check: result not recorded (TypeError)");
+    expect(lines.join()).not.toContain("secret");
   });
 });

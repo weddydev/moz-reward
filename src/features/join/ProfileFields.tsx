@@ -6,6 +6,7 @@ import { TextField } from "@/components/ui/TextField";
 import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { NAME_MAX } from "./profile-input";
+import type { KeyboardEvent } from "react";
 
 export type ProfileField = "fullName" | "phone" | "birthday" | "over13";
 export type ProfileErrors = Partial<Record<ProfileField, string>>;
@@ -38,6 +39,21 @@ export const PROFILE_FIELD_ORDER: readonly ProfileField[] = [
   "birthday",
   "over13",
 ];
+
+/**
+ * Enter does what the keyboard's "Next" key says: the next field, not the form (W6). Not while an input method is
+ * composing: that Enter picks the word.
+ */
+const nextOnEnter =
+  (next: ProfileField) =>
+  (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    document.getElementById(PROFILE_FIELD_IDS[next])?.focus();
+  };
+
+/** An empty Day or Month: the label above already names it, and "Choose" doesn't fit the day column at 320. */
+const UNSET = "–";
 
 const DAYS = Array.from({ length: 31 }, (_, i) => ({
   value: String(i + 1),
@@ -91,6 +107,9 @@ export function ProfileFields({
         id={PROFILE_FIELD_IDS.fullName}
         label="Full name"
         autoComplete="name"
+        autoCapitalize="words"
+        enterKeyHint="next"
+        onKeyDown={nextOnEnter("phone")}
         maxLength={NAME_MAX}
         value={value.fullName}
         disabled={!hydrated}
@@ -106,6 +125,8 @@ export function ProfileFields({
         type="tel"
         inputMode="tel"
         autoComplete="tel"
+        enterKeyHint="next"
+        onKeyDown={nextOnEnter("birthday")}
         maxLength={20}
         value={value.phone}
         disabled={!hydrated}
@@ -119,13 +140,13 @@ export function ProfileFields({
       {phoneNote}
       <fieldset className="flex flex-col gap-2">
         <legend className="text-small text-ink mb-2 font-semibold">Birthday (optional)</legend>
-        {/* P1-A QA minor 6: the day column keeps room for "Day" next to the select's chevron at 320. */}
+        {/* P1-A QA minor 6: the day column keeps room for its value next to the select's chevron at 320. */}
         <div className="grid grid-cols-[minmax(6.5rem,1fr)_2fr] gap-3">
           <Select
             id={PROFILE_FIELD_IDS.birthday}
             label="Day"
             options={DAYS}
-            placeholder="Day"
+            placeholder={UNSET}
             value={value.day}
             onChange={(e) => {
               onChange({ day: e.target.value });
@@ -136,7 +157,7 @@ export function ProfileFields({
           <Select
             label="Month"
             options={MONTHS}
-            placeholder="Month"
+            placeholder={UNSET}
             value={value.month}
             onChange={(e) => {
               onChange({ month: e.target.value });
