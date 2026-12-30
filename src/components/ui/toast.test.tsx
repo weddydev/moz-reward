@@ -184,6 +184,85 @@ describe("[P0-09] toast", () => {
     expect(save).toHaveFocus();
   });
 
+  it("[P5-14] a later toast reached from nowhere doesn't send focus back to an old place", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    const dismiss = (n: number): HTMLElement =>
+      screen.getAllByRole("button", { name: "Dismiss" })[n] as HTMLElement;
+    act(() => {
+      toast("First");
+      toast("Second");
+      toast("Third");
+    });
+    // Visited and left again, so nothing was given back.
+    act(() => {
+      save.focus();
+      dismiss(0).focus();
+      save.focus();
+      save.blur();
+    });
+    act(() => {
+      dismiss(1).focus();
+    });
+    fireEvent.click(dismiss(1));
+    expect(save).not.toHaveFocus();
+  });
+
+  it("[P5-14] the place is used once, and going back to it doesn't scroll", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      dismiss.focus();
+    });
+    const back = vi.spyOn(save, "focus");
+    fireEvent.click(dismiss);
+    expect(back.mock.calls).toEqual([[{ preventScroll: true }]]);
+    // Still on screen while it leaves: the same button again.
+    act(() => {
+      save.blur();
+    });
+    fireEvent.click(dismiss);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] back from another window with the focus in a toast: its place is kept", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      dismiss.focus();
+    });
+    // Leaving the window blurs the control, which stays the document's active element; coming back focuses it.
+    fireEvent.focusOut(dismiss, { relatedTarget: null });
+    fireEvent.focusIn(dismiss, { relatedTarget: null });
+    fireEvent.click(dismiss);
+    expect(save).toHaveFocus();
+  });
+
   it("[P5-14] dismissed without the focus being in it: focus stays where it is", () => {
     render(
       <>

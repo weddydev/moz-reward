@@ -1450,14 +1450,15 @@ fieldset:is([data-plan-locked], [data-locked]) :is(button:disabled, .m-chk) {
 }
 /*
  * Large text (WCAG 1.4.4; text at 200% read "Address li…" for both address lines): the label wraps and the field grows
- * with it. Each range below starts at a width in px and ends at that width over 20 px in em, so none can match until
- * the field's own text is 20 px or more: at the normal size the field stays the reference's, however narrow. The
- * label joins the layout, in one grid cell with the control, so its lines set the field's height.
+ * with it. The condition is about the text, not the width: its upper limit is below zero while the field's own text is
+ * under 20 px (never true: at the normal size the field stays the reference's, however narrow) and wider than any
+ * screen from there on. The label joins the layout, in one grid cell with the control, so its lines set the field's
+ * height. The wrap is a size container, so its content gives it no width: in a row it needs one of its own.
  */
 .m-field-wrap {
   container: m-field / inline-size;
 }
-@container m-field ((min-width: 100px) and (max-width: 5em)) or ((min-width: 160px) and (max-width: 8em)) or ((min-width: 256px) and (max-width: 12.8em)) or ((min-width: 400px) and (max-width: 20em)) {
+@container m-field (min-width: 100px) and (max-width: calc((1em - 19.9px) * 9999)) {
   .m-field {
     --label-end: 16px;
     display: grid;

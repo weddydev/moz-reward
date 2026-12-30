@@ -308,8 +308,13 @@ export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element
   const list = useRef<HTMLOListElement>(null);
   /** What had the focus before it came to the toasts: a toast closed from the keyboard gives it back (WCAG 2.4.3). */
   const cameFrom = useRef<HTMLElement | null>(null);
+  /** The part of a toast that had the focus when the window lost it. */
+  const heldFocus = useRef<Element | null>(null);
   const giveFocusBack = (): void => {
-    if (list.current?.contains(document.activeElement)) cameFrom.current?.focus();
+    if (!list.current?.contains(document.activeElement)) return;
+    const back = cameFrom.current;
+    cameFrom.current = null;
+    back?.focus({ preventScroll: true });
   };
   return (
     <>
@@ -330,8 +335,16 @@ export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element
           data-parity={parity}
           onFocus={(e) => {
             const from = e.relatedTarget;
-            if (from instanceof HTMLElement && !e.currentTarget.contains(from))
-              cameFrom.current = from;
+            // From nowhere: an older place is no longer theirs, unless only the window had lost the focus.
+            if (!(from instanceof HTMLElement)) {
+              if (heldFocus.current !== e.target) cameFrom.current = null;
+            } else if (!e.currentTarget.contains(from)) cameFrom.current = from;
+            heldFocus.current = null;
+          }}
+          onBlur={(e) => {
+            // When the window loses the focus, the control stays the document's active element.
+            heldFocus.current =
+              e.relatedTarget === null && document.activeElement === e.target ? e.target : null;
           }}
         >
           {visible.map((t) => (

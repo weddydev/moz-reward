@@ -31,7 +31,9 @@ function isTabbable(el: HTMLElement): boolean {
     if (checked || radios[0] !== el) return false;
   }
   // checkVisibility is missing in older Safari and in jsdom: treat as visible there.
-  return typeof el.checkVisibility === "function" ? el.checkVisibility() : true;
+  return typeof el.checkVisibility === "function"
+    ? el.checkVisibility({ visibilityProperty: true })
+    : true;
 }
 
 export function tabbables(root: HTMLElement): HTMLElement[] {
@@ -70,7 +72,8 @@ export function trapTab(event: KeyboardEvent, root: HTMLElement): void {
 /**
  * Where a Tab keydown goes when `panel` is a non-modal popover that sits at the end of <body>, away from its
  * `trigger` (P0-12 follow-up): in reading order it belongs right after the trigger. Null: the browser's own move is
- * the right one.
+ * the right one. The trigger, on a Tab forward: nothing follows it, and the popover has to close (left open, the
+ * next Tab would lead back into it).
  */
 export function popoverTabTarget(
   event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">,

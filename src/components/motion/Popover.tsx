@@ -133,6 +133,7 @@ export function Popover({
     if (target) {
       e.preventDefault();
       target.focus();
+      if (!e.shiftKey && target === triggerRef.current) close(false);
     }
     if (e.key !== "Escape") return;
     e.preventDefault();

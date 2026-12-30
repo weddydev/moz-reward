@@ -180,7 +180,7 @@ function BatchRow({ batch }: { batch: BatchView }): React.JSX.Element {
           {batch.shops.length > 1 && (batch.canShip || batch.canActivate) ? (
             <Select
               label="Which tags"
-              className="sm:min-w-56"
+              className="sm:w-96 sm:max-w-full"
               value={shop}
               onChange={(e) => {
                 setShop(e.target.value);

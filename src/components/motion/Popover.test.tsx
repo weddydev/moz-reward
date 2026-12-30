@@ -45,11 +45,34 @@ describe("[P5-14] Tab in and out of a popover follows its trigger, not the end o
     expect(button("Open").getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("[P5-14] with nothing after the trigger, Tab past the last control goes to the trigger", () => {
+  it("[P5-14] with nothing after the trigger, Tab past the last control goes to the trigger and closes it", () => {
     open(<button disabled>Off</button>);
     button("Last").focus();
     expect(tab()).toBe(true);
     expect(document.activeElement).toBe(button("Open"));
+    // Left open, the next Tab would go back into it: last control, trigger, first control, for ever.
+    expect(button("Open").getAttribute("aria-expanded")).toBe("false");
+    expect(tab()).toBe(false);
+  });
+
+  it("[P5-14] a control hidden with visibility is never the next one", () => {
+    // jsdom has no checkVisibility: the browser's, for `visibility` alone (looked at only when asked for).
+    HTMLElement.prototype.checkVisibility = function (options?: CheckVisibilityOptions) {
+      return !options?.visibilityProperty || getComputedStyle(this).visibility !== "hidden";
+    };
+    try {
+      open(
+        <>
+          <button type="button" style={{ visibility: "hidden" }} data-testid="unseen" />
+          <button type="button">After</button>
+        </>,
+      );
+      button("Last").focus();
+      expect(tab()).toBe(true);
+      expect(document.activeElement).toBe(button("After"));
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    }
   });
 
   it("[P5-14] Shift+Tab from the first control, or from the panel itself, goes to the trigger", () => {

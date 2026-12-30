@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -84,6 +84,36 @@ describe("[P4-10] RevealNumber loads the check and the 18+ sheet on demand", () 
       listingId: "l1",
       turnstileToken: "tok",
     });
+  });
+
+  it("[P5-14] Copy number pressed again: the line stays the same, so it is said again", async () => {
+    const said = vi.fn();
+    const hear = (e: Event): void => {
+      said((e as CustomEvent<string>).detail);
+    };
+    document.addEventListener("say", hear);
+    try {
+      vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.resolve() } });
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockResolvedValue(
+            answer(200, { data: { e164: "+447700900123", display: "07700 900123" } }),
+          ),
+      );
+      render(<RevealNumber listingId="l1" viewer={customer(true)} hidden={false} />);
+      fireEvent.click(screen.getByTestId("reveal-button"));
+      fireEvent.click(await screen.findByTestId("reveal-copy"));
+      expect(await screen.findByTestId("reveal-copied")).toHaveTextContent("Number copied.");
+      expect(said).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId("reveal-copy"));
+      await waitFor(() => {
+        expect(said.mock.calls).toEqual([["Number copied."]]);
+      });
+    } finally {
+      document.removeEventListener("say", hear);
+    }
   });
 
   it("a customer not yet 18+ confirmed gets the age sheet on Reveal, without a request", async () => {
