@@ -76,6 +76,7 @@ export default async function ShopPage({
   params: Params;
   searchParams: SearchParams;
 }): Promise<React.JSX.Element> {
+  await gateCustomerRoute("/shops/[id]");
   const { id } = await params;
   const opened = await openShop(id);
   if (!opened) return <PortalNotFound portal="customer" />;
