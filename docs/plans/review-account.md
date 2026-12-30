@@ -1,6 +1,6 @@
 # W7 (C-327): one locked test account for Google Play's reviewers
 
-_Status: design, revised after the `security-reviewer` design check of 30 Dec 2026 (4 HIGH, 6 MEDIUM, 8 LOW; answered in "Design check answers" below, which wins over the draft above it). One choice waits for the human (A10). Nothing is built before that._
+_Status: design, revised after the `security-reviewer` design check of 30 Dec 2026 (4 HIGH, 6 MEDIUM, 8 LOW; answered in "Design check answers" below, which wins over the draft above it). A10 decided by Badshah 30 Dec: (a). Ready to build._
 
 **Why.** Google Play's reviewers sign in to check the app. Customers have no password, and a reviewer can't open an email link or use their own Google account for us, so the Play Console's "App access" section must give them a fixed sign-in (DECISIONS 25 Dec "Play listing: a locked test customer"). A fixed sign-in is a new way into production, so it gets the same care as any other sign-in.
 
@@ -67,7 +67,7 @@ The review account holds no personal data: made-up name, `.invalid` email, no ph
 
 **A9 (MEDIUM, seal).** Also refused for the review account: deletion-request rows, referrals, Market rows outside A1. For the review shop: featured slots, tag batches, plan or billing rows, owner transfer, status or country change. `blocked_at` stays open as the emergency stop.
 
-**A10 (MEDIUM, needs the human).** Google expects a review login to keep working, and its policy checks can come outside a submission. Choices: (a) switched on with an `until` of 14 days around each submission, with a RUNBOOK checklist for Badshah (safest, small risk that a late re-check finds it off); (b) on all the time once the app is in the Play Store, renewed every 14 days by a reminder (Google can always sign in, the way in is always open). Claude's suggestion: (a).
+**A10 (MEDIUM, needs the human).** Google expects a review login to keep working, and its policy checks can come outside a submission. Choices: (a) switched on with an `until` of 14 days around each submission, with a RUNBOOK checklist for Badshah (safest, small risk that a late re-check finds it off); (b) on all the time once the app is in the Play Store, renewed every 14 days by a reminder (Google can always sign in, the way in is always open). Claude's suggestion: (a). **Decided 30 Dec 2026, Badshah: (a).**
 
 **LOW, taken into the build:**
 - A wrong email does the same hash-and-compare work as a wrong code.

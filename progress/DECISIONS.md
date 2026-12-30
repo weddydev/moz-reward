@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-30 — Google reviewers' sign-in is on only around a Play submission (W7, C-327; human Badshah)
+
+Decision: the `review_access` switch is off by default; an admin owner turns it on for at most 14 days around each Play submission (it then reads as off by itself), following a RUNBOOK checklist. The environment can only force it off. Design: `docs/plans/review-account.md` (security design check 30 Dec, A1 to A10).
+Why: the safer of the two choices; a way into production that stays open all the time was judged worse than the small risk that a late Google re-check finds it off.
+Consequence / revisit when: Google rejects an update because its reviewers couldn't sign in outside a submission → choice (b) (on all the time, renewed every 14 days) with the human's word.
+
 ## 2026-12-29 — Happy hours carry their own clock (IC-3 step D; docs/plans/countries.md)
 
 Decision: (1) hours on a shop's clock hold `clock` (SA, IN, PK; none = London). They are stored as `paused: true` + `clock` + `on: <real state>` (`StoredHappyHours`); only `happyHoursToStored` and `happyHoursFromStored` cross that line, and the column's type refuses a raw write. A clocked row without `on: true`, or with an unknown clock, is paused. (2) A start notice names its end on the clock of the version in force at the window's start (L6). If that version doesn't have the window (saved just after its own start), it is the version the notice was taken from. (3) London hours become shop hours with `toShopClock`, by today's difference.
