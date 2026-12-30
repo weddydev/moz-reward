@@ -131,6 +131,9 @@ test("[P1-02] unknown, impossible and pending codes: a designed 404", async ({ p
       "href",
       "/scan",
     );
+    await expect(
+      page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }),
+    ).toBeVisible();
   }
 });
 
