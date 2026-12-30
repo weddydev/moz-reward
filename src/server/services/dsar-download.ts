@@ -4,6 +4,7 @@ import { DSAR_DOWNLOAD_PATH, dsarFileName } from "@/lib/dsar";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { type CustomerScope, publicScope, type PublicScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
 import { privateStorage } from "@/server/integrations/storage";
@@ -60,25 +61,60 @@ function reasonFor(err: AppError): Reason {
 const sha256Hex = (token: string): string =>
   createHash("sha256").update(token, "utf8").digest("hex");
 
+type Taker = CustomerScope | PublicScope;
+
+/** The definer's answer for this caller, with a key this request's file can have; anything else is NOT_FOUND. */
+async function takeIn(
+  tx: Transaction,
+  scope: Taker,
+  requestId: string,
+  tokenHash: string | null,
+): Promise<{ fileKey: string; downloads: number }> {
+  const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
+  if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
+    throw new AppError("NOT_FOUND");
+  return taken;
+}
+
+/** Asks the definer which file this caller may have now, and rolls its count back: nothing is used up or held. */
+async function allowedFileKey(
+  scope: Taker,
+  requestId: string,
+  tokenHash: string | null,
+): Promise<string> {
+  const asked: { fileKey?: string } = {};
+  const undo = new Error("dsar download: asked only, rolled back");
+  try {
+    await transaction(scope, async (tx) => {
+      asked.fileKey = (await takeIn(tx, scope, requestId, tokenHash)).fileKey;
+      throw undo;
+    });
+  } catch (err) {
+    if (err !== undo) throw err;
+  }
+  if (!asked.fileKey) throw new AppError("NOT_FOUND");
+  return asked.fileKey;
+}
+
 /**
  * Takes one download and returns the zip: NOT_FOUND for an unknown, foreign, expired, used-up or swept export,
  * and for a stored key that isn't the one this request's file can have.
  */
 async function take(
-  scope: CustomerScope | PublicScope,
+  scope: Taker,
   requestId: string,
   tokenHash: string | null,
   ip: string,
 ): Promise<{ body: Buffer; fileName: string }> {
-  // [L9] One transaction: the count, the storage read and the audit row. A file that is gone or a storage failure
-  // rolls the count back, so a download is used up only when the zip was really read (the row stays locked for the
-  // read; the per-IP and per-user limits bound how many wait).
-  const stored = await transaction(scope, async (tx) => {
-    const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
-    if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
-      throw new AppError("NOT_FOUND");
-    const file = await privateStorage.get(taken.fileKey);
-    if (!file) throw new AppError("NOT_FOUND");
+  // [L9] A download is used up only when the zip was really read, and no row lock or connection is held for the
+  // read (it can take the storage timeout): ask, read, then count and audit in one transaction. That second answer
+  // decides: used up, expired, erased or swept in between, and the bytes are dropped.
+  const fileKey = await allowedFileKey(scope, requestId, tokenHash);
+  const file = await privateStorage.get(fileKey);
+  if (!file) throw new AppError("NOT_FOUND");
+  await transaction(scope, async (tx) => {
+    const taken = await takeIn(tx, scope, requestId, tokenHash);
+    if (taken.fileKey !== fileKey) throw new AppError("NOT_FOUND");
     await audit(tx, {
       actor: scope,
       action: "data_request.downloaded",
@@ -87,9 +123,8 @@ async function take(
       meta: { via: tokenHash ? "link" : "account", downloads: taken.downloads },
       ip,
     });
-    return file;
   });
-  return { body: stored.body, fileName: dsarFileName(new Date()) };
+  return { body: file.body, fileName: dsarFileName(new Date()) };
 }
 
 function zipResponse(file: { body: Buffer; fileName: string }): Response {
