@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KEPT_MAX_AGE_MS, pendingKey } from "@/lib/game/pending";
 import type { GameResult, GameStart } from "./types";
@@ -25,10 +25,24 @@ vi.mock("@/components/motion/TransitionLink", () => ({
   ),
 }));
 // The engine stands in as a button that ends the game with a known result.
-const game = vi.hoisted(() => ({ seeds: [] as number[] }));
+const game = vi.hoisted(() => ({ seeds: [] as number[], wide: false }));
 vi.mock("next/dynamic", () => ({
   default: () =>
-    function FakeGame({ seed, onOver }: { seed: number; onOver: (r: GameResult) => void }) {
+    function FakeGame({
+      seed,
+      onOver,
+      height,
+      over,
+    }: {
+      seed: number;
+      onOver: (r: GameResult) => void;
+      height?: number;
+      over?: boolean;
+    }) {
+      // The md-up still (StackStill) comes through the same loader: it is the one with a height.
+      if (height !== undefined) {
+        return <i data-testid="fake-still" data-bars={height} data-over={String(over ?? false)} />;
+      }
       game.seeds.push(seed);
       return (
         <button
@@ -91,7 +105,7 @@ const started = {
 beforeAll(() => {
   window.matchMedia = (query: string) =>
     ({
-      matches: false,
+      matches: game.wide && query.includes("min-width"),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -110,6 +124,7 @@ beforeEach(() => {
   actions.startGameAction.mockReset();
   actions.submitGameScoreAction.mockReset();
   game.seeds = [];
+  game.wide = false;
   window.localStorage.clear();
 });
 afterEach(() => {
@@ -532,6 +547,15 @@ describe("[P4-06] game over arrives (P4-B close D5, Q5, Q3)", () => {
     );
     await new Promise((r) => setTimeout(r, 50));
     expect(fx.burst).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] from md up the picture is the finished stack: a bar per point on the first, none still sliding", async () => {
+    game.wide = true;
+    render(<GamePage userId={USER} start={startData()} testHook={false} />);
+    expect(screen.getByTestId("fake-still").dataset["over"]).toBe("false");
+    await playAndEnd();
+    const still = within(screen.getByTestId("game-over")).getByTestId("fake-still");
+    expect(still.dataset).toMatchObject({ bars: "22", over: "true" });
   });
 
   it("[P4-06] no burst without a new best", async () => {

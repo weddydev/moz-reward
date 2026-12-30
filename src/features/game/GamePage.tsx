@@ -566,7 +566,8 @@ export function GamePage({
         <div className="m-game-panel" data-testid="game-over" ref={overPanel}>
           {wide ? (
             <div className="m-game-aside m-game-in" style={riseAt(0)}>
-              {/* The stack that was built: the first bar and one per point (a taller one runs off the card's foot). */}
+              {/* As many bars as were stacked, on the first one (a taller stack runs off the card's foot); their widths
+                  are the still's own, not the ones that were cut. */}
               <StackStill height={Math.min(phase.result.score + 1, STILL_MAX)} over />
             </div>
           ) : null}

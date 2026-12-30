@@ -101,8 +101,25 @@ async function stillDrawn(page: Page, panel: string): Promise<void> {
     .toBeGreaterThan(0);
 }
 
-/** [P5-14] The "A new best!" sparks end by themselves: the engine has stopped and its canvas holds no pixel. */
+/**
+ * Call before the game ends: waits out the last perfect drop's sparks (same engine, same canvas), then notes every
+ * later start of the engine, so `sparksGone` can tell "they have ended" from "they haven't begun".
+ */
+async function watchSparks(page: Page): Promise<void> {
+  await expect(page.locator("html")).not.toHaveAttribute("data-fx-live", { timeout: 15_000 });
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    new MutationObserver(() => {
+      if (root.hasAttribute("data-fx-live")) root.dataset.testSparks = "ran";
+    }).observe(root, { attributeFilter: ["data-fx-live"] });
+  });
+}
+
+/** [P5-14] The "A new best!" sparks ran and ended by themselves: the engine has stopped, its canvas holds no pixel. */
 async function sparksGone(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-test-sparks", "ran", {
+    timeout: 15_000,
+  });
   await expect
     .poll(
       () =>
@@ -199,6 +216,7 @@ test("[P4-06] start screen, shop picker, real taps and keys to game over, play a
     () => (window as unknown as GameWindow).__mozGame?.state().score === 3,
   );
   await expect(page.getByTestId("game-score")).toHaveText("3");
+  await watchSparks(page);
   await toGameOver(page);
   await expect(page.getByTestId("game-final")).toContainText("3");
   await expect(page.getByTestId("game-over")).toContainText("You played for Picker Café.");
