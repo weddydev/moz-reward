@@ -93,7 +93,10 @@ describe("[P5-05] site legal drafts (COMPLIANCE §8)", () => {
   });
 
   it("the company details are bracketed placeholders until the client fills them in (H-15)", () => {
-    for (const value of Object.values(OPERATOR)) expect(value).toMatch(/^\[.+\]$/);
+    // The privacy contact is a role by decision (T-29, 29 Dec), not a company detail.
+    const { privacyContactName, ...details } = OPERATOR;
+    expect(privacyContactName).toBe("Privacy team");
+    for (const value of Object.values(details)) expect(value).toMatch(/^\[.+\]$/);
     expect(text("privacy-policy")).toContain(OPERATOR.privacyEmail);
     expect(text("terms-of-use")).toContain(OPERATOR.legalName);
   });

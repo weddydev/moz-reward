@@ -62,8 +62,14 @@ describe("[P2-13] customerSearchKind", () => {
 
 describe("[P2-13] dataRequestDueAt", () => {
   it("is one calendar month later at the same time", () => {
+    expect(dataRequestDueAt(new Date("2026-11-03T10:15:00Z")).toISOString()).toBe(
+      "2026-12-03T10:15:00.000Z",
+    );
+  });
+
+  it("[IC-4] is never later than 30 days (Saudi Arabia), so a day earlier after a 31-day month", () => {
     expect(dataRequestDueAt(new Date("2026-12-03T10:15:00Z")).toISOString()).toBe(
-      "2027-01-03T10:15:00.000Z",
+      "2027-01-02T10:15:00.000Z",
     );
   });
 

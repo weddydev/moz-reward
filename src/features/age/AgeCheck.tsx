@@ -3,25 +3,13 @@
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
-import { Select } from "@/components/ui/Select";
 import { callAction } from "@/features/offers/call-action";
-import {
-  AGE_MESSAGES,
-  ageDoubleCheck,
-  birthYearOptions,
-  monthName,
-  PRIVACY_PATH,
-  type YearMonth,
-} from "@/lib/age";
+import { AGE_MESSAGES, ageDoubleCheck, PRIVACY_PATH, type YearMonth } from "@/lib/age";
 import { confirmAdultAction } from "./actions";
 import { AgeRefused, type AgeRefusal } from "./AgeRefused";
+import { BirthFields, bornOf, EMPTY_BIRTH } from "./BirthFields";
 
 export { AgeRefused, type AgeRefusal };
-
-const MONTHS = Array.from({ length: 12 }, (_, i) => ({
-  value: String(i + 1),
-  label: monthName(i + 1),
-}));
 
 /**
  * The 18+ question (P4-03 plan §4; §9 MUST 5, 7, 8): birth month and year, both selects starting empty (no default
@@ -42,15 +30,13 @@ export function AgeCheckForm({
   /** Inside another sheet: outlined, so it doesn't outrank that sheet's own choices. */
   quiet?: boolean;
 }): React.JSX.Element {
-  const [month, setMonth] = useState("");
-  const [year, setYear] = useState("");
+  const [birth, setBirth] = useState(EMPTY_BIRTH);
   const [step, setStep] = useState<"ask" | "check">("ask");
   const [refused, setRefused] = useState<AgeRefusal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
   const [busy, setBusy] = useState(false);
-  const born: YearMonth | null =
-    month && year ? { month: Number(month), year: Number(year) } : null;
+  const born = bornOf(birth);
 
   async function send(answer: YearMonth): Promise<void> {
     if (busy) return;
@@ -87,42 +73,16 @@ export function AgeCheckForm({
       }}
     >
       {step === "ask" ? (
-        // One group named by its question, so a screen reader hears "When were you born?" with Month and Year
-        // (P4-A close design LOW, WCAG 1.3.1).
-        <fieldset className="flex min-w-0 flex-col">
-          <legend className="text-body mb-4">When were you born?</legend>
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Month"
-              placeholder="Month"
-              options={MONTHS}
-              value={month}
-              aria-invalid={error && !month ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                setError(null);
-              }}
-              data-testid="age-month"
-            />
-            <Select
-              label="Year"
-              placeholder="Year"
-              options={birthYearOptions(today).map((y) => ({
-                value: String(y),
-                label: String(y),
-              }))}
-              value={year}
-              aria-invalid={error && !year ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
-              onChange={(e) => {
-                setYear(e.target.value);
-                setError(null);
-              }}
-              data-testid="age-year"
-            />
-          </div>
-        </fieldset>
+        <BirthFields
+          today={today}
+          value={birth}
+          onChange={(next) => {
+            setBirth(next);
+            setError(null);
+          }}
+          error={error !== null}
+          errorId={errorId}
+        />
       ) : born ? (
         <p className="text-h3" data-testid="age-double-check">
           {ageDoubleCheck(born)}

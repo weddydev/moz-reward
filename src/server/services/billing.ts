@@ -7,9 +7,12 @@ import {
   planDescription,
   RENEWAL_INPUT,
   type RenewalInput,
+  shownCurrencyProblem,
   vatSplit,
 } from "@/lib/billing";
 import { newId } from "@/lib/id";
+import { type Currency, currencyOf } from "@/lib/money";
+import type { PlanPrices } from "@/lib/plan-prices";
 import { londonDate } from "@/lib/time";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
@@ -35,8 +38,11 @@ import {
   readInvoiceSettings,
   saveInvoiceSettings as saveInvoiceSettingsRow,
   takeInvoiceSeq,
+  invoicePdfJob,
 } from "@/server/repos/invoices";
+import { readPlanPrices } from "@/server/repos/plan-prices";
 import { audit } from "./audit";
+import type { z } from "zod";
 
 /**
  * Plans & payments (P2-09, PRODUCT §15–16; design docs/phases/P2-09-design.md as amended by DECISIONS 2 Dec
@@ -141,13 +147,14 @@ export type IssuedInvoice = {
   id: string;
   number: string;
   seq: number;
+  currency: Currency;
   totalPence: number;
   vatPence: number | null;
 };
 
 /**
  * Issues one invoice inside the caller's transaction: snapshots the supplier and customer, splits VAT only when
- * registered, then takes the counter (the last lock) and inserts the row. The caller writes the outbox and audit.
+ * registered and only in pounds (IC-5: no UK VAT and no VAT number of ours abroad), then takes the counter (the last lock) and inserts the row. The caller writes the outbox and audit.
  */
 export async function issueInvoice(
   scope: AdminScope,
@@ -157,6 +164,8 @@ export async function issueInvoice(
     paymentId: string;
     supplyDate: string;
     description: string;
+    /** The payment's: the currency of the shop's country. */
+    currency: Currency;
     totalPence: number;
     settings: InvoiceSettingsInput;
     customer: InvoiceCustomer;
@@ -165,7 +174,7 @@ export async function issueInvoice(
 ): Promise<IssuedInvoice> {
   const { settings } = v;
   const vat =
-    settings.vatRegistered && settings.vatRateBps !== null
+    v.currency === "GBP" && settings.vatRegistered && settings.vatRateBps !== null
       ? { ...vatSplit(v.totalPence, settings.vatRateBps), rateBps: settings.vatRateBps }
       : null;
   const supplier: InvoiceSupplier = {
@@ -185,6 +194,7 @@ export async function issueInvoice(
     paymentId: v.paymentId,
     supplyDate: v.supplyDate,
     description: v.description,
+    currency: v.currency,
     totalPence: v.totalPence,
     netPence: vat ? vat.netPence : v.totalPence,
     vatPence: vat ? vat.vatPence : null,
@@ -193,7 +203,14 @@ export async function issueInvoice(
     customer: v.customer,
     billingEmail: v.billingEmail.toLowerCase(),
   });
-  return { id, number, seq, totalPence: v.totalPence, vatPence: vat ? vat.vatPence : null };
+  return {
+    id,
+    number,
+    seq,
+    currency: v.currency,
+    totalPence: v.totalPence,
+    vatPence: vat ? vat.vatPence : null,
+  };
 }
 
 // ── Renewal ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -243,9 +260,11 @@ export async function recordRenewal(
   }
 }
 
+type ParsedRenewal = z.output<typeof RENEWAL_INPUT>;
+
 async function renewalAlreadyRecorded(
   scope: AdminScope,
-  input: RenewalInput,
+  input: ParsedRenewal,
 ): Promise<RenewalResult | null> {
   const done = await readRenewalByRequest(scope, input.requestId);
   if (!done) return null;
@@ -264,7 +283,7 @@ async function renewalAlreadyRecorded(
 // admin-scope: recordRenewal's one transaction for one named shop's plan (owner/finance), not a listing.
 async function renewInTransaction(
   scope: AdminScope,
-  input: RenewalInput,
+  input: ParsedRenewal,
   ip: string,
 ): Promise<RenewalResult> {
   return transaction(scope, async (tx) => {
@@ -273,6 +292,9 @@ async function renewInTransaction(
     if (!shop) throw new AppError("NOT_FOUND");
     if (shop.status === "closed") throw new AppError("VALIDATION", BILLING_MESSAGES.closed);
     if (shop.planType === "lifetime") throw new AppError("VALIDATION", BILLING_MESSAGES.lifetime);
+    const currency = currencyOf(shop.country);
+    const shownProblem = shownCurrencyProblem(input.payment.shownCurrency, currency);
+    if (shownProblem) throw new AppError("VALIDATION", shownProblem);
     const billingEmail = shop.ownerEmail ?? shop.applicationEmail;
     if (!billingEmail) throw new AppError("VALIDATION", BILLING_MESSAGES.noBillingEmail);
 
@@ -288,6 +310,7 @@ async function renewInTransaction(
       shopId: input.shopId,
       kind: "renewal",
       amountPence: input.payment.amountPence,
+      currency,
       method: input.payment.method,
       reference: input.payment.reference,
       paidOn: input.payment.paidOn,
@@ -301,12 +324,17 @@ async function renewInTransaction(
       paymentId,
       supplyDate: input.payment.paidOn,
       description: planDescription("monthly", renewed.periodStart, renewed.expiresOn),
+      currency,
       totalPence: input.payment.amountPence,
       settings,
-      customer: { legalName: shop.legalName, address: shop.address },
+      customer: {
+        legalName: shop.legalName,
+        address: shop.address,
+        ...(shop.country !== "GB" && shop.taxNumber ? { taxNumber: shop.taxNumber } : {}),
+      },
       billingEmail,
     });
-    await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
+    await writeOutbox(scope, tx, "pdf", invoicePdfJob(invoice.currency), { invoiceId: invoice.id });
     // P2-10: store the state the new expiry gives (grace/restricted → active) now, not at tomorrow's 07:00 run;
     // every check already reads the effective state, so this keeps the stored one (admin lists) in step.
     await writeOutbox(scope, tx, "scheduled", "plan-state-shop", { shopId: input.shopId });
@@ -333,6 +361,7 @@ async function renewInTransaction(
         shopId: input.shopId,
         kind: "renewal",
         amountPence: input.payment.amountPence,
+        currency,
         method: input.payment.method,
         paidOn: input.payment.paidOn,
       },
@@ -346,6 +375,7 @@ async function renewInTransaction(
       meta: {
         shopId: input.shopId,
         number: invoice.number,
+        currency: invoice.currency,
         totalPence: invoice.totalPence,
         vatPence: invoice.vatPence,
       },
@@ -369,6 +399,7 @@ export type PlansPage = {
   plans: PlanListItem[];
   invoices: InvoiceListItem[];
   settings: (InvoiceSettings & { updatedAt: Date }) | null;
+  prices: PlanPrices;
   hasMore: boolean;
 };
 
@@ -394,10 +425,12 @@ export async function readPlansPage(
         offset: 0,
       });
       const settings = await readInvoiceSettings(scope, tx);
+      const prices = await readPlanPrices(scope, tx);
       return {
         plans: rows.slice(0, PLANS_PAGE_SIZE),
         invoices,
         settings,
+        prices,
         hasMore: rows.length > PLANS_PAGE_SIZE,
       };
     },

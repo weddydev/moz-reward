@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import { createCanvas } from "@napi-rs/canvas";
 import jsQR from "jsqr";
 import type * as PdfJsModule from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -97,4 +98,19 @@ export function rasterPng(r: Raster): Buffer {
   image.data.set(r.data);
   ctx.putImageData(image, 0, 0);
   return canvas.toBuffer("image/png");
+}
+
+/**
+ * A pdfkit file's objects with its page streams unpacked (what is drawn and where), for comparing with a stored
+ * hash: the packed bytes themselves depend on the machine's zlib. Lengths and offsets are left out for that reason.
+ */
+export function pdfContent(pdf: Buffer): string {
+  const raw = pdf.toString("latin1");
+  const body = raw.slice(0, raw.lastIndexOf("\nxref"));
+  return body
+    .replace(/stream\n([\s\S]*?)\nendstream/g, (whole, data: string) => {
+      const bytes = Buffer.from(data, "latin1");
+      return bytes[0] === 0x78 ? inflateSync(bytes).toString("latin1") : whole;
+    })
+    .replace(/\/Length \d+/g, "");
 }

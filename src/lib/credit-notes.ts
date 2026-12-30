@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { AMOUNT_PENCE, vatSplit } from "./billing";
-import { formatPence } from "./money";
+import { AMOUNT_INPUT, AMOUNT_PENCE, amountMax, SHOWN_CURRENCY, vatSplit } from "./billing";
+import { type Currency, formatMoney } from "./money";
 
 /**
  * Credit notes (P2-12 step E, C-133; plan docs/phases/P2-12-plan.md §5): pure rules shared by the service, the
@@ -15,7 +15,8 @@ export const CREDIT_NOTE_MESSAGES = {
   fullyCredited: "This invoice is already fully credited.",
   reasonShort: `Give a reason of at least ${CREDIT_NOTE_REASON.min} characters.`,
   reasonLong: `Keep the reason under ${CREDIT_NOTE_REASON.max} characters.`,
-  amount: "Enter an amount between £0.01 and the invoice's total.",
+  amount: (currency: Currency = "GBP"): string =>
+    `Enter an amount between ${formatMoney(AMOUNT_PENCE.min, currency)} and the invoice's total.`,
   stepUp: "Confirm with your authenticator code first.",
 } as const;
 
@@ -40,10 +41,14 @@ export function creditReasonProblem(reason: string): string | null {
 }
 
 /** Why `amountPence` can't be credited when `leftPence` is left on the invoice, or null. */
-export function overCreditProblem(amountPence: number, leftPence: number): string | null {
+export function overCreditProblem(
+  amountPence: number,
+  leftPence: number,
+  currency: Currency = "GBP",
+): string | null {
   if (leftPence <= 0) return CREDIT_NOTE_MESSAGES.fullyCredited;
   if (amountPence > leftPence)
-    return `That is more than is left to credit on this invoice (${formatPence(leftPence)}).`;
+    return `That is more than is left to credit on this invoice (${formatMoney(leftPence, currency)}).`;
   return null;
 }
 
@@ -67,11 +72,9 @@ export function creditSplit(
 export const CREDIT_NOTE_INPUT = z
   .object({
     invoiceId: z.uuid().transform((id) => id.toLowerCase()),
-    amountPence: z
-      .number()
-      .int()
-      .min(AMOUNT_PENCE.min, CREDIT_NOTE_MESSAGES.amount)
-      .max(AMOUNT_PENCE.max, CREDIT_NOTE_MESSAGES.amount),
+    /** Minor units of the invoice's currency. */
+    amountPence: AMOUNT_INPUT,
+    shownCurrency: SHOWN_CURRENCY,
     reason: z
       .string()
       .max(CREDIT_NOTE_REASON.max * 4)
@@ -81,5 +84,14 @@ export const CREDIT_NOTE_INPUT = z
         if (problem) ctx.addIssue({ code: "custom", message: problem });
       }),
   })
-  .strict();
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.amountPence > amountMax(v.shownCurrency)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["amountPence"],
+        message: CREDIT_NOTE_MESSAGES.amount(v.shownCurrency),
+      });
+    }
+  });
 export type CreditNoteInput = z.input<typeof CREDIT_NOTE_INPUT>;

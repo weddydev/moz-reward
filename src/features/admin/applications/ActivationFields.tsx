@@ -5,7 +5,10 @@ import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import type { ActivationInput, PlanType } from "@/lib/billing";
 import { TEMPLATE_IDS, TEMPLATES, type TemplateId } from "@/lib/loyalty/programme";
-import { activationDefaults } from "../billing-view";
+import type { Currency } from "@/lib/money";
+import { type PlanPrices, planPrice } from "@/lib/plan-prices";
+import { TAX_NUMBER_HINT, TAX_NUMBER_LABEL } from "@/lib/tax-number";
+import { activationDefaults, amountLabel } from "../billing-view";
 
 export type Method = ActivationInput["payment"]["method"];
 
@@ -27,6 +30,8 @@ export type ActivationValues = {
   paidOn: string;
   template: TemplateId;
   tagUid: string;
+  /** Asked outside the UK only (IC-5). */
+  taxNumber: string;
 };
 
 /**
@@ -36,12 +41,17 @@ export type ActivationValues = {
  */
 export function ActivationFields({
   values: v,
+  currency,
+  prices,
   today,
   errors,
   tries,
   onChange,
 }: {
   values: ActivationValues;
+  /** The shop's currency: the payment is recorded in it. */
+  currency: Currency;
+  prices: PlanPrices;
   today: string;
   errors: Record<string, string | undefined>;
   tries: number;
@@ -57,7 +67,7 @@ export function ActivationFields({
         ]}
         value={v.plan}
         onChange={(plan) => {
-          const d = activationDefaults(plan, today);
+          const d = activationDefaults(plan, today, planPrice(plan, currency, prices));
           onChange(
             {
               plan,
@@ -98,7 +108,7 @@ export function ActivationFields({
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <TextField
-          label="Amount paid (£)"
+          label={amountLabel("Amount paid", currency)}
           inputMode="decimal"
           autoComplete="off"
           value={v.amount}
@@ -144,6 +154,23 @@ export function ActivationFields({
           errorKey={tries}
           data-testid="activation-paid-on"
         />
+        {currency === "GBP" ? null : (
+          <TextField
+            label={TAX_NUMBER_LABEL}
+            hint={TAX_NUMBER_HINT}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={60}
+            value={v.taxNumber}
+            onChange={(e) => {
+              onChange({ taxNumber: e.target.value }, "taxNumber");
+            }}
+            error={errors["taxNumber"]}
+            errorKey={tries}
+            data-testid="activation-tax-number"
+          />
+        )}
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select

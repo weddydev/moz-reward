@@ -1,6 +1,6 @@
 # Privacy Policy coverage
 
-**Status: Draft — requires legal review (H-23, H-74). Not legal advice.** P5-05. Last updated 14 Dec 2026 (P5-06: ROPA 39a, backups on Backblaze).
+**Status: Draft — requires legal review (H-23, H-74). Not legal advice.** P5-05. Last updated 29 Dec 2026 (IC-4: a section per country); 14 Dec 2026 (P5-06: ROPA 39a, backups on Backblaze).
 
 Every processing row of the [ROPA](ROPA.md) and every table in ARCHITECTURE §4 is listed here with the words the Privacy Policy (`src/content/legal/privacy-policy.ts`, served at `/privacy`) uses for it, or with the reason it is not named there. The unit test `src/content/legal/privacy-coverage.test.ts` reads this table: it fails when a ROPA row or a §4 table is missing here, when a listed phrase is not on the page, or when a row has neither words nor a reason. When a feature adds a ROPA row or a table, add it here in the same commit.
 
@@ -10,7 +10,7 @@ Columns: **Sources** are `ROPA <row>` and table names, separated by `;`. **Priva
 |---|---|---|---|
 | ROPA 1; `users`; `accounts`; `verifications` | Account and sign-in | email address; Google account identifier; one-time sign-in links | |
 | ROPA 2; `sessions` | Signed-in sessions | signed-in sessions; browser name; hashed IP address | |
-| ROPA 3; `customer_profiles` | Customer profile | full name; UK mobile number; member ID; sound and motion settings | |
+| ROPA 3; `customer_profiles` | Customer profile | full name; mobile number (stored encrypted; version of our Terms of Use; member ID; sound and motion settings | |
 | ROPA 4 | Age declarations and the 18+ check | I am 13 or over; birth month and year once; do not store them; date of that answer | |
 | ROPA 5; `memberships`; `loyalty_programs`; `shops`; `shop_hours`; `shop_closures`; `happy_hours` | Loyalty membership and the shop's programme | the shops you join; each shop's programme; tiers and streaks | |
 | ROPA 6; `point_requests` | Points requests | points requests; amount spent; turned down | |
@@ -35,7 +35,7 @@ Columns: **Sources** are `ROPA <row>` and table names, separated by `;`. **Priva
 | ROPA 25; `data_requests` | Rights requests | Rights requests; export file | |
 | ROPA 26 | Inactive account review | no activity for 24 months | |
 | ROPA 27; `applications` | Shop applications | shop application; Companies House number; Cloudflare Turnstile | |
-| ROPA 28; `plans`; `payments`; `invoices` | Plans, payments, invoices | payment records and invoices; accounting law | |
+| ROPA 28; `plans`; `payments`; `invoices`; `shop_tax_numbers` | Plans, payments, invoices, tax number outside the UK | payment records and invoices; accounting law; its tax number for invoices | |
 | ROPA 29; `shop_staff`; `two_factor`; `passkeys` | Staff and admin accounts | staff accounts; second-factor secret; passkeys | |
 | ROPA 30 | Shop customer list and notes | notes its team writes about you; phone number is hidden until | |
 | ROPA 31 | Shop reports and the weekly owner email | weekly summary email | |

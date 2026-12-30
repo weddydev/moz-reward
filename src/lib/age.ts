@@ -6,6 +6,7 @@
  * drives the form's choices and its tests. The month and year are checked once and never stored.
  */
 
+import { countryName } from "./countries";
 import { londonDate } from "./time";
 
 export type YearMonth = { year: number; month: number };
@@ -78,6 +79,18 @@ export const AGE_MESSAGES = {
     "Selling and contacting sellers on the Market are for people aged 18 or over. You can still browse listings.",
   under13: "Moz Rewards is for people aged 13 or over.",
   invalid: "Please choose the month and year you were born.",
+  /** IC-4: joining a shop outside the UK, or with a number from outside it (today's `under18` names the Market). */
+  joinShop: (country: string): string =>
+    `Shops in ${countryName(country)} are for people aged 18 or over.`,
+  joinNumber: "Mobile numbers from outside the UK are for people aged 18 or over.",
+  numberNeedsAdult:
+    "To use a mobile number from outside the UK, first confirm in Me that you're 18 or over.",
+  /** M6: a refused first join. The profile, the number and the answer are not kept; the sign-in account is. */
+  nothingKept:
+    "We didn't keep your details or your answer. Only your sign-in account is left, and you can delete it.",
+  /** M6: at a first join, before the answer (an existing customer's is `keptUnder18`). */
+  keptNothingUnder18:
+    "If you're under 18 we don't keep your details or your answer, only your sign-in account.",
   noRefusal: "This account has no under-18 answer to clear.",
   /** What is kept, for both outcomes (§9 MUST 7). */
   kept: "We only keep that you're 18 or over and the date you told us. We don't store your date of birth.",

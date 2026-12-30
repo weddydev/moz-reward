@@ -13,7 +13,9 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { type Column, Table } from "@/components/ui/Table";
 import { toast } from "@/components/ui/Toast";
 import { type PlanType } from "@/lib/billing";
+import type { PlanPrices } from "@/lib/plan-prices";
 import { PLANS } from "@/lib/registration-fields";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import { RenewalDialog } from "./RenewalDialog";
 import type { PlanRowView } from "./rows";
@@ -31,16 +33,20 @@ export function PlansBoard({
   page,
   hasMore,
   today,
+  prices,
 }: {
   filter: Filter;
   plans: PlanRowView[];
   page: number;
   hasMore: boolean;
   today: string;
+  /** What a renewal outside the UK starts from (IC-5). */
+  prices: PlanPrices;
 }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const [shown, setShown] = useState<Filter>(filter);
   const [lastFilter, setLastFilter] = useState<Filter>(filter);
   const [switching, startSwitch] = useTransition();
@@ -157,7 +163,14 @@ export function PlansBoard({
             empty={empty}
           />
         ) : (
-          <ul aria-label="Plans, soonest expiry first" className="flex flex-col gap-3">
+          // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+          // hydrated, so a press on a card before that waits for the live layout instead of being lost (KI-321).
+          <ul
+            aria-label="Plans, soonest expiry first"
+            className="flex flex-col gap-3"
+            inert={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
+          >
             {plans.map((r) => (
               <li key={r.shopId} data-testid="plan-row" data-shop-id={r.shopId}>
                 <Card className="flex flex-col gap-2 p-4">
@@ -206,6 +219,7 @@ export function PlansBoard({
         <RenewalDialog
           key={renewing.shopId}
           plan={renewing}
+          prices={prices}
           today={today}
           onClose={() => {
             setRenewing(null);

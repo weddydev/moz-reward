@@ -131,6 +131,8 @@ test.describe("[P5-09] keyboard only", () => {
     await keys.to(sheet.getByRole("checkbox", { name: "I am 13 or over" }));
     await keys.press(" ");
     await shoot("focus-checkbox", { fullPage: false });
+    await keys.to(sheet.getByTestId("join-terms"));
+    await keys.press(" ");
     await keys.enter(sheet.getByTestId("join-submit"));
     await expect(page).toHaveURL(`/shops/${shop.shopId}?welcome=1`, { timeout: SERVER_MS });
     await keys.keptFocus("the shop page after joining");

@@ -4,7 +4,7 @@ import { formatDay } from "@/lib/billing";
 import { COUNTRIES, COUNTRY_CODES, type CountryCode } from "@/lib/countries";
 import { type SlotPhase, slotPhase } from "@/lib/featured-slots";
 import { formatDateTime } from "@/lib/format-date";
-import { formatPence } from "@/lib/money";
+import { type Currency, currencyOf, formatMoney } from "@/lib/money";
 import { addLondonDays } from "@/lib/time";
 
 /**
@@ -31,6 +31,8 @@ export type SlotSource = {
   endsAt: Date;
   cancelledAt: Date | null;
   amountPence: number | null;
+  /** The recorded payment's currency; null = pounds. */
+  paymentCurrency: Currency | null;
   paymentMethod: PaymentMethod | null;
   paymentReference: string | null;
   paidOn: string | null;
@@ -43,6 +45,8 @@ export type SlotRowView = {
   code: string;
   /** The shop's country in words, or null in the UK. */
   country: string | null;
+  /** The currency its payment is recorded in: the shop's. */
+  currency: Currency;
   startsAt: string;
   endsAt: string;
   /** "7 Dec 2026, 09:00 to 13 Dec 2026, 10:00" (UK time). */
@@ -72,6 +76,7 @@ export function slotRowView(s: SlotSource, now: Date): SlotRowView {
     shop: s.shopName,
     code: s.shopCode,
     country: s.country === "GB" ? null : COUNTRIES[s.country].name,
+    currency: currencyOf(s.country),
     startsAt: s.startsAt.toISOString(),
     endsAt: s.endsAt.toISOString(),
     when: `${formatDateTime(s.startsAt)} to ${formatDateTime(s.endsAt)}`,
@@ -81,7 +86,7 @@ export function slotRowView(s: SlotSource, now: Date): SlotRowView {
     payment:
       s.amountPence !== null && s.paymentMethod !== null && s.paidOn !== null
         ? [
-            formatPence(s.amountPence),
+            formatMoney(s.amountPence, s.paymentCurrency ?? "GBP"),
             METHOD_LABELS[s.paymentMethod],
             formatDay(s.paidOn),
             ...(s.paymentReference ? [s.paymentReference] : []),

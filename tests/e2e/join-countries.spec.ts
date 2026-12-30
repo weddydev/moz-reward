@@ -85,7 +85,10 @@ test.describe("[DI-01] /join outside the UK", () => {
     await page.getByTestId("join-phone").fill("011 234 5678");
     await page.getByTestId("join-address-1").fill("King Fahd Road");
     await page.getByTestId("join-town").fill("Riyadh");
-    await page.getByTestId("join-terms").check();
+    // IC-4: the person applying is 18 or over; said in the terms box outside the UK only.
+    await page
+      .getByRole("checkbox", { name: /^I am 18 or over and agree to the Moz Rewards/ })
+      .check();
 
     // Sent without placing the pin → the pin is asked for, every value kept.
     await page.getByTestId("join-submit").click();

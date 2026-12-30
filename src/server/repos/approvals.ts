@@ -310,7 +310,8 @@ export async function readReceiptShop(
     .map((p) => p?.trim())
     .filter((p): p is string => !!p)
     .join(", ");
-  const vat = row.vatNumber?.trim();
+  // IC-5: a number left from before at a shop outside the UK is not printed; its owner no longer sees that field.
+  const vat = row.country === "GB" ? row.vatNumber?.trim() : undefined;
   return {
     name: row.tradingName?.trim() || row.name,
     address: address || null,

@@ -10,6 +10,8 @@ import { networkErrorMessage } from "@/features/auth/network";
 import { PreparingHint } from "@/features/auth/PreparingHint";
 import { COUNTRIES, type CountryCode } from "@/lib/countries";
 import type { LngLat } from "@/lib/geo";
+import { currencyOf } from "@/lib/money";
+import { NO_PLAN_PRICES, type PlanPrices } from "@/lib/plan-prices";
 import type { ApplicationField, PlanChoice } from "@/lib/registration-fields";
 import { useHydrated } from "@/lib/use-hydrated";
 import { findJoinPostcodeAction, submitApplicationAction } from "./actions";
@@ -80,10 +82,13 @@ const FIND_MESSAGES = {
 export function JoinForm({
   termsVersion,
   countries = ["GB"],
+  prices = NO_PLAN_PRICES,
 }: {
   termsVersion: string;
   /** DI-01: the countries the server offers this request (the UK alone unless SHOP_COUNTRIES names more). */
   countries?: readonly CountryCode[];
+  /** IC-5: the saved plan prices outside the UK. */
+  prices?: PlanPrices;
 }): React.JSX.Element {
   const ids = {
     form: useId(),
@@ -123,6 +128,8 @@ export function JoinForm({
     setPin(null);
     setFound(null);
     setPostcodeNote(null);
+    // IC-4: the terms box says "18 or over" outside the UK, so a tick never carries over to other words.
+    if ((next === "GB") !== (country === "GB")) setTerms(false);
     setErrors(
       ({ country: _c, postcode: _p, pin: _q, phone: _f, companiesHouseNumber: _n, ...rest }) =>
         rest,
@@ -313,10 +320,16 @@ export function JoinForm({
         <LinkFields field={field} country={country} />
 
         <div data-field="plan">
-          <PlanCards error={errors.plan} errorId={ids.plan} />
+          <PlanCards
+            error={errors.plan}
+            errorId={ids.plan}
+            currency={currencyOf(country)}
+            prices={prices}
+          />
         </div>
 
         <TermsField
+          country={country}
           checked={terms}
           onCheckedChange={(v) => {
             setTerms(v);

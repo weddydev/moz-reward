@@ -3,11 +3,12 @@ import { parsePlanFilter, parsePlansPage } from "@/features/admin/params";
 import { type CreditNoteRowView, CreditNotesList } from "@/features/admin/plans/CreditNotes";
 import { InvoiceSettingsCard } from "@/features/admin/plans/InvoiceSettingsCard";
 import { InvoicesList } from "@/features/admin/plans/InvoicesList";
+import { PlanPricesCard } from "@/features/admin/plans/PlanPricesCard";
 import { PlansBoard } from "@/features/admin/plans/PlansBoard";
 import type { InvoiceRowView, PlanRowView } from "@/features/admin/plans/rows";
 import { formatDay } from "@/lib/billing";
 import { formatDateTime } from "@/lib/format-date";
-import { formatPence } from "@/lib/money";
+import { currencyOf, formatMoney } from "@/lib/money";
 import { londonDate } from "@/lib/time";
 import { gateAdminRoute } from "@/server/portal/gate";
 import { readPlansPage } from "@/server/services/billing";
@@ -22,7 +23,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 /**
  * Plans & payments (P2-09, PRODUCT §15–16): admin owner and finance. Every shop's plan with its standing and the
  * renewal panel, the latest invoices with their PDFs (each can be corrected by a credit note, P2-12), the latest
- * credit notes, and the supplier's invoice details (admin owner edits,
+ * credit notes, the supplier's invoice details and the prices outside the UK (IC-5; admin owner edits both,
  * finance reads; H2). One audited read (M6). The filter and page come from the URL as untrusted text.
  */
 export default async function AdminPlansPage({
@@ -43,7 +44,7 @@ export default async function AdminPlansPage({
     invoiceNumber: n.invoiceNumber,
     shop: n.shopName,
     issued: formatDay(n.issuedOn),
-    amount: formatPence(n.totalPence),
+    amount: formatMoney(n.totalPence, n.currency),
     pdfReady: n.pdfReady,
   }));
 
@@ -51,6 +52,7 @@ export default async function AdminPlansPage({
     shopId: p.shopId,
     shop: p.shopName,
     code: p.shopCode,
+    currency: currencyOf(p.country),
     type: p.type,
     starts: formatDay(p.startsOn),
     expires: p.expiresOn ? formatDay(p.expiresOn) : null,
@@ -63,7 +65,8 @@ export default async function AdminPlansPage({
     number: i.number,
     shop: i.shopName,
     issued: formatDay(i.issuedOn),
-    amount: formatPence(i.totalPence),
+    amount: formatMoney(i.totalPence, i.currency),
+    currency: i.currency,
     pdfReady: i.pdfReady,
   }));
   const settings = page.settings
@@ -92,11 +95,13 @@ export default async function AdminPlansPage({
         page={pageNo}
         hasMore={page.hasMore}
         today={today}
+        prices={page.prices}
       />
       {/* Full width: five invoice columns don't fit half of a 1440 content area. */}
       <InvoicesList invoices={invoices} />
       <CreditNotesList notes={notes} />
       <InvoiceSettingsCard settings={settings} canEdit={role === "owner"} />
+      <PlanPricesCard prices={page.prices} canEdit={role === "owner"} />
     </div>
   );
 }

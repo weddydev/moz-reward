@@ -12,8 +12,10 @@ import { networkErrorMessage } from "@/features/auth/network";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import type { ActivationInput, PlanType } from "@/lib/billing";
 import type { TemplateId } from "@/lib/loyalty/programme";
+import type { Currency } from "@/lib/money";
+import { type PlanPrices, planPrice } from "@/lib/plan-prices";
 import { useHydrated } from "@/lib/use-hydrated";
-import { activationDefaults, checklist, parsePounds } from "../billing-view";
+import { activationDefaults, amountProblem, checklist, parseAmount } from "../billing-view";
 import { activateApplicationAction } from "./actions";
 import { ActivationChecklist } from "./ActivationChecklist";
 import { RejectDialog, StepUpDialog } from "./ActivationDialogs";
@@ -34,6 +36,7 @@ const FIELD_OF: Readonly<Record<string, string>> = {
   "payment.reference": "reference",
   tagUid: "tagUid",
   template: "template",
+  taxNumber: "taxNumber",
 };
 
 /**
@@ -49,6 +52,8 @@ export function ApplicationReview({
   applicationId,
   businessName,
   appliedPlan,
+  currency,
+  prices,
   template: initialTemplate,
   today,
   canActivate,
@@ -61,6 +66,10 @@ export function ApplicationReview({
   applicationId: string;
   businessName: string;
   appliedPlan: PlanType;
+  /** The currency of the country applied from. */
+  currency: Currency;
+  /** What the amount starts from outside the UK (IC-5). */
+  prices: PlanPrices;
   template: TemplateId;
   today: string;
   canActivate: boolean;
@@ -73,13 +82,14 @@ export function ApplicationReview({
   const router = useRouter();
   const formId = useId();
   const hydrated = useHydrated();
-  const defaults = activationDefaults(appliedPlan, today);
+  const defaults = activationDefaults(appliedPlan, today, planPrice(appliedPlan, currency, prices));
   const [values, setValues] = useState<ActivationValues>({
     ...defaults,
     method: "bank_transfer",
     reference: "",
     template: initialTemplate,
     tagUid: "",
+    taxNumber: "",
   });
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -88,8 +98,28 @@ export function ApplicationReview({
   const [dialog, setDialog] = useState<"step-up" | "reject" | null>(null);
   const confirmedAt = useRef(0);
 
-  const { plan, startsOn, expiresOn, amount, method, reference, paidOn, template, tagUid } = values;
-  const items = checklist({ settingsReady, amount, paidOn, startsOn, expiresOn, plan, tagUid });
+  const {
+    plan,
+    startsOn,
+    expiresOn,
+    amount,
+    method,
+    reference,
+    paidOn,
+    template,
+    tagUid,
+    taxNumber,
+  } = values;
+  const items = checklist({
+    settingsReady,
+    currency,
+    amount,
+    paidOn,
+    startsOn,
+    expiresOn,
+    plan,
+    tagUid,
+  });
   const change = (patch: Partial<ActivationValues>, key: string): void => {
     setValues((v) => ({ ...v, ...patch }));
     setErrors((e) => ({ ...e, [key]: undefined }));
@@ -97,9 +127,9 @@ export function ApplicationReview({
   };
 
   const input = (): ActivationInput | null => {
-    const amountPence = parsePounds(amount);
+    const amountPence = parseAmount(amount, currency);
     if (amountPence === null) {
-      setErrors({ amount: "Enter the amount paid in pounds, like 19.00." });
+      setErrors({ amount: amountProblem(currency, 19) });
       setTries((n) => n + 1);
       return null;
     }
@@ -108,9 +138,17 @@ export function ApplicationReview({
       plan,
       startsOn,
       expiresOn: plan === "lifetime" ? null : expiresOn || null,
-      payment: { amountPence, method, reference: reference.trim() || null, paidOn },
+      payment: {
+        amountPence,
+        shownCurrency: currency,
+        method,
+        reference: reference.trim() || null,
+        paidOn,
+      },
       template,
       tagUid,
+      // Never sent for a UK shop, which has no such field.
+      ...(currency === "GBP" ? {} : { taxNumber }),
     };
   };
 
@@ -255,6 +293,8 @@ export function ApplicationReview({
               >
                 <ActivationFields
                   values={values}
+                  currency={currency}
+                  prices={prices}
                   today={today}
                   errors={errors}
                   tries={tries}

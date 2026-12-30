@@ -146,6 +146,8 @@ describe("[P0-03] app role moz_app (least privilege)", () => {
     credit_notes: "S", // P2-12 (C-133): admin owner/finance read; INSERT by column grant; append-only, the worker sets the PDF once
     credit_note_counter: "S", // P2-12: gap-free per UK year, INSERT (year, last) / UPDATE (last) by column grant inside the issue
     invoice_settings: "S", // P2-09 (H2): admin owner/finance read; the owner writes by column grant
+    plan_prices: "", // IC-5: everyone reads (column grant, never who saved it); the admin owner updates by column grant (RLS)
+    shop_tax_numbers: "SD", // IC-5: the shop owner and admin owner/finance (RLS); written by column grant; the worker deletes an archived shop's (0167)
     admin_view_sessions: "IS", // P2-12 view as shop: an admin owner/support opens their own (RLS + guard); end columns only
     shop_suspensions: "IS", // P2-12: admin owner/support open one (RLS + guard); restore columns by the definer only
     nfc_tag_batches: "IS", // P2-14: admin owner/support create (generating only) and mark ready by column grant + guard; append-only

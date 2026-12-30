@@ -130,7 +130,10 @@ export function ListingDetailPage({
       <MarketDraftNotice />
       {listing.own ? (
         <p className="m-note" role="status" data-testid="listing-own-status">
-          This is your listing. {OWN_STATUS[listing.status]}
+          This is your listing.{" "}
+          {listing.currency === "GBP" || listing.status !== "active"
+            ? OWN_STATUS[listing.status]
+            : "Not shown: the Market is UK only. You can delete it from My listings."}
         </p>
       ) : null}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-10">

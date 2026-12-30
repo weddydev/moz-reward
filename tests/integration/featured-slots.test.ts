@@ -9,7 +9,7 @@ import { type AdminScope, mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, featuredSlots } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
-import { withScope } from "@/server/repos/_base";
+import { type Executor, withScope } from "@/server/repos/_base";
 import { suspendShop } from "@/server/services/admin-shops";
 import {
   cancelSlot,
@@ -762,10 +762,10 @@ describe("[IC-2] three places per country (migration 0162)", () => {
     );
     const cancelled = await book(owner, await shopIn("IN"), win(0, 2));
     await cancelSlot(owner, { slotId: cancelled.slotId }, IP);
-    const rows = () => db().select().from(featuredSlots).orderBy(asc(featuredSlots.id));
-    const guard = async () => {
+    const rows = (q: Executor) => q.select().from(featuredSlots).orderBy(asc(featuredSlots.id));
+    const guard = async (q: Executor) => {
       const [row] = [
-        ...(await db().execute(sql`
+        ...(await q.execute(sql`
           SELECT p.prosecdef AS secdef, p.proconfig AS config, pg_get_userbyid(p.proowner) AS owner,
                  ARRAY(SELECT a.grantee::regrole::text
                          FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
@@ -774,7 +774,7 @@ describe("[IC-2] three places per country (migration 0162)", () => {
       ];
       return row;
     };
-    const before = { rows: await rows(), guard: await guard() };
+    const before = { rows: await rows(db()), guard: await guard(db()) };
     expect(before.rows).toHaveLength(5);
     expect(before.guard).toMatchObject({
       secdef: false,
@@ -782,10 +782,14 @@ describe("[IC-2] three places per country (migration 0162)", () => {
       grants: [],
     });
     const file = readFileSync("drizzle/0162_ic_2_featured_per_country.sql", "utf8");
-    await db().transaction(async (tx) => {
+    // Rolled back: committed, 0162's older guard would stay in this worker's database for every later file (KI-295).
+    const undo = new Error("undo the replay");
+    const replay = db().transaction(async (tx) => {
       for (const statement of file.split("--> statement-breakpoint"))
         await tx.execute(sql.raw(statement));
+      expect({ rows: await rows(tx), guard: await guard(tx) }).toEqual(before);
+      throw undo;
     });
-    expect({ rows: await rows(), guard: await guard() }).toEqual(before);
+    await expect(replay).rejects.toBe(undo);
   });
 });

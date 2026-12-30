@@ -6,6 +6,7 @@ import {
   paidOnProblem,
   planDescription,
   shopSlug,
+  shownCurrencyProblem,
 } from "@/lib/billing";
 import type { ShopId } from "@/lib/brand";
 import { type CountryCode, countryName } from "@/lib/countries";
@@ -27,15 +28,18 @@ import {
   readApplication,
 } from "@/server/repos/application-reviews";
 import { insertPayment, insertPlan } from "@/server/repos/billing";
+import { invoicePdfJob } from "@/server/repos/invoices";
 import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
 import { insertOwnerInvite } from "@/server/repos/owner-invites";
+import { setShopTaxNumber } from "@/server/repos/shop-tax-numbers";
 import { createShop } from "@/server/repos/shops";
 import { newInviteToken } from "@/server/security/invite-token";
 import { APPLICATION_MESSAGES, field, requireRole } from "./applications";
 import { audit } from "./audit";
 import { issueInvoice, readSettingsOrThrow } from "./billing";
 import { invalidateShopLanding } from "./shop-landing";
+import { assertTaxNumberAllowed, auditTaxNumber } from "./shop-tax-number";
 
 /**
  * Activating a shop application (P2-09, PRODUCT §15–16): one transaction under the admin scope, in the design's
@@ -105,6 +109,11 @@ export async function activateApplication(
       if (!countries.includes(approved.country)) {
         throw new AppError("VALIDATION", APPLICATION_MESSAGES.countryOff(approved.country));
       }
+      const currency = currencyOf(approved.country);
+      const shownProblem = shownCurrencyProblem(input.payment.shownCurrency, currency);
+      if (shownProblem) throw new AppError("VALIDATION", shownProblem);
+      const { taxNumber } = input;
+      if (taxNumber) assertTaxNumberAllowed(approved.country);
 
       // 2. The shop, live from today. The applicant's own phone is not the shop's public number (the owner sets
       //    that in Settings; DECISIONS 3 Dec "P2-09 build").
@@ -127,12 +136,17 @@ export async function activateApplication(
         { tx, slugFor: (code) => shopSlug(p.tradingName ?? p.businessName, code) },
       );
 
+      if (taxNumber) {
+        await setShopTaxNumber(scope, tx, { shopId, taxNumber });
+        await auditTaxNumber(tx, scope, { shopId, set: true, ip });
+      }
+
       // 3–5. NFC tag, loyalty programme v1, plan.
       const tag = await registerNfcTag(scope, { shopId, tagUid }, tx);
       await insertFirstProgramme(scope, tx, {
         shopId,
         // DI-03: "£15 off your bill" reads in the shop's own currency.
-        rules: templateRules(input.template, currencyOf(approved.country)),
+        rules: templateRules(input.template, currency),
       });
       await insertPlan(scope, tx, {
         shopId,
@@ -149,6 +163,7 @@ export async function activateApplication(
         shopId,
         kind: "activation",
         amountPence: input.payment.amountPence,
+        currency,
         method: input.payment.method,
         reference: input.payment.reference,
         paidOn: input.payment.paidOn,
@@ -166,6 +181,7 @@ export async function activateApplication(
         paymentId,
         supplyDate: input.payment.paidOn,
         description: planDescription(input.plan, input.startsOn, periodEnd),
+        currency,
         totalPence: input.payment.amountPence,
         settings,
         customer: {
@@ -177,12 +193,15 @@ export async function activateApplication(
             p.postcode,
             approved.country === "GB" ? null : countryName(approved.country),
           ]),
+          ...(taxNumber ? { taxNumber } : {}),
         },
         billingEmail: email,
       });
 
       // 9. Outbox: the invoice PDF (then its mail) and the activation mail with the invite link.
-      await writeOutbox(scope, tx, "pdf", "invoice", { invoiceId: invoice.id });
+      await writeOutbox(scope, tx, "pdf", invoicePdfJob(invoice.currency), {
+        invoiceId: invoice.id,
+      });
       await writeOutbox(scope, tx, "email", "shop-activated", { inviteId });
 
       // 10. Audit: ids and amounts, no personal data.
@@ -211,6 +230,7 @@ export async function activateApplication(
           shopId,
           kind: "activation",
           amountPence: input.payment.amountPence,
+          currency,
           method: input.payment.method,
           paidOn: input.payment.paidOn,
         },
@@ -224,6 +244,7 @@ export async function activateApplication(
         meta: {
           shopId,
           number: invoice.number,
+          currency,
           totalPence: invoice.totalPence,
           vatPence: invoice.vatPence,
         },

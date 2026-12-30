@@ -29,6 +29,7 @@ import { readOwnReferralCode, readReferralBonus } from "@/server/repos/referrals
 import { findJoinableShopCode } from "@/server/repos/shops";
 import { readOwnVault } from "@/server/repos/vault";
 import { readSetting } from "@/server/services/content-settings";
+import { joinAsks } from "@/server/services/join";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
 import { reviewHelpFor } from "@/server/services/review-help";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -179,7 +180,10 @@ export default async function ShopPage({
   if (!code || landing?.kind !== "live") return <PortalNotFound portal="customer" />;
   const name = landing.shop.name;
   // DI-02: null (UK numbers only, today's words) unless another country is on (IC-1).
-  const countries = await shopCountriesForRequest();
+  const [countries, asks] = await Promise.all([
+    shopCountriesForRequest(),
+    joinAsks(scope, { id: shopId, country: landing.shop.country }),
+  ]);
   const phoneHome =
     countries.length > 1 ? countryInText(phoneHomeOf(landing.shop.country, countries)) : null;
   return (
@@ -194,7 +198,8 @@ export default async function ShopPage({
         <JoinCta
           shopCode={code}
           shopName={name}
-          needsProfile={!member}
+          asks={asks}
+          today={londonYearMonth(now)}
           phoneHome={phoneHome}
           consent={{
             version: MARKETING_CONSENT_VERSION,

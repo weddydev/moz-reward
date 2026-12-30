@@ -1,5 +1,6 @@
 import "server-only";
 import { desc, eq, sql } from "drizzle-orm";
+import type { Currency } from "@/lib/money";
 import { LONDON_TZ } from "@/lib/time";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -12,6 +13,7 @@ import {
   shops,
 } from "@/server/db/schema";
 import { withScope } from "./_base";
+import { pdfKeySuffix } from "./invoices";
 
 /**
  * Credit notes (P2-12 step E, C-133). Migration 0062 holds the walls (owner/finance only, append-only, the
@@ -47,6 +49,7 @@ export type InvoiceForCredit = {
   number: string;
   shopId: string;
   totalPence: number;
+  currency: Currency;
   vatRateBps: number | null;
   supplier: InvoiceSupplier;
   customer: InvoiceCustomer;
@@ -71,6 +74,7 @@ export async function readInvoiceForCredit(
           number: invoices.number,
           shopId: invoices.shopId,
           totalPence: invoices.totalPence,
+          currency: invoices.currency,
           vatRateBps: invoices.vatRateBps,
           supplier: invoices.supplier,
           customer: invoices.customer,
@@ -158,6 +162,8 @@ export type CreditNoteListItem = {
   shopName: string;
   issuedOn: string;
   totalPence: number;
+  /** Its invoice's (a credit note has none of its own). */
+  currency: Currency;
   pdfReady: boolean;
 };
 
@@ -183,6 +189,7 @@ export async function listCreditNotes(
           shopName: sql<string>`coalesce(${shops.tradingName}, ${shops.name})`,
           issuedOn: creditNotes.issuedOn,
           totalPence: creditNotes.totalPence,
+          currency: invoices.currency,
           pdfReady: sql<boolean>`${creditNotes.pdfKey} IS NOT NULL`,
         })
         .from(creditNotes)
@@ -198,6 +205,8 @@ export async function listCreditNotes(
 export type CreditNoteRecord = CreditNoteRow & {
   invoiceNumber: string;
   invoiceIssuedOn: string;
+  /** The invoice's currency. */
+  currency: Currency;
 };
 
 /**
@@ -217,6 +226,7 @@ export async function readCreditNote(
           note: creditNotes,
           invoiceNumber: invoices.number,
           invoiceIssuedOn: invoices.issuedOn,
+          currency: invoices.currency,
         })
         .from(creditNotes)
         .innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId))
@@ -225,7 +235,12 @@ export async function readCreditNote(
     tx,
   );
   return row
-    ? { ...row.note, invoiceNumber: row.invoiceNumber, invoiceIssuedOn: row.invoiceIssuedOn }
+    ? {
+        ...row.note,
+        invoiceNumber: row.invoiceNumber,
+        invoiceIssuedOn: row.invoiceIssuedOn,
+        currency: row.currency,
+      }
     : null;
 }
 
@@ -243,6 +258,13 @@ export async function recordCreditNotePdf(
   );
 }
 
-/** A credit note PDF's one key in the private bucket (the shop archive never lists `credit-notes/`). */
-export const creditNotePdfKey = (row: { id: string; shopId: string }): string =>
-  `credit-notes/${row.shopId}/${row.id}.pdf`;
+/**
+ * A credit note PDF's one key in the private bucket (the shop archive never lists `credit-notes/`), with its invoice's
+ * currency when that isn't pounds (as `invoicePdfKey`).
+ */
+export const creditNotePdfKey = (row: { id: string; shopId: string; currency: Currency }): string =>
+  `credit-notes/${row.shopId}/${row.id}${pdfKeySuffix(row.currency)}.pdf`;
+
+/** As `invoicePdfJob`. */
+export const creditNotePdfJob = (currency: Currency): "credit-note" | "credit-note-intl" =>
+  currency === "GBP" ? "credit-note" : "credit-note-intl";

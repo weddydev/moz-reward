@@ -116,6 +116,13 @@ const P508_R_CEILINGS: Readonly<Record<string, number>> = {
   me: 213.6,
 };
 
+/** Two dashboard pages about 1% over after the countries (human talha.syed, 29 Dec). Overrides both lists above. */
+const IC_ACCEPTED = "DECISIONS 2026-12-29 Two dashboard pages 1% over (human)";
+const IC_CEILINGS: Readonly<Record<string, number>> = {
+  dashboard: 208.7,
+  "dashboard-requests": 215.5,
+};
+
 /** Routes inside the 15% judgment zone on initial JS (CLAUDE.md §3: Claude's call, one DECISIONS line). */
 const P508_JUDGMENT_BY = "DECISIONS 2026-12-16 P5-08 judgment-zone routes";
 /** DI-06: the install pages' initial JS, over the 140 KB band by the shared shell (~140 KB on its own). */
@@ -599,6 +606,9 @@ for (const route of ROUTES) {
   const rebased = P508_R_CEILINGS[route.name];
   if (rebased !== undefined)
     route.accepted = { ...route.accepted, jsGzipBytes: { max: rebased * 1024, by: P508_R } };
+  const countries = IC_CEILINGS[route.name];
+  if (countries !== undefined)
+    route.accepted = { ...route.accepted, jsGzipBytes: { max: countries * 1024, by: IC_ACCEPTED } };
   if (P508_JUDGMENT.has(route.name))
     route.judgment = { ...route.judgment, jsGzipBytes: P508_JUDGMENT_BY };
 }

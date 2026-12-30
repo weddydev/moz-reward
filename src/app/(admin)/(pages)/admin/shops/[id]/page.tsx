@@ -5,16 +5,18 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { KpiCard } from "@/components/ui/KpiCard";
-import { poundsText } from "@/features/admin/billing-view";
 import { SendPasswordLink } from "@/features/admin/password-link/PasswordLinkDialog";
 import { passwordLinkNote } from "@/features/admin/password-link/view";
+import { saveShopTaxNumberAction } from "@/features/admin/shops/actions";
 import { ResetTwoStep } from "@/features/admin/shops/ResetTwoStep";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { categoryLabel } from "@/features/landing/view";
+import { TaxNumberCard } from "@/features/settings/TaxNumberCard";
 import { formatDay } from "@/lib/billing";
 import { formatDate, formatTime } from "@/lib/format-date";
+import { formatMoney } from "@/lib/money";
 import { adminShopActionProblem, closureRedeemUntil } from "@/lib/shop-admin";
 import { type ResetLink, resetLinkState, type ResetLinkState } from "@/lib/staff-second-factor";
 import { isAppError } from "@/server/errors";
@@ -25,6 +27,7 @@ import {
   SHOP_CLOSERS,
   SHOP_KPI_DAYS,
 } from "@/server/services/admin-shops";
+import { readShopTaxNumber } from "@/server/services/shop-tax-number";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Shop" };
@@ -151,6 +154,9 @@ export default async function AdminShopPage({
   const name = p.tradingName ?? p.name;
   const status = SHOP_STATUS[p.status];
   const archived = p.archivedAt !== null;
+  // IC-5: with the billing facts (admin owner only), for a shop outside the UK whose invoices can still come.
+  const hasTaxNumber = page.billing !== null && p.country !== "GB" && !archived;
+  const taxNumber = hasTaxNumber ? await readShopTaxNumber(scope, p.id) : null;
   const allowed = (action: "suspend" | "restore" | "close"): boolean =>
     !archived && adminShopActionProblem(action, p.status) === null;
 
@@ -303,7 +309,7 @@ export default async function AdminShopPage({
                           {METHOD[pay.method] ?? pay.method}
                         </span>
                         <span className="font-semibold tabular-nums">
-                          £{poundsText(pay.amountPence)}
+                          {formatMoney(pay.amountPence, pay.currency)}
                         </span>
                       </li>
                     ))}
@@ -327,7 +333,7 @@ export default async function AdminShopPage({
                           {inv.number}
                         </FileDownloadButton>
                         <span className="tabular-nums">
-                          {formatDay(inv.issuedOn)} · £{poundsText(inv.totalPence)}
+                          {formatDay(inv.issuedOn)} · {formatMoney(inv.totalPence, inv.currency)}
                         </span>
                       </li>
                     ))}
@@ -335,6 +341,10 @@ export default async function AdminShopPage({
                 </div>
               ) : null}
             </Section>
+          ) : null}
+
+          {hasTaxNumber ? (
+            <TaxNumberCard shopId={p.id} initial={taxNumber ?? ""} save={saveShopTaxNumberAction} />
           ) : null}
 
           <Section id="shop-suspensions" title="Suspensions">

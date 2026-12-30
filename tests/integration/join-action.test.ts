@@ -8,6 +8,7 @@ import {
   TOO_MANY_NEW_SHOPS,
 } from "@/features/join/profile-input";
 import { normaliseShopCode } from "@/lib/codes";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -116,6 +117,7 @@ const call = (
       shopCode,
       marketingOptIn: over.marketingOptIn ?? false,
       consentVersion: over.consentVersion ?? MARKETING_CONSENT_VERSION,
+      termsVersion: TERMS_OF_USE_VERSION,
       consentShopName: over.consentShopName ?? (await shownName(shopCode)),
       profile: over.profile === null ? null : { ...PROFILE, ...over.profile },
     }),

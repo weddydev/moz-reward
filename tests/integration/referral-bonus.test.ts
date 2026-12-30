@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { newId } from "@/lib/id";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { REFERRAL_FLAG_RULES, REFERRER_MONTHLY_CAP } from "@/lib/referrals";
@@ -734,7 +735,9 @@ describe("[P3-11] reversal of the qualifying award, the full path, and the ledge
           consentVersion: MARKETING_CONSENT_VERSION,
           consentShopName: w.shop.tradingName ?? w.shop.name,
           phoneCountries: ["GB"],
-          profile: { fullName: "Ria Shah", phone: "+447400123458", birthday: null },
+          termsVersion: TERMS_OF_USE_VERSION,
+          born: null,
+          profile: { fullName: "Ria Shah", phone: "+447400123458", birthday: null, over13: true },
           referralCode: code,
         },
         tx,

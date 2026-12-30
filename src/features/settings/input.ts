@@ -51,6 +51,9 @@ export const businessInput = z
   .object({ shopId: uuid, googlePlaceId: z.string().max(300), vatNumber: z.string().max(40) })
   .strict();
 
+/** IC-5: a loose ceiling only, the service gives the friendly message. */
+export const taxNumberInput = z.object({ shopId: uuid, taxNumber: z.string().max(200) }).strict();
+
 const link = z
   .string()
   .max(SOCIAL_LINK_MAX + 20)

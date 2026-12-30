@@ -19,7 +19,7 @@ These are product rules the code must enforce. They are not legal advice; the cl
 ## 2. Personal data (UK GDPR, DPA 2018, Data (Use and Access) Act 2025)
 
 - Privacy notice explains: what we collect, why, sharing with the joined shop (name, phone, member ID, visit history, birthday day+month if given), retention, rights.
-- Data export and deletion available in-app; admin queue tracks deadlines (1 month).
+- Data export and deletion available in-app; admin queue tracks deadlines (1 month, or 30 days if sooner).
 - Minimise: no precise location stored; birthday day+month only; the birth month and year asked by the 18+ check are checked once and not stored (only the flag and its date); phone not shown in share cards or public pages.
 - Shops are told (Shop Terms) how they may use customer data (only for their own loyalty/offers, no export for other purposes). Customer list export is owner-only, 2FA re-auth, audit-logged.
 
@@ -78,7 +78,7 @@ A DPIA is completed **before Phase 1 goes live** to real customers. It covers at
 ### 2.5 Complaints (Data (Use and Access) Act 2025)
 
 - A data protection complaints process: in-app and email route, acknowledgement within 30 days, decision without undue delay, records kept.
-- The privacy notice explains how to complain to us and then to the ICO.
+- The privacy notice explains how to complain to us and then to the ICO. It names one contact for privacy questions and complaints, for every country (IC-4; `operator.ts`, a placeholder until the client gives the name). Outside the UK it names the local body: SDAIA (Saudi Arabia), the Data Protection Board (India, from 13 May 2027), none for Pakistan.
 
 ### 2.6 Retention schedule
 
@@ -106,7 +106,7 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Receipts and receipt PDFs | With the shop's records; removed with the shop's receipts when the shop is closed or deleted |
 | Receipt photos | 12 months |
 | Audit logs | 2 years (monthly partitions; dropping a partition is the only removal, and only once the hourly write-once export has covered that month with a matching row count, P5-07). The exported copy (hourly objects in the locked audit bucket, the same scrubbed rows) is kept 25 months by the bucket's lock rule and lifecycle, then deleted |
-| Application logs | 30 days |
+| Application logs | 180 days (IC-4: India's CERT-In asks for 180, and one journal serves every country; the server's own sign-in log is in it too) |
 | Backups (dumps, base backups and WAL) | 35 days |
 | Shop invoices and payment records | 6 years (accounting) |
 | Saved offers | A customer's bookmarks: 30 days after the offer ends (or is stopped or removed); deleted at once on erasure or when the customer removes one |
@@ -122,12 +122,13 @@ Defaults — solicitor to confirm. Removal is a scheduled job per row, except au
 | Inactive customer accounts | Reviewed at 24 months of inactivity (no sign-in, no visit or redemption): flagged for an admin, who may open an erasure request (notice, then erasure); never deleted automatically |
 | Copies on the customer's own phone | For use without signal: the member card with its latest QR token and a short copy of the Wallet, not used after a day and deleted the next time the app opens after that; up to 60 of the app's own sample shop photos. The card, the Wallet copy and the sample photos are all removed at sign-out, when a page loads signed out, and when another account signs in (P5-02, P5-13); notifications still showing from the app are closed at sign-out (P5-14). The `moz-push` cookie (this browser had notifications on for this sign-in; no personal data readable in it): 30 days at most |
 | Password reset links | 30 days after a shop team member or admin asked for one: ids, times and the token's hash, never the address (P5-14) |
+| Tax number saved for a shop outside the UK | Until the shop removes it, or 30 days after the shop closes; the copy printed on an invoice stays with the invoice (IC-5) |
 
 ### 2.7 Ledger, erasure and DSAR
 
 - The ledger holds no personal data: membership / subject IDs only. Receipts carry the approving staff member's initials (at most 3 letters), kept after that staff member's erasure.
 - **Erasure** anonymises the user and the customer profile (name, email, phone ciphertext, birthday, the 18+ flag and its date, any under-18 answer's date). Ledger and audit rows stay, pseudonymous.
-- **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request.
+- **Deletion cascade**: marketplace listings removed; feedback text redacted; live redeem and claim codes voided; sessions and push subscriptions revoked; a sole shop owner must transfer or close the shop first; backups age out within 35 days. Completed within 1 month of the request, or 30 days if sooner.
 - **DSAR export scope**: profile, memberships, ledger, requests (incl. a reject's preset reason and the shop's note), receipts (incl. their PDFs), rewards, redemptions, claims, feedback, listings, reveal logs, notifications, consents, devices, fraud flags (where lawful to disclose), notes about the customer, referrals and invite codes (P3-11), moderation records (P4-04: reports the customer made, decisions about their listings or seller profile with their appeals, strikes, a suspension and removed-listing snapshots; never the reporter's or the moderator's identity).
 - Google Play requires a public web URL for account deletion: `/delete-account` (PRODUCT.md §17).
 
@@ -158,7 +159,7 @@ Device signals (fingerprint hash, user agent, IP hash) are used **only** for fra
 - EXIF/GPS metadata stripped from every upload before it is served.
 - Moderation queue with recorded decisions (`moderation_actions`); illegal items removed on sight.
 - Prohibited items enforced by keyword filter + review (list maintained in admin content settings): weapons and bladed items, crossbows, air guns, replica firearms, ammunition, fireworks; tobacco, vapes, e-liquids, alcohol; medicines, prescription items, controlled drugs, paraphernalia, cure claims; live animals; counterfeit/replica goods, pirated software/media; stolen goods, ID documents, bank cards, accounts/logins; adult products/services; recalled/unsafe products, used child car seats and helmets; event tickets, gift cards, vouchers; loans, investments, crypto, gambling, jobs with upfront fees; hazardous chemicals, gas canisters, ivory/protected wildlife.
-- 18+ confirmation required to list AND to reveal a number; business sellers labelled and show business name and address.
+- 18+ confirmation required to list AND to reveal a number; business sellers labelled and show business name and address. The Market is UK only (IC-4): closed to customers whose shops are all outside the UK.
 - **No payments in the app** (keeps the platform outside HMRC digital platform reporting rules as a listing/advertising-only site). Adding payments later requires a compliance review.
 - Marketplace Rules, Prohibited Items and Reporting and Complaints pages (marked for solicitor review) **ship with the marketplace in Phase 4**. The marketplace cannot go live without them.
 - Keep records needed for the Online Safety Act assessments: the illegal-content risk assessment AND the children's-access assessment (the client completes both; you provide draft templates in `docs/legal-templates/` in Phase 4).
@@ -171,14 +172,14 @@ Device signals (fingerprint hash, user agent, IP hash) are used **only** for fra
 
 ## 6. Offers and advertising (CAP Code, DMCC unfair practices)
 
-- Featured placements always labelled "Featured".
+- Featured placements are paid and always labelled "Featured · Ad", in every country (IC-4).
 - Countdown/expiry text must reflect the real end time.
 - Admin can remove misleading offers; Shop Terms make shops responsible for accuracy.
 
 ## 7. Children
 
-- Customer app 13+: a required "I am 13 or over" declaration at sign-up; without it no profile is stored.
-- The 18+ confirmation asks for the birth month and year once (P4-03): they are checked against this month (UK time) and not stored; only the 18+ flag (`is_adult_confirmed` + date) is kept, or for an under-18 answer only the date it was given (12 months, so the customer isn't asked again; an under-13 answer is told "Moz Rewards is for people aged 13 or over"). The flag is never shown to shops or used for segments, offers or ads.
+- Customer app 13+: a required "I am 13 or over" declaration at sign-up; without it no profile is stored. Outside the UK it is 18+ (IC-4): joining a shop there, or using a mobile number from there, needs the 18+ confirmation instead (India asks for a parent's proven consent under 18; we don't build that).
+- The 18+ confirmation asks for the birth month and year once (P4-03): they are checked against this month (UK time) and not stored; only the 18+ flag (`is_adult_confirmed` + date) is kept, or for an under-18 answer only the date it was given (12 months, so the customer isn't asked again; at a first join nothing is kept, only the sign-in account remains; an under-13 answer is told "Moz Rewards is for people aged 13 or over"). The flag is never shown to shops or used for segments, offers or ads.
 - Age-restricted offers (alcohol, etc.) are hidden unless 18+ is confirmed.
 - Marketplace listing AND number reveal require 18+ confirmation.
 - Leaderboard is opt-in; names of anyone not 18+ confirmed are always hidden (anonymous handle).

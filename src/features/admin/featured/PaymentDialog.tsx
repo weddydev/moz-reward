@@ -6,7 +6,7 @@ import { ResponsiveDialog } from "@/components/ui/ResponsiveDialog";
 import { Select } from "@/components/ui/Select";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
-import { parsePounds } from "../billing-view";
+import { amountLabel, amountProblem, parseAmount } from "../billing-view";
 import { recordFeaturedPaymentAction } from "./actions";
 import { METHOD_LABELS, type PaymentMethod, type SlotRowView } from "./rows";
 
@@ -24,8 +24,8 @@ const FIELD_OF: Readonly<Record<string, string>> = {
 };
 
 /**
- * Recording a Featured slot's payment by hand (P3-13, like a plan's; DECISIONS 5 Dec "P3-13"): amount in pounds,
- * method, optional reference, the day it was paid (not in the future). Recorded once; no invoice.
+ * Recording a Featured slot's payment by hand (P3-13, like a plan's; DECISIONS 5 Dec "P3-13"): amount in the
+ * shop's currency, method, optional reference, the day it was paid (not in the future). Recorded once; no invoice.
  */
 export function PaymentDialog({
   slot,
@@ -51,9 +51,9 @@ export function PaymentDialog({
 
   async function save(): Promise<void> {
     setFormError(null);
-    const amountPence = parsePounds(amount);
+    const amountPence = parseAmount(amount, slot.currency);
     if (amountPence === null) {
-      setErrors({ amount: "Enter the amount paid in pounds, like 120.00." });
+      setErrors({ amount: amountProblem(slot.currency, 120) });
       setTries((t) => t + 1);
       return;
     }
@@ -61,7 +61,13 @@ export function PaymentDialog({
     const res = await callAction(() =>
       recordFeaturedPaymentAction({
         slotId: slot.id,
-        payment: { amountPence, method, reference: reference.trim() || null, paidOn },
+        payment: {
+          amountPence,
+          shownCurrency: slot.currency,
+          method,
+          reference: reference.trim() || null,
+          paidOn,
+        },
       }),
     );
     setBusy(false);
@@ -102,7 +108,7 @@ export function PaymentDialog({
         }}
       >
         <TextField
-          label="Amount paid (£)"
+          label={amountLabel("Amount paid", slot.currency)}
           inputMode="decimal"
           autoComplete="off"
           value={amount}

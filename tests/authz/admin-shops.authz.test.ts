@@ -14,8 +14,13 @@ vi.mock("next/headers", () => ({
 
 const { exitViewAsAction, startViewAsAction } =
   await import("@/features/admin/shops/view-as-actions");
-const { closeShopAction, restoreShopAction, stepUpForShopCloseAction, suspendShopAction } =
-  await import("@/features/admin/shops/actions");
+const {
+  closeShopAction,
+  restoreShopAction,
+  saveShopTaxNumberAction,
+  stepUpForShopCloseAction,
+  suspendShopAction,
+} = await import("@/features/admin/shops/actions");
 
 const { resetStaffTwoStepAction, stepUpForStaffTwoStepResetAction } =
   await import("@/features/admin/shops/reset-two-step-actions");
@@ -75,6 +80,12 @@ authzMatrix("restoreShopAction", {
   allow: ACTORS,
   allowCodes: ["NOT_FOUND"],
   run: () => restoreShopAction({ shopId: newId(), reason: REASON }),
+});
+
+authzMatrix("saveShopTaxNumberAction", {
+  allow: ["admin_owner", "admin_finance"],
+  allowCodes: ["NOT_FOUND"],
+  run: () => saveShopTaxNumberAction({ shopId: newId(), taxNumber: "" }),
 });
 
 authzMatrix("stepUpForShopCloseAction", {

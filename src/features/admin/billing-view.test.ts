@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { type Currency, LISTING_PRICE_MAX } from "@/lib/money";
+import { NO_PLAN_PRICES, planPrice } from "@/lib/plan-prices";
 import {
   activationDefaults,
+  amountLabel,
+  amountProblem,
+  amountUnit,
   checklist,
-  parsePounds,
+  parseAmount,
   parseVatPercent,
   planStanding,
   templateFor,
@@ -54,18 +59,56 @@ describe("[P2-09] admin billing view helpers", () => {
   });
 
   it("[P2-09] pounds typed by an admin → pence; anything odd is null", () => {
-    expect(parsePounds("19")).toBe(1900);
-    expect(parsePounds("£19.00")).toBe(1900);
-    expect(parsePounds(" 299.5 ")).toBe(29950);
-    expect(parsePounds("1,299.99")).toBe(129999);
-    expect(parsePounds("0.01")).toBe(1);
-    expect(parsePounds("0")).toBeNull();
-    expect(parsePounds("")).toBeNull();
-    expect(parsePounds("19.999")).toBeNull();
-    expect(parsePounds("-5")).toBeNull();
-    expect(parsePounds("abc")).toBeNull();
-    expect(parsePounds("100000.01")).toBeNull();
-    expect(parsePounds("100000")).toBe(10_000_000);
+    expect(parseAmount("19", "GBP")).toBe(1900);
+    expect(parseAmount("£19.00", "GBP")).toBe(1900);
+    expect(parseAmount(" 299.5 ", "GBP")).toBe(29950);
+    expect(parseAmount("1,299.99", "GBP")).toBe(129999);
+    expect(parseAmount("0.01", "GBP")).toBe(1);
+    expect(parseAmount("0", "GBP")).toBeNull();
+    expect(parseAmount("", "GBP")).toBeNull();
+    expect(parseAmount("19.999", "GBP")).toBeNull();
+    expect(parseAmount("-5", "GBP")).toBeNull();
+    expect(parseAmount("abc", "GBP")).toBeNull();
+    expect(parseAmount("100000.01", "GBP")).toBeNull();
+    expect(parseAmount("100000", "GBP")).toBe(10_000_000);
+  });
+
+  it("[IC-5] an amount is read in the shop's currency, with its sign or without, up to its own limit", () => {
+    expect(parseAmount("SAR 1,250.5", "SAR")).toBe(125_050);
+    expect(parseAmount("sar 95", "SAR")).toBe(9_500);
+    expect(parseAmount("₹ 1250", "INR")).toBe(125_000);
+    expect(parseAmount("1250", "PKR")).toBe(125_000);
+    expect(parseAmount("2,00,000", "INR")).toBe(20_000_000);
+    for (const [currency, max] of Object.entries(LISTING_PRICE_MAX) as [Currency, number][]) {
+      expect(parseAmount(String(max / 100), currency)).toBe(max);
+      expect(parseAmount(`${String(max / 100)}.01`, currency)).toBeNull();
+      expect(parseAmount("1.234", currency)).toBeNull();
+      expect(parseAmount("0", currency)).toBeNull();
+    }
+    // Another currency's sign is never dropped: £299 must not become SAR 299.
+    expect(parseAmount("£299", "SAR")).toBeNull();
+    expect(parseAmount("SAR 299", "GBP")).toBeNull();
+    expect(amountUnit("GBP")).toBe("pounds");
+    expect(amountUnit("SAR")).toBe("Saudi riyals");
+    expect(amountUnit("INR")).toBe("Indian rupees");
+  });
+
+  it("[IC-5] labels, refusals and listed prices name the currency; no pound price is offered abroad", () => {
+    expect(amountLabel("Amount paid", "GBP")).toBe("Amount paid (£)");
+    expect(amountLabel("Amount paid", "INR")).toBe("Amount paid (₹)");
+    expect(amountProblem("GBP", 19)).toBe("Enter the amount paid in pounds, like 19.00.");
+    expect(amountProblem("PKR", 120)).toBe(
+      "Enter the amount paid in Pakistani rupees, like 24000.00.",
+    );
+    expect(planPrice("monthly", "GBP", NO_PLAN_PRICES)).toBe(1900);
+    expect(planPrice("lifetime", "GBP", NO_PLAN_PRICES)).toBe(29_900);
+    expect(planPrice("monthly", "SAR", NO_PLAN_PRICES)).toBeNull();
+  });
+
+  it("[IC-5] the activation form opens with the saved price, or an empty amount when none is set", () => {
+    expect(activationDefaults("monthly", "2026-12-29", 9_500).amount).toBe("95.00");
+    expect(activationDefaults("lifetime", "2026-12-29", 2_999_900).amount).toBe("29999.00");
+    expect(activationDefaults("monthly", "2026-12-29", null).amount).toBe("");
   });
 
   it("[P2-09] VAT rate as a percentage ↔ basis points", () => {
@@ -83,14 +126,18 @@ describe("[P2-09] admin billing view helpers", () => {
   });
 
   it("[P2-09] activation defaults: the applied plan, today, one month, the listed price", () => {
-    expect(activationDefaults("monthly", "2026-12-03")).toEqual({
+    expect(
+      activationDefaults("monthly", "2026-12-03", planPrice("monthly", "GBP", NO_PLAN_PRICES)),
+    ).toEqual({
       plan: "monthly",
       startsOn: "2026-12-03",
       expiresOn: "2027-01-03",
       amount: "19.00",
       paidOn: "2026-12-03",
     });
-    expect(activationDefaults("lifetime", "2026-01-31")).toEqual({
+    expect(
+      activationDefaults("lifetime", "2026-01-31", planPrice("lifetime", "GBP", NO_PLAN_PRICES)),
+    ).toEqual({
       plan: "lifetime",
       startsOn: "2026-01-31",
       expiresOn: "",
@@ -98,7 +145,10 @@ describe("[P2-09] admin billing view helpers", () => {
       paidOn: "2026-01-31",
     });
     // The month's end clamps (31 Jan → 28 Feb).
-    expect(activationDefaults("monthly", "2026-01-31").expiresOn).toBe("2026-02-28");
+    expect(
+      activationDefaults("monthly", "2026-01-31", planPrice("monthly", "GBP", NO_PLAN_PRICES))
+        .expiresOn,
+    ).toBe("2026-02-28");
   });
 
   it("[P2-09] plan standing: lifetime, active, expiring (≤ 14 days), grace (7 days), lapsed; closed shops say so", () => {
@@ -147,6 +197,7 @@ describe("[P2-09] admin billing view helpers", () => {
 
   it("[P2-09] activation checklist follows the form; nothing is ticked by default but the template", () => {
     const empty = checklist({
+      currency: "GBP",
       settingsReady: false,
       amount: "",
       paidOn: "",
@@ -157,6 +208,7 @@ describe("[P2-09] admin billing view helpers", () => {
     });
     expect(empty.map((i) => i.done)).toEqual([false, false, false, false]);
     const full = checklist({
+      currency: "GBP",
       settingsReady: true,
       amount: "19.00",
       paidOn: "2026-12-03",
@@ -175,6 +227,7 @@ describe("[P2-09] admin billing view helpers", () => {
     // Lifetime needs no expiry.
     expect(
       checklist({
+        currency: "GBP",
         settingsReady: true,
         amount: "299",
         paidOn: "2026-12-03",
@@ -187,6 +240,7 @@ describe("[P2-09] admin billing view helpers", () => {
     // A bad amount isn't a recorded payment.
     expect(
       checklist({
+        currency: "GBP",
         settingsReady: true,
         amount: "abc",
         paidOn: "2026-12-03",

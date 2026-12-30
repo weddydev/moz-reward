@@ -5,6 +5,7 @@
 
 export const BIRTHDAY_INVALID = "Please choose a real day and month, or leave both empty.";
 export const OVER_13_REQUIRED = "Please confirm you're 13 or over to join.";
+export const TERMS_REQUIRED = "Please agree to the Terms of Use to join.";
 export const TOO_MANY_NEW_SHOPS = "You've joined a lot of shops today. Please try again tomorrow.";
 
 /** Same bound as the `customer_profiles_full_name_length` CHECK (characters, after cleaning). */

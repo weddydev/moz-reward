@@ -1,3 +1,5 @@
+import { FEATURED_LABEL } from "@/lib/offers/feed";
+import { TERMS_BY_COUNTRY } from "./countries";
 import { OPERATOR } from "./operator";
 import type { LegalPage } from "./types";
 
@@ -11,8 +13,8 @@ export const TERMS_OF_USE: LegalPage = {
   title: "Terms of Use",
   summary:
     "The rules for using Moz Rewards as a customer: your account, collecting gold at shops, rewards, offers, the Market and the game.",
-  updated: "13 Dec 2026",
-  version: "2026-12-13",
+  updated: "29 Dec 2026",
+  version: "2026-12-29",
   draft: true,
   sections: [
     {
@@ -20,7 +22,7 @@ export const TERMS_OF_USE: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: `Moz Rewards is run by ${OPERATOR.legalName} (${OPERATOR.address}; company number ${OPERATOR.companyNumber}). These terms apply when you use the Moz Rewards app or website as a customer. Shops on Moz Rewards agree to separate Shop Terms. By creating an account you accept these terms.`,
+          text: `Moz Rewards is run by ${OPERATOR.legalName} (${OPERATOR.address}; company number ${OPERATOR.companyNumber}). These terms apply when you use the Moz Rewards app or website as a customer. Shops on Moz Rewards agree to separate Shop Terms. By creating an account you accept these terms. We ask you to confirm it before you join your first shop, and again when you join another after these terms have changed.`,
         },
         { kind: "see", text: "How we use your data: Privacy Policy", slug: "privacy-policy" },
       ],
@@ -31,10 +33,11 @@ export const TERMS_OF_USE: LegalPage = {
         {
           kind: "list",
           items: [
-            "You must be 13 or over. Some features (the Market, age-restricted offers, review help) need you to confirm you are 18 or over.",
+            "In the UK you must be 13 or over. If a shop you join is outside the UK, or your mobile number isn't a UK one, you must be 18 or over.",
+            "Some features (the Market, age-restricted offers, review help) need you to confirm you are 18 or over.",
             "You sign in with Google or with a link we email you. Keep your email account secure: anyone who can open your email can sign in as you.",
             "One account per person. Your account works at every shop on Moz Rewards; your member ID and member QR code identify you at the counter.",
-            "Give your real name and your own UK mobile number. Shops use them to recognise you.",
+            "Give your real name and your own mobile number. Shops use them to recognise you.",
             "You can delete your account at any time (see the Privacy Policy). Unredeemed rewards are lost when you do.",
           ],
         },
@@ -75,7 +78,7 @@ export const TERMS_OF_USE: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: 'Shops publish offers in the Offers feed and may send private offers to their members. The shop is responsible for each offer and its terms. Paid placements are labelled "Featured". Age-restricted offers are shown only to customers who have confirmed they are 18 or over. We may remove an offer that is misleading or breaks our rules.',
+          text: `Shops publish offers in the Offers feed and may send private offers to their members. The shop is responsible for each offer and its terms. Paid placements are labelled "${FEATURED_LABEL}". Age-restricted offers are shown only to customers who have confirmed they are 18 or over. We may remove an offer that is misleading or breaks our rules.`,
         },
       ],
     },
@@ -98,7 +101,7 @@ export const TERMS_OF_USE: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: "The Market lets adults list items and contact sellers by phone. We don't take part in any sale: there are no payments in the app, and any deal is between buyer and seller. Listings must follow the Marketplace Rules.",
+          text: "The Market is UK only. It lets adults list items and contact sellers by phone. We don't take part in any sale: there are no payments in the app, and any deal is between buyer and seller. Listings must follow the Marketplace Rules.",
         },
         { kind: "see", text: "Marketplace Rules", slug: "marketplace-rules" },
       ],
@@ -136,6 +139,7 @@ export const TERMS_OF_USE: LegalPage = {
         },
       ],
     },
+    ...TERMS_BY_COUNTRY,
     {
       heading: "Contact and law",
       blocks: [

@@ -10,7 +10,7 @@
 | Public web page `/delete-account` | Explains what is deleted, asks the person to sign in, then starts the same deletion. Works without the Android app (required by Google Play) |
 | Email or message to support, or a request made to a shop | An administrator opens the request in the admin panel (P2-13). A shop passes it to the platform within 2 working days |
 
-Every request gets a row in the admin queue with a due date of **one month** from receipt. The period can be extended by up to two further months for a complex request, and the person is told within the first month.
+Every request gets a row in the admin queue with a due date of **one month** from receipt, or 30 days if that is sooner (Saudi Arabia's limit; one rule for everyone). The date counts from the day the row is made, so an emailed request, or one a shop passes on, is logged **the day it arrives**. The period can be extended by up to two further months for a complex request, and the person is told within the first month.
 
 ## 2. Checking who is asking
 
@@ -22,7 +22,7 @@ Delivered as JSON and CSV, built by a background job, with a download link by em
 
 | Category | Included |
 |---|---|
-| Profile | Name, email, phone, member ID, birthday day and month, 18+ flag and date, preferences |
+| Profile | Name, email, phone, member ID, birthday day and month, 18+ flag and date, preferences, Terms of Use version and date |
 | Age check | The date of an under-18 answer, if one is held (P4-03; no birth data is stored) |
 | Memberships | Shops joined, dates, progress, tier, streak |
 | Consents | Every marketing opt-in change: when, how, wording version |
@@ -63,7 +63,7 @@ Completed within **30 days** of the request. The person is signed out at once.
 
 | Data | What happens |
 |---|---|
-| User account and customer profile | Anonymised: name, email, phone (ciphertext and lookup hash), birthday, the 18+ flag and its date removed |
+| User account and customer profile | Anonymised: name, email, phone (ciphertext and lookup hash), birthday, the 18+ flag and its date removed. The Terms of Use version and its date stay (IC-4: they name nobody) |
 | Under-18 answer date (P4-03) | Deleted |
 | Reveal logs (P4-03) | Kept pseudonymous (ids, day and time only) until their 12 months end, whichever side was erased (safety; C-215) |
 | Sessions and push subscriptions | Revoked at once |

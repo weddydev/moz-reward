@@ -133,7 +133,7 @@ Route handlers (SSE, uploads) follow the same steps plus `Origin` checks for mut
 - `pino` structured logs: `requestId`, `userId` (hashed), `shopId`, `action`, `durationMs`, `result`.
 - Redaction list enforced: tokens, cookies, phone, email, codes, `authorization` headers.
 - Sentry: errors with request ID, release, environment; PII scrubbing on.
-- Logs are shipped off-host (30-day retention). Metrics (OpenTelemetry, Prometheus-compatible): latency/errors per route and action, DB pool use, queue depth and lag, job failures, outbox age, SSE connections. Traces across web → DB → queue. Dashboards per SLO; alerts route to on-call (ARCHITECTURE §11). Built in P0-13, not at launch.
+- Logs are shipped off-host (180-day retention). Metrics (OpenTelemetry, Prometheus-compatible): latency/errors per route and action, DB pool use, queue depth and lag, job failures, outbox age, SSE connections. Traces across web → DB → queue. Dashboards per SLO; alerts route to on-call (ARCHITECTURE §11). Built in P0-13, not at launch.
 
 ## 14. Dependencies
 

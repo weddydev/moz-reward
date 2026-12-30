@@ -1,9 +1,11 @@
 "use server";
 
 import { INVOICE_SETTINGS_INPUT, RENEWAL_INPUT } from "@/lib/billing";
+import { PLAN_PRICES_INPUT } from "@/lib/plan-prices-input";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole } from "@/server/authz";
 import { recordRenewal, saveInvoiceSettings } from "@/server/services/billing";
+import { savePlanPrices } from "@/server/services/plan-prices";
 
 /**
  * Plans & payments (P2-09): a renewal payment is the admin owner's or finance's (no step-up: it grants no access;
@@ -25,4 +27,13 @@ export const saveInvoiceSettingsAction = defineAction({
   authorize: (_input, p) => requireAdminRole(["owner"], p),
   rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
   handler: (input, scope, { ip }) => saveInvoiceSettings(scope, input, ip),
+});
+
+/** The prices outside the UK (IC-5): what `/join` shows and the forms start from. The admin owner's alone. */
+export const savePlanPricesAction = defineAction({
+  name: "plans.prices",
+  input: PLAN_PRICES_INPUT,
+  authorize: (_input, p) => requireAdminRole(["owner"], p),
+  rateLimit: { max: 10, windowSec: 60, failMode: "closed" },
+  handler: (input, scope, { ip }) => savePlanPrices(scope, input, ip),
 });

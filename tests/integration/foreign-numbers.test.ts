@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import { updateMyProfileAction } from "@/features/me/actions";
+import { AGE_MESSAGES } from "@/lib/age";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { ADMIN_CODE_HINT, DEMO_MOBILE_ONLY, UK_MOBILE_ONLY } from "@/lib/mobile-copy";
 import { getAuth } from "@/server/auth/auth";
@@ -69,6 +71,12 @@ async function errorOf(run: () => Promise<unknown>): Promise<AppError> {
   }
   throw new Error("expected an AppError");
 }
+
+const confirmedAdult = (userId: string) =>
+  db()
+    .update(customerProfiles)
+    .set({ isAdultConfirmed: true, adultConfirmedAt: new Date() })
+    .where(eq(customerProfiles.userId, userId));
 
 async function memberWith(phone: string, shopId?: string) {
   const user = await makeUser({ password: null });
@@ -149,6 +157,13 @@ describe("[DI-02] Edit profile keeps a number that wasn't touched (item 1)", () 
       error: { code: "REAUTH_REQUIRED" },
     });
     expect((await stored(m.userId))?.hash).toBe(phoneBlindIndex("+917400123456"));
+    // [IC-4] A new number from outside the UK is for people who confirmed they are 18 or over.
+    expect(await save(m.userId, "+966 50 123 4567")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", fieldErrors: { phone: [AGE_MESSAGES.numberNeedsAdult] } },
+    });
+    expect((await stored(m.userId))?.hash).toBe(phoneBlindIndex("+917400123456"));
+    await confirmedAdult(m.userId);
     expect(await save(m.userId, "+966 50 123 4567")).toMatchObject({
       ok: true,
       data: { fields: ["phone"] },
@@ -308,6 +323,8 @@ describe("[DI-02] every country switched off with a Saudi member present (item 5
         shopCode: shop.shopCode,
         marketingOptIn: false,
         consentVersion: MARKETING_CONSENT_VERSION,
+        termsVersion: TERMS_OF_USE_VERSION,
+        born: { year: 1990, month: 1 },
         consentShopName: shop.name,
         profile: {
           fullName: "Aisha Khan",

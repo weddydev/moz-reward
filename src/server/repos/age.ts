@@ -19,11 +19,15 @@ export type ConfirmAdultOutcome =
 export async function confirmAdultInDb(
   scope: CustomerScope,
   born: YearMonth,
+  tx?: Transaction,
 ): Promise<ConfirmAdultOutcome> {
-  const rows = await withScope(scope, (db) =>
-    db.execute<{ outcome: ConfirmAdultOutcome }>(
-      sql`SELECT public.customer_confirm_adult(${born.year}::int, ${born.month}::int) AS outcome`,
-    ),
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db.execute<{ outcome: ConfirmAdultOutcome }>(
+        sql`SELECT public.customer_confirm_adult(${born.year}::int, ${born.month}::int) AS outcome`,
+      ),
+    tx,
   );
   return rows[0]?.outcome ?? "forbidden";
 }
@@ -35,27 +39,34 @@ export type OwnAgeState = { adult: boolean; refusedAt: Date | null; lockedUntil:
  * SQL's `refused_at + interval '12 months'` while `customer_confirm_adult` still refuses (`refused_at > now() -
  * interval '12 months'`), so the screen and the definer agree to the minute (a 29 Feb answer ends on 28 Feb).
  */
-export async function readOwnAgeState(scope: CustomerScope): Promise<OwnAgeState> {
-  return withScope(scope, async (db) => {
-    const [profile] = await db
-      .select({ adult: customerProfiles.isAdultConfirmed })
-      .from(customerProfiles)
-      .where(ownedBy(customerProfiles.userId, scope));
-    const [refusal] = await db
-      .select({
-        refusedAt: ageRefusals.refusedAt,
-        lockedUntil:
-          sql<Date | null>`CASE WHEN ${ageRefusals.refusedAt} > now() - interval '12 months'
+export async function readOwnAgeState(
+  scope: CustomerScope,
+  tx?: Transaction,
+): Promise<OwnAgeState> {
+  return withScope(
+    scope,
+    async (db) => {
+      const [profile] = await db
+        .select({ adult: customerProfiles.isAdultConfirmed })
+        .from(customerProfiles)
+        .where(ownedBy(customerProfiles.userId, scope));
+      const [refusal] = await db
+        .select({
+          refusedAt: ageRefusals.refusedAt,
+          lockedUntil:
+            sql<Date | null>`CASE WHEN ${ageRefusals.refusedAt} > now() - interval '12 months'
           THEN ${ageRefusals.refusedAt} + interval '12 months' END`.mapWith(ageRefusals.refusedAt),
-      })
-      .from(ageRefusals)
-      .where(ownedBy(ageRefusals.userId, scope));
-    return {
-      adult: profile?.adult ?? false,
-      refusedAt: refusal?.refusedAt ?? null,
-      lockedUntil: refusal?.lockedUntil ?? null,
-    };
-  });
+        })
+        .from(ageRefusals)
+        .where(ownedBy(ageRefusals.userId, scope));
+      return {
+        adult: profile?.adult ?? false,
+        refusedAt: refusal?.refusedAt ?? null,
+        lockedUntil: refusal?.lockedUntil ?? null,
+      };
+    },
+    tx,
+  );
 }
 
 export type AdminAgeCheck = { adultConfirmedAt: Date | null; refusedAt: Date | null };

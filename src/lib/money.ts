@@ -41,7 +41,7 @@ export const CURRENCY_INFO: Readonly<Record<Currency, Info>> = {
 };
 
 const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-/** GBP: 840 → "£8.40". Platform billing (plans, invoices) is always in pounds. */
+/** GBP: 840 → "£8.40". A bill names its own currency: `formatBillAmount`. */
 export const formatPence = (p: number): string => gbp.format(p / 100);
 
 const twoDecimals = new Intl.NumberFormat("en-GB", {
@@ -58,6 +58,15 @@ export function formatMoney(minor: number, currency: Currency): string {
   const text = `${CURRENCY_INFO[currency].prefix}${twoDecimals.format(Math.abs(minor) / 100)}`;
   return minor < 0 ? `-${text}` : text;
 }
+
+/**
+ * An amount for our own bills (PDF and mail): "£25.00", or the currency's code outside the UK, "INR 25.00": the PDF's
+ * standard fonts have no rupee sign.
+ */
+export const formatBillAmount = (minor: number, currency: Currency): string =>
+  currency === "GBP"
+    ? formatPence(minor)
+    : `${minor < 0 ? "-" : ""}${currency} ${twoDecimals.format(Math.abs(minor) / 100)}`;
 
 /** Whole amounts without decimals: "£120", "SAR 120", "₹1,250.50". */
 export const formatMoneyShort = (minor: number, currency: Currency): string =>
@@ -76,7 +85,7 @@ export function stripSign(text: string, currency: Currency): string {
   return t.slice(0, sign.length).toUpperCase() === sign ? t.slice(sign.length).trimStart() : t;
 }
 
-/** £100,000 and its rough equals: the most a Market listing may ask, in minor units (the database repeats them). */
+/** £100,000 and its rough equals: the most a Market listing may ask or a bill may be, in minor units (the database repeats them). */
 export const LISTING_PRICE_MAX: Readonly<Record<Currency, number>> = {
   GBP: 10_000_000,
   SAR: 50_000_000,

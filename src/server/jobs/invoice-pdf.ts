@@ -2,6 +2,7 @@ import "server-only";
 import PDFDocument from "pdfkit";
 import { z } from "zod";
 import { formatDay } from "@/lib/billing";
+import { CURRENCIES, type Currency, formatBillAmount, LISTING_PRICE_MAX } from "@/lib/money";
 import type { InvoiceCustomer, InvoiceSupplier } from "@/server/db/schema";
 import { pdfText } from "./receipt-pdf";
 
@@ -13,7 +14,8 @@ import { pdfText } from "./receipt-pdf";
  * customer blocks are the snapshots taken at issue. Legal fields: supplier name, address and company number;
  * customer legal name and address; the invoice number; the issue and supply dates; the description; the amount.
  * VAT number, rate and VAT amount appear only when the invoice was issued VAT-registered (its VAT columns are
- * set); otherwise the PDF has no VAT line at all. Standard Helvetica only (no font files, images, links, forms or
+ * set); otherwise the PDF has no VAT line at all. Outside the UK (IC-5: not in pounds) amounts carry the currency's
+ * code, there is never a VAT amount or a VAT number of ours, and the footer says why. Standard Helvetica only (no font files, images, links, forms or
  * scripts); the info dictionary is fixed and dated by the issue day, so a retried job writes identical bytes.
  */
 
@@ -24,6 +26,35 @@ export const MAX = { name: 160, address: 400, line: 300, number: 24, ids: 20 } a
 
 const DAY = z.iso.date();
 
+/** An amount in minor units; `withinLimit` holds it to its currency's own limit. */
+export const MINOR = z.number().int().min(0);
+export const BILL_CURRENCY = z.enum(CURRENCIES);
+
+type BillAmounts = {
+  currency: Currency;
+  totalPence: number;
+  netPence: number;
+  vatPence: number | null;
+  vatRateBps: number | null;
+  supplier: { vatNumber?: string | undefined };
+};
+/** The rules an invoice and a credit note share: the currency's limit, VAT all or nothing and in pounds only, the sum. */
+export function checkBillAmounts(v: BillAmounts, ctx: z.RefinementCtx): void {
+  if (v.totalPence > LISTING_PRICE_MAX[v.currency]) {
+    ctx.addIssue({ code: "custom", message: "over the currency's limit" });
+  }
+  const vat = [v.vatPence !== null, v.vatRateBps !== null, v.supplier.vatNumber !== undefined];
+  if (vat.some(Boolean) && !vat.every(Boolean)) {
+    ctx.addIssue({ code: "custom", message: "VAT columns are all set or all empty" });
+  }
+  if (v.currency !== "GBP" && vat.some(Boolean)) {
+    ctx.addIssue({ code: "custom", message: "UK VAT is charged in pounds only" });
+  }
+  if (v.netPence + (v.vatPence ?? 0) !== v.totalPence) {
+    ctx.addIssue({ code: "custom", message: "net + VAT must equal the total" });
+  }
+}
+
 /** The row's fields the PDF draws (jsonb snapshots are typed only by the ORM, so they are checked here). */
 const INVOICE_DOC = z
   .object({
@@ -31,9 +62,10 @@ const INVOICE_DOC = z
     issuedOn: DAY,
     supplyDate: DAY,
     description: z.string().min(1).max(500),
-    totalPence: z.number().int().min(1).max(10_000_000),
-    netPence: z.number().int().min(0).max(10_000_000),
-    vatPence: z.number().int().min(0).max(10_000_000).nullable(),
+    currency: BILL_CURRENCY,
+    totalPence: MINOR.min(1),
+    netPence: MINOR,
+    vatPence: MINOR.nullable(),
     vatRateBps: z.number().int().min(1).max(10_000).nullable(),
     supplier: z.object({
       name: z.string().min(1).max(200),
@@ -44,19 +76,13 @@ const INVOICE_DOC = z
     customer: z.object({
       legalName: z.string().min(1).max(300),
       address: z.string().max(600),
+      taxNumber: z.string().min(1).max(20).optional(),
     }),
   })
-  .superRefine((v, ctx) => {
-    const vat = [v.vatPence !== null, v.vatRateBps !== null, v.supplier.vatNumber !== undefined];
-    if (vat.some(Boolean) && !vat.every(Boolean)) {
-      ctx.addIssue({ code: "custom", message: "VAT columns are all set or all empty" });
-    }
-    if (v.netPence + (v.vatPence ?? 0) !== v.totalPence) {
-      ctx.addIssue({ code: "custom", message: "net + VAT must equal the total" });
-    }
-  });
+  .superRefine(checkBillAmounts);
 
 export type InvoiceDoc = {
+  currency: Currency;
   number: string;
   issuedOn: string;
   supplyDate: string;
@@ -75,8 +101,6 @@ export function parseInvoiceDoc(row: unknown): InvoiceDoc | null {
   return parsed.success ? (parsed.data as InvoiceDoc) : null;
 }
 
-const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
-export const money = (pence: number): string => gbp.format(pence / 100);
 /** 2000 → "20%", 1250 → "12.5%". */
 export const vatRateLabel = (bps: number): string =>
   `${(bps / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%`;
@@ -97,11 +121,12 @@ export function supplierLines(doc: InvoiceDoc): string[] {
   return lines.filter(Boolean);
 }
 
-/** The customer block: the shop's legal name and address at issue. */
+/** The customer block: the shop's legal name and address at issue, and abroad its tax number if it gave one. */
 export function customerLines(doc: InvoiceDoc): string[] {
   return [
     pdfText(doc.customer.legalName, MAX.name),
     pdfText(doc.customer.address, MAX.address),
+    ...(doc.customer.taxNumber ? [`Tax no. ${pdfText(doc.customer.taxNumber, MAX.ids)}`] : []),
   ].filter(Boolean);
 }
 
@@ -118,13 +143,19 @@ export function detailLines(doc: InvoiceDoc): [string, string][] {
 export function amountLines(doc: InvoiceDoc): [string, string][] {
   if (doc.vatPence !== null && doc.vatRateBps !== null) {
     return [
-      ["Net amount", money(doc.netPence)],
-      [`VAT at ${vatRateLabel(doc.vatRateBps)}`, money(doc.vatPence)],
-      ["Total", money(doc.totalPence)],
+      ["Net amount", formatBillAmount(doc.netPence, doc.currency)],
+      [`VAT at ${vatRateLabel(doc.vatRateBps)}`, formatBillAmount(doc.vatPence, doc.currency)],
+      ["Total", formatBillAmount(doc.totalPence, doc.currency)],
     ];
   }
-  return [["Amount", money(doc.totalPence)]];
+  return [["Amount", formatBillAmount(doc.totalPence, doc.currency)]];
 }
+
+/** The footer's extra sentence on a bill outside the UK (nothing in pounds: its PDF stays as it was). */
+export const noUkVat = (currency: Currency): string =>
+  currency === "GBP"
+    ? ""
+    : " UK VAT not charged: the customer is outside the UK. The customer accounts for any local tax.";
 
 // Brand colours (DESIGN §3 tokens: --ink, --ink-2, --gold-deep, --line).
 const INK = "#1a140a";
@@ -282,6 +313,6 @@ export function renderInvoicePdf(doc: InvoiceDoc): Promise<Buffer> {
     textHeading: "DESCRIPTION",
     text: pdfText(doc.description, MAX.line),
     amounts: amountLines(doc),
-    footer: "Paid in full. Thank you for your payment.",
+    footer: `Paid in full. Thank you for your payment.${noUkVat(doc.currency)}`,
   });
 }

@@ -1,8 +1,17 @@
 import "server-only";
 import { z } from "zod";
 import { formatDay } from "@/lib/billing";
+import { type Currency, formatBillAmount } from "@/lib/money";
 import type { InvoiceCustomer, InvoiceSupplier } from "@/server/db/schema";
-import { MAX, money, renderMoneyDocPdf, vatRateLabel } from "./invoice-pdf";
+import {
+  BILL_CURRENCY,
+  checkBillAmounts,
+  MAX,
+  MINOR,
+  noUkVat,
+  renderMoneyDocPdf,
+  vatRateLabel,
+} from "./invoice-pdf";
 import { pdfText } from "./receipt-pdf";
 
 /**
@@ -24,9 +33,10 @@ const CREDIT_NOTE_DOC = z
     invoiceNumber: z.string().regex(/^MOZ-[0-9]{6,}$/),
     invoiceIssuedOn: DAY,
     reason: z.string().min(1).max(600),
-    totalPence: z.number().int().min(1).max(10_000_000),
-    netPence: z.number().int().min(0).max(10_000_000),
-    vatPence: z.number().int().min(0).max(10_000_000).nullable(),
+    currency: BILL_CURRENCY,
+    totalPence: MINOR.min(1),
+    netPence: MINOR,
+    vatPence: MINOR.nullable(),
     vatRateBps: z.number().int().min(1).max(10_000).nullable(),
     supplier: z.object({
       name: z.string().min(1).max(200),
@@ -37,19 +47,14 @@ const CREDIT_NOTE_DOC = z
     customer: z.object({
       legalName: z.string().min(1).max(300),
       address: z.string().max(600),
+      taxNumber: z.string().min(1).max(20).optional(),
     }),
   })
-  .superRefine((v, ctx) => {
-    const vat = [v.vatPence !== null, v.vatRateBps !== null, v.supplier.vatNumber !== undefined];
-    if (vat.some(Boolean) && !vat.every(Boolean)) {
-      ctx.addIssue({ code: "custom", message: "VAT columns are all set or all empty" });
-    }
-    if (v.netPence + (v.vatPence ?? 0) !== v.totalPence) {
-      ctx.addIssue({ code: "custom", message: "net + VAT must equal the total" });
-    }
-  });
+  .superRefine(checkBillAmounts);
 
 export type CreditNoteDoc = {
+  /** Its invoice's. */
+  currency: Currency;
   number: string;
   issuedOn: string;
   invoiceNumber: string;
@@ -89,6 +94,7 @@ export function creditCustomerLines(doc: CreditNoteDoc): string[] {
   return [
     pdfText(doc.customer.legalName, MAX.name),
     pdfText(doc.customer.address, MAX.address),
+    ...(doc.customer.taxNumber ? [`Tax no. ${pdfText(doc.customer.taxNumber, MAX.ids)}`] : []),
   ].filter(Boolean);
 }
 
@@ -106,12 +112,12 @@ export function creditDetailLines(doc: CreditNoteDoc): [string, string][] {
 export function creditAmountLines(doc: CreditNoteDoc): [string, string][] {
   if (doc.vatPence !== null && doc.vatRateBps !== null) {
     return [
-      ["Net credited", money(doc.netPence)],
-      [`VAT at ${vatRateLabel(doc.vatRateBps)}`, money(doc.vatPence)],
-      ["Total credited", money(doc.totalPence)],
+      ["Net credited", formatBillAmount(doc.netPence, doc.currency)],
+      [`VAT at ${vatRateLabel(doc.vatRateBps)}`, formatBillAmount(doc.vatPence, doc.currency)],
+      ["Total credited", formatBillAmount(doc.totalPence, doc.currency)],
     ];
   }
-  return [["Amount credited", money(doc.totalPence)]];
+  return [["Amount credited", formatBillAmount(doc.totalPence, doc.currency)]];
 }
 
 /** Renders one credit note to PDF bytes (A4 portrait, one page). */
@@ -127,6 +133,6 @@ export function renderCreditNotePdf(doc: CreditNoteDoc): Promise<Buffer> {
     textHeading: "REASON",
     text: pdfText(doc.reason, MAX.line * 2),
     amounts: creditAmountLines(doc),
-    footer: `This credit note reduces the amount due on invoice ${pdfText(doc.invoiceNumber, MAX.number)}.`,
+    footer: `This credit note reduces the amount due on invoice ${pdfText(doc.invoiceNumber, MAX.number)}.${noUkVat(doc.currency)}`,
   });
 }

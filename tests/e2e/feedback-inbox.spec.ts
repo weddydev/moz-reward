@@ -276,7 +276,8 @@ for (const stars of [1, 5]) {
       const ask = member.getByRole("dialog", { name: "What could Brew & Bloom Café do better?" });
       await asAPerson(ask);
       await ask.getByLabel("Add a note (optional)").fill(NOTE);
-      await ask.getByRole("button", { name: "Send to the shop" }).click();
+      // By key: a click this soon after Submit can fall in the double-tap guard (KI-296).
+      await ask.getByRole("button", { name: "Send to the shop" }).press("Enter");
       const heard = member.getByRole("dialog", { name: "We heard you" });
       await expect(heard.getByRole("status").filter({ hasText: "Thank you" })).toBeVisible({
         timeout: SERVER_MS,

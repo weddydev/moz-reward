@@ -118,6 +118,7 @@ test("[P3-11] share the invite link â†’ a signed-out friend signs in and joins â
     await friend.getByLabel("Full name").fill("Ria Shah");
     await friend.getByLabel("UK mobile number").fill("07400 123458");
     await friend.getByRole("checkbox", { name: "I am 13 or over" }).check();
+    await sheet.getByTestId("join-terms").check();
     await sheet.getByTestId("join-submit").click();
     await expect(friend).toHaveURL(`/shops/${shopId}?welcome=1`);
 

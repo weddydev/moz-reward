@@ -558,6 +558,21 @@ describe("[P2-13] opening data requests", () => {
       .returning();
     expect(row?.dueAt).toEqual(new Date("2027-02-28T12:00:00Z"));
     expect(row?.dueAt).toEqual(dataRequestDueAt(new Date("2027-01-31T12:00:00Z")));
+    // [IC-4] Never later than 30 days: after a 31-day month that is the day before the same date.
+    await db().delete(dataRequests).where(eq(dataRequests.id, row!.id));
+    const [march] = await db()
+      .insert(dataRequests)
+      .values({
+        userId: b.userId,
+        kind: "deletion",
+        source: "self",
+        requestedBy: b.userId,
+        requestedAt: new Date("2027-03-10T12:00:00Z"),
+        dueAt: new Date("2030-01-01T00:00:00Z"),
+      })
+      .returning();
+    expect(march?.dueAt).toEqual(new Date("2027-04-09T12:00:00Z"));
+    expect(march?.dueAt).toEqual(dataRequestDueAt(new Date("2027-03-10T12:00:00Z")));
   });
 });
 

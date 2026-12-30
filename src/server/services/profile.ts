@@ -1,11 +1,14 @@
 import "server-only";
+import { AGE_MESSAGES } from "@/lib/age";
 import type { CountryCode } from "@/lib/countries";
+import { isForeignNumber } from "@/lib/join-asks";
 import { mobileRefusalMessage } from "@/lib/mobile-copy";
 import type { CustomerScope, TenantScope } from "@/server/authz/scope";
 import { sendTemplateFromJob } from "@/server/emails/send";
 import { AppError } from "@/server/errors";
 import { writeOutbox } from "@/server/jobs/outbox";
 import { transaction } from "@/server/repos/_base";
+import { readOwnAgeState } from "@/server/repos/age";
 import { ownAccountEmail, readOwnProfile, updateOwnProfileRow } from "@/server/repos/profiles";
 import { audit } from "@/server/services/audit";
 import { parseMobile, phoneForEdit } from "@/server/services/phone";
@@ -78,6 +81,9 @@ export async function updateOwnProfile(
 
     const phoneChanged = fields.includes("phone");
     if (phoneChanged) {
+      // IC-4: a number from outside the UK is for people who confirmed they are 18 or over, as at joining.
+      if (isForeignNumber(phoneE164) && !(await readOwnAgeState(scope, tx)).adult)
+        throw new AppError("VALIDATION", undefined, { phone: [AGE_MESSAGES.numberNeedsAdult] });
       const fresh =
         input.sessionCreatedAt !== null &&
         now.getTime() - input.sessionCreatedAt.getTime() <= PROFILE_FRESH_SIGN_IN_MIN * 60_000;

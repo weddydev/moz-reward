@@ -17,6 +17,7 @@ import {
   saveSocialLinks,
   saveQuickPicks,
 } from "@/server/services/shop-settings";
+import { saveShopTaxNumber } from "@/server/services/shop-tax-number";
 import {
   businessInput,
   closuresInput,
@@ -31,6 +32,7 @@ import {
   socialLinksInput,
   quickPicksInput,
   shopOnlyInput,
+  taxNumberInput,
 } from "./input";
 
 /**
@@ -86,6 +88,16 @@ export const saveBusinessAction = defineAction({
   rateLimit: SAVE_LIMIT,
   handler: ({ googlePlaceId, vatNumber }, scope, { ip }) =>
     saveBusinessDetails(scope, { googlePlaceId, vatNumber, ip }),
+});
+
+/** Outside the UK only (IC-5): the shop's tax number, for its invoices. */
+export const saveTaxNumberAction = defineAction({
+  name: "settings.tax-number",
+  input: taxNumberInput,
+  authorize: owner,
+  rateLimit: SAVE_LIMIT,
+  handler: ({ taxNumber }, scope, { ip }) =>
+    saveShopTaxNumber(scope, { shopId: scope.shopId, taxNumber, ip }),
 });
 
 export const saveSocialLinksAction = defineAction({

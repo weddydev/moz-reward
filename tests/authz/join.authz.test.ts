@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import type { ShopId } from "@/lib/brand";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -49,6 +50,7 @@ const input = (
   ...shop,
   marketingOptIn: false,
   consentVersion: MARKETING_CONSENT_VERSION,
+  termsVersion: TERMS_OF_USE_VERSION,
   profile: {
     fullName: "Matrix Member",
     phone: "07400 123456",

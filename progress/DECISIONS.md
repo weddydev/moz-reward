@@ -6,6 +6,35 @@ Template:
 
 ```
 
+## 2026-12-30 — Legal time limits before countries release 2 (IC-4, IC-5; migration 0167)
+
+Decision: a data request is due after one calendar month or 30 days, whichever is sooner, in every country. A closed shop's saved tax number goes with its receipts, 30 days after closing; a restricted shop's owner can remove it but not save one. The Privacy Policy no longer promises word in the app before every change, only before a new purpose (in the app or by email).
+Why: Saudi Arabia allows 30 days, and one rule can't be mixed up; the old promise had nothing in the app behind it. `moz_worker` bypasses RLS, so its delete is held by a trigger, not a policy.
+Consequence / revisit when: requests open before 0167 keep their date. A person in India gets a complaint's outcome within one month: kept by people (COMPLAINTS_PROCESS §2).
+
+## 2026-12-29 — Terms and 18+ at joining (IC-4 step B; migration 0164)
+
+Decision: the join sheet asks for the Terms of Use once per version (unticked box) and, at a shop abroad or for a mobile from outside the UK, for the birth month and year instead of the 13+ box. A number's country is read only by the server, which then brings the question up. The double-check stands above the button; it ignores taps for its first 400 ms, so a double tap on Join can't answer it. A current member's repeat scan is asked nothing.
+Why: one rule on the server (`joinAsks`, `prepareJoin`, the 0164 guard); the sheet only shows it. A refused new account keeps nothing but the sign-in account, so its words differ from the Market's "12 months".
+Consequence / revisit when: a new Terms of Use version asks every customer again at their next new join, not before.
+
+## 2026-12-29 — Logs kept 180 days for everyone (IC-4 step G; RUNBOOK §15, DPIA 5H)
+
+Decision: journal and Caddy access log 180 days (was 30), one journal for all countries. Beyond the brief: (1) `SystemMaxFiles=1000`, because journald's default of 100 files (128 MB each at most) would end it near 100 days; (2) Caddy's `log default` is filtered: tried on caddy:2.11.9, each 502 wrote the visitor's IP, headers and the full address with its query string to the journal. Postgres `log_error_verbosity=terse`.
+Why: India's CERT-In directions ask for 180 days; the journal can't be split by country.
+Consequence / revisit when: Caddy is recreated and Postgres restarts once at that Deploy. The journal itself changes only with the host step (RUNBOOK §15), after the new Privacy Policy is live. Saudi Arabia's 72 hours come from extracts of SDAIA's own pages, not from the full text.
+## 2026-12-29 — Billing in the shop's currency (IC-5 step E1; migration 0165)
+
+Decision: the server takes the currency from the shop's row (a credit note: from its invoice); forms send only `shownCurrency`, the currency they showed (missing = GBP), and a mismatch is refused: an old page would turn £299 into SAR 299 (M1). Outside the UK no VAT split and no VAT number of ours, and the PDF footer says "UK VAT not charged"; the address names the country.
+A bill not in pounds has its own jobs (`pdf:invoice-intl`, `pdf:credit-note-intl`, `email:invoice-issued-intl`), the currency in its PDF key and a code before amounts ("INR 200,000.00"). A job prints only its own kind, so an older release prints nothing on a rupee invoice; a bill without a currency is malformed, never pounds.
+The tax number (`shop_tax_numbers`, H3) is checked for shape only, copied onto each invoice at issue ("Tax no. …"; credit notes copy the invoice's) and never into the mail, a receipt or an audit row ("set" or "cleared"). Not visible to staff, support, moderators or an admin viewing as the shop.
+Consequence / revisit when: until E2's forms send `shownCurrency`, admins can't approve, renew, credit or record Featured payments abroad (refused in words; the UK is unchanged). Any new form that takes money for a shop must send it.
+
+## 2026-12-29 — Legal texts per country (IC-4 step A; migration 0163)
+
+Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.
+Why: sdaia.gov.sa didn't answer from here, so the final Saudi text is **not checked** word for word. An October 2026 draft would drop the 90 days. Left out: the Saudi legal ground for storing abroad, registration with SDAIA, India's named officer rule and 180-day logs (step G), any regulator for Pakistan (no general law found).
+Consequence / revisit when: the client's adviser answers, or SDAIA adopts the draft. The Terms of Use version list starts at 2026-12-29, since no agreement to the earlier wording was ever stored. Texts describe steps B to G too, so they go live only with the whole release.
 ## 2026-12-30 — No large load test before launch (P5-11, C-221, C-304; human talha.syed)
 
 Decision: the P5-11 load runs on production (50,000 made-up members, 2x peak, soak, spike, 1,000 live streams, restarts and a deploy under load) are skipped. They no longer hold up the launch.

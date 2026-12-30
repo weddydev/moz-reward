@@ -1,8 +1,9 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { ShopCode, ShopId } from "@/lib/brand";
-import { countryName } from "@/lib/countries";
+import { type CountryCode, countryName } from "@/lib/countries";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
+import type { Currency } from "@/lib/money";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
@@ -344,6 +345,7 @@ export type AdminShopProfile = {
   category: string;
   address: string[];
   phone: string | null;
+  country: CountryCode;
   status: ShopStatus;
   createdAt: Date;
   closedAt: Date | null;
@@ -387,6 +389,7 @@ export async function readAdminShopProfile(
   const { addressLine1, addressLine2, town, postcode, country, ...rest } = row;
   return {
     ...rest,
+    country,
     id: String(row.id),
     shopCode: String(row.shopCode),
     // DI-01: a shop outside the UK shows its country as the address's last line.
@@ -504,6 +507,7 @@ export type AdminShopPayment = {
   id: string;
   kind: PaymentKind;
   amountPence: number;
+  currency: Currency;
   method: PaymentMethod;
   paidOn: string;
   periodStart: string;
@@ -525,6 +529,7 @@ export async function listShopPayments(
           id: payments.id,
           kind: payments.kind,
           amountPence: payments.amountPence,
+          currency: payments.currency,
           method: payments.method,
           paidOn: payments.paidOn,
           periodStart: payments.periodStart,

@@ -23,7 +23,7 @@ const NO_STORE = { "Cache-Control": "private, no-store" } as const;
 export const issueListingUploadRoute = defineRoute({
   name: "market.uploads.issue",
   input: LISTING_ISSUE_INPUT,
-  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  authorize: (_input, p) => requireMarketplaceCustomer(p, "market.uploads.issue"),
   rateLimit: { ...LISTING_UPLOAD_LIMITS.issue, failMode: "closed" },
   // Not transactional: the service opens its own two, with the quota's Redis call between them (P4-A close C8).
   maxBodyBytes: 256,
@@ -36,7 +36,7 @@ export const issueListingUploadRoute = defineRoute({
 export const submitListingUploadRoute = defineRoute({
   name: "market.uploads.submit",
   input: LISTING_UPLOAD_REF,
-  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  authorize: (_input, p) => requireMarketplaceCustomer(p, "market.uploads.submit"),
   rateLimit: { ...LISTING_UPLOAD_LIMITS.submit, failMode: "closed" },
   maxBodyBytes: 256,
   headers: NO_STORE,
@@ -47,7 +47,7 @@ export const submitListingUploadRoute = defineRoute({
 export const listingUploadStateRoute = defineRoute({
   name: "market.uploads.state",
   input: LISTING_UPLOAD_REF,
-  authorize: (_input, p) => requireMarketplaceCustomer(p),
+  authorize: (_input, p) => requireMarketplaceCustomer(p, "market.uploads.state"),
   rateLimit: { ...LISTING_UPLOAD_LIMITS.state, failMode: "open" },
   headers: NO_STORE,
   handler: (input, scope): Promise<UploadState> => readUploadState(scope, input.uploadId),

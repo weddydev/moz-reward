@@ -8,8 +8,8 @@ import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
+import { MARKET_UK_ONLY } from "@/lib/marketplace/listing-fields";
 import { appealPath } from "@/lib/moderation/notices";
-import type { Currency } from "@/lib/money";
 import { MarketDraftNotice } from "./MarketDraftNotice";
 import { SafetyBanner } from "./MarketPage";
 import { SellForm } from "./SellForm";
@@ -33,6 +33,19 @@ export function NotASellerAccount(): React.JSX.Element {
       title="Selling is for customer accounts"
       message="Shop team and admin accounts can browse the Market but can't post listings."
       action={{ href: "/market", label: "Back to the Market" }}
+    />
+  );
+}
+
+/** IC-4: every shop this customer has joined is outside the UK, where the Market isn't open. */
+export function MarketUkOnly(): React.JSX.Element {
+  return (
+    <StatePage
+      page="market-uk-only"
+      icon={Store}
+      title="Not open where you are"
+      message={MARKET_UK_ONLY}
+      action={{ href: "/offers", label: "See offers" }}
     />
   );
 }
@@ -108,7 +121,6 @@ export function SellPage({
   categories,
   initial,
   edit,
-  currencies,
   age,
   now,
 }: {
@@ -117,8 +129,6 @@ export function SellPage({
   categories: readonly MarketplaceCategory[];
   initial: SellDraft;
   edit?: { listingId: string; version: number };
-  /** DI-03: the currencies a new listing may use (pounds only while just the UK is on). */
-  currencies?: readonly Currency[];
   /** P4-03: for a new listing, this London month and any under-18 answer still locking the question. */
   age?: { today: YearMonth; refusal: AgeRefusal | null };
   now: number;
@@ -152,13 +162,7 @@ export function SellPage({
     );
   else
     body = (
-      <SellForm
-        categories={categories}
-        initial={initial}
-        {...(edit ? { edit } : {})}
-        {...(currencies ? { currencies } : {})}
-        now={now}
-      />
+      <SellForm categories={categories} initial={initial} {...(edit ? { edit } : {})} now={now} />
     );
   return (
     <div

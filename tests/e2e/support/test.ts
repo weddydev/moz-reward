@@ -44,15 +44,20 @@ export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
  * axe scan of the page a test ends on (P0-14 guard). Skipped for pages outside the app (about:blank in
  * API-only tests, external sites) and for tests that already failed (their own error is the one to read).
  */
-async function axeProblems(page: Page, baseURL: string | undefined): Promise<GuardProblem[]> {
+export async function axeProblems(
+  page: Page,
+  baseURL: string | undefined,
+): Promise<GuardProblem[]> {
   if (page.isClosed() || !baseURL) return [];
   const url = page.url();
   if (!url.startsWith(new URL(baseURL).origin)) return [];
   // Dynamic pages stream metadata after the visible content (Next "streaming metadata"), so right after a
   // client navigation <title> can still be empty. Wait for it (2 s cap); a page that never gets one still fails.
-  await page
-    .waitForFunction(() => document.title !== "", undefined, { timeout: 2000 })
-    .catch(() => undefined);
+  const titled = () =>
+    page
+      .waitForFunction(() => document.title !== "", undefined, { timeout: 2000 })
+      .catch(() => undefined);
+  await titled();
   // Hydration enables controls (disabled until hydrated) and they fade in: wait for it first, else the scan can
   // land mid-fade on a slow runner (CI 42772627338). <html data-hydrated> is set by ApplyPreferences (2 s cap).
   await page
@@ -103,6 +108,9 @@ async function axeProblems(page: Page, baseURL: string | undefined): Promise<Gua
   // the scan is running, after the wait above, and axe then reads its fading text as low contrast (full CI
   // 45037229830, loyalty-settings on Pixel 7). A fully shown toast is axe-checked in overlays.spec
   // "[P0-09] toast open: axe clean".
+  // Back drops the title until the earlier address's metadata is fetched again (about 0.1 s), which can begin after the
+  // wait at the top of this function: looked at once more, just before the scan (KI-298).
+  await titled();
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).exclude(".m-toast").analyze();
   return results.violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")

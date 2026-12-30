@@ -4,7 +4,13 @@ import { mintCustomerScope, mintShopScope, type Scope, systemScope } from "@/ser
 import { testOwnerDb as db } from "@/server/db/client";
 import { memberships } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
-import { makeMembership, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
+import {
+  makeCustomerProfile,
+  makeMembership,
+  makeShop,
+  makeStaff,
+  makeUser,
+} from "@/server/testing/factories";
 
 /**
  * P1-01 (C-34): customers can't write membership counters (drizzle/0014). The web role runs as the customer,
@@ -298,5 +304,77 @@ describe("[P1-04] memberships: what a shop's team may change (P1-A close, securi
       expect(await pgCode(() => join(over)), JSON.stringify(over)).toBe(DENIED);
     }
     expect(await join({})).toHaveLength(1);
+  });
+});
+
+describe("[IC-4] a shop outside the UK takes only members confirmed as 18 or over (0164)", () => {
+  /** A customer as the web role: `adult` null = no profile at all. */
+  const customerWho = async (adult: boolean | null) => {
+    const user = await makeUser();
+    if (adult !== null)
+      await makeCustomerProfile(user.id, {
+        ageDeclaredAt: new Date(),
+        isAdultConfirmed: adult,
+        adultConfirmedAt: adult ? new Date() : null,
+      });
+    return { id: user.id, scope: mintCustomerScope({ userId: user.id }) };
+  };
+  type Who = Awaited<ReturnType<typeof customerWho>>;
+  /** The join's own statement (`joinOwnMembership`): the trigger runs before ON CONFLICT is looked at. */
+  const scan = (c: Who, shopId: string) =>
+    withScope(c.scope, (q) =>
+      q
+        .insert(memberships)
+        .values({ userId: c.id, shopId })
+        .onConflictDoNothing({ target: [memberships.userId, memberships.shopId] })
+        .returning({ id: memberships.id }),
+    );
+  const reopen = (c: Who, shopId: string) =>
+    withScope(c.scope, (q) =>
+      q
+        .update(memberships)
+        .set({ leftAt: null })
+        .where(and(eq(memberships.userId, c.id), eq(memberships.shopId, shopId))),
+    );
+
+  it.each(["SA", "IN", "PK"] as const)(
+    "[IC-4] %s: without the flag or a profile the insert is refused, with it stored",
+    async (country) => {
+      const shop = await makeShop({ status: "active", country });
+      for (const adult of [false, null]) {
+        const c = await customerWho(adult);
+        expect(await pgCode(() => scan(c, shop.id)), String(adult)).toBe(DENIED);
+      }
+      expect(await scan(await customerWho(true), shop.id)).toHaveLength(1);
+    },
+  );
+
+  it("[IC-4] a UK shop asks nothing", async () => {
+    const shop = await makeShop({ status: "active" });
+    expect(await scan(await customerWho(false), shop.id)).toHaveLength(1);
+  });
+
+  it("[IC-4] a member from before the rule scans again and mutes without the flag (H2)", async () => {
+    const shop = await makeShop({ status: "active", country: "SA" });
+    const c = await customerWho(false);
+    await makeMembership(c.id, shop.id);
+    expect(await scan(c, shop.id)).toEqual([]);
+    expect(
+      await pgCode(() =>
+        withScope(c.scope, (q) =>
+          q.update(memberships).set({ muted: true }).where(eq(memberships.userId, c.id)),
+        ),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("[IC-4] a member who left needs the flag to come back; another's membership doesn't count", async () => {
+    const shop = await makeShop({ status: "active", country: "IN" });
+    const [minor, adult] = await Promise.all([customerWho(false), customerWho(true)]);
+    for (const c of [minor, adult]) await makeMembership(c.id, shop.id, { leftAt: new Date() });
+    expect(await pgCode(() => scan(minor, shop.id))).toBe(DENIED);
+    expect(await pgCode(() => reopen(minor, shop.id))).toBe(DENIED);
+    expect(await pgCode(() => reopen(adult, shop.id))).toBeUndefined();
+    expect(await pgCode(() => scan(minor, shop.id))).toBe(DENIED);
   });
 });

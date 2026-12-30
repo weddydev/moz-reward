@@ -159,9 +159,13 @@ async function categoryOf(category: string | null): Promise<string | null | fals
   return (await isMarketplaceCategory(category)) ? category : false;
 }
 
+/** At most this many pages of hidden listings are passed over in one search. */
+const HIDDEN_PAGES_MAX = 5;
+
 async function feedPage(
   scope: MarketReadScope,
   q: { search: string | null; category: string | null; after: FeedCursor | null },
+  skips = HIDDEN_PAGES_MAX,
 ): Promise<ListingPage> {
   if (q.search) {
     const search = q.search;
@@ -176,6 +180,9 @@ async function feedPage(
     const pageIds = ids.slice(0, MARKET_PAGE_SIZE).map((r) => r.id);
     const rows = await readListingCards(scope, { ids: pageIds, limit: MARKET_PAGE_SIZE });
     const last = ids[MARKET_PAGE_SIZE - 1];
+    // IC-4: a page of hidden listings only (not in pounds; the definer still finds them) isn't "nothing found".
+    if (rows.length === 0 && ids.length > MARKET_PAGE_SIZE && last && skips > 0)
+      return feedPage(scope, { ...q, after: last }, skips - 1);
     return {
       cards: await toCards(scope, inOrder(pageIds, rows)),
       next: ids.length > MARKET_PAGE_SIZE && last ? encodeFeedCursor(last) : null,
@@ -368,7 +375,8 @@ export async function loadListingDetail(
   const row = await readListingDetail(scope, listingId);
   if (!row)
     return (await readListingState(scope, listingId)) === "ended" ? { kind: "ended" } : null;
-  const isLiveRow = row.status === "active" && row.expiresAt.getTime() > now.getTime();
+  const isLiveRow =
+    row.status === "active" && row.expiresAt.getTime() > now.getTime() && row.currency === "GBP";
   const [photos, sellers, similar] = await Promise.all([
     isLiveRow
       ? readListingPhotos(scope, [row.id])

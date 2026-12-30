@@ -46,8 +46,8 @@ export default async function AdminCustomerRequestsPage(): Promise<React.JSX.Ele
       <div className="flex flex-col gap-1">
         <h1 className="text-h1">Data requests</h1>
         <p className="text-body text-ink-2">
-          Export and deletion requests still waiting, the earliest due first. Each is due one month
-          after it was asked for.
+          Export and deletion requests still waiting, the earliest due first. Each is due within 30
+          days of being asked for.
         </p>
       </div>
       {items.length === 0 ? (

@@ -15,7 +15,7 @@ import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toast";
 import { appealView, type OwnActionView } from "@/features/moderation/view";
 import { callAction, type Result } from "@/features/offers/call-action";
-import { priceLabel } from "@/lib/marketplace/listing-fields";
+import { MARKET_UK_ONLY, priceLabel } from "@/lib/marketplace/listing-fields";
 import { appealPath } from "@/lib/moderation/notices";
 import type { Currency } from "@/lib/money";
 import {
@@ -57,6 +57,7 @@ export function MyListings({
   listings,
   decisions = {},
   suspended = false,
+  closed = false,
   now,
 }: {
   listings: readonly MyListingItem[];
@@ -64,6 +65,8 @@ export function MyListings({
   decisions?: Readonly<Record<string, OwnActionView>>;
   /** P4-04 (C-218): suspended sellers can't edit or renew; mark sold, delete and hide/show stay. */
   suspended?: boolean;
+  /** IC-4: all their shops are outside the UK, so the Market is closed to them: no edit, renew or new listing. */
+  closed?: boolean;
   now: number;
 }): React.JSX.Element {
   const router = useRouter();
@@ -118,11 +121,15 @@ export function MyListings({
       <Card className="p-2">
         <EmptyState
           title="No listings yet"
-          message="Sell something you no longer need to people near you."
+          message={
+            closed ? MARKET_UK_ONLY : "Sell something you no longer need to people near you."
+          }
           action={
-            <TransitionLink href="/market/sell" prefetch={false} className={buttonClasses()}>
-              <Icon icon={Plus} size={18} /> Sell an item
-            </TransitionLink>
+            closed ? undefined : (
+              <TransitionLink href="/market/sell" prefetch={false} className={buttonClasses()}>
+                <Icon icon={Plus} size={18} /> Sell an item
+              </TransitionLink>
+            )
           }
         />
       </Card>
@@ -133,7 +140,8 @@ export function MyListings({
       <ul className="flex flex-col gap-3" data-testid="my-listings">
         {listings.map((l) => {
           const base = myListingView(l, now);
-          const v = suspended ? suspendedView(base) : base;
+          const shown = suspended ? suspendedView(base) : base;
+          const v = closed ? { ...shown, edit: false, renew: false } : shown;
           const decision = decisions[l.id];
           // A removal shows on the removed listing; a warning on whatever the listing is now.
           const removal =

@@ -6,7 +6,6 @@ import { newId } from "@/lib/id";
 import {
   ACTIVE_LISTINGS_MAX,
   contactPhoneAllowed,
-  currencyAllowed,
   LISTING_MESSAGES,
   type ListingEditInput,
   type ListingInput,
@@ -59,8 +58,6 @@ export const LISTING_ERRORS = {
   account: "Your account can't post on the Market right now.",
   category: "Choose one of the Market categories.",
   districtUnknown: "We couldn't find that postcode district. Check it, or use your town instead.",
-  /** A price in another currency (DI-03): a seller with no UK postcode district. */
-  areaUnknownAbroad: "We couldn't find that area. Please use the name of your town instead.",
   areaUnavailable: "We couldn't check that area just now. Please try again in a minute.",
   photoNotYours: "One of these photos isn't yours to use.",
   photoUploading: "A photo is still uploading. Wait for it to finish, then try again.",
@@ -68,7 +65,8 @@ export const LISTING_ERRORS = {
   photoInUse: "One of these photos is already on another listing.",
   stale: "This listing changed elsewhere. Reload to see the latest, then try again.",
   closed: "This listing has ended, so it can't be changed.",
-  currencyFixed: "A listing keeps the currency it was posted in. Reload the page and try again.",
+  /** IC-4: a listing from before the Market was UK only; it can only be deleted. */
+  notShown: "This listing isn't shown: the Market is UK only. You can delete it.",
   notLive: "Only a live listing can be renewed or marked sold. This one is waiting for review.",
   suspended:
     "Your Market account is suspended, so you can't post, edit or renew listings. You can still end them or mark them sold.",
@@ -106,7 +104,6 @@ const fieldError = (field: string, message: string): AppError =>
 async function checkPlace(input: {
   category: string;
   area: { district: string | null };
-  currency?: ListingInput["currency"];
 }): Promise<LngLat | null> {
   if (!(await isMarketplaceCategory(input.category)))
     throw fieldError("category", LISTING_ERRORS.category);
@@ -114,31 +111,20 @@ async function checkPlace(input: {
   const found = await lookupOutcode(input.area.district);
   if (found.kind === "unavailable")
     throw new AppError("UNAVAILABLE", LISTING_ERRORS.areaUnavailable);
-  if (found.kind === "not_found")
-    throw fieldError(
-      "area",
-      (input.currency ?? "GBP") === "GBP"
-        ? LISTING_ERRORS.districtUnknown
-        : LISTING_ERRORS.areaUnknownAbroad,
-    );
+  if (found.kind === "not_found") throw fieldError("area", LISTING_ERRORS.districtUnknown);
   return { lng: found.centre.lng, lat: found.centre.lat };
 }
 
-/** With only the UK on, a listing has a UK number and a price in pounds; the form only offers what is allowed. */
-const UK_ONLY: readonly CountryCode[] = ["GB"];
-
 /**
- * DI-03: the currency a new listing asks for and the number it gives, against the countries this request may use
- * (`countries`, decided by the server from SHOP_COUNTRIES). A tampered form is refused under the field's own name.
+ * IC-4: the Market is UK only, whatever `SHOP_COUNTRIES` says: a price in pounds and a UK number. A tampered form is
+ * refused under the field's own name.
  */
-function checkCountries(
-  input: { currency?: ListingInput["currency"]; phone?: string | undefined },
-  countries: readonly CountryCode[],
-  o: { creating: boolean },
-): void {
-  if (o.creating && !currencyAllowed(input.currency ?? "GBP", countries))
-    throw fieldError("currency", LISTING_MESSAGES.currency);
-  if (input.phone !== undefined && !contactPhoneAllowed(input.phone, countries))
+const UK_ONLY: readonly CountryCode[] = ["GB"];
+const inPounds = (l: { currency?: ListingInput["currency"] }): boolean =>
+  (l.currency ?? "GBP") === "GBP";
+
+function checkUkPhone(phone: string | undefined): void {
+  if (phone !== undefined && !contactPhoneAllowed(phone, UK_ONLY))
     throw fieldError("phone", LISTING_MESSAGES.phone);
 }
 
@@ -260,9 +246,9 @@ export async function createListing(
   scope: CustomerScope,
   input: ListingInput,
   now: Date = new Date(),
-  countries: readonly CountryCode[] = UK_ONLY,
 ): Promise<ListingChangeResult> {
-  checkCountries(input, countries, { creating: true });
+  if (!inPounds(input)) throw fieldError("currency", LISTING_MESSAGES.currency);
+  checkUkPhone(input.phone);
   const areaPoint = await checkPlace(input);
   const heldTerms = await heldTermsOf(input.title, input.description);
   const id = newId();
@@ -329,19 +315,17 @@ async function lockOpen(
 export async function editListing(
   scope: CustomerScope,
   input: ListingEditInput,
-  countries: readonly CountryCode[] = UK_ONLY,
 ): Promise<ListingChangeResult> {
-  checkCountries(input, countries, { creating: false });
+  if (!inPounds(input)) throw new AppError("CONFLICT", LISTING_ERRORS.notShown);
+  checkUkPhone(input.phone);
   const areaPoint = await checkPlace(input);
   const terms = await heldTermsOf(input.title, input.description);
   const phone = input.phone === undefined ? null : sealPhone(input.listingId, input.phone);
   return inTransaction(scope, async (tx) => {
     await assertMaySell(scope, tx, { creating: false });
     const current = await lockOpen(scope, input.listingId, tx);
+    if (!inPounds(current)) throw new AppError("CONFLICT", LISTING_ERRORS.notShown);
     if (current.version !== input.version) throw new AppError("CONFLICT", LISTING_ERRORS.stale);
-    // DI-03: the price was checked against the currency the form named, so it must be the listing's own.
-    if (current.currency !== (input.currency ?? "GBP"))
-      throw new AppError("CONFLICT", LISTING_ERRORS.currencyFixed);
     await checkPhotos(scope, input.photoIds, current.photoIds, tx);
     const textChanged = current.title !== input.title || current.description !== input.description;
     const row = await updateOwnListingContent(
@@ -389,6 +373,7 @@ export async function renewListing(
   return inTransaction(scope, async (tx) => {
     await assertMaySell(scope, tx, { creating: false });
     const current = await lockOpen(scope, listingId, tx);
+    if (!inPounds(current)) throw new AppError("CONFLICT", LISTING_ERRORS.notShown);
     if (current.status !== "active") throw new AppError("CONFLICT", LISTING_ERRORS.notLive);
     const row = await renewOwnListing(scope, listingId, tx);
     await queueListingPhotoSync(scope, tx, current.photoIds);

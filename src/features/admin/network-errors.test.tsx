@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UNEXPECTED_ERROR_MESSAGE } from "@/features/auth/network";
+import { NO_PLAN_PRICES } from "@/lib/plan-prices";
 import * as applications from "./applications/actions";
 import { ApplicationNotes } from "./applications/ApplicationNotes";
 import { ApplicationReview } from "./applications/ApplicationReview";
@@ -22,6 +23,7 @@ import * as plans from "./plans/actions";
 import * as creditNotes from "./plans/credit-note-actions";
 import { CREDIT_NOTE_UNCONFIRMED, CreditNoteButton } from "./plans/CreditNotes";
 import { InvoiceSettingsCard } from "./plans/InvoiceSettingsCard";
+import { PlanPricesCard } from "./plans/PlanPricesCard";
 import * as shops from "./shops/actions";
 import { ShopActions } from "./shops/ShopActions";
 import * as viewAs from "./shops/view-as-actions";
@@ -74,7 +76,10 @@ vi.mock("./team/actions", () => ({
   revokeAdminInviteAction: vi.fn(),
   stepUpForAdminTeamAction: vi.fn(),
 }));
-vi.mock("./plans/actions", () => ({ saveInvoiceSettingsAction: vi.fn() }));
+vi.mock("./plans/actions", () => ({
+  saveInvoiceSettingsAction: vi.fn(),
+  savePlanPricesAction: vi.fn(),
+}));
 vi.mock("./applications/actions", () => ({
   addApplicationNoteAction: vi.fn(),
   activateApplicationAction: vi.fn(),
@@ -92,6 +97,8 @@ const review = (): React.JSX.Element => (
     applicationId="a1"
     businessName="Brew & Bloom"
     appliedPlan="monthly"
+    currency="GBP"
+    prices={NO_PLAN_PRICES}
     template="cafe"
     today="2026-12-03"
     canActivate
@@ -162,6 +169,16 @@ describe("[P2-09] admin forms say so when the server can't be reached (CR-M1)", 
     expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
     expect(screen.getByLabelText("Company name")).toHaveValue("Moz Ltd");
     expect(screen.getByTestId("invoice-details-save")).toBeEnabled();
+  });
+
+  it("[IC-5] prices outside the UK: the form keeps the amounts and says why nothing was saved", async () => {
+    vi.mocked(plans.savePlanPricesAction).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<PlanPricesCard prices={NO_PLAN_PRICES} canEdit />);
+    fireEvent.change(screen.getByTestId("plan-price-SAR-monthly"), { target: { value: "95" } });
+    fireEvent.click(screen.getByTestId("plan-prices-save"));
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    expect(screen.getByTestId("plan-price-SAR-monthly")).toHaveValue("95");
+    expect(screen.getByTestId("plan-prices-save")).toBeEnabled();
   });
 
   it("[P2-09] application note: offline keeps the text and says the visitor is offline", async () => {
@@ -295,7 +312,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     offline();
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));
@@ -314,7 +337,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
     });
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));
@@ -331,7 +360,13 @@ describe("[P2-12] admin actions say so when offline (P2-C close QA)", () => {
   it("[P2-16] Plans: a credit note whose answer is lost online says to check the list before retrying", async () => {
     render(
       <CreditNoteButton
-        invoice={{ id: "i1", number: "INV-2026-00001", shop: "Brew", amount: "£19.00" }}
+        invoice={{
+          id: "i1",
+          number: "INV-2026-00001",
+          shop: "Brew",
+          amount: "£19.00",
+          currency: "GBP",
+        }}
       />,
     );
     fireEvent.click(screen.getByTestId("credit-note-open"));

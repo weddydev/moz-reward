@@ -18,8 +18,10 @@ import { proveWithPasskey } from "@/features/auth/prove-with-passkey";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { SettingsCard } from "@/features/settings/SettingsCard";
 import { codePoints, CREDIT_NOTE_REASON, creditReasonProblem } from "@/lib/credit-notes";
+import type { Currency } from "@/lib/money";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
-import { parsePounds } from "../billing-view";
+import { amountLabel, amountUnit, parseAmount } from "../billing-view";
 import { STEP_UP_CODE_HINT } from "../StepUpDialog";
 import { issueCreditNoteAction, stepUpForCreditNoteAction } from "./credit-note-actions";
 
@@ -30,7 +32,14 @@ import { issueCreditNoteAction, stepUpForCreditNoteAction } from "./credit-note-
  * the role, the cap and every legal field again.
  */
 
-export type CreditableInvoice = { id: string; number: string; shop: string; amount: string };
+export type CreditableInvoice = {
+  id: string;
+  number: string;
+  shop: string;
+  amount: string;
+  /** The invoice's own currency: an old one in pounds is credited in pounds, wherever its shop is. */
+  currency: Currency;
+};
 
 export type CreditNoteRowView = {
   id: string;
@@ -63,7 +72,11 @@ export function CreditNoteButton({ invoice }: { invoice: CreditableInvoice }): R
   const [pending, setPending] = useState<{ amountPence: number; reason: string } | null>(null);
 
   const issue = async (input: { amountPence: number; reason: string }): Promise<Problem> => {
-    const res = await issueCreditNoteAction({ invoiceId: invoice.id, ...input });
+    const res = await issueCreditNoteAction({
+      invoiceId: invoice.id,
+      ...input,
+      shownCurrency: invoice.currency,
+    });
     if (res.ok) {
       setPending(null);
       setDialog(null);
@@ -146,10 +159,13 @@ function CreditNoteDialog({
   const length = codePoints(reason.trim());
 
   async function send(): Promise<void> {
-    const pence = parsePounds(amount);
+    const pence = parseAmount(amount, invoice.currency);
     const problem: Problem =
       pence === null
-        ? { message: "Enter an amount in pounds, like 19.00.", on: "amount" }
+        ? {
+            message: `Enter an amount in ${amountUnit(invoice.currency)}, like 19.00.`,
+            on: "amount",
+          }
         : creditReasonProblem(reason)
           ? { message: creditReasonProblem(reason) ?? "", on: "reason" }
           : null;
@@ -212,7 +228,7 @@ function CreditNoteDialog({
       >
         <TextField
           ref={field}
-          label="Amount to credit (£)"
+          label={amountLabel("Amount to credit", invoice.currency)}
           hint="VAT included when the invoice carried VAT; credited at the invoice's own rate."
           inputMode="decimal"
           autoComplete="off"
@@ -388,6 +404,7 @@ function CreditStepUpDialog({
 /** The latest credit notes with their PDFs (admin owner/finance); a PDF still being made, or failed, says so. */
 export function CreditNotesList({ notes }: { notes: CreditNoteRowView[] }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   // Fetched in the page (fix-qa-1212 Admin 1): not ready → "being prepared" beside it; failed → Try again.
   const link = (r: CreditNoteRowView): React.JSX.Element => (
     <FileDownloadButton
@@ -463,7 +480,14 @@ export function CreditNotesList({ notes }: { notes: CreditNoteRowView[] }): Reac
           empty={empty}
         />
       ) : (
-        <ul aria-label="Latest credit notes" className="flex flex-col gap-3">
+        // The server can't know the width, so a desktop gets these cards until React swaps in the table: inert until
+        // hydrated, so a press on a card before that waits for the live layout instead of being lost (KI-321).
+        <ul
+          aria-label="Latest credit notes"
+          className="flex flex-col gap-3"
+          inert={!hydrated}
+          data-hydrating={hydrated ? undefined : ""}
+        >
           {notes.map((r) => (
             <li
               key={r.id}

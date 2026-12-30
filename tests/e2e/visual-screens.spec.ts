@@ -571,7 +571,8 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
   });
 
   test("[P5-10] screen 20 application review looks as approved", async ({ page, signInAs }) => {
-    await apply(page, SHOP, uniqueEmail("visual-apply"));
+    // Short: with a longer label the address took one line or two at 390 px, by its random letters (KI-297).
+    await apply(page, SHOP, uniqueEmail("va"));
     await prepareVisual(page); // apply() ends with unrouteAll, which drops the held SSE route
     await signInAs("admin_owner");
     await page.goto("/admin/applications");

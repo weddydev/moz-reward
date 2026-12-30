@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import { joinShopAction } from "@/features/join/actions";
 import { inviteCodeAction, saveReferralSettingsAction } from "@/features/referrals/actions";
 import type { ShopId } from "@/lib/brand";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION } from "@/lib/marketing-consent";
 import { REFERRAL_BONUS_INVALID, REFERRAL_CODE_PATTERN } from "@/lib/referrals";
 import type { Principal } from "@/server/authz/policies";
@@ -138,6 +139,7 @@ it("[P3-11] joinShopAction with an invite code attributes the friend (pending th
         shopCode: shop.code,
         marketingOptIn: false,
         consentVersion: MARKETING_CONSENT_VERSION,
+        termsVersion: TERMS_OF_USE_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
         referralCode,
         profile: {

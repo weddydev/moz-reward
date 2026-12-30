@@ -72,7 +72,7 @@ export async function insertDataRequest(
           requestedAt: sql`now()`,
           createdAt: sql`now()`,
           updatedAt: sql`now()`,
-          // Placeholder: the guard always replaces it with requested_at + 1 calendar month.
+          // Placeholder: the guard always replaces it with requested_at + 1 calendar month, at most 30 days.
           dueAt: sql`now()`,
         })
         .returning(viewColumns),

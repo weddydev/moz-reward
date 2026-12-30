@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { type Column, Table } from "@/components/ui/Table";
+import { useHydrated } from "@/lib/use-hydrated";
 import { DESKTOP_QUERY, useMediaQuery } from "@/lib/use-media-query";
 import type { OverviewApplicationRow } from "./view";
 
@@ -38,6 +39,7 @@ export function OverviewApplications({
   rows: readonly OverviewApplicationRow[];
 }): React.JSX.Element {
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const hydrated = useHydrated();
   const empty = (
     <EmptyState title="No applications waiting" message="New applications show here." />
   );
@@ -54,8 +56,15 @@ export function OverviewApplications({
     );
   }
   if (rows.length === 0) return empty;
+  // The server can't know the width: inert until hydrated, so a press on a card before the table replaces it isn't
+  // lost (KI-321).
   return (
-    <ul aria-label="Newest applications waiting for review" className="flex flex-col gap-3">
+    <ul
+      aria-label="Newest applications waiting for review"
+      className="flex flex-col gap-3"
+      inert={!hydrated}
+      data-hydrating={hydrated ? undefined : ""}
+    >
       {rows.map((r) => (
         <li key={r.id}>
           <Link href={`/admin/applications/${r.id}`} className="pressable block rounded-[24px]">

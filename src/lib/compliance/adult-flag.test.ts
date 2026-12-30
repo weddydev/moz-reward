@@ -91,6 +91,7 @@ describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
       "public.game_board", // name or handle on the leaderboard (row 7-05)
       "public.listing_admit", // the seller's own 18+ (row 7-04)
       "public.listing_reveal", // the viewer's own 18+ for a number reveal (row 7-04)
+      "public.memberships_customer_guard", // joining a shop outside the UK needs the joiner's own 18+ (IC-4, 0164)
       "public.offer_banner_variants", // age-restricted banner hidden unless the viewer is 18+
       "public.offer_claims_insert_guard", // an age-restricted claim needs the claimer's own 18+
     ]);

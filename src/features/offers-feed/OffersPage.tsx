@@ -102,9 +102,9 @@ export function OffersPage({
               ) : null}
               {featured.length > 0 ? (
                 <section className="flex flex-col gap-2" data-testid="offers-featured">
-                  <h2 className="text-h2">Featured shops</h2>
+                  <h2 className="text-h2">Featured shops · Ad</h2>
                   <OfferStrip
-                    label="Featured shops"
+                    label="Featured shops · Ad"
                     offers={featured}
                     now={at}
                     featured

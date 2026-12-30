@@ -22,6 +22,7 @@ const slot = (over: Partial<SlotSource> = {}): SlotSource => ({
   endsAt: new Date(NOW.getTime() + 6 * D),
   cancelledAt: null,
   amountPence: null,
+  paymentCurrency: null,
   paymentMethod: null,
   paymentReference: null,
   paidOn: null,
@@ -77,6 +78,18 @@ describe("[P3-13] slot rows", () => {
       slotRowView(slot({ amountPence: 500, paymentMethod: "cash", paidOn: "2026-12-05" }), NOW)
         .payment,
     ).toBe("£5.00 · Cash · 5 Dec 2026");
+    const abroad = slotRowView(
+      slot({
+        country: "IN",
+        amountPence: 1_200_000,
+        paymentCurrency: "INR",
+        paymentMethod: "cash",
+        paidOn: "2026-12-05",
+      }),
+      NOW,
+    );
+    expect(abroad.payment).toBe("₹12,000.00 · Cash · 5 Dec 2026");
+    expect(abroad.currency).toBe("INR");
   });
 
   it("[P3-13] how many of the 3 places are taken now (cancelled and other times don't count)", () => {

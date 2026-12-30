@@ -7,6 +7,7 @@ import "server-only";
  *   2. validate       – strict Zod schema (lengths, ranges, enums)
  *   3. authorise      – `authorize(input, principal)` calls a require* policy and returns the scope context
  *   4. rate limit     – optional, per user (or per IP for anonymous callers) unless a key is given
+ *                       (`before`, opt-in: work that commits on its own, ahead of the transaction)
  *   5. handler        – inside one transaction when it writes more than once or is audited
  *   6. audit          – optional, written in the same transaction as the change
  *   7. side effects   – `outbox(queue, name, payload)` writes the job in the same transaction; the relay
@@ -116,6 +117,12 @@ type Spec<Schema extends z.ZodType, Ctx extends ScopeContext, Out> = {
   /** Run the handler in one transaction. Defaults to true when `audit` is set. */
   transaction?: boolean;
   audit?: (input: z.infer<Schema>, ctx: Ctx, result: Out) => AuditRecord | null;
+  /**
+   * Opt-in step between the rate limit and the transaction, for work that must be kept when the handler then fails
+   * (IC-4: an under-18 answer). It commits on its own, before the action's transaction opens, so never two connections
+   * at once. It must be safe to repeat: a busy transaction after it still answers "try again".
+   */
+  before?: (input: z.infer<Schema>, ctx: Ctx) => Promise<void>;
   handler: (input: z.infer<Schema>, ctx: Ctx, tools: HandlerTools) => Promise<Out>;
 };
 
@@ -211,6 +218,8 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
             });
     await limitOrThrow({ ...keyed, onError: failMode });
   }
+
+  if (spec.before) await spec.before(input, ctx);
 
   const pending: Array<() => unknown> = [];
   const afterCommit = (fn: () => unknown): void => {

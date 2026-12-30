@@ -21,6 +21,7 @@ const {
   saveProfileAction,
   saveQuickPicksAction,
   saveSocialLinksAction,
+  saveTaxNumberAction,
   settingsPageAction,
 } = await import("@/features/settings/actions");
 
@@ -83,6 +84,13 @@ authzMatrix("saveLocationAction", {
 authzMatrix("saveBusinessAction", {
   allow: OWNER,
   run: (w) => saveBusinessAction({ shopId: w.shopA.id, googlePlaceId: "", vatNumber: "" }),
+});
+
+authzMatrix("saveTaxNumberAction", {
+  // Shop A is in the UK, where a tax number is refused in words (VALIDATION): past the policy, nothing written.
+  allow: OWNER,
+  allowCodes: ["VALIDATION"],
+  run: (w) => saveTaxNumberAction({ shopId: w.shopA.id, taxNumber: "" }),
 });
 
 authzMatrix("saveQuickPicksAction", {

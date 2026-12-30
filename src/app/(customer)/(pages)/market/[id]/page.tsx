@@ -2,6 +2,7 @@ import { Store } from "lucide-react";
 import { z } from "zod";
 import { ListingDetailPage } from "@/features/marketplace/ListingDetailPage";
 import type { RevealViewer } from "@/features/marketplace/RevealNumber";
+import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { PortalNotFound, StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth } from "@/lib/age";
 import { revealSignInPath } from "@/lib/marketplace/reveal";
@@ -12,6 +13,7 @@ import { readOwnAge } from "@/server/services/age";
 import { readSetting } from "@/server/services/content-settings";
 import { marketSellerScope } from "@/server/services/listing-own";
 import { loadListingDetail } from "@/server/services/listing-reads";
+import { marketOpenTo } from "@/server/services/marketplace-gate";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Listing", robots: { index: false, follow: false } };
@@ -51,6 +53,7 @@ export default async function Listing({
   if (!(await marketplaceOn())) return <PortalNotFound portal="customer" />;
   const id = z.uuid().safeParse((await params).id);
   const viewer = principal ? await requireCustomer(principal) : null;
+  if (viewer && !(await marketOpenTo(viewer))) return <MarketUkOnly />;
   const now = new Date();
   const view = id.success ? await loadListingDetail(viewer, id.data, now) : null;
   if (!view) return <PortalNotFound portal="customer" back="/market" />;

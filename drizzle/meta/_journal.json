@@ -1142,6 +1142,41 @@
       "when": 1798510774809,
       "tag": "0162_ic_2_featured_per_country",
       "breakpoints": true
+    },
+    {
+      "idx": 163,
+      "version": "7",
+      "when": 1798515725616,
+      "tag": "0163_ic_4_shop_terms_version",
+      "breakpoints": true
+    },
+    {
+      "idx": 164,
+      "version": "7",
+      "when": 1798516742143,
+      "tag": "0164_ic_4_terms_and_age",
+      "breakpoints": true
+    },
+    {
+      "idx": 165,
+      "version": "7",
+      "when": 1798518903011,
+      "tag": "0165_ic_5_billing_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 166,
+      "version": "7",
+      "when": 1798563169628,
+      "tag": "0166_ic_5_plan_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 167,
+      "version": "7",
+      "when": 1798649474545,
+      "tag": "0167_ic_4_legal_time_limits",
+      "breakpoints": true
     }
   ]
 }

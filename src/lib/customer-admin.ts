@@ -80,7 +80,8 @@ export function customerSearchKind(input: string): CustomerSearch {
 
 /**
  * When a data request (export or deletion) is due: one calendar month after it was made (UK GDPR Art 12(3)),
- * on the same day of the month, or the month's last day when that day doesn't exist (31 Jan → 28/29 Feb).
+ * on the same day of the month, or the month's last day when that day doesn't exist (31 Jan → 28/29 Feb), and never
+ * later than 30 days (IC-4: Saudi Arabia's limit; one rule for everyone). The database's guard sets it (0167).
  */
 export function dataRequestDueAt(requestedAt: Date): Date {
   const due = new Date(requestedAt.getTime());
@@ -89,7 +90,7 @@ export function dataRequestDueAt(requestedAt: Date): Date {
   due.setUTCMonth(due.getUTCMonth() + 1);
   const lastDay = new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() + 1, 0)).getUTCDate();
   due.setUTCDate(Math.min(day, lastDay));
-  return due;
+  return new Date(Math.min(due.getTime(), requestedAt.getTime() + 30 * 86_400_000));
 }
 
 /** The change of login email waits this long after the second admin approves (PRODUCT §16). */

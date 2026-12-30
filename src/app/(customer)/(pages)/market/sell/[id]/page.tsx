@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { priceInputOf } from "@/features/marketplace/sell-model";
+import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { NotASellerAccount, SellPage } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
@@ -9,6 +10,7 @@ import {
   loadSellStanding,
   marketSellerScope,
 } from "@/server/services/listing-own";
+import { marketOpenTo } from "@/server/services/marketplace-gate";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -30,6 +32,7 @@ export default async function EditListing({
   if (!(await marketplaceOn())) return <PortalNotFound portal="customer" />;
   const scope = await marketSellerScope(principal);
   if (!scope) return <NotASellerAccount />;
+  if (!(await marketOpenTo(scope))) return <MarketUkOnly />;
   const id = z.uuid().safeParse((await params).id);
   const now = new Date();
   const [values, categories, standing] = await Promise.all([

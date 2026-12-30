@@ -67,6 +67,8 @@ export const FILE_JOB_NAMES: readonly string[] = [
   "pdf:tag-batch",
   "pdf:invoice",
   "pdf:credit-note",
+  "pdf:invoice-intl",
+  "pdf:credit-note-intl",
   "pdf:receipt",
   "images:offer-banner",
   "exports:customer-list",

@@ -26,12 +26,14 @@ export const SEARCH_TIMEOUT_MS = 2_000;
 const caller = (scope: MarketReadScope): string | null =>
   scope.kind === "customer" ? scope.userId : null;
 
-/** The live-listing rule (the app filter; RLS says the same). */
+/** The live-listing rule (the app filter; RLS says the same, except the currency, which is the app's alone). */
 function live(scope: MarketReadScope): SQL {
   const user = caller(scope);
   const rule = [
     sql`${listings.status} = 'active'`,
     sql`${listings.expiresAt} > now()`,
+    // IC-4: the Market is UK only; a listing in another currency (from before) is shown to nobody but its owner.
+    sql`${listings.currency} = 'GBP'`,
     sql`public.listing_seller_open(${listings.sellerId})`,
     ...(user ? [sql`NOT public.app_blocked_between(${user}::uuid, ${listings.sellerId})`] : []),
   ];

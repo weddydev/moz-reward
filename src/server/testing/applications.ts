@@ -56,7 +56,7 @@ export const STUB_INVOICE_PDF = Buffer.from(
   "latin1",
 );
 
-const P2_09_JOBS = ["shop-activated", "application-rejected", "invoice"] as const;
+const P2_09_JOBS = ["shop-activated", "application-rejected", "invoice", "invoice-intl"] as const;
 
 /**
  * Test-only (APP_ENV=test): the worker's side of an activation or a rejection for E2E (P2-09), which runs no
@@ -83,7 +83,7 @@ export async function runApplicationJobs(applicationId: string): Promise<string[
     : [];
   const invoiceRows = app.shopId
     ? await db()
-        .select({ id: invoices.id, shopId: invoices.shopId })
+        .select({ id: invoices.id, shopId: invoices.shopId, currency: invoices.currency })
         .from(invoices)
         .where(eq(invoices.shopId, app.shopId))
     : [];
@@ -143,6 +143,7 @@ export async function runApplicationJobs(applicationId: string): Promise<string[
           shopName: shop?.tradingName ?? shop?.name ?? "",
           invoiceNumber: claimed.number,
           amountPence: claimed.totalPence,
+          currency: invoice.currency,
           issuedOn: claimed.issuedOn,
           url: invoiceMailUrl(env().APP_URL, invoice.shopId, invoice.id),
         });

@@ -66,7 +66,10 @@ export async function streamListingPhotoPreview(request: Request): Promise<Respo
       const r = await limit({ ...ip, onError: "open" });
       if (!r.ok) return tooManyRequests(r);
     }
-    const scope = await requireMarketplaceCustomer(await currentPrincipal());
+    const scope = await requireMarketplaceCustomer(
+      await currentPrincipal(),
+      "market.uploads.preview",
+    );
     const perUser = await limit({
       key: userKey("listing-preview", scope.userId),
       ...PREVIEW_LIMITS.user,

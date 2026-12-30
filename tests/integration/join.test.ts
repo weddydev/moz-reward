@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { generateMemberId } from "@/lib/codes";
+import { TERMS_OF_USE_VERSION } from "@/lib/consent-versions";
 import { MARKETING_CONSENT_VERSION, marketingConsentText } from "@/lib/marketing-consent";
 import { mintCustomerScope, mintShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -28,6 +29,7 @@ const profile = (over: Partial<NonNullable<JoinInput["profile"]>> = {}) => ({
   fullName: "Aisha Khan",
   phone: PHONE,
   birthday: { day: 29, month: 2 },
+  over13: true,
   ...over,
 });
 
@@ -46,6 +48,8 @@ const join = (c: Awaited<ReturnType<typeof customer>>, shop: Shop, over: Partial
         consentVersion: MARKETING_CONSENT_VERSION,
         consentShopName: shop.tradingName ?? shop.name,
         phoneCountries: ["GB"],
+        termsVersion: TERMS_OF_USE_VERSION,
+        born: null,
         profile: profile(),
         ...over,
       },
