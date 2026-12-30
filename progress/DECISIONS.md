@@ -6,10 +6,11 @@ Template:
 
 ```
 
-## 2026-12-31 — P5-14: prefetches go through the proxy
-Decision: the matcher in `src/proxy.ts` has no `missing` any more, so a prefetch gets the CSP, `no-store` and a server-set `x-pathname` like every request. For a router prefetch the portal layout's gate answers for the portal's root, not the exact page: the router keeps a prefetched layout and reuses it for the portal's other pages, so one page's refusal would stick to pages the role may open. The page's own gate decides at the visit.
-A data export is read at most twice at once per request; a third try is told to wait a minute.
-Consequence / revisit when: every prefetch costs a proxy run. The layout gate must never answer for one page on a prefetch.
+## 2026-12-31 — P5-14: prefetches go through the proxy, and what a portal layout answers for
+Decision: the matcher in `src/proxy.ts` has no `missing` any more, so a prefetch gets the CSP, `no-store` and a server-set `x-pathname` like every request. A portal layout's gate answers for the exact page only on a page load (`sec-fetch-mode: navigate`, or no such header); on everything the router fetches (prefetch, client navigation, refresh, action) it answers for the portal's root, and a closed Market page is left to the page. The page's own gate decides every time, and under view-as it records the visit.
+Why: the router keeps a layout it fetched and reuses it for the portal's other pages, so one page's refusal must not sit in it. Next hides `next-router-prefetch` from `headers()`, so a prefetch can't be told from a client navigation; `sec-fetch-dest` is no use, because our service worker passes page loads on with `empty`.
+Consequence / revisit when: a client navigation to a page the role may not open shows the refusal inside the portal's shell; every page must keep its own gate, and whoever may open one page of a team portal must be able to open its root (test in `gate.test.ts`).
+Also: a data export is read at most twice at once; a third try is told to wait a minute.
 
 ## 2026-12-31 — P5-14: whose sound and motion choices a device holds
 Decision: the sync marker carries the account's tag (`synced:<tag>`, `pending:<tag>`, `cardOwnerTag`), and the server refuses a save whose tag isn't the signed-in account's. The offline shell's "none" is ignored, only there: it is built without a session, so it says nothing about who is signed in; on every other page "none" still clears an account's choices.
