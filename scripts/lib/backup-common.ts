@@ -241,3 +241,29 @@ export function asResult(e: unknown): VerifyResult {
   const message = e instanceof Error ? e.message : String(e);
   return { ok: false, checks: [], error: `S3 (R2/B2): ${printable(message)}` };
 }
+
+/** The most one encrypted dump may weigh (SECURITY §14): more is refused before a byte is written to the disk. */
+export const MAX_DUMP_BYTES = 5_000_000_000;
+
+/** Null when an object of this size may be downloaded, else why not (an unknown size is refused too). */
+export function dumpSizeProblem(key: string, bytes: number | undefined): string | null {
+  if (bytes === undefined || !Number.isSafeInteger(bytes) || bytes < 0)
+    return `${key} has no size in the bucket's answer`;
+  if (bytes > MAX_DUMP_BYTES)
+    return `${key} is ${String(bytes)} bytes, over the ${String(MAX_DUMP_BYTES)} byte limit`;
+  return null;
+}
+
+/**
+ * How long the restore checks wait for the bucket, set here and not left to the SDK (no limit by default): to connect,
+ * for an answer's headers, and for the next byte of a body. A hung bucket fails the run instead of stalling it.
+ */
+export const S3_LIMITS = {
+  maxAttempts: 3,
+  requestHandler: {
+    connectionTimeout: 10_000,
+    requestTimeout: 60_000,
+    throwOnRequestTimeout: true,
+    socketTimeout: 60_000,
+  },
+} as const;

@@ -41,6 +41,8 @@ import {
   pick,
   printable,
   readBackupConstants,
+  S3_LIMITS,
+  dumpSizeProblem,
   asResult,
   failureReason,
   type VerifyResult,
@@ -177,13 +179,18 @@ export interface VerifyOptions {
   testPrelude?: string;
 }
 
-async function download(
-  s3: S3Client,
+export async function download(
+  s3: Pick<S3Client, "send">,
   bucket: string,
   key: string,
   file: string,
 ): Promise<{ size: number; first: number | undefined }> {
   const got = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const tooBig = dumpSizeProblem(key, got.ContentLength);
+  if (tooBig) {
+    (got.Body as Readable | undefined)?.destroy();
+    fail(tooBig);
+  }
   const recorded = got.Metadata?.sha256 ?? "";
   if (!/^[0-9a-f]{64}$/.test(recorded)) fail(`${key} has no sha256 recorded at upload`);
   if (!got.Body) fail(`${key} has no body`);
@@ -199,7 +206,7 @@ async function download(
     },
   });
   await pipeline(got.Body as Readable, tap, createWriteStream(file, { mode: 0o600 }));
-  if (got.ContentLength !== undefined && got.ContentLength !== size) {
+  if (got.ContentLength !== size) {
     fail(`${key}: downloaded ${String(size)} bytes, expected ${String(got.ContentLength)}`);
   }
   if (hash.digest("hex") !== recorded) fail(`${key} does not match the sha256 recorded at upload`);
@@ -306,6 +313,7 @@ export async function verifyBackup(o: VerifyOptions): Promise<VerifyResult> {
         region: o.constants.region,
         forcePathStyle: true,
         credentials: o.credentials,
+        ...S3_LIMITS,
       });
 
       const objects: Listed[] = [];
