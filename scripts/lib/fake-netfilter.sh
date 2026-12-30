@@ -8,8 +8,8 @@
 #   $FAKE/restore                        the last iptables-restore input
 #   $FAKE/docker                         every docker call (heartbeats)
 #
-# Knobs: FAKE_VARIANT (iptables -V text), FAKE_FAIL_RESTORE=1, FAKE_FAIL_INSERT=1.
-# shellcheck disable=SC2034 # STATE and SEED are read by the sourced script
+# Knobs: FAKE_VARIANT (iptables -V text), FAKE_FAIL_RESTORE=1, FAKE_FAIL_INSERT=1, and docker()'s below.
+# shellcheck disable=SC2034 # STATE, SEED, MODE_FILE and LOCK are read by the sourced script
 
 fake_ipt() {
   local dir=$1 op chain file pos target
@@ -79,8 +79,22 @@ iptables-restore() {
   done <<<"$input"
 }
 
-docker() { echo "$*" >>"$FAKE/docker"; }
+# `ps` prints an id while FAKE_CADDY=1; `inspect` prints FAKE_TUNNEL (a health status) or fails when it is unset.
+docker() {
+  echo "$*" >>"$FAKE/docker"
+  case ${1:-} in
+    ps)
+      ((${FAKE_DOCKER_DOWN:-0})) && return 1
+      if ((${FAKE_CADDY:-0})); then echo 0123abcd; fi
+      ;;
+    inspect) [[ -n ${FAKE_TUNNEL:-} ]] && echo "$FAKE_TUNNEL" ;;
+  esac
+}
+# macOS has no flock; one test process never competes for it.
+command -v flock >/dev/null || flock() { :; }
 
 mkdir -p "$FAKE/v4" "$FAKE/v6"
 STATE=$FAKE/state
 SEED=$FAKE/seed
+MODE_FILE=$FAKE/mode
+LOCK=$FAKE/lock

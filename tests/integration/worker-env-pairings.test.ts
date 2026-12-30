@@ -29,7 +29,8 @@ beforeEach(() => {
   const env = path.join(t, "etc", "staging", "env");
   mkdirSync(env, { recursive: true });
   mkdirSync(path.join(t, "etc", "staging", "secrets"));
-  for (const f of ["web", "caddy"]) writeFileSync(path.join(env, `${f}.env`), "A='1'\n");
+  for (const f of ["web", "caddy", "cloudflared"])
+    writeFileSync(path.join(env, `${f}.env`), "A='1'\n");
   for (const release of ["new", "old"])
     cpSync(path.join(root, "infra", "compose"), path.join(t, release, "infra", "compose"), {
       recursive: true,

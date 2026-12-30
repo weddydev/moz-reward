@@ -37,6 +37,10 @@ const swapped = (n: number) => [
 const INBOUND = "-A DOCKER-USER -o moz-stg-in -j MOZ-ORIGIN";
 const OUTBOUND =
   "-A DOCKER-USER -i moz-stg-in -m conntrack ! --ctstate RELATED,ESTABLISHED -j DROP";
+const CLOSED = [443, 80].map(
+  (p) =>
+    `-A DOCKER-USER -p tcp -m conntrack --ctstate DNAT --ctorigdstport ${String(p)} --ctdir ORIGINAL -j DROP`,
+);
 const EMERGENCY = "-A DOCKER-USER -o moz-stg-in -j DROP";
 
 // Shell snippets for test setup.
@@ -219,7 +223,7 @@ describe("[P0-15] moz-origin-firewall check", () => {
 
   it("[P0-15] passes after apply with FORWARD jumping to DOCKER-USER", () => {
     const result = run(`${applied} cmd_check`);
-    expect(result.stderr).toMatch(/ok \(15 ranges\)/);
+    expect(result.stderr).toMatch(/ok \(open: 15 ranges\)/);
     expect(result.status).toBe(0);
   });
 
@@ -344,7 +348,160 @@ describe("[P0-15] moz-origin-firewall refresh", () => {
   });
 });
 
+// P5-12 step F, R2 + R7: once staging is served by its Tunnel, 80 and 443 drop everyone, until a developer opens them.
+describe("[P5-12] moz-origin-firewall closed mode", () => {
+  const ready = `${SEED_IN}; ${FORWARD_IN}; cmd_apply;`;
+  const TUNNEL = { FAKE_CADDY: "1", FAKE_TUNNEL: "healthy" };
+  const closed = `${ready} cmd_set_mode closed;`;
+  const expectClosed = () => {
+    expect(chain("DOCKER-USER")).toEqual([INBOUND, OUTBOUND, ...CLOSED]);
+    expect(chain("MOZ-ORIGIN")).toEqual(["-A MOZ-ORIGIN -j DROP"]);
+  };
+  const modeFile = () => fileLines("mode");
+
+  it("[P5-12] a host without a mode file is open, exactly as before step F", () => {
+    const result = run(`${ready} cmd_check; read_mode`);
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("open");
+    expect(chain("DOCKER-USER")).toEqual([INBOUND, OUTBOUND]);
+    expect(ranges443()).toHaveLength(15);
+    expect(modeFile()).toBeNull();
+  });
+
+  it("[P5-12] close keeps both rules, drops everything to Caddy and any published 443 or 80, and names the mode", () => {
+    const result = run(closed, TUNNEL);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toMatch(/ok \(closed: 80 and 443 drop everyone\)/);
+    expectClosed();
+    expect(modeFile()).toEqual(["closed"]);
+  });
+
+  it("[P5-12] closed survives apply (Docker's start, harden.sh) with no bridge and no range list", () => {
+    // A restart: iptables is empty, only the files are left.
+    run(closed, TUNNEL);
+    rmSync(path.join(dir, "v4"), { recursive: true });
+    rmSync(path.join(dir, "seed"));
+    const result = run(`${FORWARD_IN}; cmd_apply; cmd_apply; cmd_check`);
+    expect(result.status).toBe(0);
+    expectClosed();
+  });
+
+  it("[P5-12] refresh in closed mode keeps the range list and the heartbeat fresh, and the port closed", () => {
+    const result = run(
+      `${closed} fetch_ranges() { printf "%s" "$SEED_LIST"; }; cmd_refresh`,
+      TUNNEL,
+    );
+    expect(result.status).toBe(0);
+    expect(fileLines("state")).toEqual([...SEED].sort());
+    expect(fileLines("docker")!.at(-1)).toContain("'host:origin-firewall'");
+    expectClosed();
+  });
+
+  it.each([
+    ["empty", ""],
+    ["corrupt", "opne\n"],
+    ["open with something after it", "open\nclosed\n"],
+  ])("[P5-12] a mode file that is %s means closed", (_name, content) => {
+    const result = run(
+      `${ready} printf "%s" "$MODE" >"$MODE_FILE"; cmd_apply; cmd_check; read_mode`,
+      {
+        MODE: content,
+      },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("closed");
+    expectClosed();
+  });
+
+  it("[P5-12] a mode file that can't be read means closed", () => {
+    // A directory in its place: root could read any mode bits, so permissions prove nothing.
+    const result = run(`${ready} mkdir "$MODE_FILE"; cmd_apply; cmd_check`);
+    expect(result.status).toBe(0);
+    expectClosed();
+  });
+
+  it("[P5-12] open restores the ranges and leaves no closed rule behind", () => {
+    const result = run(`${closed} cmd_set_mode open`, TUNNEL);
+    expect(result.status).toBe(0);
+    expect(chain("DOCKER-USER")).toEqual([INBOUND, OUTBOUND]);
+    expect(ranges443()).toHaveLength(15);
+    expect(modeFile()).toEqual(["open"]);
+  });
+
+  it("[P5-12] open without a valid range list still fails closed", () => {
+    const result = run(`${closed} rm "$SEED"; cmd_set_mode open`, TUNNEL);
+    expect(result.status).toBe(1);
+    expect(chain("MOZ-ORIGIN")).toEqual(["-A MOZ-ORIGIN -j DROP"]);
+  });
+
+  it.each([
+    ["not connected", { FAKE_CADDY: "1", FAKE_TUNNEL: "unhealthy" }],
+    ["still starting", { FAKE_CADDY: "1", FAKE_TUNNEL: "starting" }],
+    ["not there", { FAKE_CADDY: "1" }],
+    ["unknown (Docker doesn't answer)", { FAKE_DOCKER_DOWN: "1" }],
+  ])(
+    "[P5-12] close is refused while staging runs and its Tunnel is %s; nothing changes",
+    (_n, env) => {
+      const result = run(closed, env);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/Tunnel is not connected/);
+      expect(modeFile()).toBeNull();
+      expect(ranges443()).toHaveLength(15);
+    },
+  );
+
+  it("[P5-12] close works on a rebuilt host before its first release (nothing runs yet)", () => {
+    expect(run(closed).status).toBe(0);
+    expectClosed();
+  });
+
+  it("[P5-12] CI can never set the mode", () => {
+    for (const mode of ["open", "closed"]) {
+      const result = run(`cmd_set_mode ${mode}`, { ...TUNNEL, SUDO_USER: "deploy" });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/never by CI/);
+    }
+    expect(modeFile()).toBeNull();
+    const deploy = readFileSync(path.join(root, "infra", "host", "moz-deploy"), "utf8");
+    expect(deploy).not.toMatch(/moz-origin-firewall"? (close|open)\b(?!.*')/);
+  });
+
+  it.each([
+    ["a closed rule missing", `iptables -D DOCKER-USER 3`, /rules 1–4 are not the closed rules/],
+    [
+      "the ranges back",
+      `echo "-A MOZ-ORIGIN -s 104.16.0.0/13 -j RETURN" >"$FAKE/v4/MOZ-ORIGIN"`,
+      /not a single DROP/,
+    ],
+  ])("[P5-12] check fails in closed mode with %s", (_name, damage, message) => {
+    const result = run(`${closed} ${damage}; cmd_check`, TUNNEL);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(message);
+  });
+
+  it("[P5-12] check fails in open mode when a closed-mode DROP is left behind", () => {
+    const result = run(`${ready} iptables -I DOCKER-USER 3 "\${CLOSED_443[@]}"; cmd_check`);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/closed-mode rule is left/);
+  });
+
+  it("[P5-12] the pinning failure in closed mode drops everything too", () => {
+    const result = run(
+      `${SEED_IN}; echo closed >"$MODE_FILE"; iptables -N DOCKER-USER; pin_top_rules() { return 1; }; cmd_apply`,
+    );
+    expect(result.status).toBe(1);
+    expect(chain("DOCKER-USER")).toEqual([EMERGENCY]);
+  });
+});
+
 describe("[P0-15] moz-origin-firewall host wiring", () => {
+  it("[P5-12] harden.sh installs the firewall before moz-deploy, which asks it for its mode", () => {
+    const harden = readFileSync(path.join(root, "infra", "host", "harden.sh"), "utf8");
+    const firewall = harden.indexOf('install_file "$HERE/moz-origin-firewall"');
+    expect(firewall).toBeGreaterThan(0);
+    expect(firewall).toBeLessThan(harden.indexOf('install_file "$HERE/moz-deploy"'));
+  });
+
   it("[P0-15] refuses to run as anyone but root", () => {
     const result = spawnSync(bash, [script, "check"], { encoding: "utf8" });
     expect(result.status).toBe(1);

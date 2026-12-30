@@ -117,6 +117,40 @@ export function swapConstant(script: string, name: string, value: string): strin
   return lines.join("\n");
 }
 
+/** A connector token shaped like Cloudflare's, for a tunnel that doesn't exist (P5-12 step F, R11). */
+export const DUMMY_TUNNEL_TOKEN = Buffer.from(
+  JSON.stringify({ a: "0".repeat(32), t: "00000000-0000-4000-8000-000000000000", s: "ZHVtbXk=" }),
+).toString("base64");
+
+/**
+ * staging.yml for a machine that can't reach Cloudflare: the Tunnel's container runs a cloudflared command that needs no
+ * network and counts as healthy, so the release under test goes on with everything else. Exactly its command and its
+ * healthcheck change; a commit from before staging had a Tunnel comes back as it is.
+ */
+export function standInTunnel(compose: string): string {
+  if (!/^ {2}cloudflared:$/m.test(compose)) return compose;
+  // `line` is global, so every match is counted and exactly one is allowed.
+  const swap = (text: string, line: RegExp, value: string): string => {
+    let found = 0;
+    const out = text.replace(line, () => {
+      found++;
+      return value;
+    });
+    if (found !== 1)
+      throw new Error(`staging.yml's Tunnel: expected one line, found ${String(found)}`);
+    return out;
+  };
+  return swap(
+    swap(
+      compose,
+      /^ {4}command:\s+\["tunnel", .*\]$/gm,
+      '    command: ["access", "tcp", "--hostname", "rehearsal.invalid", "--url", "127.0.0.1:2000"]',
+    ),
+    /^ {6}test: \["CMD", "cloudflared", .*\]$/gm,
+    '      test: ["CMD", "cloudflared", "version"]',
+  );
+}
+
 /** An anchored bash regex that matches exactly this URL. */
 export const exactRegex = (url: string): string =>
   `^${url.replace(/[.\\+*?()[\]{}|^$]/g, "\\$&")}$`;

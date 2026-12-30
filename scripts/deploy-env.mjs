@@ -10,10 +10,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Staging has no Tunnel until launch (T-5): Cloudflare's proxy reaches Caddy, which presents the Origin CA
-// certificate (origin-tls). Production keeps the Tunnel.
+// Both environments run their own Tunnel (P5-12 step F). Staging also keeps its published 443, where Caddy presents the
+// Origin CA certificate (origin-tls), until step F's second release has been the previous one too (T-5).
 export const ROLES = {
-  staging: ["web", "worker", "caddy", "origin-tls", "backup"],
+  staging: ["cloudflared", "web", "worker", "caddy", "origin-tls", "backup"],
   production: ["web", "worker", "caddy", "cloudflared", "umami", "backup"],
 };
 

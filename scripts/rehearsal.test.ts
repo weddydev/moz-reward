@@ -2,8 +2,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { findBash } from "./lib/find-bash";
 import {
+  DUMMY_TUNNEL_TOKEN,
   duration,
   exactRegex,
   parseRehearsalArgs,
@@ -16,6 +18,7 @@ import {
   RPO_MS,
   RTO_MS,
   type Snapshot,
+  standInTunnel,
   swapConstant,
   tallyProbes,
 } from "./lib/rehearsal";
@@ -105,6 +108,34 @@ describe("[P5-12] the rehearsal's copy of the host scripts", () => {
       expect(changed.join("\n")).toContain(`${key}='${FPR}'`);
       expect(after).not.toMatch(/^(readonly )?\w*FPR=1D1D/m);
     }
+  });
+
+  it("[P5-12] the Tunnel's stand-in changes its command and healthcheck in the real staging.yml, nothing else (step F)", () => {
+    type File = { services: Record<string, Record<string, unknown>> };
+    const compose = readFileSync(path.join(root, "infra", "compose", "staging.yml"), "utf8");
+    const [before, after] = [compose, standInTunnel(compose)].map((text) => parse(text) as File);
+    const strip = (f?: File): unknown => {
+      const { command, healthcheck, ...tunnel } = f?.services.cloudflared ?? {};
+      expect([command, healthcheck].every(Boolean)).toBe(true);
+      return { ...f, services: { ...f?.services, cloudflared: tunnel } };
+    };
+    expect(strip(after)).toEqual(strip(before));
+    expect(after?.services.cloudflared?.command).not.toEqual(before?.services.cloudflared?.command);
+    const old = compose.replace("\n  cloudflared:\n", "\n  other:\n");
+    expect(standInTunnel(old)).toBe(old);
+    expect(() => standInTunnel(compose.replace(/^ {4}command:\s+\["tunnel".*$/m, ""))).toThrow(
+      /expected one line, found 0/,
+    );
+  });
+
+  it("[P5-12] moz-deploy takes the rehearsal's dummy Tunnel token (step F, R11)", () => {
+    const helper = path.join(root, "infra", "host", "moz-deploy");
+    const r = spawnSync(
+      findBash(),
+      ["-c", 'source "$1"; tunnel_id "$2"', "_", helper, DUMMY_TUNNEL_TOKEN],
+      { encoding: "utf8" },
+    );
+    expect(r.stdout.trim()).toBe("00000000-0000-4000-8000-000000000000");
   });
 
   it("[P5-12] fails when a constant was renamed or appears twice", () => {
