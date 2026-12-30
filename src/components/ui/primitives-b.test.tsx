@@ -182,6 +182,14 @@ describe("[P0-09] Avatar", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(screen.getByText("AK")).toBeInTheDocument();
   });
+  it("[P5-14] falls back to initials when the image failed before hydration (complete, no pixels)", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    const { container } = render(<Avatar name="Aisha Khan" src="/broken.jpg" />);
+    vi.restoreAllMocks();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("AK")).toBeInTheDocument();
+  });
   it("shows a generic icon when there is no name and no image", () => {
     const { container } = render(<Avatar />);
     expect(container.querySelector("svg")).not.toBeNull();
