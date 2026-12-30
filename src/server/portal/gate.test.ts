@@ -1,12 +1,15 @@
+import { FLIGHT_HEADERS } from "next/dist/client/components/app-router-headers";
 import { adapter } from "next/dist/server/web/adapter";
 import { unstable_doesMiddlewareMatch as matches } from "next/experimental/testing/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PORTAL_ROOT, PORTAL_ROUTES, routeByPath } from "@/features/portal/routes";
 import { config, proxy } from "@/proxy";
 import type { Principal } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { lookupViewSession } from "@/server/authz/view-as";
 import { type OpenViewSession, recordViewAsPageView } from "@/server/repos/view-as";
-import { gatePortalLayout, gateShopRoute } from "./gate";
+import { isEnabled } from "@/server/services/flags";
+import { gateMarketplaceLayout, gatePortalLayout, gateShopRoute } from "./gate";
 
 /** The gates behind the real proxy: a request passes its matcher and Next's own adapter before a page reads it. */
 
@@ -18,7 +21,12 @@ const seen = await vi.hoisted(async () => {
 });
 
 vi.mock("next/headers", () => ({
-  headers: () => Promise.resolve(seen.headers),
+  // As Next does (request-store.js `getHeaders`): the router's own headers are never readable in a page or layout.
+  headers: () => {
+    const readable = new Headers(seen.headers);
+    for (const name of FLIGHT_HEADERS) readable.delete(name);
+    return Promise.resolve(readable);
+  },
   cookies: () => Promise.resolve({ get: () => undefined }),
 }));
 vi.mock("next/navigation", () => ({
@@ -37,6 +45,7 @@ vi.mock("@/server/authz/view-as", async (original) => ({
   ...(await original<object>()),
   lookupViewSession: vi.fn(),
 }));
+vi.mock("@/server/services/flags", () => ({ isEnabled: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/server/repos/view-as", () => ({
   recordViewAsPageView: vi.fn(() => Promise.resolve()),
 }));
@@ -94,20 +103,41 @@ const as = (p: Principal | null, open: OpenViewSession | null = null) => {
   vi.mocked(currentPrincipal).mockResolvedValue(p);
   vi.mocked(lookupViewSession).mockResolvedValue(open);
 };
+const rolesOf = (path: string): readonly string[] => {
+  const route = routeByPath(path);
+  return route && "roles" in route ? route.roles : [];
+};
 const answer = (run: Promise<unknown>): Promise<string> =>
   run.then(
     () => "open",
     (e: unknown) => (e instanceof Error ? e.message : "?"),
   );
 
-const PREFETCHES: [string, Record<string, string>][] = [
-  ["purpose", { purpose: "prefetch" }],
-  ["router", { "next-router-prefetch": "1", rsc: "1" }],
-  ["router, a document", { "next-router-prefetch": "1" }],
+const FETCH = { rsc: "1", "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" };
+/** What the router fetches itself: its answer's layout may be kept for the portal's other pages. */
+const ROUTER: [string, Record<string, string>][] = [
+  ["prefetch", { ...FETCH, "next-router-prefetch": "1" }],
+  [
+    "segment prefetch",
+    { ...FETCH, "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" },
+  ],
+  ["navigation", FETCH],
 ];
+/** Whole pages, each with a layout of its own. */
+const DOCUMENTS: [string, Record<string, string>][] = [
+  ["a page load", { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }],
+  [
+    "a page load through our service worker",
+    { "sec-fetch-mode": "navigate", "sec-fetch-dest": "empty" },
+  ],
+  ["a browser without fetch metadata", {}],
+  ["the browser's own prefetch", { purpose: "prefetch", "sec-fetch-mode": "navigate" }],
+];
+const PREFETCHES = [...ROUTER.slice(0, 2), ...DOCUMENTS.slice(3)];
 
 beforeEach(() => {
   vi.mocked(recordViewAsPageView).mockClear();
+  vi.mocked(isEnabled).mockResolvedValue(true);
 });
 
 describe("[P5-14] the gates on prefetch requests", () => {
@@ -125,40 +155,81 @@ describe("[P5-14] the gates on prefetch requests", () => {
     },
   );
 
-  it("[P5-14] a router prefetch still reaches the gate as one: its layout records no page view", async () => {
-    as(admin, view);
-    await arrive(REAL, { "next-router-prefetch": "1", rsc: "1" });
-    expect(seen.headers.get("next-router-prefetch")).toBe("1");
-    expect(await answer(gatePortalLayout("shop"))).toBe("open");
-    expect(recordViewAsPageView).not.toHaveBeenCalled();
-    // The same request as a real navigation is recorded by its layout.
-    await arrive(REAL, { rsc: "1" });
-    await gatePortalLayout("shop");
-    expect(recordViewAsPageView).toHaveBeenCalledTimes(1);
-  });
-
-  // The router keeps a prefetched layout for every page under it, so it answers for the portal, never for one page.
-  it.each([
-    ["shop", "/dashboard/settings", inShop("owner"), "open"],
-    ["shop", "/dashboard/settings", inShop("staff"), "open"],
-    ["shop", "/dashboard/settings", person(), "forbidden"],
-    ["admin", "/admin/system", admin, "open"],
-    ["admin", "/admin/system", inShop("owner"), "forbidden"],
-    ["customer", "/me", person(), "open"],
-    ["customer", "/me", null, "open"],
-    ["customer", "/offers", null, "open"],
-  ] as const)(
-    "[P5-14] the %s layout on a router prefetch of %s answers for the whole portal (case %#)",
-    async (portal, path, principal, expected) => {
-      as(principal);
-      await arrive(path, { "next-router-prefetch": "1", rsc: "1" });
-      expect(await answer(gatePortalLayout(portal))).toBe(expected);
+  it.each(ROUTER)(
+    "[P5-14] under a view the layout of a router %s records nothing; the page records its real path",
+    async (_, sent) => {
+      as(admin, view);
+      await arrive(REAL, sent);
+      expect(await answer(gatePortalLayout("shop"))).toBe("open");
+      expect(recordViewAsPageView).not.toHaveBeenCalled();
+      await gateShopRoute("/dashboard/customers");
+      expect(vi.mocked(recordViewAsPageView).mock.calls.map((c) => c[2])).toEqual([
+        { path: REAL, entity: "customers" },
+      ]);
     },
   );
 
+  it.each(DOCUMENTS)("[P5-14] under a view the layout itself records %s", async (_, sent) => {
+    as(admin, view);
+    await arrive(REAL, sent);
+    await gatePortalLayout("shop");
+    expect(vi.mocked(recordViewAsPageView).mock.calls.map((c) => c[2])).toEqual([
+      { path: REAL, entity: "customers" },
+    ]);
+  });
+
+  // The router keeps a fetched layout for every page under it, so it answers for the portal, never for one page.
+  describe.each(ROUTER)("[P5-14] the layout on a router %s", (_, sent) => {
+    it.each([
+      ["shop", "/dashboard/settings", inShop("owner"), "open"],
+      ["shop", "/dashboard/settings", inShop("staff"), "open"],
+      ["shop", "/dashboard/settings", person(), "forbidden"],
+      ["shop", "/dashboard/settings", null, "redirect /staff/sign-in?returnTo=%2Fdashboard"],
+      ["admin", "/admin/system", admin, "open"],
+      ["admin", "/admin/system", inShop("owner"), "forbidden"],
+      ["customer", "/me", person(), "open"],
+      ["customer", "/me", null, "open"],
+      ["customer", "/offers", null, "open"],
+    ] as const)(
+      "[P5-14] %s, %s: answers for the whole portal (case %#)",
+      async (portal, path, principal, expected) => {
+        as(principal);
+        await arrive(path, sent);
+        expect(await answer(gatePortalLayout(portal))).toBe(expected);
+      },
+    );
+
+    it("[P5-14] leaves a closed Market page to the page's own check", async () => {
+      vi.mocked(isEnabled).mockResolvedValue(false);
+      await arrive("/market/mine", sent);
+      expect(await gateMarketplaceLayout()).toBe(false);
+    });
+  });
+
+  it.each(DOCUMENTS)("[P5-14] the layout answers for the exact page on %s", async (_, sent) => {
+    as(inShop("staff"));
+    await arrive("/dashboard/settings", sent);
+    expect(await answer(gatePortalLayout("shop"))).toBe("forbidden");
+    as(null);
+    await arrive("/me", sent);
+    expect(await answer(gatePortalLayout("customer"))).toMatch(/^redirect \/sign-in/);
+    vi.mocked(isEnabled).mockResolvedValue(false);
+    await arrive("/market/mine", sent);
+    expect(await answer(gateMarketplaceLayout())).toBe("not found");
+  });
+
+  it("[P5-14] whoever may open one page of a team portal may open its root, so the root never shuts one out", () => {
+    for (const portal of ["shop", "admin"] as const) {
+      const root: readonly string[] = rolesOf(PORTAL_ROOT[portal]);
+      for (const r of PORTAL_ROUTES)
+        if (r.portal === portal)
+          expect(root, r.path).toEqual(expect.arrayContaining([...rolesOf(r.path)]));
+    }
+  });
+
   it("[P5-14] the page's own gate refuses a prefetch exactly as it refuses a visit", async () => {
     as(inShop("staff"));
-    for (const sent of [{}, ...PREFETCHES.map(([, h]) => h)]) {
+    for (const [, sent] of [...ROUTER, ...DOCUMENTS]) {
       await arrive("/dashboard/settings", { ...sent, "x-pathname": "/dashboard" });
       expect(await answer(gateShopRoute("/dashboard/settings")), JSON.stringify(sent)).toBe(
         "forbidden",
