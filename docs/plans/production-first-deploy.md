@@ -82,6 +82,8 @@ Release on staging `225a3ee7f`, previous `89f628b6f`; `staging` answers through 
 - **11, "after":** the same number in every table and both buckets. Staging's pages, its synthetic check and `mozrewards.com` answer. Not looked at: signed-in pages, Sentry, a login from Badshah's laptop.
 - **The way back:** the old scripts and units are in `/root/moz-before-harden-20261229` on the server.
 
+**Step 6, 30 Dec 2026, 15:03 IST: release 1 is on staging** (`8a144094a`, Deploy 52721092413; way back `dbca4d9d1`), after a new dump and count; no table and no bucket went down. `cloudflared` healthy, firewall still `open`. Next: step 7.
+
 **Release 2** is `wip/P5-12-r2` (`2ef0d2f04`), security review passed, three LOW. Before it lands: `--retry 3 --retry-all-errors` on the redirect check in `deploy.yml` and that check after the direct-IP probe; SECURITY's "not live" line; `scripts/rehearsal.ts` closes the origin firewall before its staging release; "Always Use HTTPS" on. **The first three are in `5084b3e84`, reviewed 29 Dec: approved, CI 52407780876 green.** With its next rebase: `--retry-max-time 60` on the redirect check (`deploy.yml`; a long `Retry-After` could hold the job until its 45 minutes are over). By hand before `moz-origin-firewall close`: see that DNS really uses the Tunnel (RUNBOOK §54 step 5), no script can check it.
 
 ## 3. Point 7: production up

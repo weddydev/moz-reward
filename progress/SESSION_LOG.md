@@ -3689,3 +3689,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 - Badshah: "all parts completed" (staff, owner, password reset, admin), no new fault; Sentry staging 24 h: no unresolved issue (screenshot). No iPhone tested.
 - Next: the sign-out release, after reading lane A's 22:15 row.
+
+## 2026-12-30 (15:15 IST) — lane A — server release 1 (Tunnel beside 443) live on staging and checked
+
+- Merge `8a144094a`, CI 52720356087 green, Deploy 52721092413 success. Before it: fresh dump 12,392,923 bytes (first try lost its SSH line, run again as the systemd unit), row and photo counts; after it nothing is lower.
+- Checked: Tunnel healthy, firewall open, 15 addresses, two shop pages, synthetic check, no app error in the logs, the website. NOT VERIFIED: signed-in pages, Sentry.
+- The provider powered the VPS off and on twice on 29 Dec (22:02, 23:04 UTC); Badshah is asked.
+- Next: W5's red CI, then F's screens; the server work goes on after lane B's release.
