@@ -749,5 +749,6 @@ describe("[IC-3] London hours changed to the shop's clock (the editor opens with
         }
         expect(new Set(differ)).toEqual(new Set(["23:59"]));
       }
-  });
+    // Every 5 minutes of a week, per clock and season: about 1.5 s alone, over the default 5 s under a gate's load (KI-395).
+  }, 20_000);
 });
