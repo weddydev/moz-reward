@@ -40,3 +40,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | tests/e2e/visual-screens.spec.ts-snapshots/screen-18-points-requests-iphone14-linux.png | A | — | 2026-12-31 01:27 |
 | tests/e2e/visual-screens.spec.ts-snapshots/screen-18-points-requests-pixel7-linux.png | A | — | 2026-12-31 01:27 |
 | src/styles/molten.css | A | fu-A-a11y | 2026-12-31 02:29 |
+| src/app/globals.css | A | fu-A-a11y | 2026-12-31 02:30 |
