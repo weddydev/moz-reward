@@ -11,12 +11,14 @@ import {
   mintShopScope,
   publicScope,
   type ShopScope,
+  systemScope,
 } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, creditNotes, invoices, receipts, shops } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { transaction, withScope } from "@/server/repos/_base";
 import { readReceiptShop } from "@/server/repos/approvals";
+import { deleteReceiptsAndArchive } from "@/server/repos/shop-archive";
 import { recordRenewal } from "@/server/services/billing";
 import { issueCreditNote } from "@/server/services/credit-notes";
 import { loadShopLanding } from "@/server/services/shop-landing";
@@ -282,6 +284,53 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     expect(await storedNumber(shop.id)).toBe(NUMBER);
     expect(await save(shop.owner, shop.id, "")).toEqual({ hasNumber: false });
     expect(await storedNumber(shop.id)).toBeNull();
+  });
+
+  it("[IC-5] archiving a closed shop deletes its number, nobody else's, and none can be saved after", async () => {
+    const [gone, open] = [await shopWithOwner("IN"), await shopWithOwner("IN")];
+    await save(gone.owner, gone.id, NUMBER);
+    await save(open.owner, open.id, NUMBER);
+    await db()
+      .update(shops)
+      .set({ status: "closed", closedAt: sql`now() - interval '29 days'` })
+      .where(eq(shops.id, gone.id));
+    const worker = systemScope("test: the shops-archive sweep");
+    // Before the 30 redeem days are over, and at a shop that is open, the worker deletes none; it never reads one.
+    for (const id of [gone.id, open.id]) {
+      await expect(
+        transaction(worker, (tx) =>
+          withScope(
+            worker,
+            (q) => q.execute(sql`DELETE FROM shop_tax_numbers WHERE shop_id = ${id}`),
+            tx,
+          ),
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+      expect(await storedNumber(id)).toBe(NUMBER);
+    }
+    await expect(
+      transaction(worker, (tx) =>
+        withScope(worker, (q) => q.execute(sql`SELECT tax_number FROM shop_tax_numbers`), tx),
+      ),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+
+    await db()
+      .update(shops)
+      .set({ closedAt: sql`now() - interval '31 days'` })
+      .where(eq(shops.id, gone.id));
+    expect(
+      await transaction(worker, (tx) => deleteReceiptsAndArchive(worker, tx, gone.id)),
+    ).not.toBeNull();
+    expect(await storedNumber(gone.id)).toBeNull();
+    expect(await storedNumber(open.id)).toBe(NUMBER);
+    const finance = await admin("finance");
+    expect((await refusal(() => save(finance, gone.id, NUMBER)))?.code).toBe("NOT_FOUND");
+    // The wall under it: no role writes one for an archived shop.
+    await expect(
+      db().execute(
+        sql`INSERT INTO shop_tax_numbers (shop_id, tax_number) VALUES (${gone.id}, ${NUMBER})`,
+      ),
+    ).rejects.toMatchObject({ cause: { code: "23514" } });
   });
 
   it("[IC-5] H3: never on a customer's receipt, in the public scope or in the shop page's data", async () => {

@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-30 — Legal time limits before countries release 2 (IC-4, IC-5; migration 0167)
+
+Decision: a data request is due after one calendar month or 30 days, whichever is sooner, in every country. A closed shop's saved tax number goes with its receipts, 30 days after closing; a restricted shop's owner can remove it but not save one. The Privacy Policy no longer promises word in the app before every change, only before a new purpose (in the app or by email).
+Why: Saudi Arabia allows 30 days, and one rule can't be mixed up; the old promise had nothing in the app behind it. `moz_worker` bypasses RLS, so its delete is held by a trigger, not a policy.
+Consequence / revisit when: requests open before 0167 keep their date. A person in India gets a complaint's outcome within one month: kept by people (COMPLAINTS_PROCESS §2).
+
 ## 2026-12-29 — Terms and 18+ at joining (IC-4 step B; migration 0164)
 
 Decision: the join sheet asks for the Terms of Use once per version (unticked box) and, at a shop abroad or for a mobile from outside the UK, for the birth month and year instead of the 13+ box. A number's country is read only by the server, which then brings the question up. The double-check stands above the button; it ignores taps for its first 400 ms, so a double tap on Join can't answer it. A current member's repeat scan is asked nothing.

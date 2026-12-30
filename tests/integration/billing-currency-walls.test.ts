@@ -226,7 +226,13 @@ describe("[IC-5] migration 0165 walls", () => {
       ["moderator", 0],
     ];
     for (const [role, n] of roles) expect(await seen(await admin(role)), role).toBe(n);
-    expect(await pgCode(() => seen(WORKER))).toBe("42501");
+    // The worker finds a shop's row to delete it with the archive (0167), and can't read the number.
+    expect(await seen(WORKER)).toBe(2);
+    expect(
+      await pgCode(() =>
+        withScope(WORKER, (q) => q.execute(sql`SELECT tax_number FROM shop_tax_numbers`)),
+      ),
+    ).toBe("42501");
   });
 
   it("[IC-5] the terms pair check of 0164 is validated", async () => {

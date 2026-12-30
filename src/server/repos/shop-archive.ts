@@ -3,6 +3,7 @@ import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { parseShopId, type ShopId } from "@/lib/brand";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
+import { shopTaxNumbers } from "@/server/db/schema/billing";
 import { shops } from "@/server/db/schema/core";
 import { receipts } from "@/server/db/schema/ledger";
 import { withScope } from "./_base";
@@ -41,7 +42,8 @@ export async function shopsDueForArchive(
 }
 
 /**
- * After the shop's files are gone: its receipt rows, then the archive stamp, in one transaction. The stamp is
+ * After the shop's files are gone: its receipt rows and its saved tax number (IC-5; the one printed on an invoice stays
+ * with the invoice), then the archive stamp, in one transaction. The stamp is
  * conditional (`archived_at IS NULL`), so a second run archives nothing twice. Returns null when the shop was
  * no longer due (archived by a parallel run, or not closed).
  */
@@ -57,6 +59,7 @@ export async function deleteReceiptsAndArchive(
         .delete(receipts)
         .where(eq(receipts.shopId, shopId))
         .returning({ id: receipts.id });
+      await db.delete(shopTaxNumbers).where(eq(shopTaxNumbers.shopId, shopId));
       const [stamped] = await db
         .update(shops)
         .set({ archivedAt: sql`now()` })

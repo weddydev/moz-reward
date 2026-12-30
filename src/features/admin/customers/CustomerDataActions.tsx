@@ -136,7 +136,7 @@ export function CustomerDataActions({
       <ConfirmDialog
         open={dialog === "deletion"}
         title={`Open a deletion request for ${who}?`}
-        description="It's due in one month. An admin owner then erases the account: their name, email and phone go, and their points history stays without them."
+        description="It's due within 30 days. An admin owner then erases the account: their name, email and phone go, and their points history stays without them."
         confirm="Open request"
         testId="deletion"
         onClose={() => {

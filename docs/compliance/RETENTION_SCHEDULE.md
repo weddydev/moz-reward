@@ -22,7 +22,7 @@ Removal is a scheduled job that deletes or anonymises row by row, except audit l
 | Application logs | 180 days | Written | Log rotation on the server | Fault finding, security investigations; India asks for 180 days (DPIA section 5H) |
 | Backups (dumps, base backups, write-ahead logs) | 35 days | Creation | Storage lifecycle rule and wal-g retention | Recovery; this is why erasure completes in backups within 35 days |
 | Shop invoices and payment records (with the tax number printed on them) | 6 years | End of the financial year | Retention job | Accounting records |
-| Tax number saved for a shop outside the UK (`shop_tax_numbers`) | Until the shop removes it | The shop empties the field, or its record is deleted (cascade) | The shop's owner or our admin owner or finance | Only for the next invoice; the copy on an issued invoice follows the row above |
+| Tax number saved for a shop outside the UK (`shop_tax_numbers`) | Until the shop removes it, or 30 days after the shop closes | The shop empties the field, or its closed record is archived | The shop's owner or our admin owner or finance; the archive job (daily) | Only for the next invoice; the copy on an issued invoice follows the row above |
 | Saved offers (a customer's bookmarks) | 30 days after the offer ends, is stopped or is removed | The offer's end | Retention job (P2-13) | A bookmark of an offer that has ended has no use and no dispute value |
 | Offer claims (with their claim codes), private-offer responses and targets | 24 months after the offer ends, is stopped or is removed (proposed in G3; solicitor to confirm) | The offer's end | Retention job (P2-13) | Disputes about a claim and repeat patterns, as rejected requests; a customer's private-offer responses go at once on deletion |
 | Inactive customer accounts | Reviewed at 24 months without activity | Last activity | Notice to the customer, then erasure; never automatic without notice | Data minimisation |
@@ -37,14 +37,14 @@ These appear in the ROPA with a ⚠. We propose a period for each so the retenti
 | # | Data | Proposed period | Reasoning |
 |---|---|---|---|
 | G1 | Approved points requests and receipt records (not the photo) | Life of the account, then anonymised with the profile; README question 7 asks whether shops need longer for their own accounts | The customer's purchase history is part of the service |
-| G2 | Push subscriptions | Removed when the browser reports them gone, on sign-out, on account deletion, or after 12 months without use | They stop working on their own; no reason to keep dead ones |
+| G2 | Push subscriptions | Removed when the browser reports them gone, on sign-out, on account deletion, or after 90 days without use | They stop working on their own; no reason to keep dead ones |
 | G3 | Offer claims, private-offer responses | 24 months after the offer ends (applied from P2-13 step H2, §1; solicitor to confirm) | Same as rejected requests: disputes and patterns (saved offers: §1, 30 days) |
-| G4 | Birthday and win-back suggestion drafts | 90 days after they are sent or skipped | Only needed to stop a repeat in the same cycle |
+| G4 | Birthday and win-back suggestion drafts | 12 months | Only needed to stop a repeat in the same cycle |
 | G5 | Reports, moderation decisions, strikes, appeals, review-rule flags | 24 months after the decision | Online Safety Act record-keeping; repeat-offender history |
 | G6 | Fraud flags and their evidence | 24 months after the flag is closed | Repeat patterns; evidence for a reversal dispute |
 | G7 | Analytics events | 13 months | Year-on-year comparison; already anonymised |
 | G8 | Data export files | 7 days, then deleted from storage | The download link expires; the file is sensitive |
-| G9 | Records of rights requests and data protection complaints | 3 years after closure | Evidence that deadlines were met |
+| G9 | Records of rights requests and data protection complaints | Rights requests: 24 months after they finish. Complaints: 3 years after closure | Evidence that deadlines were met |
 | G10 | Rejected shop applications | 12 months | Duplicate and abuse checks |
 | G11 | Incident and breach records | 6 years | Accountability to the regulator |
 

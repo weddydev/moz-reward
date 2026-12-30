@@ -50,7 +50,8 @@ is never the only protection. Each admin has exactly one role.
 
 1. **Overview:** applications waiting, open reports, fraud flags, plans about to expire.
 2. **Customers → Data requests:** anything with a due date coming up (exports, deletions, complaints). The legal
-   deadline is one calendar month; complaints need a written acknowledgement within 30 days.
+   deadline is 30 days, so log an emailed request the day it arrives; complaints need a written acknowledgement within
+   30 days, and a person in India gets the outcome within one month.
 3. **Moderation:** reports are reviewed within 48 hours (RUNBOOK §41).
 4. **Fraud monitor:** high-severity flags the same working day.
 

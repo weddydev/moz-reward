@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import type { CountryCode } from "@/lib/countries";
 import type { AdminScope, ShopScope } from "@/server/authz/scope";
@@ -13,7 +13,7 @@ import { withScope } from "./_base";
  * which authorise and audit. The insert is raw SQL naming only the granted columns (KI-78).
  */
 
-/** admin-scope: one named shop's country and tax number (an owner's `shopId` is their own; the service checks it). */
+/** admin-scope: one named shop's country and tax number, null once it is archived (an owner's `shopId` is their own; the service checks it). */
 export async function readShopTax(
   scope: ShopScope | AdminScope,
   tx: Transaction,
@@ -26,7 +26,7 @@ export async function readShopTax(
         .select({ country: shops.country, taxNumber: shopTaxNumbers.taxNumber })
         .from(shops)
         .leftJoin(shopTaxNumbers, eq(shopTaxNumbers.shopId, shops.id))
-        .where(eq(shops.id, shopId as ShopId))
+        .where(and(eq(shops.id, shopId as ShopId), isNull(shops.archivedAt)))
         .limit(1),
     tx,
   );

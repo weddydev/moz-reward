@@ -10,7 +10,7 @@
 | Public web page `/delete-account` | Explains what is deleted, asks the person to sign in, then starts the same deletion. Works without the Android app (required by Google Play) |
 | Email or message to support, or a request made to a shop | An administrator opens the request in the admin panel (P2-13). A shop passes it to the platform within 2 working days |
 
-Every request gets a row in the admin queue with a due date of **one month** from receipt. The period can be extended by up to two further months for a complex request, and the person is told within the first month.
+Every request gets a row in the admin queue with a due date of **one month** from receipt, or 30 days if that is sooner (Saudi Arabia's limit; one rule for everyone). The date counts from the day the row is made, so an emailed request, or one a shop passes on, is logged **the day it arrives**. The period can be extended by up to two further months for a complex request, and the person is told within the first month.
 
 ## 2. Checking who is asking
 

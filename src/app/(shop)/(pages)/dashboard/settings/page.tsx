@@ -105,9 +105,17 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
             initial={{ googlePlaceId: shop.googlePlaceId ?? "", vatNumber: shop.vatNumber ?? "" }}
             country={shop.country}
           />
-          {hasTaxNumber ? (
-            <TaxNumberCard shopId={shopId} initial={taxNumber ?? ""} save={saveTaxNumberAction} />
-          ) : null}
+        </PlanLock>
+        {/* Outside the lock: a restricted shop's owner can still remove the number. */}
+        {hasTaxNumber ? (
+          <TaxNumberCard
+            shopId={shopId}
+            initial={taxNumber ?? ""}
+            save={saveTaxNumberAction}
+            locked={editLock !== null}
+          />
+        ) : null}
+        <PlanLock reason={editLock}>
           <NotificationsCard
             shopId={shopId}
             initial={{

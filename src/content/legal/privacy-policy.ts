@@ -18,8 +18,8 @@ export const PRIVACY_POLICY: LegalPage = {
   title: "Privacy Policy",
   summary:
     "What personal information Moz Rewards and the shops you join use, why, who sees it, how long it is kept and your rights.",
-  updated: "29 Dec 2026",
-  version: "2026-12-29",
+  updated: "31 Dec 2026",
+  version: "2026-12-31",
   draft: true,
   sections: [
     {
@@ -184,14 +184,14 @@ export const PRIVACY_POLICY: LegalPage = {
             "Your account and profile: while you have an account. Accounts with no activity for 24 months are reviewed and may be deleted after a notice.",
             "Sign-in links: 24 hours. Sessions: until they end, plus 30 days.",
             "Points requests that were turned down or expired: 24 months. Private feedback: 24 months.",
-            "Inbox notifications: 12 months. Receipt photos: 12 months. Game sessions: 12 months.",
+            "Inbox notifications: up to 13 months. Receipt photos: 12 months. Game sessions: 12 months.",
             "Device signals: 90 days. Fraud flags: 24 months after they are closed.",
             "Market listings: 30 days after they end. Number reveal records: 12 months. Moderation records: 2 years after the decision.",
             "Offer claims and private offers: 24 months after the offer ends. Saved offers: 30 days after the offer ends.",
             "Data requests and account recoveries: 24 months after they finish; an export file is deleted after 7 days.",
             "Complaints about your data: 3 years after they are closed; if you delete your account, what you wrote is removed straight away.",
-            "Audit logs: 2 years. Application logs: 180 days. Backups: 35 days.",
-            "Shop invoices and payment records, with the tax number printed on them: 6 years (accounting law). The tax number saved for a shop outside the UK: until the shop removes it or its record is deleted. A rejected shop application: 12 months.",
+            "Audit logs: about 2 years (a locked copy: 25 months). Application logs: 180 days. Backups: 35 days.",
+            "Shop invoices and payment records, with the tax number printed on them: 6 years (accounting law). The tax number saved for a shop outside the UK: until the shop removes it, or 30 days after the shop closes. A rejected shop application: 12 months.",
             "The record of gold added or taken away keeps only a membership number, no name or contact details, and stays after an account is deleted so each shop's books still add up.",
           ],
         },
@@ -243,7 +243,7 @@ export const PRIVACY_POLICY: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: "When we change this policy we update the date at the top. If a change affects how we use your data, we tell you in the app before it applies.",
+          text: "When we change this policy we update the date at the top. Before we use your data for a new purpose, we tell you in the app or by email.",
         },
       ],
     },

@@ -5,7 +5,7 @@
  *    `users.blocked_at` and delete the user's sessions. The reason lives only here (never in audit meta), so
  *    erasure can null it (design check M9).
  *  - `data_requests` (step C, plan §5): a customer's export (DSAR) or deletion request, one open per (user, kind),
- *    due one calendar month after it was made (the guard sets `due_at`). Admin owner/support open one for anyone
+ *    due one calendar month after it was made, at most 30 days (the guard sets `due_at`). Admin owner/support open one for anyone
  *    but an admin; a customer opens their own. Status, file and link columns belong to the worker (guard); the
  *    emailed link is used through the definer `dsar_link_take`, which stores only the token's hash.
  *  - `account_recoveries` (step D, plan §4): see the table below.
@@ -96,7 +96,7 @@ export const dataRequests = pgTable(
      * (`customer_deletion_start` only, once). Null on every other request, their own included.
      */
     selfConfirmedAt: tz(),
-    /** One calendar month after `requested_at` (UTC), set by the guard (`dataRequestDueAt` mirrors it). */
+    /** One calendar month after `requested_at` (UTC), at most 30 days, set by the guard (`dataRequestDueAt` mirrors it). */
     dueAt: tz().notNull(),
     status: dataRequestStatus().notNull().default("pending"),
     finishedAt: tz(),

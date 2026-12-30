@@ -57,6 +57,35 @@ describe("[IC-5] the tax number card (a shop outside the UK)", () => {
   });
 });
 
+describe("[IC-5] the tax number card of a restricted shop (locked)", () => {
+  it("[IC-5] nothing can be typed or saved, but the number can be removed", async () => {
+    const save = vi.fn().mockResolvedValue({ ok: true, data: { hasNumber: false } });
+    render(<TaxNumberCard shopId={SHOP} initial="27AAPFU0939F1ZV" save={save} locked />);
+    expect(field()).toBeDisabled();
+    expect(screen.queryByTestId("settings-tax-number-save")).toBeNull();
+    await press("settings-tax-number-remove");
+    expect(save).toHaveBeenCalledExactlyOnceWith({ shopId: SHOP, taxNumber: "" });
+    expect(field()).toHaveValue("");
+    expect(screen.queryByTestId("settings-tax-number-remove")).toBeNull();
+  });
+
+  it("[IC-5] a refused removal keeps the number and the button", async () => {
+    const save = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: { code: "INTERNAL", message: "Try again." } });
+    render(<TaxNumberCard shopId={SHOP} initial="27AAPFU0939F1ZV" save={save} locked />);
+    await press("settings-tax-number-remove");
+    expect(field()).toHaveValue("27AAPFU0939F1ZV");
+    expect(screen.getByTestId("settings-tax-number-remove")).toBeEnabled();
+  });
+
+  it("[IC-5] without a saved number there is nothing to remove", () => {
+    render(<TaxNumberCard shopId={SHOP} initial="" save={vi.fn()} locked />);
+    expect(field()).toBeDisabled();
+    expect(screen.queryByTestId("settings-tax-number-remove")).toBeNull();
+  });
+});
+
 describe("[IC-5] Business details and the UK VAT number", () => {
   const initial = { googlePlaceId: "", vatNumber: "" };
   it("[IC-5] a UK shop has the VAT field, as before", () => {

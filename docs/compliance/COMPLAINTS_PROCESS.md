@@ -22,6 +22,7 @@ No account is needed to complain by email.
 | Acknowledge in writing, with a reference and what happens next | Within **30 days** of receipt; target 5 working days | Support administrator |
 | Investigate: take appropriate steps, make enquiries, keep the person informed | Without undue delay | Named data protection contact |
 | Tell the person the outcome and the reasons, and that they can complain to the ICO | Without undue delay; target 30 days from receipt | Named data protection contact |
+| **A person in India:** the outcome, not only the acknowledgement | Within **one month** of receipt, as the Privacy Policy says ("If you are in India") | Named data protection contact |
 | Record the outcome and any fix | When closed | Named data protection contact |
 
 If the complaint is also a rights request (for example "delete my data"), it is handled under [DSAR_AND_ERASURE.md](DSAR_AND_ERASURE.md) with its one-month deadline, and the complaint is answered alongside it.
