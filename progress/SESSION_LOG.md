@@ -1,3 +1,9 @@
+## 2026-12-30 (19:55 IST) — lane A — countries release 2: one journey per country; session stopped at its size limit
+
+- `a466ea078` on `wip/fu-A-countries2`: `countries-journey.spec.ts` (IC-7), 3 of 3 on the production build, Chromium. First run red by the spec itself: the invoice mail writes "INR", and the celebration of the seeded visits covered the customer's page.
+- Screens looked at (`/join`, the application, `/admin/plans`, Settings): right currencies, no "£"; found: the tax number label is cut off at 320 px.
+- NOT VERIFIED: the journeys in WebKit and on phones (this push's CI), the invoice mail and PDFs by eye. Next: lane B's staging row first (server work), else the label, in the lane block.
+
 ## 2026-12-30 (19:18 IST) — lane A — countries release 2: the tax number field; session stopped at its size limit
 
 - `bf33bea53` on `wip/fu-A-countries2`: `TaxNumberCard` in the owner's Settings and on the shop's admin page, the field in the activation form, two actions with authz-matrix entries; the UK VAT field is gone outside the UK. 333 unit and 406 integration and authz tests, types and lint clean.
