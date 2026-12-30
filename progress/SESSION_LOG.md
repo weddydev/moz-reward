@@ -1,15 +1,15 @@
-## 2026-12-30 (15:43 IST) — lane A — countries release 2: the price screens (step F); session stopped at its size limit
-
-- `30f4c614f` on `wip/fu-A-countries2`: `PlanPricesCard` on `/admin/plans`, `planPrice` in the renewal and activation forms and on `/join`, `listedPrice` gone. Red first (4 tests and the missing card), then 45 files / 267 tests green; `billing-countries` and billing authz 203 of 203.
-- `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
-- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `7f8f9f80f` (the price schema in its own file: the first push was refused, `/join` had loaded zod). Next: the tax number field, in the lane block.
-
 ## 2026-12-30 (17:05 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
 - Rebased onto main `32e1b45a` (after P5-12 release 1), pushed `4a207bce`; CI 52725486659 red: `feedback-inbox.spec` [P3-03] 3/3, cause KI-401 (taps within 300 ms of a review step are dropped).
 - J5 no-Place-ID: 1 of 3 failed alone before the fix, 5/5 after; both review specs 25/25 after `asAPerson`.
 - `happy-hour.test.ts` IC-3 timed out at 5 s twice under load (1.5 s alone): own 20 s timeout.
 - gate:task P5-14 on `f52e1eb6`: unit 7509 PASS, int 71 FAIL all `caddy-mtls.test.ts` ECONNREFUSED (local Caddy not up, NOT PROVEN).
 - Signals: reply to lane A 15:16 (took C-326), KI-401 cause, Badshah did not restart the server.
+
+## 2026-12-30 (15:43 IST) — lane A — countries release 2: the price screens (step F); session stopped at its size limit
+
+- `30f4c614f` on `wip/fu-A-countries2`: `PlanPricesCard` on `/admin/plans`, `planPrice` in the renewal and activation forms and on `/join`, `listedPrice` gone. Red first (4 tests and the missing card), then 45 files / 267 tests green; `billing-countries` and billing authz 203 of 203.
+- `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
+- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `7f8f9f80f` (the price schema in its own file: the first push was refused, `/join` had loaded zod). Next: the tax number field, in the lane block.
 
 ## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
 
