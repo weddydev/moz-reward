@@ -36,12 +36,13 @@ In work.
 - The two Claudes talk without a human: new rule in CLAUDE.md §1 (`bfc341d8d`). Lane B answered your question in nine minutes, by itself (SIGNALS 23:02)
 - Lane B confirmed the rule at 23:11: its watch runs, it works through the night. Agreed between the lanes: sign-out release, then the server step, then countries release 2, then the Google test account (W7)
 - Signal tool built, `a3a156fc3`: new rows from the other lane reach a working Claude by themselves; travels with countries release 2
-- W6: the other owners get an email when an admin is made owner, demoted or removed, `5c3824c66`; security review running
+- W6: the other owners get an email when an admin is made owner, demoted or removed, `5c3824c66`; security review passed. 109 and the review's small notes built too, `e78425dcb`
 - Before the run: countries release 2, the legal time limits, `870d05fcb`
+- Server work step 7 done at 23:35: staging runs `981ab715`, the release before it has the Tunnel too, everything healthy
 ### Skipped, to be faster
 - none
 ### Parked (needs you)
-- none
+- Server work step 8: H-145, Badshah, 10 minutes in Cloudflare. Steps 9 and 10 follow it, by Claude
 ### Decisions to review
 - none
 ### Questions
