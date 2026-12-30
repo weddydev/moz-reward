@@ -224,6 +224,17 @@
 }
 
 /*
+ * On an obsidian ground the ink outline can't be seen (1.03:1), so what sits inside one draws it in the ground's text
+ * colour (over 15:1). The ground itself lies on the page and keeps ink, and so does a light sheet opened from inside.
+ */
+:is(.m-dark, .m-reward-card, .install-stage) > * {
+  --focus: var(--on-obsidian);
+}
+.overlay-panel {
+  --focus: var(--ink);
+}
+
+/*
  * An overlay panel or popover takes focus only programmatically, on open; it is not a control, so it draws no
  * ring (and its shadow never changes, so nothing but transform/opacity animates when it opens).
  */
