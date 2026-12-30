@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { NO_PLAN_PRICES, PLAN_PRICES_INPUT, planPrice, PRICE_CURRENCIES } from "./plan-prices";
+import { NO_PLAN_PRICES, planPrice, PRICE_CURRENCIES } from "./plan-prices";
+import { PLAN_PRICES_INPUT } from "./plan-prices-input";
 
 const saved = { ...NO_PLAN_PRICES, SAR: { monthly: 9_500, lifetime: null } };
 

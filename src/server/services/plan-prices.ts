@@ -1,11 +1,11 @@
 import "server-only";
 import {
-  PLAN_PRICES_INPUT,
   type PlanPrice,
   type PlanPrices,
   PRICE_CURRENCIES,
   type PriceCurrency,
 } from "@/lib/plan-prices";
+import { PLAN_PRICES_INPUT } from "@/lib/plan-prices-input";
 import { type AdminScope, publicScope } from "@/server/authz/scope";
 import { AppError, validationError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";

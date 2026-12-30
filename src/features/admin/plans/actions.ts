@@ -1,7 +1,7 @@
 "use server";
 
 import { INVOICE_SETTINGS_INPUT, RENEWAL_INPUT } from "@/lib/billing";
-import { PLAN_PRICES_INPUT } from "@/lib/plan-prices";
+import { PLAN_PRICES_INPUT } from "@/lib/plan-prices-input";
 import { defineAction } from "@/server/actionTemplate";
 import { requireAdminRole } from "@/server/authz";
 import { recordRenewal, saveInvoiceSettings } from "@/server/services/billing";
