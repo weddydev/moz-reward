@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 03:44 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 04:36 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -67,8 +67,9 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), third batch, 5 lines · on staging 31 Dec, with the second
 - [ ] Old staff invites lose their email address after 30 days (102) · **built**, reviewed, waits for talha.syed's yes
 - [ ] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · **built**, reviewed, on CI; goes live from 1 Jan (two releases went live on 31 Dec)
-- [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **built**, 8 of 10 items, browser tests running; goes live with the fourth (31 Dec)
-- [ ] Follow-ups from the top of the list (W6), sixth batch, admin screens · **in work** (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **built**, 8 of 10 items, reviewed and tested; goes live with the fourth (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), sixth batch, admin screens · **built**, 6 items, reviewed and tested; goes live with the fourth and fifth (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **in work** (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec

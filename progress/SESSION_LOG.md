@@ -1,3 +1,10 @@
+## 2026-12-31 (04:36 IST) — lane A — autopilot: W6 fifth and sixth batch built, for 1 Jan
+- CI 52850810370 green on `3b5ff6f36` with 10 WebKit shards (slowest 32 min of 45). The fifth batch's HIGH (the offline shell cleared a signed-in person's sound and motion choices) fixed test first, `6fa1b8f4f`; re-review: no BLOCK/HIGH/MEDIUM.
+- E2E on the production build: fifth batch 266 passed, 0 failed; sixth 221 passed, 2 failed (the long menu's top fade, fixed in `22f3f567c`, passes).
+- The Cookie Notice names the account code kept with the preferences (`62866d4dd`); our own legal test had stopped the push.
+- A toast hid a sheet's confirm button: errors over a dialog now sit at the top (`5ea16588e`).
+- NOT VERIFIED: a real phone, a real Safari, a screen reader; `gate:task` on `eb0293954` still to run.
+
 ## 2026-12-31 (03:28 IST) — lane A — autopilot: W6 second and third batch on staging
 - Landed `2e38c7c93` (CI 52832616354 green on `33b47d345`, attempt 2: WebKit shard 5/8 was cut off at 45 min on a slow runner, no failure), Deploy 52847280684 success, no migration.
 - Staging: counts unchanged except audit logs, verifications and one new heartbeat; 0 errors in five containers for 8 minutes; 9 public pages opened at phone size without a page error. Signed-in pages, Sentry: NOT VERIFIED.

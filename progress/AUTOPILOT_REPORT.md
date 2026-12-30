@@ -45,7 +45,10 @@ In work.
 - **Countries release 2 is live on staging since 01:33**, checked: no data lost, no errors, all four countries in the application form. Left: a signed-in look, a real phone, Sentry
 - Server: logs are now kept 180 days, as the new Privacy Policy says (01:43, one change, nothing restarted, no log lost). Badshah's own server sign-in after it is not tried; the keys didn't change
 - Fourth batch, accessibility, built and reviewed: today's opening hours are read out, focus stays where it was after messages and pop-ups, a visible focus ring on dark cards. **CI caught a real fault in it:** the new label rule hid every form field beside a map; taken out, the label item is open again
-- Fifth batch: 6 of 10 items built (game-over picture, sound and motion choices leave with the account, no flash of a full ingot on older iPhones). Both batches travel together
+- Fifth batch: 8 of 10 items built (game-over picture, sound and motion choices leave with the account, going back to the Wallet returns to the card you opened). The review found one serious fault, choices lost after a short loss of connection: fixed, tested, reviewed again
+- Sixth batch, admin screens: 6 items built and reviewed ("Zoe" finds "Zoë", no dead end on the "no access" page, messages show above dialogs, centred "not found" pages, menu label and fade, fewer false Safari alarms). The fraud message (307) needs a database change and waits
+- The Cookie Notice now names the account code kept with the preferences while signed in; still a draft
+- **The fourth, fifth and sixth batches are one release for 1 Jan**, waiting for CI and the full gate
 - Three new security advisories in our tools (not in the app): fixed on the same branch, lane B told how to take the fix
 - **The small release (16 lines) is on staging since 03:25,** checked: data unchanged, no errors, public pages fine. A signed-in look and Sentry are left
 - 02:37: one Safari test part ran out of its 45 minutes on a slow machine, no test failed; re-run, and CI gets ten parts instead of eight
@@ -57,6 +60,7 @@ In work.
 ### Decisions to review
 - none
 ### Questions
+- **Old failed jobs on staging (431b):** may Claude clear the 438 old failed jobs that hide new ones in the admin list? It deletes stored job data, so it waits. Suggested: yes
 - **May a third release go live on the same day?** The rule allows a second one. Went with: the next release waits for 1 Jan
 - Nothing was built for these; each needs your yes or no (numbers of `followups-launch-sort.md`):
 - **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. An expired invite also leaves the owner's Staff list then. Suggested: yes
