@@ -268,6 +268,16 @@ main:has([data-state-body]) > [data-route-content] {
 }
 
 /*
+ * An error raised over an open dialog (Toast.tsx puts the stack in the top layer) sits at the top of the screen: at the
+ * bottom it hid the sheet's or panel's own button, the one to try again with. Other toasts keep their place, as the
+ * dialog mostly closes with them.
+ */
+[popover]:has([data-tone="error"]) > .m-toasts {
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
+/*
  * Global reduced-motion safety net (DESIGN §7): nothing moves. Only colour and opacity may still transition
  * (the duration tokens cap those at 150ms), so a transform or position change lands at once; keyframe
  * animations run once, briefly, to their end state.
