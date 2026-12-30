@@ -194,6 +194,30 @@ test.describe("[P0-09] overlays", () => {
     await expect(region.getByRole("listitem")).toHaveCount(0);
   });
 
+  test("[P5-14] a toast raised while a dialog is open is drawn above it", async ({ page }) => {
+    // A dialog and the click that raises the toast, as a form in a dialog does (the page's own buttons are inert).
+    await page.evaluate(() => {
+      const dialog = document.createElement("dialog");
+      dialog.setAttribute("aria-label", "Cover");
+      dialog.style.cssText = "width:100vw;height:100vh;max-width:none;max-height:none";
+      document.body.append(dialog);
+      dialog.showModal();
+      const raise = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Error toast",
+      );
+      raise?.click();
+    });
+    const stack = page.locator('section[aria-label="Notifications"]');
+    await expect(stack.locator(".m-toast")).toHaveCount(1);
+    expect(await stack.evaluate((el) => el.matches(":popover-open"))).toBe(true);
+    await page.evaluate(() => {
+      document.querySelector('dialog[aria-label="Cover"]')?.remove();
+    });
+    // Gone again: the stack is back in its own place.
+    await expect(stack.locator(".m-toast")).toHaveCount(0);
+    await expect(stack).not.toHaveAttribute("popover");
+  });
+
   test("[P0-09] motion: transform + opacity only, ≤ 300ms; reduced motion only fades", async ({
     page,
   }) => {

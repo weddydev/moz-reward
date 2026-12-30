@@ -13,7 +13,8 @@ import { springEasing, TOAST } from "@/lib/motion/controls";
  * the toast is hovered/focused. Screen readers hear each toast once, when it appears: errors through a `role="alert"`
  * region, the rest through a polite `role="status"` one; both are cleared after a second so a later
  * re-render or virtual-cursor pass doesn't read them again. The visible list itself is not live. Behind an open
- * dialog both regions are inert, so the toast is then said inside the dialog instead (P5-09, lib/announce).
+ * dialog both regions are inert, so the toast is then said inside the dialog instead (P5-09, lib/announce), and the
+ * stack moves into the browser's top layer, above the dialog, until it is empty again (`useAboveDialogs`).
  *
  * With an `action` (P5-02 "Update available") a toast stays until its button or Dismiss is pressed: no timer, no
  * progress bar, and both buttons always show.
@@ -303,9 +304,41 @@ function ToastView({ item, giveFocusBack }: { item: ToastItem; giveFocusBack: ()
   );
 }
 
+/**
+ * An open dialog is in the browser's top layer, above any z-index, so a toast raised from it was drawn behind it
+ * (P5-14). A toast that arrives while one is open puts the stack in the top layer too, as a manual popover: it takes no
+ * focus, and clicks still reach the dialog (the stack is inert under it). The section itself is empty (its list is
+ * `position: fixed`), so the browser's popover look shows nowhere. A toast with a button never lifts the stack: it
+ * can't be pressed until the dialog closes, and it would cover it until then.
+ */
+function useAboveDialogs(
+  stack: React.RefObject<HTMLElement | null>,
+  visible: readonly ToastItem[],
+): void {
+  const newest = visible.findLast((t) => t.action === undefined)?.id;
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el || typeof el.showPopover !== "function") return;
+    const lifted = el.hasAttribute("popover");
+    if (newest === undefined) {
+      if (!lifted) return;
+      el.hidePopover();
+      el.removeAttribute("popover");
+      return;
+    }
+    if (!document.querySelector("dialog[open]")) return;
+    // Shown again when it already is: a dialog opened since then would be above it.
+    if (lifted) el.hidePopover();
+    else el.setAttribute("popover", "manual");
+    el.showPopover();
+  }, [stack, newest]);
+}
+
 export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element {
   const { visible, polite, assertive } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const list = useRef<HTMLOListElement>(null);
+  const stack = useRef<HTMLElement>(null);
+  useAboveDialogs(stack, visible);
   /** What had the focus before it came to the toasts: a toast closed from the keyboard gives it back (WCAG 2.4.3). */
   const cameFrom = useRef<HTMLElement | null>(null);
   /** The part of a toast that had the focus when the window lost it. */
@@ -326,6 +359,7 @@ export function Toaster({ parity }: { parity?: string } = {}): React.JSX.Element
       </div>
       {/* The stack positions itself (molten.css `.m-toasts`); on app shells it sits above the bottom nav. */}
       <section
+        ref={stack}
         aria-label="Notifications"
         className="[--toast-bottom:max(var(--fixed-bottom),calc(20px+env(safe-area-inset-bottom,0px)))]"
       >

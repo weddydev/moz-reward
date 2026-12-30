@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST } from "@/lib/motion/controls";
 import { Toaster, __resetToasts, dismissToast, toast } from "./Toast";
 
@@ -528,5 +528,91 @@ describe("[P5-02] a toast with an action", () => {
     expect(visible()).toEqual([]);
     expect(action.onDismiss).toHaveBeenCalledTimes(1);
     expect(action.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("[P5-14] a toast that arrives while a dialog is open is drawn above it", () => {
+  /** What the stack did with the browser's top layer, in order (jsdom has no popovers). */
+  let calls: string[] = [];
+  beforeEach(() => {
+    calls = [];
+    Object.assign(HTMLElement.prototype, {
+      showPopover(this: HTMLElement) {
+        if (this.getAttribute("popover") !== "manual") throw new Error("not a popover");
+        calls.push("show");
+      },
+      hidePopover() {
+        calls.push("hide");
+      },
+    });
+  });
+  afterEach(() => {
+    act(() => {
+      __resetToasts();
+    });
+    vi.useRealTimers();
+    document.querySelectorAll("dialog").forEach((d) => {
+      d.remove();
+    });
+    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+  });
+  const openDialog = (): void => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+  };
+  const stack = (): HTMLElement => screen.getByRole("region", { name: "Notifications" });
+
+  it("goes above the dialog while it shows, then back to its own place", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("That code didn't match.", "error");
+    });
+    expect(calls).toEqual(["show"]);
+    advance(LIFE + EXIT);
+    expect(calls).toEqual(["show", "hide"]);
+    expect(stack()).not.toHaveAttribute("popover");
+  });
+
+  it("a second one goes above a dialog opened in between", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("One");
+    });
+    openDialog();
+    act(() => {
+      toast("Two");
+    });
+    expect(calls).toEqual(["show", "hide", "show"]);
+  });
+
+  it("stays where it is with no dialog open, and a toast that waits for an answer never covers one", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    act(() => {
+      toast("Saved");
+    });
+    openDialog();
+    act(() => {
+      toast("A new version is ready.", "info", { label: "Update", onPress: () => undefined });
+    });
+    expect(calls).toEqual([]);
+    expect(stack()).not.toHaveAttribute("popover");
+  });
+
+  it("a browser without popovers shows it as before", () => {
+    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("Saved");
+    });
+    expect(visible()).toEqual(["Saved"]);
+    expect(stack()).not.toHaveAttribute("popover");
   });
 });
