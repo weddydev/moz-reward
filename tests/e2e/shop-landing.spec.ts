@@ -70,6 +70,8 @@ test("[P1-02] active shop: screen 1 content, Collect points to sign-in, screensh
   await expect(page.locator("#main").getByText("Café · Shoreditch")).toBeVisible();
   await expect(page.getByTestId("landing-status")).toHaveText(/^(Open|Closes soon|Closed)/);
   await expect(page.getByTestId("landing-hours").getByText("Monday")).toBeVisible();
+  // W6: today is said, not only bold.
+  await expect(page.getByTestId("landing-hours").getByText("(today)")).toHaveCount(1);
   await expect(
     page.getByTestId("landing-details").getByText("12 High Street, Shoreditch, E1 6AN"),
   ).toBeVisible();

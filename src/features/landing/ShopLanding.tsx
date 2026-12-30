@@ -11,6 +11,7 @@ import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal-paths";
 import { directionsUrl, telHref } from "@/lib/shop-links";
 import { shopDate } from "@/lib/time";
 import type { ShopLandingData } from "@/server/repos/shops";
+import { HoursList } from "./HoursList";
 import { InstallButton } from "./InstallButton";
 import { SocialIcons } from "./SocialIcons";
 import {
@@ -19,7 +20,6 @@ import {
   CONTACT_BUTTONS_CLASS,
   knownStatusLabel,
   shopAddressParts,
-  weekRows,
 } from "./view";
 
 type Live = Extract<ShopLandingData, { kind: "live" }>;
@@ -70,8 +70,6 @@ export function ShopLanding({
   const address = addressLine(shopAddressParts(shop));
   const directions = directionsUrl(shop.location);
   const tel = telHref(shop.phone);
-  const todayDate = shopDate(now, shop.country);
-  const today = (new Date(`${todayDate}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0, the shop's calendar
 
   return (
     <main id="main" data-page="shop-landing" className="min-h-dvh">
@@ -137,14 +135,7 @@ export function ShopLanding({
             <Icon icon={Clock} className="text-gold-deep" /> Opening hours
           </h2>
           {data.hours.length ? (
-            <dl className="text-small grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              {weekRows(data.hours).map((row, i) => (
-                <div key={row.day} className="contents">
-                  <dt className={i === today ? "font-semibold" : "text-ink-2"}>{row.day}</dt>
-                  <dd className={i === today ? "font-semibold" : "text-ink-2"}>{row.times}</dd>
-                </div>
-              ))}
-            </dl>
+            <HoursList hours={data.hours} today={shopDate(now, shop.country)} />
           ) : (
             <p className="text-small text-ink-2">Opening hours not added yet.</p>
           )}

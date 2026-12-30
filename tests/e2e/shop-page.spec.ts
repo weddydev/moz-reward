@@ -73,6 +73,7 @@ test("[P1-09] member shop page: cover, status, directions and call, vault card, 
   await expect(page.getByTestId("member-card")).toBeVisible();
   await expect(page.getByTestId("shop-receipts")).toContainText("No receipts yet");
   await expect(page.getByTestId("shop-hours")).toContainText("Monday");
+  await expect(page.getByTestId("shop-hours").getByText("(today)")).toHaveCount(1);
   await expect(page.getByTestId("shop-closures")).toContainText("Staff training");
   await expect(page.getByTestId("shop-address")).toHaveText("12 High Street, Shoreditch, E1 6AN");
   await expect(page.getByTestId("shop-about")).toContainText("Small-batch coffee");
