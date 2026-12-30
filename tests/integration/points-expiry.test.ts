@@ -497,6 +497,23 @@ describe("[P1-13] database walls (migration 0031)", () => {
     expect((await membershipRow(membershipId)).progressGold).toBe(420);
   });
 
+  it("[P5-14] only the worker may run the job's forfeit; only the web role the member's own (catalog)", async () => {
+    // Every role that isn't a superuser and may EXECUTE, by grant, PUBLIC or membership; owners listed apart.
+    const callers = async (name: string) =>
+      (
+        await db().execute<{ role: string }>(sql`
+          SELECT r.rolname AS role
+          FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          CROSS JOIN pg_roles r
+          WHERE n.nspname = 'public' AND p.proname = ${name} AND NOT r.rolsuper
+            AND r.rolname NOT LIKE 'pg\\_%' AND r.oid <> p.proowner
+            AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+          ORDER BY 1`)
+      ).map((r) => r.role);
+    expect(await callers("apply_left_forfeit")).toEqual(["moz_worker"]);
+    expect(await callers("forfeit_own_left_progress")).toEqual(["moz_app"]);
+  });
+
   it("the web role can't run the job's forfeit or write expiry rows itself", async () => {
     const { c, membershipId, shop } = await leftLongAgo(45);
     expect(

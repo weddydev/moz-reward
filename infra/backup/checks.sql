@@ -62,6 +62,8 @@ SELECT pg_temp.backup_check('grants',
          AND NOT has_table_privilege('moz_app', 'public.outbox', 'DELETE')
          AND NOT has_function_privilege('moz_app', 'public.record_backup_heartbeat(text)', 'EXECUTE')
          AND NOT has_function_privilege('moz_worker', 'public.record_backup_heartbeat(text)', 'EXECUTE')
+         AND NOT has_function_privilege('moz_app', 'public.apply_left_forfeit(uuid, timestamptz, uuid)', 'EXECUTE')
+         AND NOT has_function_privilege('moz_auth', 'public.apply_left_forfeit(uuid, timestamptz, uuid)', 'EXECUTE')
          AND NOT has_function_privilege('moz_app', 'public.ensure_notifications_partitions(integer)', 'EXECUTE')
          AND NOT has_function_privilege('moz_app', 'public.ensure_audit_partitions(integer)', 'EXECUTE')
          AND NOT has_table_privilege('moz_app', 'public.audit_logs', 'DELETE'),
