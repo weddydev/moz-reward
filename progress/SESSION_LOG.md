@@ -1,3 +1,10 @@
+## 2026-12-30 (21:29 IST) — lane A — countries release 2: security review done and fixed, main merged in; session stopped at its size limit
+
+- `e950dfa54`: main merged in; the log filter was on both sides, `infra-compose.test.ts` 54 of 54, the Caddy image names follow the files. On it: unit 7,548 passed, lint, format, titles and typecheck clean.
+- Security review of the whole diff: no BLOCK or HIGH; 2 MEDIUM and 3 LOW fixed in `bb913113e`, three FOLLOWUPS lines. New test red on the old code first; 42 of 42 settings and tax number tests, 104 legal and settings unit tests.
+- Looked at: invoice PDFs (GBP, SAR, INR; PKR rendered, not opened), the invoice mail's text and width in SAR, INR, PKR.
+- NOT VERIFIED: CI on `bb913113e`, `gate:task`, the tax number label at 320 px, the parts the review didn't read (lane block).
+
 ## 2026-12-30 (21:10 IST) — lane A — countries release 2: red CI fixed, the night past 02:00; session stopped at its size limit
 
 - CI 52770594944 on `a466ea078` was red: the IC-7 journeys in WebKit (KI-52, a `goto` cut the refresh after a save), one unit test clicking before its new security check was ready, and shard 5/8 past its 45 min limit.
