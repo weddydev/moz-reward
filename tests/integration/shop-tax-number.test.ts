@@ -357,6 +357,25 @@ describe("[IC-5] a shop's tax number on its bills, and nowhere else", () => {
     expect(await storedNumber(shop.id)).toBeNull();
   });
 
+  it("[IC-5] an admin's save that waits for a running archive is refused and leaves no number", async () => {
+    const shop = await shopWithOwner("IN");
+    await db().update(shops).set({ status: "closed" }).where(eq(shops.id, shop.id));
+    await db()
+      .update(shops)
+      .set({ closedAt: sql`now() - interval '31 days'` })
+      .where(eq(shops.id, shop.id));
+    const worker = systemScope("test: the shops-archive sweep");
+    const finance = await admin("finance");
+    let saving: Promise<Refusal | null> = Promise.resolve(null);
+    await transaction(worker, async (tx) => {
+      await deleteReceiptsAndArchive(worker, tx, shop.id);
+      saving = refusal(() => save(finance, shop.id, NUMBER));
+      await new Promise((r) => setTimeout(r, 300)); // the save has reached the shop, and must be waiting
+    });
+    expect((await saving)?.code).toBe("NOT_FOUND");
+    expect(await storedNumber(shop.id)).toBeNull();
+  });
+
   it("[IC-5] H3: never on a customer's receipt, in the public scope or in the shop page's data", async () => {
     const shop = await shopWithOwner("IN");
     await save(shop.owner, shop.id, NUMBER);

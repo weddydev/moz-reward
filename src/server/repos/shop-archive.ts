@@ -55,7 +55,8 @@ export async function deleteReceiptsAndArchive(
   return withScope(
     scope,
     async (db) => {
-      // The shop's row first: a tax number being saved holds it (its foreign key), so none slips in behind the delete.
+      // The shop's row first: a tax number being saved holds it (its foreign key), so it
+      // is deleted too. One that comes later waits here and is refused (`saveShopTaxNumber`).
       await db.select({ id: shops.id }).from(shops).where(eq(shops.id, shopId)).for("update");
       const removed = await db
         .delete(receipts)

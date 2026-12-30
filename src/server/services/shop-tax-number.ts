@@ -87,7 +87,12 @@ export async function saveShopTaxNumber(
     // An archived shop's number is gone for good (0167); its owner can still open Settings, so only a save is refused.
     if (!shop || shop.archived) throw new AppError("NOT_FOUND");
     assertTaxNumberAllowed(shop.country);
-    if (taxNumber) await setShopTaxNumber(scope, tx, { shopId, taxNumber });
+    if (taxNumber) {
+      await setShopTaxNumber(scope, tx, { shopId, taxNumber });
+      // An admin's save takes no lock on the shop: it may have waited for the archive just now, so it looks again.
+      if ((await readShopTax(scope, tx, shopId))?.archived !== false)
+        throw new AppError("NOT_FOUND");
+    }
     const changed = taxNumber !== null || (await clearShopTaxNumber(scope, tx, shopId));
     if (changed) await auditTaxNumber(tx, scope, { shopId, set: taxNumber !== null, ip });
     return { hasNumber: taxNumber !== null };
