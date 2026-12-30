@@ -67,7 +67,7 @@ This leaves `app-release-signed.apk` (to install) and `app-release-bundle.aab` (
 jarsigner -verify app-release-bundle.aab
 ```
 
-The APK's SHA-256 must be the upload key's. If the build in step 1 offers to **regenerate the project, say no**: that would drop the two changes `scripts/twa.ts` makes (Custom Tabs, then WebView; no cloud backup of the app's data).
+The APK's SHA-256 must be the upload key's. If the build in step 1 offers to **regenerate the project, say no**: that would drop the changes `scripts/twa.ts` makes (Custom Tabs, then WebView; only our own address opens; no copy of the app's data to a cloud backup or a new phone).
 
 Each upload needs a higher `appVersionCode` in the `twa-manifest.json`; `appVersion` is what people see.
 
