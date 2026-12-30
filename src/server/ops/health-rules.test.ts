@@ -39,6 +39,7 @@ function healthy(): HealthSnapshot {
     },
     originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
+    demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 10, cap: 400 },
     emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
@@ -422,6 +423,19 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     });
     expect(cert(-86400)).toMatchObject({ certExpiresInDays: -1 });
     expect(THRESHOLDS.originCertWarnDays).toBe(30);
+  });
+
+  it("[W6] health.demo_signin: only a failure newer than the last pass; never run, or a long time ago, is quiet", () => {
+    const demo = (f: Partial<HealthSnapshot["demoSignIn"]>) => {
+      const s = healthy();
+      s.demoSignIn = { lastOkAt: null, lastFailedAt: null, ...f };
+      return evaluateHealth(s, NOW).find((a) => a.kind === "health.demo_signin")?.detail;
+    };
+    expect(demo({})).toBeUndefined();
+    expect(demo({ lastOkAt: ago(90 * 86_400) })).toBeUndefined();
+    expect(demo({ lastOkAt: ago(60), lastFailedAt: ago(600) })).toBeUndefined();
+    expect(demo({ lastOkAt: ago(7_200), lastFailedAt: ago(60) })).toEqual({ lastOkAgeHours: 2 });
+    expect(demo({ lastFailedAt: ago(60) })).toEqual({ lastOkAgeHours: null });
   });
 
   it("[P5-12] health.synthetic: a failure newer than the last success, or no success for 30 min, only when enabled", () => {

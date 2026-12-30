@@ -79,6 +79,12 @@ export const SYNTHETIC_HEARTBEATS = {
   failed: "synthetic:check-failed",
 } as const;
 
+/** Written by the demo sign-in check (scripts/demo-signin-check.ts; value = total ms); health.demo_signin. */
+export const DEMO_SIGNIN_HEARTBEATS = {
+  ok: "demo:signin-check",
+  failed: "demo:signin-check-failed",
+} as const;
+
 /**
  * The archive-off lever (P0-15 D2, RUNBOOK §6): a root-owned file on a read-only mount (`/etc/moz/<env>/backup-lever`
  * on the host). While it exists the Postgres wrapper skips WAL archiving, so health.backup alerts.
@@ -262,6 +268,10 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       enabled: e.SYNTHETIC_ENABLED,
       lastOkAt: beat(SYNTHETIC_HEARTBEATS.ok),
       lastFailedAt: beat(SYNTHETIC_HEARTBEATS.failed),
+    },
+    demoSignIn: {
+      lastOkAt: beat(DEMO_SIGNIN_HEARTBEATS.ok),
+      lastFailedAt: beat(DEMO_SIGNIN_HEARTBEATS.failed),
     },
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
     emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },

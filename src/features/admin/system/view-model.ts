@@ -47,6 +47,7 @@ const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.backup": "Backups late",
   "health.origin_firewall": "Origin firewall refresh",
   "health.synthetic": "Synthetic check failed",
+  "health.demo_signin": "Demo sign-in check failed",
   "quota.email": "Email quota",
   "quota.email_month": "Email quota (month)",
   "quota.sentry": "Sentry quota",
@@ -173,6 +174,21 @@ function syntheticStatus(f: HealthSnapshot["synthetic"], now: Date): SystemView[
   };
 }
 
+/** The demo sign-in check, at staging releases and demo resets; same rule as health.demo_signin (never "late"). */
+function demoSignInStatus(
+  f: HealthSnapshot["demoSignIn"],
+  now: Date,
+): SystemView["status"][number] {
+  const failed = failedSinceSuccess(f.lastFailedAt, f.lastOkAt);
+  return {
+    label: "Demo sign-in check",
+    ok: !failed,
+    detail: failed
+      ? `last run failed ${agoText(ageOf(f.lastFailedAt, now))}`
+      : `last pass ${agoText(ageOf(f.lastOkAt, now))}`,
+  };
+}
+
 /** The staging origin certificate (P0-15 C1b, recorded at each release); same rule as health.origin_firewall. */
 function originCertStatus(
   f: HealthSnapshot["originFirewall"],
@@ -233,6 +249,9 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
         ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
         : []),
       ...(s.synthetic.enabled ? [syntheticStatus(s.synthetic, now)] : []),
+      ...(s.demoSignIn.lastOkAt !== null || s.demoSignIn.lastFailedAt !== null
+        ? [demoSignInStatus(s.demoSignIn, now)]
+        : []),
     ],
     queues: s.queues.map((q) => ({
       ...q,
