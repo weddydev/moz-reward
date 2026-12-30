@@ -467,7 +467,7 @@ Times from the rehearsal (generated data, 9 MB to restore): 7 min 46 s from a ba
 - Size, measured on the server 29 Dec 2026: a normal day writes 24 to 336 MB, mostly under 100 MB; one spike day 2.5 GB; the disk is 193 GB, 7% used. 180 days are about 18 GB.
 - Check: `sudo journalctl -q -o short-iso | head -1` (the oldest line, no older than 180 days), `sudo journalctl --disk-usage`, `ls -l --time-style=long-iso /var/lib/moz/<env>/caddy-logs/`. The driver change applies to a container when it is next created (every deploy recreates them).
 
-**From 30 to 180 days on the server (IC-4; NOT RUN YET).** Only after the release with the 180-day Privacy Policy is live, at a quiet hour. Caddy's and Postgres' part comes with that Deploy (Postgres restarts once); this step is the journal only.
+**From 30 to 180 days on the server (IC-4; done 31 Dec 2026, 01:43 IST: `harden: 1 change`, the oldest entry stayed 24 Dec, journal 2.4 GB).** Only after the release with the 180-day Privacy Policy is live, at a quiet hour. Caddy's and Postgres' part comes with that Deploy (Postgres restarts once); this step is the journal only.
 
 *Undo, read first.* It **deletes every log older than 30 days** (and beyond 8 GB) the moment journald restarts, for good, so not while an incident is open. Rolling the release back does the same to Caddy's access log files.
 ```

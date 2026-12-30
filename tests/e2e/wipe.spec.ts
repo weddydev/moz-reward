@@ -451,10 +451,20 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
         // A tap leaves no focus ring behind.
         expect(await opened.evaluate((el) => el.matches(":focus-visible")), way).toBe(false);
       }
-      // The keyboard carries on from the card, and any other page forgets it.
+      // The keyboard carries on from the card, and coming back by keyboard shows the ring on it.
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(href);
+      await expect(page.getByTestId("member-shop-name")).toHaveText(/^Focus Café/);
       await settled(page);
+      await page.getByTestId("shop-back").focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL("/wallet");
+      await expect(opened).toBeFocused();
+      await settled(page);
+      await expect(opened).toBeInViewport();
+      expect(await opened.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+      await expect(opened).toHaveCSS("outline-style", "solid");
+      await expect(opened).toHaveCSS("outline-width", "2px");
     });
   }
 

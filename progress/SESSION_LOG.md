@@ -1,3 +1,16 @@
+## 2026-12-31 (03:28 IST) — lane A — autopilot: W6 second and third batch on staging
+- Landed `2e38c7c93` (CI 52832616354 green on `33b47d345`, attempt 2: WebKit shard 5/8 was cut off at 45 min on a slow runner, no failure), Deploy 52847280684 success, no migration.
+- Staging: counts unchanged except audit logs, verifications and one new heartbeat; 0 errors in five containers for 8 minutes; 9 public pages opened at phone size without a page error. Signed-in pages, Sentry: NOT VERIFIED.
+- Skipped: a second full `gate:task` after the third batch joined (it had its own unit and integration tests, and CI ran everything).
+- `wip/fu-A-a11y` `178e1d2ee`: 8 accessibility items, reviewed, two MEDIUMs fixed, E2E 306 and 120 passed; CI 52843434011 running with 10 WebKit shards.
+
+## 2026-12-31 (01:36 IST) — lane A — autopilot: countries release 2 on staging
+- Landed `b5045dc40` (CI 52821602595 green on `1be00a232`), main CI 52827822603 green, Deploy 52828565288 success, migrations 163 → 168.
+- Staging: counts equal to `count-before.txt` except audit logs, verifications and the new tables; 0 errors in web, worker, Postgres and Caddy logs for 8 minutes; 9 public pages opened at phone size without a page error; `/join` shows ₹1,999 for India. Signed-in pages, Sentry: NOT VERIFIED.
+- `wip/fu-A-shopfix`: review findings fixed, `gate:task P5-14` PASS (unit 7,614, integration 9,342, E2E 142), CI's six changed pictures looked at and accepted, `f3aeaf28c`.
+- 180-day log step 01:43 inside a freeze: `harden: 1 change`, config 180day / 24G / 1000, oldest entry unchanged, containers not restarted, health 200. Badshah's SSH sign-in NOT VERIFIED.
+- Third batch built on `wip/fu-A-shopfix2`; the invite clean-up split off to `wip/fu-A-invites`, it needs the human's yes.
+
 ## 2026-12-31 (00:55 IST) — lane A — autopilot: countries release 2 stopped by CI on a real fault, fixed; next release pushed
 - CI 52808243999 red: `countries-journey` in WebKit, 13 of 15 alone, "Renew" opened nothing. Cause KI-321: five admin lists without the hydration gate. Same stop shown in `pnpm e2e:linux` with 2 workers on the old code (2 of 6 runs), none with the fix; on this Mac the old code passed 9 of 9.
 - Fix `fdd03b6df` to `1be00a232`: test first (6 red, then 6 green), and a sweep test for every such list. Pre-push check PASS (unit 7,585). CI 52821602595 running.
