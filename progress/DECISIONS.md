@@ -6,6 +6,12 @@ Template:
 
 ```
 
+## 2026-12-30 — No large load test before launch (P5-11, C-221, C-304; human talha.syed)
+
+Decision: the P5-11 load runs on production (50,000 made-up members, 2x peak, soak, spike, 1,000 live streams, restarts and a deploy under load) are skipped. They no longer hold up the launch.
+Why: we don't expect that many members at the start, and the launch should not wait for it; if the app grows, we look again. Known: staging overloaded below 30 req/s in the runs of 8 and 9 Dec (about 10 to 13 a second served, 2.3 to 2.6% errors), with about a fifth of production's processor share. Production's own limit is therefore NOT VERIFIED.
+Consequence / revisit when: steady growth, a large shop or announcement planned, or ARCHITECTURE §12.2's step 1 trigger (CPU > 70% or RAM > 80% for an hour). The tools stay (`tests/load/`, `docs/plans/p5-11.md`). The k6 smoke in CI, the phone checks of P5-11 and the key rotation (H-104, on staging's real data) stay.
+
 ## 2026-12-30 — Google reviewers' sign-in is on only around a Play submission (W7, C-327; human Badshah)
 
 Decision: the `review_access` switch is off by default; an admin owner turns it on for at most 14 days around each Play submission (it then reads as off by itself), following a RUNBOOK checklist. The environment can only force it off. Design: `docs/plans/review-account.md` (security design check 30 Dec, A1 to A10).

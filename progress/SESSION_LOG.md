@@ -3696,3 +3696,4 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Checked: Tunnel healthy, firewall open, 15 addresses, two shop pages, synthetic check, no app error in the logs, the website. NOT VERIFIED: signed-in pages, Sentry.
 - The provider powered the VPS off and on twice on 29 Dec (22:02, 23:04 UTC); Badshah is asked.
 - Next: W5's red CI, then F's screens; the server work goes on after lane B's release.
+- 15:40, talha.syed: the large load test is skipped (DECISIONS 30 Dec); C-221 and C-304 closed as not done, production's limit NOT VERIFIED.

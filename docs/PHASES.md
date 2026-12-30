@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 15:15 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 15:40 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -86,7 +86,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · **waits for the client**
 - [ ] Countries, release 2, is live
 - [ ] The client confirms the prices in SAR, INR and PKR and the privacy contact (T-29) · our own provisional ones until then
-- [ ] Load test (P5-11), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
+- [ ] Phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
 
 ### Went live on staging since 23 Dec
 - [x] 29 Dec · Countries, release 1 (a switch per country, own shops and offers, happy hours on the shop's clock) and the rating flow · A
@@ -380,10 +380,10 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [ ] J · Staging checks carried over from P4 and P5-07 · **open** (H-78, H-104)
   - [ ] K · Rebuild a server and restore: tool ready, passed on generated data (23 Dec) · left: the run with the real backup
   - [ ] L · Criteria walk, gate, close
-- [ ] P5-11 · Load test (on the production-shaped environment) and cross-device verification (lane A)
+- [ ] P5-11 · Cross-device verification (lane A); the load test is **skipped** (talha.syed, 30 Dec)
   - [x] Load test tools built and tried on a laptop (23 Dec)
   - [x] TalkBack check on Android (H-127, 25 Dec)
-  - [ ] The load test on production · waits for go-live point 7
+  - The load test on production · **skipped**, not done (talha.syed, 30 Dec; DECISIONS)
   - [ ] Phone checks, iPhone included, notifications and VoiceOver (H-67) · waits for go-live point 7
 - [ ] P5-13 · Runbook, operator docs, release workflow (lane B)
   - [x] A · Every procedure names its alert and its owner (23 Dec)

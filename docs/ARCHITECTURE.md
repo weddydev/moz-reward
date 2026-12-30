@@ -345,7 +345,7 @@ Dev, staging and production run the same two-container split. `redis-queue` surv
 
 ### 12.1 Capacity model
 
-**Launch tier (tested)** — until the client gives a forecast (H-21):
+**Launch tier (a target, not proven: the production load run is skipped, human 30 Dec 2026, DECISIONS 30 Dec "No large load test before launch")** — until the client gives a forecast (H-21):
 
 | Dimension | Launch tier |
 |---|---|
