@@ -63,7 +63,6 @@ const sizesFor = (page: Page, browserName: string): readonly (readonly [number, 
  * guard, KI-296), and a robot's click can be that quick. A key always counts.
  */
 const press = (button: Locator) => button.press("Enter");
-/** Past that guard, for a pointer's own press (the double tap). */
 /** Layout size: the pop-in's scale doesn't change it. */
 const size = (el: HTMLElement) => [el.offsetWidth, el.offsetHeight];
 
