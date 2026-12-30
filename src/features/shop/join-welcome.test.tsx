@@ -36,6 +36,20 @@ describe("[P5-14] W6: the welcome shows once after joining", () => {
     expect(screen.getByTestId("join-welcome")).toBeInTheDocument();
   });
 
+  it("shows when the open page turns into the welcome: a join from the shop page itself", () => {
+    window.history.replaceState(null, "", "/shops/abc");
+    // The join's own answer draws the member's page first, then the sheet opens `?welcome=1`.
+    const { rerender } = render(<JoinWelcome show={false} shopName="Brew & Bloom" />);
+    tick();
+    window.history.replaceState(null, "", "/shops/abc?welcome=1");
+    rerender(<JoinWelcome show shopName="Brew & Bloom" />);
+    tick();
+    expect(screen.getByTestId("join-welcome")).toBeInTheDocument();
+    expect(where()).toBe("/shops/abc");
+    rerender(<JoinWelcome show={false} shopName="Brew & Bloom" />);
+    expect(screen.getByTestId("join-welcome")).toBeInTheDocument();
+  });
+
   it("doesn't come back with a page the router kept (Back): its address no longer says welcome", () => {
     window.history.replaceState(null, "", "/shops/abc");
     render(<JoinWelcome show shopName="Brew & Bloom" />);

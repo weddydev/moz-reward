@@ -159,11 +159,12 @@ export default async function ShopPage({
         offersPrompt={
           <>
             {/* fix-qa-1212 Customer 6: a live shop's member who hasn't opted in gets the one-tap consent card,
-                but not straight after joining: the join sheet has just asked. */}
-            {landing.kind === "live" && askOffers.length > 0 && query.welcome !== "1" ? (
+                but not straight after joining (`justJoined`): the join sheet has just asked. */}
+            {landing.kind === "live" && askOffers.length > 0 ? (
               <ShopOffersPrompt
                 shopId={shopId}
                 shopName={shop.name}
+                justJoined={query.welcome === "1"}
                 consent={{
                   version: MARKETING_CONSENT_VERSION,
                   ...marketingConsentParts(shop.name),
