@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-31 — P5-14: prefetches go through the proxy
+Decision: the matcher in `src/proxy.ts` has no `missing` any more, so a prefetch gets the CSP, `no-store` and a server-set `x-pathname` like every request. For a router prefetch the portal layout's gate answers for the portal's root, not the exact page: the router keeps a prefetched layout and reuses it for the portal's other pages, so one page's refusal would stick to pages the role may open. The page's own gate decides at the visit.
+A data export is read at most twice at once per request; a third try is told to wait a minute.
+Consequence / revisit when: every prefetch costs a proxy run. The layout gate must never answer for one page on a prefetch.
+
 ## 2026-12-31 — P5-14: whose sound and motion choices a device holds
 Decision: the sync marker carries the account's tag (`synced:<tag>`, `pending:<tag>`, `cardOwnerTag`), and the server refuses a save whose tag isn't the signed-in account's. The offline shell's "none" is ignored, only there: it is built without a session, so it says nothing about who is signed in; on every other page "none" still clears an account's choices.
 Why: a stale tab or an unsent change could write one person's choices to another's profile, and opening the app offline wiped them.
