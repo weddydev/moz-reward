@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import net from "node:net";
 import path from "node:path";
 import tls from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -47,6 +48,32 @@ function docker(args: string[], input?: string): string {
   const r = spawnSync("docker", args, { input, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`docker ${args[0] ?? ""} failed: ${r.stderr.slice(0, 600)}`);
   return r.stdout.trim();
+}
+
+/**
+ * KI-347: under a full gate run the test Caddy's ports were refused for the whole file. Wait until each
+ * port takes a TCP connection; if it never does, fail with the container's state and log so the cause shows.
+ */
+async function listening(container: string, hostPort: number): Promise<void> {
+  const until = Date.now() + 60_000;
+  while (Date.now() < until) {
+    const ok = await new Promise<boolean>((resolve) => {
+      const s = net.connect({ host: "127.0.0.1", port: hostPort }, () => {
+        s.destroy();
+        resolve(true);
+      });
+      s.on("error", () => {
+        resolve(false);
+      });
+    });
+    if (ok) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  const state = spawnSync("docker", ["inspect", "-f", "{{.State.Status}} exit={{.State.ExitCode}}", container], { encoding: "utf8" }); // prettier-ignore
+  const logs = spawnSync("docker", ["logs", "--tail", "40", container], { encoding: "utf8" });
+  throw new Error(
+    `${container} never listened on 127.0.0.1:${String(hostPort)} (${state.stdout.trim()}):\n${(logs.stdout + logs.stderr).slice(-3000)}`,
+  );
 }
 
 beforeAll(() => {
@@ -149,6 +176,12 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
   docker(["start", PROD]);
   productionPort = Number(docker(["port", PROD, "80/tcp"]).split(":").pop());
 }, 120_000);
+
+beforeAll(async () => {
+  await listening(NAME, port);
+  await listening(NAME, tunnelPort);
+  await listening(PROD, productionPort);
+}, 200_000);
 
 afterAll(() => {
   spawnSync("docker", ["rm", "-f", NAME, PROD, UP]);
