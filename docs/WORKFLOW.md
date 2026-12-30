@@ -62,6 +62,7 @@ pnpm test:lighthouse   # Lighthouse CI (tests/perf, mobile throttled, DESIGN §1
 pnpm test:titles       # warn on tests without [Pn-nn]/[Jn]; --strict exits 1
 pnpm clear:check       # safe to /clear? clean tree, branch + main pushed, handoff on origin/main current (§1; lane block in parallel mode)
 pnpm parallel [status|next|claim|done|release|slot|main|staging|lock|unlock|mode]   # parallel mode: Merge Steward check, next item, claims and marks on main (§1)
+pnpm parallel signals [--wait]   # open SIGNALS rows for my lane; --wait (in the background) ends when a new one lands
 pnpm parallel:migrations   # parallel mode: renumber this branch's migrations after origin/main (after a rebase; KI-144)
 pnpm test:mutation     # stryker on rules modules (phase gate, changed modules)
 pnpm test:parity       # Molten parity: reference vs /dev/molten (static, frames, curves, spec table)  [built in PD-01]

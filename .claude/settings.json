@@ -74,6 +74,11 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/notify.mjs\" done"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/lib/signals-hook.mjs\"",
+            "timeout": 15
           }
         ]
       }
@@ -94,6 +99,11 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/scripts/lib/context-size.mjs\""
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/lib/signals-hook.mjs\"",
+            "timeout": 15
           }
         ]
       }

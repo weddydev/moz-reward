@@ -19,13 +19,15 @@
  *   watch [--lane A|B] [--json]          The lane watcher's mechanical checks for both lanes, no model (PX-04,
  *                                        scripts/lib/parallel-watch.ts): OK/WATCH/ACT lines, JUDGE lines for the
  *                                        agent, signals to post, a verdict line; exit 2 on ACT. Read-only.
+ *   signals [--wait]                     Open SIGNALS rows addressed to my lane. --wait: looks once a minute and ends
+ *                                        when a new one lands (run in the background, its end wakes the session).
  *
  * Every edit is one commit of progress/PARALLEL.md (plus progress/SIGNALS.md for a demo) made on top of origin/main with git plumbing (the working tree
  * and the current branch are never touched) and pushed straight to main; a rejected push (the other lane moved
  * main) refetches, re-validates and retries. The pre-push hook sees a progress-only push and skips the gate.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { demoEnd, demoStart, type DemoDeps } from "./lib/demo";
@@ -61,6 +63,7 @@ import {
   watch as watchReport,
   type WatchFacts,
 } from "./lib/parallel-watch";
+import { fetchMain, line, readRows, waitForRow } from "./lib/signals.mjs";
 import { DOCS_ONLY_GLOBS } from "./pre-push";
 import { isDirectRun } from "../src/lib/is-direct-run";
 
@@ -490,6 +493,53 @@ function watchCmd(flags: Set<string>, args: string[]): number {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// signals: what the other lane wrote to mine (scripts/lib/signals.mjs; the hook signals-hook.mjs reads the same rows)
+// ---------------------------------------------------------------------------------------------------------------
+async function signalsCmd(flags: Set<string>): Promise<number> {
+  const cwd = process.cwd();
+  const look = () => {
+    const fetched = fetchMain(cwd, 30_000);
+    const { lane, rows } = readRows(cwd);
+    if (fetched && !lane)
+      fail(`git user.name "${git(["config", "user.name"]).out}" matches no lane in ${FILE}`);
+    return { fetched, rows };
+  };
+  const print = (text: string) => process.stdout.write(`[signals] ${text}\n`);
+  // Rows already printed on this laptop, so that one that lands between two waits still ends the next one.
+  const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).out;
+  const shownFile = path.join(common, "moz-signals-shown");
+  const remember = (keys: string[]) => {
+    writeFileSync(shownFile, keys.join("\n"));
+  };
+  if (!flags.has("--wait")) {
+    const { fetched, rows } = look();
+    if (!fetched) print("fetch failed: this is what the last look brought");
+    for (const r of rows) print(line(r));
+    if (rows.length === 0) print("no open row for my lane");
+    remember(rows.map((r) => r.key));
+    return fetched ? 0 : 1;
+  }
+  let known: string[] = [];
+  try {
+    known = readFileSync(shownFile, "utf8").split("\n");
+  } catch {
+    // first look on this laptop
+  }
+  const every = Number([...flags].find((x) => x.startsWith("--every="))?.slice(8) ?? 60) * 1000;
+  print("waiting for a new row for my lane");
+  const fresh = await waitForRow({
+    look,
+    known: new Set(known),
+    pause: () => new Promise((r) => setTimeout(r, every)),
+    say: print,
+  });
+  for (const r of fresh) print(line(r));
+  print("answer with a row of your own, then start `pnpm parallel signals --wait` again");
+  remember([...known, ...fresh.map((r) => r.key)]);
+  return 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // edits: one plumbing commit on origin/main, pushed, retried on a race
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -684,6 +734,8 @@ function run(argv: string[]): number | Promise<number> {
       return status(flags);
     case "watch":
       return watchCmd(flags, args);
+    case "signals":
+      return signalsCmd(flags);
     case "next": {
       git(["fetch", "--quiet", "origin"]);
       const ctx = load();
