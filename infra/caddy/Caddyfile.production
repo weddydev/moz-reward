@@ -6,18 +6,18 @@
 	auto_https off
 	persist_config off
 	servers {
-		trusted_proxies static private_ranges
-		client_ip_headers Cf-Connecting-Ip
+		# No `trusted_proxies` (P5-12 step F, R1): with cloudflared's private address trusted, a client's own
+		# X-Forwarded-Host reached the app, and Next's Server Action origin check reads it before Host. The app takes
+		# the visitor's IP from CF-Connecting-IP itself; Caddy's client_ip is never logged.
 		timeouts {
 			read_header 10s
 			idle 2m
 		}
 	}
-	# IC-4: Caddy's error lines (every 502) hold the whole request; without this the visitor's IP and a link's query
-	# string would stay in the journal for 180 days. The same fields as access_log (common.caddy).
+	# Caddy's own errors (a 502 while the app is away) name the request too: the same rules as the access log, or a
+	# sign-in or invite link's token would stay in `docker logs` (security review, 24 Dec).
 	log default {
 		output stderr
-		level WARN
 		format filter {
 			wrap json
 			request>uri regexp "\?.*$" ""
@@ -27,6 +27,7 @@
 			request>client_ip delete
 			request>tls delete
 		}
+		level WARN
 	}
 }
 

@@ -197,7 +197,7 @@ beforeAll(async () => {
   release("b".repeat(40));
   release("c".repeat(40), {
     "compose/compose.yml": (c) => c.replace("- allkeys-lru", "- allkeys-lfu"),
-    "caddy/Caddyfile.staging": (c) => c.replace(/respond 404(?=\n\t\}\n\}\n$)/, "respond 410"),
+    "caddy/Caddyfile.staging": (c) => c.replace(/respond 404(?=\n\t\}\n\}\n)/, "respond 410"),
     "caddy/Caddyfile.production": (c) => c.replace("Retry-After 3600", "Retry-After 1800"),
   });
 }, 60_000);

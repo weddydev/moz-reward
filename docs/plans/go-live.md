@@ -8,10 +8,10 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| 1 | Forgotten password for shop teams and admins (`fu-A-pwreset`): built; reset mail through Resend only, rebase, security check of that change | Lane A | on staging, tried once |
+| 1 | Forgotten password for shop teams and admins (`fu-A-pwreset`): built; reset mail through Resend only, rebase, security check of that change | Lane A | **Done 29 Dec 2026** (on staging since 28 Dec, tried once by Badshah) |
 | 2 | Server work already built (`wip/P5-12`): Tunnel, no sign-in links in the server's logs. Rebase, CI | Lane A | green, ready for 5 |
 | 3 | The fixes a user would meet (below), as **one** release | Lane B | **Done 28 Dec 2026** (merge `89f628b6`, Deploy 52330512816) |
-| 4 | Full walk on staging, signed in as customer, shop staff, shop owner and admin, on real phones, with notifications (H-142). Anything broken goes into 3 | Badshah | every line ticked |
+| 4 | Full walk on staging, signed in as customer, shop staff, shop owner and admin, on real phones, with notifications (H-142). Anything broken goes into 3 | Badshah | **Done 29 Dec 2026** (Android; no iPhone tested) |
 | 5 | One server session at a quiet hour, inside a staging freeze: `harden.sh`, the new backups switched on and proven, `wip/P5-12` released, staging on its Tunnel | Lane A alone (our server users need no password for admin commands; talha.syed only loads the SSH key on the Mac) | staging works, a restore passes |
 | 6 | Production storage and Sentry key (H-141), Google sign-in published (H-28b) | Badshah | names in `gh secret list`; Claude's checks |
 | 7 | Production up: keys and settings checked, first deploy, backups on and one restore proven, uptime and error alerts received by both, one email through each provider, Google sign-in, an upload, a notification on a phone, one rollback | Lane A, Badshah for the phone and the dashboards | every check passed |
@@ -23,7 +23,7 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 **The order (talha.syed, 29 Dec 2026):** (1) production runs, but no outside user gets in; (2) the client has everything reviewed by their solicitor and approves it in a written agreement; (3) on talha.syed's word the "Draft — requires legal review" marks are removed, for all countries; (4) only then does production open to real users. The legal content is the client's responsibility from the approval on. So no real customer ever sees a draft page.
 
-The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the load test (P5-11), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
+The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
 **Condition (29 Dec 2026): release 2 of the countries (IC-4, IC-5) is live before any outside user or shop gets in.** Until then these countries have no 18+ rule, the Market is open there, and an approval would issue an invoice in pounds.
 
@@ -51,12 +51,12 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 | W4 | Countries, release 1: brief review, IC-1 to IC-3 | `countries.md` | **done** 29 Dec, lane A: on staging with W4 and W8 as one release |
 | W5 | Countries, release 2: IC-4, IC-5, IC-7 | `countries.md`; legal and invoice wording as our own drafts, nothing waits for an adviser | Lane A, 29 Dec: **in work**, `wip/fu-A-countries2` (also `-billing`, `-logs`) |
 | W6 | "Before launch" follow-ups, about ten per release | `followups-launch-sort.md`; check first that a line is still open. Lane A takes batches from the top, lane B from the bottom | lane A: from the top, **taken 29 Dec: 182, 109, 395, 104 (open), 106 and 422 done** (`wip/fu-A-signin2`) · lane B: from the bottom, after B1 to B3. Write the line numbers of your batch here before starting |
-| W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | free: **lane B first**, after B1 to B3; lane A only after a signal row |
+| W7 | Google's reviewers: one locked test account (C-327) | CARRIED_LATER C-327, design check first | **Lane B, 30 Dec 11:10**: design `review-account.md`, security design check, then build on `wip/fu-B-review` |
 | W8 | Rating flow, the shop hears first | `rating-flow.md`; build it now, no wait for the solicitor. After W5, before W6 | **done** 29 Dec, lane A: on staging with W4 and W8 as one release |
 | W9 | "After launch" follow-ups | `followups-launch-sort.md` | free, after W6 |
 | B1 | `wip/fu-B-signout` and H-141's settings on main | PROGRESS lane B | Lane B, `wip/fu-B-signout`: lane A doesn't touch it |
 | B2 | Faults found in the staging walk (H-142) | PROGRESS lane B | Lane B |
-| B3 | Badshah's human tasks: H-143, H-142, the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
+| B3 | Badshah's human tasks: H-143 and H-142 (done 29 Dec), the Cloudflare step, production's passphrase | HUMAN_TASKS | Badshah |
 
 ## How we work until list 1 is done
 

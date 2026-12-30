@@ -1,0 +1,91 @@
+# W7 (C-327): one locked test account for Google Play's reviewers
+
+_Status: design, revised after the `security-reviewer` design check of 30 Dec 2026 (4 HIGH, 6 MEDIUM, 8 LOW; answered in "Design check answers" below, which wins over the draft above it). A10 decided by Badshah 30 Dec: (a). Ready to build._
+
+**Why.** Google Play's reviewers sign in to check the app. Customers have no password, and a reviewer can't open an email link or use their own Google account for us, so the Play Console's "App access" section must give them a fixed sign-in (DECISIONS 25 Dec "Play listing: a locked test customer"). A fixed sign-in is a new way into production, so it gets the same care as any other sign-in.
+
+## What the reviewer gets
+
+1. One customer account, **the review account**: fixed id and email (`play-review@mozrewards.invalid`, never mailed: `.invalid` can't receive mail and the email sender refuses it), compile-time constants like `synthetic-account.ts`.
+2. One shop, **the review shop**: fixed id, a made-up café with its own programme, two offers and a few weeks of stamps/gold history for the review account, so every customer screen has something to show (wallet, card, offers, Daily Drop, history, rate a visit, settings, notifications). It has no staff, no real members, no billing and no listing in anyone else's Market.
+3. A page `/review-sign-in` (not linked from anywhere, `noindex`, not in the sitemap) with two fields: the review email and a **review code**. The Play Console's "App access" gets the address, the email and the code, typed in by Badshah; none of it is in the repo.
+
+## The walls
+
+**W1. The sign-in.**
+- The code is a 32-character random string Claude makes on the laptop and puts straight into a GitHub secret (`gh secret set REVIEW_CODE_SHA256` gets only its SHA-256; the code itself goes into the password manager and the Play Console). The server keeps only the hash and compares with `timingSafeEqual`. A code this long needs no slow hash.
+- The page accepts **only** the review email. Any other email gets the same answer as a wrong code ("That didn't work"), so the page tells nobody anything about other accounts.
+- Rate limits (existing `auth-limit.ts` / `ip-bucket.ts`): 5 tries per IP per 15 min and 30 per day for the whole page. Over the limit: the usual "Too many tries" answer, and an alert (`security/alert.ts`) on the 10th failure in a day.
+- Every try writes an audit row (`auth.review_sign_in`, outcome ok / wrong code / off / limited, IP bucket, never the code or the typed email).
+- A session made here lives at most **2 hours** whatever Better Auth's refresh says (the same check as `SYNTHETIC_SESSION_MAX_MS` in `privileged.ts`), and the health job deletes older ones. Signing in again ends the earlier session (one session at a time).
+
+**W2. The switch.** A new platform switch `review_access` on `/admin/content` (the existing switches, `flag-switches.ts`), **off by default**, on only while a Play review runs. Off: the page answers 404, any open review session is refused at the next request and deleted, and the review account can't be used at all. The env var `REVIEW_CODE_SHA256` missing also means off. A second switch-off is the secret itself: rotating it ends every way in.
+
+**W3. The seal (migration, like 0144).** Database triggers refuse, for the review account: a password, passkey, Google account, second factor, staff or admin row, any change of id or email, being erased, and **any membership except in the review shop**. For the review shop: any staff row, any membership except the review account's, any billing row. These run under every pool, so a bug in the app can't break them.
+
+**W4. Nothing real in reach.**
+- The review account's Market, search and shop pages show only the review shop; it can't open or join a real shop (the join action refuses it with a friendly line, and the seal refuses it anyway).
+- Everyone else's Market, search, sitemap, shop pages, the share cards and the public listings never show the review shop (one filter in the listing repo, tested).
+- Its feedback, ratings and "rate a visit" go only to the review shop, which nobody reads; the Google review button still shows (COMPLIANCE §1: identical choices for every star) but points at a placeholder place id, never a real business.
+- The admin portal shows both with a "Play review" label; they are left out of every count, report, metric and export that adds up customers or shops (the same filter as the synthetic and load accounts).
+- "Delete my account" shows a line that this is a test account and does nothing (Google's reviewers may try it; the seal refuses the erase).
+- Notifications: the review account may turn on push on the reviewer's own phone; nothing else ever sends to it.
+
+**W5. The private lock (go-live point 8).** While production is private, the review email must get past the lock: it is let through by the code above, never by being added to `ACCESS_ALLOWLIST_PRODUCTION`, so the allow list stays real addresses only.
+
+## Data
+
+The review account holds no personal data: made-up name, `.invalid` email, no phone, no postcode. The reviewer's own phone sends only what any visit sends (IP for the rate limit and the audit row, kept as long as other audit rows). Nothing new to tell in the Privacy Policy.
+
+## Tests (built test first)
+
+- Sign-in: right email and code → session for the review account only; wrong code, other email, switch off, secret missing, over the limit → the same refusal, an audit row each, no session.
+- Session older than 2 hours refused; switch turned off → the next request refused and the session gone.
+- Seal (integration, every pool): every refused insert or update above raises.
+- Authz: the review account can't read or join another shop, see another customer, or open staff or admin pages; other customers never see the review shop (Market, search, shop page by slug, sitemap).
+- Counts: an admin report run with the review shop present has the same totals as without it.
+- E2E: the reviewer's path on a phone size: sign in, wallet, card, offers, rate a visit, sign out.
+- On staging: one sign-in with the switch on, then off again.
+
+## Design check answers (30 Dec 2026; these win over the draft above)
+
+**A1 (HIGH, Market).** `/market` is real customers' classifieds. The migration also makes a sealed **review seller** (never signs in: no session can be made for it) with three seeded listings. For the review account, the Market feed, search and seller pages show only the review seller's listings; reveal, report, block and create work only against that seller and its listings. Everyone else never sees them. The seal refuses `listings`, phone reveals, reports and blocks of the review user against anyone else.
+
+**A2 (HIGH, sign-in).** Built as a Better Auth plugin endpoint (`__Host-` cookie, origin check, our session-create hook all apply). The mint function takes no user id. The session-create hook refuses any session for the review account unless it comes from that endpoint with the switch on, so a magic link or any later sign-in path can't reach it. The 2-hour limit and the switch-off check live in the same four places as the synthetic account's: `privileged.ts` `sessionPastRoleLimit`, `stream-sessions.ts` `streamDeadline`, the `auth.ts` before-hook (get-session refresh, KI-329), and the `repos/sessions.ts` health clean-up.
+
+**A3 (HIGH, switch).** The environment can only force `review_access` **off** (like `ai_review_help`); `FLAG_REVIEW_ACCESS=true` does nothing. On only when the stored value is on, the env doesn't say off, `REVIEW_CODE_SHA256` is 64 hex characters, and the stored `until` (at most 14 days after it went on) hasn't passed. Only an admin owner can turn it on; audited, and it raises an alert.
+
+**A4 (HIGH, actions).** Deny by default: in `execute()` after `authorize`, the review account runs only an explicit list of actions (wallet, card, offers, Daily Drop, rate a visit, notifications on or off, the Market actions of A1, sign out), each scoped to its own user or the review shop. In the `auth.ts` before-hook it may reach only `/get-session` and `/sign-out` (no `update-user`, session lists, `delete-user`, passkeys). The authz matrix runs every action as the review account.
+
+**A5 (MEDIUM, what a reviewer leaves behind).** The migration makes a complete profile (a fictional Ofcom drama number 07700 900xxx, the 13+ tick); profile edits are refused. Switching off deletes the account's sessions and push subscriptions, and the feedback text, point requests and listings made since it went on.
+
+**A6 (MEDIUM, limits).** 5 tries per IP per 15 min plus the `ipAggregateBucket` /48 bucket; no page-wide cap that a stranger could use up. Failures across the page only alert (10th in a day) and turn the switch off by themselves at 100. Fails closed when Redis is down. No Turnstile (the reviewers and Google's pre-launch robot may not pass it): DECISIONS line.
+
+**A7 (MEDIUM, one filter).** One SQL helper and constant set (`REVIEW_USER_ID`, `REVIEW_SELLER_ID`, `REVIEW_SHOP_ID`), applied in: `admin_overview()` (a new migration redefines it from `0129`), `admin-shops.ts`, `admin-customers.ts`, `offers-feed.ts`, `featured-slots.ts` (the review shop can't be featured), `sitemap.ts` (repo and service), the public `s/[code]` and `t/[id]` pages and referral links (404 for everyone but the review account), `shop-move.ts` `neverMoves` and `shop-move-import.ts`, `recaps.ts` / `monthly-recap-job.ts` (no recap to it), `tag-batches.ts`, and the `jobs/fraud-*.ts` jobs (no device fingerprints of the reviewers). Each gets a test.
+
+**A8 (MEDIUM, mail).** `magic-link.ts` `deliver()` skips the review email as it skips `SYNTHETIC_EMAIL`, and the sender refuses every `*.invalid` address.
+
+**A9 (MEDIUM, seal).** Also refused for the review account: deletion-request rows, referrals, Market rows outside A1. For the review shop: featured slots, tag batches, plan or billing rows, owner transfer, status or country change. `blocked_at` stays open as the emergency stop.
+
+**A10 (MEDIUM, needs the human).** Google expects a review login to keep working, and its policy checks can come outside a submission. Choices: (a) switched on with an `until` of 14 days around each submission, with a RUNBOOK checklist for Badshah (safest, small risk that a late re-check finds it off); (b) on all the time once the app is in the Play Store, renewed every 14 days by a reminder (Google can always sign in, the way in is always open). Claude's suggestion: (a). **Decided 30 Dec 2026, Badshah: (a).**
+
+**LOW, taken into the build:**
+- A wrong email does the same hash-and-compare work as a wrong code.
+- The code is 32 base62 characters from a crypto RNG, written to a temp file, set with `gh secret set` from it, then the file is deleted. `REVIEW_CODE_SHA256` is added to the SECURITY §7 inventory and checked at boot (a bad value means off, plus a log line).
+- The audit row stores a keyed hash of the IP.
+- `/review-sign-in` is `openWhilePrivate` and passes `portal/gate.ts`. It sends `X-Robots-Tag: noindex` and stays out of `robots.ts` and `sitemap.ts`.
+- The Google button has no place id, the same for all 5 stars, with the COMPLIANCE §1 test run against the review shop.
+- Delete my account runs the real flow up to the last confirm, then shows the test-account note.
+- The health job alerts when a review session exists while the switch is off or past its `until`.
+
+**Answers to the open questions.**
+- **Q1:** the switch expires (A3), not the code. The code is rotated after an alert, a suspected leak, or a change in who can open the Play Console.
+- **Q2:** a migration for the fixed rows and the seal (insert-only, so backward-compatible). The dated content (stamps, offers, Daily Drop) is refreshed by a worker job when the switch goes on, limited to the review shop.
+- **Q3:** A7.
+
+**Size.** About 5 parts on `wip/fu-B-review`, one release, sensitive (sign-in, migration): `gate:task` and full reviews.
+1. Migration with the rows, seal and constants.
+2. Sign-in endpoint and session walls.
+3. Switch and limits.
+4. Action list and filters.
+5. Page and E2E.

@@ -1,3 +1,47 @@
+## 2026-12-30 (21:10 IST) — lane A — countries release 2: red CI fixed, the night past 02:00; session stopped at its size limit
+
+- CI 52770594944 on `a466ea078` was red: the IC-7 journeys in WebKit (KI-52, a `goto` cut the refresh after a save), one unit test clicking before its new security check was ready, and shard 5/8 past its 45 min limit.
+- `1d4edd419`: both tests fixed, journeys 6 of 6 (webkit, iphone14, production build, no retries); the label is "Tax number"; `late-night-countries.test.ts` 4 of 4, the finding in `countries.md`.
+- NOT VERIFIED: CI on `1d4edd419`, the label at 320 px by eye, the invoice mail and PDFs. Next: lane B's staging row first (server work), else the look, in the lane block.
+
+## 2026-12-30 (19:55 IST) — lane A — countries release 2: one journey per country; session stopped at its size limit
+
+- `a466ea078` on `wip/fu-A-countries2`: `countries-journey.spec.ts` (IC-7), 3 of 3 on the production build, Chromium. First run red by the spec itself: the invoice mail writes "INR", and the celebration of the seeded visits covered the customer's page.
+- Screens looked at (`/join`, the application, `/admin/plans`, Settings): right currencies, no "£"; found: the tax number label is cut off at 320 px.
+- NOT VERIFIED: the journeys in WebKit and on phones (this push's CI), the invoice mail and PDFs by eye. Next: lane B's staging row first (server work), else the label, in the lane block.
+
+## 2026-12-30 (19:18 IST) — lane A — countries release 2: the tax number field; session stopped at its size limit
+
+- `bf33bea53` on `wip/fu-A-countries2`: `TaxNumberCard` in the owner's Settings and on the shop's admin page, the field in the activation form, two actions with authz-matrix entries; the UK VAT field is gone outside the UK. 333 unit and 406 integration and authz tests, types and lint clean.
+- CI 52730441181 on `7f8f9f80f` green on every job. Told lane B that its CI on `f52e1eb6` is green, `caddy-mtls` included.
+- NOT VERIFIED: the new screens by eye; CI 52762821547 on `bf33bea53`. Next: lane B's staging row first (server work), else the look in a browser and the `invoice-issued` mail, in the lane block.
+
+## 2026-12-30 (17:05 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
+- Rebased onto main `32e1b45a` (after P5-12 release 1), pushed `4a207bce`; CI 52725486659 red: `feedback-inbox.spec` [P3-03] 3/3, cause KI-401 (taps within 300 ms of a review step are dropped).
+- J5 no-Place-ID: 1 of 3 failed alone before the fix, 5/5 after; both review specs 25/25 after `asAPerson`.
+- `happy-hour.test.ts` IC-3 timed out at 5 s twice under load (1.5 s alone): own 20 s timeout.
+- gate:task P5-14 on `f52e1eb6`: unit 7509 PASS, int 71 FAIL all `caddy-mtls.test.ts` ECONNREFUSED (local Caddy not up, NOT PROVEN).
+- Signals: reply to lane A 15:16 (took C-326), KI-401 cause, Badshah did not restart the server.
+
+## 2026-12-30 (15:43 IST) — lane A — countries release 2: the price screens (step F); session stopped at its size limit
+
+- `30f4c614f` on `wip/fu-A-countries2`: `PlanPricesCard` on `/admin/plans`, `planPrice` in the renewal and activation forms and on `/join`, `listedPrice` gone. Red first (4 tests and the missing card), then 45 files / 267 tests green; `billing-countries` and billing authz 203 of 203.
+- `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
+- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `7f8f9f80f` (the price schema in its own file: the first push was refused, `/join` had loaded zod). Next: the tax number field, in the lane block.
+
+## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
+
+- `8f9efd98e` on `wip/fu-A-countries2`: audit checklist names `plan_prices.save` (integration, 2 files, 58 passed); KI-296 (the rating specs were quicker than the double-tap guard: 280 ms of 300, step times in the report of CI 52573699723); KI-297 (random email wrapped at 390 px).
+- Lane B's reply of 15:16 read: nothing blocks them, they take C-326 / T-35; they got the cause of the review-sheet flakes as a row.
+- NOT VERIFIED: the changed E2E specs (this push's CI). Next: F's price screens, plan in the lane block.
+
+## 2026-12-30 (13:20 IST) — lane B — sign-out release rebased, W7 design checked; session stopped at its size limit
+
+- `wip/fu-B-signout-trial` rebased onto main (FOLLOWUPS conflict, both sides kept) plus `fu-B-pitrroom`'s KI-400 commits; CI 52692018851 green on `9c566153`.
+- KI-395 came back in `pnpm check` and `gate:task` (laptop load 8 on 8 cores): fixed in `752af7a3` (the age form's first open waits 5 s); full unit run 7416/0.
+- `gate:task P5-14` on `752af7a3`: all PASS except lane A's `review-sheet.spec.ts` J5 on desktop1440; CI passes it; NOT VERIFIED as a flake.
+- W7: `docs/plans/review-account.md` written, security design check (4 HIGH, 6 MEDIUM, 8 LOW) answered in it; A10 decided by Badshah (on only around a submission, DECISIONS).
+
 # SESSION LOG — append-only
 
 One entry per session or checkpoint, newest at the bottom. Keep each entry to 5–8 lines.
@@ -3650,3 +3694,43 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - Deploy 52505359094: attempt 1 cancelled after 5 min in GitHub's checkout, attempt 2 success. Staging: 24 addresses as before, 12 pages in a phone browser without an error of ours.
 - Countries release 2: flaky guard test fixed (KI-295; 1 failed before, 29 pass after), E2 helper with tests, pushed as `15c259123`; CI 52505475761 not finished.
 - NOT VERIFIED: signed-in pages, Sentry. Next: H-143 passed → server work; else step E2's forms.
+
+## 2026-12-29 (21:10 IST) — lane A — countries release 2: the admin billing forms in the shop's currency (step E2)
+
+- Main merged into `wip/fu-A-countries2` (one conflict, ROPA rows 37 and 38: both sides kept); CI 52505475761 green on the commit before it.
+- `17e6e3e60`: four forms, two lists and the shop page; an amount typed with another currency's sign is refused, the form sends the currency it showed. 272 admin and money unit tests, typecheck and lint pass; five new form tests.
+- NOT VERIFIED: the branch's CI, E2E, the screens by eye. Next: H-143 passed → server work; else step F (`plan_prices`) and the tax number field.
+
+## 2026-12-29 (21:26 IST) — lane B — H-143 done: all three restore tests pass
+
+- Test 3 (point in time 28 Dec 22:30Z) on the real backup: 2,608 WAL files replayed, stopped at a commit at 22:30:00.061Z, 162 migrations, every check passed (Badshah's output).
+- `wip/fu-B-pitrroom` `c6d71c5f`: CI 52504965009 green.
+- Next: H-144 (Badshah); the sign-out release, lane A's go-ahead is there since 16:41.
+
+## 2026-12-29 (22:15 IST) — lane A — server work goes on after H-143: `wip/P5-12` rebased onto main
+
+- `ff499d559` on `454a4129b`: one import conflict in `scripts/deploy-env.test.ts`, range-diff shows the other nine commits unchanged; `infra/host` equals the installed version except Badshah's key file.
+- Server looked at read-only: release `dbca4d9d1`, firewall `open`, memory and disk fine. Nothing was changed there, no freeze was opened.
+- NOT VERIFIED: CI and `gate:task P5-12` on `ff499d559`. Countries step F was only read, no file written.
+- Next: that CI and gate, then the freeze and release 1 (PROGRESS lane A, "First step now").
+- 22:43: H-144 set (seen in `gh secret list`); H-116 confirmation sent to Brevo, waits for its answer.
+
+## 2026-12-29 (22:52 IST) — lane A — server release 1 ready to land; the countries' prices saved in the database
+
+- `wip/P5-12` `ff499d559`: `gate:task P5-12` PASS (unit 7483, integration 9214, E2E 6), CI 52566380342 green. Not landed: session at its size limit.
+- `wip/fu-A-countries2` `2b911c41b`: step F's server side (0166 `plan_prices`, service, action); `pnpm check` 7440 passed, `plan-prices` 5 of 5, billing authz, RLS and db-foundation green.
+- NOT VERIFIED: CI of `2b911c41b`; its screens aren't built. Staging was not touched.
+- Next: freeze staging, backup and "before" count, land release 1 (PROGRESS lane A, "First step now").
+
+## 2026-12-29 (23:19 IST) — lane B — H-142 done, go-live 4 of 8
+
+- Badshah: "all parts completed" (staff, owner, password reset, admin), no new fault; Sentry staging 24 h: no unresolved issue (screenshot). No iPhone tested.
+- Next: the sign-out release, after reading lane A's 22:15 row.
+
+## 2026-12-30 (15:06 IST) — lane A — server release 1 (Tunnel beside 443) live on staging and checked
+
+- Merge `8a144094a`, CI 52720356087 green, Deploy 52721092413 success. Before it: fresh dump 12,392,923 bytes (first try lost its SSH line, run again as the systemd unit), row and photo counts; after it nothing is lower.
+- Checked: Tunnel healthy, firewall open, 15 addresses, two shop pages, synthetic check, no app error in the logs, the website. NOT VERIFIED: signed-in pages, Sentry.
+- The provider powered the VPS off and on twice on 29 Dec (22:02, 23:04 UTC); Badshah is asked.
+- Next: W5's red CI, then F's screens; the server work goes on after lane B's release.
+- 15:08, talha.syed: the large load test is skipped (DECISIONS 30 Dec); C-221 and C-304 closed as not done, production's limit NOT VERIFIED.

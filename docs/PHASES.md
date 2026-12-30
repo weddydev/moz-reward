@@ -14,32 +14,32 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 29 Dec 2026, 16:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 21:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **2 of 8 points done** (2 and 3). The next thing everything waits for: Badshah's restore test, H-143.
+**In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec.
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
 
-- [ ] **1 · Forgotten password for shop teams and admins** · **waits for one real try on staging** (Badshah); on main and staging since 28 Dec
+- [x] **1 · Forgotten password for shop teams and admins** · on staging since 28 Dec, tried for real by Badshah 29 Dec
 - [x] **2 · Server work built and green** (`wip/P5-12`, `wip/P5-12-r2`) · A
 - [x] **3 · The fixes a user would meet, as one release** · B, on staging since 28 Dec
-- [ ] **4 · Full walk on staging on real phones** (H-142) · Badshah
+- [x] **4 · Full walk on staging on real phones** (H-142) · Badshah, 29 Dec; its one fault, no visible sign-out in the portals, is fixed on a branch and lands with lane B's next release
   - [x] Customer part (Android; no iPhone tested)
   - [x] Admin: the System page
-  - [ ] Shop staff · **open**
-  - [ ] Shop owner · **open**
-  - [ ] The rest of admin · **open**
+  - [x] Shop staff (29 Dec)
+  - [x] Shop owner (29 Dec)
+  - [x] The rest of admin (29 Dec)
 - [ ] **5 · Server session on staging** · A
   - [x] Fresh backup and the "before" count (29 Dec)
   - [x] Server scripts updated, `harden.sh` (29 Dec)
   - [x] New backups switched on (29 Dec)
-  - [ ] Restore test, H-143 · two of three pass (29 Dec); the third broke off twice on two limits of our own test tool, both found and **fixed on a branch**; **waits for Badshah** to run the third once more
-  - [ ] Release 1: staging gets its Tunnel · **built**, waits for the restore test
-  - [ ] Staging's address moved to the Tunnel, firewall closed · waits for release 1; Badshah for the Cloudflare record
-  - [ ] Release 2: port 443 gone · **built and approved**, waits for release 1
+  - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is **built**, it lands with the sign-out release
+  - [x] Release 1: staging gets its Tunnel · on staging and checked, 30 Dec
+  - [ ] Staging's address moved to the Tunnel, firewall closed · waits for one more deploy (lane B's sign-out release), then Badshah for the Cloudflare record
+  - [ ] Release 2: port 443 gone · **built and approved**, waits for the address move
   - [ ] "After" count compared with "before"
 - [ ] **6 · Production storage, Sentry key, Google sign-in**
   - [x] Storage and keys set (H-141) · Badshah, 28 Dec
@@ -47,7 +47,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Our settings for them on main · **built** by B (storage names and the audit bucket, only on `wip/fu-B-signout`; every key they need is in GitHub), comes with the sign-out release; nothing else is missing for this point
 - [ ] **7 · Production up** · A, with Badshah · waits for points 5 and 6
   - [x] Plan, security-checked (29 Dec)
-  - [ ] The list of people who may use it, H-144 · **waits for Badshah** (needs talha.syed's addresses; not set in GitHub, checked 29 Dec)
+  - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [ ] First deploy, behind the maintenance page
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
@@ -62,7 +62,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens, the tax number field and one test journey per country are built (30 Dec), the label for small phones and the shop open past 02:00 are done too; next: a look at the invoice mail and PDFs, then the full gate and the security review
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
@@ -71,13 +71,13 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Signing in with a code while an old session lingers (395) · **open**
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 
-**Lane B · Badshah and Claude** (checked against git on 29 Dec, 12:52)
-- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), **can go on now**; already fitted onto that release on a trial branch, with the two new menu pictures; left: the final rebase, new CI, full gate (not run yet)
+**Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
+- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), rebased onto main on 30 Dec with the restore-tool fix (KI-400) on top (`wip/fu-B-signout-trial`); left: its CI, the full gate, landing
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] Human tasks, all **open**: H-143 first, then H-144, H-142 (shop staff, shop owner, rest of admin, one real password reset), H-116 (waits for Brevo's answer, asked again 28 Dec), a look at Sentry since the 09:18 release
+- [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); Badshah chose "on only around each Play submission" (A10); next: the build in 5 parts on `wip/fu-B-review`
+- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
 
 **Free, nobody has started**
-- [ ] One locked test account for Google's reviewers (W7) · B first
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [ ] "After launch" follow-ups (W9)
 
@@ -86,7 +86,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · **waits for the client**
 - [ ] Countries, release 2, is live
 - [ ] The client confirms the prices in SAR, INR and PKR and the privacy contact (T-29) · our own provisional ones until then
-- [ ] Load test (P5-11), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
+- [ ] Phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
 
 ### Went live on staging since 23 Dec
 - [x] 29 Dec · Countries, release 1 (a switch per country, own shops and offers, happy hours on the shop's clock) and the rating flow · A
@@ -380,10 +380,10 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [ ] J · Staging checks carried over from P4 and P5-07 · **open** (H-78, H-104)
   - [ ] K · Rebuild a server and restore: tool ready, passed on generated data (23 Dec) · left: the run with the real backup
   - [ ] L · Criteria walk, gate, close
-- [ ] P5-11 · Load test (on the production-shaped environment) and cross-device verification (lane A)
+- [ ] P5-11 · Cross-device verification (lane A); the load test is **skipped** (talha.syed, 30 Dec)
   - [x] Load test tools built and tried on a laptop (23 Dec)
   - [x] TalkBack check on Android (H-127, 25 Dec)
-  - [ ] The load test on production · waits for go-live point 7
+  - The load test on production · **skipped**, not done (talha.syed, 30 Dec; DECISIONS)
   - [ ] Phone checks, iPhone included, notifications and VoiceOver (H-67) · waits for go-live point 7
 - [ ] P5-13 · Runbook, operator docs, release workflow (lane B)
   - [x] A · Every procedure names its alert and its owner (23 Dec)
@@ -414,9 +414,10 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Logs kept 180 days, incident steps, privacy records · **built**; the server step comes with the release
 - [ ] IC-5 · Billing in the shop's currency · **in work**, release 2
   - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
-  - [ ] Admin and owner screens · **in work**: amounts can be read in every currency, the forms are next
-  - [ ] Prices per country on `/join` and `/admin/plans` · **open**, next
-- [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5
+  - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
+  - [ ] The field for a shop's tax number (admin and owner) · **built** and looked at (30 Dec); its label is too long for small phones, a shorter one is left
+  - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
+- [ ] IC-7 · One full journey per country, release, phone check · **in work**: one test journey per country passes, also in Safari's engine and at iPhone size, and a Saudi shop open past 02:00 is tested (30 Dec)
 
 ## S — Stabilisation and launch
 Details: [`docs/phases/S.md`](phases/S.md)

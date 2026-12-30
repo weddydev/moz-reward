@@ -29,6 +29,17 @@ Consequence / revisit when: until E2's forms send `shownCurrency`, admins can't 
 Decision: one section per country in the Privacy Policy, Terms of Use and Shop Terms, from `src/content/legal/countries.ts`; all still drafts. Sources: **India**, the Gazette of 13 Nov 2025 on meity.gov.in (DPDP Rules, rule 1(4): most duties after 18 months = 13 May 2027; rule 14(3): grievances within 90 days) and the DPDP Act 2023, ss. 11 to 14 (rights, us before the Board). **Saudi Arabia**, the PDPL Implementing Regulation in the regulator's consultation copies on istitlaa.ncc.gov.sa: complaint to SDAIA within 90 days, breach report within 72 hours; the rights from search extracts of SDAIA's English PDPL, Art. 4.
 Why: sdaia.gov.sa didn't answer from here, so the final Saudi text is **not checked** word for word. An October 2026 draft would drop the 90 days. Left out: the Saudi legal ground for storing abroad, registration with SDAIA, India's named officer rule and 180-day logs (step G), any regulator for Pakistan (no general law found).
 Consequence / revisit when: the client's adviser answers, or SDAIA adopts the draft. The Terms of Use version list starts at 2026-12-29, since no agreement to the earlier wording was ever stored. Texts describe steps B to G too, so they go live only with the whole release.
+## 2026-12-30 — No large load test before launch (P5-11, C-221, C-304; human talha.syed)
+
+Decision: the P5-11 load runs on production (50,000 made-up members, 2x peak, soak, spike, 1,000 live streams, restarts and a deploy under load) are skipped. They no longer hold up the launch.
+Why: we don't expect that many members at the start, and the launch should not wait for it; if the app grows, we look again. Known: staging overloaded below 30 req/s in the runs of 8 and 9 Dec (about 10 to 13 a second served, 2.3 to 2.6% errors), with about a fifth of production's processor share. Production's own limit is therefore NOT VERIFIED.
+Consequence / revisit when: steady growth, a large shop or announcement planned, or ARCHITECTURE §12.2's step 1 trigger (CPU > 70% or RAM > 80% for an hour). The tools stay (`tests/load/`, `docs/plans/p5-11.md`). The k6 smoke in CI, the phone checks of P5-11 and the key rotation (H-104, on staging's real data) stay.
+
+## 2026-12-30 — Google reviewers' sign-in is on only around a Play submission (W7, C-327; human Badshah)
+
+Decision: the `review_access` switch is off by default; an admin owner turns it on for at most 14 days around each Play submission (it then reads as off by itself), following a RUNBOOK checklist. The environment can only force it off. Design: `docs/plans/review-account.md` (security design check 30 Dec, A1 to A10).
+Why: the safer of the two choices; a way into production that stays open all the time was judged worse than the small risk that a late Google re-check finds it off.
+Consequence / revisit when: Google rejects an update because its reviewers couldn't sign in outside a submission → choice (b) (on all the time, renewed every 14 days) with the human's word.
 
 ## 2026-12-29 — Happy hours carry their own clock (IC-3 step D; docs/plans/countries.md)
 
@@ -204,6 +215,12 @@ Decision: our own hashed, single-use, 30-minute token, not the auth library's re
 Why: one mailbox alone must not open an account. The library's token would sit in plain text in its table and its flow knows none of these rules; a notice for every request would be noise a stranger can cause.
 Accepted: (1) someone with the person's mailbox **and** a fooled or rogue admin owner can take the account over after 72 h; the notices and RUNBOOK §64 are the guard. (2) A stranger can use up the daily caps (10 a person, 100 in all); the developers are told at 40, 60, 80 and 100, and admin owners can still send links. (3) Anyone can open `/staff/sign-in?changed=1`; it shows fixed text only.
 Revisit when: the human changes a default (`docs/plans/fu-A-pwreset.md`), or H-116 finds click tracking on at Resend or Brevo (it must be off; not confirmed yet).
+
+## 2026-12-24 — Staging's Tunnel, release 1: the choices made while building it (P5-12 step F)
+
+Decision: (1) no firewall mode file = open, so a host from before step F keeps working; an unreadable or unknown one = closed. (2) Closed mode's extra rules match any connection Docker redirected (`ctstate DNAT`, original port 443 or 80), not an interface name: right before the network is up at boot, and for any bridge. (3) cloudflared logs at `fatal` on both environments. (4) Staging's web replicas give 0.025 CPU each (0.4 → 0.375) for the Tunnel's 0.1; the total is 1.7 (1.65 since redis-queue's 0.25, KI-292). (5) The Tunnel starts before Caddy, so a bad token stops a release with Caddy untouched. (6) The http → https check in the staging smoke only warns until release 2.
+Why: (3) at error level it logs a failed request's whole URL (cloudflared 2026.10.7, `connection/quic_connection.go`). (6) nobody has checked yet that "Always Use HTTPS" is on for the zone, and a red smoke would block every staging deploy.
+Consequence / revisit when: `docker stats` after the first Tunnel release shows web or cloudflared throttled; release 2 makes the redirect check fail the deploy.
 
 ## 2026-12-23 — P6-01: the UK demo shops start fresh on production (human Badshah, 19:21 IST)
 
