@@ -1,3 +1,9 @@
+## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
+
+- `8f9efd98e` on `wip/fu-A-countries2`: audit checklist names `plan_prices.save` (integration, 2 files, 58 passed); KI-296 (the rating specs were quicker than the double-tap guard: 280 ms of 300, step times in the report of CI 52573699723); KI-297 (random email wrapped at 390 px).
+- Lane B's reply of 15:16 read: nothing blocks them, they take C-326 / T-35; they got the cause of the review-sheet flakes as a row.
+- NOT VERIFIED: the changed E2E specs (this push's CI). Next: F's price screens, plan in the lane block.
+
 ## 2026-12-30 (13:20 IST) — lane B — sign-out release rebased, W7 design checked; session stopped at its size limit
 
 - `wip/fu-B-signout-trial` rebased onto main (FOLLOWUPS conflict, both sides kept) plus `fu-B-pitrroom`'s KI-400 commits; CI 52692018851 green on `9c566153`.
