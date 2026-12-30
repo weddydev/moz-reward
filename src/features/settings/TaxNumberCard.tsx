@@ -47,7 +47,7 @@ export function TaxNumberCard({
   const removeButton = taxNumber ? (
     <Button
       size={46}
-      variant="secondary"
+      variant="orbit"
       loading={busy}
       onClick={remove}
       data-testid="settings-tax-number-remove"
