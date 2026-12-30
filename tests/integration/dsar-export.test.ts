@@ -997,6 +997,36 @@ describe("[P2-13] the download routes (POST, same origin, form body)", () => {
     expect(audits.map((a) => a.action)).not.toContain("data_request.downloaded");
   });
 
+  it("[P5-14] many requests for one export at once read its file twice at most; the next one after them is served", async () => {
+    const { requestId, token } = await linked();
+    const read = privateStorage.get.bind(privateStorage);
+    let reading = 0;
+    let most = 0;
+    const spy = vi.spyOn(privateStorage, "get").mockImplementation(async (key, max) => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const file = await read(key, max);
+      reading -= 1;
+      return file;
+    });
+    try {
+      const all = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          linkDownload(post("/api/data-export", { requestId, token })),
+        ),
+      );
+      expect(most).toBeLessThanOrEqual(2);
+      const refused = all.filter((r) => r.status !== 200);
+      expect(refused.length).toBeGreaterThan(0);
+      expect(new Set(refused.map(reason))).toEqual(new Set(["limited"]));
+    } finally {
+      spy.mockRestore();
+    }
+    const after = await linkDownload(post("/api/data-export", { requestId, token }));
+    expect(after.status).toBe(200);
+  });
+
   it("[P5-14] a refused link never reads the store", async () => {
     const { requestId } = await linked();
     const spy = vi.spyOn(privateStorage, "get");
