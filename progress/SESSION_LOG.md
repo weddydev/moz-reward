@@ -1,3 +1,9 @@
+## 2026-12-30 (15:43 IST) — lane A — countries release 2: the price screens (step F); session stopped at its size limit
+
+- `30f4c614f` on `wip/fu-A-countries2`: `PlanPricesCard` on `/admin/plans`, `planPrice` in the renewal and activation forms and on `/join`, `listedPrice` gone. Red first (4 tests and the missing card), then 45 files / 267 tests green; `billing-countries` and billing authz 203 of 203.
+- `db:seed --reset` rebuilds `plan_prices` through the migration, so its rows always exist (the save needs them).
+- NOT VERIFIED: the new card and `/join` abroad by eye; CI on `30f4c614f`. Next: the tax number field, in the lane block.
+
 ## 2026-12-30 (15:26 IST) — lane A — the three red checks of countries release 2 answered; session stopped at its size limit
 
 - `8f9efd98e` on `wip/fu-A-countries2`: audit checklist names `plan_prices.save` (integration, 2 files, 58 passed); KI-296 (the rating specs were quicker than the double-tap guard: 280 ms of 300, step times in the report of CI 52573699723); KI-297 (random email wrapped at 390 px).

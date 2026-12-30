@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 30 Dec 2026, 15:26 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 30 Dec 2026, 15:43 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -62,7 +62,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane A · talha.syed's Claude**
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
-- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; its three red checks are answered (30 Dec, new CI running), next: the price screens
+- [ ] Countries, release 2 (IC-4, IC-5, IC-7) · **in work**, parts under "IC" below; the price screens are built (30 Dec, CI running), next: the tax number field
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
@@ -416,7 +416,7 @@ Details: [`docs/plans/countries.md`](plans/countries.md). Saudi Arabia, India an
   - [ ] Payments, invoices, mails and tax number in the shop's currency · **built**
   - [ ] Admin forms and lists in the shop's currency · **built** (29 Dec)
   - [ ] The field for a shop's tax number (admin and owner) · **open**, next
-  - [ ] Prices per country on `/join` and `/admin/plans` · **in work**: saved in the database with our provisional prices (29 Dec); the admin card, `/join` and the tax number field are next
+  - [ ] Prices per country on `/join` and `/admin/plans` · **built** (30 Dec), with our provisional prices; a look at the screens in a browser is left
 - [ ] IC-7 · One full journey per country, release, phone check · **open**, after IC-5
 
 ## S — Stabilisation and launch
