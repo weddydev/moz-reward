@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TransitionLink } from "@/components/motion";
 import { useLiquidPour } from "@/components/motion/useLiquidPour";
 import { DOCK_ICONS } from "@/components/ui/dock-icons";
@@ -58,6 +58,22 @@ export function SideNav({
     index,
     axis: "y",
   });
+  // While more of the menu sits below, `data-overflow` fades its bottom edge; `watchScrolled` does the top one.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = (): void => {
+      el.toggleAttribute("data-overflow", el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("scroll", update);
+    };
+  }, [shown.length]);
   return (
     <nav
       aria-label={NAV_LABEL[chrome.portal]}
@@ -77,7 +93,7 @@ export function SideNav({
       <ul
         ref={list}
         data-empty={index < 0 ? "" : undefined}
-        className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3"
+        className="scroll-cue relative flex min-h-0 flex-1 scroll-py-8 flex-col gap-1 overflow-y-auto px-3"
       >
         <li className="m-goo" aria-hidden="true">
           <span

@@ -474,13 +474,13 @@ main:has([data-state-body]) > [data-route-content] {
   }
   /* More content below the fold (Overlay.tsx sets data-overflow): fade the last 32px as a scroll cue (P1-A DES-M2).
      A mask, not an overlay element, so nothing covers the content or catches taps; no motion involved. */
-  .overlay-body[data-overflow] {
+  :is(.overlay-body, .scroll-cue)[data-overflow] {
     mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
   }
-  .overlay-body[data-scrolled] {
+  :is(.overlay-body, .scroll-cue)[data-scrolled] {
     mask-image: linear-gradient(to bottom, transparent, black 20px);
   }
-  .overlay-body[data-overflow][data-scrolled] {
+  :is(.overlay-body, .scroll-cue)[data-overflow][data-scrolled] {
     mask-image: linear-gradient(
       to bottom,
       transparent,

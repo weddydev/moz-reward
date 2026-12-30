@@ -152,7 +152,11 @@ export function CustomerRail({
             <span className="rail-label">{open ? "Hide labels" : "Show labels"}</span>
           </button>
           {chrome.signedIn ? (
-            <PortalSwitcher portals={chrome.portals} current="customer" compact className="px-2" />
+            <PortalSwitcher
+              portals={chrome.portals}
+              current="customer"
+              railItemClass={itemClass(false)}
+            />
           ) : (
             <a href="/sign-in" className={itemClass(false)}>
               <Icon icon={LogIn} />
