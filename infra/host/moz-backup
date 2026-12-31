@@ -801,13 +801,18 @@ cmd_run() {
   STAGE=""
   # A lock problem alerts like a failed dump, right after the good one: a fresh backup:dump with a newer
   # backup:dump-failed means "the lock", an old one "no dump". The rest of the night goes on, then the run fails.
+  local unrecorded=""
   if [[ -n $unlocked ]]; then
-    heartbeat "$env" dump-failed || log "could not record backup:dump-failed"
+    heartbeat "$env" dump-failed || { log "could not record backup:dump-failed"; unrecorded=1; }
   fi
   check_wal_folder "$env"
   (record_metrics "$env") || log "WARNING: could not record the storage total and key expiry for $env"
   if drill_due "$env"; then
     cmd_drill "$env"
+  fi
+  # Once more at the end of the night: without this record nobody is told about the lock.
+  if [[ -n $unrecorded ]]; then
+    heartbeat "$env" dump-failed || log "could not record backup:dump-failed, tried twice"
   fi
   [[ -z $unlocked ]] ||
     die "the dumps of $env are uploaded and checked, but the bucket lock check failed on:$unlocked (each problem is named above; RUNBOOK §6)"
