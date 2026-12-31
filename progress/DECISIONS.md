@@ -3911,3 +3911,7 @@ Consequence / revisit when: a synthetic check should press a button; then allow 
 Decision: on the full tier the gate's convergence at 4x CPU must hold p95 ≤ 20 ms from 450 ms to 1250 ms (was from 300 ms), and no single gap may pass 65 ms (`LONG_TASK_MS`) from 300 to 450 ms, in any of the three loads. The lite tier's check is unchanged.
 Why: the dropped frames lie where Next.js and React start up on the same thread; pausing or removing the gate's rays changes nothing (60 interleaved CI runs each). The old window failed about 15% of the time, the new one about 0.4% (estimated from 78 unchanged runs). Not chosen: a median of nine (about 4%), leaving it.
 Consequence / revisit when: a miss after 450 ms, or a gap over 65 ms before it, is a real cost to look for, not this start-up. Look again when Next.js or React starts up faster.
+
+### 2027-01-01 — P5-12 step F: the origin certificate is retired in the repo first, on the host later
+Decision: `wip/P5-12-r3` removes the `origin-tls` role, its secrets, the mount, the origin-pull CA and the expiry alert; `infra/host/*` and `record_host_metric` (0019) stay until a later `harden.sh`.
+Why: the installed `moz-deploy` works with the old files and without them, so this release needs no host step and has no wrong order. Host code gone first would refuse the role that main's `deploy.yml` still sends; the function gone first would stop every release while the files are there.

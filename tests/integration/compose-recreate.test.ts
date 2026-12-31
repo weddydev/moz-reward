@@ -127,7 +127,7 @@ async function upCaddy(sha: string, ...extra: string[]): Promise<string> {
 beforeAll(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "moz-recreate-"));
   const etc = path.join(dir, "etc");
-  for (const d of ["env", "redis-cache/tls", "redis-cache/acl", "caddy-tls"])
+  for (const d of ["env", "redis-cache/tls", "redis-cache/acl"])
     mkdirSync(path.join(etc, d), { recursive: true });
   // Caddy (65534) writes its access log here.
   mkdirSync(path.join(dir, "data/caddy-logs"), { recursive: true });
@@ -270,7 +270,6 @@ describe("[P5-12] a release recreates only what it changes (KI-292, KI-293)", ()
     const files = run("docker", ["run", "--rm", "--network", "none", "--entrypoint", "find", image, "/etc/caddy", "/srv", "-type", "f"]); // prettier-ignore
     expect(files.split("\n").sort()).toEqual([
       "/etc/caddy/Caddyfile",
-      "/etc/caddy/cloudflare-origin-pull-ca.pem",
       "/etc/caddy/common.caddy",
       "/srv/maintenance/index.html",
     ]);

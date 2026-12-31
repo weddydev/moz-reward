@@ -470,12 +470,22 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     expect(exit("other.test")).toBe(1);
   });
 
-  it("[P5-12] the access log has the path without its query, and it still rolls (R9)", async () => {
+  it("[P5-12] the access log has the path without its query, no header and no address, and it still rolls (R9)", async () => {
     const log = (cmd: string): string => docker(["exec", NAME, "sh", "-c", cmd]);
-    await ask(tunnelPort, { path: "/seen-on-tunnel?secret=1" });
+    await ask(tunnelPort, {
+      path: "/seen-on-tunnel?secret=1",
+      headers: {
+        Cookie: "session=marker-cookie",
+        Authorization: "Bearer marker-bearer",
+        "User-Agent": "marker-agent",
+        "CF-Connecting-IP": "203.0.113.77",
+        "X-Forwarded-For": "203.0.113.78",
+      },
+    });
     const lines = log("cat /var/log/caddy/*.log");
     expect(lines).toMatch(/"uri":"\/seen-on-tunnel"/);
-    expect(lines).not.toContain("secret=1");
+    for (const kept of ["secret=1", "marker-", "203.0.113.", "headers", "remote_", "client_ip"])
+      expect(lines, kept).not.toContain(kept);
     // 1 MiB of long paths: the older lines move to a second file, nothing is lost.
     const long = "x".repeat(8000);
     for (let i = 0; i < 150; i++) await ask(tunnelPort, { path: `/${long}${String(i)}` });

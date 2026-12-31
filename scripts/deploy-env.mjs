@@ -10,10 +10,9 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Both environments run their own Tunnel (P5-12 step F). Staging also keeps its published 443, where Caddy presents the
-// Origin CA certificate (origin-tls), until step F's second release has been the previous one too (T-5).
+// Both environments run their own Tunnel, their only way in (P5-12 step F).
 export const ROLES = {
-  staging: ["cloudflared", "web", "worker", "caddy", "origin-tls", "backup"],
+  staging: ["cloudflared", "web", "worker", "caddy", "backup"],
   production: ["web", "worker", "caddy", "cloudflared", "umami", "backup"],
 };
 
@@ -139,9 +138,6 @@ const ACCESS_LIST = "ACCESS_ALLOWLIST";
 export const EMAIL =
   /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 
-/** origin-tls is PEM, not KEY=value: the certificate and its key, from CLOUDFLARE_ORIGIN_{CERT,KEY}_<ENV> (H-40). */
-const ORIGIN_TLS_KEYS = ["CLOUDFLARE_ORIGIN_CERT", "CLOUDFLARE_ORIGIN_KEY"];
-
 export const ALL_SECRET_KEYS = [
   ...new Set([
     ...Object.values(SECRET_KEYS).flatMap((r) => [
@@ -149,7 +145,6 @@ export const ALL_SECRET_KEYS = [
       ...r.optional,
       ...r.stagingRequired,
     ]),
-    ...ORIGIN_TLS_KEYS,
     ...STORAGE_SECRETS,
     ...R2_BACKUP_SECRETS,
     ...B2_BACKUP_SECRETS,
@@ -184,27 +179,6 @@ export function buildBackup(suffix, secrets) {
   }
   const [id, key] = B2_BACKUP_SECRETS.map(get);
   return `B2_KEY_ID=${String(id)}\nB2_APP_KEY=${String(key)}\n`;
-}
-
-/**
- * The body for `moz-deploy write-env <env> origin-tls`: the certificate, then the key. Carriage returns are
- * dropped (the key secret was pasted with CRLF endings, H-40); the root helper does the real validation
- * (one CERTIFICATE + one unencrypted PRIVATE KEY, issuer, key match, host, expiry). Errors name keys only.
- * @param {string} suffix
- * @param {Readonly<Record<string, string | undefined>>} secrets
- * @returns {string}
- */
-function buildOriginTls(suffix, secrets) {
-  const [cert, key] = ORIGIN_TLS_KEYS.map((name) => {
-    const value = (secrets[name] ?? "").replaceAll("\r", "").trim();
-    if (value === "") throw new Error(`${name}_${suffix} is not set`);
-    return value;
-  });
-  if (!cert.startsWith("-----BEGIN CERTIFICATE-----"))
-    throw new Error(`CLOUDFLARE_ORIGIN_CERT_${suffix} is not a PEM certificate`);
-  if (!key.startsWith("-----BEGIN PRIVATE KEY-----"))
-    throw new Error(`CLOUDFLARE_ORIGIN_KEY_${suffix} is not an unencrypted PEM private key`);
-  return `${cert}\n${key}\n`;
 }
 
 /**
@@ -276,10 +250,9 @@ function siteAccessLines(suffix, config, secrets) {
  */
 export function buildEnv(env, role, config, secrets) {
   if (!Object.hasOwn(ROLES, env)) throw new Error(`unknown environment (staging or production)`);
-  if (!Object.hasOwn(SECRET_KEYS, role) && role !== "origin-tls") throw new Error(`unknown role`);
+  if (!Object.hasOwn(SECRET_KEYS, role)) throw new Error(`unknown role`);
   if (!ROLES[env].includes(role)) throw new Error(`${role} does not run in ${env}`);
   const suffix = env.toUpperCase();
-  if (role === "origin-tls") return buildOriginTls(suffix, secrets);
   if (role === "backup") return buildBackup(suffix, secrets);
   const lines = [];
   for (const key of CONFIG_KEYS[role]) {

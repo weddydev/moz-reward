@@ -44,7 +44,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `quota.r2_storage` | *(P5-12)* R2 storage across every bucket of the account ≥ 70% of the free 10 GB (read hourly by the `provider-usage` sweep). Detail: `storageBytes`, `cap`, `usedPct`. | §11 (backups are never stopped to save space). |
 | `quota.r2_ops` | *(P5-12)* This month's R2 Class A or Class B operations ≥ 70% of the free tier. Detail: both counts and caps. | §11. |
 | `quota.uptime_monitors` | *(P5-12)* UptimeRobot monitors ≥ 70% of the free plan's 50. Detail: `monitors`, `cap`. | §11: remove an unused monitor before adding one. |
-| `health.origin_firewall` | *(P0-15 C1b)* The origin lock's daily refresh failed, hasn't succeeded for 36 h, or the origin certificate expires within 30 days. Detail: `lastRefreshAgeHours`, `failed`, `certExpiresInDays`. | §13 (staging until launch) and §54. |
+| `health.origin_firewall` | *(P0-15 C1b)* The origin lock's daily refresh failed, or hasn't succeeded for 36 h. Detail: `lastRefreshAgeHours`, `failed`. | §13 and §54. |
 | `health.synthetic` | *(P5-12 step D)* A synthetic check (public pages, Wallet and Offers with the sealed test account) failed, or none succeeded for 30 min. Detail: `lastOkAgeMin`, `failed`. | §52. |
 | `health.demo_signin` | *(W6)* Staging only: the demo owner's sign-in check (each release, and the demo reset) failed and hasn't passed since. Detail: `lastOkAgeHours`. | The failed step is in the journal (`journalctl -u moz-seed-reset`) or the Deploy run's log; the next pass clears it. A rollback doesn't run the check again, so the alert stays until the next release's check passes. |
 | `signin.refusals` | *(go-live point 3)* 10 sign-in requests refused within 15 minutes (at most one alert a day). Detail: how many per reason (`origin`, `callback`, `crossSite`, `state`); never an address. | First try to sign in yourself; `health.synthetic` is the surer sign of a real fault. Nobody can sign in: compare `APP_URL`, the trusted origins and the Google callback address with DECISIONS 23 Dec, correct the env, deploy. Sign-in works (with email and with Google): a scanner, nothing to do. |
@@ -281,8 +281,7 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
     R2 token) in GitHub is wrong; correct it and run the Deploy again. If nobody can explain it, §9.
     What has happened by then: `backup` is the last role written, so web, worker and caddy settings of that Deploy are
     already on disk; `backup.env` and `walg.env` are unchanged, nothing was released, and running containers keep the
-    settings they started with, with one exception: `origin-tls` is written before `backup` and recreates Caddy when the
-    origin certificate changed, so Caddy may already use its new file. Otherwise only something that recreates a
+    settings they started with. Only something that recreates a
     container (a rollback, `load-test-ip`) or the next synthetic run would use the new files. The re-run Deploy settles it.
   - **A real move to another account:** `sudo moz-deploy pin-backup <env>` with the new endpoint, then the Deploy, then at
     once `sudo moz-backup wal-on <env>` (the new bucket has no base backup, so point-in-time recovery restarts there),
@@ -426,12 +425,8 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 2. Restart `cloudflared` (`sudo docker restart moz-<env>-cloudflared-1`). If the tunnel token was revoked or leaked: create a new token, update the GitHub secret, redeploy (§9).
 3. **Worked when:** `https://<domain>/api/health/live` is 200 from outside and UptimeRobot recovers.
 
-**Staging's published 443 (T-5, C-44), until its cut-over to the Tunnel is finished (§54):** Cloudflare's proxy reaches Caddy on the VPS's 443. Three walls: `moz-origin-firewall` (only Cloudflare's IPv4 ranges reach the ingress bridge), Authenticated Origin Pulls (Caddy requires Cloudflare's origin-pull client certificate) and basic auth.
-- **Cloudflare settings that must stay:** DNS `staging` = **proxied A record only** (orange cloud; no AAAA: Docker publishes 443 on IPv4 only); SSL/TLS mode **Full (strict)**; **Authenticated Origin Pulls on** (zone level). Check them after any DNS or SSL change.
-- **Symptoms:** 526 = Cloudflare doesn't accept the origin certificate (expired, wrong host, or mode not Full strict); 525/handshake errors = Caddy refused Cloudflare's client certificate (AOP off, or Cloudflare rotated its origin-pull CA: replace `infra/caddy/cloudflare-origin-pull-ca.pem`, put the image name that `scripts/infra-compose.test.ts` then asks for in `infra/compose/<env>.yml`, and redeploy); 522/timeouts = the firewall drops Cloudflare (`sudo moz-origin-firewall check`; System page "Origin firewall"; `journalctl -u moz-origin-firewall-refresh`).
-- **Origin certificate renewal** (System page "Origin certificate" turns red, and health.origin_firewall alerts, 30 days before expiry): Cloudflare → SSL/TLS → Origin Server → create a certificate for the staging host (ECC, 15 years), put the certificate and key in the GitHub secrets `CLOUDFLARE_ORIGIN_CERT_STAGING` / `CLOUDFLARE_ORIGIN_KEY_STAGING` (human, H-40 steps), redeploy staging. `write-env staging origin-tls` validates the pair, installs it and recreates Caddy.
-  - **If that Deploy stopped in its `origin-tls` step** (origin firewall not in place, connection lost), the new files can be on disk while Caddy still serves the old pair. A re-run sees no change and no longer recreates Caddy by itself (KI-293). Compare on the host: `sudo openssl x509 -noout -fingerprint -sha256 -in /etc/moz/staging/caddy-tls/origin.crt` with `openssl s_client -connect <VPS IPv4>:443 -servername <staging host> </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256`. Different: `sudo moz-origin-firewall check`, then `sudo docker restart moz-staging-caddy-1` (a few seconds of failed requests), and compare again.
-- **The firewall's mode** (§54): `sudo moz-origin-firewall mode` → `open` (Cloudflare's ranges reach 443) or `closed` (nobody does, staging is served by its Tunnel). Closed while DNS still points at the VPS = 522 for everyone: `sudo moz-origin-firewall open`.
+**Staging's closed origin (T-5, C-44):** nothing on the VPS publishes 443 or 80 any more, and the host firewall drops both for everyone, Cloudflare too. SSL/TLS mode stays **Full (strict)**. `health.origin_firewall` or a red System page row "Origin firewall": `sudo moz-origin-firewall check`, `journalctl -u moz-origin-firewall-refresh`.
+- **The firewall's mode** (§54): `sudo moz-origin-firewall mode` → `open` (Cloudflare's ranges reach 443; only for a release that publishes it) or `closed` (nobody does, staging is served by its Tunnel; how it stays). Closed while DNS still points at the VPS = 522 for everyone: `sudo moz-origin-firewall open`.
 - **Worked when:** the deploy's smoke (200 via the hostname) and its direct-IP probes (curl exit 28 on 443 and 80) both pass.
 
 ## 14. Full VPS rebuild
@@ -1572,7 +1567,12 @@ Staging moves from the VPS's published 443 (three walls, §13) to its own Tunnel
 7. **Release 2 drops 443.** `moz-deploy` takes it only with the firewall closed and the Tunnel connected. *Undo:* roll back to release 1 (443 published but dropped; the Tunnel serves).
 8. **Proof that the origin is closed.** From a laptop `curl -m 10 https://<VPS IP>` and `http://<VPS IP>` time out (exit 28), but they did before too (only Cloudflare got through), so that alone shows nothing. The evidence is all four: `sudo docker ps --format '{{.Names}} {{.Ports}}'` shows no published port, `sudo ss -Htln 'sport = :443'` is empty, the firewall's `check` says closed, and the outside probe.
 9. **Cache:** `curl -sI` on `/`, `/sign-in`, `/wallet` shows `cf-cache-status` absent or `DYNAMIC`/`BYPASS`, **never `HIT`** on HTML (nonce CSP, §10); static files and `cdn.` may be HIT.
-10. **Afterwards:** keep the origin certificate, its expiry record and Authenticated Origin Pulls while the current **or** the previous release publishes 443. Then retire together: the `origin-tls` role, the certificate files, the metric and its alert. Close T-5 and C-44 with the evidence.
+10. **Afterwards, retire the origin certificate** (`wip/P5-12-r3`: the `origin-tls` role, its two secrets in `deploy.yml`, the mount, the origin-pull CA in Caddy's image, the expiry reading and its alert). Production never had one.
+    1. Land it only when the release before it publishes no 443 either, so after the first Deploy that follows release 2: `sudo cat /var/lib/moz/staging/release-current /var/lib/moz/staging/release-previous`, both from `0fe0c59a0` or later. It changes nothing in `infra/host`, so **no `harden.sh`, before or after**; the installed `moz-deploy` works with the old files there and without them. Caddy's image has a new name on both environments: a few seconds' restart.
+    2. After that Deploy, and once `release-previous` is still without 443, delete: on the host `/etc/moz/staging/caddy-tls/origin.crt` and `origin.key` (keep the empty folder: release 2 and the one after it still mount it on a rollback); the GitHub secrets `CLOUDFLARE_ORIGIN_CERT_STAGING` and `CLOUDFLARE_ORIGIN_KEY_STAGING` (**never earlier**: the Deploy before this one fails without them); at Cloudflare the staging origin certificate (SSL/TLS → Origin Server, revoke) and Authenticated Origin Pulls (off; harmless while on). From then on a release that publishes 443 is refused ("no origin certificate").
+    3. Close T-5 and C-44 with the evidence of steps 5, 8 and 9.
+
+**A Deploy that is red only at "plain http is redirected to https"** means "Always Use HTTPS" is off at Cloudflare (SSL/TLS → Edge Certificates). The release itself is fine and a rollback doesn't help: switch it on and re-run.
 
 **Production** doesn't wait for any of this: maintenance page through its Tunnel (503 + `Retry-After`), `moz-production` Healthy, no published port, cache check.
 
@@ -1659,7 +1659,6 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 | `BASIC_AUTH_PASSWORD` (staging) | General steps (H-53); tell whoever uses the staging login, and update the developers' local copies (CLAUDE.md §3) | The staging login, for anyone with the old one |
 | VAPID key pair | §24 | Every device re-subscribes to push |
 | Cloudflare Tunnel token | §13 (new token, GitHub secret, deploy) | The site until `cloudflared` reconnects |
-| Staging origin certificate | §13 "Origin certificate renewal" | Nothing if done before expiry |
 | Synthetic checks' staging login | §52 "Staging login rotation" | Nothing |
 | Break-glass account | §48 | Nothing |
 | Backup OpenPGP key pair | A new pair (H-26 steps), the new public key into the backup config, a deploy; keep the **old private key** in the password manager until every backup sealed with it has expired (35 days) | Nothing; a restore of an older backup needs the old private key |

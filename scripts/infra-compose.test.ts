@@ -167,17 +167,11 @@ describe("[P0-15] compose stacks", () => {
     }
   });
 
-  it("[P0-15] the origin certificate's key (caddy-tls) is mounted into staging's Caddy only, read-only", () => {
-    // Caddy runs as gid 1000, the app's gid too: the files are 0640 root:1000, so a mount anywhere else would
-    // hand the key to the app (C1b item 14).
-    for (const env of ENVS) {
-      for (const [name, s] of Object.entries(stack(env))) {
-        const mounts = (s.volumes ?? []).filter((v) => v.includes("caddy-tls"));
-        expect(mounts, `${env} ${name}`).toEqual(
-          env === "staging" && name === "caddy" ? ["${MOZ_ETC:?}/caddy-tls:/etc/caddy/tls:ro"] : [],
-        );
-      }
-    }
+  it("[P5-12] no container gets the retired origin certificate or its key (caddy-tls; T-5, R18)", () => {
+    // The files may still lie on staging's host (0640 root:1000, the app's gid too) until they are deleted.
+    for (const env of ENVS)
+      for (const [name, s] of Object.entries(stack(env)))
+        expect((s.volumes ?? []).join(" "), `${env} ${name}`).not.toMatch(/caddy-tls|\/etc\/caddy/);
   });
 
   for (const env of ENVS) {
@@ -598,7 +592,7 @@ describe("[P5-12] a release recreates only what it changes (KI-292)", () => {
     expect(lines).toEqual([
       expect.stringMatching(/^FROM caddy:[0-9.]+-alpine@sha256:[0-9a-f]{64}$/),
       "ARG CADDYFILE",
-      "COPY common.caddy cloudflare-origin-pull-ca.pem /etc/caddy/",
+      "COPY common.caddy /etc/caddy/",
       "COPY ${CADDYFILE} /etc/caddy/Caddyfile",
       "COPY maintenance /srv/maintenance",
     ]);

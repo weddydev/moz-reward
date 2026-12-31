@@ -37,7 +37,7 @@ services:
   caddy:
     # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
     # scripts/infra-compose.test.ts` expects here.
-    image: moz-caddy:staging-e294ad0b78e9ecf1
+    image: moz-caddy:staging-dfe6e65d00d59c30
     build:
       context: ${MOZ_INFRA:?}/caddy
       args: { CADDYFILE: Caddyfile.staging }
@@ -45,11 +45,6 @@ services:
     memswap_limit: 64m
     cpus: 0.05
     networks: [edge, app]
-    volumes:
-      # Unused since release 2; kept until no release to roll back to publishes 443, then it goes with its role, metric and
-      # alert (R18, RUNBOOK §54 step 10). Cloudflare Origin CA certificate + key (`moz-deploy write-env staging origin-tls`; 0640 root:1000). Caddy's
-      # gid 1000 is also the app's gid: never mount caddy-tls into web or worker (infra-compose test).
-      - ${MOZ_ETC:?}/caddy-tls:/etc/caddy/tls:ro
 
   # P2-16 step N: the load-test IP exemption (LOAD_TEST_IP + LOAD_TEST_UNTIL), present only while
   # `moz-deploy load-test-ip staging <ip>` has written it (root-only, 0600) and removed by `… off` or the prune
