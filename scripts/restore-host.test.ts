@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { findBash } from "./lib/find-bash";
-import { dockerShim, PG_TAG, parseRestoreArgs, withHostDocker } from "./restore-host";
+import { dockerShim, PG_TAG, parseRestoreArgs, passLine, withHostDocker } from "./restore-host";
 
 const now = new Date("2026-12-23T03:00:00Z");
 const base = ["--ssh", "talha@203.0.113.7", "--env", "production", "--key-file", "-"];
@@ -30,6 +30,19 @@ describe("[P5-12] restore-host arguments", () => {
     expect(() => parseRestoreArgs(["--ssh", "-oProxyCommand=x", ...base.slice(2), "--target-time", "latest"], now)).toThrow(/user@host/); // prettier-ignore
     expect(() => parseRestoreArgs([...base, "--env", "test", "--target-time", "latest"], now)).toThrow(/staging or production/); // prettier-ignore
     expect(() => parseRestoreArgs([...base, "--yes"], now)).toThrow(/unknown argument/);
+  });
+});
+
+describe("[W6 418] the last line of a restore", () => {
+  it("names the last commit only when the archive held one", () => {
+    const at = "2026-12-23T02:10:00.000Z";
+    expect(passLine("staging", 61, { ok: true, checks: [], stoppedAt: at })).toBe(
+      `PASS (staging) in 61 s; last commit restored: ${at}. Now deploy.`,
+    );
+    const none = passLine("staging", 61, { ok: true, checks: [], noCommitSince: at });
+    expect(none).toContain(`restore point: the base backup's end, ${at}`);
+    expect(none).toContain("see the warning above");
+    expect(none).not.toContain("last commit restored");
   });
 });
 

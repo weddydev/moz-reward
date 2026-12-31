@@ -11,6 +11,7 @@ import {
   higherWalElsewhere,
   inArchive,
   lastReplayed,
+  latestChecks,
   listWalObjects,
   LiteralBody,
   MAX_JSON_BYTES,
@@ -25,6 +26,7 @@ import {
   pgTime,
   recoveryFailure,
   replayedTo,
+  replayEnd,
   restoreVolume,
   SCRATCH_LIMITS,
   scratchSizes,
@@ -91,6 +93,22 @@ describe("[P5-12] restoring a lost host's database (step K): pure parts", () => 
     expect(replayedTo(`${quiet}\n${line.replace("+00", "+05:30")}`, finished)).toBeNull();
     expect(replayedTo(quiet.replace("archive recovery complete", ""), finished)).toBeNull();
     expect(replayedTo("LOG:  redo is not required", finished)).toBeNull();
+  });
+
+  it("[W6 418] a restore that found no commit says only that, and warns that the archive may have stopped", () => {
+    const at = new Date("2026-12-23T02:10:00Z");
+    const [pass, warn, ...rest] = latestChecks("base_1", 3, { at, commit: false });
+    expect(pass).toBe(
+      "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; no commit in the archived WAL after the base backup, which ended at 2026-12-23T02:10:00.000Z",
+    );
+    expect(warn).toMatch(/^pitr\|warn\|.*on a database in use, the archive stopped/);
+    expect(rest).toEqual([]);
+    expect(latestChecks("base_1", 3, { at, commit: true })).toEqual([
+      "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; last commit at 2026-12-23T02:10:00.000Z",
+    ]);
+    // No "last commit" for the callers (restore-host, the rehearsal's RPO) either.
+    expect(replayEnd({ at, commit: false })).toEqual({ noCommitSince: at.toISOString() });
+    expect(replayEnd({ at, commit: true })).toEqual({ stoppedAt: at.toISOString() });
   });
 
   it("[P5-12] an unreached target is only an error when there was a target", () => {

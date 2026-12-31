@@ -486,8 +486,9 @@ export function lastReplayed(serverLog: string): Date | null {
 }
 
 /**
- * Where a "latest" replay ended: the newest commit, or, when nothing was committed since the base backup (a new or idle
- * database), the end of that backup. Only once Postgres says the replay is over; a commit time we can't read is null.
+ * Where a "latest" replay ended: the newest commit, or, when the archived WAL holds none after the base backup (a new or
+ * idle database, or an archive that stopped), the end of that backup. Only once Postgres says the replay is over; a commit
+ * time we can't read is null.
  */
 export function replayedTo(
   serverLog: string,
@@ -498,6 +499,25 @@ export function replayedTo(
   const over = /\bredo done at /.test(serverLog) && /\barchive recovery complete\b/.test(serverLog);
   if (!over || serverLog.includes("last completed transaction was at")) return null;
   return { at: baseFinished, commit: false };
+}
+
+export type ReplayedTo = NonNullable<ReturnType<typeof replayedTo>>;
+
+/** The check lines of a "latest" replay: without a commit they claim nothing about the database, only about the archive. */
+export function latestChecks(base: string, walCount: number, end: ReplayedTo): string[] {
+  const pass = `pitr|pass|base ${base} + ${String(walCount)} WAL files replayed to the end of the archive;`;
+  const at = end.at.toISOString();
+  if (end.commit) return [`${pass} last commit at ${at}`];
+  return [
+    `${pass} no commit in the archived WAL after the base backup, which ended at ${at}`,
+    "pitr|warn|no commit in the archived WAL: right for a new or idle database; on a database in use, the archive stopped just after that backup, and what was committed since is not in this copy",
+  ];
+}
+
+/** What a "latest" replay tells its caller. */
+export function replayEnd(end: ReplayedTo): Pick<PitrResult, "stoppedAt" | "noCommitSince"> {
+  const at = end.at.toISOString();
+  return end.commit ? { stoppedAt: at } : { noCommitSince: at };
 }
 
 /** How far to replay: a point in time, or everything the archive holds (the host is gone: least data lost). */
@@ -648,7 +668,10 @@ export interface PitrOptions {
 }
 
 export interface PitrResult extends VerifyResult {
+  /** The last commit replayed; absent when the archived WAL held none after the base backup. */
   stoppedAt?: string;
+  /** Instead of `stoppedAt`: the end of the base backup the archived WAL held no commit after. */
+  noCommitSince?: string;
   testOutput?: string | undefined;
 }
 
@@ -1321,11 +1344,12 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       const stop =
         (o.target === "latest" ? end?.at : stoppedAt(text)) ??
         fail("recovery promoted without reporting where it stopped");
-      const checks = [
-        o.target === "latest"
-          ? `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to the end of the archive; ${end?.commit === false ? "no commit since the base backup, which ended" : "last commit"} at ${stop.toISOString()}`
-          : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
-      ];
+      const ended = end ? replayEnd(end) : { stoppedAt: stop.toISOString() };
+      const checks = end
+        ? latestChecks(chosen.base, walCount, end)
+        : [
+            `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target === "latest" ? o.target : o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
+          ];
       log(checks[0] ?? "");
       checks.push(...[...lost, ...further].map((line) => `wal_folder|warn|${line}`));
 
@@ -1346,10 +1370,10 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         testOutput = dx([...PSQL_ENV, container, "psql", "-X", "-A", "-t", "-d", o.testQuery.db, "-c", o.testQuery.sql], 60_000).stdout.trim(); // prettier-ignore
       }
       if (r.status !== 0) {
-        return { ok: false, checks, error: printable(failureReason(r.stderr || "", r.status)), stoppedAt: stop.toISOString(), testOutput }; // prettier-ignore
+        return { ok: false, checks, error: printable(failureReason(r.stderr || "", r.status)), ...ended, testOutput }; // prettier-ignore
       }
       if (!checks.at(-1)?.startsWith("all|pass|")) {
-        return { ok: false, checks, error: "checks.sql did not report a pass", stoppedAt: stop.toISOString(), testOutput }; // prettier-ignore
+        return { ok: false, checks, error: "checks.sql did not report a pass", ...ended, testOutput }; // prettier-ignore
       }
       if (volume) {
         // A clean shutdown checkpoint: the Compose Postgres starts on it without crash recovery.
@@ -1357,7 +1381,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         if (stopped.status !== 0) fail("the restored Postgres did not shut down cleanly");
         log(`the restored cluster is in the volume ${volume}`);
       }
-      return { ok: true, checks, stoppedAt: stop.toISOString(), testOutput };
+      return { ok: true, checks, ...ended, testOutput };
     } catch (e) {
       return asResult(e);
     }
