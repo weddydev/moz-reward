@@ -119,7 +119,7 @@ export function quietAnnouncer(): () => void {
   });
 }
 
-/** Once an overlay's body is scrolled, `data-scrolled` fades its top edge under the pinned heading. */
+/** Once an overlay's body is scrolled, `data-scrolled` fades its top edge. */
 export function watchScrolled(): () => void {
   const onScroll = (e: Event): void => {
     if (e.target instanceof Element && e.target.matches(".overlay-body"))

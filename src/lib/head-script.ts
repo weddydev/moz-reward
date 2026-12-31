@@ -1,7 +1,9 @@
 import { INSTALL_SCRIPT } from "./install-prepaint";
 import { VT_DOWNGRADE_SCRIPT } from "./motion/route-transitions";
 import { TIER_PREPAINT_SCRIPT } from "./motion/tier";
-import { PREPAINT_SCRIPT } from "./preferences-prepaint";
+import { JS_ATTRIBUTE, PREPAINT_SCRIPT } from "./preferences-prepaint";
+
+const JS_SCRIPT = `document.documentElement.setAttribute(${JSON.stringify(JS_ATTRIBUTE)},"")`;
 
 /**
  * The one inline <head> script (with the CSP nonce): the stored display preference and reduced motion
@@ -9,6 +11,7 @@ import { PREPAINT_SCRIPT } from "./preferences-prepaint";
  * downgrade, and what the install flow must catch before React (P5-03). Joined with ";" — two IIFEs written back to back parse as a call.
  */
 export const HEAD_SCRIPT = [
+  JS_SCRIPT,
   PREPAINT_SCRIPT,
   TIER_PREPAINT_SCRIPT,
   VT_DOWNGRADE_SCRIPT,

@@ -73,6 +73,7 @@ test("[P1-09] member shop page: cover, status, directions and call, vault card, 
   await expect(page.getByTestId("member-card")).toBeVisible();
   await expect(page.getByTestId("shop-receipts")).toContainText("No receipts yet");
   await expect(page.getByTestId("shop-hours")).toContainText("Monday");
+  await expect(page.getByTestId("shop-hours").getByText("(today)")).toHaveCount(1);
   await expect(page.getByTestId("shop-closures")).toContainText("Staff training");
   await expect(page.getByTestId("shop-address")).toHaveText("12 High Street, Shoreditch, E1 6AN");
   await expect(page.getByTestId("shop-about")).toContainText("Small-batch coffee");
@@ -363,4 +364,37 @@ test("[P1-09] non-members: join CTA for a shop taking members, not-found for the
     expect(html, path).not.toContain("Shut Café");
     expect(html, path).not.toContain(suspended.shopCode);
   }
+});
+
+test("[P5-14] W6: joining from the shop page itself: the welcome shows once, and the offers question isn't asked again", async ({
+  page,
+  signInAs,
+}) => {
+  test.setTimeout(60_000); // KI-10
+  await signInAs("customer");
+  const { shopId } = await seedShop(page.request, null);
+  await page.goto(`/shops/${shopId}`);
+  await page.getByTestId("shop-join").getByTestId("landing-collect").click();
+  const sheet = page.getByRole("dialog", { name: `Join ${SHOP}` });
+  await expect(sheet.getByTestId("join-marketing")).not.toBeChecked();
+  await sheet.getByTestId("join-terms").check();
+  await sheet.getByTestId("join-submit").click();
+
+  const welcome = page.getByTestId("join-welcome");
+  await expect(welcome).toContainText(`Welcome to ${SHOP}`);
+  await expect(page).toHaveURL(`/shops/${shopId}`);
+  await expect(sheet).toHaveCount(0);
+  const offers = page.getByTestId("shop-offers-prompt");
+  await expect(offers).toHaveCount(0);
+
+  // Asking for points fetches the page's data again, now without `?welcome=1`.
+  await page.getByTestId("request-points").click();
+  await expect(page.getByTestId("request-pending")).toBeVisible();
+  await expect(welcome).toBeVisible();
+  await expect(offers).toHaveCount(0);
+
+  // The next visit is an ordinary one: no welcome, and the question the member left unticked can be asked.
+  await page.reload();
+  await expect(offers).toBeVisible();
+  await expect(welcome).toHaveCount(0);
 });

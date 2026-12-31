@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   incomingKeyOf,
+  isVariantKeyOf,
   LISTING_SELL_PATH,
   listingPublicPrefixOf,
   PRIVATE_PURPOSES,
@@ -52,6 +53,22 @@ describe("[P4-01] listing photo publishing and upload pages (plan §9 MUST 6, LO
     );
     expect(() => publishedListingKey(ID, `listing-photos/${ID}/../x.webp`)).toThrow(/outside/);
     expect(() => publishedListingKey(ID, `listing-photos/${ID}/a/b.webp`)).toThrow(/outside/);
+  });
+
+  it("[P5-14] knows a processed file of one upload from any other key", () => {
+    const logo = { id: ID, purpose: "logo" as const, shopId: SHOP };
+    expect(isVariantKeyOf(logo, `public/shops/${SHOP}/${ID}/ab12-aw_128_300-300.webp`)).toBe(true);
+    expect(isVariantKeyOf(logo, `public/shops/${SHOP}/${ID}/ab12-128.avif`)).toBe(true);
+    for (const key of [
+      `public/shops/${ID}/${ID}/ab12-128.webp`,
+      `public/shops/${SHOP}/${SHOP}/ab12-128.webp`,
+      `public/shops/${SHOP}/${ID}/`,
+      `public/shops/${SHOP}/${ID}/../ab12-128.webp`,
+      `public/shops/${SHOP}/${ID}/ab12-128.svg`,
+      `https://cdn.example/public/shops/${SHOP}/${ID}/ab12-128.webp`,
+      "",
+    ])
+      expect(isVariantKeyOf(logo, key), key).toBe(false);
   });
 
   it("gives the storage origin to the dashboard and the sell (create and edit) pages only", () => {

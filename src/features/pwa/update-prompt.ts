@@ -110,7 +110,10 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   document.addEventListener(
     "visibilitychange",
     () => {
-      if (document.hidden || !registration || Date.now() - checkedAt < UPDATE_CHECK_MS) return;
+      if (document.hidden) return;
+      // A version that began to wait while this tab was away: WebKit may not have told it (`updatefound`).
+      sync();
+      if (!registration || Date.now() - checkedAt < UPDATE_CHECK_MS) return;
       checkedAt = Date.now();
       // Offline, or the script can't be fetched: the next time.
       registration.update().catch(() => undefined);

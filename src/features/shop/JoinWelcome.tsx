@@ -8,7 +8,8 @@ import { Icon } from "@/components/ui/Icon";
 /**
  * The welcome after a first join, once (W6). `?welcome=1` (set by the join sheet) shows it and then leaves the
  * address, so a refresh, a bookmark or Back opens the plain shop page; nothing is stored. While the page is open the
- * card stays, also when the page's data is fetched again.
+ * card stays, also when the page's data is fetched again. A join from the shop page itself first draws the member's page
+ * without it, then the address brings it: `show` turning true shows it too.
  */
 export function JoinWelcome({
   show,
@@ -18,6 +19,11 @@ export function JoinWelcome({
   shopName: string;
 }): React.JSX.Element | null {
   const [shown, setShown] = useState(show);
+  const [lastShow, setLastShow] = useState(show);
+  if (show !== lastShow) {
+    setLastShow(show);
+    if (show) setShown(true);
+  }
 
   useEffect(() => {
     if (!show) return;

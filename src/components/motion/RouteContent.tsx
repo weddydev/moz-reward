@@ -11,6 +11,7 @@ import {
   viewTransitionActive,
 } from "@/lib/motion/route-transitions";
 import { liftCover, openWipe, returnWipe, settleWipe } from "@/lib/motion/wipe-stage";
+import { cardToReturnTo } from "@/lib/opened-card";
 
 /** Lets a nested `RouteContent` tell its parent it animated this navigation (the innermost one wins). */
 const Claim = createContext<((pathname: string) => void) | null>(null);
@@ -55,8 +56,9 @@ export function RouteContent({
     liftCover();
     // Focus went with the old page (the pressed link is gone): give it to the new page's heading, so keyboard
     // and screen reader users carry on from the top of it, not from <body> (P1-B close QA L4). Focus that is
-    // still somewhere (the dock, the rail) stays where it is.
-    const stopFocus = el ? focusNewPage(el) : () => undefined;
+    // still somewhere (the dock, the rail) stays where it is. Back on the Wallet it goes to the card that was opened.
+    const card = cardToReturnTo(pathname);
+    const stopFocus = el ? focusNewPage(el, card) : () => undefined;
     if (!el || typeof el.animate !== "function") return stopFocus;
     // A Wallet card's gold wipe (or its way back) waiting for this page plays instead of the slide (PD-08).
     const wiped = openWipe(el, pathname) ?? returnWipe(el, pathname);

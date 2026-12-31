@@ -273,4 +273,11 @@ describe("[P4-06] the md-up screens' still stack (P4-B close D2)", () => {
       expect(s.camera).toBe(Math.max(0, height - 1 - STACK.cameraLag));
     }
   });
+
+  it("[P5-14] game over's still is the finished stack: its score's bars and none still sliding", () => {
+    const s = stillState(3, true);
+    expect(s).toMatchObject({ phase: "over", score: 2 });
+    expect(s.bars).toHaveLength(3);
+    expect(stillState(3).phase).toBe("playing");
+  });
 });

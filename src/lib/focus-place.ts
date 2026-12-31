@@ -56,6 +56,8 @@ export function trackFocus(onEnter?: (el: Element, from: Place | null) => void):
 let early: FocusTrack | null = null;
 
 const PRESSES = ["pointerdown", "keydown"] as const;
+/** On their own these move nobody on: Ctrl only silences some screen readers, the others start a shortcut. */
+const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta"]);
 
 /**
  * A new press once the control has gone: the person has moved on, and a watcher that arrives after it must not pull
@@ -63,7 +65,7 @@ const PRESSES = ["pointerdown", "keydown"] as const;
  */
 function onPress(e: Event): void {
   if (!early?.used || early.used.el.isConnected) return;
-  if (!(e instanceof KeyboardEvent && e.repeat)) early.used = null;
+  if (!(e instanceof KeyboardEvent && (e.repeat || MODIFIERS.has(e.key)))) early.used = null;
 }
 
 /** Remembers the control in use until `keepFocus` takes over. Called once the page works. */

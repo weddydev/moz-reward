@@ -102,6 +102,42 @@ async function stillDrawn(page: Page, panel: string): Promise<void> {
 }
 
 /**
+ * Call before the game ends: waits out the last perfect drop's sparks (same engine, same canvas), then notes every
+ * later start of the engine, so `sparksGone` can tell "they have ended" from "they haven't begun".
+ */
+async function watchSparks(page: Page): Promise<void> {
+  await expect(page.locator("html")).not.toHaveAttribute("data-fx-live", { timeout: 15_000 });
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    new MutationObserver(() => {
+      if (root.hasAttribute("data-fx-live")) root.dataset.testSparks = "ran";
+    }).observe(root, { attributeFilter: ["data-fx-live"] });
+  });
+}
+
+/** [P5-14] The "A new best!" sparks ran and ended by themselves: the engine has stopped, its canvas holds no pixel. */
+async function sparksGone(page: Page): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("data-test-sparks", "ran", {
+    timeout: 15_000,
+  });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const c = document.querySelector<HTMLCanvasElement>("canvas[data-fx]");
+          const ctx = c?.getContext("2d");
+          if (!c || !ctx || c.width < 1 || c.height < 1) return "never drew";
+          if (document.documentElement.hasAttribute("data-fx-live")) return "drawing";
+          const px = ctx.getImageData(0, 0, c.width, c.height).data;
+          for (let i = 3; i < px.length; i += 4) if ((px[i] ?? 0) > 0) return "left behind";
+          return "gone";
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe("gone");
+}
+
+/**
  * Scores past 999 fit (edge case): written as a five-digit score, the number stays on one line inside its box and
  * a label beside it stays whole (on a narrow phone it may move under the number, never break). Reaching 99,999 by
  * play would take hours, so the check writes the formatted text the screen shows (`toLocaleString("en-GB")`) and
@@ -180,6 +216,7 @@ test("[P4-06] start screen, shop picker, real taps and keys to game over, play a
     () => (window as unknown as GameWindow).__mozGame?.state().score === 3,
   );
   await expect(page.getByTestId("game-score")).toHaveText("3");
+  await watchSparks(page);
   await toGameOver(page);
   await expect(page.getByTestId("game-final")).toContainText("3");
   await expect(page.getByTestId("game-over")).toContainText("You played for Picker Café.");
@@ -187,6 +224,15 @@ test("[P4-06] start screen, shop picker, real taps and keys to game over, play a
   await expect(page.getByTestId("game-live")).toHaveText(
     "Game over. You stacked 3 bars. A new best.",
   );
+  // [P5-14] From md up the picture is the stack that was built: the first bar and the three placed on it.
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    await stillDrawn(page, "game-over");
+    await expect(page.getByTestId("game-over").getByTestId("game-still")).toHaveAttribute(
+      "data-bars",
+      "4",
+    );
+  }
+  await sparksGone(page);
   // The loop has stopped.
   expect(await page.evaluate(() => (window as unknown as GameWindow).__mozGame)).toBeUndefined();
 

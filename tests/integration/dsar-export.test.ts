@@ -953,6 +953,94 @@ describe("[P2-13] the download routes (POST, same origin, form body)", () => {
     expect(chunked.sent()).toBeLessThanOrEqual(2 * 1024);
   });
 
+  it("[P5-14] the export's row is free while its file is read, and the download is counted after", async () => {
+    const { requestId, token } = await linked();
+    const read = privateStorage.get.bind(privateStorage);
+    let countDuring: number | undefined;
+    const spy = vi.spyOn(privateStorage, "get").mockImplementation(async (key, max) => {
+      const file = await read(key, max);
+      // NOWAIT: 55P03 when the download still holds the row.
+      const [row] = await db().execute<{ n: number }>(
+        sql`SELECT download_count AS n FROM data_requests WHERE id = ${requestId}::uuid FOR UPDATE NOWAIT`,
+      );
+      countDuring = row?.n;
+      return file;
+    });
+    try {
+      const ok = await linkDownload(post("/api/data-export", { requestId, token }));
+      expect(ok.status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(countDuring).toBe(0);
+    expect((await requestRow(requestId))?.downloadCount).toBe(1);
+  });
+
+  it("[P5-14] a download refused by the time its file is read hands nothing over (the 5 were used up meanwhile)", async () => {
+    const { requestId, token } = await linked();
+    const hash = (await requestRow(requestId))?.linkTokenHash ?? "";
+    const read = privateStorage.get.bind(privateStorage);
+    const spy = vi.spyOn(privateStorage, "get").mockImplementation(async (key, max) => {
+      const file = await read(key, max);
+      for (let i = 0; i < 5; i += 1)
+        await takeDsarDownload(publicScope("test: the emailed link"), requestId, hash);
+      return file;
+    });
+    try {
+      const late = await linkDownload(post("/api/data-export", { requestId, token }));
+      expect([late.status, reason(late)]).toEqual([303, "expired"]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await requestRow(requestId))?.downloadCount).toBe(5);
+    const audits = await db().select().from(auditLogs).where(eq(auditLogs.entityId, requestId));
+    expect(audits.map((a) => a.action)).not.toContain("data_request.downloaded");
+  });
+
+  it("[P5-14] many requests for one export at once read its file twice at most; the next one after them is served", async () => {
+    const { requestId, token } = await linked();
+    const read = privateStorage.get.bind(privateStorage);
+    let reading = 0;
+    let most = 0;
+    const spy = vi.spyOn(privateStorage, "get").mockImplementation(async (key, max) => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const file = await read(key, max);
+      reading -= 1;
+      return file;
+    });
+    try {
+      const all = await Promise.all(
+        Array.from({ length: 8 }, () =>
+          linkDownload(post("/api/data-export", { requestId, token })),
+        ),
+      );
+      expect(most).toBeLessThanOrEqual(2);
+      const refused = all.filter((r) => r.status !== 200);
+      expect(refused.length).toBeGreaterThan(0);
+      expect(new Set(refused.map(reason))).toEqual(new Set(["limited"]));
+    } finally {
+      spy.mockRestore();
+    }
+    const after = await linkDownload(post("/api/data-export", { requestId, token }));
+    expect(after.status).toBe(200);
+  });
+
+  it("[P5-14] a refused link never reads the store", async () => {
+    const { requestId } = await linked();
+    const spy = vi.spyOn(privateStorage, "get");
+    try {
+      const wrong = await linkDownload(
+        post("/api/data-export", { requestId, token: "A".repeat(43) }),
+      );
+      expect(reason(wrong)).toBe("expired");
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("a stored file that is gone (or a key it can't have) is refused like an expired link", async () => {
     const { c, requestId, token } = await linked();
     await privateStorage.delete(dsarFileKey({ userId: c.userId, id: requestId }));

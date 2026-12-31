@@ -18,8 +18,11 @@ export type MotionPreference = "system" | "reduce" | "full";
 /** The profile's copy: null = no choice (motion follows the system, sounds are on). */
 export type AccountPreferences = { reduceMotion: boolean | null; soundOn: boolean | null };
 
+/** The signed-in customer's profile, and whose it is: a one-way tag (`cardOwnerTag`), never the account's id. */
+export type AccountProfile = AccountPreferences & { owner: string };
+
 /** What the server knows about the caller: a customer profile, none (signed out / staff only), or unknown. */
-export type AccountState = AccountPreferences | "none" | "unknown";
+export type AccountState = AccountProfile | "none" | "unknown";
 
 /** Saves the device's choices to the profile. Resolves `saved: false` when the caller has no profile. */
 export type PreferenceSaver = (
@@ -29,6 +32,8 @@ export type PreferenceSaver = (
 /**
  * Where this device stands against the profile: `synced` = its values are the profile's; `pending` = a change
  * made here has not reached the profile yet (sent again on the next page load); absent = device-only choices.
+ * Stored with the profile's owner tag, `synced:<tag>`: the next person on this browser is not sent, or kept waiting
+ * for, the last one's choices (P5-14). A marker from before has no tag and counts as the signed-in customer's own.
  */
 export type SyncState = "synced" | "pending" | null;
 
@@ -76,9 +81,16 @@ function readSoundChoice(): boolean | null {
 
 export const readSoundPreference = (): boolean => readSoundChoice() ?? true;
 
-export function readSync(): SyncState {
-  const v = readKey(STORAGE_KEYS.sync);
-  return v === "synced" || v === "pending" ? v : null;
+/** The marker: where this device stands, and against whose profile (null: a marker from before owners had a tag). */
+export function readMarker(): { sync: SyncState; owner: string | null } {
+  const [state, owner = null] = (readKey(STORAGE_KEYS.sync) ?? "").split(":");
+  return state === "synced" || state === "pending"
+    ? { sync: state, owner }
+    : { sync: null, owner: null };
+}
+
+export function writeMarker(sync: "synced" | "pending", owner: string | null): void {
+  writeKey(STORAGE_KEYS.sync, owner === null ? sync : `${sync}:${owner}`);
 }
 
 export function applyMotionPreference(pref: MotionPreference = readMotionPreference()): void {
@@ -116,9 +128,9 @@ export function storeSound(on: boolean | null): void {
 
 /* ---- profile sync ---- */
 
-let saver: PreferenceSaver | null = null;
-/** Where changes are saved from now on (null: this device only). */
-export function setSaver(next: PreferenceSaver | null): void {
+let saver: { save: PreferenceSaver; owner: string } | null = null;
+/** Where changes are saved from now on, and whose profile that is (null: this device only). */
+export function setSaver(next: { save: PreferenceSaver; owner: string } | null): void {
   saver = next;
 }
 
@@ -135,9 +147,9 @@ export const deviceValues = (): AccountPreferences => ({
 });
 
 export async function push(): Promise<void> {
-  const save = saver;
-  if (!save) return;
-  writeKey(STORAGE_KEYS.sync, "pending");
+  if (!saver) return;
+  const { save, owner } = saver;
+  writeMarker("pending", owner);
   const sent = deviceValues();
   let result: Awaited<ReturnType<PreferenceSaver>>;
   try {
@@ -155,7 +167,7 @@ export async function push(): Promise<void> {
   const now = deviceValues();
   // A newer change made while this one was in flight has its own save; only that one may mark "synced".
   if (now.reduceMotion === sent.reduceMotion && now.soundOn === sent.soundOn) {
-    writeKey(STORAGE_KEYS.sync, "synced");
+    writeMarker("synced", owner);
   }
 }
 
@@ -165,7 +177,8 @@ function changed(): Promise<void> {
   // No profile connected right now. A device that follows a profile (marker set) may simply not have heard
   // from the server yet, or the profile could not be read: keep the change as "pending", so the next load
   // sends it instead of taking the profile's older value back. Signed out, the marker is already clear.
-  if (readSync()) writeKey(STORAGE_KEYS.sync, "pending");
+  const { sync, owner } = readMarker();
+  if (sync) writeMarker("pending", owner);
   return Promise.resolve();
 }
 

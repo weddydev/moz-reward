@@ -1,6 +1,6 @@
 import "server-only";
 import { COUNTRY_CODES } from "@/lib/countries";
-import { customerSearchKind } from "@/lib/customer-admin";
+import { CUSTOMER_NAME_MIN, customerSearchKind } from "@/lib/customer-admin";
 import { newId } from "@/lib/id";
 import { reasonProblem } from "@/lib/shop-admin";
 import type { AdminRole } from "@/server/authz/policies";
@@ -32,7 +32,7 @@ import { openField } from "@/server/security/field-crypto";
 import { fieldKeyring, phoneBlindIndex, profilePhoneContext } from "@/server/security/field-keys";
 import { limitOrThrow } from "@/server/security/rate-limit";
 import { audit } from "@/server/services/audit";
-import { escapeLike } from "@/server/services/customer-search";
+import { foldForLength } from "@/server/services/customer-search";
 import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import { maskPhone, parseMobile } from "@/server/services/phone";
 
@@ -182,11 +182,14 @@ function toMatch(q: string): { kind: CustomerSearchResult["kind"]; match: AdminC
         match: {
           kind: "member",
           memberId: s.memberId,
-          namePattern: s.name ? `%${escapeLike(s.name)}%` : null,
+          nameTerm: s.name,
         },
       };
     case "name":
-      return { kind: "name", match: { kind: "name", namePattern: `%${escapeLike(s.name)}%` } };
+      // Counted as the database reads it: a letter and its accent are one, and would match nearly everyone.
+      return Array.from(foldForLength(s.name).trim()).length < CUSTOMER_NAME_MIN
+        ? { kind: "invalid", match: { kind: "none" } }
+        : { kind: "name", match: { kind: "name", nameTerm: s.name } };
     case "invalid":
       return { kind: "invalid", match: { kind: "none" } };
   }

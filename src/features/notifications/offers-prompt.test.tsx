@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { OFFERS_ACCEPTED_EVENT } from "@/lib/push-support";
 import { LazyWalletOffersPrompt } from "./LazyWalletOffersPrompt";
 import { OffersPrompt } from "./OffersPrompt";
+import { ShopOffersPrompt } from "./ShopOffersPrompt";
 import { WalletOffersPrompt } from "./WalletOffersPrompt";
 
 const { accept, refresh, toast } = vi.hoisted(() => ({
@@ -69,6 +70,40 @@ describe("WalletOffersPrompt", () => {
   it("[P3-07] no shop to ask about: nothing", () => {
     render(<WalletOffersPrompt shop={null} />);
     expect(card()).toBeNull();
+  });
+});
+
+describe("[P5-14] W6: ShopOffersPrompt straight after joining", () => {
+  const prompt = (justJoined: boolean) => (
+    <ShopOffersPrompt
+      shopId="s1"
+      shopName="Bean & Leaf"
+      consent={consent}
+      justJoined={justJoined}
+    />
+  );
+  const card = () => screen.queryByTestId("shop-offers-prompt");
+
+  it("doesn't ask again while the page stays open, also once its data is fetched without the welcome", () => {
+    const { container, rerender } = render(prompt(true));
+    expect(container).toBeEmptyDOMElement();
+    rerender(prompt(false));
+    expect(container).toBeEmptyDOMElement();
+    expect(accept).not.toHaveBeenCalled();
+  });
+
+  it("a join from the shop page itself: the card goes when the welcome comes, and stays away", () => {
+    const { rerender } = render(prompt(false));
+    rerender(prompt(true));
+    expect(card()).toBeNull();
+    rerender(prompt(false));
+    expect(card()).toBeNull();
+  });
+
+  it("asks on the next visit", () => {
+    render(prompt(true)).unmount();
+    render(prompt(false));
+    expect(card()).toHaveTextContent(consent.question);
   });
 });
 

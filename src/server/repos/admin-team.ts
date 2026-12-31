@@ -391,7 +391,7 @@ export async function openRecoveriesOpenedBy(
 
 // ── Worker (system scope) ─────────────────────────────────────────────────────────────────────────────────
 
-/** Every active admin owner's address except `exceptUserIds` (the owner alert, MEDIUM 9; read at send time). */
+/** Every active admin owner's address except `exceptUserIds`, by account ID (the owner alert, MEDIUM 9; read at send time). */
 export async function readOtherOwnerEmails(
   scope: SystemScope,
   exceptUserIds: readonly string[],
@@ -408,6 +408,7 @@ export async function readOtherOwnerEmails(
         isNull(users.erasedAt),
       ),
     )
+    .orderBy(adminMembers.userId)
     .limit(100);
   return rows.map((r) => r.email);
 }

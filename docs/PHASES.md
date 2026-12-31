@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 01:46 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 05:17 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -63,13 +63,20 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Countries, release 1 (IC-1 to IC-3) · live on staging and checked, 29 Dec
 - [x] Rating flow, the shop hears first (W8) · live on staging, 29 Dec; one signed-in try is part of the walk (point 4)
 - [x] Countries, release 2 (IC-4, IC-5, IC-7) · live on staging 31 Dec (`b5045dc40`), public pages, data counts and logs checked; what is left stands under "IC" below
-- [ ] Follow-ups from the top of the list (W6), second batch, 11 lines with the sign-in ones · **built**, reviewed, full gate passed, last test run on CI (31 Dec)
-- [ ] Follow-ups from the top of the list (W6), third batch · **built** (31 Dec), review left; clearing old invite addresses waits for talha.syed's yes
-- [ ] Follow-ups from the top of the list (W6), first batch · **in work**: the "safe to clear" check now also looks at the date of this page (**built**)
+- [x] Follow-ups from the top of the list (W6), second batch, 11 lines with the sign-in ones · on staging 31 Dec (`2e38c7c93`), public pages checked
+- [x] Follow-ups from the top of the list (W6), third batch, 5 lines · on staging 31 Dec, with the second
+- [ ] Old staff invites lose their email address after 30 days (102) · **built**, reviewed, waits for talha.syed's yes
+- [ ] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · **built**, reviewed, all tests green; goes live from 1 Jan (two releases went live on 31 Dec)
+- [ ] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates · **built**, 8 of 10 items, reviewed and tested; goes live with the fourth (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), sixth batch, admin screens · **built**, 6 items, reviewed and tested; goes live with the fourth and fifth (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **built**, 5 of 8 items, reviewed, tests running; the others need a database change (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), eighth batch, security and privacy points moved back from "after" · **built**, 2 of 5 items, one needed only a test; in review and tests; two need a database change (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), ninth batch, Android app · **in work** (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
-  - [ ] Re-sending an owner invite asks for a fresh code (106) · **built**, security review left
-  - [ ] Owners are told when an owner is added, demoted or removed (182) · **open**
-  - [ ] Demo sign-in check covers every team account (109) · **open**
+  - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
+  - [x] Owners are told when an owner is added, demoted or removed (182) · on staging 31 Dec
+  - [x] Demo sign-in check covers every team account (109) · on staging 31 Dec
   - [ ] Signing in with a code while an old session lingers (395) · **open**
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 

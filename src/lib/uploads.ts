@@ -152,17 +152,22 @@ export const listingPublicPrefixOf = (u: { id: string }): string => `public/list
 /** One file name: no directories, no dot segments (a variant key ends `<hash>-<width>.<format>`). */
 const VARIANT_FILE = /^[\w-]+\.(?:avif|webp)$/;
 
+/** Whether a storage key is one processed file of this very upload: its own prefix, then a plain file name. */
+export function isVariantKeyOf(u: UploadKeyRef, key: string): boolean {
+  const prefix = variantPrefixOf(u);
+  return key.startsWith(prefix) && VARIANT_FILE.test(key.slice(prefix.length));
+}
+
 /**
  * The public copy of one of a listing photo's private variants (P4-01 plan §9 MUST 6): the same file name under
  * `public/listings/<uploadId>/`. A key outside the upload's own private prefix is refused, so a corrupt row can never
  * publish another file.
  */
 export function publishedListingKey(uploadId: string, privateKey: string): string {
-  const prefix = variantPrefixOf({ id: uploadId, purpose: "listing", shopId: null });
-  const file = privateKey.startsWith(prefix) ? privateKey.slice(prefix.length) : "";
-  if (!VARIANT_FILE.test(file))
+  const listing: UploadKeyRef = { id: uploadId, purpose: "listing", shopId: null };
+  if (!isVariantKeyOf(listing, privateKey))
     throw new Error(`listing photo ${uploadId}: variant key outside its own prefix`);
-  return `${listingPublicPrefixOf({ id: uploadId })}${file}`;
+  return `${listingPublicPrefixOf(listing)}${privateKey.slice(variantPrefixOf(listing).length)}`;
 }
 
 /** P4-01: the sell form, `/market/sell` (create) and `/market/sell/<listingId>` (edit), uploads listing photos. */

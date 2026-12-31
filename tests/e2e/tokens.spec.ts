@@ -295,9 +295,7 @@ test("[P0-08] AC8: a choice made signed out is saved to the profile at sign-in",
   await expect(page.locator(html)).toHaveAttribute(ATTR, "true");
   // Signed out: kept on this device only.
   expect(await page.evaluate(() => window.localStorage.getItem("moz:motion"))).toBe("reduce");
-  expect(await page.evaluate(() => window.localStorage.getItem("moz:prefs-sync"))).not.toBe(
-    "synced",
-  );
+  expect(await page.evaluate(() => window.localStorage.getItem("moz:prefs-sync"))).toBeNull();
 
   // A new customer: the profile has no choice yet, so the device's choice is sent to it.
   await signInAs("customer");
@@ -305,7 +303,7 @@ test("[P0-08] AC8: a choice made signed out is saved to the profile at sign-in",
   await expect(page.locator(html)).toHaveAttribute(ATTR, "true");
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("moz:prefs-sync")))
-    .toBe("synced");
+    .toMatch(/^synced:/);
 
   // Same account in a browser that never saw the choice: it comes from the profile.
   const other = await browser.newContext({
@@ -361,6 +359,7 @@ test.describe("[P0-08] AC4: focus ring", () => {
     );
   };
 
+  const ON_OBSIDIAN = "rgb(246, 235, 208)"; // --on-obsidian
   const RINGS = `${INK} 2px outline +3px, ${GOLD} 5px halo`;
 
   type Shape = { radius: string; box: { x: number; y: number; width: number; height: number } };
@@ -440,6 +439,34 @@ test.describe("[P0-08] AC4: focus ring", () => {
         animations: "disabled",
         caret: "initial",
       });
+    }
+  });
+
+  test("[P5-14] the ring's outline is light on an obsidian ground, ink on the ground's own edge and in a sheet over it", async ({
+    page,
+  }) => {
+    await openGallery(page);
+    await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.innerHTML = ["m-dark", "m-reward-card", "install-stage"]
+        .map(
+          (c) =>
+            `<div class="${c}" tabindex="0" data-ring="${c}"><p><button data-ring="${c} inside">A</button></p>` +
+            `<div class="overlay-panel"><p><button data-ring="${c} sheet">B</button></p></div></div>`,
+        )
+        .join("");
+      // On the body: inside `main` a part that React still hydrates would find it and complain (#418).
+      document.body.append(box);
+    });
+    const colour = async (name: string): Promise<string> => {
+      const target = page.locator(`[data-ring="${name}"]`);
+      await keyboardFocus(page, target);
+      return target.evaluate((el) => getComputedStyle(el).outlineColor);
+    };
+    for (const ground of ["m-dark", "m-reward-card", "install-stage"]) {
+      expect(await colour(ground), ground).toBe(INK);
+      expect(await colour(`${ground} inside`), `${ground}: a control in it`).toBe(ON_OBSIDIAN);
+      expect(await colour(`${ground} sheet`), `${ground}: a sheet over it`).toBe(INK);
     }
   });
 

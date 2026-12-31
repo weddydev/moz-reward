@@ -107,6 +107,7 @@ export function WalletPage({
                 <WalletStack
                   cards={cards.map((card, i) => ({
                     key: card.membershipId,
+                    path: shopPath(card),
                     card: (
                       <WalletShopCard
                         card={card}
@@ -171,6 +172,8 @@ export function WalletPage({
     </div>
   );
 }
+
+const shopPath = (card: WalletCard): string => `/shops/${card.shopId}`;
 
 function SummaryStrip({
   rewardsReady,
@@ -265,7 +268,7 @@ function WalletShopCard({
       flag={flag}
       render={({ className, children, ...data }) => (
         <TransitionLink
-          href={`/shops/${card.shopId}`}
+          href={shopPath(card)}
           direction="forward"
           hero={{ id: card.shopId, name: card.name, imageUrl: card.logoUrl }}
           wipe="open"

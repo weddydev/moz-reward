@@ -6,6 +6,21 @@ Template:
 
 ```
 
+## 2026-12-31 — P5-14: prefetches go through the proxy, and what a portal layout answers for
+Decision: the matcher in `src/proxy.ts` has no `missing` any more, so a prefetch gets the CSP, `no-store` and a server-set `x-pathname` like every request. A portal layout's gate answers for the exact page only on a page load (`sec-fetch-mode: navigate`, or no such header); on everything the router fetches (prefetch, client navigation, refresh, action) it answers for the portal's root, and a closed Market page is left to the page. The page's own gate decides every time, and under view-as it records the visit.
+Why: the router keeps a layout it fetched and reuses it for the portal's other pages, so one page's refusal must not sit in it. Next hides `next-router-prefetch` from `headers()`, so a prefetch can't be told from a client navigation; `sec-fetch-dest` is no use, because our service worker passes page loads on with `empty`.
+Consequence / revisit when: a client navigation to a page the role may not open shows the refusal inside the portal's shell; every page must keep its own gate, and whoever may open one page of a team portal must be able to open its root (test in `gate.test.ts`).
+Also: a data export is read at most twice at once; a third try is told to wait a minute.
+
+## 2026-12-31 — P5-14: whose sound and motion choices a device holds
+Decision: the sync marker carries the account's tag (`synced:<tag>`, `pending:<tag>`, `cardOwnerTag`), and the server refuses a save whose tag isn't the signed-in account's. The offline shell's "none" is ignored, only there: it is built without a session, so it says nothing about who is signed in; on every other page "none" still clears an account's choices.
+Why: a stale tab or an unsent change could write one person's choices to another's profile, and opening the app offline wiped them.
+Consequence / revisit when: the tag is one-way but not keyed (SHA-256 of a fixed label and the user id), so it is a pseudonymous id: kept in the browser, sent back only with a save, removed at sign-out. A save without a tag (a page open across the deploy) is still accepted.
+
+## 2026-12-31 — P5-14: sounds and "Reduce animations" leave with the account
+Decision: when a session is over (sign-out, account deletion, a session that ended by itself), a device whose choices followed a profile goes back to its own system setting with sounds on. Choices no profile holds (made signed out, or by staff) stay on the device. Changes P0-08's "signed out → device-only" and P5-14's "device preferences stay".
+Why: on a shared phone the next person got the last one's choices, and an unsent one could be saved to their profile. The profile keeps them, so signing in again brings them back; nothing new is stored.
+
 ## 2026-12-30 — Legal time limits before countries release 2 (IC-4, IC-5; migration 0167)
 
 Decision: a data request is due after one calendar month or 30 days, whichever is sooner, in every country. A closed shop's saved tax number goes with its receipts, 30 days after closing; a restricted shop's owner can remove it but not save one. The Privacy Policy no longer promises word in the app before every change, only before a new purpose (in the app or by email).

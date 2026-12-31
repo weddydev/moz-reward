@@ -6,6 +6,7 @@ import { TextField } from "@/components/ui/TextField";
 import { mobileFieldCopy } from "@/lib/mobile-copy";
 import { useHydrated } from "@/lib/use-hydrated";
 import { NAME_MAX } from "./profile-input";
+import type { KeyboardEvent } from "react";
 
 export type ProfileField = "fullName" | "phone" | "birthday" | "over13";
 export type ProfileErrors = Partial<Record<ProfileField, string>>;
@@ -38,6 +39,18 @@ export const PROFILE_FIELD_ORDER: readonly ProfileField[] = [
   "birthday",
   "over13",
 ];
+
+/**
+ * Enter does what the keyboard's "Next" key says: the next field, not the form (W6). Not while an input method is
+ * composing: that Enter picks the word.
+ */
+const nextOnEnter =
+  (next: ProfileField) =>
+  (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    document.getElementById(PROFILE_FIELD_IDS[next])?.focus();
+  };
 
 /** An empty Day or Month: the label above already names it, and "Choose" doesn't fit the day column at 320. */
 const UNSET = "–";
@@ -96,6 +109,7 @@ export function ProfileFields({
         autoComplete="name"
         autoCapitalize="words"
         enterKeyHint="next"
+        onKeyDown={nextOnEnter("phone")}
         maxLength={NAME_MAX}
         value={value.fullName}
         disabled={!hydrated}
@@ -112,6 +126,7 @@ export function ProfileFields({
         inputMode="tel"
         autoComplete="tel"
         enterKeyHint="next"
+        onKeyDown={nextOnEnter("birthday")}
         maxLength={20}
         value={value.phone}
         disabled={!hydrated}

@@ -1,4 +1,5 @@
 import { expect, newClientIp, test, testApiHeaders } from "./support/test";
+import type { Page } from "@playwright/test";
 
 /**
  * P0-12 step F (production build): default portal per role (C-02), signed-in staff on the staff sign-in page
@@ -97,6 +98,11 @@ test.describe("[P0-12] C-24 admin IP allowlist (test-only per-request list)", ()
       page.getByRole("heading", { name: "You don't have access to this page" }),
     ).toBeVisible();
     await expect(page.locator("[data-portal]")).toHaveCount(0);
+    // [P5-14] The way on is not the admin portal, which would refuse them again.
+    const wayOn = page.getByRole("link", { name: "Go to my home page" });
+    await expect(wayOn).toHaveAttribute("href", "/wallet");
+    await wayOn.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeVisible();
 
     await page.setExtraHTTPHeaders(allowlisted("203.0.113.20"));
     const on = await page.goto("/admin/system");
@@ -127,4 +133,52 @@ test.describe("[P0-12] C-24 admin IP allowlist (test-only per-request list)", ()
     expect(onList.status()).toBe(200);
     await api.dispose();
   });
+});
+
+/**
+ * The router keeps the layout of a page it prefetched and reuses it for the portal's other pages, so a refusal of one
+ * page must never sit in it. The prefetch comes from outside the portal: only then is its layout fetched too.
+ */
+test.describe("[P5-14] a refused page that was prefetched shuts no other page", () => {
+  type Router = { prefetch(path: string): void; push(path: string): void };
+  const route = (page: Page, how: keyof Router, to: string): Promise<void> =>
+    page.evaluate(
+      ([h, path]) => {
+        (window as unknown as { next: { router: Router } }).next.router[h](path);
+      },
+      [how, to] as const,
+    );
+
+  for (const [role, refused, open, heading] of [
+    ["staff", "/dashboard/settings", "/dashboard/requests", "Requests"],
+    ["admin_support", "/admin/audit", "/admin/shops", "Shops"],
+    [null, "/me", "/offers", "Offers"],
+  ] as const) {
+    test(`[P5-14] ${role ?? "a visitor"}: ${refused} prefetched, then ${open} opens`, async ({
+      page,
+      signInAs,
+    }) => {
+      if (role) await signInAs(role);
+      await page.goto("/privacy", { waitUntil: "networkidle" });
+      const prefetched = page.waitForResponse(
+        (r) =>
+          new URL(r.url()).pathname === refused &&
+          r.request().headers()["next-router-prefetch"] !== undefined,
+      );
+      await route(page, "prefetch", refused);
+      const answer = await prefetched;
+      expect(answer.headers()["content-security-policy"]).toContain("'nonce-");
+      await answer.finished();
+      await route(page, "push", open);
+      await expect(page).toHaveURL(new RegExp(`${open}$`));
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      // The refused page itself stays refused.
+      await route(page, "push", refused);
+      if (role)
+        await expect(
+          page.getByRole("heading", { name: "You don't have access to this page" }),
+        ).toBeVisible();
+      else await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Fme$/);
+    });
+  }
 });

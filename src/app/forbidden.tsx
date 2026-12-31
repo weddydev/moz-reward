@@ -1,16 +1,14 @@
 import { Lock } from "lucide-react";
-import { defaultPortalPath } from "@/features/portal/routes";
 import { StandaloneStatePage } from "@/features/portal/StateBody";
-import { currentPrincipal } from "@/server/authz/principal";
+import { forbiddenHome } from "@/server/portal/gate";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "No access" };
 
-/** The signed-in user's own portal; the public home page if that can't be worked out. */
+/** A portal that lets this user in (`forbiddenHome`); the public home page if that can't be worked out. */
 async function homePath(): Promise<string> {
   try {
-    const p = await currentPrincipal();
-    return p ? defaultPortalPath(p) : "/";
+    return await forbiddenHome();
   } catch {
     return "/";
   }

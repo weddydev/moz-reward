@@ -64,6 +64,13 @@ function blockStorage(): void {
 const attr = (): string | null => document.documentElement.getAttribute(MOTION_ATTRIBUTE);
 const saved = (): PreferenceSaver => vi.fn(async () => ({ ok: true as const, saved: true }));
 const NO_CHOICE: AccountPreferences = { reduceMotion: null, soundOn: null };
+/** The server's answer for one person's account, unless the test says whose. */
+const connectAs = (
+  account: AccountPreferences | "none" | "unknown",
+  save: PreferenceSaver,
+  owner = "tag-a",
+): Promise<void> =>
+  connectAccount(typeof account === "string" ? account : { ...account, owner }, save);
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -300,29 +307,29 @@ describe("[P0-08] reconcile (device vs profile)", () => {
 describe("[P0-08] profile sync", () => {
   it("a fresh device adopts the profile and marks itself synced, without saving", async () => {
     const save = saved();
-    await connectAccount({ reduceMotion: true, soundOn: false }, save);
+    await connectAs({ reduceMotion: true, soundOn: false }, save);
     expect(attr()).toBe("true");
     expect(readMotionPreference()).toBe("reduce");
     expect(readSoundPreference()).toBe(false);
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
     expect(save).not.toHaveBeenCalled();
   });
 
   it("a signed-out choice is saved to a profile that has none", async () => {
     await setMotionPreference("reduce");
     const save = saved();
-    await connectAccount(NO_CHOICE, save);
+    await connectAs(NO_CHOICE, save);
     expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: true, soundOn: null });
     expect(readMotionPreference()).toBe("reduce");
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
   });
 
   it("a change while signed in is saved", async () => {
     const save = saved();
-    await connectAccount(NO_CHOICE, save);
+    await connectAs(NO_CHOICE, save);
     await setSoundPreference(false);
     expect(save).toHaveBeenLastCalledWith({ reduceMotion: null, soundOn: false });
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
   });
 
   it.each([
@@ -330,18 +337,18 @@ describe("[P0-08] profile sync", () => {
     ["answers with an error (500)", () => Promise.resolve({ ok: false as const })],
   ])("save %s: the device keeps the choice and sends it on the next page load", async (_, impl) => {
     const failing: PreferenceSaver = vi.fn(impl);
-    await connectAccount(NO_CHOICE, failing);
+    await connectAs(NO_CHOICE, failing);
     await setMotionPreference("reduce");
     expect(attr()).toBe("true");
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-a");
 
     // Next page load: the profile still has the old value; the device's unsent change wins.
     resetPreferencesForTest();
     const save = saved();
-    await connectAccount({ reduceMotion: false, soundOn: null }, save);
+    await connectAs({ reduceMotion: false, soundOn: null }, save);
     expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: true, soundOn: null });
     expect(readMotionPreference()).toBe("reduce");
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
   });
 
   it("an older save finishing after a newer change does not mark the device synced", async () => {
@@ -350,18 +357,18 @@ describe("[P0-08] profile sync", () => {
       .fn<PreferenceSaver>()
       .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
       .mockImplementationOnce(() => Promise.reject(new TypeError("offline")));
-    await connectAccount(NO_CHOICE, save);
+    await connectAs(NO_CHOICE, save);
     const first = setMotionPreference("reduce");
     await setMotionPreference("full"); // its save fails
     finishFirst({ ok: true, saved: true });
     await first;
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-a");
   });
 
   it("no customer profile (staff, admin): device-only, no error, no further saves", async () => {
     const save: PreferenceSaver = vi.fn(async () => ({ ok: true as const, saved: false }));
     await setMotionPreference("reduce");
-    await connectAccount(NO_CHOICE, save);
+    await connectAs(NO_CHOICE, save);
     expect(localStorage.getItem(STORAGE_KEYS.sync)).toBeNull();
     await setMotionPreference("full");
     expect(save).toHaveBeenCalledTimes(1);
@@ -370,38 +377,101 @@ describe("[P0-08] profile sync", () => {
 
   it("signed out: nothing is saved and the device forgets it was synced", async () => {
     const save = saved();
-    await connectAccount({ reduceMotion: true, soundOn: null }, save);
-    await connectAccount("none", save);
+    await connectAs({ reduceMotion: true, soundOn: null }, save);
+    await connectAs("none", save);
     await setMotionPreference("full");
     expect(save).not.toHaveBeenCalled();
     expect(localStorage.getItem(STORAGE_KEYS.sync)).toBeNull();
     expect(readMotionPreference()).toBe("full"); // kept on the device
   });
 
+  it("[P5-14] signed out: the last person's choices go, an unsent one too, and the next account gets its own", async () => {
+    mockSystem(true);
+    const save = saved();
+    await connectAs({ reduceMotion: false, soundOn: false }, save);
+    resetPreferencesForTest();
+    await connectAs("unknown", save);
+    await setMotionPreference("full"); // pending
+    await connectAs("none", save);
+    expect(localStorage.length).toBe(0);
+    expect(readMotionPreference()).toBe("system");
+    expect(isReducedMotion()).toBe(true); // the system's own setting still counts
+    expect(attr()).toBeNull();
+    expect(readSoundPreference()).toBe(true);
+    await connectAs(NO_CHOICE, save);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(["pending", "synced"])(
+    "[P5-14] another account signs in with no signed-out page between: it gets its own choices (%s)",
+    async (state) => {
+      await connectAs(NO_CHOICE, state === "synced" ? saved() : async () => ({ ok: false }));
+      await setMotionPreference("reduce");
+      await setSoundPreference(false);
+      expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe(`${state}:tag-a`);
+      resetPreferencesForTest();
+      const save = saved();
+      await connectAs({ reduceMotion: false, soundOn: null }, save, "tag-b");
+      expect(save).not.toHaveBeenCalled();
+      expect(readMotionPreference()).toBe("full");
+      expect(localStorage.getItem(STORAGE_KEYS.sound)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-b");
+    },
+  );
+
+  it("[P5-14] an unsent change keeps its owner through a page that can't read the profile", async () => {
+    localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-a");
+    await connectAs("unknown", saved());
+    await setSoundPreference(false);
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-a");
+  });
+
+  it("[P5-14] a marker from before owners had a tag still works, and gets one", async () => {
+    localStorage.setItem(STORAGE_KEYS.motion, "reduce");
+    localStorage.setItem(STORAGE_KEYS.sync, "pending");
+    const save = saved();
+    await connectAs(NO_CHOICE, save);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: true, soundOn: null });
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
+    localStorage.setItem(STORAGE_KEYS.sync, "synced");
+    await connectAs({ reduceMotion: false, soundOn: null }, save);
+    expect(readMotionPreference()).toBe("full");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
+  });
+
+  it("[P5-14] signed out: a choice no profile ever held stays on the device", async () => {
+    const save = saved();
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    await connectAs("none", save);
+    expect(readMotionPreference()).toBe("reduce");
+    expect(readSoundPreference()).toBe(false);
+  });
+
   it("a change made while the profile can't be reached is kept and sent on the next load", async () => {
     // The device follows a profile that says "reduce".
     const save = saved();
-    await connectAccount({ reduceMotion: true, soundOn: null }, save);
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    await connectAs({ reduceMotion: true, soundOn: null }, save);
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
     // Next page load: the profile can't be read (or ApplyPreferences has not mounted yet): no saver.
     resetPreferencesForTest();
-    await connectAccount("unknown", save);
+    await connectAs("unknown", save);
     await setMotionPreference("full");
     expect(save).not.toHaveBeenCalled();
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-a");
     // The load after that: the device's newer choice wins over the profile's old one and is sent.
     resetPreferencesForTest();
-    await connectAccount({ reduceMotion: true, soundOn: null }, save);
+    await connectAs({ reduceMotion: true, soundOn: null }, save);
     expect(readMotionPreference()).toBe("full");
     expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: false, soundOn: null });
-    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced");
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-a");
   });
 
   it("profile unreadable: nothing changes", async () => {
     await setMotionPreference("reduce");
     localStorage.setItem(STORAGE_KEYS.sync, "pending");
     const save = saved();
-    await connectAccount("unknown", save);
+    await connectAs("unknown", save);
     expect(save).not.toHaveBeenCalled();
     expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending");
     expect(readMotionPreference()).toBe("reduce");

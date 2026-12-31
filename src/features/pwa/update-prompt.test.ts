@@ -264,6 +264,17 @@ describe("[P5-02] update prompt", () => {
     expect(reg.update).toHaveBeenCalledTimes(1);
   });
 
+  it("[P5-14] a version that began to wait without this tab being told is offered when the tab comes back", () => {
+    reg.waiting = new FakeWorker(); // WebKit: no `updatefound` in the second tab (CI 50119547220)
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(offered()).toBe(0);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(offered()).toBe(1);
+    expect(reg.update).not.toHaveBeenCalled(); // still at most hourly
+  });
+
   it("[P5-02] stopped (another portal's shell takes over): the toast goes and nothing is heard", () => {
     const worker = arrive();
     stop();

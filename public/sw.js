@@ -294,7 +294,7 @@ async function snapshotResponse(/** @type {Request} */ req, /** @type {string} *
     // A refused delete must not cost the page its answer.
     await forgetPerson().catch(() => undefined);
   } else if (res.status === 403 || res.status === 404) {
-    await caches.delete(cacheOf(url)).catch(() => false);
+    await dropCache(cacheOf(url)).catch(() => undefined);
   } else if (url === CARD_URL && (res.status === 429 || res.status >= 500)) {
     // Rate limited or a server error: the kept card only while its QR token is still good. The Wallet has none.
     const hit = await servable(url);
@@ -339,20 +339,33 @@ async function keepSnapshot(
   await claimPhotos(of);
   const name = cacheOf(url);
   await (await caches.open(name)).put(url, copy);
-  if (!allowed()) await caches.delete(name);
+  if (!allowed()) await dropCache(name);
 }
 
 /**
  * The account has ended on this phone (`next`: the one signed in instead, null for nobody): nothing of it stays, and
- * nothing still on its way is stored. Every cache is tried; rejects when the phone refused to delete one.
+ * nothing still on its way is stored. Every cache is tried; rejects when the phone refused to empty one.
  */
 async function forgetPerson(/** @type {string | null} */ next = null) {
   generation += 1;
   owner = next;
   photosOf = undefined;
   closing = closeNotifications();
-  const gone = await Promise.allSettled(PERSONAL_CACHES.map((name) => caches.delete(name)));
+  const gone = await Promise.allSettled(PERSONAL_CACHES.map((name) => dropCache(name)));
   if (gone.some((r) => r.status === "rejected")) throw new Error("a cache could not be deleted");
+}
+
+/**
+ * Deletes a personal cache; when the phone refuses that, what is in it goes one by one, so a worker that starts later
+ * (and has heard of nobody) finds nothing of the last person to serve. Rejects only when that is refused too.
+ */
+async function dropCache(/** @type {string} */ name) {
+  try {
+    await caches.delete(name);
+  } catch {
+    const cache = await caches.open(name);
+    for (const key of await cache.keys()) await cache.delete(key);
+  }
 }
 
 /** The last `closeNotifications`: a message event waits for it, the page's answer doesn't. */
@@ -399,7 +412,7 @@ async function claimPhotos(/** @type {string} */ tag) {
     const hit = await keptSnapshot(url);
     if (hit && (await hit.json()).owner === tag) samePerson = true;
   }
-  if (!samePerson) await caches.delete(IMAGE_CACHE);
+  if (!samePerson) await dropCache(IMAGE_CACHE);
   photosOf = tag;
 }
 
@@ -439,7 +452,7 @@ async function keepPhoto(
   // `put` moves a refreshed photo to the end: the first ones are the longest unseen.
   const keys = await cache.keys();
   for (const key of keys.slice(0, Math.max(keys.length - IMAGE_LIMIT, 0))) await cache.delete(key);
-  if (startedIn !== generation) await caches.delete(IMAGE_CACHE);
+  if (startedIn !== generation) await dropCache(IMAGE_CACHE);
 }
 
 /** The response with every original header (CSP, nosniff, no-store) plus the time it arrived. */
@@ -468,7 +481,7 @@ async function keptSnapshot(/** @type {string} */ url) {
   } catch {
     // Unreadable: dropped below.
   }
-  await caches.delete(name);
+  await dropCache(name);
   return null;
 }
 

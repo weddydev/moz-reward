@@ -413,6 +413,33 @@ test.describe("[P1-08] pour edge cases land on the final state at once", () => {
   });
 });
 
+test("[P5-14] before the page's scripts arrive the mould is empty, never full: <html data-js> hides the gold", async ({
+  page,
+  signInAs,
+}) => {
+  const me = await signInAs("customer");
+  const { shopId } = await seedVault(page.request, me.userId, { progressGold: 720 });
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/_next\/static\/chunks\/.*\.js(\?.*)?$/, async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(`/vault/${shopId}`, { waitUntil: "commit" });
+  const fill = ingot(page).locator('[data-ingot-part="fill"]');
+  await expect(ingot(page)).toHaveAttribute("data-ingot-state", "pending");
+  await expect(fill).toHaveCSS("opacity", "0");
+  // Without the mark (scripts off) the final picture shows.
+  await page.evaluate(() => {
+    document.documentElement.removeAttribute("data-js");
+  });
+  await expect(fill).toHaveCSS("opacity", "1");
+  release();
+  await expect(ingot(page)).toHaveAttribute("data-ingot-state", "done", { timeout: 30_000 });
+});
+
 test("[P1-08] reduced motion: the static ingot, no pour at all", async ({ page, signInAs }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const me = await signInAs("customer");

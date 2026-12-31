@@ -6,7 +6,13 @@ import {
   STAFF_SESSION_MAX_MS,
 } from "@/server/authz/policies";
 import { parseAdminAllowlist } from "@/server/security/admin-allowlist";
-import { decideRouteGate, layoutRoute, pickActiveShop, viewAsEntity } from "./decide";
+import {
+  decideRouteGate,
+  layoutRoute,
+  pickActiveShop,
+  reachableHome,
+  viewAsEntity,
+} from "./decide";
 
 const NOW = new Date("2026-11-12T12:00:00Z");
 const SHOP_A = "0b8a9c2e-1d3f-4a5b-8c6d-7e8f9a0b1c2d";
@@ -347,6 +353,44 @@ describe("[P0-12] decideRouteGate: admin routes", () => {
     ).toEqual({ kind: "forbidden" });
   });
 });
+describe("[P5-14] reachableHome: the 403 page's way on never leads to another 403", () => {
+  const home = (p: Principal, opts: { shopCookie?: string; allowlist?: string } = {}) => {
+    const parsed = parseAdminAllowlist(opts.allowlist);
+    if (!parsed.ok) throw new Error(parsed.error);
+    return reachableHome({
+      principal: p,
+      shopCookie: opts.shopCookie,
+      now: NOW,
+      allowlist: parsed.list,
+      sitePrivate: false,
+    });
+  };
+
+  it("is the default portal when that portal lets them in", () => {
+    expect(home(principal({ adminRole: "moderator" }))).toBe("/admin");
+    expect(home(principal({ shopRoles: [staffOf(SHOP_A)] }))).toBe("/dashboard");
+    expect(home(principal())).toBe("/wallet");
+  });
+  it("an off-list admin goes to the wallet, or to their shop when they work in one", () => {
+    const offList = { allowlist: "198.51.100.0/24" };
+    expect(home(principal({ adminRole: "owner" }), offList)).toBe("/wallet");
+    expect(home(principal({ adminRole: "owner", shopRoles: [ownerOf(SHOP_A)] }), offList)).toBe(
+      "/dashboard",
+    );
+  });
+  it("a portal that only asks for a step first (sign in again, authenticator) is still home", () => {
+    expect(home(principal({ adminRole: "support", mfaVerified: false }))).toBe("/admin");
+    expect(
+      home(
+        principal({
+          shopRoles: [staffOf(SHOP_A)],
+          sessionCreatedAt: new Date(NOW.getTime() - STAFF_SESSION_MAX_MS - 1),
+        }),
+      ),
+    ).toBe("/dashboard");
+  });
+});
+
 describe("[P0-12] layoutRoute", () => {
   it("gates the table route the path belongs to (deeper paths → their parent item)", () => {
     expect(layoutRoute("shop", "/dashboard/settings")?.path).toBe("/dashboard/settings");

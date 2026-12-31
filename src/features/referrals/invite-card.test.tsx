@@ -79,7 +79,8 @@ describe("[P3-11] invite card", () => {
   });
 
   it("copies the link; without a share sheet there is no Share button; a refused copy says how else to copy", async () => {
-    writeText.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+    writeText.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined);
+    writeText.mockRejectedValueOnce(new Error("denied"));
     await renderCard("ABCDEFGH23");
     expect(screen.queryByTestId("invite-share")).toBeNull();
     await act(async () => {
@@ -87,6 +88,14 @@ describe("[P3-11] invite card", () => {
     });
     expect(writeText).toHaveBeenCalledWith("https://moz.example/s/ABC234?ref=ABCDEFGH23");
     expect(screen.getByTestId("invite-status").textContent).toBe("Link copied.");
+    // W6: pressed again, the line stays as it is, so it is said again for a screen reader.
+    const said = vi.fn();
+    document.addEventListener("say", said);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("invite-copy"));
+    });
+    document.removeEventListener("say", said);
+    expect(said).toHaveBeenCalledTimes(1);
     await act(async () => {
       fireEvent.click(screen.getByTestId("invite-copy"));
     });

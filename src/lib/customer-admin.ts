@@ -45,7 +45,8 @@ export function signInErrorMessage(params: URLSearchParams): string | null {
 
 /** Longest email we accept anywhere (RFC 5321 path limit). */
 const MAX_EMAIL = 254;
-const NAME_MIN = 2;
+/** The fewest characters a name search takes (the server counts them again without accents). */
+export const CUSTOMER_NAME_MIN = 2;
 const NAME_MAX = 80;
 
 export type CustomerSearch =
@@ -63,7 +64,7 @@ export type CustomerSearch =
  */
 export function customerSearchKind(input: string): CustomerSearch {
   const text = input.trim();
-  if (text.length < NAME_MIN || text.length > MAX_EMAIL) return { kind: "invalid" };
+  if (text.length < CUSTOMER_NAME_MIN || text.length > MAX_EMAIL) return { kind: "invalid" };
   if (text.includes("@")) {
     const email = text.toLowerCase();
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)

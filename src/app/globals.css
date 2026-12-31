@@ -224,6 +224,17 @@
 }
 
 /*
+ * On an obsidian ground the ink outline can't be seen (1.03:1), so what sits inside one draws it in the ground's text
+ * colour (over 15:1). The ground itself lies on the page and keeps ink, and so does a light sheet opened from inside.
+ */
+:is(.m-dark, .m-reward-card, .install-stage) > * {
+  --focus: var(--on-obsidian);
+}
+.overlay-panel {
+  --focus: var(--ink);
+}
+
+/*
  * An overlay panel or popover takes focus only programmatically, on open; it is not a control, so it draws no
  * ring (and its shadow never changes, so nothing but transform/opacity animates when it opens).
  */
@@ -240,6 +251,30 @@
 :is([data-route-content], main) h1[tabindex="-1"]:focus-visible {
   outline: none;
   box-shadow: none;
+}
+
+/*
+ * A whole-page state (not found, an error) inside a portal's shell is centred in the content area, above the dock: the
+ * area and the route's wrapper become columns only then, so the state's own `flex-1` has a height to fill. Long or
+ * enlarged text makes the area taller, as on any page.
+ */
+main:has([data-state-body]),
+main:has([data-state-body]) > [data-route-content] {
+  display: flex;
+  flex-direction: column;
+}
+main:has([data-state-body]) > [data-route-content] {
+  flex: 1;
+}
+
+/*
+ * An error raised over an open dialog (Toast.tsx puts the stack in the top layer) sits at the top of the screen: at the
+ * bottom it hid the sheet's or panel's own button, the one to try again with. Other toasts keep their place, as the
+ * dialog mostly closes with them.
+ */
+[popover]:has([data-tone="error"]) > .m-toasts {
+  top: calc(20px + env(safe-area-inset-top, 0px));
+  bottom: auto;
 }
 
 /*
@@ -449,13 +484,13 @@
   }
   /* More content below the fold (Overlay.tsx sets data-overflow): fade the last 32px as a scroll cue (P1-A DES-M2).
      A mask, not an overlay element, so nothing covers the content or catches taps; no motion involved. */
-  .overlay-body[data-overflow] {
+  :is(.overlay-body, .scroll-cue)[data-overflow] {
     mask-image: linear-gradient(to bottom, black calc(100% - 32px), transparent);
   }
-  .overlay-body[data-scrolled] {
+  :is(.overlay-body, .scroll-cue)[data-scrolled] {
     mask-image: linear-gradient(to bottom, transparent, black 20px);
   }
-  .overlay-body[data-overflow][data-scrolled] {
+  :is(.overlay-body, .scroll-cue)[data-overflow][data-scrolled] {
     mask-image: linear-gradient(
       to bottom,
       transparent,

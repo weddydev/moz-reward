@@ -852,7 +852,11 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
     const b = await newAdmin("owner", "Bo Alert");
     await onlyOwners([owner.userId, a.user.id, b.user.id], async () => {
       const read = systemScope("W6 tests: the order the owners are mailed in");
-      const [first, second] = await readOtherOwnerEmails(read, [owner.userId]);
+      const [first, second, ...rest] = await readOtherOwnerEmails(read, [owner.userId]);
+      expect(rest).toEqual([]);
+      // Always the same order (by account ID), on every retry.
+      const byId = [a.user, b.user].sort((x, y) => (x.id < y.id ? -1 : 1)).map((u) => u.email);
+      expect([first, second]).toEqual(byId);
       if (!first || !second) throw new Error("two other owners expected");
       hooks.mailDownFor = first;
       await expect(

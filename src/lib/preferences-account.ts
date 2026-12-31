@@ -7,15 +7,16 @@ import {
   notify,
   type PreferenceSaver,
   push,
-  readSync,
+  readMarker,
   reread,
   setSaver,
   storeMotion,
   storeSound,
   STORAGE_KEYS,
   type SyncState,
-  writeKey,
+  writeMarker,
 } from "./preferences";
+import { forgetAccountPreferences } from "./preferences-forget";
 
 /**
  * The device's preferences against the signed-in customer's profile, the system setting and other tabs. Nothing here
@@ -69,19 +70,23 @@ export function reconcile(device: DevicePreferences, account: AccountPreferences
 export function connectAccount(account: AccountState, save: PreferenceSaver): Promise<void> {
   if (account === "unknown") return Promise.resolve(); // couldn't read the profile: change nothing
   if (account === "none") {
+    // Also a session that ended by itself: the next person on this phone gets none of the last one's choices.
     setSaver(null);
-    writeKey(STORAGE_KEYS.sync, null);
+    forgetAccountPreferences();
     return Promise.resolve();
   }
-  setSaver(save);
-  const plan = reconcile({ ...deviceValues(), sync: readSync() }, account);
+  setSaver({ save, owner: account.owner });
+  // Somebody else's choices, with no signed-out page in between (a sign-in link opened in the same browser).
+  const { owner } = readMarker();
+  if (owner !== null && owner !== account.owner) forgetAccountPreferences();
+  const plan = reconcile({ ...deviceValues(), sync: readMarker().sync }, account);
   if (plan.adopt) {
     storeMotion(motionFromAccount(plan.adopt.reduceMotion));
     storeSound(plan.adopt.soundOn);
     notify();
   }
   if (plan.push) return push();
-  writeKey(STORAGE_KEYS.sync, "synced");
+  writeMarker("synced", account.owner);
   return Promise.resolve();
 }
 

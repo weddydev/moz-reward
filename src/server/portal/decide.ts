@@ -151,11 +151,34 @@ export function decideRouteGate(input: {
     }
   }
 }
+
+/**
+ * Where the 403 page sends a signed-in user: their first portal (admin, shop, then the wallet) whose gate doesn't
+ * refuse them, so the way on is never another 403 (an admin away from the allowed addresses). A portal that asks for
+ * a step first (sign in again, set up an authenticator) still counts. A link only: the target's gate decides.
+ */
+export function reachableHome(
+  input: Omit<Parameters<typeof decideRouteGate>[0], "route" | "principal" | "viewAs"> & {
+    principal: Principal;
+  },
+): string {
+  const { principal: p } = input;
+  const portals: Portal[] = [
+    ...(p.adminRole ? (["admin"] as const) : []),
+    ...(p.shopRoles.length > 0 ? (["shop"] as const) : []),
+  ];
+  const open = portals.find((portal) => {
+    const route = routeByPath(PORTAL_ROOT[portal]);
+    return route !== undefined && decideRouteGate({ ...input, route }).kind !== "forbidden";
+  });
+  return PORTAL_ROOT[open ?? "customer"];
+}
+
 /**
  * The route a portal's group layout gates (P0-12). The proxy forwards the request path as `x-pathname`
  * (overwriting any client value); the layout gates the **table route** that path belongs to, so a deny lands
  * above the loading boundary as a real 403 / 307, and the path used (incl. `returnTo`) is the table's literal,
- * never the header's text. A missing header (prefetches skip the proxy) or a path outside this portal falls
+ * never the header's text. No path (what the router fetches, see `gatePortalLayout`) or a path outside this portal falls
  * back to the portal root (every role of the portal) for shop and admin, and to no layout gate for the
  * customer portal, whose public pages share the layout. The page gate is the control in every case.
  */

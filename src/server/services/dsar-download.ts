@@ -4,14 +4,16 @@ import { DSAR_DOWNLOAD_PATH, dsarFileName } from "@/lib/dsar";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { type CustomerScope, publicScope, type PublicScope } from "@/server/authz/scope";
+import type { Transaction } from "@/server/db/client";
 import { env } from "@/server/env";
 import { AppError, isAppError } from "@/server/errors";
-import { privateStorage } from "@/server/integrations/storage";
-import { dsarFileKey } from "@/server/jobs/dsar-export-job";
+import { ObjectTooLarge, privateStorage } from "@/server/integrations/storage";
+import { DSAR_MAX_BYTES, dsarFileKey } from "@/server/jobs/dsar-export-job";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
 import { takeDsarDownload } from "@/server/repos/data-requests";
 import { readUrlencodedForm } from "@/server/security/body";
+import { takeCountedPlace } from "@/server/security/counted-places";
 import { FILE_CSP } from "@/server/security/headers";
 import { ipLimit, limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { assertSameOrigin, clientIp } from "@/server/security/request";
@@ -33,6 +35,13 @@ export const DSAR_DOWNLOAD_LIMITS = {
   ip: { max: 20, windowSec: 60 },
   user: { max: 10, windowSec: 600 },
 } as const;
+
+/**
+ * Reads of one export at once (P5-14): each holds the whole zip in memory. Two, so a double click still works. A place
+ * is given back when its read ends; one lost with the server frees itself after `ttlSec`, which is longer than a read
+ * can take (the storage timeout is 15 s).
+ */
+const READS_AT_ONCE = { max: 2, ttlSec: 60 } as const;
 
 const NO_STORE = { "Cache-Control": "private, no-store" } as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -60,36 +69,95 @@ function reasonFor(err: AppError): Reason {
 const sha256Hex = (token: string): string =>
   createHash("sha256").update(token, "utf8").digest("hex");
 
+type Taker = CustomerScope | PublicScope;
+
+/** The definer's answer for this caller, with a key this request's file can have; anything else is NOT_FOUND. */
+async function takeIn(
+  tx: Transaction,
+  scope: Taker,
+  requestId: string,
+  tokenHash: string | null,
+): Promise<{ fileKey: string; downloads: number }> {
+  const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
+  if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
+    throw new AppError("NOT_FOUND");
+  return taken;
+}
+
+/** Asks the definer which file this caller may have now, and rolls its count back: nothing is used up or held. */
+async function allowedFileKey(
+  scope: Taker,
+  requestId: string,
+  tokenHash: string | null,
+): Promise<string> {
+  const asked: { fileKey?: string } = {};
+  const undo = new Error("dsar download: asked only, rolled back");
+  try {
+    await transaction(scope, async (tx) => {
+      asked.fileKey = (await takeIn(tx, scope, requestId, tokenHash)).fileKey;
+      throw undo;
+    });
+  } catch (err) {
+    if (err !== undo) throw err;
+  }
+  if (!asked.fileKey) throw new AppError("NOT_FOUND");
+  return asked.fileKey;
+}
+
+/** The export's file, never more than the job can have written; a bigger one is no export of ours. */
+async function readExport(fileKey: string): Promise<Buffer> {
+  try {
+    const file = await privateStorage.get(fileKey, DSAR_MAX_BYTES);
+    if (!file) throw new AppError("NOT_FOUND");
+    return file.body;
+  } catch (err) {
+    if (!(err instanceof ObjectTooLarge)) throw err;
+    log().error({ err }, "dsar download: the stored export is over the size cap");
+    throw new AppError("FORBIDDEN");
+  }
+}
+
 /**
  * Takes one download and returns the zip: NOT_FOUND for an unknown, foreign, expired, used-up or swept export,
  * and for a stored key that isn't the one this request's file can have.
  */
 async function take(
-  scope: CustomerScope | PublicScope,
+  scope: Taker,
   requestId: string,
   tokenHash: string | null,
   ip: string,
 ): Promise<{ body: Buffer; fileName: string }> {
-  // [L9] One transaction: the count, the storage read and the audit row. A file that is gone or a storage failure
-  // rolls the count back, so a download is used up only when the zip was really read (the row stays locked for the
-  // read; the per-IP and per-user limits bound how many wait).
-  const stored = await transaction(scope, async (tx) => {
-    const taken = await takeDsarDownload(scope, requestId, tokenHash, tx);
-    if (!taken || taken.fileKey !== dsarFileKey({ userId: taken.userId, id: requestId }))
-      throw new AppError("NOT_FOUND");
-    const file = await privateStorage.get(taken.fileKey);
-    if (!file) throw new AppError("NOT_FOUND");
-    await audit(tx, {
-      actor: scope,
-      action: "data_request.downloaded",
-      entity: "data_request",
-      entityId: requestId,
-      meta: { via: tokenHash ? "link" : "account", downloads: taken.downloads },
-      ip,
-    });
-    return file;
+  // [L9] A download is used up only when the zip was really read, and no row lock or connection is held for the
+  // read (it can take the storage timeout): ask, read, then count and audit in one transaction. That second answer
+  // decides: used up, expired, erased or swept in between, and the bytes are dropped.
+  const fileKey = await allowedFileKey(scope, requestId, tokenHash);
+  // Only a caller the database allows gets this far, so nobody else can use up an export's places.
+  const place = await takeCountedPlace({
+    key: `${env().REDIS_KEY_PREFIX}dsar-read:${requestId}`,
+    max: READS_AT_ONCE.max,
+    ttlSec: READS_AT_ONCE.ttlSec,
+    message: "This download has already started. Please wait a minute and try again.",
+    retryAfterSec: READS_AT_ONCE.ttlSec,
+    name: "dsar-read",
   });
-  return { body: stored.body, fileName: dsarFileName(new Date()) };
+  try {
+    const body = await readExport(fileKey);
+    await transaction(scope, async (tx) => {
+      const taken = await takeIn(tx, scope, requestId, tokenHash);
+      if (taken.fileKey !== fileKey) throw new AppError("NOT_FOUND");
+      await audit(tx, {
+        actor: scope,
+        action: "data_request.downloaded",
+        entity: "data_request",
+        entityId: requestId,
+        meta: { via: tokenHash ? "link" : "account", downloads: taken.downloads },
+        ip,
+      });
+    });
+    return { body, fileName: dsarFileName(new Date()) };
+  } finally {
+    await place.giveBack();
+  }
 }
 
 function zipResponse(file: { body: Buffer; fileName: string }): Response {
