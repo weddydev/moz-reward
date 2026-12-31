@@ -69,10 +69,10 @@ Run: 2026-12-30 · started 23:00 · soft stop 09:30
 ### Decisions to review
 - **Store pictures without the Market tab.** They were taken with the Market switched off, as the follow-up line asked. If the Market is on at launch, they need retaking (one script)
 ### Questions
-- **Old failed jobs on staging (431b):** may Claude clear the 438 old failed jobs that hide new ones in the admin list? It deletes stored job data, so it waits. Suggested: yes
-- **May a third release go live on the same day?** The rule allows a second one. Went with: the next release waits for 1 Jan
+- **Old failed jobs on staging (431b):** may Claude clear the 438 old failed jobs that hide new ones in the admin list? It deletes stored job data, so it waits. **Yes** (talha.syed, 31 Dec 11:21)
+- **May a third release go live on the same day?** The rule allows a second one. **Yes, for 31 Dec only: a third and a fourth** (talha.syed, 31 Dec 11:21)
 - Nothing was built for these; each needs your yes or no (numbers of `followups-launch-sort.md`):
-- **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. An expired invite also leaves the owner's Staff list then. Suggested: yes
+- **Old staff invites (102):** may the app remove the email address of a team invite 30 days after it was accepted, withdrawn or expired? It is built and tested, but its first run on staging removes the old addresses for good, so it is not live. An expired invite also leaves the owner's Staff list then. **Yes** (talha.syed, 31 Dec 11:21)
 - 437 (Badshah's yes): white text on red buttons is too faint for the contrast rule. May the red be a little darker? Suggested: yes
 - 105: should an owner need a fresh two-step code before letting staff see customers' phone numbers? Suggested: yes
 - 489: someone removed from a team can keep a password-only session after a two-step reset. May removed team rows stop counting? Suggested: yes; after lane B's W7, same file

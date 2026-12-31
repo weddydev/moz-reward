@@ -6,6 +6,11 @@ Template:
 
 ```
 
+## 2026-12-31 — Four releases on one day, invite clean-up, old failed jobs (talha.syed, 11:21)
+
+Decision: lane A may put a third and a fourth release live on 31 Dec 2026, this day only; the "one, and a second" rule stands after it. The hourly sweep may replace the email address of a team invite 30 days after it was accepted, withdrawn or expired (102, `wip/fu-A-invites`). The 438 old failed jobs on staging may be cleared (431b).
+Why: the releases are finished and green; the addresses and jobs are of no more use. Consequence: the first sweep on staging removes old addresses for good, and expired invites leave the owner's Staff list.
+
 ## 2026-12-30 — Legal time limits before countries release 2 (IC-4, IC-5; migration 0167)
 
 Decision: a data request is due after one calendar month or 30 days, whichever is sooner, in every country. A closed shop's saved tax number goes with its receipts, 30 days after closing; a restricted shop's owner can remove it but not save one. The Privacy Policy no longer promises word in the app before every change, only before a new purpose (in the app or by email).
