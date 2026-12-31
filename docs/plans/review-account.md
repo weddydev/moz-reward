@@ -106,7 +106,8 @@ Part 1's release rehearsal failed on 31 Dec and is fixed in 0168 (KI-309). Choic
 ## Part 4a, as built (1 Jan 2027)
 
 - **The list** is `REVIEW_ACTIONS` in `src/server/auth/review-actions.ts`: name → which targets it may name. `execute()` refuses an unlisted name before `authorize` (so "Delete my account" shows the test-account note, not a sign-in the reviewer can't repeat) and an outside target after it. Customer routes outside the template (number reveal, receipt PDF, data download, share cards) call the same two checks.
-- **Allowed and cleaned** when access goes off (0168): offer claims with their codes, saved offers, blocks, number reveals. A reward's code runs out by itself.
-- **Refused though a customer screen shows it:** the marketing categories and shop marketing consent (consent records), leaving the shop (the next reviewer needs it), the game, sound and motion settings, suggestions, AI review help, invites, share cards, data export, complaints.
+- **Allowed and cleaned** when access goes off (0168): offer claims with their codes, saved offers, blocks, number reveals. A reward's code runs out by itself after 15 minutes.
+- **The game** is allowed as practice or for the review shop, which has no game reward, so nothing reaches a ledger; its games raise no fraud flag. The best score stays (harmless).
+- **Refused though a customer screen shows it:** the marketing categories and shop marketing consent (consent records), leaving the shop (the next reviewer needs it), "Show me on leaderboards" (a consent record), saving sound and motion choices to the profile (they still work, kept on the device), suggestions, AI review help, invites, share cards, data export, complaints.
 - **Mail (A8):** `createEmailSender` drops `.invalid` for every provider but smtp, which `env.ts` refuses outside local and test.
 - **Matrix:** the `review_account` role is refused by every entry except `REVIEW_MAY` in `tests/authz/harness.ts`.

@@ -19,6 +19,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { adminViewSessions, sessions, shops } from "@/server/db/schema";
 import { type AppErrorCode, isAppError } from "@/server/errors";
 import { openViewSession } from "@/server/repos/view-as";
+import { ensureReviewAccount } from "@/server/testing/review";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
 export const ROLES = [
@@ -64,6 +65,8 @@ const REVIEW_MAY: ReadonlySet<string> = new Set([
   "markListingSoldAction",
   "deleteListingAction",
   "setListingPhoneHiddenAction",
+  "startGameAction",
+  "submitGameScoreAction",
   "POST /api/market/uploads",
   "POST /api/market/uploads/submit",
   "GET /api/market/uploads/state",
@@ -77,7 +80,6 @@ const REVIEW_MAY: ReadonlySet<string> = new Set([
   "markAllNotificationsReadAction",
   "subscribePush",
   "pushRestorable",
-  "restorePush",
   "unsubscribePush",
   "GET /api/me/member-qr",
   "GET /api/me/wallet-snapshot",
@@ -191,6 +193,8 @@ async function buildWorld(): Promise<World> {
     makeShop({ name: "Authz A" }),
     makeShop({ name: "Authz B" }),
   ]);
+  // Every test file starts on emptied tables (`setup.integration.ts`), so the migration's review rows are gone too.
+  await ensureReviewAccount();
   const user = async () => (await makeUser()).id;
 
   const ids = {

@@ -4,17 +4,18 @@ import { newId } from "@/lib/id";
 import { variantPrefixOf } from "@/lib/uploads";
 import { REVIEW_ACCESS_MAX_MS } from "@/server/auth/review-access";
 import { REVIEW_SELLER_ID, REVIEW_SHOP_ID, REVIEW_USER_ID } from "@/server/auth/review-account";
-import { mintAdminScope, systemScope } from "@/server/authz/scope";
+import { mintAdminScope, mintCustomerScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { featureFlags } from "@/server/db/schema";
 import { storage } from "@/server/integrations/storage";
 import { healthTick, monitorKey } from "@/server/jobs/health-monitor";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { findIntegrityIssues } from "@/server/services/integrity-checks";
+import { claimOffer } from "@/server/services/offer-claims";
 import { BANNER_RETRY_MS, refreshReviewContent } from "@/server/services/review-content";
 import { ensureReviewAccount } from "@/server/testing/review";
-import { makeAdmin, makeShop, makeUser } from "../fixtures/factories";
+import { makeAdmin, makeOffer, makeShop, makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
 
 /** W7 part 3b (C-327, docs/plans/review-account.md A5, Q2), through the health tick and the worker's own pool. */
@@ -81,8 +82,24 @@ const evidence = (listing: string) =>
       WHERE p.listing_id = ${listing} AND u.released_at IS NULL) AS pictures,
     (SELECT source || ' ' || status FROM moderation_items WHERE target_id = ${listing}) AS item`);
 
-/** One of everything the clean-up covers, for one customer. */
-async function leaveThings(userId: string, membershipId: string, shopId: string) {
+/** One of everything the clean-up covers, for one customer: `offerId` claimed and saved, `sellerId` blocked and revealed. */
+async function leaveThings(
+  userId: string,
+  membershipId: string,
+  shopId: string,
+  { offerId, sellerId }: { offerId: string; sellerId: string },
+) {
+  const scope = mintCustomerScope({ userId });
+  await transaction(scope, (tx) => claimOffer(scope, offerId, tx));
+  await db().execute(
+    sql`INSERT INTO saved_offers (user_id, offer_id) VALUES (${userId}, ${offerId})`,
+  );
+  await db().execute(
+    sql`INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (${userId}, ${sellerId})`,
+  );
+  await db()
+    .execute(sql`INSERT INTO listing_reveals (id, listing_id, viewer_id, seller_id, reveal_day)
+    VALUES (${newId()}, ${newId()}, ${userId}, ${sellerId}, current_date)`);
   const session = newId();
   await db().execute(sql`INSERT INTO sessions (id, user_id, token, expires_at)
     VALUES (${session}, ${userId}, ${newId()}, now() + interval '1 hour')`);
@@ -102,11 +119,18 @@ const left = (userId: string, membershipId: string) =>
     (SELECT count(*)::int FROM push_subscriptions WHERE user_id = ${userId}) AS push,
     (SELECT count(*)::int FROM feedback WHERE membership_id = ${membershipId}) AS feedback,
     (SELECT count(*)::int FROM point_requests WHERE user_id = ${userId}) AS requests,
+    (SELECT count(*)::int FROM offer_claims WHERE membership_id = ${membershipId}) AS claims,
+    (SELECT count(*)::int FROM redemption_codes WHERE membership_id = ${membershipId}) AS codes,
+    (SELECT count(*)::int FROM saved_offers WHERE user_id = ${userId}) AS saved,
+    (SELECT count(*)::int FROM user_blocks WHERE blocker_id = ${userId}) AS blocks,
+    (SELECT count(*)::int FROM listing_reveals WHERE viewer_id = ${userId}) AS reveals,
     (SELECT count(*)::int FROM listings WHERE seller_id = ${userId}) AS listings,
     (SELECT count(*)::int FROM moderation_items WHERE subject_user_id = ${userId}) AS items,
     (SELECT count(*)::int FROM uploads WHERE owner_user_id = ${userId} AND released_at IS NULL) AS pictures`);
-const ALL = { push: 1, feedback: 1, requests: 1, listings: 1, items: 1, pictures: 1 };
-const NONE = { push: 0, feedback: 0, requests: 0, listings: 0, items: 0, pictures: 0 };
+const KINDS =
+  "push feedback requests claims codes saved blocks reveals listings items pictures".split(" ");
+const ALL = Object.fromEntries(KINDS.map((k) => [k, 1]));
+const NONE = Object.fromEntries(KINDS.map((k) => [k, 0]));
 
 beforeEach(async () => {
   await truncateAll(process.env.DATABASE_URL_MIGRATIONS ?? "");
@@ -195,11 +219,20 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     await db().execute(
       sql`INSERT INTO memberships (id, user_id, shop_id) VALUES (${otherMembership}, ${other.id}, ${shop.id})`,
     );
-    await leaveThings(REVIEW_USER_ID, MEMBERSHIP, REVIEW_SHOP_ID);
-    await leaveThings(other.id, otherMembership, shop.id);
+    const offer = await one(
+      sql`SELECT id FROM offers WHERE shop_id = ${REVIEW_SHOP_ID} AND kind = 'shop' LIMIT 1`,
+    );
+    await leaveThings(REVIEW_USER_ID, MEMBERSHIP, REVIEW_SHOP_ID, {
+      offerId: String(offer["id"]),
+      sellerId: REVIEW_SELLER_ID,
+    });
+    await leaveThings(other.id, otherMembership, shop.id, {
+      offerId: await makeOffer(shop.id),
+      sellerId: (await makeUser()).id,
+    });
     const kept = await content();
     await tick();
-    expect(await left(REVIEW_USER_ID, MEMBERSHIP)).toMatchObject({ feedback: 1, listings: 1 });
+    expect(await left(REVIEW_USER_ID, MEMBERSHIP)).toEqual(ALL);
     await close();
     await tick();
     expect(await left(REVIEW_USER_ID, MEMBERSHIP)).toEqual(NONE);
@@ -277,7 +310,10 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     await db().execute(
       sql`INSERT INTO memberships (id, user_id, shop_id) VALUES (${membership}, ${other.id}, ${shop.id})`,
     );
-    await leaveThings(other.id, membership, shop.id);
+    await leaveThings(other.id, membership, shop.id, {
+      offerId: await makeOffer(shop.id),
+      sellerId: (await makeUser()).id,
+    });
     const [seen, deleted] = await db().transaction(async (tx) => {
       await tx.execute(sql`SELECT set_config('app.user_id', ${other.id}, true)`);
       await tx.execute(sql`SET LOCAL ROLE moz_deletion_start`);
@@ -288,6 +324,15 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     });
     expect(seen).toEqual([{ user_id: other.id }]);
     expect(deleted).toEqual([]);
+    // Part 4a's four: the role may delete from the tables, its policies show it none of another customer's rows.
+    for (const table of ["offer_claims", "saved_offers", "user_blocks", "listing_reveals"]) {
+      const gone = await db().transaction(async (tx) => {
+        await tx.execute(sql`SELECT set_config('app.user_id', ${other.id}, true)`);
+        await tx.execute(sql`SET LOCAL ROLE moz_deletion_start`);
+        return tx.execute(sql`DELETE FROM ${sql.identifier(table)} RETURNING 1 AS n`);
+      });
+      expect([...gone], table).toEqual([]);
+    }
     expect(await left(other.id, membership)).toEqual(ALL);
   });
 

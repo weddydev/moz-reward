@@ -16,7 +16,10 @@ import {
 } from "@/server/auth/review-actions";
 import { requireCustomer } from "@/server/authz";
 import { loadPrincipal } from "@/server/authz/principal";
+import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
+import { transaction } from "@/server/repos/_base";
+import { startGameSession, submitGameScore } from "@/server/services/game";
 import { ensureReviewAccount } from "@/server/testing/review";
 import { makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
@@ -35,6 +38,13 @@ async function verdict(userId: string, name: string, input: unknown): Promise<st
     return (err as Error).message;
   }
 }
+
+const flagJobs = async (): Promise<number> => {
+  const [row] = await db().execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM outbox WHERE job_name = 'game-flag'`,
+  );
+  return row?.n ?? 0;
+};
 
 beforeEach(async () => {
   await truncateAll(process.env.DATABASE_URL_MIGRATIONS ?? "");
@@ -62,6 +72,9 @@ describe("[P5-13] W7 part 4a: what the review account may do", () => {
     ["feedback.send", { shopId: REVIEW_SHOP_ID }, { shopId: newId() }],
     ["points.request", { shopId: REVIEW_SHOP_ID }, { shopId: newId() }],
     ["membership.mute", { shopId: REVIEW_SHOP_ID }, {}],
+    ["game.start", { shopId: null }, { shopId: newId() }],
+    ["game.start", { shopId: REVIEW_SHOP_ID }, {}],
+    ["game.board", { shopId: REVIEW_SHOP_ID }, { shopId: newId() }],
     ["market.reveal", { listingId: REVIEW_LISTING_IDS[0] }, { listingId: newId() }],
     ["market.seller.block", { sellerCode: REVIEW_SELLER_CODE }, { sellerCode: "aaaaaaaaaaaa" }],
     ["market.seller.block", { listingId: REVIEW_LISTING_IDS[1] }, { listingId: newId() }],
@@ -79,5 +92,26 @@ describe("[P5-13] W7 part 4a: what the review account may do", () => {
   it("an offer that isn't the review shop's can't be claimed or saved", async () => {
     for (const name of ["offer-claims.claim", "offers-feed.save"])
       expect(await verdict(REVIEW_USER_ID, name, { offerId: newId() })).toBe(REVIEW_REFUSAL);
+  });
+
+  it("the game: a play for the review shop earns nothing, and a refused score raises no fraud flag for it alone", async () => {
+    const other = (await makeUser()).id;
+    const claim = { sessionId: newId(), seed: 1, score: 1, drops: [400, 400] };
+    for (const [userId, flags] of [
+      [REVIEW_USER_ID, 0],
+      [other, 1],
+    ] as const) {
+      const scope = mintCustomerScope({ userId });
+      const before = await flagJobs();
+      expect(await transaction(scope, (tx) => submitGameScore(scope, claim, tx))).toEqual({
+        status: "unverified",
+      });
+      expect((await flagJobs()) - before).toBe(flags);
+    }
+    const scope = mintCustomerScope({ userId: REVIEW_USER_ID });
+    const game = await transaction(scope, (tx) =>
+      startGameSession(scope, { shopId: REVIEW_SHOP_ID, staffShopIds: [] }, tx),
+    );
+    expect(game).toMatchObject({ eligible: false, bonusGold: null });
   });
 });

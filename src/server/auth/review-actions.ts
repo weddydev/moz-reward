@@ -27,6 +27,8 @@ const id = (v: unknown): string => (typeof v === "string" ? v.toLowerCase() : ""
 const reviewShop: Target = ({ shopId }) => id(shopId) === REVIEW_SHOP_ID;
 const reviewShopOffer: Target = ({ offerId }, scope) =>
   scope.kind === "customer" && isOfferOfShop(scope, id(offerId), REVIEW_SHOP_ID);
+/** The game: practice (no shop), or the review shop. */
+const reviewGame: Target = ({ shopId }) => shopId === null || id(shopId) === REVIEW_SHOP_ID;
 const isReviewListing = (listingId: unknown): boolean => REVIEW_LISTING_IDS.includes(id(listingId));
 const reviewSeller: Target = ({ listingId, sellerCode }) =>
   listingId === undefined ? sellerCode === REVIEW_SELLER_CODE : isReviewListing(listingId);
@@ -48,6 +50,11 @@ export const REVIEW_ACTIONS: ReadonlyMap<string, Target> = new Map<string, Targe
   ["offer-claims.show-code", own],
   // Rate a visit: the same for every star (COMPLIANCE §1).
   ["feedback.send", reviewShop],
+  // The game writes the account's own games and best score, and no fraud flag (`services/game.ts`). The review shop has
+  // no game reward, so no play reaches a ledger. "Show me on leaderboards" is a consent record, so it stays closed.
+  ["game.start", reviewGame],
+  ["game.submit", own],
+  ["game.board", reviewShop],
   // Notifications on or off. The marketing categories are consent records, so they stay closed.
   ["notifications.read", own],
   ["notifications.read-all", own],
