@@ -14,7 +14,7 @@ import { useHydrated } from "@/lib/use-hydrated";
  * starts at a random point of the 8 s glint-and-glide cycle, sleeps off screen, and replays at once when a
  * fine pointer enters the card (not under reduced motion or the lite tier). Decorative: aria-hidden.
  * On a card the server sent, the script draws it after the first paint (1 to 3 s later on a slow phone): there it
- * fades in once instead of popping (FOLLOWUPS 64a).
+ * fades in once instead of popping (FOLLOWUPS 64a); under reduced motion it holds still and is simply there.
  */
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -44,7 +44,8 @@ export function GildedEdge(): React.JSX.Element {
     };
     draw();
     // No fill: nothing stays running or listed once it is in. A script animation, as `data-paused` holds CSS ones.
-    if (late) anim(svg, [{ opacity: 0 }, { opacity: 1 }], { duration: EDGE.fadeMs, fill: "none" });
+    if (late && !reducedMotion())
+      anim(svg, [{ opacity: 0 }, { opacity: 1 }], { duration: EDGE.fadeMs, fill: "none" });
     // A random point of the cycle per card (reference: −random × 8 s), set after hydration so the server HTML
     // and the first client render agree.
     setPhase(`${(-Math.random() * (EDGE.cycleMs / 1000)).toFixed(2)}s`);

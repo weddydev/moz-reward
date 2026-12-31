@@ -128,21 +128,14 @@ test("[PD-02] the gem stays on its card's corner in the very frame the card resi
 test("[PD-02] reduced motion: the gilded edge and the glows hold still", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openMolten(page);
-  // Even a .001ms animation ends only on a drawn frame, and Linux WebKit can draw none for seconds after a load
-  // (KI-10): wait for the end state. A loop that really runs never gets to 0.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          () =>
-            document.getAnimations().filter((a) => {
-              const t = (a.effect as KeyframeEffect | null)?.target;
-              return t instanceof Element && t.closest("svg.m-seam, .m-aurora");
-            }).length,
-        ),
-      { timeout: 15_000 },
-    )
-    .toBe(0);
+  const running = await page.evaluate(
+    () =>
+      document.getAnimations().filter((a) => {
+        const t = (a.effect as KeyframeEffect | null)?.target;
+        return t instanceof Element && t.closest("svg.m-seam, .m-aurora");
+      }).length,
+  );
+  expect(running).toBe(0);
 });
 
 test("[PD-03] reduced motion: every keyframe animation lands at once (the reference's .rm .001ms wins over the 150 ms net)", async ({

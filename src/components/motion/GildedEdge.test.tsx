@@ -30,6 +30,7 @@ beforeEach(() => {
 
 afterEach(() => {
   animate.mockClear();
+  document.documentElement.classList.remove("rm");
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Reflect.deleteProperty(SVGElement.prototype, "animate");
@@ -50,6 +51,20 @@ describe("[P5-14] the gilded edge of a card that was already on screen", () => {
       [{ opacity: 0 }, { opacity: 1 }],
       expect.objectContaining({ duration: 280, fill: "none" }),
     );
+    act(() => {
+      root.unmount();
+    });
+    host.remove();
+  });
+
+  it("holds still under reduced motion: simply there, no fade", async () => {
+    document.documentElement.classList.add("rm");
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(card);
+    document.body.append(host);
+    const root = await act(async () => hydrateRoot(host, card));
+    expect(host.querySelector(".sm-gem")).not.toBeNull();
+    expect(animate).not.toHaveBeenCalled();
     act(() => {
       root.unmount();
     });
