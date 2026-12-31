@@ -65,8 +65,14 @@ const hasBareMobile = (text: string): boolean =>
 const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)`);
 /** "0-3 3-6 6-9 9-12": two or more ranges in a row (baby sizes, in months). */
 const RANGES = /(?<![\d-])\d{1,2}-\d{1,2}(?:\s{1,3}\d{1,2}-\d{1,2})+(?![\d-])/g;
-/** Each range goes up and starts where the one before it ended; no phone number can be written that way. */
+/** How a number is written that no size is: a zero before another digit ("01-61"), or a mobile's 07 ("0-7 7-70 70-90"). */
+const NUMBER_LIKE = /(?<!\d)0\d|^0-7/;
+/**
+ * Baby and age sizes: each range goes up and starts where the one before it ended. A number can be written that way
+ * too, so a chain that reads like one (`NUMBER_LIKE`) is left for the patterns above.
+ */
 const isSizeChain = (ranges: string): boolean =>
+  !NUMBER_LIKE.test(ranges) &&
   ranges
     .split(/\s+/)
     .map((r) => r.split("-").map(Number))

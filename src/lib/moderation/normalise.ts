@@ -152,8 +152,18 @@ const byLookAlike = (table: Readonly<Record<string, string>>): [string, string][
   Object.entries(table).flatMap(([letter, chars]) =>
     Array.from(chars, (c): [string, string] => [c, letter]),
   );
-const FOLD = new Map([...Object.entries(CONFUSABLES), ...byLookAlike(MORE_LOOK_ALIKES)]);
 const FOLD_CAPITALS = new Map(byLookAlike(CAPITAL_LOOK_ALIKES));
+/** Cherokee's small letters are its capitals drawn small, so each reads as the same Latin letter. */
+const SMALL_CHEROKEE = [...FOLD_CAPITALS]
+  .filter(([c]) => /\p{Script=Cherokee}/u.test(c))
+  .map(([c, letter]): [string, string] => [c.toLowerCase(), letter]);
+const FOLD = new Map([
+  ...Object.entries(CONFUSABLES),
+  ...SMALL_CHEROKEE,
+  ...byLookAlike(MORE_LOOK_ALIKES),
+]);
+/** The capital lunate sigma is drawn as a C; NFKD would make it an ordinary sigma, which reads as an o. */
+const LUNATE_SIGMA = /\u03F9/g;
 /** Every letter outside ASCII is looked up; one that isn't in a table stays as it is. */
 const FOREIGN_LETTER = /[^\p{ASCII}]/gu;
 
@@ -181,6 +191,7 @@ const MIN_SPACED_RUN = 3;
  */
 export function cleanText(text: string): string {
   return text
+    .replace(LUNATE_SIGMA, "C")
     .normalize("NFKD")
     .replace(COMBINING_MARKS, "")
     .replace(INVISIBLE_CHARS, "")
