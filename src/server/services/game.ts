@@ -21,7 +21,6 @@ import {
   startEligibility,
 } from "@/lib/game/rewards";
 import { planAllows } from "@/lib/plan-state";
-import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import type { AdminScope, CustomerScope, ShopReadScope, ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -226,8 +225,6 @@ async function flagScore(
   tx: Transaction,
   input: { sessionId: string | null; ukDay: string; reason: GameFlagReason; claim: ScoreClaim },
 ): Promise<void> {
-  // W7 (C-327): Google Play's review account raises no fraud flag or alert.
-  if (scope.userId === REVIEW_USER_ID) return;
   await writeOutbox(scope, tx, "fraud", "game-flag", {
     sessionId: input.sessionId,
     ukDay: input.ukDay,
@@ -336,10 +333,7 @@ export async function submitGameScore(
     tx,
   );
   // P4-08 rule 8: a suspicious perfect-drop pattern is looked at by the worker after commit (the score stands).
-  if (
-    scope.userId !== REVIEW_USER_ID &&
-    implausibleGamePattern({ perfects: verdict.perfects, drops: claim.drops.length })
-  ) {
+  if (implausibleGamePattern({ perfects: verdict.perfects, drops: claim.drops.length })) {
     await writeOutbox(scope, tx, "fraud", "game-score-check", { sessionId: s.id });
   }
   let reward: GameReward = s.shopId ? null : "practice";

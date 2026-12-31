@@ -18,8 +18,9 @@ import { requireCustomer } from "@/server/authz";
 import { loadPrincipal } from "@/server/authz/principal";
 import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
+import { HANDLERS } from "@/server/jobs/handlers";
 import { transaction } from "@/server/repos/_base";
-import { startGameSession, submitGameScore } from "@/server/services/game";
+import { startGameSession } from "@/server/services/game";
 import { ensureReviewAccount } from "@/server/testing/review";
 import { makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
@@ -38,13 +39,6 @@ async function verdict(userId: string, name: string, input: unknown): Promise<st
     return (err as Error).message;
   }
 }
-
-const flagJobs = async (): Promise<number> => {
-  const [row] = await db().execute<{ n: number }>(
-    sql`SELECT count(*)::int AS n FROM outbox WHERE job_name = 'game-flag'`,
-  );
-  return row?.n ?? 0;
-};
 
 beforeEach(async () => {
   await truncateAll(process.env.DATABASE_URL_MIGRATIONS ?? "");
@@ -96,18 +90,20 @@ describe("[P5-13] W7 part 4a: what the review account may do", () => {
 
   it("the game: a play for the review shop earns nothing, and a refused score raises no fraud flag for it alone", async () => {
     const other = (await makeUser()).id;
-    const claim = { sessionId: newId(), seed: 1, score: 1, drops: [400, 400] };
-    for (const [userId, flags] of [
-      [REVIEW_USER_ID, 0],
-      [other, 1],
-    ] as const) {
-      const scope = mintCustomerScope({ userId });
-      const before = await flagJobs();
-      expect(await transaction(scope, (tx) => submitGameScore(scope, claim, tx))).toEqual({
-        status: "unverified",
+    const payload = {
+      sessionId: null,
+      ukDay: "2027-01-01",
+      reason: "unknown_session",
+      score: 1,
+    } as const;
+    for (const userId of [REVIEW_USER_ID, other])
+      await HANDLERS.fraud["game-flag"]({ ...payload, gameMs: 800, drops: 2 }, {} as never, {
+        scope: mintCustomerScope({ userId }),
       });
-      expect((await flagJobs()) - before).toBe(flags);
-    }
+    const flags = await db().execute<{ user: string }>(
+      sql`SELECT details->>'userId' AS "user" FROM fraud_flags`,
+    );
+    expect([...flags]).toEqual([{ user: other }]);
     const scope = mintCustomerScope({ userId: REVIEW_USER_ID });
     const game = await transaction(scope, (tx) =>
       startGameSession(scope, { shopId: REVIEW_SHOP_ID, staffShopIds: [] }, tx),

@@ -50,7 +50,7 @@ export const REVIEW_ACTIONS: ReadonlyMap<string, Target> = new Map<string, Targe
   ["offer-claims.show-code", own],
   // Rate a visit: the same for every star (COMPLIANCE §1).
   ["feedback.send", reviewShop],
-  // The game writes the account's own games and best score, and no fraud flag (`services/game.ts`). The review shop has
+  // The game writes the account's own games and best score, and no fraud flag (`jobs/handlers.ts`). The review shop has
   // no game reward, so no play reaches a ledger. "Show me on leaderboards" is a consent record, so it stays closed.
   ["game.start", reviewGame],
   ["game.submit", own],
