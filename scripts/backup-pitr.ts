@@ -29,8 +29,9 @@
  *
  * It can also PASS and give back older or changed data: whoever holds the token can copy a genuine base backup with its
  * first WAL files into a newer folder, or forge a complete one, and `latest` takes the newest. WAL that goes further in
- * another folder is named (mayBeCopy; a proof fails on it when both folders name one cluster), but a forger can fake
- * that too. After a possible leak: never `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
+ * another folder is named (mayBeCopy; a proof fails on it when both are of one cluster, by the folders' names or, for a
+ * base backup in `<env>/wal/` itself, by its own files), but a forger can fake that too. After a possible leak: never
+ * `latest`, a target before the leak, and check the time of the last commit (RUNBOOK §6).
  */
 import {
   type ChildProcessByStdio,
@@ -444,7 +445,8 @@ export function higherWalElsewhere(
 /**
  * Which of those say that the chosen base backup may be a copy: all but a newer folder without a base backup of its own
  * whose newer WAL `newer` names already (a `wal-on` whose base backup failed). `sameCluster` is false when either folder
- * is `<env>/wal/` itself: that names no cluster, so it may be another database's WAL (rebuilt from a dump since).
+ * is `<env>/wal/` itself: that names no cluster, so it may be another database's WAL (rebuilt from a dump since). When
+ * the chosen base backup is the one there, its own files settle it once they are unpacked (copiesOfCluster).
  */
 export function mayBeCopy(
   higher: HigherWal[],
@@ -462,6 +464,15 @@ export function mayBeCopy(
     )
     .map((h) => ({ ...h, sameCluster: h.folder !== "" && folder !== "" }));
 }
+
+/**
+ * For a base backup in `<env>/wal/` itself: the flagged folders of the cluster its own files name (`pg_controldata`).
+ * Their WAL is the same database's after all, so the base backup may be a copy put there with the host's token.
+ */
+export const copiesOfCluster = <T extends { folder: string }>(
+  copies: T[],
+  clusterId: string,
+): T[] => (clusterId === "" ? [] : copies.filter((c) => c.folder.split("-")[0] === clusterId));
 
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
 export const pgTime = (at: Date): string => at.toISOString().replace("T", " ").replace("Z", "+00");
@@ -1271,15 +1282,19 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         30 * 60_000,
       );
       if (fetched.status !== 0) fail(`wal-g could not unpack base backup ${chosen.base}`);
-      if (chosen.folder !== "") {
-        const control = dx([container, ...walEnv, "pg_controldata", PGDATA], 30_000);
-        const id = /^Database system identifier: +(\d+)$/m.exec(control.stdout || "")?.[1];
-        if (control.status !== 0 || id !== chosen.folder.split("-")[0]) {
-          fail(
-            `base backup ${chosen.base} is not from the database cluster its folder ${archive} names`,
-          );
-        }
+      const control = dx([container, ...walEnv, "pg_controldata", PGDATA], 30_000);
+      const id = /^Database system identifier: +(\d+)$/m.exec(control.stdout || "")?.[1] ?? "";
+      if (control.status !== 0 || id === "") {
+        fail(`base backup ${chosen.base} has no readable control file`);
       }
+      if (chosen.folder !== "" && id !== chosen.folder.split("-")[0]) {
+        fail(
+          `base backup ${chosen.base} is not from the database cluster its folder ${archive} names`,
+        );
+      }
+      // `<env>/wal/` itself names no cluster, so the listing could only warn; the files say which one it is.
+      const same = chosen.folder === "" ? copiesOfCluster(copies, id) : [];
+      if (same.length > 0 && !volume) fail(same.map((h) => h.line).join("; "));
       // Settings come from the image and the command line only: the restored auto.conf is emptied.
       const prep = dx([container, "sh", "-c", 'chmod 0700 "$1" && : > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
       if (prep.status !== 0) fail("could not prepare the restored data directory");

@@ -206,8 +206,9 @@ is older or has its own base backup, which `wal-on` alone never causes. First th
   dump since, or an older Postgres image runs or ran (it archives there).
 
 None of those: the newest base backup is a copy somebody made with the host's backup token: §57, and restore as below. A
-proof fails on the line, unless one of the two is `<env>/wal/` itself; then, and in a real restore, it is a WARNING: read it
-before you trust a PASS. To get the database back from the other folder, pick a `--target-time` just before the copy was
+proof fails on the line. When the newest base backup is in `<env>/wal/` itself, it fails once the unpacked files name the
+other folder's database (from a dump rebuilt since, they name another one: a WARNING). When the other folder is `<env>/wal/`
+itself, and always in a real restore, it is a WARNING: read it before you trust a PASS. To get the database back from the other folder, pick a `--target-time` just before the copy was
 uploaded (the Last Modified of its `…_backup_stop_sentinel.json`): the other folder's base backup is then the newest. What was
 archived there after that time is still in the bucket; `backup:verify` has no option to choose a folder, so a developer
 leaves the copy's folder out of the listing in their own checkout for that run.

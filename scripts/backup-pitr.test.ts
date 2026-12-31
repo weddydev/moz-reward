@@ -19,6 +19,7 @@ import {
   MAX_PAGES,
   MAX_SENTINELS,
   mayBeCopy,
+  copiesOfCluster,
   missingParts,
   newerWalElsewhere,
   oldestVersions,
@@ -286,6 +287,15 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
     it("[P5-12] a folder that names no cluster may be another database's (rebuilt from a dump): never sure", () => {
       expect(suspects([seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000)], F2, ["", F2])).toEqual([["", false]]); // prettier-ignore
       expect(suspects([seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)], "", ["", F1])).toEqual([[F1, false]]); // prettier-ignore
+    });
+
+    it("[P5-14] a copy put into <env>/wal/ itself is known by its cluster id: a proof fails on that folder", () => {
+      const copies = [F1, "", F2].map((folder) => ({ folder, last: s1(0x30), own: s1(6) }));
+      const id = F1.split("-")[0] ?? "";
+      expect(copiesOfCluster(copies, id).map((c) => c.folder)).toEqual([F1, F2]);
+      // Another database's WAL (rebuilt from a dump), and a folder that names no cluster, stay a warning.
+      expect(copiesOfCluster(copies, "7000000000000000009")).toEqual([]);
+      expect(copiesOfCluster(copies, "")).toEqual([]);
     });
   });
 });
