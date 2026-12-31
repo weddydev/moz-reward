@@ -14,11 +14,11 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 23:19 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 23:25 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**Newest (31 Dec):** staging now runs through the Cloudflare Tunnel only and the server's own entrance is closed (H-145); left of point 5: the release that drops port 443 and its proof (lane A). **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **4 of 8 points done** (1 to 4). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec, and the release after it too, so the next step is Badshah's 10 minutes in Cloudflare (H-145).
+**Newest (31 Dec):** staging now runs through the Cloudflare Tunnel only and the server's own entrance is closed (H-145); left of point 5: the release that drops port 443 and its proof (lane A). **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **5 of 8 points done** (1 to 4 and 6). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec, the release after it too, and the address moved on 31 Dec (H-145); next is release 2.
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
@@ -38,14 +38,14 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] New backups switched on (29 Dec)
   - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is on main (30 Dec, sign-out release)
   - [x] Release 1: staging gets its Tunnel · on staging and checked, 30 Dec
-  - [ ] Staging's address moved to the Tunnel, firewall closed · lane B's sign-out release is on main (30 Dec); next lane A's step 7 (staging frozen), then Badshah for the Cloudflare record
-  - [ ] Release 2: port 443 gone · **built and approved**, waits for the address move
+  - [x] Staging's address moved to the Tunnel, firewall closed · Badshah and B, 31 Dec (H-145)
+  - [ ] Release 2: port 443 gone · **built and approved** on 29 Dec; nothing blocks it now; left: bring it up to date with main (it conflicts there), CI, landing
   - [ ] "After" count compared with "before"
-- [ ] **6 · Production storage, Sentry key, Google sign-in**
+- [x] **6 · Production storage, Sentry key, Google sign-in** · 30 Dec; the keys are proven by the first production deploy (point 7)
   - [x] Storage and keys set (H-141) · Badshah, 28 Dec
   - [x] Google sign-in published (H-28b) · Badshah, 28 Dec
-  - [ ] Our settings for them on main · **built** by B (storage names and the audit bucket, only on `wip/fu-B-signout`; every key they need is in GitHub), comes with the sign-out release; nothing else is missing for this point
-- [ ] **7 · Production up** · A, with Badshah · waits for points 5 and 6
+  - [x] Our settings for them on main · B, with the sign-out release, 30 Dec (`705e2e37`)
+- [ ] **7 · Production up** · A, with Badshah · waits for point 5
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [ ] First deploy, behind the maintenance page
@@ -82,7 +82,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
 
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
-- [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), rebased onto main on 30 Dec with the restore-tool fix (KI-400) on top (`wip/fu-B-signout-trial`); left: its CI, the full gate, landing
+- [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
 - [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); Badshah chose "on only around each Play submission" (A10). Part 1 of 5 **built** (31 Dec: migration 0168, the fixed rows and the seal, `wip/fu-B-review`); next: part 2, the sign-in and session walls
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)

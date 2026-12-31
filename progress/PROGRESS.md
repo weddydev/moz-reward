@@ -5,7 +5,7 @@ _Current state only, ≤ 120 lines. History goes to SESSION_LOG.md. The long ver
 ## Baton
 Baton: parallel mode (progress/PARALLEL.md), since 2026-12-23 00:26 IST (human talha.syed)
 
-## Go live: 4 of 8 points done (points 1 to 4)
+## Go live: 5 of 8 points done (points 1 to 4 and 6)
 The one list is `docs/plans/go-live.md`; while it waits for someone, a lane takes the next free row of its "Work pool" (human talha.syed, 29 Dec 2026). How we work: CLAUDE.md "Lean process".
 
 ## Handoff note
