@@ -266,6 +266,38 @@ function siteAccessLines(suffix, config, secrets) {
   return ["SITE_ACCESS=private", `${ACCESS_LIST}=${list}`];
 }
 
+/** Email providers whose keys show whose they are: the name to report and what such a key starts with. */
+const KEY_PREFIXES = { resend: ["Resend", "re_"], brevo: ["Brevo", "xkeysib-"] };
+
+/**
+ * A value pasted wrongly (P5-14): a dashboard's asterisks, a provider's key under another name, or an ALERT_EMAILS the
+ * app's boot refuses (src/server/env.ts). Every secret of the job is checked whichever role is built, so the first
+ * role already stops the deploy, with nothing sent. Errors name the secret, never its value.
+ * @param {string} suffix
+ * @param {Map<string, string>} config
+ * @param {Readonly<Record<string, string | undefined>>} secrets
+ */
+function refuseWrongPaste(suffix, config, secrets) {
+  /** @type {Record<string, string | undefined>} */
+  const providerOf = {
+    EMAIL_API_KEY: config.get("EMAIL_PROVIDER"),
+    EMAIL_FALLBACK_API_KEY: config.get("EMAIL_FALLBACK_PROVIDER"),
+  };
+  for (const key of ALL_SECRET_KEYS) {
+    const value = secrets[key] ?? "";
+    if (value === "") continue;
+    if (!/[A-Za-z0-9]/.test(value)) throw new Error(`${key}_${suffix} has no letter or digit`);
+    for (const [provider, [label, prefix]] of Object.entries(KEY_PREFIXES))
+      if (value.trim().startsWith(prefix) && providerOf[key] !== provider)
+        throw new Error(`${key}_${suffix} is a ${label} key, which belongs under another name`);
+  }
+  const alerts = (secrets.ALERT_EMAILS ?? "").split(",").map((entry) => entry.trim());
+  if (!alerts.filter(Boolean).every((entry) => EMAIL.test(entry)))
+    throw new Error(
+      `ALERT_EMAILS_${suffix} is not a list of email addresses (commas between them)`,
+    );
+}
+
 /**
  * The env body for one role: its settings, then its secrets. Throws naming the GitHub secret, never a value.
  * @param {string} env
@@ -279,6 +311,7 @@ export function buildEnv(env, role, config, secrets) {
   if (!Object.hasOwn(SECRET_KEYS, role) && role !== "origin-tls") throw new Error(`unknown role`);
   if (!ROLES[env].includes(role)) throw new Error(`${role} does not run in ${env}`);
   const suffix = env.toUpperCase();
+  refuseWrongPaste(suffix, config, secrets);
   if (role === "origin-tls") return buildOriginTls(suffix, secrets);
   if (role === "backup") return buildBackup(suffix, secrets);
   const lines = [];

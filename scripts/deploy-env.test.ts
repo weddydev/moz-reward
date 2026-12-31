@@ -35,6 +35,7 @@ const fullSecrets = (): Record<string, string> => ({
   S3_ENDPOINT: R2_ENDPOINT_URL,
   // Production's web role checks every address of the list while the site is private (W3).
   ACCESS_ALLOWLIST: "ana@test.moz.invalid,ben+2@test.moz.invalid",
+  ALERT_EMAILS: "ops@alerts.example.com, dev@alerts.example.com",
   // origin-tls is PEM (the root helper does the full validation).
   CLOUDFLARE_ORIGIN_CERT: "-----BEGIN CERTIFICATE-----\nvalue\n-----END CERTIFICATE-----",
   CLOUDFLARE_ORIGIN_KEY: "-----BEGIN PRIVATE KEY-----\nvalue\n-----END PRIVATE KEY-----",
@@ -688,6 +689,56 @@ describe("[P0-15] deploy env files", () => {
       const s = { ...fullSecrets(), AUTH_SECRET: bad };
       expect(() => buildEnv("staging", "web", CONFIG, s)).toThrow(/AUTH_SECRET_STAGING/);
     }
+  });
+
+  describe("[P5-14] a wrongly pasted value stops the deploy before its first role is sent", () => {
+    const PROVIDERS = parseConfig("EMAIL_PROVIDER=resend\nEMAIL_FALLBACK_PROVIDER=brevo");
+    /** What every role of both environments answers: the first one the workflow sends must already refuse. */
+    const answers = (secrets: Record<string, string>, config = PROVIDERS): string[] =>
+      Object.entries(ROLES).flatMap(([env, roles]) =>
+        roles.map((role) => {
+          try {
+            buildEnv(env, role, config, secrets);
+            return "built";
+          } catch (e) {
+            return (e as Error).message;
+          }
+        }),
+      );
+
+    it.each([
+      ["TURNSTILE_SECRET_KEY", "*".repeat(35), "has no letter or digit"],
+      ["TUNNEL_TOKEN", " ", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "•••••", "has no letter or digit"],
+      ["TURNSTILE_SECRET_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_API_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_FALLBACK_API_KEY", "re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", " re_aaaa", "is a Resend key"],
+      ["ALERT_EMAILS", "0x4AAAAAAA-secret", "is not a list of email addresses"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid;dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid,not-an-address", "is not a list of email"],
+    ])("%s = %s", (name, value, why) => {
+      for (const message of answers({ ...fullSecrets(), [name]: value })) {
+        expect(message).toMatch(new RegExp(`^${name}_(STAGING|PRODUCTION) ${why}`));
+        if (value.trim() !== "") expect(message).not.toContain(value.trim());
+      }
+    });
+
+    it("the right keys under their own names pass, whichever provider is the first one", () => {
+      const s = { ...fullSecrets(), EMAIL_API_KEY: "re_1a", EMAIL_FALLBACK_API_KEY: "xkeysib-1a" };
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+      const swapped = parseConfig("EMAIL_PROVIDER=brevo\nEMAIL_FALLBACK_PROVIDER=resend");
+      expect(answers(s, swapped)[0]).toMatch(/^EMAIL_API_KEY_STAGING is a Resend key/);
+      const t = { ...s, EMAIL_API_KEY: "xkeysib-1a", EMAIL_FALLBACK_API_KEY: "re_1a" };
+      expect(new Set(answers(t, swapped))).toEqual(new Set(["built"]));
+    });
+
+    it("the workflow's fixed staging hash, a last comma and secrets that aren't set pass", () => {
+      const s = { ...fullSecrets(), BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`, SENTRY_DSN: "" };
+      s.ALERT_EMAILS = "ops@test.moz.invalid, dev@test.moz.invalid,";
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+    });
   });
 
   it("refuses an unknown environment or role and a role the environment doesn't run", () => {
