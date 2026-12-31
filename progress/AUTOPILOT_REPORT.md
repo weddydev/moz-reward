@@ -65,6 +65,7 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 - W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
 - W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
 - W7 part 3b: the test account's content is refreshed while the switch is on and cleaned when it goes off (`71e26e6e`)
+- W7 part 3c: the switch for it on the admin's Content page, with Renew and a plain reason when it is closed (`b4d291c8`)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
