@@ -46,19 +46,18 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-23 evening · started 21:02 IST · soft stop 09:00 (24 Dec) · parallel mode, phase P6 (P5-D follow-ups) · restart timer 02:11 (reset time estimated)
+Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Summary
-Four items landed overnight and are on staging: flaky tests, what stays on a phone when someone else signs in or signs out (two parts), and a fix for main's CI, which was red from 01:50 to 04:33. Staging stayed healthy throughout; after each of our Deploys every page checked answered and the health checks passed. The signed-in pages there and a real phone were not tested. A fifth item, `fu-B-rulesfocus` (one test, CI green), is ready to land in the next session: its Deploy couldn't be checked before 09:00. The run ended 08:12, nothing else was ready. Needed from you: one look at Sentry, and two answers under Questions.
+- Running. Order: W7 (Google's reviewers' account) parts 2, 3 and 4, part 5 when lane A's tenth batch is on main, then free rows of W6. Go-live at the start: 5 of 8 points
 ### Done
-- `fu-B-p513low2` landed 06:19: after a sign-out, notifications still on the screen close, a saved card that can't be deleted never goes to someone else, and alerts follow the signed-in person on every page; CI 51470233413, gate PASS, security review APPROVE
-- Main's CI was red from 01:50 to 04:33: one browser test of the wallet page ran out of time on slow CI machines (KI-393). It has more time now; measured, our change didn't slow the page. CI 51454040459 green, Deploy 51458762733, staging checked 04:35
-- `fu-B-ki233` + `fu-B-p513low` landed 01:08: flaky tests fixed, and what stays on a phone when someone else signs in (photos, saved card, notifications); CI 51412800102, gate settled by parts (KI-390): on 48bb9af8 every step PASS up to E2E (unit 6891, int 8704), E2E 639 passed; then here the failed and the cut-off tests green, parity PD-06 70/70 (one tile 6/6 on repeat), no @perf spec in these tasks
+- none yet
+### Skipped, to be faster
+- nothing yet
 ### Parked (needs you)
-- One look at Sentry (project mozrewards, staging) for tonight's Deploys: lane A's `fu-A-p6low`, Deploy 51380509717 (22:02), `fu-A-p6low2`, Deploy 51392986651 (23:04), lane A's `fu-A-mfareset`, Deploy 51415134611, ours, Deploy 51458762733 (04:30), lane A's `fu-A-signin`, Deploy 51465503015, ours again, Deploy 51482753387 (07:00), and any later one named under Done. NOT VERIFIED until then; pages and health checks are fine **Done 08:33 (Badshah): one issue, our own origin check (MOZREWARDS-T), no real fault.**
+- none yet
 ### Decisions to review
-- `fu-B-flakes2` joins `fu-B-ki233`: one branch, one CI, one Deploy (lane A's advice, 20:55), built on lane A's `fu-A-p6low` so its CI run still counts after that lands — undo: none needed, tests only
+- none yet
 ### Questions
-- A staff member's sign-in lasts 12 hours (an admin's 2), but their phone goes on getting the shop's alerts ("An award of 50 gold is waiting for you") for up to 30 days after the last sign-in, unless they open the app signed out. It has always worked this way. Stop the alerts when the sign-in runs out? — **answered 24 Dec 09:10 (Badshah): leave it.** went with: leave it for now, because owners would then miss alerts 12 hours after signing in; my suggestion is to keep it for owners and stop it for staff who were removed (that part already works)
-- Carried from 22 Dec: announcement pushes keep UK quiet hours, so a morning push waits until 11:00 in Riyadh, 13:00 in Karachi, 13:30 in India. Change it? — **answered 24 Dec 09:10 (Badshah): leave it.** went with: leave it, as the DI plan says
+- none yet
 ### Awaiting sign-off
 - none
