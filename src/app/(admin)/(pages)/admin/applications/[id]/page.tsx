@@ -13,6 +13,7 @@ import { ApplicationReview } from "@/features/admin/applications/ApplicationRevi
 import { ResendOwnerInvite } from "@/features/admin/applications/ResendOwnerInvite";
 import { templateFor } from "@/features/admin/billing-view";
 import { formatDay } from "@/lib/billing";
+import { resolveConsentVersion } from "@/lib/consent-versions";
 import { COUNTRIES, countryName } from "@/lib/countries";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { currencyOf } from "@/lib/money";
@@ -162,6 +163,7 @@ export default async function AdminApplicationPage({
     companiesHouse: p.companiesHouseNumber,
     companyNumberLabel:
       a.country === "GB" ? "Companies House number" : COUNTRIES[a.country].companyNumber.label,
+    shopTerms: resolveConsentVersion("shop-terms", a.termsVersion),
     plan: a.plan === "lifetime" ? "Lifetime" : "Monthly",
     applied: formatDate(a.createdAt),
   };

@@ -1,6 +1,7 @@
 import { ExternalLink } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
+import { LEGACY_CONSENT_VERSION } from "@/lib/consent-versions";
 import { SHOP_CATEGORIES, isShopCategory } from "@/lib/shop-categories";
 
 export type ApplicationDetailsView = {
@@ -15,10 +16,20 @@ export type ApplicationDetailsView = {
   companiesHouse: string | null;
   /** DI-01: "Companies House number" for a UK shop, the country's registration label otherwise. */
   companyNumberLabel?: string;
+  /** P5-14: the Shop Terms version agreed to on /join, as `resolveConsentVersion` reads it. */
+  shopTerms: { label: string; known: boolean };
   plan: "Monthly" | "Lifetime";
   /** "3 Dec 2026". */
   applied: string;
 };
+
+/** "Version 2027-01-01", and what is odd about one that isn't a listed version. */
+function termsText({ label, known }: ApplicationDetailsView["shopTerms"]): string {
+  if (!known) return `Version ${label} (not a version we list)`;
+  return label === LEGACY_CONSENT_VERSION
+    ? `Version ${label} (before versions were recorded)`
+    : `Version ${label}`;
+}
 
 function Row({
   label,
@@ -75,6 +86,9 @@ export function ApplicationDetails({ view }: { view: ApplicationDetailsView }): 
             </a>
           </Row>
           <Row label="Applied">{view.applied}</Row>
+          <Row label="Shop Terms agreed" testId="application-shop-terms">
+            {termsText(view.shopTerms)}
+          </Row>
           <Row label="Address">
             {view.address.map((line) => (
               <span key={line} className="block">
