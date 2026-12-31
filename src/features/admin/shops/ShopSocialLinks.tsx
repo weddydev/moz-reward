@@ -38,7 +38,7 @@ export function ShopSocialLinks({
 
   return (
     <div data-testid="shop-social">
-      <h3 className="text-small text-ink-2">Social links</h3>
+      <h3 className="text-small text-ink-2 font-sans font-normal">Social links</h3>
       {set.length === 0 ? (
         <p className="text-body">—</p>
       ) : (
