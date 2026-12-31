@@ -111,3 +111,10 @@ Part 1's release rehearsal failed on 31 Dec and is fixed in 0168 (KI-309). Choic
 - **Refused though a customer screen shows it:** the marketing categories and shop marketing consent (consent records), leaving the shop (the next reviewer needs it), "Show me on leaderboards" (a consent record), saving sound and motion choices to the profile (they still work, kept on the device), suggestions, AI review help, invites, share cards, data export, complaints.
 - **Mail (A8):** `createEmailSender` drops `.invalid` for every provider but smtp, which `env.ts` refuses outside local and test.
 - **Matrix:** the `review_account` role is refused by every entry except `REVIEW_MAY` in `tests/authz/harness.ts`.
+
+## Part 4b, in work (1 Jan 2027)
+
+- **The wall is in the database too** (0168): `shops_review_wall` and `offers_review_wall`, restrictive read policies for `moz_app`, and one new line in `listing_seller_open()`, which every Market read, reveal and report already asks. So the release before this one, and any read that forgets the app filter (`src/server/repos/review-wall.ts`), hides the review rows as well. Workers and definers other than those are not covered: they need the app filter.
+- **Admin lists leave the review shop out** (no label): admins read as `moz_app`, behind the same wall.
+- **The review seller has a profile** ("Sample Seller", no other data): `listing_sellers()` names no seller without one, so the reviewer's Market was empty.
+- **The offers feed ignores the country** for the reviewer, who may sit anywhere; the one shop is in the UK.

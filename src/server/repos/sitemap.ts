@@ -1,9 +1,10 @@
 import "server-only";
-import { asc, inArray } from "drizzle-orm";
+import { and, asc, inArray } from "drizzle-orm";
 import { SITEMAP_MAX_URLS, SITEMAP_SHOP_STATUSES } from "@/lib/seo/sitemap";
 import { publicScope } from "@/server/authz/scope";
 import { shops } from "@/server/db/schema";
 import { withScope } from "./_base";
+import { shopOnViewersSide } from "./review-wall";
 
 const SITEMAP_READ = publicScope(
   "sitemap.xml: the codes of shops whose public landing page shows (printed on their QR codes)",
@@ -18,7 +19,12 @@ export async function listedShopCodes(limit: number = SITEMAP_MAX_URLS): Promise
     const rows = await q
       .select({ code: shops.shopCode })
       .from(shops)
-      .where(inArray(shops.status, [...SITEMAP_SHOP_STATUSES]))
+      .where(
+        and(
+          inArray(shops.status, [...SITEMAP_SHOP_STATUSES]),
+          shopOnViewersSide(shops.id, SITEMAP_READ),
+        ),
+      )
       .orderBy(asc(shops.shopCode))
       .limit(limit);
     return rows.map((r) => r.code);

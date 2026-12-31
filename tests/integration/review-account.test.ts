@@ -114,15 +114,15 @@ describe("[P5-13] W7: the review account's fixed rows (0168)", () => {
       await count(sql`SELECT (SELECT count(*) FROM shop_staff WHERE shop_id = ${REVIEW_SHOP_ID})
                            + (SELECT count(*) FROM plans WHERE shop_id = ${REVIEW_SHOP_ID}) AS n`),
     ).toBe(0);
-    // A1: three sample listings of the review seller; the seller has no profile and no membership.
+    // A1: three sample listings of the review seller; the seller has a profile (its name shows on its listings) and no membership.
     expect(
       await count(sql`SELECT count(*) AS n FROM listings WHERE seller_id = ${REVIEW_SELLER_ID}
                         AND status = 'active'`),
     ).toBe(3);
     expect(
       await count(sql`SELECT (SELECT count(*) FROM customer_profiles WHERE user_id = ${REVIEW_SELLER_ID})
-                           + (SELECT count(*) FROM memberships WHERE user_id = ${REVIEW_SELLER_ID}) AS n`),
-    ).toBe(0);
+                           + 10 * (SELECT count(*) FROM memberships WHERE user_id = ${REVIEW_SELLER_ID}) AS n`),
+    ).toBe(1);
   });
 
   it("[P5-13] W7: running the ensure function again changes nothing", async () => {

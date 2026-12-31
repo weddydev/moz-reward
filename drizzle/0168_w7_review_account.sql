@@ -11,7 +11,8 @@
 --     stays open as the emergency stop.
 --   - accounts, two_factors, passkeys, shop_staff, admin_members, account_recoveries (both): any row.
 --   - sessions: any row for the seller. data_requests: a deletion request (customer), any request (seller).
---   - customer_profiles: the customer's can't be edited (sound and motion settings may) or removed; none for the seller.
+--   - customer_profiles: the customer's can't be edited (sound and motion settings may) or removed; nor the seller's
+--     (a name only: the Market shows no listing whose seller has no profile).
 --   - memberships: the customer only in the review shop, the review shop only the customer, the seller in none.
 --   - shops (review shop): DELETE; a change of id, status, country, slug, shop_code, archived_at, closed_at or
 --     google_place_id.
@@ -21,6 +22,8 @@
 --     reports only between the review customer and the review users' listings.
 -- * Part 3b: review_content_refresh() / review_content_clean(), run by the worker's health tick while the switch is on /
 --   off: definers owned by moz_deletion_start, whose policies for them name the review rows alone.
+-- * Part 4b: shops_review_wall / offers_review_wall (restrictive, moz_app), listing_seller_open and admin_overview leave
+--   the review rows out for everyone else, and everyone else's out for the review customer.
 -- * Part 3: moz_auth may turn the `review_access` switch off (and nothing else in feature_flags).
 -- contract: none needed (new rows, functions, triggers and one policy; insert-only, no column or signature changes).
 SET lock_timeout = '5s';--> statement-breakpoint
@@ -75,10 +78,11 @@ BEGIN
   END IF;
 
   INSERT INTO public.customer_profiles (user_id, full_name, member_id, age_declared_at)
-  VALUES (v_user, 'Play Reviewer', 'PRVW22', now())
+  VALUES (v_user, 'Play Reviewer', 'PRVW22', now()), (v_seller, 'Sample Seller', 'PRVW33', now())
   ON CONFLICT DO NOTHING;
-  IF NOT EXISTS (SELECT 1 FROM public.customer_profiles WHERE user_id = v_user AND member_id = 'PRVW22') THEN
-    RAISE EXCEPTION 'review_account_ensure: the review member id is taken by another account';
+  IF (SELECT count(*) FROM public.customer_profiles
+       WHERE (user_id = v_user AND member_id = 'PRVW22') OR (user_id = v_seller AND member_id = 'PRVW33')) <> 2 THEN
+    RAISE EXCEPTION 'review_account_ensure: a review member id is taken by another account';
   END IF;
 
   INSERT INTO public.shops (id, slug, shop_code, name, category, description, town, status, country)
@@ -568,6 +572,121 @@ BEGIN
               public.offer_local_date_end(v_day), 'all', false);
     END IF;
   END LOOP;
+END;
+$$;--> statement-breakpoint
+
+-- ── part 4b: the review rows and everyone else's never meet (W4, A7) ───────────────────────────────────────────
+-- The app filters say the same (src/server/repos/review-wall.ts). These hold for the release before this one too, and
+-- for any read that forgets the filter: for moz_app the review shop and its offers exist only for the review customer,
+-- and no other shop or offer exists for that customer. The ids are written out and the caller is read once per query.
+CREATE POLICY shops_review_wall ON public.shops AS RESTRICTIVE FOR SELECT TO moz_app
+  USING ((id = 'e7e1e400-0000-4000-8000-000000000003')
+         = ((SELECT public.app_user_id()) IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
+CREATE POLICY offers_review_wall ON public.offers AS RESTRICTIVE FOR SELECT TO moz_app
+  USING ((shop_id = 'e7e1e400-0000-4000-8000-000000000003')
+         = ((SELECT public.app_user_id()) IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
+-- The Market's one rule: CREATE OR REPLACE of 0129's listing_seller_open (owner moz_listing kept), which the live-read
+-- policies and every read, reveal and report definer already ask. The first line is new: a review user's listings are
+-- open only to the review customer, and nobody else's are.
+CREATE OR REPLACE FUNCTION public.listing_seller_open(p_seller uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT (p_seller IN ('e7e1e400-0000-4000-8000-000000000001'::uuid, 'e7e1e400-0000-4000-8000-000000000002'::uuid))
+         = (public.app_user_id() IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid)
+     AND EXISTS (SELECT 1 FROM public.users u
+                  WHERE u.id = p_seller AND u.blocked_at IS NULL AND u.erased_at IS NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.marketplace_suspensions s WHERE s.user_id = p_seller)
+$$;--> statement-breakpoint
+-- CREATE OR REPLACE of 0129's admin_overview() (owner moz_admin_overview kept): the same numbers without the review rows.
+GRANT SELECT (shop_id) ON public.ledger_entries TO moz_admin_overview;--> statement-breakpoint
+GRANT SELECT (subject_user_id) ON public.moderation_items TO moz_admin_overview;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.admin_overview()
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  r text := public.app_admin_role();
+  today date := (now() AT TIME ZONE 'Europe/London')::date;
+  week_from timestamptz := ((today - 6)::timestamp AT TIME ZONE 'Europe/London');
+  month_from timestamptz := ((today - 29)::timestamp AT TIME ZONE 'Europe/London');
+  kpis jsonb;
+  activity jsonb;
+  regions jsonb;
+  v_review_shop constant uuid := 'e7e1e400-0000-4000-8000-000000000003';
+  v_review_users constant uuid[] := ARRAY['e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002']::uuid[];
+BEGIN
+  IF r IS NULL THEN
+    RAISE EXCEPTION 'admin_overview: admins only' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT jsonb_build_object(
+           'shopsActive', count(*) FILTER (WHERE s.status IN ('active', 'expiring', 'grace')),
+           'shopsRestricted', count(*) FILTER (WHERE s.status = 'restricted'),
+           'shopsSuspended', count(*) FILTER (WHERE s.status = 'suspended'))
+    INTO kpis FROM public.shops s WHERE s.id <> v_review_shop;
+  kpis := kpis || jsonb_build_object(
+    'members', (SELECT count(*) FROM public.customer_profiles cp JOIN public.users u ON u.id = cp.user_id
+                 WHERE u.erased_at IS NULL AND u.id <> ALL (v_review_users)),
+    'applicationsWaiting', (SELECT count(*) FROM public.applications a WHERE a.status = 'pending'));
+  SELECT kpis || jsonb_build_object(
+           'visits7d', count(*) FILTER (WHERE l.type = 'earn'),
+           'gold7d', coalesce(sum(l.points) FILTER (
+             WHERE l.type IN ('earn', 'bonus_streak', 'bonus_referral', 'bonus_game', 'reversal')), 0))
+    INTO kpis FROM public.ledger_entries l WHERE l.created_at >= week_from AND l.shop_id <> v_review_shop;
+  SELECT jsonb_agg(jsonb_build_object('date', to_char(d.day, 'YYYY-MM-DD'), 'visits', coalesce(v.n, 0))
+                   ORDER BY d.day)
+    INTO activity
+    FROM generate_series(today - 29, today, interval '1 day') AS d(day)
+    LEFT JOIN (
+      SELECT (l.created_at AT TIME ZONE 'Europe/London')::date AS day, count(*) AS n
+        FROM public.ledger_entries l
+       WHERE l.created_at >= month_from AND l.type = 'earn' AND l.shop_id <> v_review_shop
+       GROUP BY 1
+    ) v ON v.day = d.day::date;
+  WITH areas AS (
+    SELECT upper(substring(btrim(s.postcode) FROM '^([A-Za-z]{1,2})[0-9]')) AS area, count(*) AS n
+      FROM public.shops s
+     WHERE s.status IN ('active', 'expiring', 'grace') AND s.id <> v_review_shop
+     GROUP BY 1
+  ), ranked AS (
+    SELECT a.area, a.n, row_number() OVER (ORDER BY a.n DESC, a.area) AS rk FROM areas a WHERE a.area IS NOT NULL
+  )
+  SELECT jsonb_build_object(
+           'top', coalesce((SELECT jsonb_agg(jsonb_build_object('area', k.area, 'shops', k.n) ORDER BY k.rk)
+                              FROM ranked k WHERE k.rk <= 10), '[]'::jsonb),
+           'other', coalesce((SELECT sum(k.n) FROM ranked k WHERE k.rk > 10), 0)
+                    + coalesce((SELECT sum(a.n) FROM areas a WHERE a.area IS NULL), 0))
+    INTO regions;
+  RETURN jsonb_build_object(
+    'kpis', kpis,
+    'activity', activity,
+    'regions', regions,
+    'plansExpiring', CASE WHEN r IN ('owner', 'finance') THEN (
+      SELECT count(*) FROM public.plans p JOIN public.shops s ON s.id = p.shop_id
+       WHERE p.expires_on BETWEEN today AND today + 14
+         AND s.status IN ('active', 'expiring', 'grace', 'restricted')) END,
+    'dataRequestsDue', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.data_requests d
+       WHERE d.status = 'pending' AND d.due_at >= now() AND d.due_at <= now() + interval '7 days') END,
+    'dataRequestsOverdue', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.data_requests d WHERE d.status = 'pending' AND d.due_at < now()) END,
+    'recoveriesWaiting', CASE WHEN r IN ('owner', 'support') THEN (
+      SELECT count(*) FROM public.account_recoveries ar
+       WHERE ar.status = 'open' AND ar.new_email_confirmed_at IS NOT NULL) END,
+    'failedJobs', CASE WHEN r = 'owner' THEN (
+      SELECT count(*) FROM public.failed_jobs f WHERE f.status = 'failed') END,
+    'integrityOpen', CASE WHEN r = 'owner' THEN (
+      SELECT count(*) FROM public.integrity_issues i WHERE i.resolved_at IS NULL) END,
+    'fraudOpen', CASE WHEN r IN ('owner', 'support', 'moderator') THEN (
+      SELECT jsonb_build_object('high', count(*) FILTER (WHERE ff.severity = 'high'),
+                                'medium', count(*) FILTER (WHERE ff.severity = 'medium'),
+                                'low', count(*) FILTER (WHERE ff.severity = 'low'))
+        FROM public.fraud_flags ff WHERE ff.status = 'open') END,
+    'moderationOpen', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_items m
+       WHERE m.status = 'open' AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users))) END,
+    'moderationBreached', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_items m
+       WHERE m.status = 'open' AND m.sla_due_at < now() AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users))) END,
+    'appealsWaiting', CASE WHEN r IN ('owner', 'moderator') THEN (
+      SELECT count(*) FROM public.moderation_appeals a WHERE a.status = 'open') END);
 END;
 $$;--> statement-breakpoint
 
