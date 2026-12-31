@@ -93,7 +93,7 @@ beforeEach(async () => {
   adminId = (await makeUser()).id;
 });
 
-describe("review content (W7 part 3b)", () => {
+describe("[P5-13] W7 part 3b: the review account's content", () => {
   it("refreshes offers, history and listings while on; again changes nothing", async () => {
     await setSwitch(true);
     await db().execute(
