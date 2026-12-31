@@ -54,13 +54,13 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Summary
 - Running. Order: W7 (Google's reviewers' account) parts 2, 3 and 4, part 5 when lane A's tenth batch is on main, then free rows of W6. Go-live at the start: 5 of 8 points
 ### Done
-- none yet
+- W7 part 2, the reviewers' sign-in and its session limits: pushed (`5435a718`), not live
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
 - none yet
 ### Decisions to review
-- none yet
+- The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
 ### Questions
 - none yet
 ### Awaiting sign-off
