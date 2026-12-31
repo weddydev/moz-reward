@@ -1346,7 +1346,7 @@ fieldset:is([data-plan-locked], [data-locked]) :is(button:disabled, .m-chk) {
   position: absolute;
   left: 16px;
   top: 1.1875em;
-  max-width: calc(100% - 60px);
+  max-width: calc(100% - 24px); /* an empty field has no tick to keep clear of */
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1362,16 +1362,19 @@ fieldset:is([data-plan-locked], [data-locked]) :is(button:disabled, .m-chk) {
 .m-field :is(input, textarea):focus + label,
 .m-field :is(input, textarea):not(:placeholder-shown) + label,
 .m-field[data-placeholder] label {
+  max-width: calc((100% - 60px) / 0.76); /* measured before the scale: up to the tick */
   transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
 }
 .m-field input:-webkit-autofill + label {
+  max-width: calc((100% - 60px) / 0.76); /* measured before the scale: up to the tick */
   transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
 }
 .m-field input:autofill + label {
+  max-width: calc((100% - 60px) / 0.76); /* measured before the scale: up to the tick */
   transform: translateY(-0.6875em) scale(0.76);
   color: var(--gold-deep);
   font-weight: 700;
