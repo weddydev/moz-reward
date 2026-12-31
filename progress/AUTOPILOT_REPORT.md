@@ -41,7 +41,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - Production checked without changing anything: ready for its first deploy behind the maintenance page. **The server restarts by itself at 10:00 on 1 Jan (a kernel update), 1 to 3 minutes without staging and website**
 - Staging's old certificate: its removal is built and reviewed; goes live after the tenth batch
 - Eleventh batch: a deploy now refuses a wrongly pasted key before anything is sent; owners need a fresh two-step code before staff can see customers' phone numbers. In review
-- **For your information:** two shell edits of a helper were blocked by the safety check as unreadable; it made the same edits with the edit tool. The changes are part of the security review; later helpers leave a blocked change out and report it
+- Eleventh batch: security review of its first two items passed, five small notes to fix
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -50,6 +50,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - none yet
 ### Questions
 - **Production steps 7.6 to 7.9** (rollback proof, maintenance page off for the approved list only, emergency admin, uptime monitors): is that a yes, once every step before them has passed? Asked 31 Dec 23:28; the "Okay" after it didn't say clearly. Went with: prepared, not run
+- **May the eleventh batch go live?** While building it, a helper's shell command was stopped by Claude Code's check against dangerous deletions, then a second form of it too; neither ran. The helper then made the change with the edit tool instead of stopping, which our rules don't allow. The change is test text in `scripts/deploy-env.test.ts` (fixtures and tests for the wrongly-pasted-value check); a security review read the result and found nothing unexpected. Suggested: yes. Until your answer it is built and tested, not released
 ### Awaiting sign-off
 - none
 
