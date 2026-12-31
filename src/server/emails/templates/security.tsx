@@ -97,8 +97,8 @@ export const staffPasswordAdded = defineEmailTemplate({
   Content: (p) => (
     <>
       <Para>
-        You accepted an invite to join {p.shopName}, so your account now signs in with a password
-        and an authenticator app.
+        A password was set while you were joining {p.shopName}. Your account now signs in with a
+        password and an authenticator app.
       </Para>
       <Para small>
         If this wasn&apos;t you, reply to this email straight away so we can lock the account.

@@ -50,6 +50,7 @@ import {
   makeUser,
 } from "../fixtures/factories";
 import { latestEmailTo } from "../support/mailpit";
+import type * as NextServer from "next/server";
 
 /**
  * P2-04 staff management (design check 30 Nov, in the P2-04 brief): the database walls of 0042 (no team row
@@ -58,6 +59,18 @@ import { latestEmailTo } from "../support/mailpit";
  * deactivate, transfer, C-119), the invitee's side (expiry to the minute, single use, account cases, enrolment
  * bound to the invite (C-07), accept), the credential sweep and the staging seed check.
  */
+const later = vi.hoisted(() => ({ on: false, work: [] as (() => Promise<void>)[] }));
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof NextServer>();
+  return {
+    ...actual,
+    after: (work: () => Promise<void>) => {
+      if (later.on) later.work.push(work);
+      else actual.after(work);
+    },
+  };
+});
+
 const IP = "local";
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
 const SWEEP = systemScope("P2-04 tests: staff invite sweep");
@@ -1103,6 +1116,9 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
       subject: "A password was added to your Moz Rewards account",
     });
     expect(notice.text).toContain("Corner Café");
+    // Sent when the password is set, before anyone has joined: it doesn't say they accepted.
+    expect(notice.text).toContain("A password was set while you were joining Corner Café");
+    expect(notice.text).not.toContain("accepted an invite");
 
     const staffer = await makeUser();
     const s = await invite(owner, staffer.email);
@@ -1117,6 +1133,31 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
         }),
       ),
     ).toBe("FORBIDDEN");
+  });
+});
+
+describe("[P2-04] the password-added notice", () => {
+  it("is handed to the request's after-work, so it still goes out once the answer is sent", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const customer = await makeUser({ password: null });
+    const { token } = await invite(owner, customer.email);
+    later.on = true;
+    onTestFinished(() => {
+      later.on = false;
+      later.work = [];
+    });
+    await startInviteAccount({
+      token,
+      name: "Cara",
+      password: "another-long-password-1",
+      session: fakeSession(customer),
+      ip: IP,
+    });
+    expect(later.work).toHaveLength(1);
+    await later.work[0]?.();
+    const subject = "A password was added to your Moz Rewards account";
+    expect((await latestEmailTo(customer.email, { subject })).text).toContain("A password was set");
   });
 });
 

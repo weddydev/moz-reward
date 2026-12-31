@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import type { AdminInviteKind, AdminTeamRole } from "@/lib/admin-team";
 import { newId } from "@/lib/id";
 import { PASSWORD_LENGTH_MESSAGE, passwordLengthOk } from "@/lib/password-rules";
@@ -126,7 +127,7 @@ function viewOf(held: HeldInvite): InviteView {
   };
 }
 
-/** The team's name for notices ("You accepted an invite to join …"). */
+/** The team's name for notices ("A password was set while you were joining …"). */
 const teamName = (held: HeldInvite): string =>
   held.source === "admin" ? "the Moz Rewards admin team" : (held.preview.shopName ?? "the shop");
 
@@ -247,7 +248,14 @@ export async function startInviteAccount(input: {
     );
     throw new AppError("CONFLICT", INVITE_MESSAGES.closed);
   }
-  if (account) void notifyPasswordAdded(email, teamName(held));
+  if (account) {
+    const notify = () => notifyPasswordAdded(email, teamName(held));
+    try {
+      after(notify);
+    } catch {
+      void notify(); // outside a Next request (scripts)
+    }
+  }
   // The browser signs in next with the password it just sent (the HTTP endpoint, with its lockout and limits),
   // then enrols its authenticator under this invite.
   return { next: "sign-in", email };
