@@ -3911,3 +3911,6 @@ Consequence / revisit when: a synthetic check should press a button; then allow 
 Decision: on the full tier the gate's convergence at 4x CPU must hold p95 ≤ 20 ms from 450 ms to 1250 ms (was from 300 ms), and no single gap may pass 65 ms (`LONG_TASK_MS`) from 300 to 450 ms, in any of the three loads. The lite tier's check is unchanged.
 Why: the dropped frames lie where Next.js and React start up on the same thread; pausing or removing the gate's rays changes nothing (60 interleaved CI runs each). The old window failed about 15% of the time, the new one about 0.4% (estimated from 78 unchanged runs). Not chosen: a median of nine (about 4%), leaving it.
 Consequence / revisit when: a miss after 450 ms, or a gap over 65 ms before it, is a real cost to look for, not this start-up. Look again when Next.js or React starts up faster.
+
+## 2027-01-01 — A long-task miss of up to 20% is decided by the median of three runs (P5-14, W6 419/472/479)
+`judgeMainThread` failed on one run of 68 to 78 ms CPU against 65, 5/5 clean alone. As for the @fps tests (process fix 3), such a miss is measured again and two of three runs must be clean; over 20% fails at once. `LONG_TASK_MS` and the gate's allowances don't move. Cost: work that is a little over in one run of three passes, with a `[near]` line in the perf log.

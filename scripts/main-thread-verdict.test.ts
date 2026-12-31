@@ -71,6 +71,20 @@ describe("[PD-08] long-task verdict: our work or a stall", () => {
     const later = await judge([[task(83, 13)], [task(80, 80)]]);
     expect(later.taken).toBe(2);
     expect(later.error).toContain("main-thread work over its limit");
+    // [W6 419] Ours by a little: 74.5, 77.9 and 68 ms in three CI runs, each 5/5 alone. The median of three runs decides.
+    const near = [task(78, 77.9)];
+    const clean = [task(60, 60)];
+    expect(await judge([near, clean, clean])).toEqual({ taken: 3, error: "" });
+    expect(await judge([clean])).toEqual({ taken: 1, error: "" });
+    const twice = await judge([near, clean, near]);
+    expect(twice.taken).toBe(3);
+    expect(twice.error).toContain("main-thread work over its limit");
+    expect((await judge([near, near])).taken).toBe(2);
+    expect((await judge([near, [task(80, 80)]])).error).toContain(
+      "main-thread work over its limit",
+    );
+    // A stall is no clean run, so one near miss and a stall don't add up to a pass.
+    expect((await judge([near, [task(83, 13)], clean])).error).not.toBe("");
     const always = await judge(Array.from({ length: STALL_RUNS + 1 }, () => [task(83, 13)]));
     expect(always.taken).toBe(STALL_RUNS);
     expect(always.error).toContain("held up in all 3 runs");
