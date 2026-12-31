@@ -55,7 +55,8 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Summary
 - Running. Order: W7 (Google's reviewers' account) parts 2, 3 and 4, part 5 when lane A's tenth batch is on main, then free rows of W6. Go-live at the start: 5 of 8 points
 ### Done
-- W7 part 2, the reviewers' sign-in and its session limits: pushed (`5435a718`), not live
+- W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
+- W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -63,6 +64,6 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Decisions to review
 - The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
 ### Questions
-- none yet
+- When can you do H-147 (two test restores of production and the statistics page's password, about 20 minutes)? It waits for production's first deploy; until you answer nothing is planned
 ### Awaiting sign-off
 - none
