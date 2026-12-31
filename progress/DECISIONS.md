@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2026-12-31 — Five open follow-up questions answered (talha.syed, 16:00)
+Decision (line numbers of `followups-launch-sort.md`): 105 yes, an owner gives a fresh two-step code before letting staff reveal customers' phone numbers. 489 yes, removed team rows stop counting after a two-step reset; built after lane B's W7 (same file, `privileged.ts`). 467 and 444 no, admin pages are not limited to known addresses. 404 yes, staging's and production's deploy secrets are split per environment before real customers. 437 (a darker red on the destructive buttons) yes from talha.syed; the line also needs Badshah's yes, so it is not built before that.
+Why: Claude's suggestions, all taken. For 467 and 444: two-step sign-in is on, and Cloudflare Access can be added later. Consequence: 105 is free to build; 404 edits `deploy.yml`, so it waits for `wip/P5-12-r2`, and secrets can't be read back, so someone has to enter them again (a human task when it starts).
+
 ## 2026-12-31 — Four releases on one day, invite clean-up, old failed jobs (talha.syed, 11:21)
 
 Decision: lane A may put a third and a fourth release live on 31 Dec 2026, this day only; the "one, and a second" rule stands after it. The hourly sweep may replace the email address of a team invite 30 days after it was accepted, withdrawn or expired (102, `wip/fu-A-invites`). The 438 old failed jobs on staging may be cleared (431b).
