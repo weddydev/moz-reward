@@ -1860,7 +1860,7 @@ While `infra/deploy/production.env` says `SITE_ACCESS=private`, only a listed ad
 **Alert:** `auth.review_access_on`, `auth.review_failures`, `auth.review_stopped`, `auth.review_session` (§1).
 **Owner:** Badshah for the switch and the Play Console; Claude for the code's hash and the deploy.
 
-One made-up customer account that signs in with a fixed code, so Google's reviewers can open the app (`docs/plans/review-account.md`). Off unless an admin owner turns `review_access` on, and off again 14 days after it was last turned on.
+One made-up customer account that signs in with a fixed code, so Google's reviewers can open the app (`docs/plans/review-account.md`). Off unless an admin owner turns `review_access` on (`/admin/content` → **Google Play reviewers**: on, off, renew, and why it is closed; it can only be turned on once the server holds the code), and off again 14 days after it was last turned on.
 
 **Rotate the code** (after `auth.review_stopped`, a suspected leak, or a change in who can open the Play Console). A new code doesn't end a session opened with the old one, which lives up to 2 hours, so the order matters:
 1. Switch `review_access` off.
