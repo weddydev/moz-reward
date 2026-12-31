@@ -68,7 +68,7 @@ async function ensureBanner(scope: SystemScope): Promise<void> {
   const variants: UploadVariant[] = [];
   for (const v of processed) {
     const key = `${prefix}${v.hash}-${String(v.width)}.${v.format}`;
-    await storage.put(key, v.body, `image/${v.format}`);
+    await storage.put(key, Buffer.from(v.body), `image/${v.format}`);
     variants.push({ format: v.format, width: v.width, height: v.height, key });
   }
   const at = new Date();
