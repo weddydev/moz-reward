@@ -1,3 +1,8 @@
+## 2026-12-31 (23:09 IST) — lane B — H-145 done: staging through the Tunnel only
+- Badshah: DNS record to CNAME, route added. Lane B did lane A's part (its session was stopped; Badshah's yes): RUNBOOK §54 steps 4 to 6.
+- Proof before closing: a made-up path on Caddy's `:80` listener only; synthetic check passed. After `close`: 7 addresses and the synthetic check pass, direct https to the server gets no answer (exit 28).
+- Not done: §54 steps 7 to 10 (release 2, proof, cache, clean-up) are lane A's. NOT VERIFIED: signed-in pages through the Tunnel, UptimeRobot.
+
 ## 2026-12-31 (22:49 IST) — lane B — W7 part 1's red CI fixed (migration 0168 as moz_owner)
 - `wip/fu-B-review` `f83ac755`: CI 52975345905 was red in `db:release-check`; two faults a superuser never sees (forced RLS on the insert; the report seal under an FK's SET NULL). KI-309 has the shapes.
 - Rehearsal 11 of 11; new test red, then green (`review-account` 14); report and erasure files 299 of 300, then `rls` 36 of 36 with `review_report_subject` on the definer list.
