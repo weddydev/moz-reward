@@ -19,6 +19,8 @@
 --     referral_codes, referrals, nfc_tags, shop_staff (review shop), nfc_tag_batches naming it: any row.
 --   - Market (A1): no new listing for the seller, no listing moved to or from a review user; reveals, blocks and
 --     reports only between the review customer and the review users' listings.
+-- * Part 3b: review_content_refresh() / review_content_clean(), run by the worker's health tick while the switch is on /
+--   off: definers owned by moz_deletion_start, whose policies for them name the review rows alone.
 -- * Part 3: moz_auth may turn the `review_access` switch off (and nothing else in feature_flags).
 -- contract: none needed (new rows, functions, triggers and one policy; insert-only, no column or signature changes).
 SET lock_timeout = '5s';--> statement-breakpoint
@@ -34,13 +36,33 @@ $$;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.is_review_user(uuid) TO PUBLIC;--> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.is_review_shop(uuid) TO PUBLIC;--> statement-breakpoint
 
+-- The seller's three sample listings, live for 30 days: made with the accounts, and again by the refresh when the
+-- retention job has deleted run-out ones.
+CREATE OR REPLACE FUNCTION public.review_listings_ensure() RETURNS void
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_seller constant uuid := 'e7e1e400-0000-4000-8000-000000000002';
+  v_sample constant text := 'A sample listing for Google Play''s app review. Not for sale.';
+BEGIN
+  INSERT INTO public.listings (id, seller_id, status, title, description, price_pence, category, area_label,
+                               seller_type, expires_at, currency) VALUES
+    ('e7e1e400-0000-4000-8000-000000000011', v_seller, 'active', 'Sample: desk lamp', v_sample, 1500, 'other',
+     'Testbury', 'private', now() + interval '30 days', 'GBP'),
+    ('e7e1e400-0000-4000-8000-000000000012', v_seller, 'active', 'Sample: phone case', v_sample, 800, 'mobiles',
+     'Testbury', 'private', now() + interval '30 days', 'GBP'),
+    ('e7e1e400-0000-4000-8000-000000000013', v_seller, 'active', 'Sample: headphones', v_sample, 2500,
+     'electronics', 'Testbury', 'private', now() + interval '30 days', 'GBP')
+  ON CONFLICT DO NOTHING;
+END;
+$$;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.review_listings_ensure() FROM PUBLIC;--> statement-breakpoint
+
 CREATE OR REPLACE FUNCTION public.review_account_ensure() RETURNS void
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   v_user constant uuid := 'e7e1e400-0000-4000-8000-000000000001';
   v_seller constant uuid := 'e7e1e400-0000-4000-8000-000000000002';
   v_shop constant uuid := 'e7e1e400-0000-4000-8000-000000000003';
-  v_sample constant text := 'A sample listing for Google Play''s app review. Not for sale.';
 BEGIN
   INSERT INTO public.users (id, name, email, email_verified) VALUES
     (v_user, 'Play Reviewer', 'play-review@mozrewards.invalid', true),
@@ -83,15 +105,7 @@ BEGIN
 
   INSERT INTO public.marketplace_sellers (user_id, seller_code) VALUES (v_seller, 'prvw00000002')
   ON CONFLICT DO NOTHING;
-  INSERT INTO public.listings (id, seller_id, status, title, description, price_pence, category, area_label,
-                               seller_type, expires_at, currency) VALUES
-    ('e7e1e400-0000-4000-8000-000000000011', v_seller, 'active', 'Sample: desk lamp', v_sample, 1500, 'other',
-     'Testbury', 'private', now() + interval '30 days', 'GBP'),
-    ('e7e1e400-0000-4000-8000-000000000012', v_seller, 'active', 'Sample: phone case', v_sample, 800, 'mobiles',
-     'Testbury', 'private', now() + interval '30 days', 'GBP'),
-    ('e7e1e400-0000-4000-8000-000000000013', v_seller, 'active', 'Sample: headphones', v_sample, 2500,
-     'electronics', 'Testbury', 'private', now() + interval '30 days', 'GBP')
-  ON CONFLICT DO NOTHING;
+  PERFORM public.review_listings_ensure();
 END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.review_account_ensure() FROM PUBLIC;--> statement-breakpoint
@@ -300,7 +314,8 @@ CREATE OR REPLACE FUNCTION public.review_seal_listing() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NOT public.synthetic_seal_caller_allowed()
-     AND ((TG_OP = 'INSERT' AND NEW.seller_id = 'e7e1e400-0000-4000-8000-000000000002'::uuid)
+     AND ((TG_OP = 'INSERT' AND NEW.seller_id = 'e7e1e400-0000-4000-8000-000000000002'::uuid
+           AND current_user <> 'moz_deletion_start')
           OR (TG_OP = 'UPDATE' AND NEW.seller_id IS DISTINCT FROM OLD.seller_id
               AND (public.is_review_user(OLD.seller_id) OR public.is_review_user(NEW.seller_id)))) THEN
     PERFORM public.review_seal_refuse('listings');
@@ -384,4 +399,184 @@ CREATE TRIGGER moderation_reports_00_review_seal BEFORE INSERT OR UPDATE OF item
 -- All that role may write here: this one row, to off, in nobody's name (it can never turn anything on).
 GRANT UPDATE (enabled, updated_by, updated_at) ON public.feature_flags TO moz_auth;--> statement-breakpoint
 CREATE POLICY feature_flags_review_stop ON public.feature_flags AS PERMISSIVE FOR UPDATE TO moz_auth
-  USING (key = 'review_access') WITH CHECK (key = 'review_access' AND NOT enabled AND updated_by IS NULL);
+  USING (key = 'review_access') WITH CHECK (key = 'review_access' AND NOT enabled AND updated_by IS NULL);--> statement-breakpoint
+
+-- Part 3b (A5, Q2): the dated content while the switch is on, and the clean-up while it is off. moz_worker may not write
+-- offers and its retention guards refuse young rows, so both run as moz_deletion_start (a new role would
+-- need a superuser on every host; this one's own policies reach only the calling customer, and the worker has none).
+-- Every policy below is one of the fixed ids, so even a mistake in the functions can't reach another account or shop.
+GRANT SELECT (key, enabled, updated_at, updated_by) ON public.feature_flags TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY feature_flags_review_read ON public.feature_flags AS PERMISSIVE FOR SELECT TO moz_deletion_start
+  USING (key = 'review_access');--> statement-breakpoint
+GRANT SELECT, UPDATE ON public.memberships TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY memberships_review ON public.memberships AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (id = 'e7e1e400-0000-4000-8000-000000000005') WITH CHECK (id = 'e7e1e400-0000-4000-8000-000000000005');--> statement-breakpoint
+GRANT SELECT, INSERT ON public.ledger_entries, public.rewards TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY ledger_entries_review ON public.ledger_entries AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (membership_id = 'e7e1e400-0000-4000-8000-000000000005')
+  WITH CHECK (membership_id = 'e7e1e400-0000-4000-8000-000000000005');--> statement-breakpoint
+CREATE POLICY rewards_review ON public.rewards AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (membership_id = 'e7e1e400-0000-4000-8000-000000000005')
+  WITH CHECK (membership_id = 'e7e1e400-0000-4000-8000-000000000005');--> statement-breakpoint
+-- rewards_guard reads the programme's reward validity as the inserting role.
+GRANT SELECT ON public.loyalty_programs TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY loyalty_programs_review ON public.loyalty_programs AS PERMISSIVE FOR SELECT TO moz_deletion_start
+  USING (shop_id = 'e7e1e400-0000-4000-8000-000000000003');--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE ON public.offers TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY offers_review ON public.offers AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (shop_id = 'e7e1e400-0000-4000-8000-000000000003')
+  WITH CHECK (shop_id = 'e7e1e400-0000-4000-8000-000000000003');--> statement-breakpoint
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.listings TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY listings_review ON public.listings AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (public.is_review_user(seller_id)) WITH CHECK (public.is_review_user(seller_id));--> statement-breakpoint
+GRANT SELECT, UPDATE ON public.uploads TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY uploads_review ON public.uploads AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (owner_user_id = 'e7e1e400-0000-4000-8000-000000000001' OR shop_id = 'e7e1e400-0000-4000-8000-000000000003')
+  WITH CHECK (owner_user_id = 'e7e1e400-0000-4000-8000-000000000001'
+              OR shop_id = 'e7e1e400-0000-4000-8000-000000000003');--> statement-breakpoint
+GRANT SELECT, DELETE ON public.push_subscriptions, public.feedback, public.point_requests, public.moderation_items
+  TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY push_subscriptions_review ON public.push_subscriptions AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY feedback_review ON public.feedback AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (membership_id = 'e7e1e400-0000-4000-8000-000000000005') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY point_requests_review ON public.point_requests AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY moderation_items_review ON public.moderation_items AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (public.is_review_user(subject_user_id)) WITH CHECK (false);--> statement-breakpoint
+
+-- Idempotent: what is still current stays as it is. A visit a week (the last six at first), each on the ledger with the
+-- card's counters moved by the same gold (earn_rate 100, ingot 1000, as review_account_ensure() set the programme).
+CREATE OR REPLACE FUNCTION public.review_content_refresh() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_shop constant uuid := 'e7e1e400-0000-4000-8000-000000000003';
+  v_seller constant uuid := 'e7e1e400-0000-4000-8000-000000000002';
+  m public.memberships%ROWTYPE;
+  v_at timestamptz;
+  v_banner uuid;
+  v_day timestamptz;
+  v_offer record;
+BEGIN
+  -- The same rule as reviewSwitchOn() (review-access.ts), so nothing is written while the switch is off.
+  IF NOT EXISTS (SELECT 1 FROM public.feature_flags f WHERE f.key = 'review_access' AND f.enabled
+                    AND f.updated_by IS NOT NULL AND f.updated_at > now() - interval '14 days') THEN
+    RETURN;
+  END IF;
+
+  SELECT * INTO m FROM public.memberships WHERE id = 'e7e1e400-0000-4000-8000-000000000005' FOR UPDATE;
+  IF m.id IS NOT NULL THEN
+    SELECT max(created_at) INTO v_at FROM public.ledger_entries WHERE membership_id = m.id AND type = 'earn';
+    v_at := greatest(v_at, now() - interval '42 days 3 hours');
+    IF m.left_at IS NOT NULL OR v_at + interval '7 days' <= now() THEN
+      m.joined_at := least(m.joined_at, v_at);
+      WHILE v_at + interval '7 days' <= now() LOOP
+        v_at := v_at + interval '7 days';
+        INSERT INTO public.ledger_entries (id, membership_id, shop_id, type, points, program_version, idempotency_key, created_at)
+        VALUES (gen_random_uuid(), m.id, v_shop, 'earn', 100, 1,
+                'review-visit:' || to_char(v_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS'), v_at);
+        m.progress_gold := m.progress_gold + 100;
+        m.purchase_count := m.purchase_count + 1;
+        m.last_visit_at := v_at;
+        m.ingot_started_at := coalesce(m.ingot_started_at, v_at);
+        IF m.progress_gold >= 500 AND NOT (50 = ANY (m.milestones_reached)) THEN
+          m.milestones_reached := m.milestones_reached || 50::smallint;
+          INSERT INTO public.rewards (id, membership_id, shop_id, kind, label, ingot_number, milestone_percent,
+                                      rewards_version, unlocked_at, expires_at)
+          VALUES (gen_random_uuid(), m.id, v_shop, 'milestone', 'Free pastry', m.ingots_completed + 1, 50, 1, v_at,
+                  v_at + interval '90 days')
+          ON CONFLICT DO NOTHING;
+        END IF;
+        IF m.progress_gold >= 1000 THEN
+          m.progress_gold := m.progress_gold - 1000;
+          m.ingots_completed := m.ingots_completed + 1;
+          m.milestones_reached := '{}';
+          m.ingot_started_at := v_at;
+          INSERT INTO public.rewards (id, membership_id, shop_id, kind, label, ingot_number, rewards_version, unlocked_at,
+                                      expires_at)
+          VALUES (gen_random_uuid(), m.id, v_shop, 'main', 'Free drink of your choice', m.ingots_completed, 1, v_at,
+                  v_at + interval '90 days')
+          ON CONFLICT DO NOTHING;
+        END IF;
+      END LOOP;
+      UPDATE public.memberships SET left_at = NULL, joined_at = m.joined_at, progress_gold = m.progress_gold,
+             purchase_count = m.purchase_count, last_visit_at = m.last_visit_at, ingot_started_at = m.ingot_started_at,
+             ingots_completed = m.ingots_completed, milestones_reached = m.milestones_reached,
+             tier = (CASE WHEN m.ingots_completed >= 5 THEN 'gold' WHEN m.ingots_completed >= 2 THEN 'silver'
+                          ELSE 'bronze' END)::public.membership_tier
+       WHERE id = m.id;
+    END IF;
+  END IF;
+
+  PERFORM public.review_listings_ensure();
+  UPDATE public.listings SET expires_at = now() + interval '30 days'
+   WHERE seller_id = v_seller AND status = 'active' AND expires_at < now() + interval '15 days';
+
+  -- A published offer needs a banner: the worker makes it first (review-content.ts).
+  SELECT id INTO v_banner FROM public.uploads
+   WHERE shop_id = v_shop AND purpose = 'offer_banner' AND status = 'ready' AND released_at IS NULL
+   ORDER BY created_at LIMIT 1;
+  IF v_banner IS NULL THEN RETURN; END IF;
+  FOR v_offer IN SELECT * FROM (VALUES
+      ('Two for one on hot drinks', 'Bring a friend: buy one hot drink and get another free.'),
+      ('Free cookie with any lunch', 'Pick any lunch and choose a cookie on us.')) o(title, description) LOOP
+    IF NOT EXISTS (SELECT 1 FROM public.offers WHERE shop_id = v_shop AND kind = 'shop' AND status = 'live'
+                      AND title = v_offer.title AND ends_at > now() + interval '15 days') THEN
+      UPDATE public.offers SET status = 'ended', ended_at = now()
+       WHERE shop_id = v_shop AND kind = 'shop' AND status = 'live' AND title = v_offer.title;
+      INSERT INTO public.offers (id, shop_id, kind, status, title, description, banner_upload_id, starts_at, ends_at,
+                                 audience, notify)
+      VALUES (gen_random_uuid(), v_shop, 'shop', 'live', v_offer.title, v_offer.description, v_banner, now(),
+              now() + interval '30 days', 'all', false);
+    END IF;
+  END LOOP;
+  -- Today's Drop and tomorrow's, so there is one from midnight on.
+  FOREACH v_day IN ARRAY ARRAY[now(), public.offer_local_date_end(now()) + interval '1 minute'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM public.offers WHERE shop_id = v_shop AND kind = 'daily_drop'
+                      AND local_date = public.offer_local_date(v_day)) THEN
+      INSERT INTO public.offers (id, shop_id, kind, status, title, description, banner_upload_id, starts_at, ends_at,
+                                 audience, notify)
+      VALUES (gen_random_uuid(), v_shop, 'daily_drop', 'live', 'Free flavour shot today',
+              'Add any syrup to your drink for free, today only.', v_banner, v_day,
+              public.offer_local_date_end(v_day), 'all', false);
+    END IF;
+  END LOOP;
+END;
+$$;--> statement-breakpoint
+
+-- What a reviewer left behind (A5). Returns how many rows went; nothing left = no writes. The refresh makes none of these
+-- kinds of row for the customer; an approved request would be the ledger's, so it stays.
+CREATE OR REPLACE FUNCTION public.review_content_clean() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_user constant uuid := 'e7e1e400-0000-4000-8000-000000000001';
+  v_total integer := 0;
+  n integer;
+BEGIN
+  DELETE FROM public.push_subscriptions WHERE user_id = v_user;
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.feedback WHERE membership_id = 'e7e1e400-0000-4000-8000-000000000005';
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.point_requests WHERE user_id = v_user AND status <> 'approved';
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  -- Released pictures lose their files to the upload clean-up, like any deleted listing's.
+  UPDATE public.uploads SET released_at = now()
+   WHERE owner_user_id = v_user AND attached_at IS NOT NULL AND released_at IS NULL;
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.listings WHERE seller_id = v_user;
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  -- Only the review customer can report the review users' listings (the seal), so an open item is always its own.
+  DELETE FROM public.moderation_items WHERE public.is_review_user(subject_user_id) AND status = 'open';
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  RETURN v_total;
+END;
+$$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_deletion_start;--> statement-breakpoint
+ALTER FUNCTION public.review_content_refresh() OWNER TO moz_deletion_start;--> statement-breakpoint
+ALTER FUNCTION public.review_content_clean() OWNER TO moz_deletion_start;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_deletion_start;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.review_listings_ensure() TO moz_deletion_start;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.review_content_refresh() FROM PUBLIC;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.review_content_clean() FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.review_content_refresh() TO moz_worker;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION public.review_content_clean() TO moz_worker;

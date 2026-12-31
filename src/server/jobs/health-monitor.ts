@@ -37,6 +37,7 @@ import {
   deleteUserSessions,
 } from "@/server/repos/sessions";
 import { limiterRedis } from "@/server/security/rate-limit";
+import { cleanReviewContent, refreshReviewContent } from "@/server/services/review-content";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
 import type { Redis } from "ioredis";
@@ -316,6 +317,13 @@ async function endReviewSessions(now: Date): Promise<{ ended: number; closed: bo
   return { ended, closed };
 }
 
+/** W7 part 3b (C-327): on → the review account's dated content is kept current; off → what a reviewer left goes. */
+async function keepReviewContent(): Promise<void> {
+  if (await reviewSwitchOn()) return refreshReviewContent(SCOPE);
+  const rows = await cleanReviewContent(SCOPE);
+  if (rows > 0) log().info({ rows }, "what the Play reviewers left deleted");
+}
+
 /** One monitor run. Never throws: a failing step is logged and the rest still runs. */
 export async function healthTick(deps: MonitorDeps = {}): Promise<{
   snapshot: HealthSnapshot;
@@ -365,6 +373,9 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
       .catch((err: unknown) => {
         log().error({ err }, "review sessions past their time not deleted");
       });
+    await keepReviewContent().catch((err: unknown) => {
+      log().error({ err }, "review content not kept");
+    });
   }
   if (snapshot.redis.ok) {
     await redis()
