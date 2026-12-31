@@ -74,7 +74,11 @@ describe("[P5-14] editing a staff member", () => {
         expect.objectContaining({ staffId: "m1", canRevealPhone: true }),
       );
     });
-    expect(actions.stepUpForTeamAction).toHaveBeenCalledWith({ shopId: "s1", code: "123456" });
+    expect(actions.stepUpForTeamAction).toHaveBeenCalledWith({
+      shopId: "s1",
+      purpose: "staff-reveal",
+      code: "123456",
+    });
   });
 
   it("a wrong code saves nothing and is said at the code", async () => {
@@ -144,7 +148,39 @@ describe("[P5-14] inviting", () => {
         expect.objectContaining({ role: "staff", canRevealPhone: true }),
       );
     });
-    expect(actions.stepUpForTeamAction).toHaveBeenCalledWith({ shopId: "s1", code: "123456" });
+    expect(actions.stepUpForTeamAction).toHaveBeenCalledWith({
+      shopId: "s1",
+      purpose: "staff-reveal",
+      code: "123456",
+    });
+  });
+
+  it("changing the role drops an accepted code: an owner invite asks for its own", async () => {
+    actions.inviteStaffAction.mockResolvedValueOnce(refused("VALIDATION", "Already on your team."));
+    board([]);
+    fireEvent.click(screen.getByTestId("staff-invite-open"));
+    type("staff-invite-email", "sam@example.test");
+    fireEvent.click(screen.getByRole("switch", { name: LABEL }));
+    type("staff-invite-code", "123456");
+    fireEvent.click(screen.getByTestId("staff-invite-send"));
+    await screen.findByText("Already on your team.");
+    // Accepted: it stands for another try of the same kind.
+    expect(screen.getByTestId("staff-invite-send")).toBeEnabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Owner" }));
+    expect(screen.getByTestId("staff-invite-code")).toHaveValue("");
+    expect(screen.getByTestId("staff-invite-send")).toBeDisabled();
+    type("staff-invite-code", "654321");
+    fireEvent.click(screen.getByTestId("staff-invite-send"));
+    await waitFor(() => {
+      expect(actions.inviteStaffAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ role: "owner", canRevealPhone: false }),
+      );
+    });
+    expect(actions.stepUpForTeamAction).toHaveBeenLastCalledWith({
+      shopId: "s1",
+      purpose: "staff-role",
+      code: "654321",
+    });
   });
 
   it("sending such an invite again asks for the code too", async () => {
@@ -169,6 +205,11 @@ describe("[P5-14] inviting", () => {
     fireEvent.click(screen.getByTestId("staff-code-confirm"));
     await waitFor(() => {
       expect(actions.resendInviteAction).toHaveBeenCalledWith({ shopId: "s1", inviteId: "i1" });
+    });
+    expect(actions.stepUpForTeamAction).toHaveBeenCalledWith({
+      shopId: "s1",
+      purpose: "staff-reveal",
+      code: "123456",
     });
   });
 });

@@ -31,6 +31,7 @@ import { base32Decode, matchTotpStep, TOTP_PERIOD_SEC, TOTP_WINDOW } from "./tot
 export const STEP_UP_PURPOSES = [
   "customer-export",
   "staff-role",
+  "staff-reveal",
   "shop-activate",
   "shop-close",
   "credit-note",
@@ -70,7 +71,7 @@ export type ShopStepUpTarget = {
   sessionId: string;
   userId: string;
   shopId: string;
-  purpose: "customer-export" | "staff-role";
+  purpose: "customer-export" | "staff-role" | "staff-reveal";
 };
 export type ActivationStepUpTarget = {
   sessionId: string;

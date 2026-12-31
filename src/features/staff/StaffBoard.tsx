@@ -27,6 +27,7 @@ import {
   transferOwnershipAction,
   updateStaffMemberAction,
 } from "./actions";
+import type { TeamStepUpPurpose } from "./input";
 
 export type StaffMemberView = {
   staffId: string;
@@ -73,28 +74,30 @@ const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
 
 /**
  * The owner's confirmation inside a form (step-up): their code or a passkey, checked before the change is sent. Once
- * accepted it stands until a change uses it up, so correcting another field doesn't ask for a second code.
+ * accepted it stands until a change uses it up, so correcting another field doesn't ask for a second code; it stands
+ * for its own purpose only, as on the server.
  */
-function useOwnerProof(shopId: string) {
+function useOwnerProof(shopId: string, purpose: TeamStepUpPurpose) {
   const [code, setCode] = useState("");
-  const [proved, setProved] = useState(false);
+  const [provedFor, setProvedFor] = useState<TeamStepUpPurpose | null>(null);
+  const proved = provedFor === purpose;
   return {
     code,
     setCode,
     ready: proved || code.length === 6,
-    /** Asks again: the server had no confirmation left, or the form starts over. */
+    /** Asks again: the server had no confirmation left, the role changed, or the form starts over. */
     clear: (): void => {
       setCode("");
-      setProved(false);
+      setProvedFor(null);
     },
     /** The message to show at the code field, or null once confirmed. */
     prove: async (withPasskey: boolean): Promise<string | null> => {
       if (proved) return null;
       const step = withPasskey
-        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
-        : await stepUpForTeamAction({ shopId, code });
+        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, purpose, ...proof }))
+        : await stepUpForTeamAction({ shopId, purpose, code });
       if (!step.ok) return step.error.fieldErrors?.["code"]?.[0] ?? step.error.message;
-      setProved(true);
+      setProvedFor(purpose);
       return null;
     },
   };
@@ -367,6 +370,7 @@ export function StaffBoard({
           title={dialog.invite.role === "owner" ? "Resend owner invite" : "Resend invite"}
           description={`${dialog.invite.email} gets a new link that lasts 7 days. Once they join, they can ${dialog.invite.role === "owner" ? "do everything you can" : "see customers' phone numbers"}.`}
           hint={dialog.invite.role === "owner" ? undefined : REVEAL_HINT}
+          purpose={dialog.invite.role === "owner" ? "staff-role" : "staff-reveal"}
           confirmLabel="Resend invite"
           run={() => resendInviteAction({ shopId, inviteId: dialog.invite.id })}
           onClose={close}
@@ -518,7 +522,7 @@ function InviteDialog({
   const [role, setRole] = useState<"staff" | "owner">("staff");
   const [limit, setLimit] = useState(String(Math.min(DEFAULT_LIMIT, cap)));
   const [reveal, setReveal] = useState(false);
-  const proof = useOwnerProof(shopId);
+  const proof = useOwnerProof(shopId, role === "owner" ? "staff-role" : "staff-reveal");
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -625,7 +629,11 @@ function InviteDialog({
             { value: "owner", label: "Owner" },
           ]}
           value={role}
-          onChange={setRole}
+          onChange={(next) => {
+            setRole(next);
+            proof.clear();
+            setErrors({});
+          }}
         />
         {role === "staff" ? (
           <>
@@ -712,7 +720,7 @@ function EditDialog({
   const [limit, setLimit] = useState(String(member.perAwardLimit ?? Math.min(DEFAULT_LIMIT, cap)));
   const [reveal, setReveal] = useState(member.canRevealPhone);
   const [offers, setOffers] = useState(member.canManageOffers);
-  const proof = useOwnerProof(shopId);
+  const proof = useOwnerProof(shopId, "staff-reveal");
   // The permission is new here, or the server says it is (another owner turned it off since this page loaded).
   const [asked, setAsked] = useState(!member.canRevealPhone);
   const needsProof = reveal && asked;
@@ -851,6 +859,7 @@ function CodeDialog<T>({
   description,
   confirmLabel,
   hint = "Confirm it's you before changing who owns the shop.",
+  purpose = "staff-role",
   destructive = false,
   run,
   onClose,
@@ -861,6 +870,7 @@ function CodeDialog<T>({
   description: string;
   confirmLabel: string;
   hint?: string | undefined;
+  purpose?: TeamStepUpPurpose;
   destructive?: boolean;
   run: () => Promise<Result<T>>;
   onClose: () => void;
@@ -879,8 +889,8 @@ function CodeDialog<T>({
     (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
       const step = withPasskey
-        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
-        : await stepUpForTeamAction({ shopId, code });
+        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, purpose, ...proof }))
+        : await stepUpForTeamAction({ shopId, purpose, code });
       if (!step.ok) {
         setError(step.error.fieldErrors?.["code"]?.[0] ?? step.error.message);
         setTries((n) => n + 1);

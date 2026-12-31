@@ -125,13 +125,8 @@ async function staffOf(shopId: string, over: Partial<typeof shopStaff.$inferInse
   return { user: u, row };
 }
 
-const grant = (o: ShopScope) =>
-  storeStepUpGrant({
-    sessionId: sid(o),
-    userId: o.userId,
-    shopId: o.shopId,
-    purpose: "staff-role",
-  });
+const grant = (o: ShopScope, purpose: "staff-role" | "staff-reveal" = "staff-role") =>
+  storeStepUpGrant({ sessionId: sid(o), userId: o.userId, shopId: o.shopId, purpose });
 
 function fakeSession(
   u: { id: string; email: string; name?: string },
@@ -480,15 +475,51 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
       });
     expect(await codeOf(() => send(fakeEmail("reveal-refused")))).toBe("MFA_REQUIRED");
     expect((await readStaffPage(owner)).invites).toEqual([]);
-    await grant(owner);
+    await grant(owner, "staff-reveal");
     const { inviteId } = await send(fakeEmail("reveal-invite"));
     const before = await inviteRow(inviteId);
     expect(before.canRevealPhone).toBe(true);
     const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
     expect(await codeOf(resend)).toBe("MFA_REQUIRED");
     expect(await inviteRow(inviteId)).toEqual(before);
-    await grant(owner);
+    await grant(owner, "staff-reveal");
     expect((await resend()).emailSent).toBe(true);
+    const [entry] = await db()
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "staff.invite_resent"), eq(auditLogs.entityId, inviteId)));
+    expect(entry?.meta).toEqual({ sendCount: 2, role: "staff", revealPermission: true });
+  });
+
+  it("[P5-14] a code given for phone numbers makes nobody an owner, and an owner's code shows no phone numbers", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const s = await staffOf(shop.id);
+    const at = { staffId: s.row.id, sessionId: sid(owner), ip: IP };
+    const send = (role: "owner" | "staff", canRevealPhone: boolean) =>
+      inviteStaff(owner, {
+        email: fakeEmail("purpose"),
+        role,
+        perAwardLimit: role === "staff" ? 150 : null,
+        canRevealPhone,
+        sessionId: sid(owner),
+        ip: IP,
+      });
+    await grant(owner, "staff-reveal");
+    // The permission is ignored for an owner, so asking for both still takes the owner's own code.
+    expect(await codeOf(() => send("owner", true))).toBe("MFA_REQUIRED");
+    expect(await codeOf(() => transferOwnership(owner, at))).toBe("MFA_REQUIRED");
+    expect(
+      await codeOf(() => changeStaffRole(owner, { ...at, role: "owner", perAwardLimit: null })),
+    ).toBe("MFA_REQUIRED");
+    // None of them used it up: it still does what it was given for.
+    await updateStaffMember(owner, { ...at, perAwardLimit: 80, canRevealPhone: true });
+
+    await grant(owner);
+    expect(await codeOf(() => send("staff", true))).toBe("MFA_REQUIRED");
+    expect((await readStaffPage(owner)).invites).toEqual([]);
+    const { inviteId } = await send("owner", true);
+    expect(await inviteRow(inviteId)).toMatchObject({ role: "owner", canRevealPhone: false });
   });
 
   it("[P2-04] re-sending an owner invite needs the step-up; without it the old link and its expiry stay as they were", async () => {
@@ -574,7 +605,7 @@ describe("[P2-04] owner: team changes", () => {
       perAwardLimit: s.row.perAwardLimit,
       canRevealPhone: false,
     });
-    await grant(owner);
+    await grant(owner, "staff-reveal");
     await updateStaffMember(owner, on);
     // Already on: a new limit asks for no code (the grant above was used up).
     await updateStaffMember(owner, on);
