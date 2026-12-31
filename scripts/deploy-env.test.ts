@@ -735,8 +735,12 @@ describe("[P0-15] deploy env files", () => {
     });
 
     it("the workflow's fixed staging hash, a last comma and secrets that aren't set pass", () => {
-      const s = { ...fullSecrets(), BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`, SENTRY_DSN: "" };
-      s.ALERT_EMAILS = "ops@test.moz.invalid, dev@test.moz.invalid,";
+      const s = {
+        ...fullSecrets(),
+        BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`,
+        SENTRY_DSN: "",
+        ALERT_EMAILS: "ops@test.moz.invalid, dev@test.moz.invalid,",
+      };
       expect(new Set(answers(s))).toEqual(new Set(["built"]));
     });
   });
