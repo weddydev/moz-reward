@@ -61,10 +61,11 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Done
 - W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
 - W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
+- W7 part 3b: the test account's content is refreshed while the switch is on and cleaned when it goes off (`71e26e6e`)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none yet
+- H-148, 5 minutes: two of production's settings were pasted wrongly, its first deploy waits for them
 ### Decisions to review
 - The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
 ### Questions
