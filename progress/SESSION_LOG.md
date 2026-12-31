@@ -4,6 +4,12 @@
 - Part 3a: failure counter, alerts, health alert; `review-sign-in` 30 of 30, `pnpm db:release-check` PASS, RUNBOOK test 6 of 6 after its four rows and §66. Rebased onto main without a conflict.
 - NOT VERIFIED: CI on `fccfc5de`, a browser. Not landed.
 
+## 2027-01-01 (02:28 IST) — lane A — tenth batch on staging; production's first deploy stopped itself
+- Tenth batch: merge `c5e5bccd7`, `gate:task` PASS, CI 53028363035 green, two security reviews without BLOCK or HIGH; Deploy 53036055712 success; closing check 02:28: no error, no restart, nothing lower, legal pages new.
+- Production 7.0 and 7.1 done; 7.2 (Deploy 53026102836) failed at 01:09: bootstrap and migrations passed, web refused to boot on `ALERT_EMAILS_PRODUCTION`; the Turnstile secret is 35 asterisks. Containers stopped, staging unaffected. H-148 for Badshah.
+- Certificate clean-up `wip/P5-12-r3`: CI green, reviewed, gate PASS, not landed. Eleventh batch: 6 of 6 built, reviewed, gate and CI running.
+- NOT VERIFIED: signed-in pages, Sentry.
+
 ## 2027-01-01 (00:45 IST) — lane A — P5-12 release 2 on staging, go-live point 5 done
 - `wip/P5-12-r2` `aef9d5a2c`: unit 525, integration 84 passed; `gate:task` PASS; CI 53015901311 green; security re-review: no BLOCK, HIGH or MEDIUM. Merge `0fe0c59a0`, Deploy 53022073203 success.
 - RUNBOOK §54 steps 7 to 9 at 00:42: no published port, no listener on 80 or 443, firewall `closed`, direct requests time out (exit 28), http → 301, HTML never cached, synthetic passes, 15 addresses as expected, no error or restart.

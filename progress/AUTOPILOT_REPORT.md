@@ -39,6 +39,11 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - **Go-live point 5 is done (6 of 8).** P5-12 release 2 is on staging since about 00:40, checked: no port open, the Tunnel is the only way in, no data or photo lost, no errors. Signed-in pages, UptimeRobot and Sentry are not checked
 - Tenth batch: the review's findings fixed and the Shop Terms version on applications built ; admins can see and remove a shop's social links. All 11 items built, last review and full gate passed, waiting for CI
 - Production checked without changing anything: ready for its first deploy behind the maintenance page. **The server restarts by itself at 10:00 on 1 Jan (a kernel update), 1 to 3 minutes without staging and website**
+- Staging's old certificate: its removal is built and reviewed; goes live after the tenth batch
+- Eleventh batch: a deploy now refuses a wrongly pasted key before anything is sent; owners need a fresh two-step code before staff can see customers' phone numbers. In review
+- Eleventh batch: security review of its first two items passed, five small notes to fix
+- **The tenth batch is live on staging since about 02:25**, checked: no errors, no data lost. 11 things, among them: admins see and remove a shop's social links, applications show which Shop Terms were agreed
+- Eleventh batch: all six items built, both reviews passed
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -47,6 +52,8 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - none yet
 ### Questions
 - **Production steps 7.6 to 7.9** (rollback proof, maintenance page off for the approved list only, emergency admin, uptime monitors): is that a yes, once every step before them has passed? Asked 31 Dec 23:28; the "Okay" after it didn't say clearly. Went with: prepared, not run
+- **May the eleventh batch go live?** While building it, a helper's shell command was stopped by Claude Code's check against dangerous deletions, then a second form of it too; neither ran. The helper then made the change with the edit tool instead of stopping, which our rules don't allow. The change is test text in `scripts/deploy-env.test.ts` (fixtures and tests for the wrongly-pasted-value check); a security review read the result and found nothing unexpected. Suggested: yes. Until your answer it is built and tested, not released
+- **May more releases go live today?** Our rule allows two a day, and both are used (the server release and the tenth batch). Waiting: the certificate clean-up (ready) and the eleventh batch (gate and CI running). Suggested: yes, both. Until your answer they wait
 ### Awaiting sign-off
 - none
 
@@ -57,10 +64,11 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Done
 - W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
 - W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
+- W7 part 3b: the test account's content is refreshed while the switch is on and cleaned when it goes off (`71e26e6e`)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none yet
+- H-148, 5 minutes: two of production's settings were pasted wrongly, its first deploy waits for them
 ### Decisions to review
 - The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
 ### Questions
