@@ -73,7 +73,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), eighth batch, security and privacy, 2 of 5 items, one needed only a test (two need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
 - [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · **built**, 11 of 11, reviewed; left: CI, the full gate, landing
-- [ ] Follow-ups from the top of the list (W6), eleventh batch, up to 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **in work**, 2 of 6 built (1 Jan)
+- [ ] Follow-ups from the top of the list (W6), eleventh batch, up to 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, 6 of 6 (1 Jan); left: small review fixes, two pictures, CI, gate, **talha.syed's yes**, landing
 - [ ] Staging's old certificate retired (last part of the server work) · **built**, reviewed, gate passed; left: CI, landing after the tenth batch, then deleting the old files and keys
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
