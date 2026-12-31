@@ -42,7 +42,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none yet
+- **Production's first deploy waits for Badshah, 5 minutes (H-148).** Two values were pasted wrongly on 25 Dec: the alert addresses hold a mail key, the sign-in check's secret is asterisks. The deploy stopped itself, nothing went live, staging was not touched
 ### Decisions to review
 - none yet
 ### Questions
