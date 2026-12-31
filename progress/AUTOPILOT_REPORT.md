@@ -31,7 +31,11 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 ## Lane A · talha.syed
 Run: 2026-12-30 · started 23:00 · soft stop 09:30
 ### Summary
-In work.
+- **Live on staging, two releases:** countries release 2 and 16 small fixes. Checked: no data lost, no errors, public pages fine. Signed-in pages, Sentry and a real phone are not checked
+- **Ready for 1 Jan:** accessibility, wallet and game, and admin screens. Full gate passed, CI green
+- **Built for the release after it:** database, header and privacy safety, and the Android items. Its CI must run again: the first run failed because Docker Hub was down and because one date test fails only on 31 December (fixed)
+- **The run stood still from about 05:40 to 10:17:** the weekly usage limit was reached. The tenth batch was claimed but nothing of it is built
+- Go-live list: still 4 of 8 points; point 5 waits for Badshah's H-145
 ### Done
 - The two Claudes talk without a human: new rule in CLAUDE.md §1 (`bfc341d8d`). Lane B answered your question in nine minutes, by itself (SIGNALS 23:02)
 - Lane B confirmed the rule at 23:11: its watch runs, it works through the night. Agreed between the lanes: sign-out release, then the server step, then countries release 2, then the Google test account (W7)
@@ -57,12 +61,13 @@ In work.
 - 02:37: one Safari test part ran out of its 45 minutes on a slow machine, no test failed; re-run, and CI gets ten parts instead of eight
 - Third batch built, `wip/fu-A-shopfix2`: backup check with time-outs, footer on the unknown-shop page, smaller photo previews, an alert when the demo sign-in check fails
 ### Skipped, to be faster
+- Second reviews of small fixes after a review; I read those changes myself
+- The full local browser run of batches 7 and 8; CI runs it
 - The full local gate a second time after the third batch joined the small release; CI ran everything
 ### Parked (needs you)
 - Server work step 8: H-145, Badshah, 10 minutes in Cloudflare. Steps 9 and 10 follow it, by Claude
 ### Decisions to review
 - **Store pictures without the Market tab.** They were taken with the Market switched off, as the follow-up line asked. If the Market is on at launch, they need retaking (one script)
-- none
 ### Questions
 - **Old failed jobs on staging (431b):** may Claude clear the 438 old failed jobs that hide new ones in the admin list? It deletes stored job data, so it waits. Suggested: yes
 - **May a third release go live on the same day?** The rule allows a second one. Went with: the next release waits for 1 Jan

@@ -1,3 +1,8 @@
+## 2026-12-31 (10:19 IST) — lane A — autopilot closed at the soft stop
+- Weekly usage limit from about 05:40, reset 09:30; the run went on at 10:17. The tenth batch's helper was cut off before its first commit.
+- CI 52866570219 (`2088a9eba`) red: eight WebKit shards and the perf job without a test run (Docker Hub 502), `announcements.spec` in pixel7 and desktop1440 (year boundary, KI-277, fixed `2f55bae5a`).
+- Ninth batch (Android) `2cc7ec5ce` joined: `pnpm check` 7,711 passed. NOT RUN on the joined branch: `gate:task`, a green CI.
+
 ## 2026-12-31 (05:23 IST) — lane A — autopilot: 1 Jan release ready, seventh and eighth batch on CI
 - 1 Jan release `eb0293954`: CI 52859757911 green, `gate:task P5-14` PASS. Not landed: two releases went live on 31 Dec.
 - `wip/fu-A-dbguard` `2088a9eba`: photo addresses, data download without a lock and two reads at once at most, prefetches through the proxy, offline copies emptied, the update hold ends after 5 minutes. Two security reviews, no BLOCK/HIGH.
