@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 05:33 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 05:38 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -72,6 +72,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **built**, 5 of 8 items, reviewed, tests running; the others need a database change (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), eighth batch, security and privacy points moved back from "after" · **built**, 2 of 5 items, one needed only a test; in review and tests; two need a database change (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · **built**; the app itself is not built or signed with them yet (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · **in work** (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
