@@ -19,6 +19,11 @@ Why: the second email hands out the same access as the first. A code works once,
 ## 2026-12-31 — P5-14: which look-alike letters are folded, and which phone shapes the Market looks for
 Decision: the moderation look-alikes are Unicode's list for Latin, Greek, Cyrillic, Armenian, Cherokee, Coptic and Lisu; Arabic, Hebrew and Indian scripts stay out. An Indian or Saudi mobile without its country code or 0 is no longer held in listings.
 Why: customers write in the scripts left out. The Market is UK only, and price and size lists ("Rs 64995-69995") have the same shape as those numbers. Consequence: if the Market opens there, `contact.ts` gets the shape back for that country's listings only.
+## 2027-01-01 — W7 part 3a: failed review sign-ins, the system's stop and the alerts (Badshah's lane)
+- Only judged tries count (wrong code or email), in one Redis counter per setting of the switch (its `updated_at`), 24 hours from the first failure: switching on again or renewing starts afresh. 10th → one alert; 100th → off, audited as the system with reason `failed_sign_ins`, `updated_by` empty, sessions deleted, one alert.
+- The sign-in runs as `moz_auth`, so 0168 lets that role update `feature_flags` for `review_access` only, to off and in nobody's name (column grant and policy): no definer, and it can never turn anything on. The stop names the `updated_at` it counted for, so it never undoes an admin owner's newer change.
+- Sessions go at once at every switch-off (identity pool, after commit); the health job is the backstop and alerts once (`auth.review_session`) when it still finds one while the switch is off or past 14 days.
+
 ## 2026-12-31 — W7 part 2: the review sign-in and its session walls (Badshah's lane)
 - `reviewAccessOpen()` (web: switch and code hash) is asked by every wall but the health job, which asks `reviewSwitchOn()` (switch only): the worker doesn't hold `REVIEW_CODE_SHA256`, so with the full question it would delete every review session each minute.
 - The 14 days run from the flag row's `updated_at`, which any update moves (`set_updated_at`), also the one that clears `updated_by` when the admin is deleted. So a row without `updated_by` reads as off.

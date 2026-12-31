@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as authRoute from "@/app/api/auth/[...all]/route";
+import { setFeatureFlag } from "@/features/flags/actions";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
 import {
@@ -16,15 +17,25 @@ import {
   REVIEW_SESSION_MAX_MS,
   REVIEW_USER_ID,
 } from "@/server/auth/review-account";
+import {
+  countReviewFailure,
+  REVIEW_FAILURES_ALERT,
+  REVIEW_FAILURES_STOP,
+} from "@/server/auth/review-switch";
 import { sessionFromHeaders } from "@/server/auth/session";
 import { streamDeadline } from "@/server/auth/stream-sessions";
-import { testOwnerDb as db } from "@/server/db/client";
+import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
+import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import { auditLogs, featureFlags, sessions, users, verifications } from "@/server/db/schema";
 import { healthTick } from "@/server/jobs/health-monitor";
 import type { Alerter } from "@/server/ops/alerts";
+import { securityAlert } from "@/server/security/alert";
+import type * as AlertModule from "@/server/security/alert";
 import type * as RateLimitModule from "@/server/security/rate-limit";
 import type * as RequestModule from "@/server/security/request";
 import { hashIp } from "@/server/services/audit";
+import { readFlagStates } from "@/server/services/flags";
+import { makeActor } from "@/server/testing/factories";
 import { ensureReviewAccount } from "@/server/testing/review";
 import { ageUserSessions, makeUser } from "../fixtures/factories";
 
@@ -41,6 +52,10 @@ vi.mock("@/server/security/request", async (importOriginal) => {
       headers.has("x-forwarded-for") ? actual.clientIp(headers, "caddy") : actual.clientIp(headers),
   };
 });
+vi.mock("@/server/security/alert", async (importOriginal) => ({
+  ...(await importOriginal<typeof AlertModule>()),
+  securityAlert: vi.fn(),
+}));
 /** Redis down for the review sign-in's own limits only. */
 const redis = vi.hoisted(() => ({ down: false }));
 vi.mock("@/server/security/rate-limit", async (importOriginal) => {
@@ -63,8 +78,9 @@ const ORIGIN = process.env.APP_URL ?? "http://localhost:3000";
 const CODE = randomBytes(24).toString("base64url");
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 /** The health job, its alerts going nowhere. */
+const raise = vi.fn<Alerter["raise"]>(() => Promise.resolve("sent"));
 const alerter: Alerter = {
-  raise: () => Promise.resolve("sent"),
+  raise,
   flush: () => Promise.resolve(0),
 };
 const runHealthJob = () => healthTick({ alerter });
@@ -138,6 +154,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   redis.down = false;
+  vi.clearAllMocks();
   vi.unstubAllEnvs();
   await db().delete(featureFlags).where(eq(featureFlags.key, "review_access"));
 });
@@ -314,6 +331,12 @@ describe("[P5-13] W7: the walls around a review session", () => {
     expect(await sessionRows()).toHaveLength(1);
     await runHealthJob();
     expect(await sessionRows()).toHaveLength(0);
+    // One alert: the next minute finds nothing.
+    await runHealthJob();
+    const reviewAlerts = raise.mock.calls.filter(([a]) => a.kind === "auth.review_session");
+    expect(reviewAlerts).toEqual([
+      [{ kind: "auth.review_session", category: "security", detail: { sessions: 1 } }],
+    ]);
   });
 
   it("[P5-13] switched on: the health job keeps a fresh session (the worker holds no code) and deletes one past 2 hours", async () => {
@@ -397,5 +420,106 @@ describe("[P5-13] W7: the walls around a review session", () => {
     );
     await setSwitch(false);
     expect(await streamDeadline(REVIEW_USER_ID, created)).toBe(0);
+  });
+});
+
+describe("[P5-13] W7: failed tries across the page (A6)", () => {
+  const alerts = () => vi.mocked(securityAlert).mock.calls;
+  const failTimes = (n: number) =>
+    Promise.all(Array.from({ length: n }, () => countReviewFailure()));
+  const row = async () =>
+    (await db().select().from(featureFlags).where(eq(featureFlags.key, "review_access")))[0];
+  const asOwner = async (enabled: boolean) => {
+    const { user } = await makeActor("admin_owner");
+    const principal = await loadPrincipal({
+      userId: user.id,
+      mfaVerified: true,
+      sessionCreatedAt: new Date(),
+    });
+    const [flag] = await readFlagStates(["review_access"]);
+    const res = await runAsPrincipal(principal, () =>
+      setFeatureFlag({ key: "review_access", enabled, base: flag?.version ?? null }),
+    );
+    expect(res).toMatchObject({ ok: true });
+    return user.id;
+  };
+
+  it("[P5-13] the 10th failed try in a day, from any address, raises one alert; a right one doesn't count", async () => {
+    await failTimes(REVIEW_FAILURES_ALERT - 2);
+    expect((await signIn()).status).toBe(200);
+    await signIn({ email: REVIEW_EMAIL, code: "wrong" });
+    expect(alerts()).toEqual([]);
+    await signIn({ email: "someone@example.test", code: CODE });
+    await failTimes(3);
+    expect(alerts()).toEqual([["auth.review_failures", { failures: REVIEW_FAILURES_ALERT }]]);
+    expect(await reviewAccessOpen()).toBe(true);
+  });
+
+  it("[P5-13] the 100th turns the switch off once, audited as the system, and ends the session; on again counts afresh", async () => {
+    await signedIn();
+    await failTimes(REVIEW_FAILURES_STOP - 1);
+    expect(await reviewAccessOpen()).toBe(true);
+    expect(await sessionRows()).toHaveLength(1);
+    const before = new Date(Date.now() - 1_000);
+    await failTimes(5);
+    expect(await reviewAccessOpen()).toBe(false);
+    expect(await row()).toMatchObject({ enabled: false, updatedBy: null });
+    expect(await sessionRows()).toHaveLength(0);
+    expect(alerts().filter(([kind]) => kind === "auth.review_stopped")).toHaveLength(1);
+    const audited = await db()
+      .select({ role: auditLogs.actorRole, actorId: auditLogs.actorId, meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.action, "feature_flag.set"),
+          eq(auditLogs.entityId, "review_access"),
+          gt(auditLogs.at, before),
+        ),
+      );
+    expect(audited).toEqual([
+      {
+        role: "system",
+        actorId: null,
+        meta: { from: true, to: false, reason: "failed_sign_ins" },
+      },
+    ]);
+    expect((await signIn()).status).toBe(404);
+
+    vi.mocked(securityAlert).mockClear();
+    const adminOwner = await asOwner(true);
+    expect(alerts()).toEqual([["auth.review_access_on", { adminId: adminOwner }]]);
+    expect(await reviewAccessOpen()).toBe(true);
+    await failTimes(1);
+    expect(await reviewAccessOpen()).toBe(true);
+  });
+
+  it("[P5-13] an admin owner's switch-off ends the session at once", async () => {
+    await signedIn();
+    await asOwner(false);
+    expect(await sessionRows()).toHaveLength(0);
+  });
+
+  it("[P5-13] the sign-in's database role can only turn this one switch off", async () => {
+    const asAuth = (q: ReturnType<typeof sql>) => dbAs("auth").execute(q);
+    await expect(
+      asAuth(
+        sql`UPDATE feature_flags SET enabled = true, updated_by = NULL WHERE key = 'review_access'`,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      asAuth(sql`UPDATE feature_flags SET enabled = false WHERE key = 'review_access'`),
+    ).rejects.toThrow();
+    await expect(
+      asAuth(sql`UPDATE feature_flags SET key = 'marketplace' WHERE key = 'review_access'`),
+    ).rejects.toThrow();
+    await db()
+      .insert(featureFlags)
+      .values({ key: "marketplace", enabled: true })
+      .onConflictDoNothing();
+    const others = await asAuth(
+      sql`UPDATE feature_flags SET enabled = false, updated_by = NULL WHERE key <> 'review_access' RETURNING key`,
+    );
+    expect([...others]).toEqual([]);
+    await db().delete(featureFlags).where(eq(featureFlags.key, "marketplace"));
   });
 });

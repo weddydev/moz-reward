@@ -19,7 +19,8 @@
 --     referral_codes, referrals, nfc_tags, shop_staff (review shop), nfc_tag_batches naming it: any row.
 --   - Market (A1): no new listing for the seller, no listing moved to or from a review user; reveals, blocks and
 --     reports only between the review customer and the review users' listings.
--- contract: none needed (new rows, functions and triggers; insert-only, no column or signature changes).
+-- * Part 3: moz_auth may turn the `review_access` switch off (and nothing else in feature_flags).
+-- contract: none needed (new rows, functions, triggers and one policy; insert-only, no column or signature changes).
 SET lock_timeout = '5s';--> statement-breakpoint
 
 CREATE OR REPLACE FUNCTION public.is_review_user(p_id uuid) RETURNS boolean
@@ -377,4 +378,10 @@ REVOKE ALL ON FUNCTION public.review_seal_report() FROM PUBLIC;--> statement-bre
 -- moz_moderation. Any other role inserting a report fails closed (no grant on the subject reader).
 GRANT EXECUTE ON FUNCTION public.review_report_subject(uuid) TO moz_moderation;--> statement-breakpoint
 CREATE TRIGGER moderation_reports_00_review_seal BEFORE INSERT OR UPDATE OF item_id, reporter_id ON public.moderation_reports
-  FOR EACH ROW EXECUTE FUNCTION public.review_seal_report();
+  FOR EACH ROW EXECUTE FUNCTION public.review_seal_report();--> statement-breakpoint
+
+-- Part 3 (A6): 100 failed review sign-ins in a day turn the switch off from the sign-in itself, which runs as moz_auth.
+-- All that role may write here: this one row, to off, in nobody's name (it can never turn anything on).
+GRANT UPDATE (enabled, updated_by, updated_at) ON public.feature_flags TO moz_auth;--> statement-breakpoint
+CREATE POLICY feature_flags_review_stop ON public.feature_flags AS PERMISSIVE FOR UPDATE TO moz_auth
+  USING (key = 'review_access') WITH CHECK (key = 'review_access' AND NOT enabled AND updated_by IS NULL);

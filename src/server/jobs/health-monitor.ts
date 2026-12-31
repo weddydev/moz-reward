@@ -308,10 +308,12 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
 }
 
 /** W7 (C-327): switched off or run out → every review session goes; on → those past 2 hours. */
-async function endReviewSessions(now: Date): Promise<number> {
-  return (await reviewSwitchOn(now.getTime()))
-    ? deleteReviewSessionsUpTo(SCOPE, new Date(now.getTime() - REVIEW_SESSION_MAX_MS))
-    : deleteUserSessions(SCOPE, REVIEW_USER_ID);
+async function endReviewSessions(now: Date): Promise<{ ended: number; closed: boolean }> {
+  const closed = !(await reviewSwitchOn(now.getTime()));
+  const ended = closed
+    ? await deleteUserSessions(SCOPE, REVIEW_USER_ID)
+    : await deleteReviewSessionsUpTo(SCOPE, new Date(now.getTime() - REVIEW_SESSION_MAX_MS));
+  return { ended, closed };
 }
 
 /** One monitor run. Never throws: a failing step is logged and the rest still runs. */
@@ -347,8 +349,18 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
         log().error({ err }, "stale synthetic-check sessions not deleted");
       });
     await endReviewSessions(new Date(snapshot.takenAt))
-      .then((n) => {
-        if (n > 0) log().warn({ sessions: n }, "review sessions past their time deleted");
+      .then(async ({ ended, closed }) => {
+        if (ended === 0) return;
+        log().warn({ sessions: ended, closed }, "review sessions past their time deleted");
+        // Switching off ends them itself, so one still here is worth a look. They are gone now: one alert, not one a minute.
+        if (!closed) return;
+        const kind = "auth.review_session" as const;
+        const result = await alerter.raise({
+          kind,
+          category: "security",
+          detail: { sessions: ended },
+        });
+        raised.push({ kind, result });
       })
       .catch((err: unknown) => {
         log().error({ err }, "review sessions past their time not deleted");

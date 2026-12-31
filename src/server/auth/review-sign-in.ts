@@ -10,6 +10,7 @@ import { clientIp } from "@/server/security/request";
 import { recordAudit } from "@/server/services/audit";
 import { reviewAccessOpen, reviewCodeHash } from "./review-access";
 import { REVIEW_EMAIL, REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "./review-account";
+import { countReviewFailure } from "./review-switch";
 import type { BetterAuthPlugin } from "better-auth";
 
 /**
@@ -112,6 +113,7 @@ export const reviewSignIn = {
         const wrong = judge(ctx.body);
         if (wrong) {
           await note(wrong, ip);
+          await countReviewFailure();
           throw refused();
         }
 

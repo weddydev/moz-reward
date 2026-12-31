@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { FLAG_STOP } from "@/lib/flag-switches";
 import { defineAction } from "@/server/actionTemplate";
+import { reviewSwitchSet } from "@/server/auth/review-switch";
 import { requireAdminRole } from "@/server/authz";
 import { requestLogger } from "@/server/log";
 import { FLAG_KEYS, type FlagChange, setFlag } from "@/server/services/flags";
@@ -44,6 +45,7 @@ export const setFeatureFlag = defineAction({
         "feature flag changed",
       );
     });
+    if (key === "review_access") afterCommit(() => reviewSwitchSet(enabled, scope.userId));
     return result;
   },
 });
