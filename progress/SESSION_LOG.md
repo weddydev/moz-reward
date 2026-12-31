@@ -1,3 +1,8 @@
+## 2026-12-31 (17:35 IST) — lane A — tenth batch at 9 of 11
+- `wip/fu-A-notice` `17597a2b0`: 326 and 487, both tests red first, then unit 92 of 92 (moderation, content settings), typecheck, lint; `pnpm check` passed at the push. Integration 91 of 91 (listings, moderation, content settings). CI 52960780586 started, no result yet; E2E and the gate NOT RUN on this HEAD.
+- The run on the HEAD before it (52957099977) had no result when the session stopped.
+- Next: 373, then 347 (both worked out in PROGRESS lane A, first step), then reviews and landing.
+
 ## 2026-12-31 (16:58 IST) — lane A — tenth batch at 7 of 11
 - CI 52950105158 green on `562698369` (110, 6b, with the new E2E lines). `wip/fu-A-notice` `075f7d7b2`: 504b, 469, 506a, every new test red first.
 - Unit 2,509 passed (legal, lib, notifications, jobs, consent), integration `admin-shops`, `customer-actions`, `announcements`, `legal-consent-versions` pass; typecheck, lint, format clean. Full integration, E2E, gate NOT RUN on this HEAD.

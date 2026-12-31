@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2026-12-31 — P5-14: which look-alike letters are folded, and which phone shapes the Market looks for
+Decision: the moderation look-alikes are Unicode's list for Latin, Greek, Cyrillic, Armenian, Cherokee, Coptic and Lisu; Arabic, Hebrew and Indian scripts stay out. An Indian or Saudi mobile without its country code or 0 is no longer held in listings.
+Why: customers write in the scripts left out. The Market is UK only, and price and size lists ("Rs 64995-69995") have the same shape as those numbers. Consequence: if the Market opens there, `contact.ts` gets the shape back for that country's listings only.
+
 ## 2026-12-31 — Five open follow-up questions answered (talha.syed, 16:00)
 Decision (line numbers of `followups-launch-sort.md`): 105 yes, an owner gives a fresh two-step code before letting staff reveal customers' phone numbers. 489 yes, removed team rows stop counting after a two-step reset; built after lane B's W7 (same file, `privileged.ts`). 467 and 444 no, admin pages are not limited to known addresses. 404 yes, staging's and production's deploy secrets are split per environment before real customers. 437 (a darker red on the destructive buttons) yes from talha.syed; the line also needs Badshah's yes, so it is not built before that.
 Why: Claude's suggestions, all taken. For 467 and 444: two-step sign-in is on, and Cloudflare Access can be added later. Consequence: 105 is free to build; 404 edits `deploy.yml`, so it waits for `wip/P5-12-r2`, and secrets can't be read back, so someone has to enter them again (a human task when it starts).
