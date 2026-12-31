@@ -174,7 +174,8 @@ export const PURGE_RULES = {
   /**
    * P4-04 (D9): a decided moderation item 2 years after its decision, with its reports, actions, appeals and strikes
    * (by cascade; `moderation_items_retention_guard` repeats the rule). An item whose action still holds a seller's
-   * suspension is skipped: the suspension names the action, and the record stays while it is in force.
+   * suspension is skipped: the suspension names the action, and the record stays while it is in force. So is one with
+   * an open appeal, and the two years run from its latest action or appeal decision (P5-14; stricter than the guard).
    */
   moderationItems: (n: number) => sql`DELETE FROM public.moderation_items t USING (
       SELECT i.id FROM public.moderation_items i
@@ -182,6 +183,12 @@ export const PURGE_RULES = {
          AND NOT EXISTS (SELECT 1 FROM public.moderation_actions a
                            JOIN public.marketplace_suspensions s ON s.action_id = a.id
                           WHERE a.item_id = i.id)
+         AND NOT EXISTS (SELECT 1 FROM public.moderation_actions a
+                          WHERE a.item_id = i.id AND a.created_at >= now() - interval '2 years')
+         AND NOT EXISTS (SELECT 1 FROM public.moderation_actions a
+                           JOIN public.moderation_appeals p ON p.action_id = a.id
+                          WHERE a.item_id = i.id
+                            AND (p.status = 'open' OR p.decided_at >= now() - interval '2 years'))
        ORDER BY i.decided_at LIMIT ${n}) d WHERE t.id = d.id`,
   /** P4-04 (C-212c, D9): a removed listing's snapshot 2 years after the removal (its own guard repeats it). */
   moderationSnapshots: (n: number) => sql`DELETE FROM public.moderation_snapshots t USING (

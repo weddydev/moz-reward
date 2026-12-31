@@ -386,6 +386,22 @@ describe("[P1-12] approve", () => {
     });
   });
 
+  it("[P5-14] the plain approve keeps what the staff member entered too, when the owner gives nothing", async () => {
+    const pound = await world({ earnMode: "per_pound", earnRate: 10 });
+    const r = await request(pound.member);
+    await approve(pound.staff, { requestId: r.id, amountPence: 2_500, items: ["Lunch"] });
+    expect(await approve(pound.owner, { requestId: r.id })).toMatchObject({
+      outcome: "approved",
+      gold: 250,
+    });
+    expect(await requestRow(r.id)).toMatchObject({ amountPence: 2_500, items: ["Lunch"] });
+    // A request nobody has priced has nothing to keep.
+    const r2 = await request(pound.member, 10_000);
+    expect(await failure(() => approve(pound.owner, { requestId: r2.id }))).toMatchObject({
+      code: "VALIDATION",
+    });
+  });
+
   it("[P1-12] an awaiting request still expires on its original 24 h", async () => {
     const pound = await world({ earnMode: "per_pound", earnRate: 10 });
     const r = await request(pound.member, 23 * 60 * 60 * 1000);

@@ -1020,6 +1020,39 @@ describe("[P4-04] retention (D9)", () => {
     await db()
       .insert(marketplaceSuspensions)
       .values({ userId: s.id, actionId: holding.actionId, automatic: false });
+    // [P5-14] The two years run from the last thing that happened to it, and never out under an open appeal.
+    const openAppeal = await item(old);
+    const lateAppeal = await item(old);
+    const oldAppeal = await item(old);
+    const laterAction = await item(old);
+    await db()
+      .insert(moderationAppeals)
+      .values([
+        { actionId: openAppeal.actionId, sellerId: s.id, text: "Not decided yet", createdAt: old },
+        {
+          actionId: lateAppeal.actionId,
+          sellerId: s.id,
+          text: "Decided a year ago",
+          status: "granted",
+          createdAt: old,
+          decidedAt: recent,
+        },
+        {
+          actionId: oldAppeal.actionId,
+          sellerId: s.id,
+          text: "Decided long ago",
+          status: "denied",
+          createdAt: old,
+          decidedAt: old,
+        },
+      ]);
+    await db().insert(moderationActions).values({
+      id: newId(),
+      itemId: laterAction.id,
+      action: "warn",
+      reason: "A later action",
+      createdAt: recent,
+    });
     const oldSnap = newId();
     const newSnap = newId();
     await db()
@@ -1042,6 +1075,10 @@ describe("[P4-04] retention (D9)", () => {
     );
     expect(left.has(gone.id)).toBe(false);
     expect([young.id, open.id, holding.id].every((id) => left.has(id))).toBe(true);
+    expect(left.has(openAppeal.id), "an appeal is open").toBe(true);
+    expect(left.has(lateAppeal.id), "its appeal was decided a year ago").toBe(true);
+    expect(left.has(laterAction.id), "it was acted on a year ago").toBe(true);
+    expect(left.has(oldAppeal.id), "its appeal was decided over two years ago").toBe(false);
     expect(
       await db().select().from(moderationActions).where(eq(moderationActions.id, gone.actionId)),
     ).toHaveLength(0);

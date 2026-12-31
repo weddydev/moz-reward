@@ -223,6 +223,20 @@ async function priceAward(
 }
 
 /**
+ * A request a staff member sent to the owner keeps what they entered where the owner's input gives nothing (P5-14:
+ * one rule for both ways to approve it). An explicit null clears it; any other request has nothing entered yet.
+ */
+function withStaffEntry(locked: Locked, input: AwardInput): AwardInput {
+  const { request } = locked;
+  if (request.status !== "awaiting_owner") return input;
+  return {
+    ...input,
+    amountPence: input.amountPence === undefined ? request.amountPence : input.amountPence,
+    items: input.items === undefined ? request.items : input.items,
+  };
+}
+
+/**
  * Staff or owner approves a request (P1-12). A staff member's award above their per-award limit goes to the
  * owner instead (`awaiting_owner`, same 24 h). An `awaiting_owner` request is decided by an owner only
  * (`ownerApprove`, which may change the amount).
@@ -235,7 +249,7 @@ export async function approveRequest(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.request.status === "awaiting_owner" && locked.team.role !== "owner")
     throw new AppError("FORBIDDEN", OWNER_ONLY);
-  const result = await decide(scope, locked, input, tx);
+  const result = await decide(scope, locked, withStaffEntry(locked, input), tx);
   // P4-08 (C-102): the approver's (or router's) in-shop device signal, after the response and never blocking.
   await scheduleInShopSignal(scope, "approval");
   return result;
@@ -253,17 +267,7 @@ export async function ownerApprove(
   const locked = await lockOpenRequest(scope, input.requestId, tx);
   if (locked.team.role !== "owner") throw new AppError("FORBIDDEN", OWNER_ONLY);
   if (locked.request.status !== "awaiting_owner") throw new AppError("CONFLICT", ALREADY_DECIDED);
-  const result = await decide(
-    scope,
-    locked,
-    {
-      requestId: input.requestId,
-      amountPence: input.amountPence === undefined ? locked.request.amountPence : input.amountPence,
-      items: input.items === undefined ? locked.request.items : input.items,
-      receiptPhotoUploadId: input.receiptPhotoUploadId,
-    },
-    tx,
-  );
+  const result = await decide(scope, locked, withStaffEntry(locked, input), tx);
   await scheduleInShopSignal(scope, "approval");
   return result;
 }
