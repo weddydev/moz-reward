@@ -35,6 +35,7 @@ import {
   restoreShop,
   suspendShop,
 } from "@/server/services/admin-shops";
+import { hashIp } from "@/server/services/audit";
 import { expirePointRequests, REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 import { removeShopFiles, runShopsArchive, shopFilePrefixes } from "@/server/services/shop-archive";
 import { landingCacheKey } from "@/server/services/shop-landing";
@@ -358,7 +359,11 @@ describe("[P5-14] an admin removes one of a shop's social links", () => {
     expect((await shopRow(other.id)).socialLinks).toEqual(LINKS);
     const rows = await auditsFor("shop.social_link_removed");
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ entity: "shop", actorRole: "admin:support", ip: IP });
+    expect(rows[0]).toMatchObject({
+      entity: "shop",
+      actorRole: "admin:support",
+      ipHash: hashIp(IP),
+    });
     expect(rows[0]?.meta).toEqual({ network: "website", reason: REASON });
     // The shop's public page shows it gone at once.
     expect(await cacheRedis().get(key)).toBeNull();
