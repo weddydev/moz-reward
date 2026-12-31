@@ -34,6 +34,8 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - Running. Order: P5-12 release 2 (closes go-live point 5), the tenth batch, production steps 7.0 to 7.5, then the rest of W6. Go-live at the start: 5 of 8 points
 ### Done
 - Before the run: go-live point 6 ticked, lane B's rows answered, both lanes' order agreed by signal
+- Lane B's autopilot runs too since 23:43; the rest of W6 is split between the lanes by signal
+- Tenth batch: security review of its nine built items, nothing serious; the public texts now say how long moderation records are really kept
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
