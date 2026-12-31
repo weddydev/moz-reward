@@ -90,7 +90,7 @@ describe("[P5-13] Google Play reviewers card", () => {
   ] as const)("[P5-13] says the state and why: %#", (card, words, checked, why) => {
     render(<ReviewAccessCard card={card} />);
     expect(screen.getByRole("region", { name: "Google Play reviewers" })).toBeInTheDocument();
-    expect(state()).toHaveTextContent(new RegExp(`^${words}$`));
+    expect(state().textContent).toBe(words);
     expect(toggle()).toHaveAttribute("aria-checked", checked);
     expect(toggle()).toHaveAccessibleDescription(`Now: ${words}${why === null ? "" : `. ${why}`}`);
   });
