@@ -174,7 +174,7 @@ test.describe("[P5-09] small text on gradients and moving light is at least 4.5:
     await check(page, info.project.name, "offer", chosen);
   });
 
-  test("admin: Close shop, and the red button of its dialog at rest and on hover", async ({
+  test("admin: Close shop, and the red button of a dialog at rest and on hover", async ({
     page,
     signInAs,
   }, info) => {
@@ -184,12 +184,12 @@ test.describe("[P5-09] small text on gradients and moving light is at least 4.5:
     await check(page, info.project.name, "close-shop", page.getByTestId("shop-close"));
 
     // Every other destructive button has the same fill: one in a dialog, on.
-    await page.getByTestId("shop-close").click();
+    await page.getByTestId("shop-suspend").click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox").first().fill("The owner asked us to close it.");
-    const confirm = dialog.getByTestId(/-confirm$/);
+    await dialog.getByRole("textbox").first().fill("The owner asked us to pause it.");
+    const confirm = dialog.getByTestId("suspend-confirm");
     await expect(confirm).toBeEnabled();
-    await check(page, info.project.name, "close-dialog", confirm);
-    await check(page, info.project.name, "close-dialog-hover", confirm, true);
+    await check(page, info.project.name, "dialog", confirm);
+    await check(page, info.project.name, "dialog-hover", confirm, true);
   });
 });

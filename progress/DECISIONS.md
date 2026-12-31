@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-01 — P5-14: the owner's code for phone numbers, on invites too (follow-up 105, lane A)
+Decision: (1) sending an invite that carries "Can see customers' phone numbers" again needs the owner's fresh code, like sending it the first time. (2) An accepted code stands until a team change uses it, so correcting another field in the form doesn't ask for a second one.
+Why: the second email hands out the same access as the first. A code works once, so asking again after a typo would mean waiting for the next one. Consequence: turning the permission off, or an invite without it, asks for nothing.
+
 ## 2026-12-31 — P5-14: which look-alike letters are folded, and which phone shapes the Market looks for
 Decision: the moderation look-alikes are Unicode's list for Latin, Greek, Cyrillic, Armenian, Cherokee, Coptic and Lisu; Arabic, Hebrew and Indian scripts stay out. An Indian or Saudi mobile without its country code or 0 is no longer held in listings.
 Why: customers write in the scripts left out. The Market is UK only, and price and size lists ("Rs 64995-69995") have the same shape as those numbers. Consequence: if the Market opens there, `contact.ts` gets the shape back for that country's listings only.
