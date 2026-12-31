@@ -287,8 +287,11 @@ function refuseWrongPaste(suffix, config, secrets) {
     const value = secrets[key] ?? "";
     if (value === "") continue;
     if (!/[A-Za-z0-9]/.test(value)) throw new Error(`${key}_${suffix} has no letter or digit`);
+    if (/[*•]{3}/.test(value))
+      throw new Error(`${key}_${suffix} holds a dashboard's mask (*** or •••), not the value`);
+    const bare = value.replace(/^[\s"'`“‘]+/, "");
     for (const [provider, [label, prefix]] of Object.entries(KEY_PREFIXES))
-      if (value.trim().startsWith(prefix) && providerOf[key] !== provider)
+      if (bare.startsWith(prefix) && providerOf[key] !== provider)
         throw new Error(`${key}_${suffix} is a ${label} key, which belongs under another name`);
   }
   const alerts = (secrets.ALERT_EMAILS ?? "").split(",").map((entry) => entry.trim());

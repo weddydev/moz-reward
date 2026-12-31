@@ -710,10 +710,15 @@ describe("[P0-15] deploy env files", () => {
       ["TURNSTILE_SECRET_KEY", "*".repeat(35), "has no letter or digit"],
       ["TUNNEL_TOKEN", " ", "has no letter or digit"],
       ["GOOGLE_CLIENT_SECRET", "•••••", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "GOCSPX-****wxyz", "holds a dashboard's mask"],
+      ["EMAIL_API_KEY", "re_aaaa•••", "holds a dashboard's mask"],
       ["TURNSTILE_SECRET_KEY", "xkeysib-aaaa", "is a Brevo key"],
       ["EMAIL_API_KEY", "xkeysib-aaaa", "is a Brevo key"],
       ["EMAIL_FALLBACK_API_KEY", "re_aaaa", "is a Resend key"],
       ["AUTH_SECRET", " re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", '"re_aaaa"', "is a Resend key"],
+      ["TURNSTILE_SECRET_KEY", " 'xkeysib-aaaa'", "is a Brevo key"],
+      ["TURNSTILE_SECRET_KEY", "\u201cxkeysib-aaaa\u201d", "is a Brevo key"],
       ["ALERT_EMAILS", "0x4AAAAAAA-secret", "is not a list of email addresses"],
       ["ALERT_EMAILS", "ops@test.moz.invalid;dev@test.moz.invalid", "is not a list of email"],
       ["ALERT_EMAILS", "ops@test.moz.invalid dev@test.moz.invalid", "is not a list of email"],
@@ -740,6 +745,8 @@ describe("[P0-15] deploy env files", () => {
         ...fullSecrets(),
         BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`,
         SENTRY_DSN: "",
+        // Two in a row can be part of a password; three are a dashboard's mask.
+        AUTH_SECRET: `a**b${"c".repeat(40)}*d`,
         ALERT_EMAILS: "ops@test.moz.invalid, dev@test.moz.invalid,",
       };
       expect(new Set(answers(s))).toEqual(new Set(["built"]));
