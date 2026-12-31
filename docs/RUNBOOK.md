@@ -62,6 +62,10 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `auth.password_reset` | *(P5-14)* A shop owner or an admin chose a new password with an emailed link; one email per change. Detail: `userId`, `role`, `channel` (`self`, or `admin` when an admin owner sent the link), `resetId`, and for `admin` `sentBy`, that owner's user id (`null` once the account is gone). Two-step is unchanged: signing in still needs their code. | Usually expected. An admin's: ask them, by phone. `channel: admin` that `sentBy` didn't send, or an owner who says it wasn't them: §64 "An alert you didn't expect". |
 | `auth.password_reset_volume` | *(P5-14)* The 40th self-service password link in 24 hours, everyone together, then the 60th and 80th. Detail: `last24h`. At 100 they stop: `auth.password_reset_stopped`. | Look at `auth.password_reset_requested` in the audit log: many people at once is someone working through a list of addresses, one person is a nuisance. Every ask passed Turnstile, so check its analytics too. §64. |
 | `auth.password_reset_stopped` | *(P5-14)* The 100th self-service password link in 24 hours, the last one: nobody gets a new one until the oldest are a day old. Links already mailed still work, and an admin owner's link neither counts nor stops. Detail: `last24h`. | As for `auth.password_reset_volume`, and today: somebody who really forgot their password is locked out meanwhile, unless an admin owner sends them a link (§64). |
+| `auth.review_access_on` | *(P5-13)* An admin owner turned on or renewed the Google Play reviewers' sign-in. It closes by itself after 14 days. | Expected only around a Play submission (§66). If neither of you did it: switch it off, then treat that admin account as taken over. |
+| `auth.review_failures` | *(P5-13)* The 10th wrong try at the reviewers' sign-in within 24 hours. Detail: `failures`. | §66: look at `auth.review_sign_in` in the audit log. One address is a reviewer mistyping or a nuisance, many is guessing; the code can't be guessed in practice. |
+| `auth.review_stopped` | *(P5-13)* The 100th wrong try within 24 hours: the reviewers' sign-in switched itself off and its sessions ended. | §66: rotate the code, then switch it on again if a Play review is running. |
+| `auth.review_session` | *(P5-13)* The health job found a reviewers' session while the switch was off or past its 14 days, and deleted it. | An ordinary expiry with a session still open does this too. Any other time, check who changed the switch and read `auth.review_sign_in` in the audit log. |
 | `fraud.flag` | *(P4-08, C-101)* A fraud rule raised a new flag. Detail: `flagId`, `rule`, `severity` only (ids, never names). One email per flag, batched per 5 min; `HIGH severity` in the subject when the batch holds a high flag, which the daily ceiling never holds back (flags it did hold back are counted in the next day's `alert.ceiling` digest). | §38: open `/admin/fraud/<flagId>`. High: the same working day. |
 | `broadcast.scheduled` | *(P4-09)* An admin owner scheduled a platform broadcast or chose "Send now". Detail: `broadcastId`, `sendAt`, `adminId`. A tripwire for a hijacked admin owner account. | Expected (one of us sent it): nothing. Otherwise §39: cancel it while ahead, or the emergency stop once sending; then §9. |
 | `alert.ceiling` | A pool's daily alert budget (12 deliveries; detail names the pool) is used up: later alerts until UK midnight are in the logs and on the System page only. | Open the System page now; something is badly wrong or an attack is under way (§1 kinds by frequency in the logs). |
@@ -1850,3 +1854,17 @@ While `infra/deploy/production.env` says `SITE_ACCESS=private`, only a listed ad
 - **Open to everyone:** (1) a commit with `SITE_ACCESS=open` in `infra/deploy/production.env`, released as in §4; that deploy also takes the list off the server. (2) Check: a signed-out visitor sees `/offers`, `/robots.txt` no longer refuses everything, an unlisted address gets a sign-in link. (3) `gh secret delete ACCESS_ALLOWLIST_PRODUCTION`, delete the line in the password manager, close T-28.
 - **Close it again:** `SITE_ACCESS=private`, the secret set again, a deploy. Quicker in an emergency: a deploy with `MAINTENANCE=on`.
 - **Never roll back past the first release that has the lock** (§5), and never deploy an older SHA. A rollback keeps the last deployed settings, but older code ignores them and is open to everyone. A rollback never opens or closes the site by itself either: that is always a deploy.
+
+## 66. The Google Play reviewers' sign-in (P5-13, C-327)
+
+**Alert:** `auth.review_access_on`, `auth.review_failures`, `auth.review_stopped`, `auth.review_session` (§1).
+**Owner:** Badshah for the switch and the Play Console; Claude for the code's hash and the deploy.
+
+One made-up customer account that signs in with a fixed code, so Google's reviewers can open the app (`docs/plans/review-account.md`). Off unless an admin owner turns `review_access` on, and off again 14 days after it was last turned on.
+
+**Rotate the code** (after `auth.review_stopped`, a suspected leak, or a change in who can open the Play Console). A new code doesn't end a session opened with the old one, which lives up to 2 hours, so the order matters:
+1. Switch `review_access` off.
+2. Wait for one run of the health job, about a minute: it deletes what is left of the account's sessions.
+3. Claude makes a new 32-character code and sets `REVIEW_CODE_SHA256` from it; the code itself goes only into the password manager and the Play Console's "App access".
+4. Deploy, so that the web server reads the new value.
+5. Switch `review_access` on again only if a Play review is running.
