@@ -26,6 +26,8 @@ export const EDGE = {
   glintFill: "var(--gild-glint)",
   /** One glint-and-glide cycle (ms); each card starts at a random point of it. */
   cycleMs: 8000,
+  /** Its one fade when it is drawn after the card was already seen (ms, the quiet tier). */
+  fadeMs: 280,
 } as const;
 
 /**

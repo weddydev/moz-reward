@@ -78,6 +78,11 @@ describe("[PD-02] Manrope fallbacks where Arial doesn't exist (no swap shift on 
     );
   });
 
+  it("[P5-14] every face says it covers all weights, so the browser smears no bold onto it (64a)", () => {
+    expect(FACES).toHaveLength(4);
+    for (const f of FACES) expect(f["font-weight"], f["font-family"]).toBe("100 900");
+  });
+
   it("[PD-02] both come right after next/font's Arial fallback in the UI stack", () => {
     expect(globals).toMatch(
       /--font-sans:\s*var\(--font-manrope\),\s*"Manrope Fallback Liberation",\s*"Manrope Fallback Roboto",/,
