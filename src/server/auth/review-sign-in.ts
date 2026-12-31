@@ -78,11 +78,15 @@ const text = (body: unknown, field: "email" | "code"): string => {
   return typeof value === "string" ? value.trim() : "";
 };
 
+/** The code as it is made: 32 base62 characters. Anything else is refused, also when its hash matches. */
+const CODE_SHAPE = /^[A-Za-z0-9]{32}$/;
+
 /** Hashes and compares whatever was typed, before the email is looked at: both mistakes cost the same work. */
 function judge(body: unknown): "wrong_code" | "wrong_email" | null {
   const want = reviewCodeHash();
-  const got = createHash("sha256").update(text(body, "code")).digest();
-  if (!want || !timingSafeEqual(want, got)) return "wrong_code";
+  const code = text(body, "code");
+  const same = want !== null && timingSafeEqual(want, createHash("sha256").update(code).digest());
+  if (!same || !CODE_SHAPE.test(code)) return "wrong_code";
   return text(body, "email").toLowerCase() === REVIEW_EMAIL ? null : "wrong_email";
 }
 

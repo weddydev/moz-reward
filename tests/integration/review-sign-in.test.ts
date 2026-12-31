@@ -75,7 +75,8 @@ vi.mock("@/server/security/rate-limit", async (importOriginal) => {
 });
 
 const ORIGIN = process.env.APP_URL ?? "http://localhost:3000";
-const CODE = randomBytes(24).toString("base64url");
+/** 32 base62 characters, as the real one. */
+const CODE = randomBytes(16).toString("hex");
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 /** The health job, its alerts going nowhere. */
 const raise = vi.fn<Alerter["raise"]>(() => Promise.resolve("sent"));
@@ -302,6 +303,24 @@ describe("[P5-13] W7: the review sign-in", () => {
     } finally {
       await db().update(users).set({ blockedAt: null }).where(eq(users.id, REVIEW_USER_ID));
     }
+  });
+});
+
+describe("[P5-13] W7: only a 32-character base62 code can sign in", () => {
+  it("[P5-13] a secret made from an empty value is no secret: closed, said at boot, a blank code signs nobody in", async () => {
+    vi.stubEnv("REVIEW_CODE_SHA256", sha256(""));
+    expect(await reviewAccessOpen()).toBe(false);
+    expect(reviewCodeProblem()).toMatch(/REVIEW_CODE_SHA256/);
+    for (const code of ["", "   ", undefined])
+      await expectRefused(await signIn({ email: REVIEW_EMAIL, code }), 404);
+  });
+
+  it("[P5-13] another length or alphabet is refused even when its hash matches", async () => {
+    for (const code of [CODE.slice(1), `${CODE}a`, `${CODE.slice(1)}-`, `${CODE.slice(1)}é`]) {
+      vi.stubEnv("REVIEW_CODE_SHA256", sha256(code));
+      await expectRefused(await signIn({ email: REVIEW_EMAIL, code }));
+    }
+    expect(await outcomes()).toEqual(["wrong_code", "wrong_code", "wrong_code", "wrong_code"]);
   });
 });
 

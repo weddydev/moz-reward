@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { publicScope } from "@/server/authz/scope";
 import { findFlagSetting } from "@/server/repos/flags";
 import { envOverride } from "@/server/services/flags";
@@ -15,17 +16,20 @@ const FLAG_READ = publicScope("the review sign-in's switch is global configurati
 export const REVIEW_ACCESS_MAX_MS = 14 * 24 * 60 * 60 * 1000;
 
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
+/** SHA-256 of nothing: what a secret made from an empty value looks like. It would let a blank code in. */
+const SHA256_EMPTY = createHash("sha256").update("").digest("hex");
 
 /** The review code's SHA-256 (the only thing the server holds of it), or null when unset or malformed (= off). */
 export function reviewCodeHash(source: Source = process.env): Buffer | null {
   const raw = source.REVIEW_CODE_SHA256?.trim() ?? "";
-  return SHA256_HEX.test(raw) ? Buffer.from(raw, "hex") : null;
+  if (!SHA256_HEX.test(raw) || raw.toLowerCase() === SHA256_EMPTY) return null;
+  return Buffer.from(raw, "hex");
 }
 
 /** For the boot log: a set but malformed hash keeps the sign-in off and never stops the app. Never the value. */
 export function reviewCodeProblem(source: Source = process.env): string | null {
   if (!source.REVIEW_CODE_SHA256?.trim() || reviewCodeHash(source)) return null;
-  return "REVIEW_CODE_SHA256 is not 64 hex characters: the review sign-in stays off";
+  return "REVIEW_CODE_SHA256 is not the SHA-256 of a code (64 hex characters, not of an empty value): the review sign-in stays off";
 }
 
 /**
