@@ -3,7 +3,7 @@
 # Change this file and RESOURCES.md together (infra/compose.test.ts compares them).
 
 services:
-  # P5-12 step F, release 1: staging's own Tunnel beside the published 443 (docs/plans/p5-12-f.md). The same image and
+  # P5-12 step F: staging's own Tunnel, its only way in since release 2 (docs/plans/p5-12-f.md). The same image and
   # hardening as production's (production.yml; infra-compose.test.ts compares them), its own token, CPU-limited.
   cloudflared:
     restart: unless-stopped
@@ -31,27 +31,23 @@ services:
     memswap_limit: 128m
     cpus: 0.1
 
-  # Until release 2 of step F, Cloudflare's proxy also reaches staging directly (T-5, DECISIONS 14 Nov): Caddy publishes
-  # 443 on IPv4 TCP only. The host firewall (moz-origin-firewall, DOCKER-USER) admits only Cloudflare's ranges to the
-  # ingress bridge, and Caddy requires Cloudflare's origin-pull client certificate. The only `ports:` in the stacks:
-  # moz-deploy reads this file and takes exactly this entry or none (release 2 drops it and `ingress`).
+  # Reached by cloudflared alone, on the internal `edge` network. No `ports:` in any stack: moz-deploy reads this file and
+  # takes a release that publishes nothing only while the origin firewall is closed. A rollback to release 1 brings its 443
+  # and its `ingress` network back from that release's own files.
   caddy:
     # The hash of infra/caddy's files (KI-293). A changed file there: put the name `pnpm test:unit
     # scripts/infra-compose.test.ts` expects here.
-    image: moz-caddy:staging-7db15688c5f4bd1d
+    image: moz-caddy:staging-e294ad0b78e9ecf1
     build:
       context: ${MOZ_INFRA:?}/caddy
       args: { CADDYFILE: Caddyfile.staging }
     mem_limit: 64m
     memswap_limit: 64m
     cpus: 0.05
-    ports:
-      - "0.0.0.0:443:443/tcp"
-    # `ingress` stays Caddy's only network that isn't internal, so the published port can't land on another bridge than
-    # the one the firewall matches (R7).
-    networks: [ingress, app, edge]
+    networks: [edge, app]
     volumes:
-      # Cloudflare Origin CA certificate + key (`moz-deploy write-env staging origin-tls`; 0640 root:1000). Caddy's
+      # Unused since release 2; kept until no release to roll back to publishes 443, then it goes with its role, metric and
+      # alert (R18, RUNBOOK §54 step 10). Cloudflare Origin CA certificate + key (`moz-deploy write-env staging origin-tls`; 0640 root:1000). Caddy's
       # gid 1000 is also the app's gid: never mount caddy-tls into web or worker (infra-compose test).
       - ${MOZ_ETC:?}/caddy-tls:/etc/caddy/tls:ro
 
@@ -97,7 +93,7 @@ services:
       # IC-4: no DETAIL, QUERY or CONTEXT lines: a refused insert's DETAIL would write the value (an email) to the log.
       - -c
       - log_error_verbosity=terse
-      # WAL archiving to B2 through the wrapper (P0-15 D2): a forced segment switch every minute when anything was
+      # WAL archiving to R2 through the wrapper (P0-15 D2): a forced segment switch every minute when anything was
       # written (the health monitor writes every minute), so the newest archived WAL is at most ~1 min old.
       - -c
       - archive_mode=on
@@ -130,13 +126,6 @@ services:
     command: ["--maxmemory", "128mb"]
 
 networks:
-  # Cloudflare → Caddy. A fixed bridge name, so moz-origin-firewall can match it in DOCKER-USER; no masquerade,
-  # so Caddy has no way out to the internet through it.
-  ingress:
-    driver: bridge
-    driver_opts:
-      com.docker.network.bridge.name: moz-stg-in
-      com.docker.network.bridge.enable_ip_masquerade: "false"
   # cloudflared ↔ Caddy only.
   edge:
     internal: true

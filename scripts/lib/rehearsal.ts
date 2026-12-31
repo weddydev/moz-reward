@@ -151,6 +151,13 @@ export function standInTunnel(compose: string): string {
   );
 }
 
+/**
+ * True when none of a release's Compose files publishes a port (staging since release 2). moz-deploy takes such a release
+ * only while the origin firewall is closed; this counts `ports:` as its release_ports does.
+ */
+export const publishesNoPort = (...compose: string[]): boolean =>
+  !compose.some((text) => /(^|[{,\s"'])ports["']?\s*:/m.test(text.replace(/^\s*#.*$/gm, "")));
+
 /** An anchored bash regex that matches exactly this URL. */
 export const exactRegex = (url: string): string =>
   `^${url.replace(/[.\\+*?()[\]{}|^$]/g, "\\$&")}$`;

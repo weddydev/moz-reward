@@ -1,25 +1,19 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import https from "node:https";
 import net from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import tls from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { findBash } from "../../scripts/lib/find-bash";
 
 /**
- * P0-15 C1b item 8: the staging origin lock's TLS wall, with the real Caddyfile.staging + common.caddy in the
- * pinned Caddy image. A test CA stands in for Cloudflare's origin-pull CA (the client side of Authenticated
- * Origin Pulls) and another for the Origin CA (the server side). Caddy must refuse a client without a
- * certificate, or with one from another CA, and TLS 1.1; with the right client certificate, SNI and Host decide:
- * Host ≠ SNI → 421, another name → 404, the app's name → the app (echo upstream). DR-02 (T-23, human 17 Dec 2026):
- * staging has no basic auth while it is the client demo environment, so every app path reaches the app, and only
- * the three health URLs pass a Bearer token on; every other Authorization header is stripped. The host firewall (moz-origin-firewall) is tested separately.
- *
- * P5-12 step F: the second listener, plain HTTP on 80 for the Tunnel (`cloudflared` on the internal `edge` network),
- * must do exactly what the 443 does (R9), and no X-Forwarded-Host a client sends may reach the app on either, nor
- * through Caddyfile.production, which runs here too (R1).
+ * P0-15 C1b item 8, P5-12 step F: the real Caddyfile.staging + common.caddy in the pinned Caddy image, as cloudflared
+ * reaches them: plain HTTP on port 80 of the internal `edge` network, and nothing else listens (since release 2 there is
+ * no 443 and so no origin-pull client certificate, which this file was named after). The Host decides: another name →
+ * 404, the app's name → the app (echo upstream). DR-02 (T-23, human 17 Dec 2026): staging has no basic auth while it is
+ * the client demo environment, so every app path reaches the app, and only the three health URLs pass a Bearer token on;
+ * every other Authorization header is stripped. No X-Forwarded-Host a client sends may reach the app, nor through
+ * Caddyfile.production, which runs here too (R1).
  */
 const root = path.resolve(import.meta.dirname, "..", "..");
 // The Caddy the stacks run: the base of infra/caddy/Dockerfile.
@@ -35,14 +29,11 @@ const USER = "moz";
 const PASSWORD = "caddy-mtls-test-password";
 // P5-12 step D (design check M3): the synthetic checks' own login (user `synthetic`, hash from moz-deploy).
 const SYNTHETIC_PASSWORD = "synthetic-check-test-password-0123";
-const bash = findBash();
 
 let dir = "";
-let port = 0;
 /** The Tunnel listeners (port 80): staging's and production's. */
 let tunnelPort = 0;
 let productionPort = 0;
-const file = (name: string): string => readFileSync(path.join(dir, name), "utf8");
 
 function docker(args: string[], input?: string): string {
   const r = spawnSync("docker", args, { input, encoding: "utf8" });
@@ -77,36 +68,12 @@ async function listening(container: string, hostPort: number): Promise<void> {
 }
 
 beforeAll(() => {
-  // Certificates with OpenSSL (Git for Windows' bash on Windows; cygpath gives Node a native path there).
-  const made = spawnSync(
-    bash,
-    [
-      "-c",
-      String.raw`set -euo pipefail
-export MSYS_NO_PATHCONV=1
-d=$(mktemp -d); cd "$d"
-ca() { openssl req -x509 -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:P-256 -days 30 -subj "/CN=$1" -keyout "$1.key" -out "$1.crt" 2>/dev/null; }
-# leaf <name> <ca> <ext line>
-leaf() {
-  openssl req -new -nodes -newkey ec -pkeyopt ec_paramgen_curve:P-256 -subj "/CN=$1" -keyout "$1.key" -out "$1.csr" 2>/dev/null
-  printf '%s\n' "$3" > "$1.ext"
-  openssl x509 -req -in "$1.csr" -CA "$2.crt" -CAkey "$2.key" -CAcreateserial -days 30 -extfile "$1.ext" -out "$1.crt" 2>/dev/null
-}
-ca origin-ca
-ca pull-ca
-ca other-ca
-leaf origin origin-ca "subjectAltName=DNS:${APP},DNS:other.test"
-leaf client pull-ca "extendedKeyUsage=clientAuth"
-leaf stranger other-ca "extendedKeyUsage=clientAuth"
-mkdir tls logs up
-cp origin.crt origin.key tls/
-printf '%s\n' ':3000 {' '	respond "auth=[{header.Authorization}] uri=[{uri}] xfh=[{header.X-Forwarded-Host}] rid=[{header.X-Request-Id}]" 200' '}' > up/Caddyfile
-if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
-    ],
-    { encoding: "utf8" },
+  dir = mkdtempSync(path.join(tmpdir(), "moz-caddy-"));
+  for (const d of ["logs", "up"]) mkdirSync(path.join(dir, d));
+  writeFileSync(
+    path.join(dir, "up", "Caddyfile"),
+    ':3000 {\n\trespond "auth=[{header.Authorization}] uri=[{uri}] xfh=[{header.X-Forwarded-Host}] rid=[{header.X-Request-Id}]" 200\n}\n',
   );
-  if (made.status !== 0) throw new Error(`certificates: ${made.stderr}`);
-  dir = made.stdout.trim();
 
   const hash = docker(
     ["run", "--rm", "-i", "--network", "none", CADDY, "caddy", "hash-password"],
@@ -127,8 +94,6 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     NAME,
     "--network",
     NET,
-    "-p",
-    "127.0.0.1::443",
     "-p",
     "127.0.0.1::80",
     "-e",
@@ -158,12 +123,8 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
     common.replace("roll_size 50MiB", "roll_size 1MiB"),
   );
   cp(path.join(dir, "common.caddy"), "/etc/caddy/common.caddy");
-  cp(path.join(dir, "pull-ca.crt"), "/etc/caddy/cloudflare-origin-pull-ca.pem");
-  // Directories copy in whole (created in the container): origin.crt + origin.key, and an empty log dir.
-  cp(path.join(dir, "tls"), "/etc/caddy/tls");
   cp(path.join(dir, "logs"), "/var/log/caddy");
   docker(["start", NAME]);
-  port = Number(docker(["port", NAME, "443/tcp"]).split(":").pop());
   tunnelPort = Number(docker(["port", NAME, "80/tcp"]).split(":").pop());
   docker(["create", "--name", PROD, "--network", NET, "-p", "127.0.0.1::80", "-e", `APP_HOST=${APP}`, "-e", "UMAMI_HOST=stats.test", "-e", "MAINTENANCE=off", CADDY, "caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]); // prettier-ignore
   docker([
@@ -178,7 +139,6 @@ if command -v cygpath >/dev/null; then cygpath -m "$d"; else echo "$d"; fi`,
 }, 120_000);
 
 beforeAll(async () => {
-  await listening(NAME, port);
   await listening(NAME, tunnelPort);
   await listening(PROD, productionPort);
 }, 200_000);
@@ -210,11 +170,9 @@ const CREDENTIALS: (string | string[] | undefined)[] = [
   ["Bearer health-token-x", `Basic ${btoa(`${USER}:${PASSWORD}`)}`],
 ];
 
-type Outcome = { status: number; body?: string } | { error: string };
+type Outcome = { status: number; body?: string };
 type Opts = {
-  sni: string;
   host?: string;
-  client?: "client" | "stranger" | null;
   auth?: boolean;
   path?: string;
   method?: string;
@@ -224,66 +182,31 @@ type Opts = {
   authorization?: string | string[];
 };
 
-/** One HTTPS request with explicit SNI, Host and client certificate; resolves with the status or the error. */
-function request(o: Opts, attempt = 0): Promise<Outcome> {
-  const client = o.client === undefined ? "client" : o.client;
-  return new Promise((resolve) => {
-    const req = https.request(
-      {
-        host: "127.0.0.1",
-        port,
-        path: o.path ?? "/",
-        method: o.method ?? "GET",
-        servername: o.sni,
-        ca: file("origin-ca.crt"),
-        checkServerIdentity: () => undefined,
-        headers: {
-          Host: o.host ?? o.sni,
-          ...(o.auth ? { Authorization: `Basic ${btoa(`${USER}:${PASSWORD}`)}` } : {}),
-          ...(o.basic ? { Authorization: `Basic ${btoa(o.basic)}` } : {}),
-          ...(o.authorization ? { Authorization: o.authorization } : {}),
-        },
-        ...(client ? { cert: file(`${client}.crt`), key: file(`${client}.key`) } : {}),
-        agent: false,
-        timeout: 10_000,
-      },
-      (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (c: string) => (body += c));
-        res.on("end", () => {
-          resolve(res.statusCode === 200 ? { status: 200, body } : { status: res.statusCode ?? 0 });
-        });
-      },
-    );
-    req.on("error", (err: NodeJS.ErrnoException) => {
-      // Caddy may still be starting after the restart.
-      if (err.code === "ECONNREFUSED" || err.code === "ECONNRESET") {
-        if (attempt < 20) {
-          setTimeout(() => {
-            void request(o, attempt + 1).then(resolve);
-          }, 250);
-          return;
-        }
-      }
-      resolve({ error: err.code ?? err.message });
-    });
-    req.end();
+/** One request to staging's listener: the status, and the body when the app answered. */
+async function request(o: Opts): Promise<Outcome> {
+  const basic = o.basic ?? (o.auth ? `${USER}:${PASSWORD}` : undefined);
+  const authorization = o.authorization ?? (basic && `Basic ${btoa(basic)}`);
+  const { status, body } = await ask(tunnelPort, {
+    host: o.host ?? APP,
+    path: o.path ?? "/",
+    method: o.method ?? "GET",
+    headers: authorization ? { Authorization: authorization } : {},
   });
+  return status === 200 ? { status, body } : { status };
 }
 
-describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certificate, SNI = Host)", () => {
-  it("[DR-02] with the origin-pull certificate, the app's name reaches the app without a login (T-23)", async () => {
-    expect(await request({ sni: APP })).toEqual({ status: 200, body: echoed("", "/") });
+describe("[P0-15] staging Caddy: what reaches the app", () => {
+  it("[DR-02] the app's name reaches the app without a login (T-23)", async () => {
+    expect(await request({})).toEqual({ status: 200, body: echoed("", "/") });
   }, 30_000);
 
   it("[DR-02] the developers' and the synthetic checks' old logins still reach the app, which never sees them", async () => {
-    expect(await request({ sni: APP, auth: true })).toEqual({ status: 200, body: echoed("", "/") });
-    expect(await request({ sni: APP, basic: `synthetic:${SYNTHETIC_PASSWORD}` })).toEqual({
+    expect(await request({ auth: true })).toEqual({ status: 200, body: echoed("", "/") });
+    expect(await request({ basic: `synthetic:${SYNTHETIC_PASSWORD}` })).toEqual({
       status: 200,
       body: echoed("", "/"),
     });
-    expect(await request({ sni: APP, basic: `synthetic:${PASSWORD}` })).toEqual({
+    expect(await request({ basic: `synthetic:${PASSWORD}` })).toEqual({
       status: 200,
       body: echoed("", "/"),
     });
@@ -295,8 +218,8 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
   it.each(["/api/health/live", "/api/health/ready", "/api/health/worker"])(
     "[P0-15] %s reaches the app without the staging password; only a Bearer token is passed on",
     async (p) => {
-      expect(await request({ sni: APP, path: p })).toEqual({ status: 200, body: echoed("", p) });
-      expect(await request({ sni: APP, path: p, authorization: "Bearer health-token-x" })).toEqual({
+      expect(await request({ path: p })).toEqual({ status: 200, body: echoed("", p) });
+      expect(await request({ path: p, authorization: "Bearer health-token-x" })).toEqual({
         status: 200,
         body: echoed("Bearer health-token-x", p),
       });
@@ -309,7 +232,7 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
         "Bearer a, Basic abc",
         ["Bearer health-token-x", `Basic ${btoa(`${USER}:${PASSWORD}`)}`],
       ])
-        expect(await request({ sni: APP, path: p, authorization })).toEqual({
+        expect(await request({ path: p, authorization })).toEqual({
           status: 200,
           body: echoed("", p),
         });
@@ -339,9 +262,10 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "[DR-02] %s is an ordinary app path: no Bearer token or password reaches the app",
     async (p) => {
       for (const authorization of CREDENTIALS)
-        expect(
-          await request({ sni: APP, path: p, ...(authorization ? { authorization } : {}) }),
-        ).toEqual({ status: 200, body: strippedAuth });
+        expect(await request({ path: p, ...(authorization ? { authorization } : {}) })).toEqual({
+          status: 200,
+          body: strippedAuth,
+        });
     },
     30_000,
   );
@@ -368,8 +292,8 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
   it.each(PWA)(
     "[P0-15] %s (PWA install file) reaches the app without the staging password; credentials are never passed on",
     async (p) => {
-      expect(await request({ sni: APP, path: p })).toEqual({ status: 200, body: echoed("", p) });
-      expect(await request({ sni: APP, path: p, method: "HEAD" })).toEqual({
+      expect(await request({ path: p })).toEqual({ status: 200, body: echoed("", p) });
+      expect(await request({ path: p, method: "HEAD" })).toEqual({
         status: 200,
         body: "",
       });
@@ -378,7 +302,7 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
         "Bearer health-token-x",
         ["Bearer health-token-x", `Basic ${btoa(`${USER}:${PASSWORD}`)}`],
       ])
-        expect(await request({ sni: APP, path: p, authorization })).toEqual({
+        expect(await request({ path: p, authorization })).toEqual({
           status: 200,
           body: echoed("", p),
         });
@@ -411,9 +335,10 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "[DR-02] %s (near a PWA install file) is an ordinary app path: no credentials reach the app",
     async (p) => {
       for (const authorization of CREDENTIALS)
-        expect(
-          await request({ sni: APP, path: p, ...(authorization ? { authorization } : {}) }),
-        ).toEqual({ status: 200, body: strippedAuth });
+        expect(await request({ path: p, ...(authorization ? { authorization } : {}) })).toEqual({
+          status: 200,
+          body: strippedAuth,
+        });
     },
     30_000,
   );
@@ -422,50 +347,23 @@ describe("[P0-15] staging Caddy: Cloudflare-only TLS (origin-pull client certifi
     "[DR-02] %s /sw.js reaches the app without credentials (the app answers it, not Caddy)",
     async (method) => {
       expect(
-        await request({ sni: APP, path: "/sw.js", method, authorization: "Bearer health-token-x" }),
+        await request({ path: "/sw.js", method, authorization: "Bearer health-token-x" }),
       ).toEqual({ status: 200, body: strippedAuth });
     },
   );
 
-  it("[P0-15] a Host that differs from the TLS server name is refused (421)", async () => {
-    expect(await request({ sni: APP, host: "other.test" })).toEqual({ status: 421 });
-  });
-
   it("[P0-15] any other name gets a 404, never the app", async () => {
-    expect(await request({ sni: "other.test" })).toEqual({ status: 404 });
+    expect(await request({ host: "other.test" })).toEqual({ status: 404 });
   });
 
-  it.each([
-    ["no client certificate", null],
-    ["a client certificate from another CA", "stranger"],
-  ] as const)("[P0-15] %s: no HTTP answer at all", async (_label, client) => {
-    const outcome = await request({ sni: APP, client });
-    expect(outcome).not.toHaveProperty("status");
-  });
-
-  it("[P0-15] TLS 1.1 is refused (TLS 1.2 and 1.3 only)", async () => {
-    const outcome = await new Promise<string>((resolve) => {
-      const socket = tls.connect({
-        host: "127.0.0.1",
-        port,
-        servername: APP,
-        minVersion: "TLSv1.1",
-        maxVersion: "TLSv1.1",
-        // Let the client offer TLS 1.1, so a failure is the server's refusal.
-        ciphers: "DEFAULT@SECLEVEL=0",
-        cert: file("client.crt"),
-        key: file("client.key"),
-        rejectUnauthorized: false,
-      });
-      socket.on("secureConnect", () => {
-        socket.destroy();
-        resolve("connected");
-      });
-      socket.on("error", (err: NodeJS.ErrnoException) => {
-        resolve(err.code ?? err.message);
-      });
-    });
-    expect(outcome).not.toBe("connected");
+  it("[P5-12] nothing but port 80 listens: no 443 is left (step F, release 2)", async () => {
+    await request({});
+    // Docker's own DNS answers on 127.0.0.11 inside every container of a user-made network.
+    const listening = docker(["exec", NAME, "netstat", "-ltn"])
+      .split("\n")
+      .filter((l) => l.includes("LISTEN") && !l.includes("127.0.0.11:"))
+      .map((l) => l.trim().split(/\s+/)[3]?.split(":").pop());
+    expect(listening).toEqual(["80"]);
   });
 });
 
@@ -476,8 +374,8 @@ type Ask = {
   host?: string;
   headers?: Record<string, string | string[]>;
 };
-/** One request to a listener: the published 443 (Cloudflare's client certificate) or a Tunnel listener's port. */
-function ask(to: "443" | number, o: Ask = {}, attempt = 0): Promise<Answer> {
+/** One request to a Tunnel listener's port. */
+function ask(to: number, o: Ask = {}, attempt = 0): Promise<Answer> {
   const host = o.host ?? APP;
   const options = {
     host: "127.0.0.1",
@@ -496,21 +394,7 @@ function ask(to: "443" | number, o: Ask = {}, attempt = 0): Promise<Answer> {
         resolve({ status: res.statusCode ?? 0, headers: res.headers, body });
       });
     };
-    const req =
-      to === "443"
-        ? https.request(
-            {
-              ...options,
-              port,
-              servername: host,
-              ca: file("origin-ca.crt"),
-              checkServerIdentity: () => undefined,
-              cert: file("client.crt"),
-              key: file("client.key"),
-            },
-            answer,
-          )
-        : http.request({ ...options, port: to }, answer);
+    const req = http.request({ ...options, port: to }, answer);
     req.on("error", (err: NodeJS.ErrnoException) => {
       // Caddy may still be starting.
       if ((err.code === "ECONNREFUSED" || err.code === "ECONNRESET") && attempt < 20)
@@ -524,12 +408,6 @@ function ask(to: "443" | number, o: Ask = {}, attempt = 0): Promise<Answer> {
 }
 
 describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", () => {
-  /** What must be equal on both listeners: everything but the clock and the per-request id. */
-  const comparable = (a: Answer): unknown => {
-    const headers = Object.entries(a.headers).filter(([name]) => name !== "date");
-    return { ...a, headers, body: a.body.replace(/rid=\[[0-9a-f-]{36}\]/, "rid=[id]") };
-  };
-
   it.each<[string, Ask, number]>([
     ["a health URL", { path: "/api/health/ready" }, 200],
     [
@@ -545,11 +423,10 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     ["another host", { host: "other.test" }, 404],
     ["another host's health URL", { host: "other.test", path: "/api/health/ready" }, 404],
   ])(
-    "[P5-12] %s: the same status, headers and forwarded request as on 443 (R9)",
+    "[P5-12] %s: its status and headers (R9)",
     async (_label, what, status) => {
-      const [direct, tunnel] = [await ask("443", what), await ask(tunnelPort, what)];
+      const tunnel = await ask(tunnelPort, what);
       expect(tunnel.status).toBe(status);
-      expect(comparable(tunnel)).toEqual(comparable(direct));
       if (status !== 200) return;
       expect(tunnel.headers.server).toBeUndefined();
       expect(tunnel.headers["x-robots-tag"]).toBe("noindex, nofollow");
@@ -558,9 +435,8 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
   );
 
   it.each([
-    ["staging's 443", (): "443" | number => "443"],
-    ["staging's Tunnel listener", (): "443" | number => tunnelPort],
-    ["production's Tunnel listener", (): "443" | number => productionPort],
+    ["staging's Tunnel listener", (): number => tunnelPort],
+    ["production's Tunnel listener", (): number => productionPort],
   ])(
     "[P5-12] %s: a client's X-Forwarded-Host and X-Request-Id never reach the app (R1, C-23)",
     async (_label, to) => {
@@ -578,7 +454,7 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     30_000,
   );
 
-  it("[P5-12] the Tunnel listener strips credentials outside the health URLs (T-23), like 443", async () => {
+  it("[P5-12] the Tunnel listener strips credentials outside the health URLs (T-23)", async () => {
     for (const authorization of CREDENTIALS) {
       const headers = authorization ? { Authorization: authorization } : {};
       expect((await ask(tunnelPort, { path: "/wallet", headers })).body).toEqual(strippedAuth);
@@ -594,18 +470,15 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     expect(exit("other.test")).toBe(1);
   });
 
-  it("[P5-12] both listeners write one access log, and it still rolls (R9)", async () => {
+  it("[P5-12] the access log has the path without its query, and it still rolls (R9)", async () => {
     const log = (cmd: string): string => docker(["exec", NAME, "sh", "-c", cmd]);
-    await ask("443", { path: "/seen-on-443?secret=1" });
     await ask(tunnelPort, { path: "/seen-on-tunnel?secret=1" });
     const lines = log("cat /var/log/caddy/*.log");
-    expect(lines).toMatch(/"uri":"\/seen-on-443"/);
     expect(lines).toMatch(/"uri":"\/seen-on-tunnel"/);
     expect(lines).not.toContain("secret=1");
-    // 1 MiB of long paths, half on each listener: the older lines move to a second file, nothing is lost.
+    // 1 MiB of long paths: the older lines move to a second file, nothing is lost.
     const long = "x".repeat(8000);
-    for (let i = 0; i < 150; i++)
-      await ask(i % 2 ? "443" : tunnelPort, { path: `/${long}${String(i)}` });
+    for (let i = 0; i < 150; i++) await ask(tunnelPort, { path: `/${long}${String(i)}` });
     expect(Number(log("ls /var/log/caddy | wc -l"))).toBeGreaterThan(1);
     const kept = log(
       "for f in /var/log/caddy/*; do case $f in *.gz) gunzip -c $f;; *) cat $f;; esac; done | grep -c xxxx",
@@ -617,7 +490,7 @@ describe("[P5-12] Caddy behind the Tunnel (step F): the plain HTTP listener", ()
     docker(["stop", "-t", "1", UP]);
     try {
       const headers = { Cookie: "session=marker-cookie", "CF-Connecting-IP": "203.0.113.77" };
-      for (const to of ["443", tunnelPort, productionPort] as const)
+      for (const to of [tunnelPort, productionPort])
         expect(
           (await ask(to, { path: "/sign-in/confirm?token=marker-token", headers })).status,
         ).toBeGreaterThanOrEqual(502);

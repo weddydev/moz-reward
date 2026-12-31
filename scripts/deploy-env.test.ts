@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { z } from "zod";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
 import { addressAllowed, siteIsPrivate } from "@/server/security/site-access";
@@ -746,6 +747,39 @@ describe("[P0-15] deploy env files", () => {
     const before = now.replace("\n  cloudflared:\n", "\n  other:\n");
     expect(before).not.toBe(now);
     expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy origin-tls" });
+  });
+
+  it("[P5-12] deploy.yml: a staging that answers plain http without a redirect fails the smoke (R14, release 2)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const block = /^ {10}redirect=\$\(curl [\s\S]*?^ {10}esac\n/m.exec(workflow)?.[0] ?? "exit 9";
+    const smoke = (answer: string): { status: number | null; out: string } => {
+      const script = `set -euo pipefail\nhost=s.example\ncurl() { printf '%s' "$ANSWER"; }\n${block}`;
+      const env = { ...process.env, ANSWER: answer };
+      const r = spawnSync(findBash(), ["-c", script], { encoding: "utf8", env });
+      return { status: r.status, out: r.stdout };
+    };
+    for (const code of ["301", "308"])
+      expect(smoke(`${code} https://s.example/`).status, code).toBe(0);
+    for (const answer of ["200 ", "302 https://s.example/", "301 https://evil.example/", "000 "]) {
+      const r = smoke(answer);
+      expect(r.status, answer).toBe(1);
+      expect(r.out).toContain("::error::http://s.example/");
+    }
+  });
+
+  it("[P5-12] deploy.yml: the redirect check comes after the direct-IP probes and retries a network error (release 2)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
+    const probe = steps.findIndex((s) => s.name?.startsWith("direct-IP probes must time out"));
+    const checks = steps.flatMap((s, i) => (s.run?.includes("redirect=$(curl ") ? [i] : []));
+    expect(probe).toBeGreaterThan(-1);
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toBeGreaterThan(probe);
+    const step = steps[checks[0] ?? -1];
+    expect(step?.if).toBe("needs.resolve.outputs.env == 'staging'");
+    expect(step?.run).toMatch(/redirect=\$\(curl [^\n]*--retry 3 --retry-all-errors /);
   });
 
   it("the committed settings files hold no secret key", async () => {
