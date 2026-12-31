@@ -39,6 +39,9 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - **Go-live point 5 is done (6 of 8).** P5-12 release 2 is on staging since about 00:40, checked: no port open, the Tunnel is the only way in, no data or photo lost, no errors. Signed-in pages, UptimeRobot and Sentry are not checked
 - Tenth batch: the review's findings fixed and the Shop Terms version on applications built ; admins can see and remove a shop's social links. All 11 items built, last review and full gate passed, waiting for CI
 - Production checked without changing anything: ready for its first deploy behind the maintenance page. **The server restarts by itself at 10:00 on 1 Jan (a kernel update), 1 to 3 minutes without staging and website**
+- Staging's old certificate: its removal is built and reviewed; goes live after the tenth batch
+- Eleventh batch: a deploy now refuses a wrongly pasted key before anything is sent; owners need a fresh two-step code before staff can see customers' phone numbers. In review
+- **For your information:** two shell edits of a helper were blocked by the safety check as unreadable; it made the same edits with the edit tool. The changes are part of the security review; later helpers leave a blocked change out and report it
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
