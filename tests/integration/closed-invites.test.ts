@@ -74,7 +74,7 @@ const staffRow = async (id: string) =>
 const adminRow = async (id: string) =>
   (await db().select().from(adminInvites).where(eq(adminInvites.id, id)))[0];
 
-describe("addresses of closed invites", () => {
+describe("[P5-14] addresses of closed invites", () => {
   it("[W6 104] a two-step set-up link's address goes 30 days after it ended, an owner's too", async () => {
     const shop = await makeShop();
     const member = await makeUser();
