@@ -48,7 +48,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] **7 · Production up** · A, with Badshah · next
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
-  - [ ] First deploy, behind the maintenance page
+  - [ ] First deploy, behind the maintenance page · checked and ready (1 Jan); goes up right after the tenth batch
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
