@@ -341,7 +341,7 @@ describe("[P5-13] W7: the walls around a review session", () => {
 
   it("[P5-13] switched off: the next request is refused and the health job deletes the session", async () => {
     const h = await signedIn();
-    await setSwitch(false);
+    await setSwitch(false, 120_000);
     expect(await sessionFromHeaders(h)).toBeNull();
     const read = await authRoute.GET(
       new Request(`${ORIGIN}/api/auth/get-session`, { headers: cookieOf(h) }),
@@ -356,6 +356,14 @@ describe("[P5-13] W7: the walls around a review session", () => {
     expect(reviewAlerts).toEqual([
       [{ kind: "auth.review_session", category: "security", detail: { sessions: 1 } }],
     ]);
+  });
+
+  it("[P5-13] switched off a moment ago: the health job deletes the session and raises nothing", async () => {
+    await signedIn();
+    await setSwitch(false, 30_000);
+    await runHealthJob();
+    expect(await sessionRows()).toHaveLength(0);
+    expect(raise.mock.calls.filter(([a]) => a.kind === "auth.review_session")).toEqual([]);
   });
 
   it("[P5-13] switched on: the health job keeps a fresh session (the worker holds no code) and deletes one past 2 hours", async () => {

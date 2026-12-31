@@ -440,10 +440,26 @@ CREATE POLICY push_subscriptions_review ON public.push_subscriptions AS PERMISSI
   USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
 CREATE POLICY feedback_review ON public.feedback AS PERMISSIVE FOR ALL TO moz_deletion_start
   USING (membership_id = 'e7e1e400-0000-4000-8000-000000000005') WITH CHECK (false);--> statement-breakpoint
+-- 0139's policy was FOR ALL with no DELETE grant behind it: with the grant above it would reach the caller's own requests,
+-- so it becomes the read and the update a deletion's start needs, on the same condition.
+DROP POLICY point_requests_deletion_start ON public.point_requests;--> statement-breakpoint
+CREATE POLICY point_requests_deletion_start_read ON public.point_requests AS PERMISSIVE FOR SELECT TO moz_deletion_start
+  USING (user_id = public.app_user_id());--> statement-breakpoint
+CREATE POLICY point_requests_deletion_start_update ON public.point_requests AS PERMISSIVE FOR UPDATE TO moz_deletion_start
+  USING (user_id = public.app_user_id()) WITH CHECK (user_id = public.app_user_id());--> statement-breakpoint
 CREATE POLICY point_requests_review ON public.point_requests AS PERMISSIVE FOR ALL TO moz_deletion_start
   USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
-CREATE POLICY moderation_items_review ON public.moderation_items AS PERMISSIVE FOR ALL TO moz_deletion_start
-  USING (public.is_review_user(subject_user_id)) WITH CHECK (false);--> statement-breakpoint
+-- The ids written out, not is_review_user(): so moderation_items_subject_idx serves the minute's look. The delete policy
+-- repeats the clean-up's rule: nothing with a held word, nothing a moderator opened, nothing decided.
+CREATE POLICY moderation_items_review ON public.moderation_items AS PERMISSIVE FOR SELECT TO moz_deletion_start
+  USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002'));--> statement-breakpoint
+CREATE POLICY moderation_items_review_clean ON public.moderation_items AS PERMISSIVE FOR DELETE TO moz_deletion_start
+  USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
+         AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}');--> statement-breakpoint
+GRANT SELECT (listing_id, upload_id) ON public.listing_photos TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY listing_photos_review ON public.listing_photos AS PERMISSIVE FOR SELECT TO moz_deletion_start
+  USING (listing_id IN (SELECT l.id FROM public.listings l
+                         WHERE l.seller_id = 'e7e1e400-0000-4000-8000-000000000001'));--> statement-breakpoint
 
 -- Idempotent: what is still current stays as it is. A visit a week (the last six at first), each on the ledger with the
 -- card's counters moved by the same gold (earn_rate 100, ingot 1000, as review_account_ensure() set the programme).
@@ -546,10 +562,15 @@ $$;--> statement-breakpoint
 
 -- What a reviewer left behind (A5). Returns how many rows went; nothing left = no writes. The refresh makes none of these
 -- kinds of row for the customer; an approved request would be the ledger's, so it stays.
+-- Evidence stays too (COMPLIANCE §2), in case the code leaked: a listing held for its words or opened by a moderator
+-- (a look at the seller holds them all) keeps its pictures and its item until that is decided. Approved or dismissed, the
+-- next clean takes the listing; removed, it stays its 30 days with the ordinary retention, like any removed listing. The
+-- decided item and the removal's snapshot stay their 2 years either way.
 CREATE OR REPLACE FUNCTION public.review_content_clean() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   v_user constant uuid := 'e7e1e400-0000-4000-8000-000000000001';
+  v_keep uuid[];
   v_total integer := 0;
   n integer;
 BEGIN
@@ -559,14 +580,31 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   DELETE FROM public.point_requests WHERE user_id = v_user AND status <> 'approved';
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  v_keep := ARRAY(
+    SELECT l.id FROM public.listings l
+     WHERE l.seller_id = v_user
+       AND (l.status = 'removed'
+            OR (l.held_terms IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM public.moderation_items i
+                                 WHERE i.subject_user_id = v_user AND i.target_id = l.id AND i.status = 'decided'))
+            OR EXISTS (SELECT 1 FROM public.moderation_items i
+                        WHERE i.subject_user_id = v_user AND i.status = 'open'
+                          AND ((i.kind = 'listing' AND i.target_id = l.id
+                                AND (i.source IN ('keyword', 'on_sight') OR i.matched_terms <> '{}'))
+                               OR (i.kind = 'seller' AND i.source = 'on_sight')))));
   -- Released pictures lose their files to the upload clean-up, like any deleted listing's.
-  UPDATE public.uploads SET released_at = now()
-   WHERE owner_user_id = v_user AND attached_at IS NOT NULL AND released_at IS NULL;
+  UPDATE public.uploads u SET released_at = now()
+   WHERE u.owner_user_id = v_user AND u.attached_at IS NOT NULL AND u.released_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.upload_id = u.id AND p.listing_id = ANY (v_keep));
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
-  DELETE FROM public.listings WHERE seller_id = v_user;
+  DELETE FROM public.listings WHERE seller_id = v_user AND id <> ALL (v_keep);
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
-  -- Only the review customer can report the review users' listings (the seal), so an open item is always its own.
-  DELETE FROM public.moderation_items WHERE public.is_review_user(subject_user_id) AND status = 'open';
+  -- What is left open here is the review customer's own report (the seal lets nobody else report the review users) or an
+  -- ordinary new seller's hold. A held word (merged into an item whatever opened it) or a moderator's own item stays.
+  DELETE FROM public.moderation_items
+   WHERE subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
+     AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}'
+     AND target_id <> ALL (v_keep);
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   RETURN v_total;
 END;

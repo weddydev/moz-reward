@@ -48,8 +48,20 @@ function switchClosed(row: Setting, now: number): "off" | "no_admin" | "expired"
  * otherwise start the 14 days again (`set_updated_at`). The worker asks this one: it doesn't hold the code's hash, and must not end the sessions the web server allows.
  */
 export async function reviewSwitchOn(now: number = Date.now()): Promise<boolean> {
-  if (envOverride("review_access") === false) return false;
-  return switchClosed(await findFlagSetting(FLAG_READ, "review_access"), now) === null;
+  return (await reviewSwitch(now)).on;
+}
+
+/** The same answer, with since when it is off; null = not known (never set, or the environment forces it off). */
+export async function reviewSwitch(
+  now: number = Date.now(),
+): Promise<{ on: true } | { on: false; since: Date | null }> {
+  if (envOverride("review_access") === false) return { on: false, since: null };
+  const row = await findFlagSetting(FLAG_READ, "review_access");
+  const closed = switchClosed(row, now);
+  if (closed === null) return { on: true };
+  if (!row) return { on: false, since: null };
+  const ranOut = closed === "expired" ? REVIEW_ACCESS_MAX_MS : 0;
+  return { on: false, since: new Date(row.updatedAt.getTime() + ranOut) };
 }
 
 /** The web server's question: the switch is on and there is a code to check against. */

@@ -1,6 +1,6 @@
 import "server-only";
 import { stat, statfs } from "node:fs/promises";
-import { reviewSwitchOn } from "@/server/auth/review-access";
+import { reviewSwitch, reviewSwitchOn } from "@/server/auth/review-access";
 import { REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "@/server/auth/review-account";
 import { systemScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
@@ -308,13 +308,31 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
   };
 }
 
+/**
+ * A session found this soon after the switch went off is an ordinary switch-off or expiry that this tick got to first.
+ * Half a minute over the tick's own interval, so a late tick raises nothing either.
+ */
+const REVIEW_JUST_CLOSED_MS = HEALTH_INTERVAL_MS + 30_000;
+
 /** W7 (C-327): switched off or run out → every review session goes; on → those past 2 hours. */
-async function endReviewSessions(now: Date): Promise<{ ended: number; closed: boolean }> {
-  const closed = !(await reviewSwitchOn(now.getTime()));
-  const ended = closed
-    ? await deleteUserSessions(SCOPE, REVIEW_USER_ID)
-    : await deleteReviewSessionsUpTo(SCOPE, new Date(now.getTime() - REVIEW_SESSION_MAX_MS));
-  return { ended, closed };
+async function endReviewSessions(
+  now: Date,
+): Promise<{ ended: number; closed: boolean; justClosed: boolean }> {
+  const state = await reviewSwitch(now.getTime());
+  if (state.on) {
+    const before = new Date(now.getTime() - REVIEW_SESSION_MAX_MS);
+    return {
+      ended: await deleteReviewSessionsUpTo(SCOPE, before),
+      closed: false,
+      justClosed: false,
+    };
+  }
+  return {
+    ended: await deleteUserSessions(SCOPE, REVIEW_USER_ID),
+    closed: true,
+    justClosed:
+      state.since !== null && now.getTime() - state.since.getTime() <= REVIEW_JUST_CLOSED_MS,
+  };
 }
 
 /** W7 part 3b (C-327): on → the review account's dated content is kept current; off → what a reviewer left goes. */
@@ -356,12 +374,22 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
       .catch((err: unknown) => {
         log().error({ err }, "stale synthetic-check sessions not deleted");
       });
+  }
+  // Before the review steps: making their offer banner can take half a minute, and the monitor is alive all the same.
+  if (snapshot.redis.ok) {
+    await redis()
+      .set(monitorKey(), snapshot.takenAt, "PX", MONITOR_STALE_MS)
+      .catch((err: unknown) => {
+        log().warn({ err }, "health monitor liveness not stored");
+      });
+  }
+  if (snapshot.db.ok) {
     await endReviewSessions(new Date(snapshot.takenAt))
-      .then(async ({ ended, closed }) => {
+      .then(async ({ ended, closed, justClosed }) => {
         if (ended === 0) return;
         log().warn({ sessions: ended, closed }, "review sessions past their time deleted");
-        // Switching off ends them itself, so one still here is worth a look. They are gone now: one alert, not one a minute.
-        if (!closed) return;
+        // Switching off ends them itself, so one still here later is worth a look. Gone now: one alert, not one a minute.
+        if (!closed || justClosed) return;
         const kind = "auth.review_session" as const;
         const result = await alerter.raise({
           kind,
@@ -376,13 +404,6 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
     await keepReviewContent().catch((err: unknown) => {
       log().error({ err }, "review content not kept");
     });
-  }
-  if (snapshot.redis.ok) {
-    await redis()
-      .set(monitorKey(), snapshot.takenAt, "PX", MONITOR_STALE_MS)
-      .catch((err: unknown) => {
-        log().warn({ err }, "health monitor liveness not stored");
-      });
   }
   return { snapshot, raised };
 }

@@ -1,13 +1,20 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { variantPrefixOf } from "@/lib/uploads";
 import { REVIEW_ACCESS_MAX_MS } from "@/server/auth/review-access";
 import { REVIEW_SELLER_ID, REVIEW_SHOP_ID, REVIEW_USER_ID } from "@/server/auth/review-account";
+import { mintAdminScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { featureFlags } from "@/server/db/schema";
-import { healthTick } from "@/server/jobs/health-monitor";
+import { storage } from "@/server/integrations/storage";
+import { healthTick, monitorKey } from "@/server/jobs/health-monitor";
+import { withScope } from "@/server/repos/_base";
+import { limiterRedis } from "@/server/security/rate-limit";
+import { findIntegrityIssues } from "@/server/services/integrity-checks";
+import { BANNER_RETRY_MS, refreshReviewContent } from "@/server/services/review-content";
 import { ensureReviewAccount } from "@/server/testing/review";
-import { makeShop, makeUser } from "../fixtures/factories";
+import { makeAdmin, makeShop, makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
 
 /** W7 part 3b (C-327, docs/plans/review-account.md A5, Q2), through the health tick and the worker's own pool. */
@@ -47,9 +54,36 @@ const content = async () =>
     (SELECT json_agg(u ORDER BY u.id)::text FROM uploads u WHERE shop_id = ${REVIEW_SHOP_ID}) AS uploads,
     (SELECT json_agg(l ORDER BY l.id)::text FROM listings l WHERE seller_id = ${REVIEW_SELLER_ID}) AS listings`);
 
+/** A listing with one picture, held for its words when `terms` are given (the triggers open its queue item). */
+async function makeListing(userId: string, terms: string | null = null): Promise<string> {
+  const [listing, upload] = [newId(), newId()];
+  await db().execute(sql`INSERT INTO marketplace_sellers (user_id, seller_code)
+    VALUES (${userId}, ${newId().replaceAll("-", "").slice(-12)}) ON CONFLICT DO NOTHING`);
+  await db()
+    .execute(sql`INSERT INTO uploads (id, owner_user_id, purpose, content_type, size, status, expires_at, etag,
+      submitted_at, processed_at, attached_at, variants)
+    VALUES (${upload}, ${userId}, 'listing', 'image/png', 10, 'ready', now(), 'e', now(), now(), now(), '[]')`);
+  await db()
+    .execute(sql`INSERT INTO listings (id, seller_id, status, title, description, price_pence, category,
+      area_label, seller_type, expires_at, currency, held_terms)
+    VALUES (${listing}, ${userId}, 'pending_review', 'Lamp', 'A lamp', 100, 'other', 'Testbury', 'private',
+      now() + interval '30 days', 'GBP', string_to_array(${terms}::text, ','))`);
+  await db().execute(
+    sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
+  );
+  return listing;
+}
+/** What is left of one listing: its row, its picture (still kept) and its queue item's source and state. */
+const evidence = (listing: string) =>
+  one(sql`SELECT
+    (SELECT status::text FROM listings WHERE id = ${listing}) AS listing,
+    (SELECT count(*)::int FROM listing_photos p JOIN uploads u ON u.id = p.upload_id
+      WHERE p.listing_id = ${listing} AND u.released_at IS NULL) AS pictures,
+    (SELECT source || ' ' || status FROM moderation_items WHERE target_id = ${listing}) AS item`);
+
 /** One of everything the clean-up covers, for one customer. */
 async function leaveThings(userId: string, membershipId: string, shopId: string) {
-  const [session, listing, upload] = [newId(), newId(), newId()];
+  const session = newId();
   await db().execute(sql`INSERT INTO sessions (id, user_id, token, expires_at)
     VALUES (${session}, ${userId}, ${newId()}, now() + interval '1 hour')`);
   await db()
@@ -61,20 +95,7 @@ async function leaveThings(userId: string, membershipId: string, shopId: string)
   await db()
     .execute(sql`INSERT INTO point_requests (id, membership_id, user_id, shop_id, idempotency_key)
     VALUES (${newId()}, ${membershipId}, ${userId}, ${shopId}, ${newId()})`);
-  await db().execute(sql`INSERT INTO marketplace_sellers (user_id, seller_code)
-    VALUES (${userId}, ${newId().replaceAll("-", "").slice(-12)}) ON CONFLICT DO NOTHING`);
-  await db()
-    .execute(sql`INSERT INTO uploads (id, owner_user_id, purpose, content_type, size, status, expires_at, etag,
-      submitted_at, processed_at, attached_at, variants)
-    VALUES (${upload}, ${userId}, 'listing', 'image/png', 10, 'ready', now(), 'e', now(), now(), now(), '[]')`);
-  await db()
-    .execute(sql`INSERT INTO listings (id, seller_id, status, title, description, price_pence, category,
-      area_label, seller_type, expires_at, currency)
-    VALUES (${listing}, ${userId}, 'pending_review', 'Lamp', 'A lamp', 100, 'other', 'Testbury', 'private',
-      now() + interval '30 days', 'GBP')`);
-  await db().execute(
-    sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
-  );
+  await makeListing(userId);
 }
 const left = (userId: string, membershipId: string) =>
   one(sql`SELECT
@@ -185,4 +206,146 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     expect(await left(other.id, otherMembership)).toEqual(ALL);
     expect(await content()).toEqual(kept);
   });
+
+  it("keeps what a moderator still has to judge when the switch goes off, until it is decided", async () => {
+    const { id } = await makeUser();
+    await makeAdmin(id, "moderator");
+    const moderator = mintAdminScope({ userId: id, role: "moderator" });
+    const decide = async (listing: string, action: "approve" | "remove") => {
+      const [r] = await withScope(moderator, (q) =>
+        q.execute<{ outcome: string }>(sql`SELECT d.outcome FROM moderation_items i,
+          moderation_decide(i.id, ${action}, 'Checked by a moderator', i.version, ${newId()}::uuid) d
+          WHERE i.target_id = ${listing}`),
+      );
+      expect(r?.outcome).toBe("ok");
+    };
+    await setSwitch(true);
+    const word = await makeListing(REVIEW_USER_ID, "knife");
+    const word2 = await makeListing(REVIEW_USER_ID, "knife");
+    // Held as a new seller's first, then edited to hold a word: the item keeps its first source.
+    const edited = await makeListing(REVIEW_USER_ID);
+    await db().execute(
+      sql`UPDATE listings SET held_terms = '{knife}', version = version + 1 WHERE id = ${edited}`,
+    );
+    const seen = await makeListing(REVIEW_USER_ID);
+    await decide(seen, "approve");
+    await db().execute(sql`DELETE FROM moderation_items WHERE target_id = ${seen}`);
+    await withScope(moderator, (q) =>
+      q.execute(
+        sql`SELECT * FROM moderation_open_on_sight('listing', ${seen}::uuid, NULL, ${newId()}::uuid)`,
+      ),
+    );
+    const ordinary = await makeListing(REVIEW_USER_ID);
+
+    await setSwitch(false);
+    await tick();
+    const held = { listing: "pending_review", pictures: 1 };
+    const gone = { listing: null, pictures: 0, item: null };
+    expect(await evidence(word)).toEqual({ ...held, item: "keyword open" });
+    expect(await evidence(edited)).toEqual({ ...held, item: "new_seller open" });
+    expect(await evidence(seen)).toEqual({ listing: "active", pictures: 1, item: "on_sight open" });
+    expect(await evidence(ordinary)).toEqual(gone);
+
+    // Approved: harmless, so the next clean takes the listing. Removed: it stays the 30 days any removed listing does.
+    await decide(word, "approve");
+    await decide(word2, "remove");
+    await tick();
+    expect(await evidence(word)).toEqual({ ...gone, item: "keyword decided" });
+    expect(await evidence(word2)).toEqual({
+      listing: "removed",
+      pictures: 1,
+      item: "keyword decided",
+    });
+    expect(await evidence(edited)).toEqual({ ...held, item: "new_seller open" });
+  });
+
+  it("keeps all the account's listings while a moderator looks at the seller", async () => {
+    const listing = await makeListing(REVIEW_USER_ID);
+    await db()
+      .execute(sql`INSERT INTO moderation_items (id, kind, target_id, subject_user_id, source, sla_due_at)
+      VALUES (${newId()}, 'seller', ${REVIEW_USER_ID}, ${REVIEW_USER_ID}, 'on_sight', now() + interval '2 days')`);
+    await tick();
+    expect(await evidence(listing)).toMatchObject({ listing: "pending_review", pictures: 1 });
+    expect(await count(sql`SELECT count(*) AS n FROM moderation_items WHERE kind = 'seller'`)).toBe(
+      1,
+    );
+  });
+
+  it("the clean-up's role can't delete another customer's request, whoever is calling", async () => {
+    const [shop, other] = [await makeShop(), await makeUser()];
+    const membership = newId();
+    await db().execute(
+      sql`INSERT INTO memberships (id, user_id, shop_id) VALUES (${membership}, ${other.id}, ${shop.id})`,
+    );
+    await leaveThings(other.id, membership, shop.id);
+    const [seen, deleted] = await db().transaction(async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.user_id', ${other.id}, true)`);
+      await tx.execute(sql`SET LOCAL ROLE moz_deletion_start`);
+      return [
+        [...(await tx.execute(sql`SELECT user_id FROM point_requests`))],
+        [...(await tx.execute(sql`DELETE FROM point_requests RETURNING user_id`))],
+      ];
+    });
+    expect(seen).toEqual([{ user_id: other.id }]);
+    expect(deleted).toEqual([]);
+    expect(await left(other.id, membership)).toEqual(ALL);
+  });
+
+  it("the nightly check finds nothing wrong with the account's ledger, card or rewards", async () => {
+    await setSwitch(true);
+    await tick();
+    const { found, checkedMemberships } = await findIntegrityIssues(systemScope("review test"));
+    expect(checkedMemberships).toBe(1);
+    expect([...found].filter(([, issues]) => issues.length > 0)).toEqual([]);
+  });
+
+  it("a banner that fails is tried again later, over the same files, and never holds up the liveness key", async () => {
+    await setSwitch(true);
+    await limiterRedis().del(monitorKey());
+    const alive: unknown[] = [];
+    const keys: string[] = [];
+    let failing = true;
+    const put = vi.spyOn(storage, "put").mockImplementation(async (key) => {
+      alive.push(await limiterRedis().get(monitorKey()));
+      keys.push(key);
+      if (failing && keys.length % 2 === 0) throw new Error("storage down");
+    });
+    try {
+      await tick();
+      expect(alive.length).toBe(2);
+      expect(alive).not.toContain(null);
+      await tick();
+      expect(keys).toHaveLength(2);
+      const later = (tries: number) =>
+        refreshReviewContent(
+          systemScope("review test"),
+          Date.now() + tries * BANNER_RETRY_MS + 5_000,
+        );
+      await later(1);
+      expect(keys.slice(2)).toEqual(keys.slice(0, 2));
+      failing = false;
+      await later(2);
+      const banner = await one(sql`SELECT id FROM uploads WHERE shop_id = ${REVIEW_SHOP_ID}`);
+      const prefix = variantPrefixOf({
+        id: String(banner["id"]),
+        purpose: "offer_banner",
+        shopId: REVIEW_SHOP_ID,
+      });
+      expect(keys.filter((k) => !k.startsWith(prefix))).toEqual([]);
+      // Released and swept: the next banner is a new row with files of its own.
+      await db().execute(
+        sql`UPDATE offers SET status = 'ended', ended_at = now() WHERE shop_id = ${REVIEW_SHOP_ID}`,
+      );
+      await db().execute(
+        sql`UPDATE uploads SET released_at = now() WHERE shop_id = ${REVIEW_SHOP_ID}`,
+      );
+      await later(2);
+      expect(
+        await count(sql`SELECT count(*) AS n FROM uploads WHERE shop_id = ${REVIEW_SHOP_ID}`),
+      ).toBe(2);
+    } finally {
+      put.mockRestore();
+    }
+    // Four real banner renders, each in a process of its own: over the usual 15 s on a loaded machine.
+  }, 60_000);
 });
