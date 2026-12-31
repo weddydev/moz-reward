@@ -6,7 +6,7 @@ import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { PasswordLink } from "@/lib/password-reset";
 import { planStatusOn } from "@/lib/plan-state";
 import { adminShopActionProblem, closureRedeemUntil, reasonProblem } from "@/lib/shop-admin";
-import { londonDate } from "@/lib/time";
+import { londonDate, shopDate } from "@/lib/time";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
@@ -135,7 +135,7 @@ export async function suspendShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "suspended",
-      effectiveOn: londonDate(now),
+      effectiveOn: shopDate(now, shop.country),
       redeemUntil: null,
     });
     await audit(tx, {
@@ -179,7 +179,7 @@ export async function restoreShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "restored",
-      effectiveOn: londonDate(now),
+      effectiveOn: shopDate(now, shop.country),
       redeemUntil: null,
     });
     await audit(tx, {
@@ -230,8 +230,8 @@ export async function closeShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "closed",
-      effectiveOn: londonDate(closed.closedAt),
-      redeemUntil: londonDate(redeemUntil),
+      effectiveOn: shopDate(closed.closedAt, shop.country),
+      redeemUntil: shopDate(redeemUntil, shop.country),
     });
     await writeOutbox(scope, tx, "notifications", "shop-closing", { shopId: shop.id });
     await audit(tx, {

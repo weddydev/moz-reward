@@ -76,14 +76,13 @@ export async function runCustomerExportJob(
     return { exportId, failed: "requester_not_owner" };
   }
 
-  const parts: string[] = [
-    customerExportHead(currencyOf(await exportShopCountry(sys, row.shopId))),
-  ];
+  const country = await exportShopCountry(sys, row.shopId);
+  const parts: string[] = [customerExportHead(currencyOf(country))];
   let after: ExportCursor | null = null;
   let rows = 0;
   for (;;) {
     const batch = await exportBatch(sys, row.shopId, after, batchSize);
-    for (const r of batch) parts.push(customerExportLine(r));
+    for (const r of batch) parts.push(customerExportLine(r, country));
     rows += batch.length;
     const last = batch.at(-1);
     if (batch.length < batchSize || !last) break;

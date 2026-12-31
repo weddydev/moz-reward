@@ -1,7 +1,7 @@
 import "server-only";
 import { parseShopId } from "@/lib/brand";
 import { closureRedeemUntil } from "@/lib/shop-admin";
-import { londonDate } from "@/lib/time";
+import { shopDate } from "@/lib/time";
 import type { SystemScope, TenantScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
@@ -51,7 +51,7 @@ export async function sendShopClosingNotices(
   const notice = {
     type: "shop_closing" as const,
     shopId: shop.id,
-    payload: { shopId: shop.id, redeemUntil: londonDate(redeemUntil) },
+    payload: { shopId: shop.id, redeemUntil: shopDate(redeemUntil, shop.country) },
     dedupe: { key: `shop-closing:${shop.id}`, createdAt: shop.closedAt },
   };
   let after: string | null = null;

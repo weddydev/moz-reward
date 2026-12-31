@@ -137,6 +137,7 @@ export async function readShopForAction(
   name: string;
   shopCode: string;
   status: ShopStatus;
+  country: string;
   closedAt: Date | null;
 } | null> {
   // admin-scope: the one shop the admin is acting on, read inside the action's audited transaction
@@ -149,6 +150,7 @@ export async function readShopForAction(
           name: shops.name,
           shopCode: shops.shopCode,
           status: shops.status,
+          country: shops.country,
           closedAt: shops.closedAt,
         })
         .from(shops)

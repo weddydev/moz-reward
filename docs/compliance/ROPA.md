@@ -80,11 +80,12 @@
 
 ## Storage on the person's device
 
-Listed here so the Cookie Notice (Phase 5) can be written from one place. Everything is first-party.
+Listed here so the Cookie Notice (Phase 5) can be written from one place. Everything is our own except `cf_clearance`, which Cloudflare sets on our domain.
 
 | Item | Purpose | Needs consent? (draft view) |
 |---|---|---|
 | Session cookie | Keeps the person signed in | No: strictly necessary |
+| `cf_clearance` cookie (Cloudflare, on `.mozrewards.com`; 365 days as seen on staging, 24 Dec 2026) | Cloudflare's proof that the browser passed its bot check | No: strictly necessary (security; Cloudflare's docs list it so) |
 | `moz_consent` cookie | Remembers the analytics choice | No: strictly necessary |
 | Preference storage (sound, reduced motion) | Remembers settings before sign-in. While a customer is signed in, the sync marker also holds a one-way tag of the account, so one account's settings aren't saved to another's; removed at sign-out | No: the person asked for it |
 | Per-shop entry-animation marker (this browser session only) | Stops the welcome animation replaying | No: appearance only |

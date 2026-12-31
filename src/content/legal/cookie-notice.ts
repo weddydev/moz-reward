@@ -4,7 +4,7 @@ import type { LegalPage } from "./types";
 
 /**
  * Cookie Notice (COMPLIANCE §2.8, §3, §8; P5-05). A draft for the solicitor (H-15, H-74). Written from the ROPA's
- * "Storage on the person's device" table: everything is first-party; analytics (self-hosted Umami) loads only after
+ * "Storage on the person's device" table: everything is ours except Cloudflare's bot-check cookie; analytics (self-hosted Umami) loads only after
  * "Allow analytics"; device signals are taken from the request, never stored on or read from the device (P4-08 H1).
  */
 export const COOKIE_NOTICE: LegalPage = {
@@ -12,8 +12,8 @@ export const COOKIE_NOTICE: LegalPage = {
   title: "Cookie Notice",
   summary:
     "The cookies and storage Moz Rewards uses on your device, why, and how to change your analytics choice.",
-  updated: "31 Dec 2026",
-  version: "2026-12-31",
+  updated: "1 Jan 2027",
+  version: "2027-01-01",
   draft: true,
   sections: [
     {
@@ -21,7 +21,7 @@ export const COOKIE_NOTICE: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: "We use only our own cookies and storage: no advertising cookies and no tracking across other sites. Some are strictly necessary for the app to work. Analytics runs only if you allow it.",
+          text: "We use our own cookies and storage, and one security cookie set by Cloudflare, the service that protects our site: no advertising cookies and no tracking across other sites. Some are strictly necessary for the app to work. Analytics runs only if you allow it.",
         },
       ],
     },
@@ -36,6 +36,7 @@ export const COOKIE_NOTICE: LegalPage = {
           kind: "list",
           items: [
             "Session cookie: keeps you signed in.",
+            "cf_clearance cookie: set by Cloudflare, the service that protects our site from bots and attacks. It shows that your browser passed Cloudflare's security check, so you aren't checked on every page. It can stay for up to a year.",
             `${CONSENT_COOKIE} cookie: remembers your analytics choice for 180 days.`,
             "Preference storage: remembers your sound and reduced-motion settings before you sign in. While you're signed in, it also holds a code that stands for your account, so your settings aren't mixed up with someone else's on a shared device. Signing out removes the code.",
             "Entry animation marker: stops a shop's welcome animation replaying during the same browser session.",

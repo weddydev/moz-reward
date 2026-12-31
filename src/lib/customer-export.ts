@@ -1,7 +1,8 @@
 /**
  * The owner's customer list CSV (P2-03, PRODUCT §14; COMPLIANCE §2; DECISIONS 29 Nov). Only these columns, in this
  * order: no phone, member ID, email, marketing opt-in, birth year or 18+ flag. Every cell goes through the formula
- * guard (`csvRow`); the file starts with a BOM and rows end with CRLF (RFC 4180). Dates are UK style, UK time.
+ * guard (`csvRow`); the file starts with a BOM and rows end with CRLF (RFC 4180). Dates are UK style, on
+ * the shop's own calendar (DI-03).
  */
 import { CSV_BOM, csvRow } from "./csv";
 import { formatDate } from "./format-date";
@@ -48,12 +49,13 @@ export function formatPounds(pence: number): string {
   return `${String(Math.floor(p / 100))}.${String(p % 100).padStart(2, "0")}`;
 }
 
-export function customerExportLine(row: CustomerExportRow): string {
+/** `country`: the shop's; the UK when it isn't given. */
+export function customerExportLine(row: CustomerExportRow, country?: string): string {
   return csvRow([
     row.name ?? "",
-    formatDate(row.joinedAt),
+    formatDate(row.joinedAt, country),
     String(row.visits),
-    row.lastVisitAt ? formatDate(row.lastVisitAt) : "",
+    row.lastVisitAt ? formatDate(row.lastVisitAt, country) : "",
     formatPounds(row.totalSpendPence),
     formatBirthday(row.birthdayDay, row.birthdayMonth),
   ]);

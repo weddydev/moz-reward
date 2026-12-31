@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { normaliseShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
-import { londonDate } from "@/lib/time";
+import { londonDate, shopDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { type AdminScope, mintAdminScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
@@ -487,6 +487,43 @@ describe("[P2-12] the database's status walls (shops_status_guard)", () => {
         ),
       );
     expect(await pgCode(stamp)).toBe(DENIED);
+  });
+});
+
+describe("[P5-14] notices of a shop outside the UK carry the shop's own date", () => {
+  // 21:30 UTC is 00:30 the next day in Riyadh, and still the same evening in London.
+  const evening = new Date("2026-11-28T21:30:00Z");
+  const country = (code: "GB" | "SA") =>
+    db()
+      .update(shops)
+      .set({ country: code })
+      .where(eq(shops.id, w.shop.id as never));
+
+  it.each([
+    ["SA", "2026-11-29"],
+    ["GB", "2026-11-28"],
+  ] as const)("suspended and restored in %s: %s", async (code, day) => {
+    await country(code);
+    await suspendShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP }, evening);
+    await restoreShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP }, evening);
+    const got = await noticesFor("shop_status_changed", w.ownerUserId);
+    expect(got.map((n) => (n.payload as { effectiveOn: string }).effectiveOn)).toEqual([day, day]);
+  });
+
+  it("closed: the owner's and the members' last redeem day", async () => {
+    await country("SA");
+    await closeAs(w.owner);
+    const closedAt = (await shopRow()).closedAt;
+    if (!closedAt) throw new Error("not closed");
+    const until = shopDate(new Date(closedAt.getTime() + 30 * DAY), "SA");
+    const [owner] = await noticesFor("shop_status_changed", w.ownerUserId);
+    expect(owner?.payload).toMatchObject({
+      effectiveOn: shopDate(closedAt, "SA"),
+      redeemUntil: until,
+    });
+    await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM);
+    const [member] = await noticesFor("shop_closing", w.customer.id);
+    expect(member?.payload).toMatchObject({ redeemUntil: until });
   });
 });
 
