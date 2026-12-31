@@ -36,8 +36,8 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - Before the run: go-live point 6 ticked, lane B's rows answered, both lanes' order agreed by signal
 - Lane B's autopilot runs too since 23:43; the rest of W6 is split between the lanes by signal
 - Tenth batch: security review of its nine built items, nothing serious; the public texts now say how long moderation records are really kept
-- P5-12 release 2: brought up to date with main, 609 related tests passed, security review passed; waiting for CI and the full gate
-- Tenth batch: the review's findings fixed and the Shop Terms version on applications built (10 of 11 items)
+- **Go-live point 5 is done (6 of 8).** P5-12 release 2 is on staging since about 00:40, checked: no port open, the Tunnel is the only way in, no data or photo lost, no errors. Signed-in pages, UptimeRobot and Sentry are not checked
+- Tenth batch: the review's findings fixed and the Shop Terms version on applications built ; admins can see and remove a shop's social links. All 11 items built, last review passed, CI and gate running
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

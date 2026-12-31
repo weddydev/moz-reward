@@ -14,11 +14,11 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 23:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 00:44 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**Newest (31 Dec):** staging now runs through the Cloudflare Tunnel only and the server's own entrance is closed (H-145); left of point 5: the release that drops port 443 and its proof (lane A). **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **5 of 8 points done** (1 to 4 and 6). The restore test (H-143) passed on 29 Dec; lane A's server work (point 5) is half done: release 1 is on staging since 30 Dec, the release after it too, and the address moved on 31 Dec (H-145); next is release 2.
+**Newest (1 Jan):** the server session on staging is finished: its only way in is the Cloudflare Tunnel, no port is open, no data was lost. **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **6 of 8 points done** (1 to 6). The restore test (H-143) passed on 29 Dec; point 5 is done since 1 Jan; next is production itself (point 7).
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).
@@ -32,20 +32,20 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Shop staff (29 Dec)
   - [x] Shop owner (29 Dec)
   - [x] The rest of admin (29 Dec)
-- [ ] **5 · Server session on staging** · A
+- [x] **5 · Server session on staging** · A · done 1 Jan; the old certificate and its alert go once no release that used port 443 is left to roll back to
   - [x] Fresh backup and the "before" count (29 Dec)
   - [x] Server scripts updated, `harden.sh` (29 Dec)
   - [x] New backups switched on (29 Dec)
   - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is on main (30 Dec, sign-out release)
   - [x] Release 1: staging gets its Tunnel · on staging and checked, 30 Dec
   - [x] Staging's address moved to the Tunnel, firewall closed · Badshah and B, 31 Dec (H-145)
-  - [ ] Release 2: port 443 gone · **built and approved** on 29 Dec; **in work** since 31 Dec, late evening: bringing it up to date with main, then CI and landing
-  - [ ] "After" count compared with "before"
+  - [x] Release 2: port 443 gone · on staging and checked, 1 Jan (`0fe0c59a0`)
+  - [x] "After" count compared with "before" · nothing lower in any table, same photos, 1 Jan
 - [x] **6 · Production storage, Sentry key, Google sign-in** · 30 Dec; the keys are proven by the first production deploy (point 7)
   - [x] Storage and keys set (H-141) · Badshah, 28 Dec
   - [x] Google sign-in published (H-28b) · Badshah, 28 Dec
   - [x] Our settings for them on main · B, with the sign-out release, 30 Dec (`705e2e37`)
-- [ ] **7 · Production up** · A, with Badshah · waits for point 5
+- [ ] **7 · Production up** · A, with Badshah · next
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [ ] First deploy, behind the maintenance page
@@ -72,7 +72,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), seventh batch, database and header safety, 5 of 8 items (the others need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [x] Follow-ups from the top of the list (W6), eighth batch, security and privacy, 2 of 5 items, one needed only a test (two need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
-- [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · **in work**, 9 of 11 built (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · **built**, 11 of 11, reviewed; left: CI, the full gate, landing
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
