@@ -7,7 +7,7 @@ import { type UploadVariant, variantPrefixOf } from "@/lib/uploads";
 import { REVIEW_SHOP_ID } from "@/server/auth/review-account";
 import type { SystemScope } from "@/server/authz/scope";
 import { uploads } from "@/server/db/schema";
-import { processImage } from "@/server/images/process";
+import { processImageInThread } from "@/server/images/thread";
 import { storage } from "@/server/integrations/storage";
 import { renderBanner } from "@/server/jobs/images-job";
 import { log } from "@/server/log";
@@ -62,7 +62,7 @@ async function ensureBanner(scope: SystemScope): Promise<void> {
   );
   if (ready) return;
   const source = await renderBanner(BANNER);
-  const { variants: processed } = await processImage(source, "image/png", "offer_banner");
+  const processed = await processImageInThread(source, "image/png", "offer_banner");
   const row = { id: newId(), shopId: REVIEW_SHOP_ID, purpose: "offer_banner" as const };
   const prefix = variantPrefixOf(row);
   const variants: UploadVariant[] = [];
