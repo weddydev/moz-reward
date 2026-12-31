@@ -205,6 +205,12 @@ async function approve(approver: AdminScope, recoveryId: string) {
 }
 
 /**
+ * The completion definer goes by the database's clock, and Docker's on a Mac can be seconds behind ours (KI-285): a
+ * notice "sent 72 h ago" to the millisecond was still too new for it, and nothing was completed.
+ */
+const CLOCK_MARGIN_MS = 60_000;
+
+/**
  * Moves the hold into the past (fixed once approved, so as the owner without the guards, in one transaction). The
  * old-address notice counts as sent more than 72 h ago unless `noticeSent` is false (then it never went).
  */
@@ -214,9 +220,9 @@ async function endHold(recoveryId: string, { noticeSent = true } = {}): Promise<
     await tx
       .update(accountRecoveries)
       .set({
-        holdUntil: new Date(Date.now() - 60_000),
-        approvedAt: new Date(Date.now() - 3 * DAY),
-        noticeSentAt: noticeSent ? new Date(Date.now() - 3 * DAY) : null,
+        holdUntil: new Date(Date.now() - CLOCK_MARGIN_MS),
+        approvedAt: new Date(Date.now() - 3 * DAY - CLOCK_MARGIN_MS),
+        noticeSentAt: noticeSent ? new Date(Date.now() - 3 * DAY - CLOCK_MARGIN_MS) : null,
       })
       .where(eq(accountRecoveries.id, recoveryId));
     await tx.execute(sql`ALTER TABLE account_recoveries ENABLE TRIGGER USER`);
