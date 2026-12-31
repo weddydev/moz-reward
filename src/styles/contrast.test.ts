@@ -12,6 +12,7 @@ import {
 } from "./contrast";
 
 const css = readFileSync(join(__dirname, "tokens.css"), "utf8");
+const molten = readFileSync(join(__dirname, "molten.css"), "utf8");
 /** First declaration of each token with a 6-digit hex value (later ones are theme overrides). */
 const declared = new Map<string, string>();
 for (const [, name = "", hex = ""] of css.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})/g))
@@ -57,13 +58,30 @@ describe("[P5-09] text on gradients and moving light (C-319)", () => {
 
   it.each([
     ["obsidian-2", "liquid-blob", 4],
-    ["on-danger", "molten-danger-flow-deep", 5],
+    ["on-danger", "molten-danger-flow", 5],
   ])("%s is at least 4.5:1 on every stop of %s", (fg, gradient, count) => {
     const text = parseHex(fg === "on-danger" ? token("surface") : token(fg));
     const found = stops(gradient);
     expect(found).toHaveLength(count);
     for (const stop of found)
       expect(contrast(text, parseHex(stop)), stop).toBeGreaterThanOrEqual(BODY);
+  });
+
+  it("every destructive button is filled by that flow alone, at rest and on hover", () => {
+    const rules = [...molten.matchAll(/([^{}]*\.m-btn-destructive[^{}]*)\{([^}]*)\}/g)];
+    const fills = rules.flatMap(([, selector = "", body = ""]) =>
+      [...body.matchAll(/background(?:-color|-image)?:\s*([^;]+);/g)].map((m) => [
+        selector.split("*/").pop()?.trim(),
+        m[1],
+      ]),
+    );
+    expect(fills).toEqual([
+      [".m-btn-destructive", "var(--danger)"],
+      [".m-btn-destructive::before", "var(--molten-danger-flow)"],
+    ]);
+    expect(contrast(parseHex(token("surface")), parseHex(token("danger")))).toBeGreaterThanOrEqual(
+      BODY,
+    );
   });
 
   it("ink-2 is at least 4.5:1 on the vault's darkest ground", () => {
