@@ -56,7 +56,7 @@ const board = (team: StaffMemberView[], invites: StaffInviteView[] = []) =>
 const type = (testId: string, value: string) =>
   fireEvent.change(screen.getByTestId(testId), { target: { value } });
 
-describe("editing a staff member", () => {
+describe("[P5-14] editing a staff member", () => {
   const openEdit = (canRevealPhone: boolean) => {
     board([nia(canRevealPhone)]);
     fireEvent.click(screen.getByTestId("staff-edit"));
@@ -128,7 +128,7 @@ describe("editing a staff member", () => {
   });
 });
 
-describe("inviting", () => {
+describe("[P5-14] inviting", () => {
   it("a staff invite with the permission needs the code; without it none is asked", async () => {
     board([]);
     fireEvent.click(screen.getByTestId("staff-invite-open"));
