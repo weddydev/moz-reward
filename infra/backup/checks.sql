@@ -143,7 +143,8 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_moderation'
                AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
                                'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
-                               'moderation_own_actions', 'moderation_open_on_sight'))
+                               'moderation_own_actions', 'moderation_open_on_sight',
+                               'review_report_subject'))
            OR (pg_get_userbyid(proowner) = 'moz_file_state' AND proname = 'file_jobs_failed')
            OR (pg_get_userbyid(proowner) = 'moz_deletion_start' AND proname = 'customer_deletion_start'))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
