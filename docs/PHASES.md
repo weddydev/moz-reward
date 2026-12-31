@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 17:35 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 19:14 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -84,7 +84,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [ ] Sign out in the shop and admin menus, with production's settings (B1) · **built**, security-reviewed, CI green; the countries' release 1 it waited for is live (29 Dec), rebased onto main on 30 Dec with the restore-tool fix (KI-400) on top (`wip/fu-B-signout-trial`); left: its CI, the full gate, landing
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); Badshah chose "on only around each Play submission" (A10); next: the build in 5 parts on `wip/fu-B-review`
+- [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); Badshah chose "on only around each Play submission" (A10). Part 1 of 5 **built** (31 Dec: migration 0168, the fixed rows and the seal, `wip/fu-B-review`); next: part 2, the sign-in and session walls
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
 
 **Free, nobody has started**

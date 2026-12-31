@@ -8,6 +8,11 @@
 - Unit 2,509 passed (legal, lib, notifications, jobs, consent), integration `admin-shops`, `customer-actions`, `announcements`, `legal-consent-versions` pass; typecheck, lint, format clean. Full integration, E2E, gate NOT RUN on this HEAD.
 - 506a's cause was not in the mail templates: the services wrote the UK day into the notice.
 - Next: 373, then 487, 326, 347 (PROGRESS lane A, first step).
+## 2026-12-31 (19:14 IST) — lane B — W7 part 1 built (migration 0168, review rows and seal)
+- `wip/fu-B-review` `64f0d4fd`: 0168 `review_account_ensure()`, `is_review_user`/`is_review_shop`, seal triggers on 27 tables (W3, A1, A5, A9); constants `src/server/auth/review-account.ts`.
+- Test first: `tests/integration/review-account.test.ts` red 13/13 before 0168; after: 13 + synthetic 5 passed. Order bug found: existing guards fired first → triggers renamed `_00_`.
+- `pnpm check` passed in the pre-push hook (with Semgrep); `pnpm db:reset` + demo seed pass with 0168. KI-120 rule met (schema CREATE grant around OWNER TO).
+- NOT VERIFIED: branch CI, full `test:int`. Signals: lane A's 16:10 and 16:19 rows taken; 437 asked of Badshah.
 
 ## 2026-12-31 (16:19 IST) — lane A — fourth release of the day on staging, tenth batch at 4 of 11
 - Landed `4e7f6112d` (CI 52927208562 green on `4dc650966`, `gate:task` PASS, same code as the merge), main CI 52948741379 green, Deploy 52949323916 success, no migration.
@@ -111,7 +116,7 @@
 - CI 52730441181 on `7f8f9f80f` green on every job. Told lane B that its CI on `f52e1eb6` is green, `caddy-mtls` included.
 - NOT VERIFIED: the new screens by eye; CI 52762821547 on `bf33bea53`. Next: lane B's staging row first (server work), else the look in a browser and the `invoice-issued` mail, in the lane block.
 
-## 2026-12-30 (17:05 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
+## 2026-12-30 (19:14 IST) — lane B — sign-out release: rebase, KI-401, gate red on caddy-mtls
 - Rebased onto main `32e1b45a` (after P5-12 release 1), pushed `4a207bce`; CI 52725486659 red: `feedback-inbox.spec` [P3-03] 3/3, cause KI-401 (taps within 300 ms of a review step are dropped).
 - J5 no-Place-ID: 1 of 3 failed alone before the fix, 5/5 after; both review specs 25/25 after `asAPerson`.
 - `happy-hour.test.ts` IC-3 timed out at 5 s twice under load (1.5 s alone): own 20 s timeout.
@@ -2212,7 +2217,7 @@ Left off: P2-08 ticked; next P2-09 (security-relevant: security-reviewer design 
 Done: P2-08 on main (`980f68f`); local `pnpm check` PASS; main CI 46920844367 running at handoff (code = `6cd7355`, green on every job in 46908721022).
 Left off: baton free; next P2-09 (security design check first). New human task H-57 (plan prices).
 
-## 2026-12-02 ~17:05 UTC — P2-B — checkpoint by Syedbadeshah76 (WSL)
+## 2026-12-02 ~19:14 UTC — P2-B — checkpoint by Syedbadeshah76 (WSL)
 Done: baton; Deploy 46925278146 refused P2-08 (`status=success` API index hid the green run, KI-138) → `deploy.yml` counts conclusions (`84c2f91`, CI 46930217351) + pre-push hook reads the plain run list (`027ee13`); P2-09 design + security design check (2 HIGH, 7 MEDIUM, 4 LOW folded into DECISIONS 2 Dec "P2-09 design"; C-133, C-134) on `wip/P2-09` `5e7ab94`.
 Moved from Last verified: P2-11: gate:task P2-11 P2-04 P0-06 PASS; staging release `a508c00` smoke (P2-A close): health 200, routes 307.
 Left off: next = check main's Deploy after the fix, then rebase `wip/P2-09` onto main and build migration 0053 + its tests first.
@@ -2522,7 +2527,7 @@ Left off: step D UI (plan §4).
 - Security review of E–H: 0 BLOCK/HIGH; MEDIUM 1 split (data_requests half → FOLLOWUPS P2-C close batch; offers half → C-301 to P3-C close); 5 LOWs in FOLLOWUPS `[P2-13 review]`.
 - CARRIED met: C-122 (`tests/integration/erasure.test.ts` "C-122: the only active owner…"), C-200 (DSAR + H1 erasure/retention of `saved_offers`), C-204 (H2 claims and private offers). New KI-311, KI-312, KI-313 (landing).
 
-## 2026-12-04 (17:05 UTC) — lane B — P2-15 claimed; plan + security design check
+## 2026-12-04 (19:14 UTC) — lane B — P2-15 claimed; plan + security design check
 - Claimed P2-15 (`2bd3e69`); plan `docs/phases/P2-15-plan.md` `5d21bb7` (brief tightened, DECISIONS "P2-15 plan: defaults").
 - Security design check on the plan: 0 BLOCK, 2 HIGH (last-owner lock in the trigger; 2FA reset only for active admins, own role), 9 MEDIUM, 7 LOW: all taken into the plan `e4239c1` (§14 finding → test → step).
 - Next: step B (admin team) under autopilot.
@@ -3163,14 +3168,14 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 
 ## 2026-12-13 (23:45 IST) — lane B — fu-B-idle4 landed (FOLLOWUPS #374, #361; KI-360, KI-361, KI-363)
 - #374: `redis-split.test.ts` filled redis-cache to its 4 MB cap and evicted every worker's keys (probe key gone); the fill now runs alone in a vitest project `integration-exclusive` after `integration` (`test:int`, gate scripts select both). KI-360.
-- #361: headless Chromium draws date/time inputs in its UI language from `LANGUAGE`, not `locale`/`--lang`; `playwright.config.ts` + `e2e-linux.ts` set `LANGUAGE=en_GB` (13/12/2026, 17:05 in shots). No @visual baseline shows a date input. KI-361.
+- #361: headless Chromium draws date/time inputs in its UI language from `LANGUAGE`, not `locale`/`--lang`; `playwright.config.ts` + `e2e-linux.ts` set `LANGUAGE=en_GB` (13/12/2026, 19:14 in shots). No @visual baseline shows a date input. KI-361.
 - KI-363: upload-quota tests bounded Retry-After with a clock read after the answer (off by one across a second); bound now from before the request; 23/23.
 - gate:task PASS on `f00e113e` (unit 5162, int 7848, e2e 40); rebased `6a9531f7`, CI 49139358510 green (attempts on `f00e113e` failed only on flakes KI-253 / KI-363).
 
 
 ## 2026-12-14 (02:50 IST) — lane B — fix-main-1213 landed (main red after the fu-B-idle4 merge; KI-361, KI-253)
 - Cause: fu-B-idle4's global `process.env.LANGUAGE=en_GB` reached WebKit too; `redemption.spec` J3 iphone14 (redeem-sheet still open after Escape) went intermittent. spec-repeat ×20 iphone14: main 49149119215 2 failed/178, pre-change `wip/fu-B-pwa-staging` 49149122339 180/0.
-- Fix: `chromiumLanguageUse()` (`tests/e2e/support/server-env.ts`) puts `LANGUAGE` only in the local Chromium projects' `launchOptions.env` (chromium, pixel7, desktop1440, parity-chromium); unit `[PD-03]` red→green 8/8; Chromium shots still 13/12/2026, 17:05.
+- Fix: `chromiumLanguageUse()` (`tests/e2e/support/server-env.ts`) puts `LANGUAGE` only in the local Chromium projects' `launchOptions.env` (chromium, pixel7, desktop1440, parity-chromium); unit `[PD-03]` red→green 8/8; Chromium shots still 13/12/2026, 19:14.
 - KI-253: `fraud-device-sweep.test.ts` = lane A's byte-identical recording-alerter fix (`wip/P4-10` `2eee4c9b`).
 - Evidence on `77ef5a69`: spec-repeat 49155822465 180/0 (35.5 min); CI 49155803006 green (attempt 2; attempt 1 WebKit shard 3/5 cut at 45 min, KI-54; `devices.spec` [P0-06] iphone14 confirmed flake 5/5 → FOLLOWUPS).
 
