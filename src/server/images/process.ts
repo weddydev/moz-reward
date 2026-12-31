@@ -76,16 +76,20 @@ const SIZES: Record<
   listing: { widths: [640, 1280], formats: ["avif", "webp"] },
 };
 
-/** Step-E settings: every output but a cover's large widths (banners carry text, receipts are read). */
+/** Step-E settings: every output but a photo's large widths (banners carry text, receipts are read). */
 const AVIF_BASE = { quality: 55, effort: 4, chromaSubsampling: "4:4:4" } as const;
 const WEBP_BASE = { quality: 78, effort: 4 } as const;
+/** Purposes that are only looked at: their large widths take the smaller settings. */
+const PHOTOS: ReadonlySet<ImagePurpose> = new Set(["cover", "gallery", "listing"]);
 
 /**
  * The encoder settings of one output (P5-08 E3, plan §9). A cover's 1280 is what a 3x phone picks and its 1920 what
  * a 2x desktop (and Safari on a 430–440 px 3x phone) picks; at those widths a detailed photo was 153 / 345 KB AVIF.
  * There the AVIF is 4:2:0 at a lower quality (the extra pixels are shown smaller than 1:1 or at 2x, where the loss
  * doesn't show; crops compared at the displayed size) and the WebP, which no supported browser picks over the AVIF,
- * q65 at effort 6. Effort stays 4 for AVIF: 6 took 2.5× the time for ~2% fewer bytes. Every value is set here.
+ * q65 at effort 6. Shop gallery and listing photos the same at 1280 (FOLLOWUPS 250): on the six samples in phone
+ * shapes the AVIF went from 37–294 to 24–189 KB, over 120 KB for 3 of 12 instead of 6. Effort stays 4 for AVIF: 6
+ * took 2.5× the time for ~2% fewer bytes. Every value is set here.
  */
 export function encoderOptions(purpose: ImagePurpose, width: number, format: "avif"): AvifOptions;
 export function encoderOptions(purpose: ImagePurpose, width: number, format: "webp"): WebpOptions;
@@ -94,7 +98,7 @@ export function encoderOptions(
   width: number,
   format: "avif" | "webp",
 ): AvifOptions | WebpOptions {
-  if (purpose !== "cover" || width < 1280) return format === "avif" ? AVIF_BASE : WEBP_BASE;
+  if (!PHOTOS.has(purpose) || width < 1280) return format === "avif" ? AVIF_BASE : WEBP_BASE;
   if (format === "webp") return { quality: 65, effort: 6 };
   return { quality: width >= 1920 ? 40 : 45, effort: 4, chromaSubsampling: "4:2:0" };
 }

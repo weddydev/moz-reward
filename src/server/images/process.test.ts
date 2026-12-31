@@ -317,14 +317,24 @@ describe("[P5-08] image pipeline: encoder settings per width", () => {
     expect(encoderOptions("cover", 1920, "webp")).toEqual({ quality: 65, effort: 6 });
   });
 
+  it("[P5-14] shop gallery and listing photos: the 1280 a sharp phone picks is encoded as a cover's, the 640 is not", () => {
+    for (const purpose of ["gallery", "listing"] as const)
+      for (const width of [640, 1000, 1280]) {
+        expect(encoderOptions(purpose, width, "avif")).toEqual(
+          encoderOptions("cover", width, "avif"),
+        );
+        expect(encoderOptions(purpose, width, "webp")).toEqual(
+          encoderOptions("cover", width, "webp"),
+        );
+      }
+  });
+
   it("every other purpose keeps the step-E settings at every width (banners carry text; receipts are read)", () => {
     const others = [
       ["logo", 512],
-      ["gallery", 1280],
       ["reward", 1024],
       ["receipt", 1600],
       ["offer_banner", 1280],
-      ["listing", 1280],
     ] as const;
     for (const [purpose, width] of others) {
       expect(encoderOptions(purpose, width, "avif"), purpose).toEqual({
