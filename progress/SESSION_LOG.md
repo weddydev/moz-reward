@@ -1,3 +1,9 @@
+## 2026-12-31 (16:58 IST) — lane A — tenth batch at 7 of 11
+- CI 52950105158 green on `562698369` (110, 6b, with the new E2E lines). `wip/fu-A-notice` `075f7d7b2`: 504b, 469, 506a, every new test red first.
+- Unit 2,509 passed (legal, lib, notifications, jobs, consent), integration `admin-shops`, `customer-actions`, `announcements`, `legal-consent-versions` pass; typecheck, lint, format clean. Full integration, E2E, gate NOT RUN on this HEAD.
+- 506a's cause was not in the mail templates: the services wrote the UK day into the notice.
+- Next: 373, then 487, 326, 347 (PROGRESS lane A, first step).
+
 ## 2026-12-31 (16:19 IST) — lane A — fourth release of the day on staging, tenth batch at 4 of 11
 - Landed `4e7f6112d` (CI 52927208562 green on `4dc650966`, `gate:task` PASS, same code as the merge), main CI 52948741379 green, Deploy 52949323916 success, no migration.
 - Staging: Checked 16:20: public pages, health and worker answer, row counts as before except audit logs (+3) and verifications (+2), 0 errors and 0 restarts in eight containers. In the first minute after the restart `/api/health/ready` answered one 503 and pages took 4 to 6 s (cold start, its limit is 1.5 s; likely cause, not proven); the same check two minutes later: all 200, about 1 s. The invite clean-up had 0 of 8 invites due before the Deploy. NOT VERIFIED: signed-in pages, Sentry, a real phone.
