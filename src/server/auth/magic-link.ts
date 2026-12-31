@@ -9,6 +9,7 @@ import { ipLimit, limit, userKey } from "@/server/security/rate-limit";
 import { addressAllowed, noteSiteAccessRefusal } from "@/server/security/site-access";
 import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
 import { isPrivilegedEmail } from "./privileged";
+import { REVIEW_EMAIL, REVIEW_SELLER_EMAIL } from "./review-account";
 import { SYNTHETIC_EMAIL } from "./synthetic-account";
 
 /**
@@ -85,6 +86,13 @@ export async function checkMagicLinkRequest(input: {
   return { ok: true };
 }
 
+/** Accounts with a sign-in of their own (the synthetic checks, W7's review account) or none (its seller): no mail. */
+const NO_LINK_EMAILS: ReadonlySet<string> = new Set([
+  SYNTHETIC_EMAIL,
+  REVIEW_EMAIL,
+  REVIEW_SELLER_EMAIL,
+]);
+
 /** W3: read only while the site is private, before any session exists. */
 const IDENTITY = authScope("identity: whether an address asking for a sign-in link has an account");
 
@@ -92,8 +100,7 @@ async function deliver(email: string, url: string): Promise<void> {
   try {
     // Staff/admins never get email links (audit security #1); they sign in with password + 2FA.
     if (await isPrivilegedEmail(email)) return;
-    // The synthetic checks' account gets its sessions from its own CLI; its address can't receive mail.
-    if (email.trim().toLowerCase() === SYNTHETIC_EMAIL) return;
+    if (NO_LINK_EMAILS.has(email.trim().toLowerCase())) return;
     // W3: while the site is private, a link goes to a listed address or an existing account only. Here, after the
     // response, so neither the answer nor its timing tells an unlisted address apart.
     if (!addressAllowed(email) && !(await accountForEmail(IDENTITY, email.trim().toLowerCase()))) {

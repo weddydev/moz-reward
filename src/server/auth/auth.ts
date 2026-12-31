@@ -89,6 +89,9 @@ import {
   privilegedSessionMaxMs,
   sessionPastRoleLimit,
 } from "./privileged";
+import { reviewAccessOpen } from "./review-access";
+import { REVIEW_SELLER_ID, REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "./review-account";
+import { REVIEW_SIGN_IN_PATH, reviewSignIn } from "./review-sign-in";
 import { DISABLED_PATHS } from "./routes";
 import {
   hasConfirmedFactor,
@@ -327,6 +330,15 @@ function createAuth() {
       session: {
         create: {
           before: async (session, ctx) => {
+            // W7 (C-327, A2): the review account's session comes from its own endpoint only, while the switch is on;
+            // its seller never gets one. No email link, Google sign-in or later path can reach either.
+            if (
+              session.userId === REVIEW_SELLER_ID ||
+              (session.userId === REVIEW_USER_ID &&
+                (ctx?.path !== REVIEW_SIGN_IN_PATH || !(await reviewAccessOpen())))
+            ) {
+              throw new APIError("FORBIDDEN", { message: "This account can't sign in here." });
+            }
             // P2-13: a blocked or erased account gets no session at all (plan §3); P5-01: nor one being deleted.
             const signInBlock = await accountSignInBlock(session.userId);
             if (signInBlock) {
@@ -444,6 +456,15 @@ function createAuth() {
           const current = await getSessionFromCtx(ctx);
           if (
             current?.user.id === SYNTHETIC_USER_ID &&
+            (ctx.path !== "/get-session" ||
+              (await sessionPastRoleLimit(current.user.id, new Date(current.session.createdAt))))
+          ) {
+            throw new APIError("FORBIDDEN", { message: "This session has ended." });
+          }
+          // W7 (A4): the same for the review account (2 h, and the switch). It may also sign in again.
+          if (
+            current?.user.id === REVIEW_USER_ID &&
+            ctx.path !== REVIEW_SIGN_IN_PATH &&
             (ctx.path !== "/get-session" ||
               (await sessionPastRoleLimit(current.user.id, new Date(current.session.createdAt))))
           ) {
@@ -803,7 +824,11 @@ function createAuth() {
         const issued = ctx.context.newSession;
         if (!issued) return;
         try {
-          const limitMs = await privilegedSessionMaxMs(issued.user.id);
+          // W7: the review account's too (a refresh would give its cookie the customer's 30 days, KI-329).
+          const limitMs =
+            issued.user.id === REVIEW_USER_ID
+              ? REVIEW_SESSION_MAX_MS
+              : await privilegedSessionMaxMs(issued.user.id);
           if (limitMs === null) return;
           const createdMs = new Date(issued.session.createdAt).getTime();
           const leftSec = Math.floor((createdMs + limitMs - Date.now()) / 1000);
@@ -856,6 +881,7 @@ function createAuth() {
         backupCodeOptions: { ...TWO_FACTOR_OPTIONS.backupCodeOptions },
       }),
       passkey(passkeyPluginOptions()),
+      reviewSignIn,
       ...(isTest ? [testUtils()] : []),
       nextCookies(), // must stay last
     ],

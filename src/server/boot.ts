@@ -1,8 +1,10 @@
 import "server-only";
 import postgres from "postgres";
+import { reviewCodeProblem } from "@/server/auth/review-access";
 import { type DbProcess, dbProcess, processPoolMax } from "@/server/db/client";
 import { env } from "@/server/env";
 import { cacheUrl } from "@/server/jobs/connection";
+import { log } from "@/server/log";
 import { marketplaceBootProblem } from "@/server/services/flags";
 import type { Redis } from "ioredis";
 
@@ -34,6 +36,9 @@ export async function runBootChecks(): Promise<void> {
       await sql.end({ timeout: 5 });
     }
   }
+  // W7: a malformed review code keeps the reviewers' sign-in off; the app starts all the same.
+  const reviewCode = kind === "web" ? reviewCodeProblem() : null;
+  if (reviewCode) log().warn({ category: "ops" }, reviewCode);
   if (e.APP_ENV === "local" || e.APP_ENV === "test") return;
   if (kind === "web" && e.DATABASE_URL_WORKER) {
     throw new Error(

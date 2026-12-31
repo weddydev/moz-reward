@@ -63,6 +63,8 @@ export const AUDIT_CATALOG = {
   "auth.sign_in": entry("Signed in", "session", "sign-in", S),
   "auth.sign_in_failed": entry("Sign-in failed", "user", "sign-in", S),
   "auth.lockout": entry("Account locked after failed sign-ins", "user", "sign-in", S),
+  // Google Play reviewers' sign-in (W7): one row per judged try, the outcome only.
+  "auth.review_sign_in": entry("Play review sign-in tried", "user", "sign-in", S),
   // Break-glass owner (P5-07 plan row 7): every sign-in alerts; made and removed only by the break-glass CLI.
   "auth.break_glass_sign_in": entry("Break-glass sign-in", "user", "sign-in", S),
   "auth.break_glass_created": entry("Break-glass account created", "user", "admin-team", S),

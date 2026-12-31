@@ -33,6 +33,11 @@ const CHECKLIST: Partial<Record<AuditAction, Proof>> = {
     "staff-login.test.ts",
     "a lockout raises one alert, writes an audit row and emails the owner once; unknown emails get no mail",
   ),
+  // Google Play reviewers' sign-in (W7)
+  "auth.review_sign_in": T(
+    "review-sign-in.test.ts",
+    "[P5-13] the right email and code give one 2-hour session for the review account, on record without either",
+  ),
   // Break-glass owner (P5-07 plan row 7)
   "auth.break_glass_sign_in": T(
     "break-glass.test.ts",

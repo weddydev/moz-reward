@@ -24,6 +24,7 @@ export const FLAG_STOP = {
   game_paused: true,
   marketplace: false,
   broadcasts_paused: true,
+  review_access: false,
 } as const;
 export type FlagSwitchKey = keyof typeof FLAG_STOP;
 

@@ -1,5 +1,7 @@
 import "server-only";
 import { stat, statfs } from "node:fs/promises";
+import { reviewSwitchOn } from "@/server/auth/review-access";
+import { REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "@/server/auth/review-account";
 import { systemScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
 import { env } from "@/server/env";
@@ -29,7 +31,11 @@ import {
 } from "@/server/repos/ops";
 import { staleOutbox } from "@/server/repos/outbox";
 import { partitionMonthsAhead } from "@/server/repos/partitions";
-import { deleteStaleSyntheticSessions } from "@/server/repos/sessions";
+import {
+  deleteReviewSessionsUpTo,
+  deleteStaleSyntheticSessions,
+  deleteUserSessions,
+} from "@/server/repos/sessions";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
@@ -301,6 +307,13 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
   };
 }
 
+/** W7 (C-327): switched off or run out → every review session goes; on → those past 2 hours. */
+async function endReviewSessions(now: Date): Promise<number> {
+  return (await reviewSwitchOn(now.getTime()))
+    ? deleteReviewSessionsUpTo(SCOPE, new Date(now.getTime() - REVIEW_SESSION_MAX_MS))
+    : deleteUserSessions(SCOPE, REVIEW_USER_ID);
+}
+
 /** One monitor run. Never throws: a failing step is logged and the rest still runs. */
 export async function healthTick(deps: MonitorDeps = {}): Promise<{
   snapshot: HealthSnapshot;
@@ -332,6 +345,13 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
       })
       .catch((err: unknown) => {
         log().error({ err }, "stale synthetic-check sessions not deleted");
+      });
+    await endReviewSessions(new Date(snapshot.takenAt))
+      .then((n) => {
+        if (n > 0) log().warn({ sessions: n }, "review sessions past their time deleted");
+      })
+      .catch((err: unknown) => {
+        log().error({ err }, "review sessions past their time not deleted");
       });
   }
   if (snapshot.redis.ok) {

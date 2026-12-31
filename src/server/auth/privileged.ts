@@ -8,6 +8,8 @@ import {
 import { type AuthScope, authScope, type SystemScope } from "@/server/authz/scope";
 import { accounts, adminMembers, shopStaff, users } from "@/server/db/schema";
 import { poolFor } from "@/server/repos/_base";
+import { reviewAccessOpen } from "./review-access";
+import { REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "./review-account";
 import { SYNTHETIC_SESSION_MAX_MS, SYNTHETIC_USER_ID } from "./synthetic-account";
 
 /** Identity lookups run before any user scope exists, as `moz_auth` (P0-20). */
@@ -111,6 +113,8 @@ export async function sessionPastRoleLimit(
   const age = now - createdAt.getTime();
   // P5-12 step D (design check M1): the synthetic checks' account, whatever its session row's expiry says.
   if (userId === SYNTHETIC_USER_ID) return age > SYNTHETIC_SESSION_MAX_MS;
+  // W7 (A2): the review account's session ends after 2 h, and at once when the switch goes off.
+  if (userId === REVIEW_USER_ID) return age > REVIEW_SESSION_MAX_MS || !(await reviewAccessOpen());
   if (age <= BREAK_GLASS_SESSION_MAX_MS) return false;
   const maxMs = await privilegedSessionMaxMs(userId);
   return maxMs !== null && age > maxMs;

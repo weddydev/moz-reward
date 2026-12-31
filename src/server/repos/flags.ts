@@ -23,6 +23,24 @@ export async function findFlagEnabled(
   return row?.enabled;
 }
 
+/** One flag's stored value, when it was last set and by whom (the review sign-in's switch runs out, W7). */
+export async function findFlagSetting(
+  scope: FlagReadScope,
+  key: string,
+): Promise<{ enabled: boolean; updatedAt: Date; updatedBy: string | null } | undefined> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({
+        enabled: featureFlags.enabled,
+        updatedAt: featureFlags.updatedAt,
+        updatedBy: featureFlags.updatedBy,
+      })
+      .from(featureFlags)
+      .where(eq(featureFlags.key, key)),
+  );
+  return row;
+}
+
 /** Some flags' stored values with their versions; a flag with no row is absent. */
 export async function findFlags(
   scope: FlagReadScope,

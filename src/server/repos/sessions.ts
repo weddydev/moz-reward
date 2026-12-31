@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gt, lt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, lt, lte, ne } from "drizzle-orm";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import { SYNTHETIC_SESSION_MAX_MS, SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { AuthScope, CustomerScope, SystemScope } from "@/server/authz/scope";
 import { sessions } from "@/server/db/schema";
@@ -46,6 +47,28 @@ export async function deleteStaleSyntheticSessions(
   const rows = await poolFor(scope)
     .delete(sessions)
     .where(and(eq(sessions.userId, SYNTHETIC_USER_ID), lt(sessions.createdAt, before)))
+    .returning({ id: sessions.id });
+  return rows.length;
+}
+
+/**
+ * W7 (C-327): ends the review account's sessions started at or before `at`, except `keepId`: the earlier ones when it
+ * signs in again, those past 2 hours in the health job. Returns how many.
+ */
+export async function deleteReviewSessionsUpTo(
+  scope: AuthScope | SystemScope,
+  at: Date,
+  keepId?: string,
+): Promise<number> {
+  const rows = await poolFor(scope)
+    .delete(sessions)
+    .where(
+      and(
+        eq(sessions.userId, REVIEW_USER_ID),
+        lte(sessions.createdAt, at),
+        keepId === undefined ? undefined : ne(sessions.id, keepId),
+      ),
+    )
     .returning({ id: sessions.id });
   return rows.length;
 }
