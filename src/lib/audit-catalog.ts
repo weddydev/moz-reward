@@ -154,6 +154,9 @@ export const AUDIT_CATALOG = {
   "shop.suspend": entry("Shop suspended", "shop", "shop", { freeText: ["reason"] }),
   "shop.restore": entry("Shop restored", "shop", "shop", { freeText: ["reason"] }),
   "shop.close": entry("Shop closed", "shop", "shop", { freeText: ["reason"] }),
+  "shop.social_link_removed": entry("Shop social link removed", "shop", "shop", {
+    freeText: ["reason"],
+  }),
   "shop.archive": entry("Shop archived", "shop", "shop"),
   // TEMPORARY (T-34, P6-01): the one-off move of the UK demo shops to production; written by its CLI.
   "shop.export": entry("Shop's data exported for the move to production", "shop", "data-export", S),

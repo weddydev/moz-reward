@@ -62,6 +62,7 @@ vi.mock("./plans/credit-note-actions", () => ({
 }));
 vi.mock("./shops/actions", () => ({
   closeShopAction: vi.fn(),
+  removeShopSocialLinkAction: vi.fn(),
   restoreShopAction: vi.fn(),
   stepUpForShopCloseAction: vi.fn(),
   suspendShopAction: vi.fn(),

@@ -10,6 +10,7 @@ import { passwordLinkNote } from "@/features/admin/password-link/view";
 import { saveShopTaxNumberAction } from "@/features/admin/shops/actions";
 import { ResetTwoStep } from "@/features/admin/shops/ResetTwoStep";
 import { ShopActions } from "@/features/admin/shops/ShopActions";
+import { ShopSocialLinks } from "@/features/admin/shops/ShopSocialLinks";
 import { SHOP_STATUS } from "@/features/admin/shops/view";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
 import { categoryLabel } from "@/features/landing/view";
@@ -241,6 +242,12 @@ export default async function AdminShopPage({
                 <dd className="text-body">{formatDate(p.createdAt)}</dd>
               </div>
             </dl>
+            <ShopSocialLinks
+              shopId={p.id}
+              shopName={name}
+              links={p.socialLinks}
+              canRemove={!archived}
+            />
           </Section>
 
           <Section id="shop-staff" title="Team">

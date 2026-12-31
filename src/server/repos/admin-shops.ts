@@ -4,6 +4,7 @@ import type { ShopCode, ShopId } from "@/lib/brand";
 import { type CountryCode, countryName } from "@/lib/countries";
 import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { Currency } from "@/lib/money";
+import { readSocialLinks, type SocialLinks, type SocialNetwork } from "@/lib/social-links";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { users } from "@/server/db/schema/auth";
@@ -185,6 +186,35 @@ export async function setShopStatusFrom(
   return row ?? null;
 }
 
+/** Takes one network's link off a shop: false when it isn't there any more, or the shop is archived. */
+export async function deleteSocialLink(
+  scope: AdminScope,
+  tx: Transaction,
+  v: { shopId: ShopId; network: SocialNetwork },
+): Promise<boolean> {
+  // admin-scope: one shop, by id, inside the action's audited transaction
+  const rows = await withScope(
+    scope,
+    (db) =>
+      db
+        .update(shops)
+        .set({
+          socialLinks: sql`${shops.socialLinks} - ${v.network}::text`,
+          updatedAt: sql`now()`,
+        })
+        .where(
+          and(
+            eq(shops.id, v.shopId),
+            isNull(shops.archivedAt),
+            sql`${shops.socialLinks} -> ${v.network}::text IS NOT NULL`,
+          ),
+        )
+        .returning({ id: shops.id }),
+    tx,
+  );
+  return rows.length > 0;
+}
+
 /** Opens the shop's suspension (the time is the database's; one open row per shop). */
 export async function openSuspension(
   scope: AdminScope,
@@ -352,6 +382,8 @@ export type AdminShopProfile = {
   createdAt: Date;
   closedAt: Date | null;
   archivedAt: Date | null;
+  /** Only links that pass `readSocialLinks`, as on the shop's public page. */
+  socialLinks: SocialLinks;
 };
 
 /** The shop's profile for its admin detail page, or null when there is no such shop. */
@@ -381,6 +413,7 @@ export async function readAdminShopProfile(
           createdAt: shops.createdAt,
           closedAt: shops.closedAt,
           archivedAt: shops.archivedAt,
+          socialLinks: shops.socialLinks,
         })
         .from(shops)
         .where(eq(shops.id, shopId))
@@ -388,10 +421,11 @@ export async function readAdminShopProfile(
     tx,
   );
   if (!row) return null;
-  const { addressLine1, addressLine2, town, postcode, country, ...rest } = row;
+  const { addressLine1, addressLine2, town, postcode, country, socialLinks, ...rest } = row;
   return {
     ...rest,
     country,
+    socialLinks: readSocialLinks(socialLinks),
     id: String(row.id),
     shopCode: String(row.shopCode),
     // DI-01: a shop outside the UK shows its country as the address's last line.
