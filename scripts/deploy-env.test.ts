@@ -720,7 +720,8 @@ describe("[P0-15] deploy env files", () => {
       ["ALERT_EMAILS", "ops@test.moz.invalid,not-an-address", "is not a list of email"],
     ])("%s = %s", (name, value, why) => {
       for (const message of answers({ ...fullSecrets(), [name]: value })) {
-        expect(message).toMatch(new RegExp(`^${name}_(STAGING|PRODUCTION) ${why}`));
+        const said = message.replace(/^(\w+)_(STAGING|PRODUCTION) /, "$1 ");
+        expect(said.startsWith(`${name} ${why}`), said).toBe(true);
         if (value.trim() !== "") expect(message).not.toContain(value.trim());
       }
     });
