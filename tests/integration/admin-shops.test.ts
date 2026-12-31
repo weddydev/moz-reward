@@ -2,7 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { normaliseShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
-import { londonDate } from "@/lib/time";
+import type { SocialNetwork } from "@/lib/social-links";
+import { londonDate, shopDate } from "@/lib/time";
 import { storeStepUpGrant } from "@/server/auth/step-up";
 import { type AdminScope, mintAdminScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
@@ -30,12 +31,15 @@ import {
   closeShop,
   listAdminShopsPage,
   readAdminShopDetail,
+  removeShopSocialLink,
   restoreShop,
   suspendShop,
 } from "@/server/services/admin-shops";
+import { hashIp } from "@/server/services/audit";
 import { expirePointRequests, REQUEST_TTL_MS } from "@/server/services/point-request-jobs";
 import { removeShopFiles, runShopsArchive, shopFilePrefixes } from "@/server/services/shop-archive";
 import { landingCacheKey } from "@/server/services/shop-landing";
+import { saveSocialLinks } from "@/server/services/shop-settings";
 import {
   makeAdmin,
   makeMembership,
@@ -317,6 +321,100 @@ describe("[P2-12] suspend and restore", () => {
   });
 });
 
+describe("[P5-14] an admin removes one of a shop's social links", () => {
+  const LINKS = {
+    instagram: "https://www.instagram.com/brewandbloom",
+    website: "https://not-the-cafe.example/",
+  };
+  const remove = (
+    scope: AdminScope,
+    over: Partial<{ network: SocialNetwork; reason: string }> = {},
+  ) =>
+    removeShopSocialLink(scope, {
+      shopId: w.shop.id,
+      network: "website",
+      reason: REASON,
+      ip: IP,
+      ...over,
+    });
+  const setShop = (v: Partial<typeof shops.$inferInsert>, id: string = w.shop.id) =>
+    db()
+      .update(shops)
+      .set(v)
+      .where(eq(shops.id, id as never));
+  beforeEach(async () => {
+    await setShop({ socialLinks: LINKS });
+  });
+
+  it("takes that link only, on that shop only; the audit row has the network and the reason, never the link", async () => {
+    const other = await makeShop({ status: "active" });
+    await setShop({ socialLinks: LINKS }, other.id);
+    const key = cacheKey(landingCacheKey(w.shop.shopCode));
+    await cacheRedis().set(key, "stale", "EX", 60);
+
+    await expect(remove(w.support, { reason: `  ${REASON}  ` })).resolves.toEqual({
+      removed: "website",
+    });
+    expect((await shopRow()).socialLinks).toEqual({ instagram: LINKS.instagram });
+    expect((await shopRow(other.id)).socialLinks).toEqual(LINKS);
+    const rows = await auditsFor("shop.social_link_removed");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      entity: "shop",
+      actorRole: "admin:support",
+      ipHash: hashIp(IP),
+    });
+    expect(rows[0]?.meta).toEqual({ network: "website", reason: REASON });
+    // The shop's public page shows it gone at once.
+    expect(await cacheRedis().get(key)).toBeNull();
+    expect((await readAdminShopDetail(w.owner, w.shop.id)).profile.socialLinks).toEqual({
+      instagram: LINKS.instagram,
+    });
+  });
+
+  it("a link that isn't there any more (a second admin, the owner) is a CONFLICT and writes nothing", async () => {
+    const results = await Promise.allSettled([remove(w.owner), remove(w.support)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((await appError(() => remove(w.owner))).code).toBe("CONFLICT");
+    expect((await appError(() => remove(w.owner, { network: "x" }))).code).toBe("CONFLICT");
+    expect(await auditsFor("shop.social_link_removed")).toHaveLength(1);
+    expect((await shopRow()).socialLinks).toEqual({ instagram: LINKS.instagram });
+  });
+
+  it("refuses a short or long reason, an unknown shop, an archived shop and the roles without the action", async () => {
+    for (const reason of ["Too short", " ".repeat(20), "x".repeat(501)]) {
+      const err = await appError(() => remove(w.owner, { reason }));
+      expect(err.code).toBe("VALIDATION");
+      expect(err.fieldErrors?.["reason"]).toHaveLength(1);
+    }
+    const unknown = { shopId: newId(), network: "website", reason: REASON, ip: IP } as const;
+    expect((await appError(() => removeShopSocialLink(w.owner, unknown))).code).toBe("NOT_FOUND");
+    for (const role of ["moderator", "finance"] as const) {
+      const scope = await admin(role);
+      expect((await appError(() => remove(scope))).code).toBe("FORBIDDEN");
+    }
+    await closeAs(w.owner);
+    await setShop({ closedAt: new Date(Date.now() - 31 * DAY) });
+    const empty = { private: memoryBucket().bucket, public: memoryBucket().bucket };
+    expect((await runShopsArchive(SWEEP, new Date(), empty)).archived).toBe(1);
+    expect((await appError(() => remove(w.owner))).code).toBe("CONFLICT");
+    expect((await shopRow()).socialLinks).toEqual(LINKS);
+    expect(await auditsFor("shop.social_link_removed")).toHaveLength(0);
+  });
+
+  it("the shop's owner can add a link again", async () => {
+    await remove(w.owner);
+    const owner = mintShopScope({ userId: w.ownerUserId, shopId: w.shop.id, role: "owner" });
+    await saveSocialLinks(owner, { links: LINKS, ip: IP });
+    expect((await shopRow()).socialLinks).toEqual(LINKS);
+  });
+
+  it("the admin page reads only well-formed links on the network's own host", async () => {
+    await setShop({ socialLinks: { ...LINKS, facebook: "https://evil.example/brew" } });
+    expect((await readAdminShopDetail(w.support, w.shop.id)).profile.socialLinks).toEqual(LINKS);
+  });
+});
+
 describe("[P2-12] C-109 reward pause", () => {
   it("suspend 10 days → restore → a valid reward's expiry moves on by 10 days; a lapsed or redeemed one doesn't", async () => {
     const before = await rewardRow();
@@ -487,6 +585,43 @@ describe("[P2-12] the database's status walls (shops_status_guard)", () => {
         ),
       );
     expect(await pgCode(stamp)).toBe(DENIED);
+  });
+});
+
+describe("[P5-14] notices of a shop outside the UK carry the shop's own date", () => {
+  // 21:30 UTC is 00:30 the next day in Riyadh, and still the same evening in London.
+  const evening = new Date("2026-11-28T21:30:00Z");
+  const country = (code: "GB" | "SA") =>
+    db()
+      .update(shops)
+      .set({ country: code })
+      .where(eq(shops.id, w.shop.id as never));
+
+  it.each([
+    ["SA", "2026-11-29"],
+    ["GB", "2026-11-28"],
+  ] as const)("suspended and restored in %s: %s", async (code, day) => {
+    await country(code);
+    await suspendShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP }, evening);
+    await restoreShop(w.support, { shopId: w.shop.id, reason: REASON, ip: IP }, evening);
+    const got = await noticesFor("shop_status_changed", w.ownerUserId);
+    expect(got.map((n) => (n.payload as { effectiveOn: string }).effectiveOn)).toEqual([day, day]);
+  });
+
+  it("closed: the owner's and the members' last redeem day", async () => {
+    await country("SA");
+    await closeAs(w.owner);
+    const closedAt = (await shopRow()).closedAt;
+    if (!closedAt) throw new Error("not closed");
+    const until = shopDate(new Date(closedAt.getTime() + 30 * DAY), "SA");
+    const [owner] = await noticesFor("shop_status_changed", w.ownerUserId);
+    expect(owner?.payload).toMatchObject({
+      effectiveOn: shopDate(closedAt, "SA"),
+      redeemUntil: until,
+    });
+    await sendShopClosingNotices({ shopId: w.shop.id }, w.owner, SYSTEM);
+    const [member] = await noticesFor("shop_closing", w.customer.id);
+    expect(member?.payload).toMatchObject({ redeemUntil: until });
   });
 });
 

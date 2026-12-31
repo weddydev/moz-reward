@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { TOTP } from "otpauth";
 import { AXE_TAGS, expect, newClientContext, test, testApiHeaders } from "./support/test";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 /**
  * P2-12 on the production build (plan docs/phases/P2-12-plan.md §4, §7 E2E): admin support finds a shop on the Shops
@@ -227,6 +227,86 @@ async function atWidths(
   }
   if (before) await page.setViewportSize(before);
 }
+
+/**
+ * Runs `act` (a press that calls a server action) and waits until the action's POST and the `router.refresh()` after it
+ * have finished: a `goto` before then cancels a fetch, which WebKit raises as "Load failed" (KI-52, as in me.spec.ts).
+ */
+async function settledAfter(page: Page, act: () => Promise<void>): Promise<void> {
+  const open = new Set<Request>();
+  let refreshes = 0;
+  page.on("request", (r) => {
+    const headers = r.headers();
+    const refresh = r.url().includes("_rsc=") && headers["next-router-prefetch"] === undefined;
+    if (refresh) refreshes += 1;
+    if (refresh || headers["next-action"] !== undefined) open.add(r);
+  });
+  page.on("requestfinished", (r) => open.delete(r));
+  page.on("requestfailed", (r) => open.delete(r));
+  await act();
+  await expect.poll(() => refreshes > 0 && open.size === 0, { timeout: 15_000 }).toBe(true);
+}
+
+/**
+ * P5-14: the owner's Website link takes any https host, so an admin can see a shop's links and take one off its public
+ * page. Refusals, the audit row and a second admin at the same moment: tests/integration/admin-shops.test.ts.
+ */
+test.describe("[P5-14] admin shops: social links", () => {
+  test("[P5-14] support reads a shop's links in full and removes one with a reason → gone from its page", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    test.slow(); // phone projects draw the 1440 shots too (KI-233)
+    const owner = await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    // A fill before React hydrates is wiped by hydration (settings.spec.ts).
+    await page.waitForFunction(
+      () =>
+        document.documentElement.dataset.hydrated === "true" &&
+        !document.querySelector("[data-hydrating]"),
+    );
+    const card = page.getByTestId("settings-social");
+    await card.getByLabel("Instagram").fill("@bean.leaf");
+    await card
+      .getByLabel("Website")
+      .fill("https://somewhere-else.example/a-rather-long-page-name-that-has-to-wrap-on-a-phone");
+    await settledAfter(page, () => page.getByTestId("settings-social-save").click());
+    await expect(page.getByText("Social links saved.").first()).toBeVisible();
+    await page.goto(`/s/${owner.shopCode ?? ""}`);
+    await expect(page.getByTestId("landing-social").getByRole("link")).toHaveCount(2);
+
+    await signInAs("admin_support");
+    await openShop(page, owner.shopCode ?? "");
+    const rows = page.getByTestId("shop-social-row");
+    await expect(rows).toHaveCount(2);
+    const website = rows.filter({ hasText: "Website" }).getByRole("link");
+    await expect(website).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    await expect(website).toHaveAttribute("target", "_blank");
+    await atWidths(page, [320, 1440], async (width) => {
+      await shoot(`shop-social-links-${String(width)}`);
+    });
+    await axeClean(page);
+
+    await page.getByRole("button", { name: "Remove Website link" }).click();
+    const confirm = page.getByTestId("social-remove-confirm");
+    await expect(confirm).toBeDisabled();
+    await page.getByTestId("social-remove-reason").fill("The website isn't this shop's own.");
+    await atWidths(page, [320, 1440], async (width) => {
+      await shoot(`shop-social-remove-${String(width)}`, { fullPage: false });
+    });
+    await axeClean(page);
+    await settledAfter(page, () => confirm.click());
+    await expect(page.getByText("Website link removed").first()).toBeVisible();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute("data-network", "instagram");
+
+    await page.goto(`/s/${owner.shopCode ?? ""}`);
+    const icons = page.getByTestId("landing-social").getByRole("link");
+    await expect(icons).toHaveCount(1);
+    await expect(icons).toHaveAttribute("data-network", "instagram");
+  });
+});
 
 /**
  * P5-14 (docs/plans/fu-A-mfareset.md): the admin owner resets a shop member's two-step from the shop page. Every refusal,

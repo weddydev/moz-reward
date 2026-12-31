@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { Turnstile } from "@/components/security/Turnstile";
 import { TextField } from "@/components/ui/TextField";
-import { PORTAL_HOME } from "@/features/portal/routes";
+import { afterStaffSignIn, PORTAL_HOME } from "@/features/portal/routes";
 import { authClient } from "@/lib/auth-client";
 import { FORGOT_PASSWORD_PATH, passwordChangedNotice } from "@/lib/password-reset";
 import { safeReturnTo } from "@/lib/return-to";
@@ -175,7 +175,7 @@ export function StaffSignInForm(): React.JSX.Element {
       return;
     }
     // A full page load: the portal layouts read the new session.
-    window.location.assign(returnTo);
+    window.location.assign(afterStaffSignIn(returnTo));
   }
 
   async function submitCode(e: React.SubmitEvent<HTMLFormElement>) {
@@ -210,7 +210,7 @@ export function StaffSignInForm(): React.JSX.Element {
       return;
     }
     // A full page load: the portal layouts read the new session, and `/portal` is a redirect, not a page.
-    window.location.assign(returnTo);
+    window.location.assign(afterStaffSignIn(returnTo));
   }
 
   const errorEl = error ? (

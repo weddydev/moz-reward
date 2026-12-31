@@ -40,6 +40,15 @@ test.describe("[P0-12] portal access", () => {
     // A returnTo outside the app is refused: the default portal instead.
     await page.goto("/staff/sign-in?returnTo=https%3A%2F%2Fevil.example%2F");
     await expect(page).toHaveURL(/\/dashboard$/);
+    // A page of a portal they have no role in: their own portal, not a 403.
+    await page.goto("/staff/sign-in?returnTo=%2Fadmin%2Fsystem");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/portal?returnTo=%2Fadmin%2Fsystem");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/portal?returnTo=%2Fdashboard%2Fsettings");
+    await expect(page).toHaveURL(/\/dashboard\/settings$/);
+    await page.goto("/portal?returnTo=https%3A%2F%2Fevil.example%2F");
+    await expect(page).toHaveURL(/\/dashboard$/);
 
     await page.context().clearCookies();
     await signInAs("admin_support");

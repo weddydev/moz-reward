@@ -193,6 +193,20 @@ describe("[P5-05] the other drafts say what the product does", () => {
       expect(t, words).toContain(words);
   });
 
+  it("[P5-14] the notices name Cloudflare's own cookie: nothing says every cookie is ours", () => {
+    const t = text("cookie-notice");
+    expect(t).toContain("cf_clearance cookie");
+    expect(t).toContain("set by Cloudflare");
+    expect(t).not.toMatch(/only our own cookies/i);
+    expect(text("privacy-policy")).not.toMatch(/only first-party cookies/i);
+  });
+
+  it("[P5-14] Privacy Policy names both pages whose map tiles come from OpenStreetMap", () => {
+    expect(text("privacy-policy")).toMatch(
+      /settings page and on the form to join as a shop come from OpenStreetMap/,
+    );
+  });
+
   it("Cookie Notice covers every row of the ROPA's device-storage table", () => {
     const words: Record<string, string> = {
       "Session cookie": "Session cookie",
@@ -206,6 +220,7 @@ describe("[P5-05] the other drafts say what the product does", () => {
       "`moz-push` cookie": "moz-push cookie",
       "`moz:install`": "moz:install",
       "`moz:android-app`": "moz:android-app",
+      "`cf_clearance` cookie": "cf_clearance cookie",
       "Push subscription": "push address",
       "Analytics script": "Umami",
       "Device signals": "Device signals",

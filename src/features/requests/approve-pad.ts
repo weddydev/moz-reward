@@ -89,6 +89,22 @@ export function mergeItems(picked: readonly string[], typed: readonly string[]):
   });
 }
 
+/**
+ * The amount and items an approval sends. With no staff proposal on the form (`proposed` false) an empty field was
+ * never filled in and stays out: if a staff member has sent the request to the owner since, the server keeps their
+ * entry (P5-14). With a proposal shown, emptying a field clears it.
+ */
+export function enteredFields(
+  amountPence: number | null,
+  items: string[],
+  proposed: boolean,
+): { amountPence?: number | null; items?: string[] } {
+  return {
+    ...(proposed || amountPence !== null ? { amountPence } : {}),
+    ...(proposed || items.length > 0 ? { items } : {}),
+  };
+}
+
 export type PreviewContext = {
   versions: readonly ProgrammeVersion[];
   requestedAt: Date;

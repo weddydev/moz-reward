@@ -28,6 +28,7 @@ import type { ActionResult } from "@/server/actionTemplate";
 import type { ScanAwardResult } from "@/server/services/scan-awards";
 import { approveRequestAction, ownerApproveAction } from "./actions";
 import {
+  enteredFields,
   type GoldPreview,
   mergeItems,
   PAD_KEYS,
@@ -227,8 +228,7 @@ export function ApproveForm({
         const input = {
           shopId,
           requestId: row.id,
-          amountPence: pounds.pence,
-          items: all,
+          ...enteredFields(pounds.pence, all, row.proposal !== null),
           receiptPhotoUploadId,
         };
         // Only the call is guarded (P2-A close code review M2): a throw here never reached the server (offline,

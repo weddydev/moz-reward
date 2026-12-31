@@ -207,8 +207,13 @@ describe("[P2-15] audit catalogue entries", () => {
     }
   });
 
-  it("shop.suspend / restore / close keep their typed reason as free text", () => {
-    for (const a of ["shop.suspend", "shop.restore", "shop.close"] as const) {
+  it("shop.suspend / restore / close / social_link_removed keep their typed reason as free text", () => {
+    for (const a of [
+      "shop.suspend",
+      "shop.restore",
+      "shop.close",
+      "shop.social_link_removed",
+    ] as const) {
       expect(AUDIT_CATALOG[a].freeText).toEqual(["reason"]);
     }
   });

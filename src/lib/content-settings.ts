@@ -49,19 +49,34 @@ export const MARKETPLACE_CATEGORIES_DEFAULT: readonly MarketplaceCategory[] = [
 ];
 
 /**
- * A list of matcher phrases (P4-04 plan §3): each 1–`max` characters, something left after normalising, and no two
- * the same once normalised ("Vape" and "v4pe" are one term). Empty is allowed: no keyword holds (contact details still
- * do).
+ * A list of matcher phrases (P4-04 plan §3): each 1–`max` characters, something left after normalising. Empty is
+ * allowed: no keyword holds (contact details still do).
  */
-const phraseList = (count: number, max: number) =>
+const phrases = (count: number, max: number) =>
   z
     .array(z.string().trim().min(1).max(max))
     .max(count)
-    .refine((list) => list.every((p) => normalise(p) !== ""), "a phrase normalises to nothing")
-    .refine(
-      (list) => new Set(list.map(normalise)).size === list.length,
-      "two phrases are the same once normalised",
-    );
+    .refine((list) => list.every((p) => normalise(p) !== ""), "a phrase normalises to nothing");
+
+/** What the editor may save: no two phrases the same once normalised ("Vape" and "v4pe" are one term). */
+const phraseListInput = (count: number, max: number) =>
+  phrases(count, max).refine(
+    (list) => new Set(list.map(normalise)).size === list.length,
+    "two phrases are the same once normalised",
+  );
+
+/**
+ * What is stored, as read: of phrases that are the same once normalised the first one counts. They were different when
+ * saved if the normaliser learned a look-alike since, and that must never drop the whole list for the defaults (P5-14).
+ */
+const phraseList = (count: number, max: number) =>
+  phrases(count, max).transform((list) => {
+    const seen = new Set<string>();
+    return list.filter((p) => {
+      const term = normalise(p);
+      return seen.has(term) ? false : seen.add(term);
+    });
+  });
 
 export const PROHIBITED_KEYWORDS_MAX = 2000;
 export const ALLOWED_EXCEPTIONS_MAX = 500;
@@ -254,9 +269,11 @@ export const chipEditList = z
   .min(1)
   .max(CHIPS_ACTIVE_MAX);
 
-/** What the editor sends per key: the stored schema, except chips (the active list, merged on the server). */
+/** What the editor sends per key: the stored schema, except the phrase lists (no duplicates) and chips (the active list, merged on the server). */
 export const CONTENT_SETTING_INPUTS = {
   ...CONTENT_SETTING_SCHEMAS,
+  prohibited_keywords: phraseListInput(PROHIBITED_KEYWORDS_MAX, 60),
+  allowed_keyword_exceptions: phraseListInput(ALLOWED_EXCEPTIONS_MAX, 80),
   review_chips: chipEditList,
 } as const;
 

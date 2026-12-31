@@ -235,7 +235,7 @@ export const NOTIFICATION_TYPES = {
         shopId: id,
         status: z.enum(["suspended", "restored", "closed"]),
         effectiveOn: z.iso.date(),
-        /** Closed: the last UK day customers can still redeem there (PRODUCT §15: 30 days). */
+        /** Closed: the last day (on the shop's own calendar) customers can still redeem there (PRODUCT §15: 30 days). */
         redeemUntil: z.iso.date().nullable(),
       })
       .strict(),

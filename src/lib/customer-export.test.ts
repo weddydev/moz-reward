@@ -41,6 +41,15 @@ describe("[P2-03] customer export CSV", () => {
     );
   });
 
+  it("[P5-14] dates a shop outside the UK on its own calendar", () => {
+    // 21:30 UTC on 28 Nov is 00:30 on 29 Nov in Riyadh, still the 28th in London.
+    const at = new Date("2026-11-28T21:30:00Z");
+    const row = { ...base, joinedAt: at, lastVisitAt: at };
+    expect(customerExportLine(row, "SA")).toContain(",29 Nov 2026,4,29 Nov 2026,");
+    expect(customerExportLine(row, "GB")).toContain(",28 Nov 2026,4,28 Nov 2026,");
+    expect(customerExportLine(row)).toBe(customerExportLine(row, "GB"));
+  });
+
   it("leaves unknown values empty", () => {
     expect(
       customerExportLine({

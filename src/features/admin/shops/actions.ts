@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { ADMIN_REASON } from "@/lib/shop-admin";
+import { SOCIAL_NETWORKS } from "@/lib/social-links";
 import {
   type PasskeyStepUpOptions,
   refineStepUpProof,
@@ -15,6 +16,7 @@ import type { AdminRole, Principal } from "@/server/authz/policies";
 import { AppError } from "@/server/errors";
 import {
   closeShop,
+  removeShopSocialLink,
   restoreShop,
   SHOP_ACTORS,
   SHOP_CLOSERS,
@@ -67,6 +69,15 @@ export const restoreShopAction = defineAction({
     afterCommit(bumpOffersFeed);
     return out;
   },
+});
+
+/** P5-14: one of the shop's social links off its public page. No feed bump: the offers feed shows no links. */
+export const removeShopSocialLinkAction = defineAction({
+  name: "admin-shops.remove-social-link",
+  input: z.object({ shopId: uuid, network: z.enum(SOCIAL_NETWORKS), reason }).strict(),
+  authorize: (_input, p) => requireAdminRole(SHOP_ACTORS, p),
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (input, scope, { ip }) => removeShopSocialLink(scope, { ...input, ip }),
 });
 
 /** Outside the UK only (IC-5): the shop's tax number, for its invoices. Admin owner and finance, as its RLS (0165). */

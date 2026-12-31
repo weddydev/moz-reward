@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProgrammeVersion } from "@/lib/loyalty/programme";
 import { AMOUNT_PENCE_MAX, REQUEST_ITEMS } from "@/lib/requests";
 import {
+  enteredFields,
   mergeItems,
   type PadKey,
   padDisplay,
@@ -18,6 +19,20 @@ function type(keys: string): string {
   for (const k of keys) text = padPress(text, (k === "<" ? "back" : k) as PadKey);
   return text;
 }
+
+describe("[P5-14] what the approve form sends", () => {
+  it("[P5-14] leaves out what was never filled in, so the staff's entry on the server stays", () => {
+    // The panel was open before a staff member sent the request to the owner: nothing was shown, nothing typed.
+    expect(enteredFields(null, [], false)).toEqual({});
+    expect(enteredFields(2_500, [], false)).toEqual({ amountPence: 2_500 });
+    expect(enteredFields(null, ["Lunch"], false)).toEqual({ items: ["Lunch"] });
+  });
+
+  it("[P5-14] sends a field the owner emptied, so the staff's entry they saw is cleared", () => {
+    expect(enteredFields(null, [], true)).toEqual({ amountPence: null, items: [] });
+    expect(enteredFields(2_500, ["Lunch"], true)).toEqual({ amountPence: 2_500, items: ["Lunch"] });
+  });
+});
 
 describe("[P2-02] approve number pad", () => {
   it("[P2-02] types pounds and pence", () => {

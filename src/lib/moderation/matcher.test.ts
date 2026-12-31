@@ -205,6 +205,32 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
     expect(tokens("\u0661\u0662\u0660 pounds")).toEqual(["120", "pounds"]);
   });
 
+  it("[P5-14] folds the look-alikes of Unicode's list: Greek, Cherokee, Coptic, Armenian, Lisu, Latin", () => {
+    // Capitals that look like another letter than their small form does: Greek Eta (H), Nu (N), Mu (M), Zeta (Z).
+    expect(only(["hash"]).match("\u0397ASH")).toEqual(["hash"]);
+    expect(only(["gun"]).match("GU\u039D")).toEqual(["gun"]);
+    expect(only(["ammo"]).match("A\u039C\u039CO")).toEqual(["ammo"]);
+    expect(only(["vape"]).match("\u03BDape")).toEqual(["vape"]); // small nu still reads as v
+    // Cherokee, Coptic, Armenian, Lisu; Latin iota.
+    expect(only(["weed"]).match("\u13D4\u13AC\u13ACD")).toEqual(["weed"]);
+    expect(only(["vape"]).match("\u13D9\u13AA\u13E2\u13AC")).toEqual(["vape"]);
+    expect(only(["cocaine"]).match("\u2CA5\u2C9F\u2CA5aine")).toEqual(["cocaine"]);
+    expect(only(["hash"]).match("\u0570ash")).toEqual(["hash"]);
+    expect(only(["gun"]).match("\uA4D6\uA4F4\uA4E0")).toEqual(["gun"]);
+    expect(only(["knife"]).match("kn\u0269fe")).toEqual(["knife"]);
+    // Cherokee's small letters are its capitals drawn small, so they read as the same Latin letters.
+    expect(only(["weed"]).match("\uABA4\uAB7C\uAB7C\uABB7")).toEqual(["weed"]);
+    expect(only(["vape"]).match("\uABA9\uAB7A\uABB2\uAB7C")).toEqual(["vape"]);
+    expect(normalise("\uAB87\uAB8B")).toBe("mh");
+    expect(normalise("\u13FC\u13FB")).toBe("bg");
+    // The Greek lunate sigma is a c, large and small (NFKD alone makes the large one an ordinary sigma).
+    expect(only(["cocaine"]).match("\u03F9o\u03F2aine")).toEqual(["cocaine"]);
+    // A term typed in plain letters and one typed with look-alikes compare alike.
+    expect(normalise("\u039D\u0397\u0396")).toBe("nhz");
+    // Scripts people here write in stay as they are: no Latin word appears in them.
+    expect(tokens("\u0633\u0627\u0639\u0629 \u0918\u0921\u093C\u0940")).toEqual([]);
+  });
+
   it("[P4-04] holds UK phone numbers in their usual and disguised shapes", () => {
     for (const text of [
       "Call 07700 900123",
@@ -269,7 +295,7 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       expect(m.match(text), text).toEqual(["contact:phone"]);
   });
 
-  it("[P5-14] holds a shop country's mobile without + or 00, and an Indian or Saudi one without its 0", () => {
+  it("[P5-14] holds a shop country's mobile without + or 00", () => {
     for (const text of [
       "44 7700 900123",
       "447700900123",
@@ -279,15 +305,6 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "91-9876543210",
       "92 (0) 301 2345678",
       "923012345678",
-      "98765 43210",
-      "Call 9876543210 after 5",
-      "987-654-3210",
-      "50 123 4567",
-      "501234567",
-      "5O1234567",
-      "size 10, 50.123.4567",
-      "98765\u201343210",
-      "(98765) 43210",
       "07700\u2013900123",
       "+44 7700\u2013900123",
     ])
@@ -321,9 +338,33 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "Rs 650000. 2021 model",
       "Price 85000 (12345 km)",
       "Sizes 14+16 18 20 22 24",
+      // The Market is UK only: an Indian or Saudi mobile without its code is told from these lists by nothing.
+      "Rs 64995-69995",
+      "SAR 549 599 649",
+      "550 575 600 mm",
+      "Ages 0-3 3-6 6-9 9-12 12-18 months",
+      "0\u20133 3\u20136 6\u20139 9\u201312 12\u201318 months",
+      "0-3 3-6 months",
+      "0-3 3-6 6-12 12-18 18-24 months",
+      "0-1 1-3 3-5 5-7 7-10 years",
+      "0-7 7-14 14-21 days",
     ]) {
       expect(m.match(text), text).toEqual([]);
     }
+  });
+
+  it("[P5-14] a chain of age ranges hides no number next to it, and digits that don't chain are still a number", () => {
+    for (const text of [
+      "0-3 3-6 6-9 months 07700 900123",
+      "0-3 3-6 07700900123",
+      "0-7 7-0 0-9 0-0 1-2 3",
+      "07-70 09-00 12-3",
+      "0-1 1-6 6-1 4-9 6-0 0-0",
+      // Every range follows the one before it, and the digits still read as a phone number (07770…, 0161…).
+      "0-7 7-70 70-90 90-91",
+      "01-61 61-62 62-90 90-91",
+    ])
+      expect(m.match(text), text).toEqual(["contact:phone"]);
   });
 
   it("[P4-04] holds links and emails, also spelled out", () => {

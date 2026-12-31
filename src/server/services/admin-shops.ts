@@ -6,7 +6,8 @@ import type { ShopStatus } from "@/lib/loyalty/redeem";
 import type { PasswordLink } from "@/lib/password-reset";
 import { planStatusOn } from "@/lib/plan-state";
 import { adminShopActionProblem, closureRedeemUntil, reasonProblem } from "@/lib/shop-admin";
-import { londonDate } from "@/lib/time";
+import type { SocialNetwork } from "@/lib/social-links";
+import { londonDate, shopDate } from "@/lib/time";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
@@ -26,6 +27,7 @@ import {
   type AdminShopProfile,
   type AdminShopStaffMember,
   activeOwnerIds,
+  deleteSocialLink,
   endSuspension,
   listAdminShops,
   listShopCategories,
@@ -54,7 +56,7 @@ import { invalidateShopLanding } from "@/server/services/shop-landing";
  * (P1-02), so its new status shows at once.
  */
 
-/** Suspend and restore (PRODUCT §16 "Shops"). */
+/** Suspend, restore and remove a social link (PRODUCT §16 "Shops"). */
 export const SHOP_ACTORS: readonly AdminRole[] = ["owner", "support"];
 /** Close is terminal: the admin owner only, with the shop's code typed and a fresh TOTP step-up [19]. */
 export const SHOP_CLOSERS: readonly AdminRole[] = ["owner"];
@@ -135,7 +137,7 @@ export async function suspendShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "suspended",
-      effectiveOn: londonDate(now),
+      effectiveOn: shopDate(now, shop.country),
       redeemUntil: null,
     });
     await audit(tx, {
@@ -150,6 +152,37 @@ export async function suspendShop(
   });
   await invalidateShopLanding(shopCode);
   return { status: "suspended" };
+}
+
+/**
+ * P5-14: takes one social link off a shop's public page (the Website link accepts any https host). The owner can add
+ * a link again in Settings. The audit row names the network and the reason, never the link.
+ */
+// admin-scope: an audited action on the one shop named
+export async function removeShopSocialLink(
+  scope: AdminScope,
+  input: AdminShopInput & { network: SocialNetwork },
+): Promise<{ removed: SocialNetwork }> {
+  requireRole(scope, SHOP_ACTORS);
+  const reason = cleanReason(input.reason);
+  const { network } = input;
+  const shopCode = await transaction(scope, async (tx) => {
+    const shop = await lockedShop(scope, tx, input.shopId);
+    if (!(await deleteSocialLink(scope, tx, { shopId: shop.id, network }))) {
+      throw new AppError("CONFLICT", ADMIN_SHOP_MESSAGES.conflict);
+    }
+    await audit(tx, {
+      actor: scope,
+      action: "shop.social_link_removed",
+      entity: "shop",
+      entityId: shop.id,
+      meta: { network, reason },
+      ip: input.ip,
+    });
+    return shop.shopCode;
+  });
+  await invalidateShopLanding(shopCode);
+  return { removed: network };
 }
 
 /**
@@ -179,7 +212,7 @@ export async function restoreShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "restored",
-      effectiveOn: londonDate(now),
+      effectiveOn: shopDate(now, shop.country),
       redeemUntil: null,
     });
     await audit(tx, {
@@ -230,8 +263,8 @@ export async function closeShop(
     await notifyOwners(scope, tx, {
       shopId: shop.id,
       status: "closed",
-      effectiveOn: londonDate(closed.closedAt),
-      redeemUntil: londonDate(redeemUntil),
+      effectiveOn: shopDate(closed.closedAt, shop.country),
+      redeemUntil: shopDate(redeemUntil, shop.country),
     });
     await writeOutbox(scope, tx, "notifications", "shop-closing", { shopId: shop.id });
     await audit(tx, {

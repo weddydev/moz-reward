@@ -111,6 +111,8 @@ export type ApplicationDetail = {
   reviewedAt: Date | null;
   rejectionReason: string | null;
   shopId: string | null;
+  /** The Shop Terms version agreed to on /join (C-132); null before versions were recorded. */
+  termsVersion: string | null;
   createdAt: Date;
 };
 
@@ -136,6 +138,7 @@ export async function readApplication(
           reviewedAt: applications.reviewedAt,
           rejectionReason: applications.rejectionReason,
           shopId: applications.shopId,
+          termsVersion: applications.termsVersion,
           createdAt: applications.createdAt,
         })
         .from(applications)

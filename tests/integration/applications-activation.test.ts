@@ -542,6 +542,15 @@ describe("[P2-09] activation, rejection, notes and reads", () => {
     expect(detail.application).toMatchObject({ id: app.id, email: app.email, status: "pending" });
     expect(detail.notes.map((n) => n.body)).toEqual(["Called them, all fine."]);
     expect(await reads()).toBe(r0 + 1);
+    // P5-14 (item 373): the Shop Terms version agreed to; none on an application from before versions.
+    expect(detail.application.termsVersion).toBeNull();
+    await db()
+      .update(applications)
+      .set({ termsVersion: "2027-01-01" })
+      .where(eq(applications.id, app.id));
+    expect((await readApplicationDetail(support, app.id)).application.termsVersion).toBe(
+      "2027-01-01",
+    );
     expect(await codeOf(() => readApplicationDetail(support, newId()))).toBe("NOT_FOUND");
     expect(await codeOf(() => readApplicationDetail(moderator, app.id))).toBe("FORBIDDEN");
 

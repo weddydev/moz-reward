@@ -5,6 +5,7 @@ import {
   CONTENT_SETTING_DEFAULTS,
   CONTENT_SETTING_EDITORS,
   CONTENT_SETTING_KEYS,
+  CONTENT_SETTING_INPUTS,
   CONTENT_SETTING_SCHEMAS,
   chipEditList,
   contentSettingValue,
@@ -74,11 +75,10 @@ describe("content settings (P4-01 read API; P4-09 adds the editor)", () => {
     );
   });
 
-  it("[P4-04] keyword lists: empty is valid; blank, too long, too many and normalised duplicates fall back", () => {
+  it("[P4-04] keyword lists: empty is valid; blank, too long and too many fall back", () => {
     const fallback = CONTENT_SETTING_DEFAULTS.prohibited_keywords;
     expect(contentSettingValue("prohibited_keywords", [])).toEqual([]);
     expect(contentSettingValue("prohibited_keywords", [" Vape "])).toEqual(["Vape"]);
-    expect(contentSettingValue("prohibited_keywords", ["vape", "V4PE"])).toEqual(fallback);
     expect(contentSettingValue("prohibited_keywords", ["vape", "!!"])).toEqual(fallback);
     expect(contentSettingValue("prohibited_keywords", ["x".repeat(61)])).toEqual(fallback);
     expect(contentSettingValue("prohibited_keywords", "vape")).toEqual(fallback);
@@ -98,6 +98,18 @@ describe("content settings (P4-01 read API; P4-09 adds the editor)", () => {
     expect(contentSettingValue("allowed_keyword_exceptions", ["y".repeat(81)])).toEqual(
       allowedFallback,
     );
+  });
+
+  it("[P5-14] two stored phrases that normalise alike keep the list: the first stays, only the editor refuses them", () => {
+    // Stored while they still differed; the look-alike folding (Greek capital Eta reads as H) made them one term.
+    const stored = ["hash", "\u0397ash", "our own term"];
+    for (const key of ["prohibited_keywords", "allowed_keyword_exceptions"] as const) {
+      expect(contentSettingValue(key, stored), key).toEqual(["hash", "our own term"]);
+      expect(CONTENT_SETTING_INPUTS[key].safeParse(stored).success, key).toBe(false);
+      expect(CONTENT_SETTING_INPUTS[key].safeParse(["hash", "our own term"]).success, key).toBe(
+        true,
+      );
+    }
   });
 
   const chips = CONTENT_SETTING_SCHEMAS.review_chips;

@@ -16,6 +16,7 @@ const { exitViewAsAction, startViewAsAction } =
   await import("@/features/admin/shops/view-as-actions");
 const {
   closeShopAction,
+  removeShopSocialLinkAction,
   restoreShopAction,
   saveShopTaxNumberAction,
   stepUpForShopCloseAction,
@@ -26,8 +27,8 @@ const { resetStaffTwoStepAction, stepUpForStaffTwoStepResetAction } =
   await import("@/features/admin/shops/reset-two-step-actions");
 
 /**
- * P2-12 (plan §1): the shops list and a shop's page are read by admin owner/support, who also suspend and restore;
- * only the admin owner closes (with a TOTP step-up for that shop). View as shop: only admin owner/support start or exit a read-only view of a shop; moderators,
+ * P2-12 (plan §1): the shops list and a shop's page are read by admin owner/support, who also suspend, restore and
+ * remove one of its social links (P5-14); only the admin owner closes (with a TOTP step-up for that shop). View as shop: only admin owner/support start or exit a read-only view of a shop; moderators,
  * finance, shop teams, customers and anonymous callers are refused. A random shop id takes an allowed admin to the
  * lookup (NOT_FOUND); exiting with no open view is a no-op. What allowed calls do, and that every shop action and
  * route stays FORBIDDEN inside a view: tests/integration/view-as.test.ts. P5-14: only the admin owner resets a shop
@@ -80,6 +81,12 @@ authzMatrix("restoreShopAction", {
   allow: ACTORS,
   allowCodes: ["NOT_FOUND"],
   run: () => restoreShopAction({ shopId: newId(), reason: REASON }),
+});
+
+authzMatrix("removeShopSocialLinkAction", {
+  allow: ACTORS,
+  allowCodes: ["NOT_FOUND"],
+  run: () => removeShopSocialLinkAction({ shopId: newId(), network: "website", reason: REASON }),
 });
 
 authzMatrix("saveShopTaxNumberAction", {
