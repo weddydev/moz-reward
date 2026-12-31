@@ -5,12 +5,14 @@ import {
   PORTAL_ROUTES,
   SHOP_ROUTES,
   activeRoute,
+  afterStaffSignIn,
   customerNav,
   defaultPortalPath,
   isDynamicPath,
   isMarketPath,
   isPortalPath,
   navFor,
+  portalPathFor,
   returnPathOf,
   routeByPath,
 } from "./routes";
@@ -197,6 +199,44 @@ describe("[P0-12] portal route table", () => {
     expect(defaultPortalPath({ adminRole: "support", shopRoles: [{}] })).toBe("/admin");
     expect(defaultPortalPath({ adminRole: null, shopRoles: [{}] })).toBe("/dashboard");
     expect(defaultPortalPath({ adminRole: null, shopRoles: [] })).toBe("/wallet");
+  });
+
+  it("portalPathFor: a page of a portal someone has no role in becomes their own portal", () => {
+    const staff = { adminRole: null, shopRoles: [{}] };
+    const admin = { adminRole: "support", shopRoles: [] };
+    const customer = { adminRole: null, shopRoles: [] };
+    for (const asked of ["/admin", "/admin/system?x=1", "/admin#top"]) {
+      expect(portalPathFor(staff, asked), asked).toBe("/dashboard");
+      expect(portalPathFor(customer, asked), asked).toBe("/wallet");
+      expect(portalPathFor(admin, asked), asked).toBe(asked);
+    }
+    expect(portalPathFor(staff, "/dashboard/settings?tab=team")).toBe(
+      "/dashboard/settings?tab=team",
+    );
+    expect(portalPathFor(customer, "/dashboard/settings")).toBe("/wallet");
+    // An admin may have a shop open to look at (view as): the shop page's own gate answers.
+    expect(portalPathFor(admin, "/dashboard/offers")).toBe("/dashboard/offers");
+    // Pages outside the two portals, and look-alikes, stay what they are.
+    for (const asked of ["/staff/invite", "/offers/1", "/administrator", "/dashboards"]) {
+      expect(portalPathFor(staff, asked), asked).toBe(asked);
+    }
+  });
+
+  it("portalPathFor: /portal itself is never a way on (no loop)", () => {
+    const staff = { adminRole: null, shopRoles: [{}] };
+    expect(portalPathFor(staff, "/portal")).toBe("/dashboard");
+    expect(portalPathFor(staff, "/portal?returnTo=%2Fportal")).toBe("/dashboard");
+    expect(portalPathFor(staff, "/portal/x")).toBe("/portal/x");
+  });
+
+  it("afterStaffSignIn: a portal page goes by /portal, which knows the new session's roles; others go straight", () => {
+    expect(afterStaffSignIn("/admin/system?x=1")).toBe(
+      "/portal?returnTo=%2Fadmin%2Fsystem%3Fx%3D1",
+    );
+    expect(afterStaffSignIn("/dashboard")).toBe("/portal?returnTo=%2Fdashboard");
+    expect(afterStaffSignIn("/portal")).toBe("/portal");
+    expect(afterStaffSignIn("/staff/invite")).toBe("/staff/invite");
+    expect(afterStaffSignIn("/wallet")).toBe("/wallet");
   });
 });
 

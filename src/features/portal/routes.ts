@@ -651,8 +651,39 @@ export function defaultPortalPath(roles: {
   return PORTAL_ROOT.customer;
 }
 
-/** The path that sends a signed-in user to their default portal (`src/app/portal/route.ts`). */
+/** The path that sends a signed-in user to their default portal (`src/app/portal/page.tsx`). */
 export const PORTAL_HOME = "/portal";
+
+const pathnameOf = (path: string): string => path.split(/[?#]/, 1)[0] ?? path;
+
+/**
+ * Where a signed-in person goes for a page they asked for: the page itself, or their default portal when it belongs
+ * to a portal they have no role in (a shop's staff asking for `/admin` would only meet a 403). An admin asking for a
+ * shop page keeps it: they may have that shop open to look at. `asked` has passed `safeReturnTo`. Navigation only:
+ * the target's gate decides.
+ */
+export function portalPathFor(
+  roles: Parameters<typeof defaultPortalPath>[0],
+  asked: string,
+): string {
+  const path = pathnameOf(asked);
+  const closed =
+    path === PORTAL_HOME ||
+    (underRoute(PORTAL_ROOT.admin, path) && !roles.adminRole) ||
+    (underRoute(PORTAL_ROOT.shop, path) && !roles.adminRole && roles.shopRoles.length === 0);
+  return closed ? defaultPortalPath(roles) : asked;
+}
+
+/**
+ * Where the staff sign-in form goes once the session is there. The form doesn't know the account's roles, so a shop
+ * or admin page is asked for through `/portal` (`portalPathFor`); any other page is opened directly.
+ */
+export function afterStaffSignIn(returnTo: string): string {
+  const path = pathnameOf(returnTo);
+  return underRoute(PORTAL_ROOT.admin, path) || underRoute(PORTAL_ROOT.shop, path)
+    ? `${PORTAL_HOME}?returnTo=${encodeURIComponent(returnTo)}`
+    : returnTo;
+}
 
 /**
  * Paths whose responses are per-user and must never be stored by a browser or proxy cache: every portal route

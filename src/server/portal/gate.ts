@@ -11,10 +11,12 @@ import {
   isMarketPath,
   type Portal,
   type PortalRoute,
+  portalPathFor,
   routeByPath,
   type ShopRoute,
   type ShopRouteRole,
 } from "@/features/portal/routes";
+import { safeReturnTo } from "@/lib/return-to";
 import {
   type AdminScope,
   type Principal,
@@ -294,9 +296,10 @@ export const marketplaceOn = (): Promise<boolean> => isEnabled("marketplace");
 /**
  * Where a signed-in staff member or admin opening a sign-in page should go instead (C-05), or null to show
  * the form: their default portal, only when that portal's gate would let this session in. A session without
- * MFA or past its role's limit sees the form (redirecting it would bounce straight back here).
+ * MFA or past its role's limit sees the form (redirecting it would bounce straight back here). `asked` is the page's
+ * raw `returnTo`: it wins when it is one of our pages and not in a portal they have no role in.
  */
-export async function signedInStaffDestination(): Promise<string | null> {
+export async function signedInStaffDestination(asked?: string): Promise<string | null> {
   const principal = await requestPrincipal();
   if (!principal || (!principal.adminRole && principal.shopRoles.length === 0)) return null;
   const path = defaultPortalPath(principal);
@@ -310,7 +313,7 @@ export async function signedInStaffDestination(): Promise<string | null> {
     allowlist: (await currentAdminAccess()).allowlist,
     sitePrivate: siteIsPrivate(),
   });
-  return d.kind === "allow" ? path : null;
+  return d.kind === "allow" ? portalPathFor(principal, safeReturnTo(asked, path)) : null;
 }
 
 /** The 403 page's way on (`reachableHome`); the public home page for a visitor. Reuses the request's principal. */
