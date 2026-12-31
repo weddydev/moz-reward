@@ -1,3 +1,8 @@
+## 2026-12-31 (15:45 IST) — lane A — fourth release reviewed, tenth batch begun; session at its size limit
+- `wip/fu-A-invites` `4dc650966`: CI 52927208562 green; security review of the invite clean-up, demo alert and Android commits: may land, 0 BLOCK/HIGH/MEDIUM, 6 LOW. `gate:task P5-14` still running.
+- `wip/fu-A-notice` `00ee45a01`: 93 and 322, both tests red on the old code, then 53 of 53; typecheck clean. NOT RUN: `pnpm check`, CI.
+- Next: the gate's verdict, then land the fourth release (PROGRESS lane A, first step).
+
 ## 2026-12-31 (13:20 IST) — lane A — third release of the day on staging
 - Landed `86603c3c8` (CI 52859757911 green on `eb0293954`, `gate:task` PASS), Deploy 52912258788 success, no migration. talha.syed allowed a third and a fourth release for today.
 - Staging: counts equal to `count-before-r3.txt` except audit logs (+15) and verifications (+2); 0 errors in web, worker, Caddy, Postgres, cloudflared; 10 addresses answer, six pages without page errors. NOT VERIFIED: signed-in pages, Sentry, a real phone.

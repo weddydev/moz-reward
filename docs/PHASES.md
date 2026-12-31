@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 13:20 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 15:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -69,10 +69,10 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · on staging 31 Dec (`86603c3c8`), public pages checked
 - [x] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates, 8 of 10 items (64a and 250 stay on the list) · on staging 31 Dec (`86603c3c8`), public pages checked
 - [x] Follow-ups from the top of the list (W6), sixth batch, admin screens, 6 items (307 needs a database change, 431b is H-146, 374 stays on the list) · on staging 31 Dec (`86603c3c8`), public pages checked
-- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **built**, goes live with the next release, 5 of 8 items, reviewed; CI must run again; the others need a database change (31 Dec)
-- [ ] Follow-ups from the top of the list (W6), eighth batch, security and privacy points moved back from "after" · **built**, goes live with the next release, 2 of 5 items, one needed only a test; reviewed, CI must run again; two need a database change (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), seventh batch, database and header safety · **built**, goes live with the next release, 5 of 8 items, reviewed, CI green, last full check running; the others need a database change (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), eighth batch, security and privacy points moved back from "after" · **built**, goes live with the next release, 2 of 5 items, one needed only a test; reviewed, CI green, last full check running; two need a database change (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · **built**, goes live with the next release; the app itself is not built or signed with them yet (31 Dec)
-- [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · claimed, not started (31 Dec)
+- [ ] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · **in work**, 2 of 11 built (31 Dec)
 - [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
