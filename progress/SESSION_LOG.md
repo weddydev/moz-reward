@@ -1,3 +1,9 @@
+## 2026-12-31 (22:49 IST) — lane B — W7 part 1's red CI fixed (migration 0168 as moz_owner)
+- `wip/fu-B-review` `f83ac755`: CI 52975345905 was red in `db:release-check`; two faults a superuser never sees (forced RLS on the insert; the report seal under an FK's SET NULL). KI-309 has the shapes.
+- Rehearsal 11 of 11; new test red, then green (`review-account` 14); report and erasure files 299 of 300, then `rls` 36 of 36 with `review_report_subject` on the definer list.
+- Correction: the first rehearsal looked passed (a wrapper hid its exit code); its log said failed, so it was fixed and run again.
+- NOT VERIFIED: CI 53007171590 on `f83ac755`, full `test:int`. Next: W7 part 2 from `review-account.md`, last section.
+
 ## 2026-12-31 (17:35 IST) — lane A — tenth batch at 9 of 11
 - `wip/fu-A-notice` `17597a2b0`: 326 and 487, both tests red first, then unit 92 of 92 (moderation, content settings), typecheck, lint; `pnpm check` passed at the push. Integration 91 of 91 (listings, moderation, content settings). CI 52960780586 started, no result yet; E2E and the gate NOT RUN on this HEAD.
 - The run on the HEAD before it (52957099977) had no result when the session stopped.
