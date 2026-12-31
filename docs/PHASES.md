@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 23:25 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 23:41 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -39,7 +39,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Restore test, H-143 · all three pass on staging's real backups (Badshah, 29 Dec); the fix to our test tool is on main (30 Dec, sign-out release)
   - [x] Release 1: staging gets its Tunnel · on staging and checked, 30 Dec
   - [x] Staging's address moved to the Tunnel, firewall closed · Badshah and B, 31 Dec (H-145)
-  - [ ] Release 2: port 443 gone · **built and approved** on 29 Dec; nothing blocks it now; left: bring it up to date with main (it conflicts there), CI, landing
+  - [ ] Release 2: port 443 gone · **built and approved** on 29 Dec; **in work** since 31 Dec, late evening: bringing it up to date with main, then CI and landing
   - [ ] "After" count compared with "before"
 - [x] **6 · Production storage, Sentry key, Google sign-in** · 30 Dec; the keys are proven by the first production deploy (point 7)
   - [x] Storage and keys set (H-141) · Badshah, 28 Dec
