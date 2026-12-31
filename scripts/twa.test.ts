@@ -4,7 +4,14 @@ import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "./deploy-env.mjs";
-import { assetLinksProblem, type TwaEnv, withPrivateData, withWebViewFallback } from "./twa";
+import {
+  assetLinksProblem,
+  DATA_EXTRACTION_RULES,
+  type TwaEnv,
+  withOwnHostOnly,
+  withPrivateData,
+  withWebViewFallback,
+} from "./twa";
 import manifest from "../src/app/manifest";
 import { DELETE_ACCOUNT_PATH, PRIVACY_PATH } from "../src/lib/age";
 import { androidPackageFor } from "../src/lib/android-app";
@@ -83,6 +90,59 @@ describe("[P5-04] Android project", () => {
     expect(out).toContain("TwaLauncher.WEBVIEW_FALLBACK_STRATEGY");
     expect(out).toContain("void rest() {}");
     expect(() => withWebViewFallback("public class Other {}")).toThrow(/exactly one/);
+  });
+
+  it.each(ENVS)(
+    "[P5-14] %s: the app opens only its own https address, whatever another app hands it",
+    (appEnv) => {
+      const twa = JSON.parse(read(`twa/${appEnv}/twa-manifest.json`)) as {
+        host: string;
+        startUrl: string;
+      };
+      const launcher = `    protected Uri getLaunchingUrl() {
+        Uri uri = super.getLaunchingUrl();
+        return uri;
+    }`;
+      const out = withOwnHostOnly(launcher, twa);
+      // Read again from its text: a hand-made Uri object can answer our host and still open another address.
+      expect(out).toContain("Uri uri = Uri.parse(super.getLaunchingUrl().toString());");
+      // The whole authority, not the host: a port or "user@" in front is not our address either.
+      expect(out).toContain(
+        `if (!"https".equalsIgnoreCase(uri.getScheme()) || !"${twa.host}".equalsIgnoreCase(uri.getAuthority()))`,
+      );
+      expect(out).toContain(`uri = Uri.parse("https://${twa.host}/wallet");`);
+      expect(out).not.toMatch(/startsWith|endsWith|contains\(/);
+      expect(out.indexOf("return uri;")).toBeGreaterThan(out.indexOf("getAuthority"));
+      expect(() => withOwnHostOnly("return uri;", twa)).toThrow(/exactly one/);
+      for (const host of ["", "staging.mozrewards.com/x", 'a"b.com', "evil@mozrewards.com"])
+        expect(() => withOwnHostOnly(launcher, { ...twa, host })).toThrow(/address/);
+      expect(() => withOwnHostOnly(launcher, { ...twa, startUrl: '"; x' })).toThrow(/address/);
+    },
+  );
+
+  it("[P5-14] the app's data goes neither to a cloud backup nor to a new phone by cable", () => {
+    const out =
+      withPrivateData(`<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<application android:allowBackup="true">`);
+    expect(out).toContain('android:dataExtractionRules="@xml/data_extraction_rules"');
+    for (const part of ["cloud-backup", "device-transfer"]) {
+      const inside = DATA_EXTRACTION_RULES.split(`<${part}>`)[1]?.split(`</${part}>`)[0] ?? "";
+      const domains = [...inside.matchAll(/<exclude domain="(\w+)" path="\."\/>/g)].map(
+        (m) => m[1],
+      );
+      expect(domains).toEqual([
+        "root",
+        "file",
+        "database",
+        "sharedpref",
+        "external",
+        "device_root",
+        "device_file",
+        "device_database",
+        "device_sharedpref",
+      ]);
+    }
+    expect(DATA_EXTRACTION_RULES).not.toContain("<include");
   });
 
   it("[P5-04] the app's data is never backed up to a cloud account; the WebView may use the network", () => {
