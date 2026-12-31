@@ -24,6 +24,7 @@ import {
   parseSentinel,
   pgTime,
   recoveryFailure,
+  replayedTo,
   restoreVolume,
   SCRATCH_LIMITS,
   scratchSizes,
@@ -74,6 +75,22 @@ describe("[P5-12] restoring a lost host's database (step K): pure parts", () => 
     expect(lastReplayed(`x\n${line}\ny`)?.toISOString()).toBe("2026-12-23T01:14:59.812Z");
     expect(lastReplayed(line.replace("+00", "+05:30"))).toBeNull();
     expect(lastReplayed("LOG:  redo is not required")).toBeNull();
+  });
+
+  it("[W6 418] nothing committed since the base backup: the restore ends at the backup's own end time", () => {
+    const finished = new Date("2026-12-23T02:10:00Z");
+    const quiet =
+      "LOG:  redo done at 0/5000110 system usage: CPU: user: 0.00 s\nLOG:  selected new timeline ID: 2\nLOG:  archive recovery complete";
+    expect(replayedTo(quiet, finished)).toEqual({ at: finished, commit: false });
+    const line = "LOG:  last completed transaction was at log time 2026-12-23 03:14:59+00";
+    expect(replayedTo(`${quiet}\n${line}`, finished)).toEqual({
+      at: new Date("2026-12-23T03:14:59Z"),
+      commit: true,
+    });
+    // A commit in a form we can't read, a replay that didn't end, or none at all: still an error, not a pass.
+    expect(replayedTo(`${quiet}\n${line.replace("+00", "+05:30")}`, finished)).toBeNull();
+    expect(replayedTo(quiet.replace("archive recovery complete", ""), finished)).toBeNull();
+    expect(replayedTo("LOG:  redo is not required", finished)).toBeNull();
   });
 
   it("[P5-12] an unreached target is only an error when there was a target", () => {

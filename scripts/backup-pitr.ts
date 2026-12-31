@@ -485,6 +485,21 @@ export function lastReplayed(serverLog: string): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/**
+ * Where a "latest" replay ended: the newest commit, or, when nothing was committed since the base backup (a new or idle
+ * database), the end of that backup. Only once Postgres says the replay is over; a commit time we can't read is null.
+ */
+export function replayedTo(
+  serverLog: string,
+  baseFinished: Date,
+): { at: Date; commit: boolean } | null {
+  const last = lastReplayed(serverLog);
+  if (last) return { at: last, commit: true };
+  const over = /\bredo done at /.test(serverLog) && /\barchive recovery complete\b/.test(serverLog);
+  if (!over || serverLog.includes("last completed transaction was at")) return null;
+  return { at: baseFinished, commit: false };
+}
+
 /** How far to replay: a point in time, or everything the archive holds (the host is gone: least data lost). */
 export type PitrTarget = Date | "latest";
 
@@ -1302,12 +1317,13 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         await sleep(1000);
       }
       const text = serverLog();
+      const end = o.target === "latest" ? replayedTo(text, chosen.finish) : null;
       const stop =
-        (o.target === "latest" ? lastReplayed(text) : stoppedAt(text)) ??
+        (o.target === "latest" ? end?.at : stoppedAt(text)) ??
         fail("recovery promoted without reporting where it stopped");
       const checks = [
         o.target === "latest"
-          ? `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to the end of the archive; last commit at ${stop.toISOString()}`
+          ? `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to the end of the archive; ${end?.commit === false ? "no commit since the base backup, which ended" : "last commit"} at ${stop.toISOString()}`
           : `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
       ];
       log(checks[0] ?? "");
