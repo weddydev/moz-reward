@@ -186,7 +186,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Points requests that were turned down or expired: 24 months. Private feedback: 24 months.",
             "Inbox notifications: up to 13 months. Receipt photos: 12 months. Game sessions: 12 months.",
             "Device signals: 90 days. Fraud flags: 24 months after they are closed.",
-            "Market listings: 30 days after they end. Number reveal records: 12 months. Moderation records: 2 years after the decision.",
+            "Market listings: 30 days after they end. Number reveal records: 12 months. Moderation records: 2 years after the last decision, including any appeal.",
             "Offer claims and private offers: 24 months after the offer ends. Saved offers: 30 days after the offer ends.",
             "Data requests and account recoveries: 24 months after they finish; an export file is deleted after 7 days.",
             "Complaints about your data: 3 years after they are closed; if you delete your account, what you wrote is removed straight away.",

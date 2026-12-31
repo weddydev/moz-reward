@@ -19,8 +19,8 @@ export const REPORTING_AND_COMPLAINTS: LegalPage = {
   slug: "reporting-and-complaints",
   title: "Reporting and complaints",
   summary: `How to report a listing or a seller, what happens next (a review within ${n(REPORT_REVIEW_HOURS)} hours), and how to appeal or complain.`,
-  updated: "12 Dec 2026",
-  version: "2026-12-12",
+  updated: "1 Jan 2027",
+  version: "2027-01-01",
   draft: true,
   sections: [
     {
@@ -108,7 +108,7 @@ export const REPORTING_AND_COMPLAINTS: LegalPage = {
       blocks: [
         {
           kind: "p",
-          text: `We keep reports, decisions and appeals for ${n(MODERATION_RETENTION_YEARS)} years after the decision, as a record of how we keep the Market safe. If you delete your account, your reports are kept without your name. [Solicitor to confirm: this retention period (COMPLIANCE §2.6).]`,
+          text: `We keep reports, decisions and appeals for ${n(MODERATION_RETENTION_YEARS)} years after the last decision, including any appeal, as a record of how we keep the Market safe. If you delete your account, your reports are kept without your name. [Solicitor to confirm: this retention period (COMPLIANCE §2.6).]`,
         },
       ],
     },

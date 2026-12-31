@@ -91,13 +91,13 @@ export const staffPasswordAdded = defineEmailTemplate({
   personal: ["shopName"],
   props: z.object({ shopName: name }).strict(),
   subject: () => "A password was added to your Moz Rewards account",
-  preview: () => "Your account now signs in with a password and an authenticator app.",
+  preview: () => "Your account will sign in with a password and an authenticator app.",
   heading: () => "A password was added to your Moz Rewards account",
   reason: "This is a security notice about your Moz Rewards account.",
   Content: (p) => (
     <>
       <Para>
-        A password was set while you were joining {p.shopName}. Your account now signs in with a
+        A password was set while you were joining {p.shopName}. Your account will sign in with a
         password and an authenticator app.
       </Para>
       <Para small>

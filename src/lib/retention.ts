@@ -45,7 +45,7 @@ export const PURGE_RULE_KEYS = [
   "fraudShopAwardDays",
   "fraudCustomerDays",
   "fraudStaffCustomerWeeks",
-  // P4-04 (D9): moderation records 2 years after the decision (actions, reports, appeals and strikes go with their
+  // P4-04 (D9): moderation records 2 years after the latest decision, an appeal's included (actions, reports, appeals and strikes go with their
   // item); removal snapshots 2 years after the removal.
   "moderationItems",
   "moderationSnapshots",
