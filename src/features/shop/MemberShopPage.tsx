@@ -19,13 +19,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icon } from "@/components/ui/Icon";
 import { MiniVault } from "@/components/ui/MiniVault";
 import { FileDownloadButton } from "@/features/files/FileDownloadButton";
+import { HoursList } from "@/features/landing/HoursList";
 import {
   addressLine,
   areaLine,
   CONTACT_BUTTONS_CLASS,
   knownStatusLabel,
   shopAddressParts,
-  weekRows,
 } from "@/features/landing/view";
 import { MemberQrCard } from "@/features/member-card/MemberQrCard";
 import { owedText, type VaultView } from "@/features/vault/view";
@@ -362,7 +362,6 @@ function DetailsCard({ details, today }: { details: Live; today: string }): Reac
   const { shop } = details;
   const address = addressLine(shopAddressParts(shop));
   const closures = upcomingClosures(details.closures, today);
-  const todayIndex = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday = 0
   return (
     <Card className="flex flex-col gap-5 p-5" data-testid="shop-details">
       <section className="flex flex-col gap-3" aria-labelledby="shop-hours-title">
@@ -370,17 +369,7 @@ function DetailsCard({ details, today }: { details: Live; today: string }): Reac
           <Icon icon={Clock} className="text-gold-deep" /> Opening hours
         </h2>
         {details.hours.length ? (
-          <dl
-            className="text-small grid grid-cols-[auto_1fr] gap-x-4 gap-y-1"
-            data-testid="shop-hours"
-          >
-            {weekRows(details.hours).map((row, i) => (
-              <div key={row.day} className="contents">
-                <dt className={i === todayIndex ? "font-semibold" : "text-ink-2"}>{row.day}</dt>
-                <dd className={i === todayIndex ? "font-semibold" : "text-ink-2"}>{row.times}</dd>
-              </div>
-            ))}
-          </dl>
+          <HoursList hours={details.hours} today={today} testId="shop-hours" />
         ) : (
           <p className="text-small text-ink-2">Opening hours not added yet.</p>
         )}

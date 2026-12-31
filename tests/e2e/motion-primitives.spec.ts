@@ -202,6 +202,26 @@ test.describe("[P0-10] popover", () => {
     }
   });
 
+  test("[P5-14] Tab leaves the popover for what follows its trigger, Shift+Tab for the trigger", async ({
+    page,
+  }) => {
+    await openGallery(page);
+    const trigger = page.getByRole("button", { name: "Open popover" });
+    await trigger.click();
+    const panel = page.getByRole("dialog", { name: "Popover demo" });
+    const action = panel.getByRole("button", { name: "An action inside" });
+    await settledOn(page, ".popover");
+    await action.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(trigger).toBeFocused();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "At the edge" })).toBeFocused();
+    await expect(panel).toHaveCount(0);
+  });
+
   test("[P0-10] AC8 closes interruptibly: re-opening mid-exit reverses from where it is", async ({
     page,
   }) => {

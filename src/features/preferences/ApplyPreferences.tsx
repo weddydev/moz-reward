@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { OFFLINE_SHELL_ATTR } from "@/features/member-card/offline-shell";
 import { whenOnline } from "@/features/pwa/when-online";
 import { rememberFocus } from "@/lib/focus-place";
 import { loadWithOneRetry } from "@/lib/lazy-module";
 import { type AccountState, applyMotionPreference } from "@/lib/preferences";
+import { JS_ATTRIBUTE } from "@/lib/preferences-prepaint";
 import { armSound } from "@/lib/sound";
 
 /**
@@ -18,6 +20,8 @@ import { armSound } from "@/lib/sound";
 export function ApplyPreferences({ account }: { account: AccountState }): null {
   useEffect(() => {
     applyMotionPreference();
+    // Again: after the error page (global-error.tsx) React makes a new <html>, and the head script doesn't run again.
+    document.documentElement.setAttribute(JS_ATTRIBUTE, "");
     rememberFocus(); // for the watchers, which may arrive after the first control was pressed (P5-14)
     document.documentElement.dataset.hydrated = "true";
     armSound(); // audio unlocks inside the first tap or key press, never before (DESIGN §9)
@@ -26,6 +30,10 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
   // By value: the same answer on a later refresh connects nothing again.
   const answer = JSON.stringify(account);
   useEffect(() => {
+    // The offline shell is kept as fetched without cookies: its "none" says nothing about who is signed in, and
+    // would clear that person's choices, an unsent one for good (P5-14). The next page's answer connects.
+    const fromShell =
+      answer === '"none"' && document.querySelector(`[${OFFLINE_SHELL_ATTR}]`) !== null;
     let stopLoad = (): void => undefined;
     // Never asked for offline (KI-369): the page works without, and gets it when the connection is back. A failed
     // load (the connection went meanwhile, or a deploy removed the chunk: KI-384) is reported and tried once more.
@@ -33,7 +41,7 @@ export function ApplyPreferences({ account }: { account: AccountState }): null {
       stopLoad = loadWithOneRetry(
         () => import("./after-hydration"),
         (m) => {
-          m.connect(JSON.parse(answer) as AccountState);
+          if (!fromShell) m.connect(JSON.parse(answer) as AccountState);
         },
         "after-hydration",
       );

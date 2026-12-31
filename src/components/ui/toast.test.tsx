@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOAST } from "@/lib/motion/controls";
 import { Toaster, __resetToasts, dismissToast, toast } from "./Toast";
 
@@ -144,6 +144,144 @@ describe("[P0-09] toast", () => {
     });
     expect(screen.getByRole("status")).toHaveTextContent(/^Toast E$/);
     expect(screen.getByRole("alert")).toHaveTextContent(/^Offline$/);
+  });
+
+  it("[P5-14] the same message again within the second: the region's text changes, so it is read again", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    const texts: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      act(() => {
+        toast("Link copied");
+      });
+      texts.push(screen.getByRole("status").textContent);
+      advance(100);
+    }
+    expect(texts.map((t) => t.trim())).toEqual(["Link copied", "Link copied", "Link copied"]);
+    expect(texts[1]).not.toBe(texts[0]);
+    expect(texts[2]).not.toBe(texts[1]);
+  });
+
+  it("[P5-14] dismissed from the keyboard: focus goes back to where the person was", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      toast("First");
+      toast("Second");
+    });
+    const save = screen.getByRole("button", { name: "Save" });
+    const [first, second] = screen.getAllByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      first?.focus();
+      second?.focus();
+    });
+    fireEvent.click(second as HTMLElement);
+    expect(save).toHaveFocus();
+  });
+
+  it("[P5-14] a later toast reached from nowhere doesn't send focus back to an old place", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    const dismiss = (n: number): HTMLElement =>
+      screen.getAllByRole("button", { name: "Dismiss" })[n] as HTMLElement;
+    act(() => {
+      toast("First");
+      toast("Second");
+      toast("Third");
+    });
+    // Visited and left again, so nothing was given back.
+    act(() => {
+      save.focus();
+      dismiss(0).focus();
+      save.focus();
+      save.blur();
+    });
+    act(() => {
+      dismiss(1).focus();
+    });
+    fireEvent.click(dismiss(1));
+    expect(save).not.toHaveFocus();
+  });
+
+  it("[P5-14] the place is used once, and going back to it doesn't scroll", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      dismiss.focus();
+    });
+    const back = vi.spyOn(save, "focus");
+    fireEvent.click(dismiss);
+    expect(back.mock.calls).toEqual([[{ preventScroll: true }]]);
+    // Still on screen while it leaves: the same button again.
+    act(() => {
+      save.blur();
+    });
+    fireEvent.click(dismiss);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] back from another window with the focus in a toast: its place is kept", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <Toaster />
+      </>,
+    );
+    const save = screen.getByRole("button", { name: "Save" });
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      save.focus();
+      dismiss.focus();
+    });
+    // Leaving the window blurs the control, which stays the document's active element; coming back focuses it.
+    fireEvent.focusOut(dismiss, { relatedTarget: null });
+    fireEvent.focusIn(dismiss, { relatedTarget: null });
+    fireEvent.click(dismiss);
+    expect(save).toHaveFocus();
+  });
+
+  it("[P5-14] dismissed without the focus being in it: focus stays where it is", () => {
+    render(
+      <>
+        <button type="button">Save</button>
+        <input aria-label="Name" />
+        <Toaster />
+      </>,
+    );
+    act(() => {
+      toast("First");
+    });
+    const dismiss = screen.getByRole("button", { name: "Dismiss" });
+    act(() => {
+      screen.getByRole("button", { name: "Save" }).focus();
+      dismiss.focus();
+      screen.getByRole("textbox").focus();
+    });
+    fireEvent.click(dismiss);
+    expect(screen.getByRole("textbox")).toHaveFocus();
   });
 
   it("clears the announcement after a second so it is not read twice", () => {
@@ -390,5 +528,91 @@ describe("[P5-02] a toast with an action", () => {
     expect(visible()).toEqual([]);
     expect(action.onDismiss).toHaveBeenCalledTimes(1);
     expect(action.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("[P5-14] a toast that arrives while a dialog is open is drawn above it", () => {
+  /** What the stack did with the browser's top layer, in order (jsdom has no popovers). */
+  let calls: string[] = [];
+  beforeEach(() => {
+    calls = [];
+    Object.assign(HTMLElement.prototype, {
+      showPopover(this: HTMLElement) {
+        if (this.getAttribute("popover") !== "manual") throw new Error("not a popover");
+        calls.push("show");
+      },
+      hidePopover() {
+        calls.push("hide");
+      },
+    });
+  });
+  afterEach(() => {
+    act(() => {
+      __resetToasts();
+    });
+    vi.useRealTimers();
+    document.querySelectorAll("dialog").forEach((d) => {
+      d.remove();
+    });
+    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+  });
+  const openDialog = (): void => {
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+  };
+  const stack = (): HTMLElement => screen.getByRole("region", { name: "Notifications" });
+
+  it("goes above the dialog while it shows, then back to its own place", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("That code didn't match.", "error");
+    });
+    expect(calls).toEqual(["show"]);
+    advance(LIFE + EXIT);
+    expect(calls).toEqual(["show", "hide"]);
+    expect(stack()).not.toHaveAttribute("popover");
+  });
+
+  it("a second one goes above a dialog opened in between", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("One");
+    });
+    openDialog();
+    act(() => {
+      toast("Two");
+    });
+    expect(calls).toEqual(["show", "hide", "show"]);
+  });
+
+  it("stays where it is with no dialog open, and a toast that waits for an answer never covers one", () => {
+    vi.useFakeTimers();
+    render(<Toaster />);
+    act(() => {
+      toast("Saved");
+    });
+    openDialog();
+    act(() => {
+      toast("A new version is ready.", "info", { label: "Update", onPress: () => undefined });
+    });
+    expect(calls).toEqual([]);
+    expect(stack()).not.toHaveAttribute("popover");
+  });
+
+  it("a browser without popovers shows it as before", () => {
+    Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+    render(<Toaster />);
+    openDialog();
+    act(() => {
+      toast("Saved");
+    });
+    expect(visible()).toEqual(["Saved"]);
+    expect(stack()).not.toHaveAttribute("popover");
   });
 });

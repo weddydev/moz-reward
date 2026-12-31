@@ -14,7 +14,10 @@ watchA11y();
 /** Reconciles the device with the customer's profile, and saves later changes to it. */
 export function connect(account: AccountState): void {
   void connectAccount(account, async (values) => {
-    const result = await savePreferences(values);
-    return result.ok ? { ok: true, saved: result.data.saved } : { ok: false };
+    if (typeof account === "string") return { ok: false }; // no profile: connectAccount never saves
+    const result = await savePreferences({ ...values, owner: account.owner });
+    // `other`: the browser is signed in as someone else by now (another tab). Unsent, and theirs is left alone.
+    if (!result.ok || result.data.other) return { ok: false };
+    return { ok: true, saved: result.data.saved };
   });
 }

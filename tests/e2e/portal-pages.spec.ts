@@ -324,6 +324,57 @@ test.describe("[P0-12] portal pages", () => {
     }
   });
 
+  test("[P5-14] a state page inside a shell is centred above the dock, and long text at 200% stays in reach", async ({
+    page,
+    signInAs,
+  }) => {
+    /** How far the message's middle is from the middle of the content area (the dock's clearance left out), in px. */
+    const offCentre = (): Promise<number> =>
+      page.locator('main [data-page="not-found"]').evaluate((state) => {
+        const main = state.closest("main");
+        const first = state.firstElementChild;
+        const last = state.lastElementChild;
+        if (!main || !first || !last) throw new Error("no state page");
+        const area = main.getBoundingClientRect();
+        const bottom = area.bottom - parseFloat(getComputedStyle(main).paddingBottom);
+        const middle =
+          (first.getBoundingClientRect().top + last.getBoundingClientRect().bottom) / 2;
+        return Math.abs(middle - (area.top + bottom) / 2);
+      });
+    for (const [role, path] of [
+      ["customer", "/wallet/nope"],
+      ["admin_support", "/admin/nope"],
+    ] as const) {
+      await page.context().clearCookies();
+      await signInAs(role);
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: NOT_FOUND })).toBeVisible();
+      for (const width of [390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        // The link's top margin is part of the group, so the drawn middle may sit a few pixels off.
+        await expect.poll(offCentre, { message: `${path} at ${String(width)}` }).toBeLessThan(6);
+      }
+    }
+    // 320 × 480 with every text size doubled: nothing is cut off at the top and the way on can be scrolled to.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.locator('main [data-page="not-found"]').evaluate((state) => {
+      const all = [...state.querySelectorAll<HTMLElement>("*")];
+      const sizes = all.map((el) => parseFloat(getComputedStyle(el).fontSize));
+      all.forEach((el, i) => {
+        el.style.fontSize = `${String((sizes[i] ?? 16) * 2)}px`;
+        el.style.lineHeight = "1.3";
+      });
+    });
+    const inside = await page.locator('main [data-page="not-found"]').evaluate((state) => {
+      const top = state.closest("main")?.getBoundingClientRect().top ?? 0;
+      return (state.firstElementChild?.getBoundingClientRect().top ?? -1) >= top;
+    });
+    expect(inside, "the icon is not pushed above the content area").toBe(true);
+    const wayOn = page.locator('main [data-page="not-found"] a');
+    await wayOn.scrollIntoViewIfNeeded();
+    await expect(wayOn).toBeInViewport({ ratio: 1 });
+  });
+
   test("an unknown path is gated before it is a 404", async ({ page, signInAs, request }) => {
     // Signed out: sign in first (the path is never echoed into returnTo).
     for (const [path, to] of [

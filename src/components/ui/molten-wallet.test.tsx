@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { WalletStack } from "@/features/wallet/WalletStack";
+import { cardToReturnTo, rememberOpenedCard } from "@/lib/opened-card";
 import { ShopCard } from "./ShopCard";
 import { OPTIMISED_PHOTO } from "./ShopImage";
 
@@ -103,6 +104,7 @@ describe("[PD-08] wallet stack", () => {
   const cards = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
       key: `m${String(i)}`,
+      path: `/shops/${String(i)}`,
       card: <Card name={`Shop ${String(i)}`} />,
     }));
 
@@ -135,6 +137,21 @@ describe("[PD-08] wallet stack", () => {
     expect(more).toHaveTextContent("Show fewer");
     fireEvent.click(more);
     expect(stacks[1]).toHaveAttribute("data-folded");
+  });
+
+  it("[P5-14] back from a shop past the first group: every stack is open, so its card can be gone back to", () => {
+    const folded = (): number => {
+      const { container, unmount } = render(<WalletStack cards={cards(9)} />);
+      const n = container.querySelectorAll(".m-stack[data-folded]").length;
+      unmount();
+      return n;
+    };
+    rememberOpenedCard("/shops/2");
+    expect(folded()).toBe(2);
+    rememberOpenedCard("/shops/3");
+    expect(folded()).toBe(0);
+    cardToReturnTo("/offers");
+    expect(folded()).toBe(2);
   });
 
   it("[PD-08] thirty shops: ten stacks of three, all in the DOM (the grid shows them from 768px)", () => {

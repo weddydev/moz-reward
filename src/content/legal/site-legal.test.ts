@@ -198,7 +198,7 @@ describe("[P5-05] the other drafts say what the product does", () => {
       "Session cookie": "Session cookie",
       "`moz-country` cookie": "moz-country",
       "`moz_consent` cookie": CONSENT_COOKIE,
-      "Preference storage (sound, reduced motion)": "Preference storage",
+      "Preference storage (sound, reduced motion)": "a code that stands for your account",
       "Per-shop entry-animation marker (this browser session only)": "Entry animation marker",
       "Offline member card and last QR token": "latest QR code",
       "Offline Wallet copy": "copy of your Wallet",

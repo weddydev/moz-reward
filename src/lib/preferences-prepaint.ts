@@ -18,6 +18,12 @@ export const MOTION_ATTRIBUTE = "data-reduce-motion";
  */
 export const RM_CLASS = "rm";
 
+/**
+ * `<html data-js>` before first paint: scripts run here. For CSS that hides a picture until a script animates it in;
+ * `@media (scripting: enabled)` says the same only from iOS 17, and we support 16.4 (P5-14).
+ */
+export const JS_ATTRIBUTE = "data-js";
+
 const QUERY = "(prefers-reduced-motion: reduce)";
 
 /**

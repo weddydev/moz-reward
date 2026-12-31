@@ -45,8 +45,8 @@ export default async function RootLayout({
   // DI-04: decided here, not streamed, so the demo row never shifts the page in after first paint.
   const demo = await demoModeForRequest();
   return (
-    // suppressHydrationWarning: the pre-paint script sets data-reduce-motion and the rm / lite classes on <html>
-    // before React hydrates.
+    // suppressHydrationWarning: the pre-paint script sets data-js, data-reduce-motion and the rm / lite classes on
+    // <html> before React hydrates.
     <html
       lang="en-GB"
       className={`${fraunces.variable} ${manrope.variable} h-full antialiased`}

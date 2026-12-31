@@ -184,6 +184,33 @@ test.describe("[P0-12] portal shells", () => {
     });
   }
 
+  test("[P5-14] a long menu fades at the edge that has more; the open rail names its switcher", async ({
+    page,
+    signInAs,
+  }) => {
+    test.skip(isPhone(page), "desktop menus");
+    await signInAs("staff");
+    await page.setViewportSize({ width: 1280, height: 560 });
+    await page.goto("/dashboard");
+    const list = page.locator('[data-portal-nav="side"] ul.scroll-cue');
+    await expect(list).toHaveAttribute("data-overflow");
+    await list.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(list).not.toHaveAttribute("data-overflow");
+    await expect(list).toHaveAttribute("data-scrolled");
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await expect(list).not.toHaveAttribute("data-overflow");
+
+    await page.goto("/wallet");
+    const rail = page.locator('[data-portal-nav="side"]');
+    const label = rail.locator("[data-portal-switcher] .rail-label");
+    await expect(label).toHaveCSS("opacity", "0");
+    await rail.getByRole("button", { name: "Show labels" }).click();
+    await expect(label).toHaveCSS("opacity", "1");
+    await expect(label).toHaveText("Switch portal");
+  });
+
   test("shop owner: plan footer links to Settings on desktop", async ({ page, signInAs }) => {
     test.skip(isPhone(page), "desktop sidebar");
     await signInAs("owner");

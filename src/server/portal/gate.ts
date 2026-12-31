@@ -35,6 +35,7 @@ import { activeShopCookie } from "./active-shop";
 import {
   decideRouteGate,
   layoutRoute,
+  reachableHome,
   type RouteGateDecision,
   VIEW_AS_ROLES,
   viewAsEntity,
@@ -298,4 +299,17 @@ export async function signedInStaffDestination(): Promise<string | null> {
     sitePrivate: siteIsPrivate(),
   });
   return d.kind === "allow" ? path : null;
+}
+
+/** The 403 page's way on (`reachableHome`); the public home page for a visitor. Reuses the request's principal. */
+export async function forbiddenHome(): Promise<string> {
+  const principal = await requestPrincipal();
+  if (!principal) return "/";
+  return reachableHome({
+    principal,
+    shopCookie: await readShopCookie(),
+    now: new Date(),
+    allowlist: (await currentAdminAccess()).allowlist,
+    sitePrivate: siteIsPrivate(),
+  });
 }

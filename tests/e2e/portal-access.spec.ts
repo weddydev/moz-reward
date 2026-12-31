@@ -97,6 +97,11 @@ test.describe("[P0-12] C-24 admin IP allowlist (test-only per-request list)", ()
       page.getByRole("heading", { name: "You don't have access to this page" }),
     ).toBeVisible();
     await expect(page.locator("[data-portal]")).toHaveCount(0);
+    // [P5-14] The way on is not the admin portal, which would refuse them again.
+    const wayOn = page.getByRole("link", { name: "Go to my home page" });
+    await expect(wayOn).toHaveAttribute("href", "/wallet");
+    await wayOn.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeVisible();
 
     await page.setExtraHTTPHeaders(allowlisted("203.0.113.20"));
     const on = await page.goto("/admin/system");

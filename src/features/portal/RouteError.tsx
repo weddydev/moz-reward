@@ -34,6 +34,7 @@ export function RouteError({
     <Tag
       {...(Tag === "main" ? { id: "main" } : {})}
       data-page="error"
+      data-state-body=""
       className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-5 py-16 text-center"
     >
       <div role="alert" className="flex flex-col items-center gap-4">

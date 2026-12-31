@@ -6,6 +6,7 @@ import { type Hero, setHero } from "@/lib/motion/hero-handoff";
 import { setNavIntent } from "@/lib/motion/nav-intent";
 import { NAV, type NavType, tabTransitionTypes } from "@/lib/motion/route-transitions";
 import { startWipe, wipeBack } from "@/lib/motion/wipe-stage";
+import { rememberOpenedCard } from "@/lib/opened-card";
 
 type LinkProps = React.ComponentProps<typeof Link>;
 
@@ -51,7 +52,10 @@ export function TransitionLink({
         if (!plain || e.defaultPrevented) return;
         if (type) setNavIntent(e.currentTarget.href, type);
         if (hero) setHero(e.currentTarget.href, hero);
-        if (wipe === "open") startWipe(e.currentTarget.href, e, e.currentTarget);
+        if (wipe === "open") {
+          rememberOpenedCard(e.currentTarget.href);
+          startWipe(e.currentTarget.href, e, e.currentTarget);
+        }
         if (wipe === "back") wipeBack(e.currentTarget.href, e, e.currentTarget);
       }}
     />

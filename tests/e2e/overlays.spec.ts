@@ -194,6 +194,91 @@ test.describe("[P0-09] overlays", () => {
     await expect(region.getByRole("listitem")).toHaveCount(0);
   });
 
+  test("[P5-14] a toast raised while a dialog is open is drawn above it", async ({ page }) => {
+    // A dialog and the click that raises the toast, as a form in a dialog does (the page's own buttons are inert).
+    await page.evaluate(() => {
+      const dialog = document.createElement("dialog");
+      dialog.setAttribute("aria-label", "Cover");
+      dialog.style.cssText = "width:100vw;height:100vh;max-width:none;max-height:none";
+      document.body.append(dialog);
+      dialog.showModal();
+      const raise = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent.trim() === "Error toast",
+      );
+      raise?.click();
+    });
+    const stack = page.locator('section[aria-label="Notifications"]');
+    await expect(stack.locator(".m-toast")).toHaveCount(1);
+    expect(await stack.evaluate((el) => el.matches(":popover-open"))).toBe(true);
+    await page.evaluate(() => {
+      document.querySelector('dialog[aria-label="Cover"]')?.remove();
+    });
+    // Gone again: the stack is back in its own place.
+    await expect(stack.locator(".m-toast")).toHaveCount(0);
+    await expect(stack).not.toHaveAttribute("popover");
+  });
+
+  test("[P5-14] under a toast above it, a dialog still speaks, takes clicks and closes with Escape", async ({
+    page,
+  }) => {
+    await open(page, "modal");
+    // What is said goes through a region added inside the dialog for a moment (lib/announce).
+    await page.evaluate(() => {
+      const w = window as unknown as { __said: string[] };
+      w.__said = [];
+      new MutationObserver((records) => {
+        for (const n of records.flatMap((m) => [...m.addedNodes]))
+          if (n.nodeName === "MOZ-SAY") w.__said.push(n.parentElement?.nodeName ?? "");
+      }).observe(document.body, { subtree: true, childList: true });
+      [...document.querySelectorAll("button")]
+        .find((b) => b.textContent.trim() === "Error toast")
+        ?.click();
+    });
+    const stack = page.locator('section[aria-label="Notifications"]');
+    await expect(stack.locator(".m-toast")).toHaveCount(1);
+    expect(await stack.evaluate((el) => el.matches(":popover-open"))).toBe(true);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __said: string[] }).__said))
+      .toEqual(["DIALOG"]);
+    // A real press at the field's own place: it lands in the dialog, and the toast took no focus.
+    const field = topDialog(page).getByLabel("Reward name");
+    await field.click();
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("[P5-14] an error above a sheet or a side panel leaves the button to try again in sight", async ({
+    page,
+  }) => {
+    for (const [demo, button] of [
+      ["sheet", "Done"],
+      ["panel", "Approve 80 gold"],
+    ] as const) {
+      await open(page, demo);
+      await page.evaluate(() => {
+        [...document.querySelectorAll("button")]
+          .find((b) => b.textContent.trim() === "Error toast")
+          ?.click();
+      });
+      const toast = page.locator('section[aria-label="Notifications"] .m-toast');
+      await expect(toast).toHaveCount(1);
+      const covered = await topDialog(page)
+        .getByRole("button", { name: button })
+        .evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          const t = document.querySelector(".m-toast")?.getBoundingClientRect();
+          if (!t) throw new Error("no toast");
+          return t.top < b.bottom && t.bottom > b.top && t.left < b.right && t.right > b.left;
+        });
+      expect(covered, `${demo}: ${button} is covered`).toBe(false);
+      await expect(toast).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(toast).toHaveCount(0, { timeout: 10_000 });
+    }
+  });
+
   test("[P0-09] motion: transform + opacity only, ≤ 300ms; reduced motion only fades", async ({
     page,
   }) => {

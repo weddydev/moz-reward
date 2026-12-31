@@ -275,9 +275,10 @@ export function GameFrame({ children }: { children: React.ReactNode }): React.JS
 
 /**
  * A still stack of `height` bars (each a little narrower, set off left and right), the top bar's game unplayed.
- * The screens ask for enough bars to reach the card's foot (the top bar sits at 58% of its height).
+ * The start screen asks for enough bars to reach the card's foot (the top bar sits at 58% of its height). `over`:
+ * the finished game's stack, without a bar still sliding above it.
  */
-export function stillState(height: number): StackState {
+export function stillState(height: number, over = false): StackState {
   const s = newGame(1);
   const bars: Bar[] = [BASE];
   for (let i = 1; i < height; i += 1) {
@@ -289,6 +290,7 @@ export function stillState(height: number): StackState {
   const top = bars[bars.length - 1] ?? BASE;
   return {
     ...s,
+    phase: over ? "over" : s.phase,
     bars,
     score: height - 1,
     moving: { ...s.moving, x: top.x + top.w * 0.55, w: top.w },
@@ -300,7 +302,13 @@ export function stillState(height: number): StackState {
  * The start and game-over screens' picture from `md` up (P4-B close D2): the game's own card with a still stack,
  * drawn once (and again on a resize); decorative. Lives in the engine's chunk, so the start screen's JS doesn't grow.
  */
-export function StackStill({ height }: { height: number }): React.JSX.Element {
+export function StackStill({
+  height,
+  over = false,
+}: {
+  height: number;
+  over?: boolean;
+}): React.JSX.Element {
   const surface = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -308,7 +316,7 @@ export function StackStill({ height }: { height: number }): React.JSX.Element {
     const canvas = canvasRef.current;
     if (!el || !canvas) return;
     const renderer = createRenderer(canvas);
-    const state = stillState(height);
+    const state = stillState(height, over);
     const fit = (): void => {
       const box = canvas.getBoundingClientRect();
       if (box.width < 1 || box.height < 1) return;
@@ -321,11 +329,16 @@ export function StackStill({ height }: { height: number }): React.JSX.Element {
     return () => {
       resize.disconnect();
     };
-  }, [height]);
+  }, [height, over]);
   return (
     <GameFrame>
       <div ref={surface} className="m-game-surface m-game-still" aria-hidden="true">
-        <canvas ref={canvasRef} className="m-game-canvas" data-testid="game-still" />
+        <canvas
+          ref={canvasRef}
+          className="m-game-canvas"
+          data-testid="game-still"
+          data-bars={height}
+        />
       </div>
     </GameFrame>
   );

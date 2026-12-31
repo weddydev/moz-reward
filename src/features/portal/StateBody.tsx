@@ -26,6 +26,7 @@ export function StateBody({
     <Tag
       {...(Tag === "main" ? { id: "main" } : {})}
       data-page={page}
+      data-state-body=""
       className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-4 px-5 py-16 text-center"
     >
       <StateMark icon={icon} />

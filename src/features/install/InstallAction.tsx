@@ -7,6 +7,7 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { isIosDevice } from "@/lib/push-support";
+import { sayAgain } from "@/lib/say-again";
 import { useHydrated } from "@/lib/use-hydrated";
 import { IosSteps } from "./IosSteps";
 import { installPageState, isMobileBrowser } from "./page-state";
@@ -144,6 +145,7 @@ export function InstallAction({
         onClick={() => {
           navigator.clipboard.writeText(`${location.origin}${location.pathname}`).then(
             () => {
+              if (copied) sayAgain("Link copied", "Link copied");
               setCopied(true);
             },
             () => {

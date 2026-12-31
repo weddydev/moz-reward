@@ -43,27 +43,33 @@ export function PortalSwitcher({
   portals,
   current,
   compact = false,
-  className,
+  railItemClass,
 }: {
   portals: readonly PortalLink[];
   current: Portal;
-  /** Icon-only trigger (mobile header, collapsed rail). */
+  /** Icon-only trigger (mobile header). */
   compact?: boolean;
-  className?: string;
+  /** In the customer rail: the rail's own item look; the label shows when the rail is open. */
+  railItemClass?: string;
 }): React.JSX.Element | null {
   if (portals.length < 2) return null;
   return (
-    <div data-portal-switcher className={className}>
+    <div data-portal-switcher className={railItemClass ? "flex flex-col" : undefined}>
       <Popover
         title="Switch portal"
-        triggerClassName={cx(
-          "text-ink-2 hover:bg-surface-2 flex min-h-11 items-center gap-3 rounded-md",
-          compact ? "size-11 justify-center" : "w-full px-3 text-small font-semibold",
-        )}
+        triggerClassName={
+          railItemClass ??
+          cx(
+            "text-ink-2 hover:bg-surface-2 flex min-h-11 items-center gap-3 rounded-md",
+            compact ? "size-11 justify-center" : "w-full px-3 text-small font-semibold",
+          )
+        }
         label={
           <>
             <Icon icon={ArrowLeftRight} />
-            <span className={compact ? "sr-only" : undefined}>Switch portal</span>
+            <span className={railItemClass ? "rail-label" : compact ? "sr-only" : undefined}>
+              Switch portal
+            </span>
           </>
         }
       >
