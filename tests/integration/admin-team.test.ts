@@ -1485,7 +1485,8 @@ describe("[P2-15] M5: one credential sweep over both invite tables and both team
     });
     await revokeAdminInvite(owner, { inviteId: a.inviteId, ip: IP });
     await sweepStaffInvites(SWEEP);
-    expect((await inviteRow(a.inviteId)).sweptAt).not.toBeNull();
+    // [W6 104] Not looked at for good: it comes back once the other invite has ended.
+    expect((await inviteRow(a.inviteId)).sweptAt).toBeNull();
     const kept = await db().execute(
       sql`SELECT 1 FROM accounts WHERE user_id = ${customer.id} AND provider_id = 'credential'`,
     );
@@ -1496,6 +1497,11 @@ describe("[P2-15] M5: one credential sweep over both invite tables and both team
     await db().execute(
       sql`UPDATE staff_invites SET revoked_at = now() WHERE id = ${staff.inviteId}`,
     );
+    // [W6 104] The other invite ended without giving a password: the first one's goes now.
+    await sweepStaffInvites(SWEEP);
+    expect((await inviteRow(a.inviteId)).sweptAt).not.toBeNull();
+    expect(await privilegedKind(customer.id)).toBeNull();
+    expect(await auditFor("admin.invite_credential_swept", customer.id)).toHaveLength(1);
     const lone = await makeUser({ password: null });
     const b = await invite(owner, lone.email);
     await startInviteAccount({

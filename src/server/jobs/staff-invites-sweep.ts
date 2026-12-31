@@ -13,7 +13,8 @@ const SWEEP_BATCH = 100;
  * and then ended unaccepted (revoked, or past its 7 days) would leave that account half-staff: a customer could no
  * longer sign in by email link or Google (a password makes an account privileged). For each such invite, once
  * nothing still needs the password (no team row at any shop, no admin row, no other open invite), the password,
- * authenticator and passkeys are removed and the account's sessions end. Every invite is looked at once.
+ * authenticator and passkeys are removed and the account's sessions end. An invite waits while another one is open for
+ * the account; otherwise it is looked at once.
  * P2-15 (design check MEDIUM 5): admin invites too, with one "still needed" check over both invite tables and both
  * teams (repos/staff.ts `sweepInviteCredential`); an admin invite's removal is audited `admin.invite_credential_swept`.
  * Then team and admin invites that ended over 30 days ago lose the address they were sent to (COMPLIANCE §2.6), after the

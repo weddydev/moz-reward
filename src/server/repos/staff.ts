@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 import type { AuthScope, ShopScope, SystemScope, ShopReadScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
@@ -600,9 +600,17 @@ export async function hasOpenInvite(scope: SystemScope, email: string): Promise<
 
 export type SweepCandidate = { inviteId: string; userId: string; source: "staff" | "admin" };
 
+/** Whether an invite of either kind is open for the account's address. An ended invite is never open. */
+const openInviteFor = (userId: SQL) => sql`(
+  EXISTS (SELECT 1 FROM staff_invites i JOIN users u ON lower(u.email) = i.email
+           WHERE u.id = ${userId} AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
+  OR EXISTS (SELECT 1 FROM admin_invites i JOIN users u ON lower(u.email) = i.email
+           WHERE u.id = ${userId} AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at))`;
+
 /**
  * Ended invites (revoked, or expired) that gave a password and haven't been looked at yet, staff and (P2-15) admin
- * invites alike.
+ * invites alike. While another invite is open for the account they wait: if that one ends too without giving a
+ * password, nothing else would take this one's back.
  */
 export async function readSweepCandidates(
   scope: SystemScope,
@@ -621,7 +629,8 @@ export async function readSweepCandidates(
       SELECT id, credential_user_id, 'admin', expires_at FROM admin_invites
        WHERE credential_user_id IS NOT NULL AND accepted_at IS NULL AND swept_at IS NULL
          AND (revoked_at IS NOT NULL OR expires_at < now())
-    ) due ORDER BY expires_at LIMIT ${limit}`);
+    ) due WHERE NOT ${openInviteFor(sql`due.user_id`)}
+    ORDER BY expires_at LIMIT ${limit}`);
   return [...rows].map((r) => ({ inviteId: r.invite_id, userId: r.user_id, source: r.source }));
 }
 
@@ -631,7 +640,8 @@ export async function readSweepCandidates(
  * open invite of either kind for the address. The user's rows in both invite tables are locked first, so a concurrent
  * accept or enrolment can't slip in between the check and the delete. The account's invite lock comes before them, as
  * in the accepts and the password resets (0159), or the two could deadlock over its password and users rows (P5-14,
- * security review LOW). Marks the invite swept either way. Returns whether it removed.
+ * security review LOW). Marks the invite swept, unless only another open invite kept the password: then it waits for that
+ * one to end (`readSweepCandidates`). Returns whether it removed.
  */
 export async function sweepInviteCredential(
   scope: SystemScope,
@@ -647,17 +657,18 @@ export async function sweepInviteCredential(
     await tx.execute(sql`
       SELECT i.id FROM admin_invites i JOIN users u ON lower(u.email) = i.email OR i.credential_user_id = u.id
        WHERE u.id = ${c.userId} FOR UPDATE OF i`);
-    const [needed] = await tx.execute<{ needed: boolean }>(sql`
+    const [needed] = await tx.execute<{ team: boolean; invited: boolean }>(sql`
       SELECT EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${c.userId})
-          OR EXISTS (SELECT 1 FROM admin_members WHERE user_id = ${c.userId})
-          OR EXISTS (SELECT 1 FROM staff_invites i JOIN users u ON lower(u.email) = i.email
+          OR EXISTS (SELECT 1 FROM admin_members WHERE user_id = ${c.userId}) AS team,
+             EXISTS (SELECT 1 FROM staff_invites i JOIN users u ON lower(u.email) = i.email
                       WHERE u.id = ${c.userId} AND NOT (${c.source} = 'staff' AND i.id = ${c.inviteId})
                         AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
           OR EXISTS (SELECT 1 FROM admin_invites i JOIN users u ON lower(u.email) = i.email
                       WHERE u.id = ${c.userId} AND NOT (${c.source} = 'admin' AND i.id = ${c.inviteId})
                         AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
-          AS needed`);
-    const remove = needed?.needed !== true;
+          AS invited`);
+    if (needed?.invited && !needed.team) return false;
+    const remove = needed?.team !== true;
     if (remove) {
       await tx
         .delete(accounts)
