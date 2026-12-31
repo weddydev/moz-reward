@@ -1,3 +1,15 @@
+## 2027-01-01 (01:13 IST) — lane B — W7 parts 2 and 3a (autopilot)
+- Part 2: reviewers' sign-in endpoint and session walls; new test and 20 neighbours 268 passed, `pnpm check` 7,782 passed.
+- `security-reviewer` on parts 1 and 2: PASS, one MEDIUM (a hash of the empty string opened the sign-in to a blank code) and one LOW (rotation wording), both fixed, the MEDIUM test first.
+- Part 3a: failure counter, alerts, health alert; `review-sign-in` 30 of 30, `pnpm db:release-check` PASS, RUNBOOK test 6 of 6 after its four rows and §66. Rebased onto main without a conflict.
+- NOT VERIFIED: CI on `fccfc5de`, a browser. Not landed.
+
+## 2027-01-01 (00:45 IST) — lane A — P5-12 release 2 on staging, go-live point 5 done
+- `wip/P5-12-r2` `aef9d5a2c`: unit 525, integration 84 passed; `gate:task` PASS; CI 53015901311 green; security re-review: no BLOCK, HIGH or MEDIUM. Merge `0fe0c59a0`, Deploy 53022073203 success.
+- RUNBOOK §54 steps 7 to 9 at 00:42: no published port, no listener on 80 or 443, firewall `closed`, direct requests time out (exit 28), http → 301, HTML never cached, synthetic passes, 15 addresses as expected, no error or restart.
+- Backup uploaded and checked before it; rows not lower in any of the tables (audit logs +6, verifications +2), photos 140 and 145 as before.
+- NOT VERIFIED: signed-in pages, UptimeRobot, Sentry. Left: §54 step 10 after the next Deploy.
+
 ## 2026-12-31 (23:19 IST) — lane B — H-146 done, W7 part 1's CI green
 - Badshah discarded the 438 old failed jobs on staging; counted read-only on its database: 438 discarded, 0 failed. This also showed a signed-in admin page and its actions working through the Tunnel.
 - CI 53007171590 on `wip/fu-B-review` `f83ac755`: success. Next: W7 part 2 (`review-account.md`, last section).

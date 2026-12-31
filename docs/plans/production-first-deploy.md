@@ -178,3 +178,21 @@ When this was compared (before the lock) there was no sign-up switch, invite lis
 **Can go on now:** read CI on `wip/P5-12` · lane B lands H-141 · build release 2 of the Tunnel move on its branch · after their decisions, build D4, D5 and B and land them, switched off on staging · the website's memory in `RESOURCES.md` · the script for the count, tried on a laptop · the list of addresses, D7's mailbox.
 
 **Can't:** land `wip/P5-12` (staging's Deploy would stop until `harden.sh` has run) · anything over SSH · the `staging` DNS record · `init-env production` or a production deploy · 7.6 to 7.10.
+
+## 7. Read-only preflight, 2027-01-01 00:48 IST: GO for 7.0 to 7.4
+
+Where this section differs from §1 to §3, it wins (H-141, the email limit, Sentry, the lock, `wip/P5-12` and release 2 are all on main since; `infra/RESOURCES.md` counts the website now; release 1 has the lock, so line 107's case can't happen).
+
+- **Times:** finished before 07:15 IST (01:45 UTC) or started after 10:15 IST. **The server reboots by itself at 04:30 UTC (10:00 IST) on 1 Jan** (kernel 6.8.0-163): staging, website and production are away for about 1 to 3 minutes; look at all three afterwards.
+- **Checked:** every secret name production needs is set (repo secrets, no GitHub environments, so nothing stops the run); `production.env`: maintenance on, `SITE_ACCESS=private`, own buckets, email limit 100. On the server nothing of production exists yet; host scripts and units equal main, so no `harden.sh`; 14.4 GB memory and 180 GB disk free; limits together 14.5 of 15.6 GB. Both Tunnel hostnames exist (`app.` answers 530 until a connector runs, `stats.` goes to Cloudflare Access).
+
+`S` = `ssh talha@72.61.17.208`. After the tenth batch is on staging and checked; lane B told not to land.
+1. **7.0:** `pnpm parallel staging freeze "production first deploy"`; `S sudo moz-backup run staging`; a new "before" count and photo list (`count.sql`, `photos.mjs`) in a new folder.
+2. **7.1:** `S sudo moz-deploy init-env production`, then `status production`. Undo: `sudo systemctl disable --now moz-backup@production.timer moz-basebackup@production.timer moz-synthetic@production.timer`. Don't leave it here without 7.2: production's 02:30 UTC dump would fail, in the journal only.
+3. **7.2:** `<sha>` = a merge commit on main whose push CI is green (not a progress commit). `git tag -a v0.1.0 <sha> -m "v0.1.0"`, push the tag, `gh workflow run deploy.yml -f environment=production -f action=deploy -f sha=<sha>`. Check: green, `app.` 503 with `Retry-After`, `stats.` still at Access, all `moz-production` services up, no published port, `docker stats` within limits. Undo: `sudo docker compose -p moz-production stop`, **never `down -v`**; a first release has no rollback.
+4. **7.3:** the closing check of staging (`after.sh`) and the counts against 7.0. Lower → stop production, find out why. Then `pnpm parallel staging open`.
+5. **7.4:** `S 'sudo cut -c1-8 /etc/moz/production/tunnel-id'` → `ce0d6bfd`. The full ID and Umami's first password are Badshah's (H-147).
+6. **7.5 without a person:** `S sudo moz-backup wal-on production`, `S sudo moz-backup run production` (also proves the refused deletes). Undo: `wal-off production`. The two restores are Badshah's (H-147).
+- **Until 7.6 switches `BACKUPS_ENABLED` on, a failed production backup tells nobody:** read `journalctl -u moz-backup@production` daily.
+- Both environments share one deploy lock: a staging Deploy waits up to 15 minutes, then fails; staging's synthetic check skips meanwhile.
+- **Never run on this server before:** production's image, its limits and Umami; a first failure is likeliest there.

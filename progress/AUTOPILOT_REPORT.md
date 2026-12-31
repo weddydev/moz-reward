@@ -36,12 +36,13 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - Before the run: go-live point 6 ticked, lane B's rows answered, both lanes' order agreed by signal
 - Lane B's autopilot runs too since 23:43; the rest of W6 is split between the lanes by signal
 - Tenth batch: security review of its nine built items, nothing serious; the public texts now say how long moderation records are really kept
-- P5-12 release 2: brought up to date with main, 609 related tests passed, security review passed; waiting for CI and the full gate
-- Tenth batch: the review's findings fixed and the Shop Terms version on applications built (10 of 11 items)
+- **Go-live point 5 is done (6 of 8).** P5-12 release 2 is on staging since about 00:40, checked: no port open, the Tunnel is the only way in, no data or photo lost, no errors. Signed-in pages, UptimeRobot and Sentry are not checked
+- Tenth batch: the review's findings fixed and the Shop Terms version on applications built ; admins can see and remove a shop's social links. All 11 items built, last review and full gate passed, waiting for CI
+- Production checked without changing anything: ready for its first deploy behind the maintenance page. **The server restarts by itself at 10:00 on 1 Jan (a kernel update), 1 to 3 minutes without staging and website**
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none yet
+- **Production's first deploy waits for Badshah, 5 minutes (H-148).** Two values were pasted wrongly on 25 Dec: the alert addresses hold a mail key, the sign-in check's secret is asterisks. The deploy stopped itself, nothing went live, staging was not touched
 ### Decisions to review
 - none yet
 ### Questions
@@ -54,7 +55,8 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Summary
 - Running. Order: W7 (Google's reviewers' account) parts 2, 3 and 4, part 5 when lane A's tenth batch is on main, then free rows of W6. Go-live at the start: 5 of 8 points
 ### Done
-- W7 part 2, the reviewers' sign-in and its session limits: pushed (`5435a718`), not live
+- W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
+- W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -62,6 +64,6 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 ### Decisions to review
 - The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
 ### Questions
-- none yet
+- When can you do H-147 (two test restores of production and the statistics page's password, about 20 minutes)? It waits for production's first deploy; until you answer nothing is planned
 ### Awaiting sign-off
 - none
