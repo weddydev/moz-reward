@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { __resetUpdateHolds, holdUpdates, subscribeUpdateHold, updatesHeld } from "./update-hold";
+import {
+  __resetUpdateHolds,
+  holdUpdates,
+  setUpdateStarting,
+  subscribeUpdateHold,
+  UPDATE_START_MS,
+  updatesHeld,
+  updateStarting,
+} from "./update-hold";
 
 afterEach(() => {
+  vi.useRealTimers();
   __resetUpdateHolds();
 });
 
@@ -46,5 +55,20 @@ describe("[P5-02] update holds (PRODUCT §18: no update toast or reload during t
     stop();
     holdUpdates("redeem-code");
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("[P5-14] a tapped update that never starts", () => {
+  it("[P5-14] stops holding the offline warm-up back after five minutes; a new tap counts afresh", () => {
+    vi.useFakeTimers();
+    setUpdateStarting(true);
+    vi.advanceTimersByTime(UPDATE_START_MS - 1);
+    expect(updateStarting()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(updateStarting()).toBe(false);
+    setUpdateStarting(true);
+    expect(updateStarting()).toBe(true);
+    setUpdateStarting(false);
+    expect(updateStarting()).toBe(false);
   });
 });

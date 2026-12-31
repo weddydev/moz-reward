@@ -432,8 +432,12 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       const me = await signInAs("customer");
       for (const n of [1, 2, 3, 4, 5]) await seedShop(page, me.userId, `Focus Café ${String(n)}`);
       await page.goto("/wallet");
-      const more = page.getByTestId("wallet-show-all");
-      if (await more.isVisible()) await more.click();
+      // On a phone the fifth card starts folded. Waited for, not asked once: a slow page has no button yet (P5-14).
+      if ((page.viewportSize()?.width ?? 0) < 768) {
+        const more = page.getByTestId("wallet-show-all");
+        await more.click();
+        await expect(more).toHaveAttribute("aria-expanded", "true");
+      }
       const last = page.getByTestId("wallet-card").last();
       const href = (await last.getAttribute("href")) ?? "";
       const opened = page.locator(`a[data-testid="wallet-card"][href="${href}"]`);

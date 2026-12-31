@@ -62,12 +62,19 @@ const requestPrincipal = cache(currentPrincipal);
 /** One view-session lookup per request (P2-12): the admin's open view of a shop, from this auth session. */
 const requestView = cache(lookupViewSession);
 
-/** A router prefetch (the proxy lets these through without `x-pathname`). */
-async function isRouterPrefetch(): Promise<boolean> {
+/**
+ * A whole page the browser loads, not something the router fetches (a prefetch, a client navigation, a refresh, an
+ * action). Next hides the router's own headers (`rsc`, `next-router-prefetch`) from `headers()`, so the browser's
+ * `sec-fetch-mode` tells: `navigate`, also when our service worker passes the load on (`sec-fetch-dest` is `empty`
+ * then). No such header (an old browser) counts as a page load. It only picks who answers first, the layout or the
+ * page; the page's own gate runs either way, so a made-up value opens nothing.
+ */
+async function isPageLoad(): Promise<boolean> {
   try {
-    return (await headers()).has("next-router-prefetch");
+    const mode = (await headers()).get("sec-fetch-mode");
+    return mode === null || mode === "navigate";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -160,8 +167,9 @@ async function decide(
   if ("viewAs" in d && view) {
     const scope = viewAsScopeFor(d.principal, view);
     // A prefetch stops at the pages' loading boundary, so only the layout runs, and under a view it reads no shop
-    // data (the banner comes from the view row): it records nothing. A real view always runs the page gate [17].
-    if (from === "page" || !(await isRouterPrefetch())) {
+    // data (the banner comes from the view row): on what the router fetches it records nothing. A real view, client
+    // navigations included, always runs the page gate, which records it [17].
+    if (from === "page" || (await isPageLoad())) {
       await recordViewAsPage(d.principal, scope, returnPathOfRoute(route));
     }
     return { ...d, view: { scope, session: view } };
@@ -236,7 +244,10 @@ export async function gatePortalLayout(portal: Portal): Promise<{
   /** The admin's open read-only view of this shop (P2-12): the shell shows the banner, no realtime stream. */
   viewAs?: OpenViewSession;
 }> {
-  const route = layoutRoute(portal, await requestPathname());
+  // The router keeps a layout it fetched and reuses it for the portal's other pages, so that answer must be one that
+  // holds for all of them: the portal's own gate (P5-14). The page's gate decides about the page.
+  const path = (await isPageLoad()) ? await requestPathname() : null;
+  const route = layoutRoute(portal, path);
   if (!route) return { principal: await requestPrincipal() };
   const d = await decide(route, {}, "layout");
   return {
@@ -250,12 +261,13 @@ export async function gatePortalLayout(portal: Portal): Promise<{
 /**
  * P4-01: the customer layout's Market check, before anything streams. While the `marketplace` flag is off a Market
  * page is a real 404 (no shell), and the answer tells the shell to leave the Market out of the nav. A client
- * navigation doesn't re-run the layout, so every Market page checks again (`marketplaceOn`).
+ * navigation doesn't re-run the layout, and a layout the router fetched serves other pages too (P5-14: no 404 there),
+ * so every Market page checks again (`marketplaceOn`).
  */
 export async function gateMarketplaceLayout(): Promise<boolean> {
   const on = await isEnabled("marketplace");
-  const path = await requestPathname();
-  if (!on && path !== null && marketOnlyPath(path)) notFound();
+  const path = !on && (await isPageLoad()) ? await requestPathname() : null;
+  if (path !== null && marketOnlyPath(path)) notFound();
   return on;
 }
 

@@ -5,7 +5,7 @@ import { generateShopCode } from "@/lib/codes";
 import { newId } from "@/lib/id";
 import { mintAdminScope, mintShopScope, type Scope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { shops } from "@/server/db/schema";
+import { shops, shopStaff } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "@/server/testing/factories";
 
@@ -195,6 +195,51 @@ describe("[P1-02] shops: who may change which column (P1-A close, security revie
     const [row] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
     expect(row).toMatchObject({ name: t.shop.name, logoUrl: t.shop.logoUrl });
   });
+
+  it.each(["owner", "staff"] as const)(
+    "[P5-14] a removed %s neither locks nor changes the shop with a scope from before the removal, and sees no team row but their own",
+    async (role) => {
+      const [t, user] = await Promise.all([team(), makeUser()]);
+      const row = await makeStaff(t.shop.id, user.id, role);
+      const scope = mintShopScope({ userId: user.id, shopId: t.shop.id, role });
+      const teamRows = () =>
+        withScope(scope, (q) =>
+          q
+            .select({ id: shopStaff.id, active: shopStaff.active })
+            .from(shopStaff)
+            .where(eq(shopStaff.shopId, t.shop.id)),
+        );
+      // FOR UPDATE also needs the UPDATE policy, so this proves the lock, not a plain read of the shop's public row.
+      const lockShop = () =>
+        withScope(scope, (q) =>
+          q.select().from(shops).where(eq(shops.id, t.shop.id)).for("update"),
+        );
+      // The same scope works while the person is on the team, so the refusals below come from `active` alone.
+      expect(await lockShop()).toHaveLength(1);
+      if (role === "owner")
+        expect(await update(scope, t.shop.id, { name: "Before removal" })).toHaveLength(1);
+      const before = await teamRows();
+      expect(before).toContainEqual({ id: row.id, active: true });
+      expect(before.length).toBeGreaterThan(1);
+
+      await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.id, row.id));
+
+      expect(await lockShop()).toEqual([]);
+      // `shop_staff_own` lets everyone read their own row, active or not; the colleagues' rows are gone.
+      expect(await teamRows()).toEqual([{ id: row.id, active: false }]);
+      for (const set of [
+        { name: "Back again" },
+        { logoUrl: null, logoUploadId: null },
+        { vatNumber: "GB000000000" },
+        ...ADMIN_ONLY_SETS,
+      ] satisfies ShopSet[]) {
+        expect(await update(scope, t.shop.id, set), JSON.stringify(set)).toEqual([]);
+      }
+      const [after] = await db().select().from(shops).where(eq(shops.id, t.shop.id));
+      expect(after?.name).toBe(role === "owner" ? "Before removal" : t.shop.name);
+      expect(after).toMatchObject({ status: "active", vatNumber: null });
+    },
+  );
 
   it("refuses an owner of another shop (RLS), and leaves admin owner/support free", async () => {
     const [t, other] = await Promise.all([team(), team()]);

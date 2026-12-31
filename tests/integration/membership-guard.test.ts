@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { mintCustomerScope, mintShopScope, type Scope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { memberships } from "@/server/db/schema";
+import { memberships, shopStaff } from "@/server/db/schema";
 import { withScope } from "@/server/repos/_base";
 import {
   makeCustomerProfile,
@@ -166,6 +166,48 @@ describe("[P1-01] C-34 memberships: customers can't write counters", () => {
     );
     expect(await update(w.staffA, w.stafferInB.id, { muted: true })).toHaveLength(1);
   });
+
+  it.each(["owner", "staff"] as const)(
+    "[P5-14] a removed %s reads and changes no member of the shop",
+    async (role) => {
+      const user = await makeUser();
+      // Added beside a remaining owner, so the last-owner rule doesn't stop the removal.
+      await makeStaff(w.shopA.id, (await makeUser()).id, "owner");
+      const row = await makeStaff(w.shopA.id, user.id, role);
+      const scope = mintShopScope({ userId: user.id, shopId: w.shopA.id, role });
+      const members = () =>
+        withScope(scope, (q) =>
+          q
+            .select({ id: memberships.id })
+            .from(memberships)
+            .where(eq(memberships.shopId, w.shopA.id)),
+        );
+      const ids = (await members()).map((m) => m.id);
+      expect(ids).toContain(w.otherInA.id);
+      expect(await pgCode(() => update(scope, w.otherInA.id, { purchaseCount: 3 }))).toBe(DENIED);
+
+      await db().update(shopStaff).set({ active: false }).where(eq(shopStaff.id, row.id));
+
+      expect(await members()).toEqual([]);
+      for (const set of [
+        { purchaseCount: 3 },
+        { progressGold: 999 },
+        { muted: true },
+        { leftAt: new Date() },
+      ] satisfies Partial<typeof memberships.$inferInsert>[])
+        expect(await update(scope, w.otherInA.id, set), JSON.stringify(set)).toEqual([]);
+      const [after] = await db()
+        .select()
+        .from(memberships)
+        .where(eq(memberships.id, w.otherInA.id));
+      expect(after).toMatchObject({
+        purchaseCount: 0,
+        progressGold: 0,
+        muted: false,
+        leftAt: null,
+      });
+    },
+  );
 
   it("leaves the worker (system scope) free to maintain counters", async () => {
     const worker = systemScope("test: membership counters from the worker");

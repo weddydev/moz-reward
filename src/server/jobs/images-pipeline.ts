@@ -15,7 +15,6 @@ import {
 } from "@/lib/uploads";
 import { systemScope, type SystemScope, type TenantScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
-import { publicImageUrl } from "@/server/images/cdn";
 import type { ImagePurpose, UploadContentType } from "@/server/images/process";
 import { ImageRejected } from "@/server/images/rejected";
 import type { ThreadVariant } from "@/server/images/thread-entry";
@@ -113,11 +112,11 @@ async function readIncoming(row: UploadRecord): Promise<Buffer | string> {
   }
 }
 
-/** The URL a shop photo is shown at (`displayVariant`). */
-function liveUrl(variants: UploadVariant[]): string {
+/** The file a shop photo is shown with (`displayVariant`). */
+function liveKey(variants: UploadVariant[]): string {
   const best = displayVariant(variants);
   if (!best) throw new Error("an image with no variants can't go live");
-  return publicImageUrl(best.key);
+  return best.key;
 }
 
 export type Published = { live: boolean; shopCode?: string } | { full: true } | { lost: true };
@@ -149,7 +148,7 @@ export async function publishIn(
       await markReleased(tx, row.id);
       return { live: false };
     }
-    const shopCode = await setShopPhoto(tx, shopId, row.purpose, row.id, liveUrl(variants));
+    const shopCode = await setShopPhoto(tx, shopId, row.purpose, row.id, liveKey(variants));
     if (current?.uploadId) await markReleased(tx, current.uploadId);
     return shopCode === null ? { live: true } : { live: true, shopCode };
   }

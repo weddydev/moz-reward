@@ -1,7 +1,13 @@
 import "server-only";
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
-import type { UploadContentType, UploadPurpose, UploadStatus, UploadVariant } from "@/lib/uploads";
+import {
+  isVariantKeyOf,
+  type UploadContentType,
+  type UploadPurpose,
+  type UploadStatus,
+  type UploadVariant,
+} from "@/lib/uploads";
 import type { CustomerScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import {
@@ -15,6 +21,7 @@ import {
   uploads,
   users,
 } from "@/server/db/schema";
+import { publicImageUrl } from "@/server/images/cdn";
 import { poolFor, withScope } from "./_base";
 
 /**
@@ -551,7 +558,9 @@ export async function lockShopPhoto(
 }
 
 /**
- * Puts a processed logo or cover live and returns the shop's code. The shop landing page shows these URLs: the
+ * Puts a processed logo or cover live and returns the shop's code. It takes the storage key, never an address, and
+ * only a file the job wrote for this shop's upload `uploadId` (`variantPrefixOf`): the stored `logo_url`/`cover_url`
+ * is always one of our own image host (SECURITY §8; the web role can only clear it, `shops_team_guard`). The shop landing page shows these URLs: the
  * caller (images-job.ts) drops the landing cache after its commit (shop-landing.test.ts guard).
  */
 export async function setShopPhoto(
@@ -559,8 +568,11 @@ export async function setShopPhoto(
   shopId: string,
   which: "logo" | "cover",
   uploadId: string,
-  url: string,
+  key: string,
 ): Promise<string | null> {
+  if (!isVariantKeyOf({ id: uploadId, purpose: which, shopId }, key))
+    throw new Error(`not a public image key of shop ${shopId}'s upload ${uploadId}: ${key}`);
+  const url = publicImageUrl(key);
   const [row] = await tx
     .update(shops)
     .set(

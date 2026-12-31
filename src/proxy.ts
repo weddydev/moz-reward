@@ -27,7 +27,8 @@ import { colourTokens } from "@/styles/tokens";
  * - `x-request-id`: generated here (or kept from the trusted proxy when well-formed), forwarded to the app
  *   for log correlation and returned to the client.
  * - `/dev/*` answers a real 404 in production (a page-level notFound() would stream a 200).
- * - `x-pathname`: the request path, forwarded for the portal layout gate (P0-12).
+ * - `x-pathname`: the request path, forwarded for the portal layout gate (P0-12) and the view-as page audit; the
+ *   client's own value never gets through, so the matcher may not skip any request that reaches a page (P5-14).
  * - `Cache-Control: private, no-store` on portal paths (P0-12) and shop landing pages (P1-02).
  * - `Clear-Site-Data: "cache"` on the sign-out POST (P1-14, design check M3): defence in depth for the HTTP cache;
  *   the member card's Cache Storage entry is cleared by the page itself (SignOutButton, CardCacheGuard).
@@ -184,27 +185,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
 export const config = {
   matcher: [
-    {
-      // Everything except build assets and the favicon; API routes included (request id, headers).
-      source: "/((?!_next/static|_next/image|favicon.ico).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
-    // Shop landing pages and tag URLs also on prefetch requests: a prefetch header must not skip the lookup limit.
-    "/s/:code",
-    "/t/:id",
-    // The public offers pages too (their limit is per IP as well).
-    "/offers/:path*",
-    // The Market's pages (P4-01): the same per-IP limit, prefetches included.
-    "/market/:path*",
-    // The weekly email unsubscribe page and endpoint: their no-store / no-referrer / noindex headers on a prefetch too
-    // (P3-14 security review L5). Literals: Next reads this config statically (WEEKLY_UNSUBSCRIBE_*_PATH).
-    "/email/weekly-unsubscribe",
-    "/api/email/weekly-unsubscribe",
-    // The forgotten password pages, for the same three headers (P5-14; FORGOT_/RESET_PASSWORD_PATH).
-    "/staff/forgot-password",
-    "/staff/reset-password",
+    // Everything except build assets and the favicon; API routes included (request id, headers). Prefetches too
+    // (P5-14): `x-pathname`, the headers and the per-IP limits must hold for every request that reaches a page.
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

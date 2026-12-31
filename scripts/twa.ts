@@ -57,10 +57,59 @@ export const withWebViewFallback = (launcher: string): string =>
     FALLBACK_JAVA,
   );
 
-/** The WebView needs INTERNET; a cloud backup of the app's data would hold the WebView's session cookie. */
+/**
+ * Any app on the phone can start ours with an address of its choice, and the WebView would show it with no address
+ * bar. Everything but our own https address opens the start page instead. The address is read again from its text (a
+ * hand-made Uri can answer our host and still open another), and the whole authority is compared, so "user@" or a
+ * port doesn't pass.
+ */
+export function withOwnHostOnly(
+  launcher: string,
+  { host, startUrl }: { host: string; startUrl: string },
+): string {
+  if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(host) || !/^\/[\w/?=&.-]*$/.test(startUrl))
+    throw new Error(`twa: not an address of ours: ${host}${startUrl}`);
+  return replaceOnce(
+    launcher,
+    "Uri uri = super.getLaunchingUrl();",
+    `Uri uri = Uri.parse(super.getLaunchingUrl().toString());
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || !"${host}".equalsIgnoreCase(uri.getAuthority()))
+            uri = Uri.parse("https://${host}${startUrl}");`,
+  );
+}
+
+const NOTHING_LEAVES = [
+  "root",
+  "file",
+  "database",
+  "sharedpref",
+  "external",
+  "device_root",
+  "device_file",
+  "device_database",
+  "device_sharedpref",
+]
+  .map((domain) => `        <exclude domain="${domain}" path="."/>\n`)
+  .join("");
+
+/** Since Android 12 `allowBackup="false"` alone still lets the data be copied to a new phone. */
+export const DATA_EXTRACTION_RULES = `<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+${NOTHING_LEAVES}    </cloud-backup>
+    <device-transfer>
+${NOTHING_LEAVES}    </device-transfer>
+</data-extraction-rules>
+`;
+
+/** The WebView needs INTERNET; a copy of the app's data (cloud or new phone) would hold its session cookie. */
 export const withPrivateData = (androidManifest: string): string =>
   replaceOnce(
-    replaceOnce(androidManifest, 'android:allowBackup="true"', 'android:allowBackup="false"'),
+    replaceOnce(
+      androidManifest,
+      'android:allowBackup="true"',
+      'android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"',
+    ),
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.INTERNET"/>',
   );
@@ -136,11 +185,15 @@ async function generate(appEnv: TwaEnv): Promise<void> {
 
   const main = path.join(out, "app", "src", "main");
   const packageDir = androidPackageFor(appEnv).split(".");
+  const address = JSON.parse(readFileSync(source, "utf8")) as { host: string; startUrl: string };
+  const launcher = (java: string): string => withOwnHostOnly(withWebViewFallback(java), address);
   for (const [file, change] of [
-    [path.join(main, "java", ...packageDir, "LauncherActivity.java"), withWebViewFallback],
+    [path.join(main, "java", ...packageDir, "LauncherActivity.java"), launcher],
     [path.join(main, "AndroidManifest.xml"), withPrivateData],
   ] as const)
     writeFileSync(file, change(readFileSync(file, "utf8")));
+  mkdirSync(path.join(main, "res", "xml"), { recursive: true });
+  writeFileSync(path.join(main, "res", "xml", "data_extraction_rules.xml"), DATA_EXTRACTION_RULES);
 
   // `bubblewrap build` offers to regenerate (and so drop the changes above) unless this checksum matches.
   const json = readFileSync(source);

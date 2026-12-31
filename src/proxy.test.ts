@@ -132,13 +132,34 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     }
   });
 
-  it("matcher skips static assets and router prefetches", async () => {
+  it("[P5-14] every page and API request runs the proxy, prefetches too; build assets don't", async () => {
+    const { unstable_doesMiddlewareMatch: matches } =
+      await import("next/experimental/testing/server");
     const { config } = await import("./proxy");
-    const [matcher, landing] = config.matcher;
-    if (typeof matcher !== "object") throw new Error("first matcher must be an object");
-    expect(landing).toBe("/s/:code");
-    expect(matcher.source).toContain("_next/static");
-    expect(matcher.missing.map((m) => m.key)).toEqual(["next-router-prefetch", "purpose"]);
+    for (const headers of [
+      {},
+      { "next-router-prefetch": "1" },
+      { "next-router-prefetch": "1", "next-router-segment-prefetch": "/_tree" },
+      { purpose: "prefetch" },
+    ]) {
+      for (const url of [
+        "/",
+        "/wallet",
+        "/dashboard/customers/42",
+        "/admin/system",
+        "/api/health",
+        "/s/ABC123",
+        "/t/abc",
+        "/offers",
+        "/offers/saved",
+        "/market/mine",
+        "/%6Fffers",
+      ]) {
+        expect(matches({ config, url, headers }), `${url} ${JSON.stringify(headers)}`).toBe(true);
+      }
+      for (const url of ["/_next/static/chunks/a.js", "/_next/image?url=x", "/favicon.ico"])
+        expect(matches({ config, url, headers }), url).toBe(false);
+    }
   });
 });
 
@@ -226,7 +247,7 @@ describe("[P4-01] proxy: the Market's public pages have a per-IP limit (SECURITY
     }
   });
 
-  it("under the limit the page goes on; other paths never consult it; prefetches are matched too", async () => {
+  it("under the limit the page goes on; other paths never consult it", async () => {
     const check = vi.fn(() => Promise.resolve(null));
     vi.doMock("@/server/security/landing-limit", () => ({
       checkLandingLimit: vi.fn(),
@@ -242,8 +263,6 @@ describe("[P4-01] proxy: the Market's public pages have a per-IP limit (SECURITY
     await run("/api/market/uploads");
     vi.doUnmock("@/server/security/landing-limit");
     expect(check).not.toHaveBeenCalled();
-    const { config } = await import("./proxy");
-    expect(config.matcher).toContain("/market/:path*");
   });
 });
 
@@ -289,7 +308,7 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY Â
     }
   });
 
-  it("other paths never consult it; a prefetch header doesn't skip it", async () => {
+  it("other paths never consult it", async () => {
     const check = vi.fn();
     vi.doMock("@/server/security/landing-limit", () => ({
       checkLandingLimit: vi.fn(),
@@ -300,8 +319,6 @@ describe("[P3-05] proxy: the public offers pages have a per-IP limit (SECURITY Â
     await run("/offersx");
     vi.doUnmock("@/server/security/landing-limit");
     expect(check).not.toHaveBeenCalled();
-    const { config } = await import("./proxy");
-    expect(config.matcher).toContain("/offers/:path*");
   });
 });
 
@@ -361,8 +378,6 @@ describe("[P3-12] proxy: the weekly email unsubscribe page and endpoint (plan we
       ]) {
         expect(matches({ config, url, headers }), `${url} ${JSON.stringify(headers)}`).toBe(true);
       }
-      // Other pages keep skipping the proxy on a prefetch.
-      expect(matches({ config, url: "/wallet", headers })).toBe(false);
     }
   });
 

@@ -37,6 +37,8 @@ const abs = (key: string | Request): string =>
 
 class FakeCache {
   store = new Map<string, Response>();
+  /** Set: the phone also refuses to delete a single entry of it (P5-14). */
+  frozen = false;
   match(key: string | Request) {
     return Promise.resolve(this.store.get(abs(key))?.clone());
   }
@@ -49,6 +51,7 @@ class FakeCache {
     return Promise.resolve([...this.store.keys()].map((url) => ({ url })));
   }
   delete(key: string | { url: string }) {
+    if (this.frozen) return Promise.reject(new DOMException("storage", "UnknownError"));
     return Promise.resolve(this.store.delete(typeof key === "string" ? abs(key) : key.url));
   }
 }
@@ -559,6 +562,13 @@ describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, 
     () =>
       snapshot(owner, w.clock.now, { expiresAt: w.clock.now + 5 * 60_000 });
 
+  /** What the phone refuses, whole caches and single entries alike, from now on or no more. */
+  const refuse = (w: ReturnType<typeof worker>, names: string[]): void => {
+    w.stuck.clear();
+    for (const name of names) w.stuck.add(name);
+    for (const [name, cache] of w.all) cache.frozen = w.stuck.has(name);
+  };
+
   /** A's card and Wallet kept, in a phone that won't let them go. */
   async function stuckWithA() {
     const w = worker();
@@ -566,7 +576,7 @@ describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, 
     await w.post({ type: "owner", owner: "A" });
     await w.get(CARD);
     await w.get(WALLET);
-    w.stuck.add("moz-card-token").add("moz-wallet-snapshot");
+    refuse(w, ["moz-card-token", "moz-wallet-snapshot"]);
     return w;
   }
   const ownerOf = async (res: Response | undefined) =>
@@ -578,14 +588,14 @@ describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, 
     expect(await w.post({ type: "owner", owner: "B" })).toEqual([{ ok: false }]);
     expect(await w.post({ type: "owner", owner: null })).toEqual([{ ok: false }]);
     expect(await w.post({ type: "signed-out" })).toEqual([{ ok: false }]);
-    w.stuck.clear();
+    refuse(w, []);
     expect(await w.post({ type: "signed-out" })).toEqual([{ ok: true }]);
     expect(w.names()).toEqual([]);
   });
 
   it("[P5-14] one refused delete doesn't stop the others, nor the end of push", async () => {
     const w = await stuckWithA();
-    w.stuck.delete("moz-wallet-snapshot");
+    refuse(w, ["moz-card-token"]);
     await w.post({ type: "signed-out" });
     expect(w.names()).toEqual(["moz-card-token"]);
     expect(w.unsubscribe).toHaveBeenCalledTimes(1);
@@ -630,7 +640,7 @@ describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, 
   it("[P5-14] the next page load tries the delete again", async () => {
     const w = await stuckWithA();
     await w.post({ type: "owner", owner: "B" });
-    w.stuck.clear();
+    refuse(w, []);
     expect(await w.post({ type: "owner", owner: "B" })).toEqual([{ ok: true }]);
     expect(w.names()).toEqual([]);
   });
@@ -643,6 +653,36 @@ describe("[P5-14] a phone that refuses to delete: nobody else's copy is served, 
     // Their own page keeps it so.
     await w.post({ type: "owner", owner: "A" });
     expect(await ownerOf(await w.get(CARD))).toBe("A");
+  });
+
+  it.each([
+    ["a sign-out", { type: "signed-out" }],
+    ["a signed-out page", { type: "owner", owner: null }],
+    ["another account's page", { type: "owner", owner: "B" }],
+  ])(
+    "[P5-14] after %s a cache that can't be deleted is emptied, so a worker that starts later has nothing to serve",
+    async (_what, message) => {
+      const before = await stuckWithA();
+      // Only the whole cache is refused; its entries can go.
+      for (const cache of before.all.values()) cache.frozen = false;
+      expect(await before.post(message)).toEqual([{ ok: true }]);
+      const w = worker({ from: before.all, net: offline });
+      expect((await w.get(CARD))?.status).toBe(503);
+      expect((await w.get(WALLET))?.status).toBe(503);
+      // Nor does the next page load count as another change of hands.
+      w.showing.push("n1");
+      expect(await w.post({ type: "owner", owner: "B" })).toEqual([{ ok: true }]);
+      expect(w.showing).toEqual(["n1"]);
+    },
+  );
+
+  it("[P5-14] a card the server no longer gives is emptied out too", async () => {
+    const w = await stuckWithA();
+    for (const cache of w.all.values()) cache.frozen = false;
+    w.net.current = () => new NetResponse("{}", { status: 404 });
+    expect((await w.get(CARD))?.status).toBe(404);
+    w.net.current = offline;
+    expect((await w.get(CARD))?.status).toBe(503);
   });
 
   it("[P5-14] an expired copy that can't be deleted is an offline answer, not a broken one", async () => {

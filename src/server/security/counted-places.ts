@@ -10,10 +10,12 @@ import { limiterRedis, UNAVAILABLE_RETRY_SEC } from "./rate-limit";
  * Keys live on the limiter Redis and outlast their window (a London day key 48 h, so a 25-hour DST day is covered).
  */
 
-// KEYS: the window's key. ARGV: ttl. Returns the count including this request.
+// KEYS: the window's key. ARGV: ttl, max. Returns the count including this request. Every place taken starts the expiry
+// again, so the counter outlives each of them (P5-14; a day's or hour's key names its window, so it only stays a little
+// longer); a refusal doesn't, so asking again can't keep a lost place alive.
 const TAKE = `
 local n = redis.call('INCR', KEYS[1])
-if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+if n <= tonumber(ARGV[2]) then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return n
 `;
 
@@ -42,7 +44,7 @@ export type Allowance = {
 export async function takeCountedPlace(a: Allowance): Promise<CountedPlace> {
   let count: number;
   try {
-    count = Number(await limiterRedis().eval(TAKE, 1, a.key, a.ttlSec));
+    count = Number(await limiterRedis().eval(TAKE, 1, a.key, a.ttlSec, a.max));
   } catch (err) {
     log().error({ err, counter: a.name }, "allowance counter unavailable: request refused");
     throw new AppError("UNAVAILABLE", undefined, undefined, {
