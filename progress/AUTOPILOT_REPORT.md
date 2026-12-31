@@ -50,6 +50,7 @@ In work.
 - The Cookie Notice now names the account code kept with the preferences while signed in; still a draft
 - **The fourth, fifth and sixth batches are one release for 1 Jan**, ready to land: full gate passed 05:01, CI green 05:14
 - Seventh and eighth batch (database, headers, privacy; `wip/fu-A-dbguard`): 7 items built, for a later release; five need a database change and have their recipe written down
+- Ninth batch, Android: the app opens only our own address and copies no data to a new phone; signing check in the guide is strict; all 8 store and install pictures retaken. Not tried: a real build (no Java on this Mac)
 - **A slip, 05:00:** a helper ran `npx biome`, a tool the repo doesn't use. npm downloaded and ran an unrelated old package of that name (0.3.3, from 2016, for environment variables; no install script). Its files are removed; the repo, shell files, scheduled jobs and home folder show no change from it. Its source wasn't read. Helpers may now only use tools that are already installed
 - Three new security advisories in our tools (not in the app): fixed on the same branch, lane B told how to take the fix
 - **The small release (16 lines) is on staging since 03:25,** checked: data unchanged, no errors, public pages fine. A signed-in look and Sentry are left
@@ -60,6 +61,7 @@ In work.
 ### Parked (needs you)
 - Server work step 8: H-145, Badshah, 10 minutes in Cloudflare. Steps 9 and 10 follow it, by Claude
 ### Decisions to review
+- **Store pictures without the Market tab.** They were taken with the Market switched off, as the follow-up line asked. If the Market is on at launch, they need retaking (one script)
 - none
 ### Questions
 - **Old failed jobs on staging (431b):** may Claude clear the 438 old failed jobs that hide new ones in the admin list? It deletes stored job data, so it waits. Suggested: yes
