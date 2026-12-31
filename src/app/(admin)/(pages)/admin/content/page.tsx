@@ -4,6 +4,7 @@ import { CategoriesCard } from "@/features/admin/content/CategoriesCard";
 import { GameSettingsCard } from "@/features/admin/content/GameSettingsCard";
 import { PhraseListCard } from "@/features/admin/content/PhraseListCard";
 import { PlatformSwitchesCard } from "@/features/admin/content/PlatformSwitchesCard";
+import { ReviewAccessCard } from "@/features/admin/content/ReviewAccessCard";
 import { ReviewChipsCard } from "@/features/admin/content/ReviewChipsCard";
 import { ReviewHelpCard } from "@/features/admin/content/ReviewHelpCard";
 import { ALLOWED_EXCEPTIONS_MAX, PROHIBITED_KEYWORDS_MAX } from "@/lib/content-settings";
@@ -13,6 +14,7 @@ import { readAwardCapCard } from "@/server/services/award-cap";
 import { readContentSettingsEditor } from "@/server/services/content-settings-admin";
 import { readGamePlatformSettingsCard } from "@/server/services/game";
 import { readPlatformSwitches } from "@/server/services/platform-switches";
+import { readReviewAccessCard } from "@/server/services/review-access-card";
 import { readReviewHelpCard } from "@/server/services/review-help-daily";
 import type { Metadata } from "next";
 
@@ -25,18 +27,19 @@ export const dynamic = "force-dynamic";
  * step-up, read-only for a moderator. Second: review help (C-205, P3-02b), its switch and drafts per customer per day,
  * the same split. Then the P4-09 editors (plan §5), owner and moderator alike except Stack the Gold (owner only):
  * marketplace categories, review chips, prohibited keywords, allowed phrases, banner template texts, game settings
- * (two columns from xl, P4-C close). Last, the platform's switches (fu-A-switches), the owner's to set.
+ * (two columns from xl, P4-C close). Last, the platform's switches (fu-A-switches) and the Google Play reviewers' sign-in (W7), the owner's to set.
  * Each editor card is keyed by the version it opened on, so a save or a reload opens it again on the stored value.
  * The main landmark is the admin shell's.
  */
 export default async function AdminContentPage(): Promise<React.JSX.Element> {
   const { scope } = await gateAdminRoute("/admin/content");
-  const [card, reviewHelp, editor, game, switches] = await Promise.all([
+  const [card, reviewHelp, editor, game, switches, reviewAccess] = await Promise.all([
     readAwardCapCard(scope),
     readReviewHelpCard(scope),
     readContentSettingsEditor(scope),
     readGamePlatformSettingsCard(scope),
     readPlatformSwitches(scope),
+    readReviewAccessCard(scope),
   ]);
   const s = editor.settings;
   const key = (version: string | null): string => version ?? "default";
@@ -111,6 +114,7 @@ export default async function AdminContentPage(): Promise<React.JSX.Element> {
           editable={game.editable}
         />
         <PlatformSwitchesCard flags={switches.flags} editable={switches.editable} />
+        <ReviewAccessCard card={reviewAccess} />
       </div>
     </div>
   );

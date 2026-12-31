@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import type { ReviewAccessBlock, ReviewAccessClosed } from "@/lib/review-access";
 import { publicScope } from "@/server/authz/scope";
 import { findFlagSetting } from "@/server/repos/flags";
 import { envOverride } from "@/server/services/flags";
@@ -32,6 +33,15 @@ export function reviewCodeProblem(source: Source = process.env): string | null {
   return "REVIEW_CODE_SHA256 is not the SHA-256 of a code (64 hex characters, not of an empty value): the review sign-in stays off";
 }
 
+type Setting = Awaited<ReturnType<typeof findFlagSetting>>;
+
+/** Why the stored switch lets nobody in, or null while it does. The one place the 14 days are counted. */
+function switchClosed(row: Setting, now: number): "off" | "no_admin" | "expired" | null {
+  if (!row?.enabled) return "off";
+  if (row.updatedBy === null) return "no_admin";
+  return now - row.updatedAt.getTime() < REVIEW_ACCESS_MAX_MS ? null : "expired";
+}
+
 /**
  * The switch alone: stored on, set less than 14 days ago, not forced off by the environment (which can never force it
  * on). A row nobody stands behind is off too: deleting the admin who set it clears `updated_by`, and that update would
@@ -39,12 +49,38 @@ export function reviewCodeProblem(source: Source = process.env): string | null {
  */
 export async function reviewSwitchOn(now: number = Date.now()): Promise<boolean> {
   if (envOverride("review_access") === false) return false;
-  const row = await findFlagSetting(FLAG_READ, "review_access");
-  if (!row?.enabled || row.updatedBy === null) return false;
-  return now - row.updatedAt.getTime() < REVIEW_ACCESS_MAX_MS;
+  return switchClosed(await findFlagSetting(FLAG_READ, "review_access"), now) === null;
 }
 
 /** The web server's question: the switch is on and there is a code to check against. */
 export async function reviewAccessOpen(now: number = Date.now()): Promise<boolean> {
   return reviewCodeHash() !== null && (await reviewSwitchOn(now));
+}
+
+/** Why this server can't let reviewers in, whatever is stored; turning the switch on is refused with it. */
+export function reviewAccessBlock(): ReviewAccessBlock | null {
+  if (envOverride("review_access") === false) return "forced_off";
+  return reviewCodeHash() === null ? "no_code" : null;
+}
+
+export type ReviewAccessState = (
+  | { state: "open"; until: Date }
+  | { state: "off"; reason: ReviewAccessBlock | null }
+  | { state: "closed"; reason: ReviewAccessClosed }
+) & { version: string | null };
+
+/** For the admin card: the same answer as `reviewAccessOpen`, with until when or why not. Never the hash or the code. */
+export async function reviewAccessState(now: number = Date.now()): Promise<ReviewAccessState> {
+  const row = await findFlagSetting(FLAG_READ, "review_access");
+  const version = row?.version ?? null;
+  const block = reviewAccessBlock();
+  const closed = switchClosed(row, now);
+  if (!row || closed === "off") return { state: "off", reason: block, version };
+  const reason = block ?? closed;
+  if (reason !== null) return { state: "closed", reason, version };
+  return {
+    state: "open",
+    until: new Date(row.updatedAt.getTime() + REVIEW_ACCESS_MAX_MS),
+    version,
+  };
 }

@@ -27,13 +27,14 @@ export async function findFlagEnabled(
 export async function findFlagSetting(
   scope: FlagReadScope,
   key: string,
-): Promise<{ enabled: boolean; updatedAt: Date; updatedBy: string | null } | undefined> {
+): Promise<(StoredFlag & { updatedAt: Date; updatedBy: string | null }) | undefined> {
   const [row] = await withScope(scope, (q) =>
     q
       .select({
         enabled: featureFlags.enabled,
         updatedAt: featureFlags.updatedAt,
         updatedBy: featureFlags.updatedBy,
+        version: VERSION,
       })
       .from(featureFlags)
       .where(eq(featureFlags.key, key)),

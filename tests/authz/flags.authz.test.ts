@@ -7,6 +7,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { auditLogs } from "@/server/db/schema";
 import { FLAG_KEYS, readFlagStates } from "@/server/services/flags";
 import { readPlatformSwitches } from "@/server/services/platform-switches";
+import { readReviewAccessCard } from "@/server/services/review-access-card";
 import { adminServiceResult, authzMatrix, world } from "./harness";
 
 authzMatrix("setFeatureFlag", {
@@ -25,6 +26,19 @@ for (const key of FLAG_KEYS) {
 authzMatrix("service readPlatformSwitches (/admin/content)", {
   allow: ["admin_owner", "admin_moderator"],
   run: () => adminServiceResult((scope) => readPlatformSwitches(scope)),
+});
+
+// W7 (C-327): turning the reviewers' sign-in on, and renewing it (the same call), is the owner's alone, like the stop
+// above. The server here holds no review code, so the owner's own try ends in that refusal, past the policy.
+authzMatrix("setFeatureFlag (review_access, on or renewed)", {
+  allow: ["admin_owner"],
+  allowCodes: ["CONFLICT"],
+  run: () => setFeatureFlag({ key: "review_access", enabled: true, base: null }),
+});
+
+authzMatrix("service readReviewAccessCard (/admin/content)", {
+  allow: ["admin_owner", "admin_moderator"],
+  run: () => adminServiceResult((scope) => readReviewAccessCard(scope)),
 });
 
 it("[P0-07] setFeatureFlag writes an audit entry", async () => {
