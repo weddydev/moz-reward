@@ -385,4 +385,42 @@ describe("[P5-13] W7: the Market walls between the review users and everyone els
     notSealed(await report(review, REVIEW_USER_ID));
     notSealed(await report(real, other.id));
   });
+
+  it("[P5-13] W7: a report can lose its reporter under the tables' owner (deleting a user), never gain one", async () => {
+    // On staging and production the FK's SET NULL runs as moz_owner, not a superuser and not moz_moderation.
+    const reporter = await makeUser({ name: "Reporter" });
+    const other = await makeUser({ name: "Other customer" });
+    const [item, report] = [newId(), newId()];
+    await db().execute(sql`
+      INSERT INTO moderation_items (id, kind, target_id, subject_user_id, source, sla_due_at)
+      VALUES (${item}, 'listing', ${newId()}, ${other.id}, 'report', now() + interval '1 day')`);
+    await db().execute(sql`
+      INSERT INTO moderation_reports (id, item_id, reporter_id, reason)
+      VALUES (${report}, ${item}, ${reporter.id}, (enum_range(NULL::moderation_report_reason))[1])`);
+    const asPlainRole = async (q: ReturnType<typeof sql>): Promise<string> => {
+      const rollback = new Error("rollback");
+      try {
+        await db().transaction(async (tx) => {
+          await tx.execute(sql.raw("CREATE ROLE review_owner_probe NOSUPERUSER BYPASSRLS"));
+          await tx.execute(
+            sql.raw("GRANT ALL ON ALL TABLES IN SCHEMA public TO review_owner_probe"),
+          );
+          await tx.execute(sql.raw("SET LOCAL ROLE review_owner_probe"));
+          await tx.execute(q);
+          throw rollback;
+        });
+      } catch (err) {
+        return err === rollback ? "ok" : (pgError(err).code ?? "THROWN");
+      }
+      return "committed";
+    };
+    expect(
+      await asPlainRole(sql`UPDATE moderation_reports SET reporter_id = NULL WHERE id = ${report}`),
+    ).toBe("ok");
+    expect(
+      await asPlainRole(
+        sql`UPDATE moderation_reports SET reporter_id = ${REVIEW_USER_ID} WHERE id = ${report}`,
+      ),
+    ).toBe("42501");
+  });
 });

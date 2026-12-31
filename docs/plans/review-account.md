@@ -89,3 +89,16 @@ The review account holds no personal data: made-up name, `.invalid` email, no ph
 3. Switch and limits.
 4. Action list and filters.
 5. Page and E2E.
+
+## Part 2, settled before building (31 Dec 2026)
+
+Part 1's release rehearsal failed on 31 Dec and is fixed in 0168 (KI-309). Choices for part 2, from reading the code:
+
+- **The switch is read in one function**, `reviewAccessOpen()` in a new `src/server/auth/review-access.ts`; every wall calls it. Open only when all hold: the environment doesn't force it off (`envOverride`: `review_access` joins `ai_review_help` as off-only), `REVIEW_CODE_SHA256` is 64 hex characters, the `feature_flags` row is on, and its `updated_at` is less than 14 days old. So A3's `until` is `updated_at` + 14 days: no new column, and switching on again renews it. `review_access` joins `FLAGS` and `FLAG_STOP` (stop = off).
+- **Endpoint** `POST /api/auth/sign-in/review` (`REVIEW_SIGN_IN_PATH`), a Better Auth plugin in `src/server/auth/review-sign-in.ts`, `use: [formCsrfMiddleware]`, added to `ALLOWED_AUTH_ROUTES`. Order: closed → 404; limits (5 per IP per 15 min with `ipLimit`, and the `ipAggregateBucket` /48; `onError: "closed"`); SHA-256 of the trimmed code compared with `timingSafeEqual` whatever the email is; then the email. Every refusal is the same 401. Success: delete the account's sessions, create one, `setSessionCookie` with a 2 h max age.
+- **Session-create hook** (`auth.ts`): refuses `REVIEW_SELLER_ID` always, and `REVIEW_USER_ID` unless `ctx.path` is the endpoint and the switch is open.
+- **Before-hook** (`auth.ts`, beside the synthetic check): with a review session only `/get-session` (inside the limit) and the review endpoint itself (signing in again); `/sign-out` already returns earlier.
+- **`sessionPastRoleLimit`**: past 2 h or switch closed → true. **`streamDeadline`**: closed → 0, else start + 2 h. **Health job** (`health-monitor.ts`, beside `deleteStaleSyntheticSessions`): closed → all review sessions go, open → those past 2 h.
+- **`magic-link.ts` `deliver()`** skips both review emails (A8). The sender's refusal of `*.invalid` needs care: the tests' own addresses end in `.invalid`; it goes with part 4.
+- **Audit** `auth.review_sign_in` (new in `src/lib/audit-catalog.ts`): outcome only; `recordAudit` hashes the IP itself. The rows for "off" and "limited" come after the limiter, so a stranger can't fill the log.
+- Tests: `tests/integration/review-sign-in.test.ts`, modelled on `synthetic-check.test.ts`, with `authRoute.POST`.

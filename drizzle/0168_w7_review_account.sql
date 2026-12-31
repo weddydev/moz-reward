@@ -95,7 +95,24 @@ END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.review_account_ensure() FROM PUBLIC;--> statement-breakpoint
 
+-- On staging and production the migrator is moz_owner: it owns these tables, RLS is forced on them and it has no
+-- BYPASSRLS, so the rows would be refused (as in 0077). Off for this one call, on again in the same transaction.
+ALTER TABLE public.customer_profiles NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.shops NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.loyalty_programs NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.memberships NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.marketplace_sellers NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.listings NO FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 SELECT public.review_account_ensure();--> statement-breakpoint
+-- The membership's deferred consent check runs now: an ALTER TABLE is refused while it is pending.
+SET CONSTRAINTS public.memberships_consent_recorded IMMEDIATE;--> statement-breakpoint
+SET CONSTRAINTS public.memberships_consent_recorded DEFERRED;--> statement-breakpoint
+ALTER TABLE public.customer_profiles FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.shops FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.loyalty_programs FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.memberships FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.marketplace_sellers FORCE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE public.listings FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 
 -- The seal. Each refusal names `<table>_review_sealed`. Triggers are named `<table>_00_…` so they run before the
 -- table's own guards (BEFORE triggers fire in name order) and the refusal is always the seal's.
@@ -339,12 +356,18 @@ REVOKE ALL ON FUNCTION public.review_report_subject(uuid) FROM PUBLIC;--> statem
 CREATE OR REPLACE FUNCTION public.review_seal_report() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
+  IF public.synthetic_seal_caller_allowed() THEN
+    RETURN NEW;
+  END IF;
+  -- Deleting or erasing a reporter only empties reporter_id (the FK's SET NULL runs as the table's owner, the erasure
+  -- as moz_erasure): it names nobody new, and those roles may not read the subject.
+  IF TG_OP = 'UPDATE' AND NEW.reporter_id IS NULL AND NEW.item_id = OLD.item_id THEN
+    RETURN NEW;
+  END IF;
   IF NEW.reporter_id = 'e7e1e400-0000-4000-8000-000000000002'::uuid
      OR (NEW.reporter_id IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid)
         <> COALESCE(public.is_review_user(public.review_report_subject(NEW.item_id)), false) THEN
-    IF NOT public.synthetic_seal_caller_allowed() THEN
-      PERFORM public.review_seal_refuse('moderation_reports');
-    END IF;
+    PERFORM public.review_seal_refuse('moderation_reports');
   END IF;
   RETURN NEW;
 END;
