@@ -92,6 +92,40 @@ test("[P1-11] request points: a double tap makes one request; the pending state 
   }
 });
 
+test("[P5-14] a tap before the page is ready isn't lost: the button waits for its script, at full strength", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const me = await signInAs("customer");
+  const { shopId } = await seedShop(page.request, me.userId);
+  let release!: () => void;
+  const released = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(/\/_next\/static\/chunks\/.*\.js(\?.*)?$/, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.goto(`/shops/${shopId}`, { waitUntil: "commit" });
+  const button = page.getByTestId("request-points");
+  await expect(button).toBeVisible();
+  await expect(button).toBeDisabled();
+  await expect(button).toHaveCSS("opacity", "1");
+  // WebKit's screenshot waits for the held scripts (slow-network.spec).
+  if (test.info().project.name === "chromium") {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+      await shoot(`request-hydrating-${String(width)}`, { fullPage: false });
+    }
+  }
+  const tap = button.click(); // waits until the button is on, as a customer's second look does
+  release();
+  await tap;
+  await expect(page.getByTestId("request-pending")).toBeVisible({ timeout: 15_000 });
+  expect(await requestsOf(page.request, me.userId)).toHaveLength(1);
+});
+
 test.describe("offline", () => {
   // Going offline is this test's own doing: Next's nav-link prefetches (`?_rsc=`) cut by the switch fail, and
   // WebKit reports each one (CI 45640478708, iphone14). Only those are allowed; one regex (a two-element array
