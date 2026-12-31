@@ -42,15 +42,15 @@ const GAP = "(?:(?!\\.\\s|\\s*\\()[\\s.()\\-]{1,3}(?=\\d{3}))?";
 const mobileOf = (c: CountryCode): string =>
   `(${MOBILES[c].first}\\d(?:${GAP}\\d){${String(MOBILES[c].length - 2)}})(?!\\d)`;
 /**
- * A full mobile without + or 00 (its country's code first), and an Indian or Saudi one without its 0: nothing marks
- * these as numbers but their shape, so lists of sizes (short groups) and price ranges (`isPrices`) are told apart.
+ * A full mobile without + or 00, its country's code first: nothing marks it as a number but its shape, so lists of
+ * sizes (short groups) and price ranges (`isPrices`) are told apart. An Indian or Saudi one without its code or 0 is
+ * not looked for: the Market is UK only, and price and size lists have the same shape ("Rs 64995-69995"). Should the
+ * Market open there, add `mobileOf` for that country's listings only.
  */
 const PHONE_BARE = [
   ...COUNTRY_CODES.map(
     (c) => `${COUNTRIES[c].dialCode.slice(1)}[\\s.()\\-]{0,3}(?:0[\\s.()\\-]{0,3})?${mobileOf(c)}`,
   ),
-  mobileOf("IN"),
-  mobileOf("SA"),
   // The shapes above are this file's constants, never a user's text; their cost on 100k characters is tested.
   // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
 ].map((shape) => new RegExp(`(?<!\\d[.,]?)${shape}`, "g"));
@@ -63,6 +63,14 @@ const hasBareMobile = (text: string): boolean =>
   PHONE_BARE.some((re) => [...text.matchAll(re)].some((hit) => !isPrices(hit[1] ?? "")));
 /** A national number: 0, a non-zero digit, 8–9 more digits (10 or 11 in all), none glued to other digits. */
 const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)`);
+/** "0-3 3-6 6-9 9-12": two or more ranges in a row (baby sizes, in months). */
+const RANGES = /(?<![\d-])\d{1,2}-\d{1,2}(?:\s{1,3}\d{1,2}-\d{1,2})+(?![\d-])/g;
+/** Each range goes up and starts where the one before it ended; no phone number can be written that way. */
+const isSizeChain = (ranges: string): boolean =>
+  ranges
+    .split(/\s+/)
+    .map((r) => r.split("-").map(Number))
+    .every(([from = 0, to = 0], i, all) => from < to && (i === 0 || all[i - 1]?.[1] === from));
 /** Dashes that people and keyboards put for "-". */
 const DASHES = /[\u2010-\u2015\u2212\uFF0D]/g;
 /** "o" or "O" written for zero next to digits ("O77OO 9OO123"). */
@@ -94,7 +102,10 @@ export function findContactDetails(text: string, toks: readonly string[]): Conta
   const clean = cleanText(text);
   const found = new Set<ContactTerm>();
 
-  const digitsSide = clean.replace(DASHES, "-").replace(LETTER_O_AS_ZERO, "0");
+  const digitsSide = clean
+    .replace(DASHES, "-")
+    .replace(LETTER_O_AS_ZERO, "0")
+    .replace(RANGES, (ranges) => (isSizeChain(ranges) ? "," : ranges));
   if (
     PHONE_INTL.test(digitsSide) ||
     PHONE_ANY_COUNTRY.test(digitsSide) ||
