@@ -491,7 +491,7 @@ export async function makeOpsSnapshot(now = new Date()): Promise<HealthSnapshot>
       storageBudgetBytes: 2_000_000_000,
       keyExpiresAt: null,
     },
-    originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+    originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null },
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
     demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 12, cap: 400 },

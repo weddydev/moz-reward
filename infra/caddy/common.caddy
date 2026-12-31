@@ -1,9 +1,7 @@
 # Shared Caddy snippets for staging and production (P0-15; SECURITY §11). Imported by Caddyfile.<env> after
 # its global options block (which must come first in a Caddyfile, so each env file holds its own copy).
-# The Tunnel (production, and staging since P5-12 step F): Caddy listens on plain HTTP inside the `edge` network only;
-# TLS terminates at Cloudflare and cloudflared is the only client. Staging also keeps a published 443 until step F's
-# second release: Caddy terminates TLS there with the Cloudflare Origin CA certificate and requires Cloudflare's
-# origin-pull client certificate (Caddyfile.staging).
+# The Tunnel is the only way in, on both (P5-12 step F): Caddy listens on plain HTTP inside the `edge` network only; TLS
+# terminates at Cloudflare and cloudflared is the only client.
 
 # Access log for the System page aggregation (C-35): route, status and duration only. No query strings,
 # headers (cookies, Authorization, Set-Cookie) or client IPs ever reach the log (HIGH, P0-15 design check).

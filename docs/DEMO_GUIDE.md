@@ -192,7 +192,7 @@ you. Each step: **Go to** (the link), **Do** (what to click or type), **Check** 
 ### Step 9 — The live System health page (2 min)
 
 - **Do:** still as Admin: owner, click **System** in the menu (or go to https://staging.mozrewards.com/admin/system).
-- **Check:** a list of live status rows: database, queues, email, the server firewall, certificate expiry and more.
+- **Check:** a list of live status rows: database, queues, email, the server firewall and more.
   Some rows (backups, uptime monitoring) say they aren't set up yet. That's expected.
 - **Say:** "This shows the live health of the platform. If something breaks, the team gets an email and this page
   shows what and when. Backups and uptime checks are being switched on as the last foundation steps."
