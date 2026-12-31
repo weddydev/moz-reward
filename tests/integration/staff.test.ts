@@ -465,6 +465,32 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
     ).toBe("NOT_FOUND");
   });
 
+  it("[P5-14] an invite that lets staff see phone numbers needs the step-up, sent and sent again", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    // A refused try counts towards the address's daily invites, so the refused one goes to another address.
+    const send = (email: string) =>
+      inviteStaff(owner, {
+        email,
+        role: "staff",
+        perAwardLimit: 150,
+        canRevealPhone: true,
+        sessionId: sid(owner),
+        ip: IP,
+      });
+    expect(await codeOf(() => send(fakeEmail("reveal-refused")))).toBe("MFA_REQUIRED");
+    expect((await readStaffPage(owner)).invites).toEqual([]);
+    await grant(owner);
+    const { inviteId } = await send(fakeEmail("reveal-invite"));
+    const before = await inviteRow(inviteId);
+    expect(before.canRevealPhone).toBe(true);
+    const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+    expect(await codeOf(resend)).toBe("MFA_REQUIRED");
+    expect(await inviteRow(inviteId)).toEqual(before);
+    await grant(owner);
+    expect((await resend()).emailSent).toBe(true);
+  });
+
   it("[P2-04] re-sending an owner invite needs the step-up; without it the old link and its expiry stay as they were", async () => {
     const shop = await makeShop();
     const owner = await ownerOf(shop.id);
@@ -531,12 +557,27 @@ describe("[P2-04] owner: team changes", () => {
     const shop = await makeShop();
     const owner = await ownerOf(shop.id);
     const s = await staffOf(shop.id);
-    await updateStaffMember(owner, {
+    const on = {
       staffId: s.row.id,
       perAwardLimit: 80,
       canRevealPhone: true,
+      sessionId: sid(owner),
       ip: IP,
+    };
+    // P5-14 (FOLLOWUPS 105): turning it on needs the owner's fresh code; without one nothing of the change is kept.
+    expect(await codeOf(() => updateStaffMember(owner, on))).toBe("MFA_REQUIRED");
+    expect(await codeOf(() => updateStaffMember(owner, { ...on, sessionId: undefined }))).toBe(
+      "REAUTH_REQUIRED",
+    );
+    const [kept] = await db().select().from(shopStaff).where(eq(shopStaff.id, s.row.id));
+    expect(kept).toMatchObject({
+      perAwardLimit: s.row.perAwardLimit,
+      canRevealPhone: false,
     });
+    await grant(owner);
+    await updateStaffMember(owner, on);
+    // Already on: a new limit asks for no code (the grant above was used up).
+    await updateStaffMember(owner, on);
     const [row] = await db().select().from(shopStaff).where(eq(shopStaff.id, s.row.id));
     expect(row).toMatchObject({ perAwardLimit: 80, canRevealPhone: true });
     const [entry] = await db()

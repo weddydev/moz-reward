@@ -32,6 +32,7 @@ Top risks, in order:
 - [x] Second-factor failures (TOTP, recovery code, passkey) are counted per user and throttled like password failures. A passkey **sign-in** has no password step before it, so its failures lock by account + IP, never the account alone; every refused passkey gets the same answer, and its counter must increase (0 → 0 aside, synced passkeys); the stored counter never goes down (a trigger). A passkey belongs to one account: one that is already registered, to anyone, is refused like any failed registration.
 - [x] Re-authentication (2FA) for sensitive actions: changing staff roles, exporting customer lists, deleting a shop, admin team changes.
   - **Owner invites:** inviting a shop owner, or sending that invite again, from the shop's team page needs the step-up too, as either grants the owner role (W6).
+  - **Customers' phone numbers (P5-14):** letting a staff member see them needs the owner's step-up: on the team page, in an invite, and when such an invite is sent again. Turning it off, or saving a member who already has it, needs none.
   - **Other admin owners are told by email** when an admin owner is invited, made, demoted or removed: every active one except who did it and who it is about (W6).
 - [x] Sign-out all devices; session list in Me and in dashboard.
 - [x] Session lifetimes: staff sessions have an **absolute** limit of 12 h from sign-in, admin sessions 2 h from sign-in, checked on every request (activity never extends them). Customer sessions expire after 30 days idle.

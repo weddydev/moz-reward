@@ -262,8 +262,9 @@ export async function inviteStaff(
         },
         ip: input.ip,
       });
-      // Granting the owner role is a role change: the step-up is used up last, so nothing is kept without it.
-      if (input.role === "owner") await requireStepUp(scope, input.sessionId);
+      // Granting the owner role is a role change, and phone numbers are personal data (P5-14): the step-up is used
+      // up last, so nothing is kept without it.
+      if (row.role === "owner" || row.canRevealPhone) await requireStepUp(scope, input.sessionId);
       return row;
     });
   } catch (err) {
@@ -300,8 +301,8 @@ export async function resendInvite(
       meta: { sendCount: row.sendCount },
       ip: input.ip,
     });
-    // A fresh link for an owner invite grants the owner role again, even after it expired: as inviting one.
-    if (row.role === "owner") await requireStepUp(scope, input.sessionId);
+    // A fresh link grants the owner role, or the phone permission, again, even after it expired: as inviting did.
+    if (row.role === "owner" || row.canRevealPhone) await requireStepUp(scope, input.sessionId);
     return row;
   });
   return { inviteId: invite.id, ...(await deliverInvite(scope, invite, token)) };
@@ -330,6 +331,7 @@ export async function revokeInvite(
 /**
  * Per-award limit, the phone permission (C-119) and the offers permission (P3-04; unchanged when not sent). None
  * touches sessions; each applies on the next use (the offers one is read live by every offer action and by RLS).
+ * Turning the phone permission on needs the step-up (P5-14); keeping it, or turning it off, doesn't.
  */
 export async function updateStaffMember(
   scope: ShopScope,
@@ -338,6 +340,7 @@ export async function updateStaffMember(
     perAwardLimit: number;
     canRevealPhone: boolean;
     canManageOffers?: boolean;
+    sessionId?: string | undefined;
     ip: string;
   },
 ): Promise<{ saved: true }> {
@@ -369,6 +372,7 @@ export async function updateStaffMember(
       },
       ip: input.ip,
     });
+    if (input.canRevealPhone && !member.canRevealPhone) await requireStepUp(scope, input.sessionId);
   });
   return { saved: true };
 }

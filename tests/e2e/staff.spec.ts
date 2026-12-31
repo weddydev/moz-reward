@@ -180,7 +180,7 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await staff.page.goto("/dashboard/requests");
     await expect(staff.page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
 
-    await signInAs("owner", { shopId });
+    const owner = await signInAs("owner", { shopId, totp: true });
     await page.goto("/dashboard/staff");
     const members = page.getByTestId("staff-member");
     await expect(members).toHaveCount(2);
@@ -203,6 +203,12 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await page.getByTestId("staff-edit-limit").fill("250");
     await reveal.click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
+    // P5-14: turning it on needs the owner's fresh code; Save waits for it.
+    await expect(page.getByTestId("staff-edit-save")).toBeDisabled();
+    const totp = new TOTP({ secret: owner.totpSecret ?? "", digits: 6, period: 30 });
+    await page.getByTestId("staff-edit-code").fill(totp.generate());
+    await noHorizontalScroll(page);
+    await shoot("staff-edit-reveal-code", { fullPage: false });
     await page.getByTestId("staff-edit-save").click();
     await expect(limits).toHaveText(
       "Up to 250 gold per award · Can see phone numbers · Can't manage offers",
@@ -214,6 +220,7 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await target.getByTestId("staff-edit").click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
     await reveal.click();
+    await expect(page.getByTestId("staff-edit-code")).toHaveCount(0);
     await page.getByTestId("staff-edit-save").click();
     await expect(limits).toHaveText(
       "Up to 250 gold per award · Can't see phone numbers · Can't manage offers",

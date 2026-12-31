@@ -47,13 +47,18 @@ export type StaffInviteView = {
   kind: "join" | "reenrol";
   email: string;
   role: "owner" | "staff";
+  /** The invite lets them see customers' phone numbers: sending it again needs the owner's code (P5-14). */
+  canRevealPhone?: boolean;
   expiresAt: string;
   expired: boolean;
 };
 
 type Result<T> =
   | { ok: true; data: T }
-  | { ok: false; error: { message: string; fieldErrors?: Record<string, string[]> } };
+  | {
+      ok: false;
+      error: { code?: string; message: string; fieldErrors?: Record<string, string[]> };
+    };
 
 const DEFAULT_LIMIT = 200;
 const ROLE_LABEL = { owner: "Owner", staff: "Staff" } as const;
@@ -61,14 +66,45 @@ const ROLE_LABEL = { owner: "Owner", staff: "Staff" } as const;
 const QUEUED_MESSAGE =
   "Invite saved. We've hit today's email limit, so the email goes out first thing tomorrow.";
 
+const REVEAL_HINT = "They'll be able to see customers' phone numbers, so confirm it's you.";
+
 /** Six digits from an authenticator app, as typed (spaces and anything else dropped). */
 const digits = (v: string): string => v.replace(/\D/g, "").slice(0, 6);
 
 /**
+ * The owner's confirmation inside a form (step-up): their code or a passkey, checked before the change is sent. Once
+ * accepted it stands until a change uses it up, so correcting another field doesn't ask for a second code.
+ */
+function useOwnerProof(shopId: string) {
+  const [code, setCode] = useState("");
+  const [proved, setProved] = useState(false);
+  return {
+    code,
+    setCode,
+    ready: proved || code.length === 6,
+    /** Asks again: the server had no confirmation left, or the form starts over. */
+    clear: (): void => {
+      setCode("");
+      setProved(false);
+    },
+    /** The message to show at the code field, or null once confirmed. */
+    prove: async (withPasskey: boolean): Promise<string | null> => {
+      if (proved) return null;
+      const step = withPasskey
+        ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
+        : await stepUpForTeamAction({ shopId, code });
+      if (!step.ok) return step.error.fieldErrors?.["code"]?.[0] ?? step.error.message;
+      setProved(true);
+      return null;
+    },
+  };
+}
+
+/**
  * The owner's Staff page (P2-04, PRODUCT §14 Staff). Invite by email (staff or owner), set each staff member's
  * award limit and phone permission, change roles, transfer ownership and deactivate. Granting or removing the owner
- * role asks for a code from the owner's authenticator app first (step-up, SECURITY §2); a change to the owner's own
- * role ends their sessions, so they are sent to sign in again.
+ * role, or letting staff see phone numbers (P5-14), asks for a code from the owner's authenticator app first (step-up,
+ * SECURITY §2); a change to the owner's own role ends their sessions, so they are sent to sign in again.
  */
 export function StaffBoard({
   shopId,
@@ -224,7 +260,8 @@ export function StaffBoard({
                         icon={<Icon icon={RotateCw} size={16} />}
                         disabled={planLocks.invite !== null}
                         onClick={() => {
-                          if (i.role === "owner") setDialog({ kind: "resend", invite: i });
+                          if (i.role === "owner" || i.canRevealPhone)
+                            setDialog({ kind: "resend", invite: i });
                           else return inviteAction("resend", i.id);
                         }}
                         data-testid="staff-invite-resend"
@@ -327,8 +364,9 @@ export function StaffBoard({
       {dialog?.kind === "resend" ? (
         <CodeDialog
           shopId={shopId}
-          title="Resend owner invite"
-          description={`${dialog.invite.email} gets a new link that lasts 7 days. Once they join, they can do everything you can.`}
+          title={dialog.invite.role === "owner" ? "Resend owner invite" : "Resend invite"}
+          description={`${dialog.invite.email} gets a new link that lasts 7 days. Once they join, they can ${dialog.invite.role === "owner" ? "do everything you can" : "see customers' phone numbers"}.`}
+          hint={dialog.invite.role === "owner" ? undefined : REVEAL_HINT}
           confirmLabel="Resend invite"
           run={() => resendInviteAction({ shopId, inviteId: dialog.invite.id })}
           onClose={close}
@@ -480,7 +518,7 @@ function InviteDialog({
   const [role, setRole] = useState<"staff" | "owner">("staff");
   const [limit, setLimit] = useState(String(Math.min(DEFAULT_LIMIT, cap)));
   const [reveal, setReveal] = useState(false);
-  const [code, setCode] = useState("");
+  const proof = useOwnerProof(shopId);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -488,29 +526,26 @@ function InviteDialog({
   const passkey = usePasskeyStepUp();
   const emailField = useRef<HTMLInputElement>(null);
   const formId = useId();
+  const needsProof = role === "owner" || reveal;
 
   const reset = (): void => {
     setEmail("");
     setRole("staff");
     setLimit(String(Math.min(DEFAULT_LIMIT, cap)));
     setReveal(false);
-    setCode("");
+    proof.clear();
     setErrors({});
   };
 
-  /** `withPasskey`: an owner invite confirmed with a passkey instead of the code (P5-07). */
+  /** `withPasskey`: an invite that needs the owner's confirmation, given with a passkey instead of the code (P5-07). */
   async function submit(withPasskey = false): Promise<void> {
     (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
-      if (role === "owner") {
-        const step = withPasskey
-          ? await proveWithPasskey((proof) => stepUpForTeamAction({ shopId, ...proof }))
-          : await stepUpForTeamAction({ shopId, code });
-        if (!step.ok) {
-          setErrors({ code: step.error.fieldErrors?.["code"]?.[0] ?? step.error.message });
-          setTries((n) => n + 1);
-          return;
-        }
+      const unproved = needsProof ? await proof.prove(withPasskey) : null;
+      if (unproved !== null) {
+        setErrors({ code: unproved });
+        setTries((n) => n + 1);
+        return;
       }
       const res = await inviteStaffAction({
         shopId,
@@ -521,6 +556,7 @@ function InviteDialog({
       });
       if (!res.ok) {
         const f = res.error.fieldErrors ?? {};
+        if (res.error.code === "MFA_REQUIRED") proof.clear();
         setErrors({
           email: f["email"]?.[0],
           perAwardLimit: f["perAwardLimit"]?.[0],
@@ -552,7 +588,7 @@ function InviteDialog({
           loading={busy}
           type="submit"
           form={formId}
-          disabled={email.trim() === "" || (role === "owner" && code.length !== 6) || passkeyBusy}
+          disabled={email.trim() === "" || (needsProof && !proof.ready) || passkeyBusy}
           data-testid="staff-invite-send"
         >
           Send invite
@@ -613,24 +649,29 @@ function InviteDialog({
               description="Every reveal is logged."
             />
           </>
-        ) : (
+        ) : null}
+        {needsProof ? (
           <TextField
             label="Authenticator code"
-            hint="Making someone an owner gives them full control, so confirm it's you."
+            hint={
+              role === "owner"
+                ? "Making someone an owner gives them full control, so confirm it's you."
+                : REVEAL_HINT
+            }
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
-            value={code}
+            value={proof.code}
             onChange={(e) => {
-              setCode(digits(e.target.value));
+              proof.setCode(digits(e.target.value));
               setErrors({});
             }}
             error={errors["code"]}
             errorKey={tries}
             data-testid="staff-invite-code"
           />
-        )}
-        {role === "owner" && passkey ? (
+        ) : null}
+        {needsProof && passkey ? (
           <Button
             type="button"
             variant="ghost"
@@ -671,14 +712,27 @@ function EditDialog({
   const [limit, setLimit] = useState(String(member.perAwardLimit ?? Math.min(DEFAULT_LIMIT, cap)));
   const [reveal, setReveal] = useState(member.canRevealPhone);
   const [offers, setOffers] = useState(member.canManageOffers);
+  const proof = useOwnerProof(shopId);
+  // The permission is new here, or the server says it is (another owner turned it off since this page loaded).
+  const [asked, setAsked] = useState(!member.canRevealPhone);
+  const needsProof = reveal && asked;
   const [error, setError] = useState<string | undefined>();
+  const [codeError, setCodeError] = useState<string | undefined>();
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const passkey = usePasskeyStepUp();
   const formId = useId();
 
-  async function save(): Promise<void> {
-    setBusy(true);
+  async function save(withPasskey = false): Promise<void> {
+    (withPasskey ? setPasskeyBusy : setBusy)(true);
     try {
+      const unproved = needsProof ? await proof.prove(withPasskey) : null;
+      if (unproved !== null) {
+        setCodeError(unproved);
+        setTries((n) => n + 1);
+        return;
+      }
       const res = await updateStaffMemberAction({
         shopId,
         staffId: member.staffId,
@@ -687,13 +741,17 @@ function EditDialog({
         canManageOffers: offers,
       });
       if (!res.ok) {
-        setError(res.error.fieldErrors?.["perAwardLimit"]?.[0] ?? res.error.message);
+        if (res.error.code === "MFA_REQUIRED") {
+          proof.clear();
+          setAsked(true);
+          setCodeError(res.error.message);
+        } else setError(res.error.fieldErrors?.["perAwardLimit"]?.[0] ?? res.error.message);
         setTries((n) => n + 1);
         return;
       }
       onDone("Saved.");
     } finally {
-      setBusy(false);
+      (withPasskey ? setPasskeyBusy : setBusy)(false);
     }
   }
 
@@ -703,7 +761,14 @@ function EditDialog({
       onClose={onClose}
       title={`Edit ${member.name}`}
       footer={
-        <Button block loading={busy} type="submit" form={formId} data-testid="staff-edit-save">
+        <Button
+          block
+          loading={busy}
+          type="submit"
+          form={formId}
+          disabled={(needsProof && !proof.ready) || passkeyBusy}
+          data-testid="staff-edit-save"
+        >
           Save
         </Button>
       }
@@ -736,6 +801,38 @@ function EditDialog({
           label="Can see customers' phone numbers"
           description="Applies from their next reveal. Every reveal is logged."
         />
+        {needsProof ? (
+          <TextField
+            label="Authenticator code"
+            hint={REVEAL_HINT}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={proof.code}
+            onChange={(e) => {
+              proof.setCode(digits(e.target.value));
+              setCodeError(undefined);
+            }}
+            error={codeError}
+            errorKey={tries}
+            data-testid="staff-edit-code"
+          />
+        ) : null}
+        {needsProof && passkey ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size={46}
+            loading={passkeyBusy}
+            disabled={busy}
+            onClick={() => {
+              if (!passkeyBusy) void save(true);
+            }}
+            data-testid="staff-edit-passkey"
+          >
+            Save with a passkey
+          </Button>
+        ) : null}
         <Switch
           checked={offers}
           onCheckedChange={setOffers}
@@ -753,6 +850,7 @@ function CodeDialog<T>({
   title,
   description,
   confirmLabel,
+  hint = "Confirm it's you before changing who owns the shop.",
   destructive = false,
   run,
   onClose,
@@ -762,6 +860,7 @@ function CodeDialog<T>({
   title: string;
   description: string;
   confirmLabel: string;
+  hint?: string | undefined;
   destructive?: boolean;
   run: () => Promise<Result<T>>;
   onClose: () => void;
@@ -832,7 +931,7 @@ function CodeDialog<T>({
         <TextField
           ref={field}
           label="Authenticator code"
-          hint="Confirm it's you before changing who owns the shop."
+          hint={hint}
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}

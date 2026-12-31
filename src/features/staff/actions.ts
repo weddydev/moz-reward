@@ -27,8 +27,8 @@ import {
 
 /**
  * The Staff page's actions (P2-04, PRODUCT §2 + §14). Owner only: requireShopRole(['owner']) from the session, then
- * RLS (owner write) and the 0042 walls in the database. Granting or removing the owner role, deactivating an owner
- * and transferring ownership need a "staff-role" step-up first (the owner's authenticator code, SECURITY §2).
+ * RLS (owner write) and the 0042 walls in the database. Granting or removing the owner role, deactivating an owner,
+ * transferring ownership and letting staff see phone numbers (P5-14) need a "staff-role" step-up first (the owner's authenticator code, SECURITY §2).
  */
 
 const OWNER = ["owner"] as const;
@@ -97,12 +97,13 @@ export const updateStaffMemberAction = defineAction({
   input: updateMemberInput,
   authorize: owner,
   rateLimit: { max: 60, windowSec: 60, failMode: "closed" },
-  handler: (input, { scope }, { ip }) =>
+  handler: (input, { scope, sessionId }, { ip }) =>
     updateStaffMember(scope, {
       staffId: input.staffId,
       perAwardLimit: input.perAwardLimit,
       canRevealPhone: input.canRevealPhone,
       ...(input.canManageOffers === undefined ? {} : { canManageOffers: input.canManageOffers }),
+      sessionId,
       ip,
     }),
 });
