@@ -8,6 +8,7 @@ import {
   type ShareCardKind,
   shareCardInput,
 } from "@/lib/share-cards";
+import { assertReviewMay } from "@/server/auth/review-actions";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { CustomerScope } from "@/server/authz/scope";
@@ -125,7 +126,9 @@ export async function shareCardResponse(
       const r = await limit({ ...ip, onError: "open" });
       if (!r.ok) return tooManyRequests(r);
     }
-    const scope = await requireCustomer(await currentPrincipal());
+    const principal = await currentPrincipal();
+    assertReviewMay(principal, "me.share-card");
+    const scope = await requireCustomer(principal);
     const perUser = await limit({
       key: userKey("share-card", scope.userId),
       ...SHARE_CARD_LIMITS.user,

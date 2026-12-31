@@ -3,7 +3,8 @@ import "server-only";
  * Server action and route handler template (ENGINEERING §4, SECURITY §3). Every mutation runs these steps:
  *   1. authenticate   – load the session once; anonymous callers stop here unless the action is `public`
  *                       (while production is private: and `openWhilePrivate`),
- *                       and so does the synthetic checks' account (it may only load pages)
+ *                       and so does the synthetic checks' account (it may only load pages); the Play review
+ *                       account runs only its list (`auth/review-actions.ts`), its targets checked after step 3
  *   2. validate       – strict Zod schema (lengths, ranges, enums)
  *   3. authorise      – `authorize(input, principal)` calls a require* policy and returns the scope context
  *   4. rate limit     – optional, per user (or per IP for anonymous callers) unless a key is given
@@ -34,6 +35,7 @@ import { randomUUID } from "node:crypto";
 import { headers } from "next/headers";
 import type { AuditAction } from "@/lib/audit-catalog";
 import { requestIdOr } from "@/lib/request-id";
+import { assertReviewMay, assertReviewTarget } from "@/server/auth/review-actions";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { Principal } from "@/server/authz/policies";
 import { currentPrincipal } from "@/server/authz/principal";
@@ -191,6 +193,9 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
     throw new AppError("UNAUTHENTICATED");
   // P5-12 (step D security review LOW 3): the synthetic checks only load pages, so a leaked session of theirs runs nothing.
   if (principal?.userId === SYNTHETIC_USER_ID) throw new AppError("FORBIDDEN");
+  // W7 (A4): the Play review account runs only what its list names. Before `authorize`, so "delete my account" shows
+  // the test-account note rather than a sign-in it can't repeat.
+  assertReviewMay(principal, spec.name);
 
   const parsed = spec.input.safeParse(raw);
   if (!parsed.success) throw validationError(parsed.error);
@@ -198,6 +203,7 @@ async function execute<Schema extends z.ZodType, Ctx extends ScopeContext, Out>(
 
   const ctx = await spec.authorize(input, principal);
   const scope = scopeOf(ctx);
+  await assertReviewTarget(principal, spec.name, input, scope);
 
   if (spec.rateLimit) {
     const bucket = `action:${spec.name}`;

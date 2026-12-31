@@ -1,5 +1,6 @@
 import "server-only";
 import { parseShopId } from "@/lib/brand";
+import { assertReviewMay } from "@/server/auth/review-actions";
 import { requireCustomer, requireShopRole } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import type { CustomerScope, ShopScope } from "@/server/authz/scope";
@@ -156,6 +157,7 @@ export async function downloadReceiptPdf(
     const principal = await currentPrincipal();
     let scope: CustomerScope | ShopScope;
     if (which.kind === "me") {
+      assertReviewMay(principal, "me.receipt.pdf");
       scope = await requireCustomer(principal);
     } else {
       const shopId = parseShopId(which.shopId);

@@ -13,6 +13,14 @@ export const REVIEW_EMAIL = "play-review@mozrewards.invalid";
 export const REVIEW_SELLER_ID = "e7e1e400-0000-4000-8000-000000000002";
 export const REVIEW_SELLER_EMAIL = "play-review-seller@mozrewards.invalid";
 
+/** The seller's Market code and its three sample listings (`review_listings_ensure()`, always these ids). */
+export const REVIEW_SELLER_CODE = "prvw00000002";
+export const REVIEW_LISTING_IDS: readonly string[] = [
+  "e7e1e400-0000-4000-8000-000000000011",
+  "e7e1e400-0000-4000-8000-000000000012",
+  "e7e1e400-0000-4000-8000-000000000013",
+];
+
 /** The made-up café the review account belongs to; no staff, no other member, no billing, never in others' lists. */
 export const REVIEW_SHOP_ID = "e7e1e400-0000-4000-8000-000000000003";
 

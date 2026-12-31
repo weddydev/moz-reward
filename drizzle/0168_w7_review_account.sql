@@ -456,6 +456,17 @@ CREATE POLICY moderation_items_review ON public.moderation_items AS PERMISSIVE F
 CREATE POLICY moderation_items_review_clean ON public.moderation_items AS PERMISSIVE FOR DELETE TO moz_deletion_start
   USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
          AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}');--> statement-breakpoint
+-- Part 4a: what a reviewer claimed, saved, blocked or revealed, so the next one finds the offers and the listings again.
+GRANT SELECT, DELETE ON public.offer_claims, public.saved_offers, public.user_blocks, public.listing_reveals
+  TO moz_deletion_start;--> statement-breakpoint
+CREATE POLICY offer_claims_review ON public.offer_claims AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (membership_id = 'e7e1e400-0000-4000-8000-000000000005') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY saved_offers_review ON public.saved_offers AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY user_blocks_review ON public.user_blocks AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (blocker_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
+CREATE POLICY listing_reveals_review ON public.listing_reveals AS PERMISSIVE FOR ALL TO moz_deletion_start
+  USING (viewer_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
 GRANT SELECT (listing_id, upload_id) ON public.listing_photos TO moz_deletion_start;--> statement-breakpoint
 CREATE POLICY listing_photos_review ON public.listing_photos AS PERMISSIVE FOR SELECT TO moz_deletion_start
   USING (listing_id IN (SELECT l.id FROM public.listings l
@@ -579,6 +590,15 @@ BEGIN
   DELETE FROM public.feedback WHERE membership_id = 'e7e1e400-0000-4000-8000-000000000005';
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   DELETE FROM public.point_requests WHERE user_id = v_user AND status <> 'approved';
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  -- A claim takes its codes with it; a reward's code runs out by itself in minutes.
+  DELETE FROM public.offer_claims WHERE membership_id = 'e7e1e400-0000-4000-8000-000000000005';
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.saved_offers WHERE user_id = v_user;
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.user_blocks WHERE blocker_id = v_user;
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  DELETE FROM public.listing_reveals WHERE viewer_id = v_user;
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   v_keep := ARRAY(
     SELECT l.id FROM public.listings l

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { revealSignInPath } from "@/lib/marketplace/reveal";
 import { requestIdOr } from "@/lib/request-id";
 import { readJsonBody } from "@/server/actionTemplate";
+import { assertReviewTarget } from "@/server/auth/review-actions";
 import { currentPrincipal } from "@/server/authz/principal";
 import { AppError, errorResult, isAppError, validationError } from "@/server/errors";
 import { requestLogger } from "@/server/log";
@@ -51,6 +52,7 @@ export async function revealNumberRoute(request: Request): Promise<Response> {
       throw new AppError("UNAUTHENTICATED");
     }
     const scope = await requireMarketplaceCustomer(principal, "market.reveal");
+    await assertReviewTarget(principal, "market.reveal", input, scope);
     const data = await revealListingNumber(scope, input, { ip, requestId });
     return Response.json({ data }, { status: 200, headers: HEADERS });
   } catch (err) {
