@@ -1,3 +1,9 @@
+## 2026-12-31 (16:19 IST) — lane A — fourth release of the day on staging, tenth batch at 4 of 11
+- Landed `4e7f6112d` (CI 52927208562 green on `4dc650966`, `gate:task` PASS, same code as the merge), main CI 52948741379 green, Deploy 52949323916 success, no migration.
+- Staging: Checked 16:20: public pages, health and worker answer, row counts as before except audit logs (+3) and verifications (+2), 0 errors and 0 restarts in eight containers. In the first minute after the restart `/api/health/ready` answered one 503 and pages took 4 to 6 s (cold start, its limit is 1.5 s; likely cause, not proven); the same check two minutes later: all 200, about 1 s. The invite clean-up had 0 of 8 invites due before the Deploy. NOT VERIFIED: signed-in pages, Sentry, a real phone.
+- `wip/fu-A-notice` `562698369`: 110 and 6b, tests red first, then unit 312 of 312, `staff.test.ts` 30 of 30, `pnpm check` passed at the push. E2E and full integration: CI 52950105158, no result yet.
+- Next: the tenth batch from 504b (PROGRESS lane A, first step).
+
 ## 2026-12-31 (15:55 IST) — lane A — fourth release reviewed, tenth batch begun; session at its size limit
 - `wip/fu-A-invites` `4dc650966`: CI 52927208562 green; security review of the invite clean-up, demo alert and Android commits: may land, 0 BLOCK/HIGH/MEDIUM, 6 LOW. `gate:task P5-14` PASS 15:53 (unit 7,770, integration 9,361, E2E 182).
 - `wip/fu-A-notice` `00ee45a01`: 93 and 322, both tests red on the old code, then 53 of 53; typecheck clean. `pnpm check` passed at the push; CI running, full integration suite NOT RUN.
