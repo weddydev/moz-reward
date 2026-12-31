@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 31 Dec 2026, 23:09 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 31 Dec 2026, 23:19 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -68,7 +68,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Old staff invites lose their email address after 30 days (102) · on staging 31 Dec (`4e7f6112d`); none was old enough yet, so the first run changes nothing
 - [x] Follow-ups from the top of the list (W6), fourth batch, accessibility, 7 of 9 items · on staging 31 Dec (`86603c3c8`), public pages checked
 - [x] Follow-ups from the top of the list (W6), fifth batch, wallet, game, photos, updates, 8 of 10 items (64a and 250 stay on the list) · on staging 31 Dec (`86603c3c8`), public pages checked
-- [x] Follow-ups from the top of the list (W6), sixth batch, admin screens, 6 items (307 needs a database change, 431b is H-146, 374 stays on the list) · on staging 31 Dec (`86603c3c8`), public pages checked
+- [x] Follow-ups from the top of the list (W6), sixth batch, admin screens, 6 items (307 needs a database change, 431b was H-146, done 31 Dec, 374 stays on the list) · on staging 31 Dec (`86603c3c8`), public pages checked
 - [x] Follow-ups from the top of the list (W6), seventh batch, database and header safety, 5 of 8 items (the others need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [x] Follow-ups from the top of the list (W6), eighth batch, security and privacy, 2 of 5 items, one needed only a test (two need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them

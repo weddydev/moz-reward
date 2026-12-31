@@ -1,3 +1,7 @@
+## 2026-12-31 (23:19 IST) — lane B — H-146 done, W7 part 1's CI green
+- Badshah discarded the 438 old failed jobs on staging; counted read-only on its database: 438 discarded, 0 failed. This also showed a signed-in admin page and its actions working through the Tunnel.
+- CI 53007171590 on `wip/fu-B-review` `f83ac755`: success. Next: W7 part 2 (`review-account.md`, last section).
+
 ## 2026-12-31 (23:09 IST) — lane B — H-145 done: staging through the Tunnel only
 - Badshah: DNS record to CNAME, route added. Lane B did lane A's part (its session was stopped; Badshah's yes): RUNBOOK §54 steps 4 to 6.
 - Proof before closing: a made-up path on Caddy's `:80` listener only; synthetic check passed. After `close`: 7 addresses and the synthetic check pass, direct https to the server gets no answer (exit 28).
