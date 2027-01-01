@@ -30,6 +30,7 @@ import { inviteTokenHash } from "@/server/security/invite-token";
 import { ipBucket } from "@/server/security/ip-bucket";
 import { ipLimit, limit, limitOrThrow } from "@/server/security/rate-limit";
 import { isTurnstileOutage, verifyTurnstile } from "@/server/security/turnstile";
+import { queuePasswordOwnerAlerts } from "@/server/services/admin-owner-alerts";
 import { hashIp, recordAudit } from "@/server/services/audit";
 import { adminIpDenied, offList } from "./admin-ip";
 import { hashPassword } from "./password";
@@ -257,7 +258,7 @@ async function queueNotices(
     await writeOutbox(SCOPE, tx, "email", "password-changed-notice", { ownerId, shopId, userId });
   }
   if (role === "admin") {
-    await writeOutbox(SCOPE, tx, "email", "password-changed-owner-alert", { exceptUserId: userId });
+    await queuePasswordOwnerAlerts(SCOPE, tx, userId);
   }
   if (role !== "staff") {
     await writeOutbox(SCOPE, tx, "email", "password-changed-alert", {

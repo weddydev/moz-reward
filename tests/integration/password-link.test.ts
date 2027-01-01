@@ -315,9 +315,15 @@ describe("[P5-14] Send password link: what it does", () => {
     expect(told.map((j) => j.jobName).sort()).toEqual([
       "password-changed",
       "password-changed-alert",
-      "password-changed-owner-alert",
       "password-reset-admin-link",
     ]);
+    const owners = await db()
+      .select({ payload: outbox.payload })
+      .from(outbox)
+      .where(
+        sql`${outbox.jobName} = 'password-changed-owner-notice' AND ${outbox.payload}::text LIKE ${`%${boss.user.id}%`}`,
+      );
+    expect(owners).toHaveLength(1);
     // The developers' alert names who sent it, by id.
     const [alert] = await db()
       .select()

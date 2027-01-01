@@ -848,11 +848,16 @@ describe("[P5-14] choosing the new password", () => {
       role: "admin",
     });
     const names = (await queued(target.id)).map((j) => j.jobName).sort();
-    expect(names).toEqual([
-      "password-changed",
-      "password-changed-alert",
-      "password-changed-owner-alert",
-    ]);
+    expect(names).toEqual(["password-changed", "password-changed-alert"]);
+    // The other admin owners, one job each, holding who it is for (never the person it is about).
+    const [told, ...more] = await queued(boss.id, "password-changed-owner-notice");
+    expect(more).toEqual([]);
+    expect(dataOf(told as Row)).toEqual({ ownerId: boss.id });
+    await db().update(adminMembers).set({ active: false }).where(eq(adminMembers.userId, boss.id));
+    expect(await run(told as Row)).toBe("sent");
+    expect((await latestEmailTo(boss.email)).subject).toBe(
+      "An admin's password was changed with an emailed link",
+    );
   });
 });
 
@@ -939,7 +944,7 @@ describe("[P5-14] who is told that a password was changed", () => {
     expect(await countEmailsTo(owner?.email ?? "")).toBe(0);
   });
 
-  it("another admin owner hears of an admin's", async () => {
+  it("a job the release before queued: another admin owner hears of an admin's", async () => {
     const other = await admin();
     await run({
       jobName: "password-changed-owner-alert",

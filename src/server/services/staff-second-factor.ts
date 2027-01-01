@@ -22,6 +22,7 @@ import {
 } from "@/server/repos/staff-second-factor";
 import { newInviteToken } from "@/server/security/invite-token";
 import { limitOrThrow } from "@/server/security/rate-limit";
+import { queueOwnerAlerts } from "./admin-owner-alerts";
 import { audit, auditAs } from "./audit";
 
 /*
@@ -200,9 +201,7 @@ async function queueMails(
       userId,
     });
   }
-  await writeOutbox(scope, tx, "email", "staff-second-factor-owner-alert", {
-    exceptUserId: scope.userId,
-  });
+  await queueOwnerAlerts(scope, tx, "staff_second_factor_reset", [scope.userId]);
   await writeOutbox(scope, tx, "email", "staff-second-factor-alert", {
     shopId,
     userId,

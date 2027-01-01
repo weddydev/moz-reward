@@ -46,7 +46,12 @@ import {
   sendRecoveryConfirmMail,
   sendRecoveryNoticeMail,
 } from "./account-recovery-job";
-import { sendAdminInviteMail, sendAdminOwnerAlert, sendAdminTeamNotice } from "./admin-team-mail";
+import {
+  sendAdminInviteMail,
+  sendAdminOwnerAlert,
+  sendAdminOwnerNotice,
+  sendAdminTeamNotice,
+} from "./admin-team-mail";
 import { sendApplicationReceived } from "./application-received";
 import { isFinalAttempt } from "./attempts";
 import { sendApplicationRejected, sendInvoiceIssued, sendShopActivated } from "./billing-mail";
@@ -271,6 +276,7 @@ export const HANDLERS: Handlers = {
     "admin-team-notice": async (payload) => {
       await sendAdminTeamNotice(payload);
     },
+    "admin-owner-notice": (payload) => sendAdminOwnerNotice(payload),
     "admin-owner-alert": async (payload) => {
       await sendAdminOwnerAlert(payload);
     },
@@ -297,6 +303,8 @@ export const HANDLERS: Handlers = {
     "password-reset-refused": (payload) => sendPasswordResetRefused(payload),
     "password-changed": ({ userId }) => sendPasswordChanged(userId),
     "password-changed-notice": (payload) => sendPasswordChangedNotice(payload),
+    "password-changed-owner-notice": ({ ownerId }) =>
+      sendAdminOwnerNotice({ event: "password_reset", ownerId }),
     "password-changed-owner-alert": async ({ exceptUserId }) => {
       await sendAdminOwnerAlert({ event: "password_reset", exceptUserId });
     },

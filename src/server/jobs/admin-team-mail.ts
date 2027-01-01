@@ -10,6 +10,7 @@ import { transaction } from "@/server/repos/_base";
 import {
   readAdminInvite,
   readOtherOwnerEmails,
+  readOwnerAlertEmail,
   rotateAdminInviteToken,
 } from "@/server/repos/admin-team";
 import { readUserFirstName, userEmailById } from "@/server/repos/users";
@@ -125,9 +126,23 @@ export async function sendAdminTeamNotice(payload: AdminTeamNotice): Promise<"se
   return "sent";
 }
 
+/** Jobs `email:admin-owner-notice` and `email:password-changed-owner-notice`: one owner, as queued with the change. */
+export async function sendAdminOwnerNotice(payload: {
+  event: AdminOwnerAlert;
+  ownerId: string;
+}): Promise<"sent" | "skipped"> {
+  const email = await readOwnerAlertEmail(READ, payload.ownerId);
+  if (!email) {
+    log().info({ userId: payload.ownerId }, "admin owner notice skipped: account gone");
+    return "skipped";
+  }
+  await sendTemplateFromJob("admin-owner-alert", email, { event: payload.event });
+  return "sent";
+}
+
 /**
- * Jobs `email:admin-owner-alert` (an owner was invited, or a second factor was reset; P5-14: a shop member's too) and
- * `email:admin-owner-changed` (`targetUserId` became or stopped being an owner): every other active owner is told
+ * Alerts the release before queued, one job for all the owners (`email:admin-owner-alert`, `admin-owner-changed`,
+ * `staff-second-factor-owner-alert`, `password-changed-owner-alert`): every other active owner is told
  * (MEDIUM 9), never the one who did it or the target, who has a notice of their own. One mail per owner. Every address
  * is tried before a provider error fails the job, so one that always fails can't keep the alert from the others; the
  * retry may repeat a notice (harmless, never lost). Over the day's budget the job is parked at once, as it holds for all.
