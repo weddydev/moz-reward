@@ -158,9 +158,7 @@ describe("[P0-15] deploy env files", () => {
   it("[P3-07] the image build gets the environment's VAPID public key from the worker's own secret (review #4)", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     // One secret per public key: the browser's key can't drift from the pair the worker signs with.
-    expect(workflow).toMatch(
-      /^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\[format\('VAPID_PUBLIC_KEY_\{0\}'/m,
-    );
+    expect(workflow).toMatch(/^ +NEXT_PUBLIC_VAPID_PUBLIC_KEY=\$\{\{ secrets\.VAPID_PUBLIC_KEY /m);
     expect(workflow).not.toContain("NEXT_PUBLIC_VAPID_PUBLIC_KEY_");
   });
 
@@ -578,9 +576,7 @@ describe("[P0-15] deploy env files", () => {
     for (const key of ALL_SECRET_KEYS)
       expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
     // [P5-13] Optional, so a wrong name here would only ever look like "off": the exact line.
-    expect(workflow.split("\n")).toContain(
-      "          REVIEW_CODE_SHA256: ${{ secrets[format('REVIEW_CODE_SHA256_{0}', needs.resolve.outputs.suffix)] }}",
-    );
+    expect(workflow).toMatch(/^ {10}REVIEW_CODE_SHA256: \$\{\{ secrets\.REVIEW_CODE_SHA256 /m);
   });
 
   it("[P5-14] production's committed settings name its own buckets and cdn. address, none of them staging's (H-141)", () => {
@@ -711,9 +707,7 @@ describe("[P0-15] deploy env files", () => {
   it("[P5-12] the deploy workflow writes backup with the R2 token, else B2 with a warning, else none", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     for (const secret of ["R2_BACKUP_ACCESS_KEY_ID", "R2_BACKUP_SECRET_ACCESS_KEY"])
-      expect(workflow).toContain(
-        `${secret}: \${{ secrets[format('${secret}_{0}', needs.resolve.outputs.suffix)] }}`,
-      );
+      expect(workflow).toContain(`${secret}: \${{ secrets.${secret} `);
     const r2 = workflow.indexOf(
       'if [ -n "$R2_BACKUP_ACCESS_KEY_ID$R2_BACKUP_SECRET_ACCESS_KEY" ]; then',
     );

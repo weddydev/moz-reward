@@ -3,7 +3,8 @@
 //   node scripts/deploy-env.mjs <env> <role>   → stdout: KEY=value lines for `moz-deploy write-env <env> <role>`
 //
 // Non-secret settings come from the committed infra/deploy/<env>.env; secrets come from this process's
-// environment, where the workflow maps only this role's GitHub secrets (`<KEY>_<ENV>`, e.g. AUTH_SECRET_STAGING).
+// environment, where the workflow maps only this role's GitHub secrets (messages call them `<KEY>_<ENV>`, e.g.
+// AUTH_SECRET_STAGING; where they are set: RUNBOOK §58).
 // The root helper appends the host-generated DB/Redis URLs and refuses reserved keys. Errors name keys only,
 // never values; nothing is printed except the body on stdout (piped straight into ssh).
 import { readFileSync } from "node:fs";
@@ -352,7 +353,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     main();
   } catch (err) {
-    process.stderr.write(`deploy-env: ${err instanceof Error ? err.message : "failed"}\n`);
+    process.stderr.write(
+      `deploy-env: ${err instanceof Error ? err.message : "failed"}\n` +
+        "deploy-env: a secret is named as it was before the GitHub environments; where to set it now: RUNBOOK §58\n",
+    );
     process.exit(1);
   }
 }
