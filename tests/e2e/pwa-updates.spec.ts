@@ -118,30 +118,23 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
       `i=${String(r.installing?.state)} w=${String(r.waiting?.state)} a=${String(r.active?.state)}`;
     // eslint-disable-next-line @typescript-eslint/unbound-method
     const add = EventTarget.prototype.addEventListener;
+    const note = (on: ServiceWorkerRegistration | ServiceWorker, type: string) => {
+      const now = () => (on instanceof ServiceWorkerRegistration ? states(on) : on.state);
+      say(`app listens ${type} ${now()}`);
+      add.call(on, type, () => say(`event ${type} ${now()}`));
+    };
     EventTarget.prototype.addEventListener = function (
       this: EventTarget,
       type: string,
       fn: never,
       opt: never,
     ) {
-      if (type === "updatefound" || (type === "statechange" && this instanceof ServiceWorker))
-        say(`app listens ${type}`);
+      if (this instanceof ServiceWorkerRegistration || this instanceof ServiceWorker)
+        note(this, type);
       add.call(this, type, fn, opt);
     };
     window.addEventListener("error", (e) => say(`error ${e.message}`));
     window.addEventListener("unhandledrejection", (e) => say(`rejection ${String(e.reason)}`));
-    void navigator.serviceWorker.ready.then((r) => {
-      say(`ready ${states(r)}`);
-      let last = "";
-      setInterval(() => {
-        if (states(r) !== last) say(`poll ${(last = states(r))}`);
-      }, 50);
-      add.call(r, "updatefound", () => {
-        say(`updatefound ${states(r)}`);
-        const n = r.installing;
-        if (n) add.call(n, "statechange", () => say(`statechange ${n.state} ${states(r)}`));
-      });
-    });
   });
   await second.goto("/dashboard");
   await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached();
