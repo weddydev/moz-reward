@@ -1660,6 +1660,7 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 | `HEALTH_TOKEN` | General steps (base64url) | Only the per-check detail of `/api/health/ready` (anyone reading it with the old token) |
 | `CLOUDFLARE_ANALYTICS_TOKEN`, `UPTIMEROBOT_READONLY_KEY` (provider-usage readers) | Provider console (read-only scope), GitHub secret, deploy | The `quota.r2_*` / `quota.uptime_monitors` readings until deployed |
 | `ACCESS_ALLOWLIST_PRODUCTION` (addresses, not a key) | §65 | Nothing; a leak is personal data (§57) |
+| `REVIEW_CODE_SHA256` (hash of the Play reviewers' code) | §66 "Rotate the code" | The old code; a session made with it lives up to 2 h unless the switch goes off first |
 | `UMAMI_APP_SECRET` (production) | General steps | Umami dashboard sessions |
 | `BASIC_AUTH_PASSWORD` (staging) | General steps (H-53); tell whoever uses the staging login, and update the developers' local copies (CLAUDE.md §3) | The staging login, for anyone with the old one |
 | VAPID key pair | §24 | Every device re-subscribes to push |
@@ -1864,9 +1865,24 @@ One made-up customer account that signs in with a fixed code, so Google's review
 
 **After a suspected leak, check the moderation queue first** (`/admin/moderation`), before switching off: within a minute of the switch going off the health job deletes what the review account left (its listings and their pictures, requests, feedback, push devices, its own reports). Remove anything illegal in the queue: the decision keeps a snapshot for 2 years and the listing its usual 30 days. What stays by itself until a moderator decides it, for up to 30 days after it ended or ran out (it runs out when the switch goes off, and its photo's public copy goes within the hour): a listing with a photo, one held for its words, one a moderator opened on sight, and all of the account's listings while the seller is open on sight. A listing without any of these does **not** stay, nor does a photo the account took out of its listing itself. An item from a real Play review (source "New seller's first listings", harmless photo): approve it, and the next run deletes the listing once the switch is off. Before switching on, decide any open item of the review account. If someone is using the account right now, switching off can't wait for the whole queue: look at the review account's own listings, then switch off.
 
+**Set the code** (the secret is `REVIEW_CODE_SHA256_STAGING` or `REVIEW_CODE_SHA256_PRODUCTION`, each from its own code; only the web containers get it):
+1. Claude, on the laptop, makes the code in a file and prints nothing:
+   ```bash
+   umask 077; f=$(mktemp)
+   node -e 'const a="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";process.stdout.write(Array.from({length:32},()=>a[crypto.randomInt(62)]).join(""))' > "$f"
+   sha256sum < "$f" | cut -c1-64 | tr -d '\n' | gh secret set REVIEW_CODE_SHA256_PRODUCTION
+   ```
+2. Badshah opens that file in their own terminal, saves the code in the password manager (and in the Play Console's "App access"), and says so; Claude then deletes the file. The code never goes into the chat, the repo or a log.
+3. Deploy: the same commit or tag again is enough (§4).
+4. Check `/admin/content`: the card no longer says that the server holds no code. A web log line `REVIEW_CODE_SHA256 is not the SHA-256 of a code` means that the secret is malformed (often the code itself instead of its hash): set it again and deploy.
+
+**Missing, empty or malformed never stops a deploy or a start:** the sign-in is off, nothing else changes. Only what §65 lists for every secret (a line break or single quote, a dashboard's mask, no letter or digit) stops the deploy, before anything is sent.
+
+**Remove the code** (the app no longer needs Play reviews): switch `review_access` off, wait about a minute, `gh secret delete REVIEW_CODE_SHA256_<ENV>`, deploy, delete the code in the password manager.
+
 **Rotate the code** (after `auth.review_stopped`, a suspected leak, or a change in who can open the Play Console). A new code doesn't end a session opened with the old one, which lives up to 2 hours, so the order matters:
 1. Switch `review_access` off.
 2. Wait for one run of the health job, about a minute: it deletes what is left of the account's sessions.
-3. Claude makes a new 32-character code and sets `REVIEW_CODE_SHA256` from it; the code itself goes only into the password manager and the Play Console's "App access".
+3. A new code as in "Set the code", steps 1 and 2 (it replaces the old one in the password manager and the Play Console).
 4. Deploy, so that the web server reads the new value.
 5. Switch `review_access` on again only if a Play review is running.

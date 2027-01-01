@@ -105,7 +105,9 @@ const APP_SECRETS = {
 
 /** Secrets per role. `stagingRequired` keys are written on staging only and never on production. */
 const SECRET_KEYS = {
-  web: APP_SECRETS,
+  // W7 (docs/plans/review-account.md A3): the SHA-256 of the Play reviewers' code; the worker reads only the switch. Unset
+  // or malformed = their sign-in is off. A malformed one is sent as it is, so the web's boot log says why; the deploy goes on.
+  web: { ...APP_SECRETS, optional: [...APP_SECRETS.optional, "REVIEW_CODE_SHA256"] },
   // The staging release seeds demo accounts in the worker container (C-38). The VAPID pair (P3-07, SECURITY §7):
   // the worker alone signs Web Push; the web process subscribes with the public key built into the client and its
   // boot refuses the private key (src/server/boot.ts `vapidKeyProblem`).
