@@ -128,16 +128,22 @@ describe("[IC-5] a shop's tax number", () => {
     }
   });
 
+  const input = {
+    applicationId: "0193a5c0-0000-7000-8000-000000000001",
+    plan: "lifetime",
+    startsOn: "2026-12-29",
+    expiresOn: null,
+    payment: { amountPence: 100, method: "cash", reference: null, paidOn: "2026-12-29" },
+    template: "cafe",
+    tagUid: "04AABBCCDDEEFF",
+  };
+
+  it("[P5-14] the application's id is read in lower case, as the database has it", () => {
+    const upper = { ...input, applicationId: input.applicationId.toUpperCase() };
+    expect(ACTIVATION_INPUT.parse(upper).applicationId).toBe(input.applicationId);
+  });
+
   it("[IC-5] is optional when a shop is approved", () => {
-    const input = {
-      applicationId: "0193a5c0-0000-7000-8000-000000000001",
-      plan: "lifetime",
-      startsOn: "2026-12-29",
-      expiresOn: null,
-      payment: { amountPence: 100, method: "cash", reference: null, paidOn: "2026-12-29" },
-      template: "cafe",
-      tagUid: "04AABBCCDDEEFF",
-    };
     expect(ACTIVATION_INPUT.parse(input).taxNumber).toBeNull();
     expect(ACTIVATION_INPUT.parse({ ...input, taxNumber: "" }).taxNumber).toBeNull();
     expect(ACTIVATION_INPUT.parse({ ...input, taxNumber: "ab 123" }).taxNumber).toBe("AB123");
