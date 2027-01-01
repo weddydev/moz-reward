@@ -14,6 +14,7 @@ import {
   wipePoint,
   wipeRadius,
 } from "./wipe";
+import { setWipePlayer } from "./wipe-player";
 
 /**
  * The app's card → shop gold wipe (PD-08, DESIGN §7.3), the reference's phone script spread over a real
@@ -39,6 +40,7 @@ let sparksTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function registerWipeStage(el: HTMLElement | null): void {
   stage = el;
+  setWipePlayer({ liftCover, openWipe, returnWipe, settleWipe, startWipe, wipeBack });
 }
 
 /** A plain left click (a modified one opens a new tab and plays nothing). */

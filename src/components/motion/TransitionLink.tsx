@@ -5,7 +5,7 @@ import { useNoPrefetch } from "@/components/ui/read-only";
 import { type Hero, setHero } from "@/lib/motion/hero-handoff";
 import { setNavIntent } from "@/lib/motion/nav-intent";
 import { NAV, type NavType, tabTransitionTypes } from "@/lib/motion/route-transitions";
-import { startWipe, wipeBack } from "@/lib/motion/wipe-stage";
+import { wipePlayer } from "@/lib/motion/wipe-player";
 import { rememberOpenedCard } from "@/lib/opened-card";
 import { ownDocumentClick } from "./own-document";
 
@@ -56,9 +56,9 @@ export function TransitionLink({
         if (hero) setHero(e.currentTarget.href, hero);
         if (wipe === "open") {
           rememberOpenedCard(e.currentTarget.href);
-          startWipe(e.currentTarget.href, e, e.currentTarget);
+          wipePlayer()?.startWipe(e.currentTarget.href, e, e.currentTarget);
         }
-        if (wipe === "back") wipeBack(e.currentTarget.href, e, e.currentTarget);
+        if (wipe === "back") wipePlayer()?.wipeBack(e.currentTarget.href, e, e.currentTarget);
       }}
     />
   );
