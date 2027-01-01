@@ -614,6 +614,34 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     expect(await listingPhotosToResync(SYS, ago(2 * H), ago(H))).not.toContain(released);
   });
 
+  it.each(["offer_banner", "logo"] as const)(
+    "[P5-14] a released %s is not a listing photo: the resync leaves it alone",
+    async (purpose) => {
+      const shop = await makeShop();
+      const id = newId();
+      const at = ago(H / 2);
+      await db()
+        .insert(uploads)
+        .values({
+          id,
+          shopId: shop.id,
+          purpose,
+          contentType: "image/png",
+          size: 1_000,
+          status: "ready",
+          expiresAt: at,
+          etag: '"e"',
+          submittedAt: at,
+          processedAt: at,
+          releasedAt: at,
+          variants: [
+            { format: "webp", width: 64, height: 64, key: `public/shops/${shop.id}/${id}.webp` },
+          ],
+        });
+      expect(await listingPhotosToResync(SYS, ago(H), new Date())).not.toContain(id);
+    },
+  );
+
   it("[P4-10] a watermark in the future (clock jump) falls back to the first-sweep window rather than skipping", async () => {
     const s = await seller();
     const photo = await readyPhoto(s.scope);

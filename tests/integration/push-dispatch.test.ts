@@ -8,6 +8,7 @@ import { londonDate, londonInstant } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  accounts,
   adminMembers,
   announcements,
   shopNotices,
@@ -373,6 +374,16 @@ describe("[P5-14] a team account's session without its second factor gets no pus
     const { job } = await transactionalNotice(shop.id, [userId]);
     expect(await run(job, NOON)).toMatchObject({ sent: 2 });
     for (const p of phones) expect(pushedTo(p.endpoint)).toHaveLength(1);
+  });
+
+  it("an account with a password but no team row is a customer: it still gets push (decided 1 Jan)", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    await db().insert(accounts).values({ userId, providerId: "credential", accountId: userId });
+    const phone = await device(userId);
+    const { job } = await transactionalNotice(shop.id, [userId]);
+    expect(await run(job, NOON)).toMatchObject({ sent: 1 });
+    expect(pushedTo(phone.endpoint)).toHaveLength(1);
   });
 
   it("asked again at the send and for the marketing cap: a waiting delivery isn't live, and no place is used", async () => {
