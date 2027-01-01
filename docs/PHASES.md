@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 08:13 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 08:32 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -86,7 +86,13 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] One locked test account for Google's reviewers (W7) · **in work**: design security-checked 30 Dec and revised (`docs/plans/review-account.md`); Badshah chose "on only around each Play submission" (A10). Part 1 of 5 **built** (31 Dec: migration 0168, the fixed rows and the seal, `wip/fu-B-review`); next: part 2, the sign-in and session walls
+- [ ] One locked test account for Google's reviewers (W7) · B · **in work**, 4 of 5 parts built on `wip/fu-B-review`, nothing live; Badshah chose "on only around each Play submission"
+  - [ ] Part 1: the fixed account, shop and listings, and the seal on them · **built**
+  - [ ] Part 2: the sign-in and its session limits · **built**
+  - [ ] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · **built**
+  - [ ] Part 4: what the account may do, and the test shop hidden from everyone else · **built**
+  - [ ] Part 5: the sign-in page · **open**, next
+  - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
 
 **Free, nobody has started**

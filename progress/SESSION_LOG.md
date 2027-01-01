@@ -1,3 +1,10 @@
+## 2027-01-01 (08:32 IST) — lane B — W7 parts 3 and 4 built (autopilot, 31 Dec 23:45 to 08:32)
+- On `wip/fu-B-review` `ec8ef361`: 3b clean-up and refresh, 3c the card, the six points of the review of 3a and 3b, 4a the action list, 4b the wall, 4c the missing tests. Last runs: review-* 139 passed, neighbours 631, 572 and 388 passed, `db:release-check` PASS.
+- `security-reviewer` on 3a and 3b: PASS, one MEDIUM (switching off could destroy evidence of a misused login) and five LOW, all fixed, test first where a behaviour changed.
+- Red CI on `cb95c9cb`, `f9f9228b` and `0b496d71`: mail tests using `*.invalid`, a cached Market page, the month change (KI-402). Fixed; CI 53071033750 (`c738d66b`) and 53074670380 (`85c89303`) green.
+- Found and fixed in our own work: offers feed 29 → 304 ms by the new policies (31 ms now); the reviewer's empty Market; the delete page asking for an email sign-in. Open: Market near me, 342 to 421 ms against main's 305 to 352 at scale.
+- NOT VERIFIED: CI 53079429951 on `ec8ef361`, the screens in a browser. Next: PROGRESS lane B "Next (exact)", step 1.
+
 ## 2027-01-01 (01:13 IST) — lane B — W7 parts 2 and 3a (autopilot)
 - Part 2: reviewers' sign-in endpoint and session walls; new test and 20 neighbours 268 passed, `pnpm check` 7,782 passed.
 - `security-reviewer` on parts 1 and 2: PASS, one MEDIUM (a hash of the empty string opened the sign-in to a blank code) and one LOW (rotation wording), both fixed, the MEDIUM test first.
