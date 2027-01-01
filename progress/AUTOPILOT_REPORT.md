@@ -34,6 +34,8 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - In work
 ### Done
 - Before the run, same evening: the server's deploy and backup scripts updated and checked; two test mails sent from production, one per provider, both accepted
+- **Production runs `v0.1.3` since 22:58**, still behind the maintenance page: backups now raise alerts, and a deploy notices a worker that doesn't stay up. Every check passed, staging untouched
+- Audit of everything that still keeps P5 open (`docs/plans/p5-close.md`, comes with `wip/fu-A-closing`)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -41,7 +43,9 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 ### Decisions to review
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
-- none
+- **May the launch-day and client lines (T-2, T-24, T-26, T-28, T-29) move to a launch list, so that P5-14 and phase 5 can close before the launch?** Today P5-14 needs "no temporary line open", and some of those close only at the launch itself, which needs P5-14. Suggested: yes. Nothing changed yet
+- **T-23, T-32 and T-33 still say that staging gets reset and leaves demo mode; your rule of 28 Dec says that staging stays as it is.** Suggested: the rule wins, the three lines are closed. Nothing changed yet
+- **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
 ### Awaiting sign-off
 - none
 
