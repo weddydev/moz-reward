@@ -3894,3 +3894,10 @@ Left off: P3-14 waits on P2-16 (criteria 1, 3, 4, 6, 8, 11, D13) and H-67; next 
 - The provider powered the VPS off and on twice on 29 Dec (22:02, 23:04 UTC); Badshah is asked.
 - Next: W5's red CI, then F's screens; the server work goes on after lane B's release.
 - 15:08, talha.syed: the large load test is skipped (DECISIONS 30 Dec); C-221 and C-304 closed as not done, production's limit NOT VERIFIED.
+
+## 2027-01-01 (17:39 IST) — lane A — the eleventh to thirteenth batch live on staging
+- Merge `e18589b1a` of `f8ff8526c` (CI 53102616051; main CI 53134864033, Deploy 53135291798, all green); only `FOLLOWUPS.md` conflicted, both sides kept
+- Staging after it: no error or restart, synthetic check passes, 18 addresses as before, photos the same, rows not lower. NOT VERIFIED: signed-in pages, Sentry
+- Worker watch built on `wip/fu-A-workerwatch` `bf5fee535`: 7 tests red first, then 319 of 319. NOT VERIFIED: its CI 53135818557, a real Deploy with it
+- H-153: Mailjet proposed (sources read by an agent; the logo and untouched links not proven)
+- Next: PROGRESS lane A "Next (exact)" (1), production with `e18589b1a`

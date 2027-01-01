@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 15:21 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 17:39 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -49,7 +49,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [x] First deploy, behind the maintenance page · up since 1 Jan, 12:08; website, staging and data unaffected
-  - [ ] Production's background worker runs (mails, alerts, clean-up) · it stops at its start, two settings were missing; the fix is **built**, comes with the next release
+  - [ ] Production's background worker runs (mails, alerts, clean-up) · two settings were missing; the fix is on main and staging since 1 Jan, production's next deploy brings it: **next step**
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
@@ -74,17 +74,18 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), eighth batch, security and privacy, 2 of 5 items, one needed only a test (two need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
 - [x] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · on staging 1 Jan (`c5e5bccd7`), public pages checked
-- [ ] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, checked, CI green; goes live in one release with the twelfth, **approved 1 Jan**, next release
-- [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **approved 1 Jan**, next release
-- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built**, both reviews and the full check passed 1 Jan; lands in the same release, with the worker's fix; its new CI is running
-- [ ] Staging's old certificate retired (last part of the server work) · **built**, checked; goes live in the same release, **approved 1 Jan**, next release; then deleting the old files and keys
-- [ ] Follow-ups from the top of the list (W6), first batch · 104 is **built** (twelfth batch); 395 is left, after lane B's W7
+- [x] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · on staging 1 Jan (`e18589b1a`), public pages checked
+- [x] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · on staging 1 Jan (`e18589b1a`), public pages checked
+- [x] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · on staging 1 Jan (`e18589b1a`), public pages checked
+- [ ] Staging's old certificate retired (last part of the server work) · code on staging 1 Jan (`e18589b1a`); **open**: deleting the old files and keys
+- [ ] A deploy fails when the background worker doesn't stay up · **built** 1 Jan (`wip/fu-A-workerwatch`), its CI and review are next
+- [ ] Follow-ups from the top of the list (W6), first batch · 395 is left, after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
   - [x] Owners are told when an owner is added, demoted or removed (182) · on staging 31 Dec
   - [x] Demo sign-in check covers every team account (109) · on staging 31 Dec
   - [ ] Signing in with a code while an old session lingers (395) · **open**
-  - [ ] Closed staff invites lose the email address after 30 days (104) · **built**, in the twelfth batch
+  - [x] Closed staff invites lose the email address after 30 days (104) · on staging 1 Jan (`e18589b1a`), public pages checked
 
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
