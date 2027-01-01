@@ -27,11 +27,11 @@ This is your chance to use everything before real customers do. You don't need a
 | C4 | Fill in a made-up name and the number `07400 123456`. Tick "I am 13 or over" and "I agree to the Terms of Use". Tap **Join** at the bottom | "You're a member". Further down, a member card with a Member ID like `K7Q-42M` | ☐ |
 | C5 | Tap **Request points**. On the computer, do step S3 | "Request sent". After step S3, "Gold added" opens on the phone by itself. Tap **Done** | ☐ |
 | C6 | Repeat C5 until a reward is ready | "Your reward is ready", with the reward's name | ☐ |
-| C7 | Tap the reward, then **Redeem**. On the computer, do step S4 | A 6-character code, then "Redeemed" | ☐ |
-| C8 | On the shop's page, rate your visit with **2 stars**. Write a short note and tap **Send to the shop** | A question with two buttons of the same size, **Send to the shop** and **Skip**. Then "We heard you" | ☐ |
-| C9 | Open **Offers** and save one offer | The offer is in **Saved offers** | ☐ |
+| C7 | On the shop's page, tap **Open your Gold Vault**. Under **Rewards ready**, tap **Redeem**, then **Redeem** once more. On the computer, do step S4 | A 6-character code. After step S4: "Redeemed. Enjoy your reward." | ☐ |
+| C8 | On the shop's page, tap **Rate your visit**, choose **2 stars** and tap **Submit rating**. Write a short note and tap **Send to the shop** | A question with two buttons of the same size, **Send to the shop** and **Skip**. Then "We heard you" | ☐ |
+| C9 | Open **Offers** and tap the heart on one offer. Then tap **Your saved and claimed offers** at the top | The offer is under **Saved** | ☐ |
 | C10 | Open **Market** and look at one item | The item opens. A note says that the Market's rules are still drafts | ☐ |
-| C11 | Play one round of **Stack the Gold** | The game runs smoothly and shows your score | ☐ |
+| C11 | Open **Wallet**. Under **Stack the Gold**, tap **Play**, then **Play** again. Tap the screen to drop each gold bar | The game runs smoothly. At the end it shows how many bars you stacked | ☐ |
 | C12 | Open **Me**, then **Privacy and data**. Only look, don't delete | You can download your data or delete your account | ☐ |
 | C13 | Add the app to your home screen and open it from there. Android: Chrome's menu, **Install app**. iPhone: **Share**, **Add to Home Screen** | A Moz Rewards icon. The app opens full screen | ☐ |
 
@@ -44,11 +44,11 @@ After C8 the app may also offer **Post on Google**. Please don't post: your test
 | S1 | Open https://staging.mozrewards.com/staff/sign-in. Sign in as **staff**: email, password, 6-digit code | The shop's **Overview** | ☐ |
 | S2 | Open **QR & NFC kit**. Under **A5 poster**, tap **Download PDF** and open the file | A poster with your shop's QR code, large enough to scan (for step C1) | ☐ |
 | S3 | After step C5, open **Requests**. Tap **Approve**, type `25` as the amount and tap **Confirm and issue** | A receipt. Tap **Done**: the request is now under **Approved today** | ☐ |
-| S4 | After step C7, find the confirm box in **Requests**. Choose **Reward**, type the customer's code, and the Member ID if it asks. Tap **Confirm** | "Redeemed" | ☐ |
+| S4 | After step C7, find **Redeem a code** at the top of **Requests**. Leave it on **Reward**. Type the customer's code, and the Member ID if it asks. Tap **Confirm** | "Redeemed", with the reward's name | ☐ |
 | S5 | Type the same code again | "Already redeemed" | ☐ |
-| S6 | Ask for points on the phone once more. Tap **Reject** and pick a reason | The phone says that the request was rejected | ☐ |
-| S7 | Ask for points on the phone once more. Approve it with an amount **above the staff limit** we sent you | The request moves to **Awaiting owner**. Staff can't approve it. Leave it there for step O2 | ☐ |
-| S8 | Open **Customers** and find your customer | Their visits and progress | ☐ |
+| S6 | Ask for points on the phone once more. Tap **Reject**, pick a reason and tap **Reject request** | The request is gone. On the phone, tap the bell at the top: "Request declined" | ☐ |
+| S7 | Ask for points on the phone once more. Tap **Approve**, type the **higher amount** we sent you and tap **Send to the owner** | The request is now under **Awaiting owner**, and staff can't approve it. Leave it there for step O2 | ☐ |
+| S8 | Open **Customers** and tap your customer | Their visits, what they spent, and their progress to the next reward | ☐ |
 | S9 | Sign out | The sign-in page | ☐ |
 
 ## Part 3: The shop owner (computer, about 20 minutes)
@@ -56,15 +56,15 @@ After C8 the app may also offer **Post on Google**. Please don't post: your test
 | Step | Do this | You should see | OK |
 |---|---|---|---|
 | O1 | Sign in as the **owner** | **Overview**, and more pages in the menu than staff had | ☐ |
-| O2 | Open **Requests**, then **Awaiting owner**. Approve the request from step S7 | It is approved, and the phone's gold goes up | ☐ |
-| O3 | Open **Feedback** and answer the rating from step C8 | Your reply stands under it. There is no button to delete the feedback or to send a reward | ☐ |
-| O4 | Open **Offers** and create an offer that ends tomorrow | The offer shows on your test shop's page on the phone | ☐ |
-| O5 | End the offer early | It is gone from the phone after you open the page again | ☐ |
-| O6 | Open **Loyalty programme**. Change a reward's text but **don't save** | The preview changes as you type | ☐ |
-| O7 | Open **QR & NFC kit** and download the poster | A page with your QR code, ready to print | ☐ |
-| O8 | Open **Staff** | Your team, each with their points limit | ☐ |
-| O9 | Open **Settings**, change one opening time and save. Then change it back | The shop's page on the phone shows the new time | ☐ |
-| O10 | Open **Analytics** | Today's visits are counted | ☐ |
+| O2 | Open **Requests**, then **Awaiting owner**. Tap **Approve** on the request from step S7, then **Confirm and issue** | A receipt. Tap **Done**. "Gold added" opens on the phone | ☐ |
+| O3 | Open **Feedback** and tap the rating from step C8. Type an answer and tap **Send reply** | Your reply shows beside the rating. There is no button to delete the feedback or to send a reward | ☐ |
+| O4 | Open **Offers** and tap **New offer**. Type a title and a description, set **Valid until** to tomorrow and tap **Publish offer** | The offer is under **Live**, and on your test shop's page on the phone | ☐ |
+| O5 | Tap **End early** beside the offer, then **End offer** | It is gone from the phone after you open the page again | ☐ |
+| O6 | Open **Loyalty programme**. Change the text of the **Main reward** but **don't save** | The preview changes as you type | ☐ |
+| O7 | Open **QR & NFC kit**. Under **A5 poster**, tap **Download PDF** and open the file | A page with your QR code, ready to print | ☐ |
+| O8 | Open **Staff** | Your team. Each staff member has a limit in gold | ☐ |
+| O9 | Open **Settings** and go down to **Opening hours**. Change one time and tap **Save hours**. Then change it back and save again | The shop's page on the phone shows the new time after you open it again | ☐ |
+| O10 | Open **Analytics** | Today's visits are counted under **Visits per day** | ☐ |
 | O11 | Sign out | The sign-in page | ☐ |
 
 ## Part 4: The admin, your own team (computer, about 15 minutes)
@@ -95,7 +95,7 @@ Send us the ticked page, your screenshots, the phone you used, and the answers t
 
 ## For the developers
 
-**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, and a staff, an owner and an admin login. Walk every step once yourselves. **Walked so far** (1 Jan 2027, on a local production build, not on staging): C1 to C6 and S1 to S3. **Not walked yet:** C7 to C13, S4 to S9, and parts 3 and 4. Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
+**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, one live offer (step C9 comes before O4), one item in the Market (C10), and a staff, an owner and an admin login. Send the "higher amount" of step S7 in pounds: the staff limit is in gold (limit 60 at 2 gold per £1: £40). Walk every step once yourselves. **Walked so far** (1 and 2 Jan 2027, on a local production build, not on staging): C1 to C12, S1 to S9 and O1 to O11 (S4 to S9 at phone size). **Not walked yet:** C13 (needs a real phone) and part 4. Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
 
 **Feedback** (S-01). One row per point, sorted in the session that adds it. No names, emails, phone numbers or screenshots in this file: the repository is public.
 
