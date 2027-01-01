@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { ADMIN_REASON } from "@/lib/shop-admin";
-import { SOCIAL_NETWORKS } from "@/lib/social-links";
+import { SOCIAL_LINK_MAX, SOCIAL_NETWORKS } from "@/lib/social-links";
 import {
   type PasskeyStepUpOptions,
   refineStepUpProof,
@@ -74,7 +74,14 @@ export const restoreShopAction = defineAction({
 /** P5-14: one of the shop's social links off its public page. No feed bump: the offers feed shows no links. */
 export const removeShopSocialLinkAction = defineAction({
   name: "admin-shops.remove-social-link",
-  input: z.object({ shopId: uuid, network: z.enum(SOCIAL_NETWORKS), reason }).strict(),
+  input: z
+    .object({
+      shopId: uuid,
+      network: z.enum(SOCIAL_NETWORKS),
+      link: z.string().min(1).max(SOCIAL_LINK_MAX),
+      reason,
+    })
+    .strict(),
   authorize: (_input, p) => requireAdminRole(SHOP_ACTORS, p),
   rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
   handler: (input, scope, { ip }) => removeShopSocialLink(scope, { ...input, ip }),

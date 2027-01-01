@@ -16,7 +16,13 @@ import {
   validateProfile,
   validateQuickPicks,
 } from "@/lib/shop-settings";
-import { SOCIAL_MESSAGES, type SocialLinks, validateSocialLinks } from "@/lib/social-links";
+import {
+  readSocialLinks,
+  SOCIAL_MESSAGES,
+  SOCIAL_NETWORKS,
+  type SocialLinks,
+  validateSocialLinks,
+} from "@/lib/social-links";
 import { londonDate } from "@/lib/time";
 import { readsAsOwner, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -106,14 +112,17 @@ const invalid = (field: string, message: string): AppError =>
   new AppError("VALIDATION", message, { [field]: [message] });
 
 /** One settings write: owner check, locked shop row, the change + audit in one transaction, then the cache drop. */
-async function write<T>(scope: ShopScope, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+async function write<T>(
+  scope: ShopScope,
+  fn: (tx: Transaction, stored: { socialLinks: unknown }) => Promise<T>,
+): Promise<T> {
   ownerOnly(scope);
   const { shopCode, out } = await transaction(scope, async (tx) => {
     const locked = await lockSettingsShop(scope, tx);
     if (!locked) throw new AppError("NOT_FOUND");
     // P2-10: a restricted (or suspended/closed) shop's dashboard is read-only (PRODUCT §15).
     await assertPlanAllows(scope, tx, "dashboard-edit");
-    return { shopCode: locked.shopCode, out: await fn(tx) };
+    return { shopCode: locked.shopCode, out: await fn(tx, locked) };
   });
   await invalidateShopLanding(shopCode);
   return out;
@@ -372,8 +381,8 @@ export async function saveBusinessDetails(
 // ── Social links ────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * fix-qa-1212 Visitor 3: the shop's social links, saved as a whole (a blank field removes that link). Each is turned
- * into the network's canonical https link or refused with that field named (`src/lib/social-links.ts`).
+ * fix-qa-1212 Visitor 3: the shop's social links. Only the networks sent change (a blank one removes that link): a
+ * Settings tab opened before an admin took a link off doesn't put it back (P5-14). Each is turned into the network's canonical https link or refused with that field named (`src/lib/social-links.ts`).
  */
 export async function saveSocialLinks(
   scope: ShopScope,
@@ -382,17 +391,23 @@ export async function saveSocialLinks(
   ownerOnly(scope);
   const checked = validateSocialLinks(input.links);
   if (!checked.ok) throw invalid(checked.field, SOCIAL_MESSAGES[checked.field]);
-  return write(scope, async (tx) => {
-    await updateShopSettings(scope, { socialLinks: checked.value }, tx);
+  return write(scope, async (tx, stored) => {
+    const before = readSocialLinks(stored.socialLinks);
+    const links: SocialLinks = {};
+    for (const network of SOCIAL_NETWORKS) {
+      const link = (input.links[network] === undefined ? before : checked.value)[network];
+      if (link) links[network] = link;
+    }
+    await updateShopSettings(scope, { socialLinks: links }, tx);
     await audit(tx, {
       actor: scope,
       action: "shop.settings.social",
       entity: "shops",
       entityId: scope.shopId,
-      meta: { networks: Object.keys(checked.value).sort() },
+      meta: { networks: Object.keys(links).sort() },
       ip: input.ip,
     });
-    return { saved: true as const, links: checked.value };
+    return { saved: true as const, links };
   });
 }
 

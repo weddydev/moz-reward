@@ -34,6 +34,8 @@ export function ShopSocialLinks({
   const [removing, setRemoving] = useState<SocialNetwork | null>(null);
   // The dialog keeps its words while it closes.
   const [named, setNamed] = useState<SocialNetwork>("website");
+  // The link on screen when Remove was pressed: the server refuses when the owner has changed it since.
+  const [shown, setShown] = useState("");
   const set = SOCIAL_NETWORKS.filter((n) => links[n]);
 
   return (
@@ -71,6 +73,7 @@ export function ShopSocialLinks({
                   aria-label={`Remove ${SOCIAL_LABEL[network]} link`}
                   onClick={() => {
                     setNamed(network);
+                    setShown(links[network] ?? "");
                     setRemoving(network);
                   }}
                   data-testid="social-remove"
@@ -93,7 +96,12 @@ export function ShopSocialLinks({
           setRemoving(null);
         }}
         submit={async (reason) => {
-          const res = await removeShopSocialLinkAction({ shopId, network: named, reason });
+          const res = await removeShopSocialLinkAction({
+            shopId,
+            network: named,
+            link: shown,
+            reason,
+          });
           if (!res.ok) return problemOf(res.error);
           setRemoving(null);
           toast(`${SOCIAL_LABEL[named]} link removed`, "success");
