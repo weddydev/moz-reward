@@ -78,10 +78,16 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - **W7 is live on staging and checked signed out** (22:16); signed-in pages and Sentry are not checked. All six agreed follow-ups are built
 - **The six follow-ups are live on staging since 23:37**, checked signed out
 - H-154 done with Badshah up to its last step: production has a new Google secret
+- All four groups of "after launch" follow-ups built (about 85 lines fixed or closed); the first two in the release that is in CI now, not live
+- That release also holds security fixes: the review found one serious point and four small ones, all fixed and looked at again
+- P5-13: everything provable now is proven, incl. that production refuses a version without green CI. Left: the repo private, at the launch, only with GitHub Pro
+- Five unreliable iPhone/Safari tests fixed, green at GitHub
+- The Market on staging looked at, signed out: fine, photos carry no location data
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none
+- **P6-01, fresh demo shops on production:** steps are written (RUNBOOK §68, with the next release). Waits for the client's yes (H-99), invoice details (H-59), production open to the private list, and your plan, dates and amount per shop
+- **Staging's Market shows a "Disposable vape bundle"**, which our rules forbid: please remove it as admin (H-150)
 ### Decisions to review
 - All three sample listings show the same made-up number, 07700 900123
 - Each Google review that lists something with a photo leaves one item for a moderator to decide, and the decided list shows it
