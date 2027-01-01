@@ -820,6 +820,20 @@ describe("[P0-09] BottomSheet drag", () => {
     expect(dialogs()).toHaveLength(0);
   });
 
+  it("[P5-14] Esc in the middle of a drag leaves nothing of the drag behind, so the exit plays", () => {
+    const { grip, panel } = openSheet();
+    const backdrop = document.querySelector<HTMLElement>(".overlay-backdrop");
+    pointer(grip, "pointerdown", { y: 100, t: 0 });
+    pointer(grip, "pointermove", { y: 140, t: 400 });
+    expect(panel.style.transition).toBe("none");
+    expect(backdrop?.style.transition).toBe("none");
+    key("Escape");
+    expect(dialogs()[0]?.dataset.state).toBe("closing");
+    expect(panel.getAttribute("style") ?? "").toBe("");
+    expect(backdrop?.getAttribute("style") ?? "").toBe("");
+    expect(panel.dataset.dragging).toBeUndefined();
+  });
+
   it("closes on a short fast flick", async () => {
     const { grip } = openSheet();
     pointer(grip, "pointerdown", { y: 100, t: 1000 });

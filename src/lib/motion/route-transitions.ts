@@ -47,20 +47,9 @@ export function vtName(kind: string, id: string | number): string {
 }
 
 /**
- * Typed View Transitions (React passes `types` and uses `view-transition-class`): Chromium 125+, Safari
- * 18.2+. Only the card → page morphs need them; the page enter (`enterKeyframes`) runs everywhere. Mirrors
- * `VT_DOWNGRADE_SCRIPT` (unit-tested together).
- */
-export function hasTypedViewTransitions(win: Window): boolean {
-  const ctor = (win as unknown as { ViewTransition?: { prototype?: object } }).ViewTransition;
-  return (
-    typeof win.document.startViewTransition === "function" &&
-    !!ctor?.prototype &&
-    "types" in ctor.prototype
-  );
-}
-
-/**
+ * Typed View Transitions (React passes `types` and uses `view-transition-class`): Chromium 125+, Safari 18.2+. Only
+ * the card → page morphs need them; the page enter (`enterKeyframes`) runs everywhere.
+ *
  * Inline, before React loads: where View Transitions exist without types (Safari 18.0–18.1), hide
  * `startViewTransition` so React's object-form call can't half-run; React then swaps instantly (it catches
  * the missing API): no morph, and the page still gets its enter animation.
