@@ -100,7 +100,7 @@ export function FraudFlagActions({
 }: {
   flagId: string;
   shopName: string | null;
-  /** The pending state a failed action was in (what Retry asks for again). */
+  /** What failed (Retry asks for it again). */
   failedResolution: FraudResolution | null;
   allowed: FlagActionsAllowed;
 }): React.JSX.Element | null {
@@ -140,7 +140,9 @@ export function FraudFlagActions({
           ? "Reversal requested. The award is reversed in a moment."
           : p.kind === "suspend-staff"
             ? "Suspension requested. The team member loses access in a moment."
-            : "Sent again. It finishes in a moment.",
+            : failedResolution === "shop_contacted"
+              ? "Sending the message again. The shop gets it in a moment."
+              : "Sent again. It finishes in a moment.",
       );
       return null;
     }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { FRAUD_RESOLUTIONS } from "@/lib/fraud/flags";
+import { FRAUD_PENDING_FINAL, FRAUD_RESOLUTIONS } from "@/lib/fraud/flags";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
 import {
   evidenceLines,
+  FAILED_ACTION,
   flagStatus,
   fraudHref,
   parseFraudQuery,
@@ -35,6 +36,13 @@ describe("[P4-08] fraud monitor words", () => {
     });
     expect(flagStatus("dismissed", "dismissed").label).toBe("Dismissed");
     for (const r of FRAUD_RESOLUTIONS) expect(flagStatus("confirmed", r).label).not.toBe("");
+  });
+
+  it("[P5-14] the failed note names every action that can fail, the message to the shop included", () => {
+    expect(Object.keys(FAILED_ACTION).sort()).toEqual(
+      [...Object.keys(FRAUD_PENDING_FINAL), "shop_contacted"].sort(),
+    );
+    expect(FAILED_ACTION.shop_contacted).toBe("sending the message to the shop");
   });
 
   it("terminal outcomes read closed; only the worker's pending states and a failure keep their own tones (P4-C close L4)", () => {

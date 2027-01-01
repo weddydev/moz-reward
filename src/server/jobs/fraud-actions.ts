@@ -1,14 +1,18 @@
 import "server-only";
 import { type Job, UnrecoverableError } from "bullmq";
 import { z } from "zod";
-import { FRAUD_PENDING_FINAL, type FraudPendingResolution } from "@/lib/fraud/flags";
+import {
+  FRAUD_PENDING_FINAL,
+  type FraudFailableResolution,
+  type FraudPendingResolution,
+} from "@/lib/fraud/flags";
 import { REFERRAL_FLAG_RULES } from "@/lib/referrals";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { REVERSAL_REASONS, type ReversalReason } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import { log } from "@/server/log";
-import { notify } from "@/server/notifications/notify";
+import { notificationIdFor, notify } from "@/server/notifications/notify";
 import { reportUnexpected } from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
 import {
@@ -31,6 +35,7 @@ import {
   requestedReversalReason,
   voidGameSession,
 } from "@/server/repos/fraud-monitor";
+import { noticesWrittenAt } from "@/server/repos/notifications";
 import { referralQualifiedBy } from "@/server/repos/referrals";
 import { reverseAwardCore } from "@/server/services/approvals";
 import { audit } from "@/server/services/audit";
@@ -46,21 +51,24 @@ import { alertFlags, recordFlags } from "./fraud-flags";
  *     nothing moves); every target comes from the flag row and is fitted again;
  *  3. finishes it (`reversed`, `staff_suspended`, `session_voided`) with an audit row naming the admin.
  * A failure on the job's last attempt (dead letter) moves the flag to `action_failed`, which the monitor shows with a
- * Retry for the admin owner or support. "Contact shop" has no pending state: its notice is idempotent instead.
+ * Retry for the admin owner or support. "Contact shop" has no pending state: its notice is idempotent instead, and it
+ * fails only while no owner has that notice.
  */
 
 const WORK = systemScope("worker: carry out an admin's action on a fraud flag");
 
 export type FlagActionKind = "reverse" | "staff-suspend" | "contact" | "game-void";
 
-const PENDING: Record<Exclude<FlagActionKind, "contact">, FraudPendingResolution> = {
+/** The state each action waits in, which is also what `action_failed` remembers for its retry. */
+const WAITING: Record<FlagActionKind, FraudFailableResolution> = {
   reverse: "reversal_requested",
   "staff-suspend": "staff_suspension_requested",
   "game-void": "void_requested",
+  contact: "shop_contacted",
 };
 
 export type FlagActionResult =
-  | { skipped: "not-pending" }
+  | { skipped: "not-pending" | "already-sent" }
   | { outcome: "reversed"; alreadyReversed: boolean }
   | { outcome: "staff_suspended"; alreadyInactive: boolean }
   | { outcome: "session_voided"; alreadyVoided: boolean }
@@ -79,9 +87,7 @@ export async function runFlagAction(
   try {
     return await act(kind, payload.flagId, scope);
   } catch (err) {
-    if (kind !== "contact" && isFinalAttempt(job, err)) {
-      await markFailed(PENDING[kind], payload.flagId, err);
-    }
+    if (isFinalAttempt(job, err)) await markFailed(WAITING[kind], payload.flagId, err);
     throw err;
   }
 }
@@ -287,6 +293,24 @@ async function voidSession(
   return { outcome: "session_voided", alreadyVoided };
 }
 
+/** The contact notice's identity: the flag and its closing time, which a retry never changes (so one notice per flag). */
+const contactDedupe = (flag: MonitorFlag): { key: string; createdAt: Date } => ({
+  key: `fraud-contact:${flag.id}`,
+  createdAt: flag.closedAt ?? flag.createdAt,
+});
+
+/** Whether the shop already has this flag's notice (whoever owned the shop when it was written). */
+async function contactSent(tx: Transaction, flag: MonitorFlag): Promise<boolean> {
+  if (flag.shopId === null) return false;
+  const { key, createdAt } = contactDedupe(flag);
+  const rows = await noticesWrittenAt(WORK, tx, {
+    type: "fraud_review",
+    shopId: flag.shopId,
+    createdAt,
+  });
+  return rows.some((r) => r.id === notificationIdFor(key, r.userId));
+}
+
 /**
  * The admin's message to the shop's active owners (M10): in the inbox only (the push body is generic), once per flag
  * (dedupe on the flag id and its closing time). Only the receipt number and the message reach the shop.
@@ -299,6 +323,7 @@ async function contactShop(tx: Transaction, flag: MonitorFlag): Promise<FlagActi
   ) {
     return { skipped: "not-pending" };
   }
+  if (await contactSent(tx, flag)) return { skipped: "already-sent" };
   const receiptNumber =
     flag.entity === "receipt" ? await receiptNumberForWorker(WORK, flag.entityId, tx) : null;
   const owners = await activeOwnersForWorker(WORK, flag.shopId, tx);
@@ -306,7 +331,7 @@ async function contactShop(tx: Transaction, flag: MonitorFlag): Promise<FlagActi
     type: "fraud_review",
     shopId: flag.shopId,
     payload: { shopId: flag.shopId, receiptNumber, message: flag.contactMessage },
-    dedupe: { key: `fraud-contact:${flag.id}`, createdAt: flag.closedAt ?? flag.createdAt },
+    dedupe: contactDedupe(flag),
   });
   return { outcome: "shop_contacted", recipients: owners.length };
 }
@@ -315,22 +340,26 @@ async function contactShop(tx: Transaction, flag: MonitorFlag): Promise<FlagActi
  * Dead letter (M8): a pending action that can't be carried out shows as `action_failed` (retryable). When even that
  * can't be written, the flag stays "in progress" with nothing to press on it, so the developers are told (P4-08 L5); the
  * job's own error is still the one the queue keeps, and Retry of that dead letter on the System page runs the action
- * again (RUNBOOK §38).
+ * again (RUNBOOK §38). A message the shop already has is not a failure, whatever a later run of its job says.
  */
 async function markFailed(
-  pending: FraudPendingResolution,
+  waiting: FraudFailableResolution,
   flagId: string,
   cause: unknown,
 ): Promise<void> {
   try {
     await transaction(WORK, async (tx) => {
-      if (!(await finishFlagAction(WORK, flagId, pending, "action_failed", tx))) return;
+      if (waiting === "shop_contacted") {
+        const flag = await lockFlagForWorker(WORK, flagId, tx);
+        if (!flag || (await contactSent(tx, flag))) return;
+      }
+      if (!(await finishFlagAction(WORK, flagId, waiting, "action_failed", tx))) return;
       await audit(tx, {
         actor: WORK,
         action: "fraud_flag.action_failed",
         entity: "fraud_flag",
         entityId: flagId,
-        meta: { resolution: pending },
+        meta: { resolution: waiting },
       });
     });
   } catch (err) {

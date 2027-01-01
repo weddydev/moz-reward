@@ -72,6 +72,32 @@ export async function insertNotificationsCounted(
   return inserted.length;
 }
 
+/**
+ * The notices of one type a job wrote about a shop at one fixed time (`dedupe.createdAt`, which also picks the
+ * partition): the caller matches the ids against its dedupe key.
+ */
+export async function noticesWrittenAt(
+  scope: SystemScope,
+  tx: Transaction,
+  at: { type: string; shopId: string; createdAt: Date },
+): Promise<{ id: string; userId: string }[]> {
+  return withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: notifications.id, userId: notifications.userId })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.createdAt, at.createdAt),
+            eq(notifications.type, at.type),
+            eq(notifications.shopId, at.shopId),
+          ),
+        ),
+    tx,
+  );
+}
+
 /** The ids among `userIds` who are current members or active staff of the scope's shop. */
 export async function shopAudience(
   scope: ShopScope,

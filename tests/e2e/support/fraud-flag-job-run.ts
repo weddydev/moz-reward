@@ -1,5 +1,5 @@
 /**
- * P4-08 step G: the worker's step for one fraud flag's pending action (reverse, staff suspension, game void), for
+ * P4-08 step G: the worker's step for one fraud flag's action (reverse, staff suspension, game void, contact), for
  * `admin-fraud.spec.ts`. The E2E server runs no worker and the web process has no worker pool (P0-20), so the real job
  * (`runFlagAction`, src/server/jobs/fraud-actions.ts) runs here in its own Node process with the worker's pools, as
  * the admin who asked (their live role), first attempt, exactly as the worker would take the outbox row. Usage:
@@ -18,6 +18,7 @@ const KIND: Record<string, FlagActionKind> = {
   reversal_requested: "reverse",
   staff_suspension_requested: "staff-suspend",
   void_requested: "game-void",
+  shop_contacted: "contact",
 };
 
 async function main(): Promise<void> {

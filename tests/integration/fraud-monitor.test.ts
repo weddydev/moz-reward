@@ -735,6 +735,87 @@ describe("[P4-08] fraud monitor: contact the shop (M10)", () => {
     const item = await loadInboxItem(mintCustomerScope({ userId: w.owner.id }), rows[0]?.id ?? "");
     expect(item?.body).toBe("Please call us about receipt checks.");
   });
+
+  it("[P5-14] an undelivered message shows as failed; a retry needs no step-up and the shop gets it once", async () => {
+    const w = await world();
+    const asker = await admin("support");
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    const message = "Please call us about receipt checks.";
+    await contactFraudFlagShop(asker, { flagId: f.id, message, ip: IP });
+    const closedAt = (await flagRow(f.id))?.closedAt;
+    expect(closedAt).toBeInstanceOf(Date);
+
+    // The asking admin lost the role: the worker refuses, and the last attempt records the failure.
+    await db()
+      .update(adminMembers)
+      .set({ role: "finance" })
+      .where(eq(adminMembers.userId, asker.userId));
+    await expect(runFlagAction("contact", { flagId: f.id }, asker, FINAL)).rejects.toThrow();
+    expect(await flagRow(f.id)).toMatchObject({
+      status: "confirmed",
+      resolution: "action_failed",
+      failedResolution: "shop_contacted",
+      contactMessage: message,
+      closedAt,
+    });
+    expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(0);
+    const [failure] = await audits("fraud_flag.action_failed", f.id);
+    expect(failure?.meta).toEqual({ resolution: "shop_contacted" });
+    // While it is failed, a replay of the old job sends nothing.
+    expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+      skipped: "not-pending",
+    });
+
+    const moderator = await admin("moderator");
+    const retry = { flagId: f.id, sessionId: undefined, ip: IP };
+    expect((await appError(() => retryFraudFlagAction(moderator, retry))).code).toBe("FORBIDDEN");
+    expect((await readFraudFlagDetail(support, f.id)).fits.retry).toBe(true);
+    expect(await retryFraudFlagAction(support, retry)).toEqual({ resolution: "shop_contacted" });
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+      contactMessage: message,
+      closedAt,
+    });
+    expect(await jobsFor("flag-contact", f.id)).toHaveLength(2);
+
+    // The retry's job, its replay and the old dead letter retried from the System page: one notice, one push job.
+    expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+      outcome: "shop_contacted",
+      recipients: 1,
+    });
+    for (let i = 0; i < 2; i += 1)
+      expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+        skipped: "already-sent",
+      });
+    const rows = await noticesFor("fraud_review", w.owner.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.createdAt).toEqual(closedAt);
+    const pushes = await db().select().from(outbox).where(eq(outbox.jobName, "push-system"));
+    expect(
+      pushes.filter((p) => JSON.stringify(p.payload).includes(rows[0]?.id ?? "-")),
+    ).toHaveLength(1);
+  });
+
+  it("[P5-14] a message the shop already has never turns into a failure", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    await contactFraudFlagShop(support, { flagId: f.id, message: "Please call us.", ip: IP });
+    await runFlagAction("contact", { flagId: f.id }, support, FIRST);
+    expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(1);
+    await db()
+      .update(adminMembers)
+      .set({ role: "finance" })
+      .where(eq(adminMembers.userId, support.userId));
+    await expect(runFlagAction("contact", { flagId: f.id }, support, FINAL)).rejects.toThrow();
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+    });
+    expect(await audits("fraud_flag.action_failed", f.id)).toHaveLength(0);
+  });
 });
 
 describe("[P4-08] fraud monitor: void a game session (C-307, H3: no claw-back)", () => {

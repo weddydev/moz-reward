@@ -1174,8 +1174,10 @@ void runs as a worker job (`fraud:flag-reverse`, `fraud:flag-staff-suspend`, `fr
   current owner/support retries), the team member became an owner (Shops → suspend shop) or is no longer on that
   shop's team (nothing more to do), the receipt or game session is gone or no longer scored. Leave the flag as
   "Action failed" and note what you did in SESSION_LOG.
-- **Contact shop** closes the flag at once; a failed `fraud:flag-contact` job is retried from the System page (the
-  notice can't be sent twice).
+- **Contact shop** closes the flag at once ("Shop contacted"). If the notice never reached an owner by the job's last
+  attempt, the flag shows "Action failed" with the message kept: fix the cause, then an owner/support admin presses
+  **Retry the action** (no code; the same message, and the notice can't be sent twice). A `fraud:flag-contact` job that
+  failed before this release left its flag at "Shop contacted": retry that one from the System page.
 - Every step is in `/admin/audit` (admin owner): Entity ID = the flag id; the worker's finish is
   `fraud_flag.action_done` with the asking admin in meta.
 

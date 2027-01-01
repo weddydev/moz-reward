@@ -9,7 +9,7 @@ import type { APIRequestContext, Browser, BrowserContext, Page, Request } from "
  * page. The admin owner reverses a receipt flag's award behind a TOTP step-up, the worker's step finishes it and the
  * customer's inbox says so; support suspends a team member (step-up), contacts the shop and suspends the customer; a
  * moderator gets the review outcomes only and dismisses with a note; a second admin's dismissal makes the first one's
- * void a CONFLICT; an `action_failed` flag shows its state and Retry. The Overview's Fraud flags tile (owner,
+ * void a CONFLICT; an `action_failed` flag (a void, a message to the shop) shows its state and Retry. The Overview's Fraud flags tile (owner,
  * moderator; never finance). Screenshots of the list and the flag page at 320 and 1440 (.artifacts/screens/P4-08).
  * Every server rule, refusal and audit row: tests/integration/fraud-monitor.test.ts, tests/authz/fraud.authz.test.ts.
  */
@@ -20,7 +20,7 @@ type Seed = {
   shopId: string;
   shopName: string;
   receiptNumber: number;
-  flags: { receipt: string; staff: string; game: string; failed: string };
+  flags: { receipt: string; staff: string; game: string; failed: string; failedContact: string };
 };
 
 async function customerContext(
@@ -350,6 +350,41 @@ test.describe("[P4-08] fraud monitor", () => {
     await expect(page.getByTestId("fraud-flag-status")).toHaveText("Game voided", {
       timeout: SERVER_MS,
     });
+    await expect(page.getByTestId("fraud-retry")).toHaveCount(0);
+  });
+
+  test("[P5-14] a message that never reached the shop shows as failed; support sends it again with no code", async ({
+    page,
+    browser,
+    baseURL,
+    signInAs,
+    shoot,
+  }) => {
+    const customer = await customerContext(browser, baseURL ?? "");
+    await customer.context.close();
+    const seed = await seedFlags(page.request, customer.userId);
+    await signInAs("admin_support");
+    await page.goto(`/admin/fraud/${seed.flags.failedContact}`);
+    await expect(page.getByTestId("fraud-failed-note")).toContainText(
+      "sending the message to the shop",
+      { timeout: SERVER_MS },
+    );
+    await expect(page.getByTestId("fraud-flag-status")).toHaveText("Action failed");
+    const message = page.getByTestId("fraud-contact-message");
+    await expect(message).toHaveText("Please check last week's receipts.");
+    await shoot("fraud-contact-failed", { fullPage: true });
+    await page.getByTestId("fraud-retry").click();
+    await expect(
+      toasts(page).getByText("Sending the message again.", { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByTestId("fraud-flag-status")).toHaveText("Shop contacted");
+    runJob(seed.flags.failedContact);
+    await page.reload();
+    await expect(page.getByTestId("fraud-flag-status")).toHaveText("Shop contacted", {
+      timeout: SERVER_MS,
+    });
+    await expect(message).toHaveText("Please check last week's receipts.");
+    await expect(page.getByTestId("fraud-failed-note")).toHaveCount(0);
     await expect(page.getByTestId("fraud-retry")).toHaveCount(0);
   });
 

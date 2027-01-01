@@ -370,7 +370,7 @@ export const fraudFlags = pgTable(
     /** The pending resolution an `action_failed` flag retries (kept by the guard, never by a caller). */
     failedResolution: fraudFlagResolution(),
     resolvedBy: uuid().references(() => users.id, { onDelete: "set null" }),
-    /** "Contact shop": the admin's plain-text message (≤ 500), set once with `shop_contacted`. */
+    /** "Contact shop": the admin's plain-text message (≤ 500), set once with `shop_contacted`; a failed one keeps it. */
     contactMessage: text(),
     /** C-101: when the `fraud.flag` ops alert went out (a retry alerts only while this is null). */
     alertedAt: tz(),
@@ -395,7 +395,8 @@ export const fraudFlags = pgTable(
       "fraud_flags_resolution_shape",
       sql`(${t.resolution} IS NULL OR ${t.status} <> 'open')
           AND (${t.resolution} IS DISTINCT FROM 'dismissed' OR ${t.status} = 'dismissed')
-          AND (${t.contactMessage} IS NULL OR (${t.resolution} = 'shop_contacted'
+          AND (${t.contactMessage} IS NULL OR ((${t.resolution} = 'shop_contacted' OR (${t.resolution} = 'action_failed'
+                    AND ${t.failedResolution} IS NOT DISTINCT FROM 'shop_contacted'))
                AND char_length(${t.contactMessage}) BETWEEN 1 AND ${sql.raw(String(FRAUD_CONTACT_MESSAGE_MAX))}
                AND btrim(${t.contactMessage}) <> ''
                AND ${t.contactMessage} !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F]'))`,

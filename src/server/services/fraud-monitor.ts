@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import {
   FRAUD_CONTACT_MESSAGE_MAX,
-  type FraudPendingResolution,
+  type FraudFailableResolution,
   suspendCustomerFits,
 } from "@/lib/fraud/flags";
 import { FRAUD_RULES } from "@/lib/fraud/rules";
@@ -45,7 +45,7 @@ import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
  * (dismiss, confirm) and the customer suspension (P2-13 block, one transaction) finish here; a reversal, a staff
  * suspension and a game-session void go to the worker as `{ flagId }` through a pending state, which the worker
  * finishes or fails (`action_failed`, retryable to the same pending state). "Contact shop" closes the flag here and the
- * worker delivers the in-app notice. The database is the wall behind each rule: the narrowed flag policy, the column
+ * worker delivers the in-app notice (or fails it the same way). The database is the wall behind each rule: the narrowed flag policy, the column
  * grants and `fraud_flags_resolve_guard` (per role, M8).
  */
 
@@ -92,14 +92,15 @@ const SEVERITIES: readonly FlagSeverity[] = ["low", "medium", "high"];
 const uuid = z.uuid();
 const isoDay = z.iso.date();
 
-/** The worker's job for each pending state (a retry asks for the same one again). */
-const PENDING_JOB = {
+/** The worker's job for each action that can fail (a retry asks for the same one again). */
+const RETRY_JOB = {
   reversal_requested: "flag-reverse",
   staff_suspension_requested: "flag-staff-suspend",
   void_requested: "game-void",
-} as const satisfies Record<FraudPendingResolution, string>;
-/** The step-up each pending state needs (reversal and staff suspension; a void needs none). */
-const PENDING_STEP_UP: Partial<Record<FraudPendingResolution, FraudFlagStepUpTarget["purpose"]>> = {
+  shop_contacted: "flag-contact",
+} as const satisfies Record<FraudFailableResolution, string>;
+/** The step-up each retry needs (reversal and staff suspension; a void or a message needs none). */
+const RETRY_STEP_UP: Partial<Record<FraudFailableResolution, FraudFlagStepUpTarget["purpose"]>> = {
   reversal_requested: "fraud-reverse",
   staff_suspension_requested: "fraud-staff-suspend",
 };
@@ -601,18 +602,19 @@ export async function voidFraudFlagGameSession(
 }
 
 /**
- * Retries a failed action (M8): back to the pending state the database recorded (`failed_resolution`) with a new job;
- * a reversal or staff suspension needs its step-up again.
+ * Retries a failed action (M8): back to the state the database recorded (`failed_resolution`) with a new job; a
+ * reversal or staff suspension needs its step-up again. A message to the shop goes again as it was written, and the
+ * flag's closing time stays, so the notice keeps its id and reaches the shop once.
  */
 export async function retryFraudFlagAction(
   scope: AdminScope,
   input: { flagId: string; sessionId: string | undefined } & Ip,
-): Promise<{ resolution: FraudPendingResolution }> {
+): Promise<{ resolution: FraudFailableResolution }> {
   return onFlag(scope, FRAUD_ACTORS, input.flagId, async (tx, flag) => {
-    const pending = flag.failedResolution;
-    if (flag.resolution !== "action_failed" || pending === null || !(pending in PENDING_JOB))
+    const failed = flag.failedResolution;
+    if (flag.resolution !== "action_failed" || failed === null || !(failed in RETRY_JOB))
       throw new AppError("VALIDATION", FRAUD_MESSAGES.notFailed);
-    const resolution = pending as FraudPendingResolution;
+    const resolution = failed as FraudFailableResolution;
     const moved = await resolveMonitorFlag(
       scope,
       flag.id,
@@ -621,7 +623,7 @@ export async function retryFraudFlagAction(
       tx,
     );
     if (!moved) throw new AppError("CONFLICT", FRAUD_MESSAGES.handled);
-    await writeOutbox(scope, tx, "fraud", PENDING_JOB[resolution], { flagId: flag.id });
+    await writeOutbox(scope, tx, "fraud", RETRY_JOB[resolution], { flagId: flag.id });
     await audit(tx, {
       actor: scope,
       action: "fraud_flag.retry",
@@ -630,7 +632,7 @@ export async function retryFraudFlagAction(
       meta: { rule: flag.rule, resolution },
       ip: input.ip,
     });
-    const purpose = PENDING_STEP_UP[resolution];
+    const purpose = RETRY_STEP_UP[resolution];
     if (purpose) await requireStepUp(scope, input.sessionId, flag.id, purpose);
     return { resolution };
   });

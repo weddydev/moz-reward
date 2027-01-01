@@ -1,7 +1,8 @@
 /**
  * How a fraud flag is closed (P4-08 plan §3–4; design check M8). The admin sets the review outcome; the money and
- * team actions go through a pending state the worker finishes (or fails, `action_failed`, retryable). Migration
- * `p4_08_fraud`'s `fraud_flags_resolve_guard` enforces the same transitions per database role.
+ * team actions go through a pending state the worker finishes (or fails, `action_failed`, retryable).
+ * `fraud_flags_resolve_guard` (newest body: migration `p5_14_contact_failed`) enforces the same transitions per
+ * database role.
  */
 export const FRAUD_RESOLUTIONS = [
   "dismissed",
@@ -25,6 +26,12 @@ export const FRAUD_PENDING_FINAL = {
   void_requested: "session_voided",
 } as const satisfies Partial<Record<FraudResolution, FraudResolution>>;
 export type FraudPendingResolution = keyof typeof FRAUD_PENDING_FINAL;
+
+/**
+ * What the worker can fail (→ `action_failed`) and a retry asks for again: the pending states and "Contact shop", which
+ * has no "in progress" of its own (the flag reads "Shop contacted" at once, and failed only if the notice never went).
+ */
+export type FraudFailableResolution = FraudPendingResolution | "shop_contacted";
 
 /** Resolutions any monitor role (owner, support, moderator) may set; the rest are the admin owner's and support's. */
 export const FRAUD_REVIEW_RESOLUTIONS = ["dismissed", "no_action"] as const;
