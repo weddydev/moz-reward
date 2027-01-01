@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 08:39 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 09:07 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -74,8 +74,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
 - [x] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · on staging 1 Jan (`c5e5bccd7`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, checked, CI green; goes live in one release with the twelfth, **waits for talha.syed's yes**
-- [ ] Staging's old certificate retired (last part of the server work) · **built**, reviewed, CI green; left: landing (**waits for talha.syed's yes to a third release today**), then deleting the old files and keys
-- [ ] Follow-ups from the top of the list (W6), first batch · **in work**: 395 and 104 are left, both after lane B's W7
+- [ ] Staging's old certificate retired (last part of the server work) · **built**, checked; goes live in the same release, **waits for talha.syed's yes**; then deleting the old files and keys
+- [ ] Follow-ups from the top of the list (W6), first batch · 104 is **built** (twelfth batch); 395 is left, after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
   - [x] Owners are told when an owner is added, demoted or removed (182) · on staging 31 Dec
@@ -98,7 +98,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **waits for talha.syed's yes**
-- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built** (1 Jan); left: last review, full check, CI, then landing after the release that waits
+- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built**, both reviews and the full check passed 1 Jan; left: CI, then landing after the release that waits
 - [ ] "After launch" follow-ups (W9)
 
 ### Before real customers and shops

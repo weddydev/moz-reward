@@ -1,3 +1,10 @@
+## 2027-01-01 (09:07 IST) — lane A — eleventh, twelfth and thirteenth batch built (autopilot, 31 Dec 23:41 to 09:07)
+- `wip/fu-A-batch12` `7e2f65e06` = certificate clean-up + eleventh + twelfth batch: `gate:task` PASS 08:12 (7828 unit, 9404 integration, 194 E2E), CI 53075413164 green, all security reviews without BLOCK or HIGH. Not landed: waits for talha.syed's answers.
+- `wip/fu-A-batch13` `a641b5f6f`: deploy and rollback fixes, headers on built files; `gate:task` PASS 09:05, two security reviews, CI 53083118076 queued.
+- The eleventh batch's red CI was first taken for a slow browser; it was a real fault (the gilded edge faded under reduced motion), fixed in `d4d2e357d`, `molten.spec` 38 of 38.
+- KI-402 (month change) cost one gate run; lane B's fix taken over. About two hours lost (04:31 to 06:39): a helper stopped without reporting.
+- NOT VERIFIED: a real restore with the new rules, the new `deploy.yml` in a real Deploy or rollback, signed-in pages on staging, Sentry.
+
 ## 2027-01-01 (08:32 IST) — lane B — W7 parts 3 and 4 built (autopilot, 31 Dec 23:45 to 08:32)
 - On `wip/fu-B-review` `ec8ef361`: 3b clean-up and refresh, 3c the card, the six points of the review of 3a and 3b, 4a the action list, 4b the wall, 4c the missing tests. Last runs: review-* 139 passed, neighbours 631, 572 and 388 passed, `db:release-check` PASS.
 - `security-reviewer` on 3a and 3b: PASS, one MEDIUM (switching off could destroy evidence of a misused login) and five LOW, all fixed, test first where a behaviour changed.
