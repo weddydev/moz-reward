@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 21:44 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 21:52 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -81,12 +81,13 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · on staging 1 Jan (`e18589b1a`), public pages checked
 - [ ] Staging's old certificate retired (last part of the server work) · code on staging 1 Jan (`e18589b1a`); **open**: deleting the old files and keys
 - [ ] A deploy fails when the background worker doesn't stay up · on main and staging since 1 Jan, 21:30; its part on the server comes with production's next deploy
-- [ ] Follow-ups from the top of the list (W6), first batch · 395 is left, after lane B's W7
+- [ ] Follow-ups from the top of the list (W6), first batch · 395, the last one, is **built**
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
   - [x] Owners are told when an owner is added, demoted or removed (182) · on staging 31 Dec
   - [x] Demo sign-in check covers every team account (109) · on staging 31 Dec
-  - [ ] Signing in with a code while an old session lingers (395) · **open**
+  - [ ] Signing in with a code while an old session lingers (395) · **built** 1 Jan: it already worked, a test now proves it; goes out with the Mailjet release
+  - [ ] A Market area abroad that looks like a UK postcode is no longer placed in the UK (507) · **built** 1 Jan, same release
   - [x] Closed staff invites lose the email address after 30 days (104) · on staging 1 Jan (`e18589b1a`), public pages checked
 
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)

@@ -1,3 +1,9 @@
+## 2027-01-01 (21:52 IST) — lane A — waited for W7, two follow-ups built
+- W7 merged by lane B (`44b36b9ee`), main CI 53164570555 green; its Deploy and staging check are lane B's. No freeze started, nothing run on the server.
+- `wip/fu-A-stalesession` `0367ec09c`: 395 (test only, 12 of 12 in `mfa-bypass.test.ts`) and 507's second half (test red first; unit 73, integration 291, types).
+- Window scripts read through: `before.sh` must run again after W7.
+- Next: PROGRESS lane A "Next (exact)" (3b), once lane B's row says staging is checked; then Mailjet (`9cafda9c6`, CI 53157705292) with this branch.
+
 ## 2027-01-01 (21:44 IST) — lane A — batch14 is live on staging
 - CI 53146264063 green on `61293903a` (21:14), merge `878b47ee3`, main CI 53160736890 and Deploy 53161934613 green; `after.sh` 21:43: no error or restart in six containers, page answers as the last release, rows not lower, photos the same, synthetic check passes.
 - H-147 (3) done by Badshah: both restores of production's first backup passed.
