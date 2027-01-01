@@ -101,6 +101,7 @@ authzMatrix("stepUpForTeamAction", {
     return withSession(() =>
       stepUpForTeamAction({
         shopId: w.shopA.id,
+        purpose: "staff-role",
         code: hotp(Buffer.from(ownerSecret, "utf8"), Math.floor(Date.now() / 30_000)),
       }),
     );
