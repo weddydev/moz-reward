@@ -116,7 +116,7 @@ Mostly small text and layout fixes; one round of screenshots at 320, 390 and 144
 
 - **37a** Join form: better phone keyboard, clearer date hints, locked after a refusal · S
 - **37b** Join: Back closes the page and loses input; welcome card returns on refresh · M
-- **37c** Shop page heading breaks badly on the narrowest phones · S
+- ~~**37c** Shop page heading breaks badly on the narrowest phones · S~~ done (P1-B close; checked 2 Jan)
 - **80** A shop logo that fails to load shows a broken image · S
 - **82** "Recent receipts" icon shows a dollar sign · S
 - **349** Shop page promises a weekly game board even when the shop has none · S
