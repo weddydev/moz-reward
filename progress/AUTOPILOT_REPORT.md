@@ -41,6 +41,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - Drafts on main: the release paper, the client's acceptance script (41 steps), the launch-day list, a new README, and what each launch step must survive
 - The server's security settings read and logged as evidence: as promised, three small differences noted
 - Staging's and production's secrets kept apart: built and security-checked, lands tonight; then Badshah has 10 minutes (H-149)
+- **The client's acceptance script was walked on a local copy of the app, all four roles: everything works.** Five small faults on the screens were found and are being fixed, the worst a cut-off Approve button
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

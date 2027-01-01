@@ -1,3 +1,8 @@
+## 2027-01-02 (00:18 IST) — lane A — the client's acceptance script walked on a local production build
+
+- 40 of 41 steps (C13 needs a phone): customer and staff at phone size, owner and admin at 1280 px; all work, 26 steps reworded to match the real screens (`1160b67a8`).
+- Faults found, being fixed on `wip/fu-A-uatfix`: **Approve** cut off on Requests at 1280 px and below, the Settings map blank when reached by the menu, a postcode field too narrow, an internal note on the programme page, a tile label broken inside a word.
+
 ## 2027-01-01 (23:39 IST) — lane B — six follow-ups live on staging
 
 - 107, 183, 108, 397, 494, 307 with all review notes: merge `f4fb695e`, CI 53169141800 and main's 53176220958 green, Deploy 53177249222 success 23:37.
