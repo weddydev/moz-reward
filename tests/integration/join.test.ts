@@ -346,6 +346,24 @@ describe("[P1-04] consent walls (0020)", () => {
     expect((await membershipsOf(c.id))[0]?.marketingOptIn).toBe(true);
   });
 
+  it("[P5-14] records no consent the membership doesn't say, also when the membership was never changed", async () => {
+    const c = await customer();
+    const shop = await makeShop({ status: "active" });
+    const { membershipId } = await join(c, shop);
+    const before = await consentsOf(c.id);
+    const record = (optedIn: boolean) =>
+      transaction(c.scope, (tx) =>
+        recordConsentChange(
+          c.scope,
+          { membershipId, shopId: shop.id, optedIn, source: "settings", shopName: shop.name },
+          tx,
+        ),
+      );
+    await expect(record(true)).rejects.toThrow("doesn't match the membership");
+    expect(await consentsOf(c.id)).toEqual(before);
+    expect((await membershipsOf(c.id))[0]?.marketingOptIn).toBe(false);
+  });
+
   it("refuses a consent row whose value disagrees with the membership, and going back to 'not asked'", async () => {
     const c = await customer();
     const shop = await makeShop({ status: "active" });
@@ -361,15 +379,20 @@ describe("[P1-04] consent walls (0020)", () => {
               .where(eq(memberships.id, membershipId)),
           tx,
         );
-        await recordConsentChange(
+        // Straight into the table: `recordConsentChange` refuses this itself (next test).
+        await withScope(
           c.scope,
-          {
-            membershipId,
-            shopId: shop.id,
-            optedIn: false,
-            source: "settings",
-            shopName: shop.name,
-          },
+          (q) =>
+            q.insert(marketingConsents).values({
+              membershipId,
+              userId: c.id,
+              shopId: shop.id,
+              optedIn: false,
+              source: "settings",
+              wordingVersion: MARKETING_CONSENT_VERSION,
+              wordingHash: "0".repeat(64),
+              actorId: c.id,
+            }),
           tx,
         );
       });
