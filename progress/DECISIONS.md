@@ -3976,3 +3976,8 @@ Why: the installed `moz-deploy` works with the old files and without them, so th
 ## 2027-01-01 — The last-owner triggers run as their helpers' owner (P5-14, fu-B-batch14, Badshah's lane)
 Decision: `shop_staff_keep_an_owner` and `admin_members_keep_an_owner` are SECURITY DEFINER, and no login role may call the helpers they use. Not chosen: a `pg_trigger_depth() > 0` test in the helpers, which would refuse the erasure and a customer's own deletion start (they ask outside a trigger).
 Consequence: an accept that answers `already_member` also uses up its link; no audit row for it (nothing on the team changes, and the invite itself records who and when).
+
+## 2027-01-02 — A page with a map loads as its own document; the CSP stays as tight as it was (P5-14, fu-A-uatfix)
+Decision: a plain click on a link to a map page (`MAP_PAGE_PATHS`: Settings, `/join`) from any other page does a full page load (`src/components/motion/own-document.ts`, in `TransitionLink` and the unsubscribe page's link). Between map pages the router stays in charge, so nothing typed is lost. Not chosen: the tile origin in `img-src` on every dashboard page.
+Why: a CSP belongs to the document, so after a client-side navigation the first page's CSP stayed in force and blocked the tiles. No page but these two needs a third-party image origin. `/join` has no link inside the app today.
+Consequence / revisit when: a new link to a map page uses `TransitionLink`, or calls `ownDocumentClick`; a `router.push` to one would bring the blank map back. Left: reload another page reached from Settings, then press Back, and the map is blank until a reload (the pin still works).

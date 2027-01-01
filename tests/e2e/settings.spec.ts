@@ -212,6 +212,34 @@ test.describe("[P2-05] shop settings", () => {
     await shoot("settings-notifications-in-view", { fullPage: false });
   });
 
+  test("[P5-14] the map draws when Settings is opened from the menu, not only directly", async ({
+    page,
+    signInAs,
+  }) => {
+    const tiles = await routeTiles(page);
+    await signInAs("owner");
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("shop-realtime")).toBeAttached();
+    const phone = page.locator('[data-portal-nav="bottom"]').getByRole("button", { name: "More" });
+    if (await phone.isVisible()) {
+      await phone.click();
+      await page
+        .getByRole("dialog", { name: "More" })
+        .getByRole("link", { name: "Settings" })
+        .click();
+    } else {
+      await page
+        .locator('[data-portal-nav="side"]')
+        .getByRole("link", { name: "Settings" })
+        .click();
+    }
+    await expect(page).toHaveURL(/\/dashboard\/settings$/);
+    await page.getByTestId("settings-postcode").fill("nw17jr");
+    await page.getByTestId("settings-postcode-find").click();
+    await expect(page.getByTestId("settings-pin-map")).toBeVisible();
+    await expect.poll(() => tiles.length, { message: "tiles asked for" }).toBeGreaterThan(0);
+  });
+
   test("owner: logo and a gallery photo go through crop → presigned upload → image job → CDN", async ({
     page,
     signInAs,

@@ -18,6 +18,10 @@ export const MAP_TILES = {
 /** Pages that show a pin map: only these get the tile origin in CSP `img-src`. */
 export const MAP_PAGE_PATHS: readonly string[] = ["/dashboard/settings", "/join"];
 
+/** Whether the path is one of them (the CSP in src/proxy.ts; links to them load a new document, own-document.ts). */
+export const isMapPage = (pathname: string): boolean =>
+  MAP_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
 export const tileUrl = (z: number, x: number, y: number): string =>
   `${MAP_TILES.origin}/${String(z)}/${String(x)}/${String(y)}.png`;
 
