@@ -128,7 +128,9 @@ export function findContactDetails(text: string, toks: readonly string[]): Conta
     .replace(LETTER_O_AS_ZERO, "0")
     .replace(RANGES, (ranges: string, at: number, all: string) =>
       isSizeChain(ranges, all.slice(Math.max(0, at - 9), at)) ? "," : ranges,
-    );
+    )
+    // "4-5+12025550123": the + starts a number of its own, also when the chain before it stays.
+    .replace(/(?<=\d-\d{1,2})(?=\+\d)/g, ",");
   if (
     PHONE_INTL.test(digitsSide) ||
     PHONE_ANY_COUNTRY.test(digitsSide) ||

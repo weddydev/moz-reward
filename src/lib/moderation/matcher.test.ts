@@ -376,6 +376,9 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "0 7-70 70-90 90-91",
       "0161 0-12 12-18 18-24",
       "+44 0-1 1-16 16-19 19-34 34-36",
+      // A foreign number glued to the chain's end, with a size before it or not.
+      "Size 2 3-4 4-5+12025550123",
+      "Sizes 3-4 4-5+12025550123",
     ])
       expect(m.match(text), text).toEqual(["contact:phone"]);
   });
