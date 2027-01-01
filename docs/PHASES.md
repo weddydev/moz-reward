@@ -92,6 +92,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check passed 1 Jan; left: CI, then the release with the eleventh
+- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, response headers · **in work**, 1 of up to 4 built
 - [ ] "After launch" follow-ups (W9)
 
 ### Before real customers and shops
