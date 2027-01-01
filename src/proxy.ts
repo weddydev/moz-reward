@@ -4,6 +4,7 @@ import { isPortalPath } from "@/features/portal/routes";
 import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from "@/lib/password-reset";
 import { REVIEW_SIGN_IN_PAGE_PATH } from "@/lib/review-access";
+import { trimTrailingSlashes } from "@/lib/trim-slashes";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import {
   WEEKLY_UNSUBSCRIBE_API_PATH,
@@ -53,11 +54,11 @@ const EMAILED_LINK_PATHS: ReadonlySet<string> = new Set([
 ]);
 /** The unsubscribe page and endpoint and the password link pages, with or without a trailing slash. */
 const isEmailedLinkPath = (pathname: string): boolean =>
-  EMAILED_LINK_PATHS.has(pathname.replace(/\/+$/, ""));
+  EMAILED_LINK_PATHS.has(trimTrailingSlashes(pathname));
 
 /** The Google reviewers' sign-in page (W7): not indexed, never stored. No `no-referrer`: its POST must carry an Origin. */
 const isReviewSignInPath = (pathname: string): boolean =>
-  pathname.replace(/\/+$/, "") === REVIEW_SIGN_IN_PAGE_PATH;
+  trimTrailingSlashes(pathname) === REVIEW_SIGN_IN_PAGE_PATH;
 
 function requestId(request: NextRequest, trustedProxy: string): string {
   const incoming = request.headers.get("x-request-id");

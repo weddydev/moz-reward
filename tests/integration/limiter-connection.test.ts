@@ -88,6 +88,35 @@ describe("[P4-10] the limiter connection's deadline tolerates a stalled event lo
     }
   });
 
+  it("a late reserve that used the shop's first refusal gives it back, and never another attempt's", async () => {
+    const slow = new DeadlineRedis(env().REDIS_URL, {}, 100);
+    const late = async (shopId: string): Promise<void> => {
+      slow.blpop(`test:limiter:${newId()}`, 0.5).catch(() => undefined);
+      await expect(
+        reserveRedeemAttempt({ shopId, staffId: newId(), liveCodes: 100, redis: slow }),
+      ).rejects.toBeInstanceOf(RedeemGuardUnavailable);
+      await new Promise((r) => setTimeout(r, 800));
+      await slow.ping();
+    };
+    try {
+      await slow.ping();
+      const shopId = newId();
+      // 6 × 101 of the shop's 700: the next one is refused.
+      for (let i = 0; i < 6; i++)
+        expect(
+          (await reserveRedeemAttempt({ shopId, staffId: newId(), liveCodes: 100 })).kind,
+        ).toBe("reserved");
+      await late(shopId);
+      expect(await limiterRedis().exists(toldKey(shopId))).toBe(0);
+      const refuse = () => reserveRedeemAttempt({ shopId, staffId: newId(), liveCodes: 100 });
+      expect(await refuse()).toMatchObject({ kind: "shop_exhausted", firstRefusal: true });
+      await late(shopId);
+      expect(await refuse()).toMatchObject({ kind: "shop_exhausted", firstRefusal: false });
+    } finally {
+      slow.disconnect();
+    }
+  });
+
   it("the limiter connection's values are set explicitly: a DeadlineRedis, 750 ms deadline, 10 s backstop (SECURITY §14)", async () => {
     const conn = limiterRedis();
     expect(conn).toBeInstanceOf(DeadlineRedis);
