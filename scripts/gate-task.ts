@@ -90,8 +90,15 @@ export function currentBranch(): string {
   return r.status === 0 ? r.stdout.trim() : "";
 }
 
-export function unpushedCommitMessages(): string {
-  const r = spawnSync("git", ["log", "--format=%B", "@{upstream}..HEAD"], { encoding: "utf8" });
+/**
+ * Subjects only: a body also names the tasks a commit hands work to, and the gate then ran those tasks' E2E instead of
+ * this one's (P1-05 `f1b2658`: 0 tests). No ID in a subject → the branch name, then PHASES (`resolveTaskIds`).
+ */
+export function unpushedCommitMessages(cwd?: string): string {
+  const r = spawnSync("git", ["log", "--format=%s", "@{upstream}..HEAD"], {
+    encoding: "utf8",
+    cwd,
+  });
   return r.status === 0 ? r.stdout : "";
 }
 

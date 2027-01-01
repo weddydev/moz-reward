@@ -57,6 +57,12 @@ const dynamicScopeImportRules = [
     message:
       "No dynamic import of the demo market modules: import them statically by their alias so their import rules apply.",
   },
+  {
+    // The two selectors above read a string; `import(`…`)` and `import("a" + b)` carry none (D1 security review LOW 5).
+    selector: "ImportExpression > :matches(TemplateLiteral, BinaryExpression).source",
+    message:
+      'Write the module of a dynamic import as a plain string ("…"), so the dynamic import rules can read it.',
+  },
 ];
 const scopeCastRules = [...scopeTypeCastRules, ...verifiedCastRules, ...dynamicScopeImportRules];
 // P0-19: lockout, challenge and attempt counting run in the auth hooks only for HTTP requests (ctx.request). A server-side
@@ -245,6 +251,20 @@ const demoModulePattern = {
   message:
     "Import the demo market modules as @/server/db/demo-market / @/server/db/demo-game-plays / @/server/db/demo-photos (not a relative path), so their import rules apply.",
 };
+/**
+ * P2-B close code review L1: the email rules above name two packages and one alias. Any other `@react-email/*` package or
+ * deep path, and any other spelling of the provider module, is refused everywhere.
+ */
+const reactEmailPattern = {
+  regex: "^@react-email/(?!(?:components|render)$)",
+  message:
+    "Only @react-email/components and @react-email/render are used, and only in the template registry (src/server/emails, P2-11).",
+};
+const emailProviderPattern = {
+  regex: "^(?!@/server/integrations/email$).*integrations/email(?:/index)?(?:\\.[cm]?[jt]sx?)?/?$",
+  message:
+    "Import the email provider module as @/server/integrations/email (not a relative path), so its import rule applies.",
+};
 const restrictImportsExcept = (allowed, ...paths) => {
   const lifted = [allowed].flat().filter(Boolean);
   return {
@@ -252,7 +272,12 @@ const restrictImportsExcept = (allowed, ...paths) => {
       "error",
       {
         paths: [...paths.flat(), ...OPT_IN_RULES.filter((rule) => !lifted.includes(rule))],
-        patterns: [relativeScopePattern, demoModulePattern],
+        patterns: [
+          relativeScopePattern,
+          demoModulePattern,
+          reactEmailPattern,
+          emailProviderPattern,
+        ],
       },
     ],
   };

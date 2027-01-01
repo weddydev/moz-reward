@@ -197,7 +197,10 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  if (ON_WINDOWS) return;
+  if (ON_WINDOWS) {
+    rmSync(T, { recursive: true, force: true }); // made at import, also where the suite skips
+    return;
+  }
   sh("docker", ["rm", "-f", "moz-staging-drill"]);
   await src.end();
   await admin.unsafe(`DROP DATABASE IF EXISTS ${SRC_DB} WITH (FORCE)`);

@@ -36,6 +36,29 @@ const rel = (f: string) => path.relative(ROOT, f);
 const importsOf = (src: string): string[] =>
   [...src.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)].map((m) => m[1] ?? "");
 
+/**
+ * What the game's SQL writes or names that it must not: a `_game` migration as a whole, and in any other migration the
+ * body of every function that touches a game table (a later migration can replace one under another name).
+ */
+export function gameSqlTakes(files: readonly (readonly [string, string])[]): string[] {
+  const parts = files.flatMap(([f, sql]) =>
+    /_game[_.]/.test(f)
+      ? [[f, sql] as const]
+      : [...sql.matchAll(/(\$\w*\$)([\s\S]*?)\1/g)]
+          .map((m) => m[2] ?? "")
+          .filter((body) => /\bgame_(sessions|profiles)\b/.test(body))
+          .map((body) => [f, body] as const),
+  );
+  return parts.flatMap(([f, body]) =>
+    [
+      ...(/\b(insert\s+into|update)\s+(public\.)?"?ledger_entries\b/i.test(body)
+        ? ["ledger write"]
+        : []),
+      ...(body.match(/\b\w*(billing|payment|invoice|checkout)\w*\b/gi) ?? []),
+    ].map((h) => `${f}: ${h}`),
+  );
+}
+
 describe("[P4-07] Stack the Gold is free to play and its board has no prizes", () => {
   it("[P4-07] covers the game's screens, actions, service, repository and both jobs", () => {
     const names = GAME_FILES.map(rel);
@@ -75,18 +98,13 @@ describe("[P4-07] Stack the Gold is free to play and its board has no prizes", (
 
   it("[P5-06] the game's SQL takes nothing: no ledger write, no payment, billing or invoice table", () => {
     const sql = readdirSync(path.join(ROOT, "drizzle"))
-      .filter((f) => /_game[_.]/.test(f) && f.endsWith(".sql"))
+      .filter((f) => f.endsWith(".sql"))
       .map((f) => [f, read(path.join(ROOT, "drizzle", f)).replace(/--.*$/gm, "")] as const);
     expect(sql.map(([f]) => f)).toContain("0121_p4_07_game.sql");
-    const hits = sql.flatMap(([f, body]) =>
-      [
-        ...(/\b(insert\s+into|update)\s+(public\.)?"?ledger_entries\b/i.test(body)
-          ? ["ledger write"]
-          : []),
-        ...(body.match(/\b\w*(billing|payment|invoice|checkout)\w*\b/gi) ?? []),
-      ].map((h) => `${f}: ${h}`),
-    );
-    expect(hits).toEqual([]);
+    // Red first: a later migration that makes a game function take gold.
+    const seeded = `CREATE FUNCTION play() RETURNS void AS $$ BEGIN INSERT INTO game_sessions DEFAULT VALUES; INSERT INTO public.ledger_entries (points) VALUES (-5); END $$ LANGUAGE plpgsql;`;
+    expect(gameSqlTakes([["9999_later.sql", seeded]])).toEqual(["9999_later.sql: ledger write"]);
+    expect(gameSqlTakes(sql)).toEqual([]);
   });
 
   it("[P4-07] the reward path never reads the board or a rank (the leaderboard has no prizes)", () => {

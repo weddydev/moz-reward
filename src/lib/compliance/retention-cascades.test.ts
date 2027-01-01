@@ -56,15 +56,26 @@ export function cascadesInto(
 
 const camel = (t: string) => t.replace(/_(\w)/g, (_, c: string) => c.toUpperCase());
 
-/** "file: parent" for each delete of a parent table in TypeScript (drizzle or SQL text) and SQL functions. */
+/**
+ * "file: parent" for each delete of a parent table in TypeScript (drizzle or SQL text) and SQL functions. A table object
+ * may be reached through a namespace (`schema.shops`) or sit inside a `sql` template (`DELETE FROM ${shops}`). A delete
+ * whose table can't be read from the code (`${sql.identifier(name)}`, `format('DELETE FROM %I')`) is listed as it is written.
+ */
 export function parentDeletes(
   files: readonly (readonly [string, string])[],
   parents: readonly string[],
 ): string[] {
   const out = new Set<string>();
   for (const [file, code] of files) {
-    for (const [, name = ""] of code.matchAll(/\.delete\(\s*(\w+)\s*\)/g))
+    for (const [, name = ""] of code.matchAll(/\.delete\(\s*(?:\w+\.)*(\w+)\s*\)/g))
       for (const p of parents) if (camel(p) === name) out.add(`${file}: ${p}`);
+    for (const [, expr = ""] of code.matchAll(/DELETE\s+FROM\s+\$\{([^}]*)\}/gi)) {
+      const name = /^\s*(?:\w+\.)*(\w+)\s*$/.exec(expr)?.[1] ?? "";
+      const parent = parents.find((p) => camel(p) === name);
+      out.add(`${file}: ${parent ?? `\${${expr.trim()}}`}`);
+    }
+    for (const [, how = ""] of code.matchAll(/DELETE\s+FROM\s+(%\w|'\s*\|\|)/gi))
+      out.add(`${file}: ${how}`);
     for (const [, name = ""] of code.matchAll(/DELETE\s+FROM\s+(?:public\.)?"?(\w+)"?/gi))
       if (parents.includes(name.toLowerCase())) out.add(`${file}: ${name.toLowerCase()}`);
   }
@@ -95,6 +106,15 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
     expect(parentDeletes([["a.ts", "await tx.delete(shops).where(x)"]], ["shops"])).toEqual([
       "a.ts: shops",
     ]);
+    for (const [code, found] of [
+      ["await tx.delete(schema.shops).where(x)", "shops"],
+      ["sql`DELETE FROM ${shops} WHERE id = 1`", "shops"],
+      ["sql`DELETE FROM ${schema.shops} WHERE id = 1`", "shops"],
+      ["sql`DELETE FROM ${sql.identifier(table)} WHERE id = 1`", "${sql.identifier(table)}"],
+      ["EXECUTE format('DELETE FROM %I WHERE id = 1', t);", "%I"],
+      ["EXECUTE 'DELETE FROM ' || t;", "' ||"],
+    ] as const)
+      expect(parentDeletes([["a.ts", code]], ["shops"]), code).toEqual([`a.ts: ${found}`]);
   });
 
   it("[P5-06] the guarded tables and the cascades into them are these", () => {
@@ -178,6 +198,7 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       "src/server/db/load-seed.ts: users",
       // A draft offer: nothing can be claimed, saved or targeted before it is published.
       "src/server/repos/offers.ts: offers",
+      "src/server/repos/outbox.ts: ${outbox}", // the outbox's own sweep: no guarded table hangs on it
       "src/server/repos/push-dispatch.ts: push_subscriptions",
       "src/server/repos/push-subscriptions.ts: push_subscriptions",
       // Retention purges whose children share the parent's window: rejected applications (12 months) and their

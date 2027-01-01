@@ -18,6 +18,8 @@ const rule = {
     messages: {
       adminScope:
         '`{{callee}}` with a scope that can be an AdminScope: read other shops\' rows through `adminRead` (audited), or state why this is not a cross-shop read with "// admin-scope: <reason>" in or above the function (C-34).',
+      namespaceUse:
+        "Call the repo base as `{{name}}.<function>(…)` or import the function by name: taken apart, indexed or passed on, its `withScope` / `transaction` would escape this rule (C-34).",
     },
     schema: [],
   },
@@ -68,6 +70,15 @@ const rule = {
       return false;
     };
 
+    /** `base.name`, the one use of a namespace import the call check below can read (types aside). */
+    const isPlainUse = (id) => {
+      const p = id.parent;
+      if (p.type === "TSQualifiedName" || p.type === "TSTypeQuery") return true;
+      if (p.type !== "MemberExpression" || p.object !== id || p.computed) return false;
+      const called = p.parent.type === "CallExpression" && p.parent.callee === p;
+      return called || !BASE_CALLS.has(p.property.name);
+    };
+
     return {
       ImportDeclaration(node) {
         if (typeof node.source.value !== "string" || !isBaseModule(node.source.value)) return;
@@ -75,7 +86,16 @@ const rule = {
           if (s.type === "ImportSpecifier" && s.imported.type === "Identifier") {
             if (BASE_CALLS.has(s.imported.name)) imported.add(s.local.name);
           }
-          if (s.type === "ImportNamespaceSpecifier") namespaces.add(s.local.name);
+          if (s.type === "ImportNamespaceSpecifier") {
+            namespaces.add(s.local.name);
+            for (const { identifier } of context.sourceCode.getDeclaredVariables(s)[0].references)
+              if (!isPlainUse(identifier))
+                context.report({
+                  node: identifier,
+                  messageId: "namespaceUse",
+                  data: { name: s.local.name },
+                });
+          }
         }
       },
       CallExpression(node) {

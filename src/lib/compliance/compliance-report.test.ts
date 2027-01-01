@@ -54,6 +54,18 @@ function openCarried(row: { status: string; evidence: string }): boolean {
   return /^Open — P5-\d\d\b/.test(row.status) && /\bC-\d+\b|\bcriterion\b/.test(row.evidence);
 }
 
+const plain = (s: string): string => s.replace(/\\/g, "").replace(/\s+/g, " ");
+
+/** The titles of a test file: the text given to `it(`, `test(`, `describe(` (or their `.each`), never a comment's. */
+export function testTitles(code: string): string[] {
+  const live = code.replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  return [
+    ...live.matchAll(
+      /\(\s*(["'`])((?:\\.|(?!\1)[\s\S])*?)\1\s*,\s*(?:async\b|\(|\{|function\b|\w+\s*=>)/g,
+    ),
+  ].map((m) => plain(m[2] ?? ""));
+}
+
 describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", () => {
   it("[P5-06] counts the rules of every section, §1 to §8", () => {
     const sections = new Set(rules.map((id) => id.split("-")[0]));
@@ -131,22 +143,33 @@ describe("[P5-06] COMPLIANCE_REPORT has one row per COMPLIANCE §1–§8 rule", 
     expect(missing).toEqual([]);
   });
 
+  it("[P5-06] a title counts only as a test's own title, not in a comment or a message (red first)", () => {
+    const live = 'it("[X] keeps the row", async () => {});\ntest.each([1])("[X] each", (n) => n);';
+    expect(testTitles(live)).toEqual(["[X] keeps the row", "[X] each"]);
+    for (const gone of [
+      '// it("[X] keeps the row", async () => {});',
+      '/* was: it("[X] keeps the row", () => {}) */',
+      'expect(1, "[X] keeps the row").toBe(1);',
+    ])
+      expect(testTitles(gone), gone).toEqual([]);
+  });
+
   it("[P5-06] a test title quoted after a citation still exists in the cited file", () => {
     // Checked per file, not per line: another lane's edit above a cited line must not turn its checks red.
     // Lines are repointed by the report's owner at each rebase (KI-364).
-    const plain = (s: string) => s.replace(/\\/g, "").replace(/\s+/g, " ");
     const gone: string[] = [];
     for (const row of rows)
       for (const m of row.evidence.matchAll(/`([\w./()[\]-]+):(\d+)` "((?:[^"\\]|\\.)+)"/g)) {
         const [, path = "", line = "0", title = ""] = m;
         const head = plain(title).split("…")[0]?.trim().slice(0, 40) ?? "";
-        let text = "";
+        let titles: string[] = [];
         try {
-          text = plain(read(path));
+          titles = testTitles(read(path));
         } catch {
-          text = "";
+          titles = [];
         }
-        if (head && !text.includes(head)) gone.push(`${row.id}: ${path}:${line} "${head}"`);
+        if (head && !titles.some((t) => t.includes(head)))
+          gone.push(`${row.id}: ${path}:${line} "${head}"`);
       }
     expect(gone).toEqual([]);
   });

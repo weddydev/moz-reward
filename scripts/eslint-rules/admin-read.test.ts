@@ -81,6 +81,17 @@ describe("[P1-18] moz/admin-read", () => {
         filename: file,
         errors: [error("base.transaction")],
       },
+      // The namespace taken apart, indexed or passed on, where a later call would no longer be seen (P1 close review LOW 1).
+      ...[
+        "const { withScope } = base;\nexport const f = () => withScope(admin, 1);",
+        "const w = base.withScope;\nexport const f = () => w(admin, 1);",
+        'export const f = () => base["withScope"](admin, 1);',
+        "const b = base;\nexport const f = () => b.withScope(admin, 1);",
+      ].map((body) => ({
+        code: `import * as base from "./_base";\n${SCOPES}${body}`,
+        filename: file,
+        errors: [{ messageId: "namespaceUse" }],
+      })),
     ],
   });
 });
