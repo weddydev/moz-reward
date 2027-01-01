@@ -249,7 +249,7 @@ describe("[P4-09] broadcasts: targeting by the plan matrix (PRODUCT §15, §16)"
 });
 
 describe("[P4-09] broadcasts: recipients and push (SHOULD 10)", () => {
-  /** One signed-in browser of the user with a push subscription. */
+  /** One signed-in browser of a team member (second factor done) with a push subscription. */
   async function subscribe(userId: string): Promise<void> {
     const ecdh = createECDH("prime256v1");
     ecdh.generateKeys();
@@ -259,6 +259,7 @@ describe("[P4-09] broadcasts: recipients and push (SHOULD 10)", () => {
         userId,
         token: `push_${crypto.randomUUID()}`,
         expiresAt: new Date(Date.now() + 30 * 24 * HOUR),
+        mfaVerified: true,
       })
       .returning({ id: sessions.id });
     await db()

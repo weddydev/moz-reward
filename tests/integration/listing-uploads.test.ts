@@ -598,6 +598,22 @@ describe("[P4-01] uploads sweep: listing photos (plan §9 MUST 1)", () => {
     ).not.toContain(photo);
   }, 90_000);
 
+  it("[P5-14] a listing photo released since the last sweep is looked at once; one in use, or released before or after, is not", async () => {
+    const s = await seller();
+    const [inUse, released] = [await readyPhoto(s.scope), await readyPhoto(s.scope)];
+    await listingWith(s.id, [inUse]);
+    await db()
+      .update(uploads)
+      .set({ releasedAt: ago(H / 2) })
+      .where(eq(uploads.id, released));
+    const now = new Date();
+    const due = await listingPhotosToResync(SYS, ago(H), now);
+    expect(due).toContain(released);
+    expect(due).not.toContain(inUse);
+    expect(await listingPhotosToResync(SYS, ago(H / 4), now)).not.toContain(released);
+    expect(await listingPhotosToResync(SYS, ago(2 * H), ago(H))).not.toContain(released);
+  });
+
   it("[P4-10] a watermark in the future (clock jump) falls back to the first-sweep window rather than skipping", async () => {
     const s = await seller();
     const photo = await readyPhoto(s.scope);

@@ -58,14 +58,27 @@ describe("[P5-14] the last-owner helpers answer no login role", () => {
 
   it("only the erasure and a customer's own deletion start may ask, besides the owners", async () => {
     const grants = await db().execute<{ fn: string; roles: string[] }>(sql`
-      SELECT p.proname AS fn, array_agg(pg_get_userbyid(a.grantee)::text ORDER BY 1) AS roles
-        FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a
+      SELECT p.proname AS fn,
+             array_agg(CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee)::text END) AS roles
+        FROM pg_proc p
+       CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
        WHERE p.proname IN ('shop_lock_other_owners', 'shop_staff_cascading', 'admin_lock_other_owners',
-                           'admin_members_cascading') AND a.grantee <> p.proowner
+                           'admin_members_cascading', 'shop_staff_keep_an_owner', 'admin_members_keep_an_owner') AND a.grantee <> p.proowner
        GROUP BY p.proname ORDER BY p.proname`);
     expect([...grants].map((g) => ({ ...g, roles: [...g.roles].sort() }))).toEqual([
       { fn: "shop_lock_other_owners", roles: ["moz_deletion_start", "moz_erasure"] },
       { fn: "shop_staff_cascading", roles: ["moz_erasure"] },
+    ]);
+  });
+
+  it("their trigger functions run as the helpers' owners", async () => {
+    const fns = await db().execute<{ fn: string; owner: string; definer: boolean }>(sql`
+      SELECT p.proname AS fn, pg_get_userbyid(p.proowner)::text AS owner, p.prosecdef AS definer
+        FROM pg_proc p WHERE p.proname IN ('shop_staff_keep_an_owner', 'admin_members_keep_an_owner')
+       ORDER BY p.proname`);
+    expect([...fns]).toEqual([
+      { fn: "admin_members_keep_an_owner", owner: "moz_admin_team", definer: true },
+      { fn: "shop_staff_keep_an_owner", owner: "moz_invite", definer: true },
     ]);
   });
 });

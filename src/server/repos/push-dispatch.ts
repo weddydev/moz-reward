@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import type { MarketingCategory } from "@/lib/notification-preferences";
@@ -17,8 +17,13 @@ import { memberAcceptsMarketing } from "./marketing";
  * `push_deliveries` and `marketing_push_ledger` have no other reader or writer. A device counts only while the session
  * that bound it is live (`expires_at > now`; a signed-out or revoked session is already gone with its rows). That is
  * the 30-day expiry only: a team session past its own limit (12 h, 2 h for an admin; checked when a page reads it)
- * still counts here (FOLLOWUPS, P5-13 review M2).
+ * still counts here (FOLLOWUPS, P5-13 review M2). A team account's session (any shop or admin team row, active or not,
+ * as `privilegedKind`) counts only once it passed its second factor (P5-14); a customer's always does.
  */
+const sessionTakesPush = (at: SQL): SQL => sql`(ss.expires_at > ${at} AND (ss.mfa_verified OR NOT (
+  EXISTS (SELECT 1 FROM shop_staff t WHERE t.user_id = ss.user_id)
+  OR EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = ss.user_id))))`;
+
 export type PushNotificationRow = {
   id: string;
   userId: string;
@@ -219,7 +224,7 @@ export async function admitToPushCap(
                    WHERE l.user_id = ${input.userId}::uuid AND l.sent_at > ${at} - interval '7 days'
                      AND l.sent_at <= ${at}) < ${MARKETING_PUSH_CAP}
              AND EXISTS (SELECT 1 FROM push_subscriptions s JOIN sessions ss ON ss.id = s.session_id
-                          WHERE s.user_id = ${input.userId}::uuid AND ss.expires_at > ${at})
+                          WHERE s.user_id = ${input.userId}::uuid AND ${sessionTakesPush(at)})
           ON CONFLICT DO NOTHING
           RETURNING 1
         )
@@ -246,7 +251,7 @@ export async function insertPushDeliveries(
       q.execute<{ id: string; user_id: string }>(sql`
         SELECT s.id, s.user_id FROM push_subscriptions s JOIN sessions ss ON ss.id = s.session_id
          WHERE s.user_id = ANY(${sql.param([...new Set(targets.map((t) => t.userId))])}::uuid[])
-           AND ss.expires_at > ${now.toISOString()}::timestamptz`),
+           AND ${sessionTakesPush(sql`${now.toISOString()}::timestamptz`)}`),
     tx,
   );
   const byUser = new Map<string, string[]>();
@@ -272,7 +277,7 @@ export type PendingDelivery = {
   endpoint: string;
   p256dh: string;
   auth: string;
-  /** The session that bound the device is still live. */
+  /** The session that bound the device still takes push (`sessionTakesPush`). */
   live: boolean;
 };
 
@@ -300,7 +305,7 @@ export async function pendingPushDeliveries(
       live: boolean;
     }>(sql`
       SELECT d.id, d.notification_id, d.user_id, d.subscription_id, d.attempts, s.endpoint, s.p256dh, s.auth,
-             ss.expires_at > ${at} AS live
+             ${sessionTakesPush(at)} AS live
         FROM push_deliveries d
         JOIN push_subscriptions s ON s.id = d.subscription_id
         JOIN sessions ss ON ss.id = s.session_id

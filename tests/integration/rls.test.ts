@@ -328,6 +328,7 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       "sessions.expires_at",
       "sessions.id",
       "sessions.ip_address",
+      "sessions.mfa_verified", // P5-14: no push to a team account's session without its second factor
       "sessions.user_agent",
       "sessions.user_id",
       "two_factors.id",
