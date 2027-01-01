@@ -268,6 +268,34 @@ test.describe("[P2-05] shop settings", () => {
     }
   });
 
+  test("[P5-14] the shop's name, trading name and phone show in full at every desktop width", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    // The S-01 walk: at 1024 px "Brew & Bloc" was cut (half of a half-width card, minus the tick's room).
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    const card = page.getByTestId("settings-profile");
+    const fields = {
+      "Shop name": "Brew & Bloc",
+      "Trading name": "Brew & Bloc",
+      Phone: "+44 20 7946 0018",
+    };
+    for (const [label, text] of Object.entries(fields))
+      await card.getByLabel(label, { exact: true }).fill(text);
+    for (const width of [640, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const label of Object.keys(fields))
+        await expect
+          .poll(() => spareRoom(card.getByLabel(label, { exact: true })), {
+            message: `${label} at ${String(width)}`,
+          })
+          .toBeGreaterThanOrEqual(0);
+      if (width === 1024) await shoot("settings-profile-1024", { fullPage: false });
+    }
+  });
+
   test("owner: logo and a gallery photo go through crop → presigned upload → image job → CDN", async ({
     page,
     signInAs,
