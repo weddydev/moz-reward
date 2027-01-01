@@ -25,6 +25,9 @@ import { useDecided } from "./use-decided";
 import type { BoardRow } from "./view";
 import "./requests.css";
 
+/** From here (Tailwind `xl`) the member ID has a column of its own and the two decisions carry their icons. */
+const WIDE_QUERY = "(min-width: 1280px)";
+
 const EMPTY: Readonly<Record<RequestTab, { title: string; message: string }>> = {
   pending: {
     title: "No open requests",
@@ -72,21 +75,26 @@ function StatusBadge({ row }: { row: BoardRow }): React.JSX.Element {
 function Actions({
   row,
   offline,
+  compact = false,
   onApprove,
   onReject,
 }: {
   row: BoardRow;
+  /** The narrow table (1024 to 1279 px): labels only, with tighter sides, so the customer's name keeps its room. */
+  compact?: boolean;
   /** Held while offline (the notice above the board says why). */
   offline: boolean;
   onApprove: () => void;
   onReject: () => void;
 }): React.JSX.Element {
   if (row.canDecide) {
+    const tight = compact ? "m-btn-tight" : undefined;
     return (
       <div className="flex shrink-0 gap-2">
         <Button
           size={46}
-          icon={<Icon icon={Check} size={18} />}
+          className={tight}
+          icon={compact ? undefined : <Icon icon={Check} size={18} />}
           aria-label={`Approve ${row.name}`}
           disabled={offline}
           onClick={onApprove}
@@ -96,7 +104,8 @@ function Actions({
         <Button
           size={46}
           variant="orbit"
-          icon={<Icon icon={X} size={18} />}
+          className={tight}
+          icon={compact ? undefined : <Icon icon={X} size={18} />}
           aria-label={`Reject ${row.name}`}
           disabled={offline}
           onClick={onReject}
@@ -161,6 +170,7 @@ export function RequestsBoard({
     return row ? { kind: "approve", row } : null;
   });
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  const wide = useMediaQuery(WIDE_QUERY);
   const hydrated = useHydrated();
   const online = useOnline();
   const Overlay = desktop ? SidePanel : BottomSheet;
@@ -193,18 +203,25 @@ export function RequestsBoard({
     setPanel({ kind: "reject", row });
   };
 
+  // The customer takes what the other columns leave. Their widths are what the content needs: a button clips, so an
+  // action column too narrow cut "Approve" to "Appro" (P5-14).
   const columns: ReadonlyArray<Column<BoardRow>> = [
     {
       key: "customer",
       header: "Customer",
-      width: "30%",
       cell: (r) => (
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-semibold" data-testid="request-name">
             {r.name}
           </span>
+          {!wide && r.memberId ? (
+            <span className="text-ink-2 font-mono" data-testid="request-member-id">
+              {r.memberId}
+            </span>
+          ) : null}
           {r.proposal ? (
-            <span className="text-small truncate" data-testid="request-proposal">
+            // Wraps, never shortened: the gold is at its end.
+            <span className="text-small [overflow-wrap:break-word]" data-testid="request-proposal">
               Proposed: {r.proposal.text}
             </span>
           ) : (
@@ -216,32 +233,42 @@ export function RequestsBoard({
         </div>
       ),
     },
-    {
-      key: "member",
-      header: "Member ID",
-      width: "8rem",
-      cell: (r) =>
-        r.memberId ? (
-          <span className="font-mono" data-testid="request-member-id">
-            {r.memberId}
-          </span>
-        ) : (
-          "—"
-        ),
-    },
+    ...(wide
+      ? [
+          {
+            key: "member",
+            header: "Member ID",
+            width: "8rem",
+            cell: (r: BoardRow) =>
+              r.memberId ? (
+                <span className="font-mono" data-testid="request-member-id">
+                  {r.memberId}
+                </span>
+              ) : (
+                "—"
+              ),
+          },
+        ]
+      : []),
     {
       key: "at",
       header: "Requested at",
-      width: "9rem",
+      width: wide ? "9rem" : "8rem",
       cell: (r) => <time dateTime={r.requestedIso}>{r.requestedAt}</time>,
     },
     { key: "status", header: "Status", width: "10rem", cell: (r) => <StatusBadge row={r} /> },
     {
       key: "action",
       header: "Action",
-      width: "15rem",
+      width: wide ? "18rem" : "13rem",
       cell: (r) => (
-        <Actions row={r} offline={!online} onApprove={approve(r)} onReject={reject(r)} />
+        <Actions
+          row={r}
+          offline={!online}
+          compact={!wide}
+          onApprove={approve(r)}
+          onReject={reject(r)}
+        />
       ),
     },
   ];
