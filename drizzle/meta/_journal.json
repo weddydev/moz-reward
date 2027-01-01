@@ -1226,6 +1226,13 @@
       "when": 1798824437151,
       "tag": "0174_p5_14_credit_note_vat",
       "breakpoints": true
+    },
+    {
+      "idx": 175,
+      "version": "7",
+      "when": 1798824438826,
+      "tag": "0175_p5_14_moderation_purge_guard",
+      "breakpoints": true
     }
   ]
 }
