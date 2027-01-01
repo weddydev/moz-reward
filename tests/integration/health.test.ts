@@ -63,6 +63,11 @@ describe("[P0-13] AC2: health endpoints", () => {
     expect(await res.json()).toEqual({ status: "ok" });
   });
 
+  it("[P5-14] live: names the running release for the deploy's check, and sends no header without one", () => {
+    expect(liveResponse("0123abc").headers.get("x-app-release")).toBe("0123abc");
+    expect(liveResponse(undefined).headers.has("x-app-release")).toBe(false);
+  });
+
   it("ready: 200 when Postgres and redis-queue answer, even with the worker down", async () => {
     const report = await checkReady();
     expect(report).toMatchObject({ ok: true, workerOk: false });
