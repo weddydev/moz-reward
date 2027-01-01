@@ -37,16 +37,18 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **Production runs `v0.1.3` since 22:58**, still behind the maintenance page: backups now raise alerts, and a deploy notices a worker that doesn't stay up. Every check passed, staging untouched
 - Audit of everything that still keeps P5 open (`docs/plans/p5-close.md`, comes with `wip/fu-A-closing`)
 - **Production's last tests behind the closed page passed (step 7.6):** the test alert fired and was cleared by a real backup; rolled back to the older version and forward again, both healthy
+- The twice-weekly full test run was cut off by its time limit again and again; its parts are now evenly split (`wip/fu-A-nightly`, goes out with a release). Seen on GitHub at its next run
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none
+- For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
 - **May the launch-day and client lines (T-2, T-24, T-26, T-28, T-29) move to a launch list, so that P5-14 and phase 5 can close before the launch?** Today P5-14 needs "no temporary line open", and some of those close only at the launch itself, which needs P5-14. Suggested: yes. Nothing changed yet
 - **T-23, T-32 and T-33 still say that staging gets reset and leaves demo mode; your rule of 28 Dec says that staging stays as it is.** Suggested: the rule wins, the three lines are closed. Nothing changed yet
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
+- **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
 ### Awaiting sign-off
 - none
 
