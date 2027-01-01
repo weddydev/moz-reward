@@ -67,6 +67,7 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - H-147 part 2 done with Badshah (the statistics page's password)
 - W7 part 5's browser test: the reviewer's whole path in a real phone-size browser, passed; no fault found in the app (`26e9f0cb`, not live)
 - W7: the reviewer can reveal a made-up phone number on the sample listings (`6f6172f2`, not live)
+- W7: security review passed, nothing serious; three small notes to fix
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
