@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 12:05 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 12:10 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -48,7 +48,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] **7 · Production up** · A, with Badshah · next
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
-  - [ ] First deploy, behind the maintenance page · tried 1 Jan, stopped itself, nothing live; two values were pasted wrongly, **Badshah set them again on 1 Jan (H-148 done)**; next: lane A deploys again
+  - [ ] First deploy, behind the maintenance page · **in work** again since 1 Jan, 12:10 (the two wrong values of the first try are set again, H-148)
   - [ ] Backups on, one restore proven
   - [ ] Rollback proof, one test alert, one email through each provider
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
@@ -73,10 +73,10 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), eighth batch, security and privacy, 2 of 5 items, one needed only a test (two need a database change and stay on the list) · on staging 31 Dec (`4e7f6112d`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
 - [x] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · on staging 1 Jan (`c5e5bccd7`), public pages checked
-- [ ] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, checked, CI green; goes live in one release with the twelfth, **waits for talha.syed's yes**
-- [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **waits for talha.syed's yes**
+- [ ] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, checked, CI green; goes live in one release with the twelfth, **approved 1 Jan**, lands after production's first deploy
+- [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **approved 1 Jan**, lands after production's first deploy
 - [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built**, both reviews and the full check passed 1 Jan; CI green; lands after the release that waits
-- [ ] Staging's old certificate retired (last part of the server work) · **built**, checked; goes live in the same release, **waits for talha.syed's yes**; then deleting the old files and keys
+- [ ] Staging's old certificate retired (last part of the server work) · **built**, checked; goes live in the same release, **approved 1 Jan**, lands after production's first deploy; then deleting the old files and keys
 - [ ] Follow-ups from the top of the list (W6), first batch · 104 is **built** (twelfth batch); 395 is left, after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec
@@ -102,8 +102,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] "After launch" follow-ups (W9)
 
 ### Before real customers and shops
-- [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · **waits for the client**, asked 25 Dec
-- [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · **waits for the client**
+- [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · to do, talha.syed gets it done; holds nothing up (asked 25 Dec)
+- [ ] The solicitor's approval of the legal pages (H-15, H-23, H-74, H-75) · to do, talha.syed gets it done; holds nothing up
 - [x] Countries, release 2, is live · 31 Dec
 - [ ] The client confirms the prices in SAR, INR and PKR and the privacy contact (T-29) · our own provisional ones until then
 - [ ] Phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), final full test run (P5-14), fresh demo shops (P6-01), repo private (P5-13)
@@ -421,7 +421,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [x] Camera scan test back on iPhone and WebKit (23 Dec)
   - [x] The database itself checks the version of the shop terms (23 Dec)
   - [ ] No temporary choice left open (`progress/TEMPORARY.md`)
-  - [ ] Google Play: test build and closed test (H-12, H-125) · **waits for the client** and production
+  - [ ] Google Play: test build and closed test (H-12, H-125) · to do, talha.syed starts it on 2 or 3 Jan; needs production up
   - [ ] The one heavy test run of everything, demo video, release note
 - [ ] P5-D closed with `/subphase-complete`
 - [ ] P5 closed with `/phase-complete`

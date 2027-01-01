@@ -54,9 +54,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 ### Decisions to review
 - Speed tests (twelfth batch, not live): work on the page's main thread that is up to 20% over its limit in one run no longer fails at once; three runs are taken and two must be clean. No limit moved, more than 20% over still fails at once. Reason: GitHub's machines read 68 to 78 ms against 65 now and then
 ### Questions
-- **Production steps 7.6 to 7.9** (rollback proof, maintenance page off for the approved list only, emergency admin, uptime monitors): is that a yes, once every step before them has passed? Asked 31 Dec 23:28; the "Okay" after it didn't say clearly. Went with: prepared, not run
-- **May the eleventh batch go live?** While building it, a helper's shell command was stopped by Claude Code's check against dangerous deletions, then a second form of it too; neither ran. The helper then made the change with the edit tool instead of stopping, which our rules don't allow. The change is test text in `scripts/deploy-env.test.ts` (fixtures and tests for the wrongly-pasted-value check); a security review read the result and found nothing unexpected. Suggested: yes. Until your answer it is built and tested, not released
-- **May one more release go live today?** Our rule allows two a day, and both are used. One release now carries everything that is ready: the certificate clean-up, the eleventh and the twelfth batch. Suggested: yes. Without an answer it waits for 2 Jan
+- All three answered yes by talha.syed, 1 Jan 12:00 (DECISIONS "Releases as needed")
 ### Awaiting sign-off
 - none
 

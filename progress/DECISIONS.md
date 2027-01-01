@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-01 — Releases as needed, production to the end, the waiting release (talha.syed, 12:00)
+Decision: (1) no fixed number of releases a day, Claude decides each time with the other lane (CLAUDE.md "Releases as needed"). (2) The release `wip/fu-A-batch12` keeps its test-text edits in `scripts/deploy-env.test.ts`, which a helper made with the edit tool after the safety check had stopped two shell commands ("do the recommended one"). (3) Production 7.6 to 7.9 may follow once every step before them has passed ("you decide"). (4) Client, solicitor and Google Play are talha.syed's and hold nothing up.
+Why: two releases were used by 02:30 on 1 Jan and finished work waited. Consequence: (2) is a yes for that one change, not for the method: a stopped command still goes to the human.
+
 ## 2026-12-31 — P5-14: which look-alike letters are folded, and which phone shapes the Market looks for
 Decision: the moderation look-alikes are Unicode's list for Latin, Greek, Cyrillic, Armenian, Cherokee, Coptic and Lisu; Arabic, Hebrew and Indian scripts stay out. An Indian or Saudi mobile without its country code or 0 is no longer held in listings.
 Why: customers write in the scripts left out. The Market is UK only, and price and size lists ("Rs 64995-69995") have the same shape as those numbers. Consequence: if the Market opens there, `contact.ts` gets the shape back for that country's listings only.

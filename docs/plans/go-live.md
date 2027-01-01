@@ -21,6 +21,8 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 ## 2. Before real customers and shops use it
 
+**1 Jan 2027 (talha.syed):** the client's answers and review, the solicitor and Google Play are talha.syed's to get done. They stay marked here and hold up none of our work (CLAUDE.md §1).
+
 **The order (talha.syed, 29 Dec 2026):** (1) production runs, but no outside user gets in; (2) the client has everything reviewed by their solicitor and approves it in a written agreement; (3) on talha.syed's word the "Draft — requires legal review" marks are removed, for all countries; (4) only then does production open to real users. The legal content is the client's responsibility from the approval on. So no real customer ever sees a draft page.
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
@@ -61,7 +63,7 @@ Take the first free row you can do without waiting for anyone. Write your lane a
 ## How we work until list 1 is done
 
 1. List 1 first; while it waits, the work pool below (human talha.syed, 29 Dec; replaces "no other item is started" and lane B's phase IC of 27 Dec). Pool work never holds up list 1. A flaky test is only touched when it blocks one of these releases.
-2. Few releases, not many: at most one a day per lane, so the lanes stop rebasing onto each other. **Exception (talha.syed, 29 Dec 2026):** a second release on the same day is fine when it is finished and tested and the other lane isn't releasing at that moment (landing slot free, no Deploy running); tests, reviews and the staging check stay the same.
+2. Releases as needed (talha.syed, 1 Jan 2027; replaces "at most one a day per lane"): CLAUDE.md §1 "Releases as needed". Tests, reviews and the staging check stay the same.
 3. Signals only for a hand-over or a question, not for every step.
 4. Gates, CI, the security review and "Staging stays unbroken" are unchanged.
 5. Every status answers one thing first: which of the 8 points are done.
