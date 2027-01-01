@@ -661,10 +661,10 @@ export async function sweepInviteCredential(
       SELECT EXISTS (SELECT 1 FROM shop_staff WHERE user_id = ${c.userId})
           OR EXISTS (SELECT 1 FROM admin_members WHERE user_id = ${c.userId}) AS team,
              EXISTS (SELECT 1 FROM staff_invites i JOIN users u ON lower(u.email) = i.email
-                      WHERE u.id = ${c.userId} AND NOT (${c.source} = 'staff' AND i.id = ${c.inviteId})
+                      WHERE u.id = ${c.userId}
                         AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
           OR EXISTS (SELECT 1 FROM admin_invites i JOIN users u ON lower(u.email) = i.email
-                      WHERE u.id = ${c.userId} AND NOT (${c.source} = 'admin' AND i.id = ${c.inviteId})
+                      WHERE u.id = ${c.userId}
                         AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND now() < i.expires_at)
           AS invited`);
     if (needed?.invited && !needed.team) return false;
