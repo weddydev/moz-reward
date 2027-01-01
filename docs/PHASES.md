@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 04:45 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 05:03 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -55,7 +55,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Two restores on a laptop · Badshah, H-147, both passed 1 Jan
   - [ ] One email through each provider · sent 1 Jan, 22:36, both accepted; **waits for** Badshah's look in both inboxes
   - [x] Rollback proof and one test alert · 1 Jan, 23:20: back to the older version and forward again, both healthy; the alert fired and a real backup cleared it (its mail is part of Badshah's look in the inboxes)
-  - [ ] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · **next** (A), after both are checked on staging
+  - [ ] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · ready since 2 Jan, 05:04 (`v0.1.4`), **waits for** talha.syed's click
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone · **prepared** 2 Jan (order, checks and undo in [`production-open.md`](plans/production-open.md)); opens last, in the morning
   - [ ] Emergency admin, uptime monitors
 - [ ] **8 · Production closed to strangers** · A
@@ -85,8 +85,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] A deploy fails when the background worker doesn't stay up · on staging since 1 Jan, 21:30, on production since 22:58
 - [x] Follow-ups (W6), fourteenth batch, 20 items in one release: the Mailjet sender, plan prices and renewals that can't be saved twice or from an old page, invites, consents, three database checks · on staging 2 Jan, 02:05 (`8102c2618`), public pages checked
 - [ ] Staging's and production's secrets kept apart (404, H-149) · our part is live since 2 Jan, 00:45; **waits for** Badshah's 10 minutes (H-149), before production opens to the list
-- [ ] Follow-ups (W6), fifteenth batch, about 25 items in one release: a cut-off Approve button and four more screen faults, password mails that wait out an outage, reports and erasures, one passkey per account, a newer Node.js on the server · **built** 2 Jan, reviewed, in CI
-- [ ] Follow-ups (W6), sixteenth batch, the last "before launch" lines · **in work** since 2 Jan, 02:20
+- [x] Follow-ups (W6), fifteenth batch, about 25 items in one release: a cut-off Approve button and four more screen faults, password mails that wait out an outage, reports and erasures, one passkey per account, a newer Node.js on the server · on staging 2 Jan, 05:01 (`141348314`), public pages checked
+- [ ] Follow-ups (W6), sixteenth batch, the last "before launch" lines · **built** 2 Jan, reviewed, in CI (`wip/fu-A-release20`), with every shop page under its size limit
 - [ ] Release paper, client's acceptance script, launch list (`progress/RELEASE_CANDIDATE.md`, `UAT.md`, `LAUNCH.md`) · drafts on main 1 Jan; the script was walked step by step on a local build 2 Jan and corrected (left: the home-screen step on a real phone, one walk on staging)
 - [ ] Follow-ups from the top of the list (W6), first batch · 395, the last one, is **built**
   - [x] Alert when a wrong setting refuses every sign-in (422)

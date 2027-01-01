@@ -1,3 +1,9 @@
+## 2027-01-02 (05:03 IST) — lane A — release18 on staging, server script updated, production waits for a click
+
+- Merge `141348314`, CI 53204050202, main CI 53215102460, Deploy 53215731805 green; migrations 0176 to 0181. Four security reviews without BLOCK or HIGH, findings fixed. After it: 14 public pages, synthetic check, six containers without error or restart, no table lower, photos the same. NOT VERIFIED: signed-in pages, Sentry.
+- Host: `moz-deploy` equals main's (one change), keys 1 and 2, firewall closed, nothing restarted; production backup 05:03 exit 0.
+- Production `v0.1.4` refused by auto mode 05:04; nothing of it ran.
+
 ## 2027-01-02 (01:59 IST) — lane A — two releases on staging in the night
 
 - Secrets split, first half: merge `fe89b6ced`, CI 53180098892, main CI 53183998522, Deploy 53184529101 (first one inside a GitHub environment) all green.
