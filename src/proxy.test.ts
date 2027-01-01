@@ -91,6 +91,19 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     expect((await run("/dev/ui")).res.status).toBe(200);
   });
 
+  it("[P5-14] path normalising is linear, in the proxy and the layout gate", async () => {
+    const { activeRoute } = await import("@/features/portal/routes");
+    const { layoutRoute } = await import("@/server/portal/decide");
+    await run("/"); // modules loaded, env parsed
+    const long = `/${"/".repeat(20_000)}x`;
+    const started = performance.now();
+    expect((await run(`/a${long}`)).res.status).toBe(200);
+    expect((await run(`/a/${"%2F".repeat(20_000)}x`)).res.status).toBe(200);
+    expect(activeRoute(long)).toBeNull();
+    layoutRoute("shop", long);
+    expect(performance.now() - started).toBeLessThan(150);
+  });
+
   it("[P2-05] the CDN twin has the CDN's headers locally; deployed it is a 404 with every page header", async () => {
     const path = "/dev-cdn/public/a.webp";
     const local = await run(path);

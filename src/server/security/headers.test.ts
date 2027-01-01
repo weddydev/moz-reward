@@ -1,6 +1,7 @@
-import { globSync, readFileSync } from "node:fs";
+import { globSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { contentSecurityPolicy, FILE_CSP, securityHeaders } from "./headers";
+import { contentSecurityPolicy, FILE_CSP, isFileRoute, securityHeaders } from "./headers";
 
 const NONCE = "bm9uY2UtdGVzdA==";
 const directives = (csp: string): Map<string, string> =>
@@ -154,6 +155,37 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       "/api/customers/EXPORT",
     ])
       expect(csp(path), path).toContain("script-src 'self' 'nonce-");
+  });
+
+  it("[P5-14] every route whose answer carries FILE_CSP is a file route (the proxy's header replaces the route's)", () => {
+    const files = readdirSync("src", { recursive: true, encoding: "utf8" })
+      .map((f) => f.replaceAll("\\", "/"))
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+    const text = new Map(files.map((f) => [f, readFileSync(path.join("src", f), "utf8")]));
+    const senders = files.filter((f) =>
+      /"Content-Security-Policy": FILE_CSP/.test(text.get(f) ?? ""),
+    );
+    expect(senders.length).toBeGreaterThanOrEqual(9);
+    // Shares a module with the customer export but answers JSON.
+    const notFiles = new Set(["/api/customers/phone"]);
+    for (const sender of senders) {
+      const spec = `"@/${sender.replace(/\.tsx?$/, "")}"`;
+      const routes = files.filter(
+        (f) => f.endsWith("/route.ts") && (f === sender || text.get(f)?.includes(spec)),
+      );
+      expect(routes.length, `a route for ${sender}`).toBeGreaterThan(0);
+      for (const route of routes) {
+        const url = `/${route.slice("app/".length, -"/route.ts".length)}`.replace(/\[\w+\]/g, "x");
+        if (!notFiles.has(url)) expect(isFileRoute(url), url).toBe(true);
+      }
+    }
+  });
+
+  it("[P5-14] path normalising is linear", () => {
+    const long = `/${"%2F".repeat(20_000)}x`;
+    const started = performance.now();
+    expect(isFileRoute(long)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(50);
   });
 
   it("every page lets our own pages ask for the camera, and nobody else (KI-388)", () => {

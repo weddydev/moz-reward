@@ -12,6 +12,7 @@ import {
 import { notOpenPath } from "@/lib/not-open";
 import { PASSKEY_ENROL_PATH } from "@/lib/passkeys";
 import { safeReturnTo } from "@/lib/return-to";
+import { trimTrailingSlashes } from "@/lib/trim-slashes";
 import {
   type Decision,
   type Principal,
@@ -184,7 +185,7 @@ export function reachableHome(
  */
 export function layoutRoute(portal: Portal, pathname: string | null): PortalRoute | null {
   // An exact table path first (incl. pages hidden from the nav), else the nav item it belongs to.
-  const path = pathname && pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const path = pathname && pathname.length > 1 ? trimTrailingSlashes(pathname) : pathname;
   const hit = path ? (routeByPath(path) ?? activeRoute(path)) : null;
   if (hit?.portal === portal) return hit;
   if (portal === "customer") return null;

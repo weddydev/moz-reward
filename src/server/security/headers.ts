@@ -1,5 +1,6 @@
 import "server-only";
 import { staticSecurityHeaders } from "@/lib/static-security-headers";
+import { trimTrailingSlashes } from "@/lib/trim-slashes";
 
 /**
  * Security headers (P0-05, SECURITY §5), applied by `src/proxy.ts` to every page and route response.
@@ -63,7 +64,7 @@ export const FILE_CSP = "default-src 'none'; sandbox; frame-ancestors 'none'";
 
 /**
  * Routes whose body is a file (receipt PDFs and photos, the customer export CSV, the analytics CSV, DSAR zips, the
- * audit log CSV, share-card PNGs).
+ * audit log CSV, share-card PNGs, a moderator's and a seller's view of a private listing photo).
  */
 const SEG = "[^/]+";
 const FILE_ROUTES: readonly RegExp[] = [
@@ -74,6 +75,8 @@ const FILE_ROUTES: readonly RegExp[] = [
   /^\/api\/(me\/)?data-export$/,
   /^\/api\/admin\/audit\/export$/,
   new RegExp(`^/api/me/share-cards/${SEG}/${SEG}$`),
+  /^\/api\/admin\/moderation\/photo$/,
+  /^\/api\/market\/uploads\/preview$/,
 ];
 
 /** The path as the router reads it, percent-escapes decoded; unchanged when they don't decode. */
@@ -87,9 +90,9 @@ export function decodedPath(pathname: string): string {
 
 /** Raw and decoded, with or without a trailing slash: `/api/customers/%65xport` reaches the same file. */
 export const isFileRoute = (pathname: string): boolean =>
-  [pathname, decodedPath(pathname)].some((p) =>
-    FILE_ROUTES.some((r) => r.test(p.replace(/\/+$/, ""))),
-  );
+  [pathname, decodedPath(pathname)]
+    .map(trimTrailingSlashes)
+    .some((p) => FILE_ROUTES.some((r) => r.test(p)));
 
 export function securityHeaders(input: HeaderInput & { pathname: string }): Record<string, string> {
   return {

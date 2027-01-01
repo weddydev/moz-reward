@@ -161,6 +161,16 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
     // On record: a retry by hand doesn't count it again.
     if (Object.keys(kept).length > 0) await job?.updateProgress({}).catch(() => undefined);
   };
+  // A retry may find nothing left to change, so what this run did is logged and reported when its row can't be written.
+  const auditOrReport = async (counts: Counts) => {
+    try {
+      await auditChanges(counts);
+    } catch (err) {
+      log().error({ err, sweep: name, counts }, "sweep audit row not written");
+      reportUnexpected(err, { where: "sweep-audit" });
+      throw err;
+    }
+  };
   let result: T;
   try {
     result = await run();
@@ -174,16 +184,24 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
         () => true,
         () => false,
       ));
-    if (!waits) await auditChanges({ ...done, incomplete: true });
+    // Reported if it can't be written; the job fails with the sweep's own error.
+    if (!waits) await auditOrReport({ ...done, incomplete: true }).catch(() => undefined);
     throw err;
   }
   const ms = Math.round(performance.now() - start);
-  try {
-    await auditChanges(withKept(result));
-  } finally {
-    // The sweep itself ran: a failed audit write still fails the job, but isn't reported as a late sweep.
+  const beat = async () => {
     await recordHeartbeat(JOBS_SCOPE, sweepHeartbeat(name), ms);
+  };
+  try {
+    await auditOrReport(withKept(result));
+  } catch (err) {
+    // The sweep itself ran: a failed audit write fails the job, but isn't reported as a late sweep.
+    await beat().catch((beatErr: unknown) => {
+      log().error({ err: beatErr, sweep: name }, "sweep heartbeat not recorded");
+    });
+    throw err;
   }
+  await beat();
   log().info({ sweep: name, ms, result }, `sweep ${name} done`);
   return result;
 }
