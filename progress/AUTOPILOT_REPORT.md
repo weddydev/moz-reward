@@ -68,7 +68,7 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7 part 5's browser test: the reviewer's whole path in a real phone-size browser, passed; no fault found in the app (`26e9f0cb`, not live)
 - W7: the reviewer can reveal a made-up phone number on the sample listings (`6f6172f2`, not live)
 - W7: security review passed, nothing serious; three small notes to fix
-- W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review is running)
+- W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review passed; one medium point to fix: kept pictures stop being public at once)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
