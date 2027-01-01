@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { OwnCountry } from "@/lib/offers/country";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, shops } from "@/server/db/schema";
@@ -363,6 +364,8 @@ export async function listOwnOffersPromptShops(
   scope: CustomerScope,
   { limit, shopId }: { limit: number; shopId?: string },
 ): Promise<{ shopId: string; name: string }[]> {
+  // A yes is a consent record, which Google's review account can't make (W7, `review-actions.ts`): it isn't asked.
+  if (scope.userId === REVIEW_USER_ID) return [];
   const name = sql<string>`coalesce(${shops.tradingName}, ${shops.name})`;
   return withScope(scope, (q) =>
     q
