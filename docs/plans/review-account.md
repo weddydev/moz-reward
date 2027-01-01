@@ -13,7 +13,7 @@ _Status: design, revised after the `security-reviewer` design check of 30 Dec 20
 ## The walls
 
 **W1. The sign-in.**
-- The code is a 32-character random string Claude makes on the laptop and puts straight into a GitHub secret (`gh secret set REVIEW_CODE_SHA256` gets only its SHA-256; the code itself goes into the password manager and the Play Console). The server keeps only the hash and compares with `timingSafeEqual`. A code this long needs no slow hash.
+- The code is a 32-character random string Claude makes on the laptop and puts straight into a GitHub secret (`gh secret set REVIEW_CODE_SHA256_<ENV>` gets only its SHA-256; the code itself goes into the password manager and the Play Console). The server keeps only the hash and compares with `timingSafeEqual`. A code this long needs no slow hash.
 - The page accepts **only** the review email. Any other email gets the same answer as a wrong code ("That didn't work"), so the page tells nobody anything about other accounts.
 - Rate limits (existing `auth-limit.ts` / `ip-bucket.ts`): 5 tries per IP per 15 min and 30 per day for the whole page. Over the limit: the usual "Too many tries" answer, and an alert (`security/alert.ts`) on the 10th failure in a day.
 - Every try writes an audit row (`auth.review_sign_in`, outcome ok / wrong code / off / limited, IP bucket, never the code or the typed email).

@@ -1848,7 +1848,7 @@ While `infra/deploy/production.env` says `SITE_ACCESS=private`, only a listed ad
 
 - **Set or change the list (H-144):** in your own terminal, `gh secret set ACCESS_ALLOWLIST_PRODUCTION`, then paste **all** addresses on one line with commas between them (it replaces the old list). Each address exactly as it signs in: `name+test@` is not `name@`; capitals don't matter. Keep the same line in the password manager. Never put an address in the repo, a workflow, a log or a chat. Then **deploy**: the same tag again is enough (§4), the web containers restart with the new list.
 - **The deploy refuses** with `ACCESS_ALLOWLIST_PRODUCTION is not set`, `has a newline or single quote` or `has an entry that is not an email address`: nothing was sent to the server and the running release keeps serving. Set the secret again. The message never says which entry.
-- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key` or `is a Brevo key` (`…, which belongs under another name`), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again (`scripts/deploy-env.mjs`).
+- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key` or `is a Brevo key` (`…, which belongs under another name`), `has a newline or single quote`, `ends in a backslash` (either would break the env file on the server), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again (`scripts/deploy-env.mjs`).
 - **A secret nobody uses any more: delete it** (`gh secret delete <NAME>_<ENV>`), never fill it with a placeholder. Every secret the job knows is checked, used or not, so one junk value stops every deploy of that environment.
 - **Removing an address** stops a new account only. It ends no account and no session: block the customer in Admin.
 - **Somebody listed gets no email:** compare their address with the line in the password manager, letter by letter, then check that a deploy ran after the last change. `ACCESS_ALLOWLIST is blank or has a bad entry` in the web log means that nobody new gets in: set the secret again and deploy.
@@ -1874,15 +1874,15 @@ One made-up customer account that signs in with a fixed code, so Google's review
    ```
 2. Badshah opens that file in their own terminal, saves the code in the password manager (and in the Play Console's "App access"), and says so; Claude then deletes the file. The code never goes into the chat, the repo or a log.
 3. Deploy: the same commit or tag again is enough (§4).
-4. Check `/admin/content`: the card no longer says that the server holds no code. A web log line `REVIEW_CODE_SHA256 is not the SHA-256 of a code` means that the secret is malformed (often the code itself instead of its hash): set it again and deploy.
+4. Check `/admin/content`: the card no longer says that the server holds no code. A web log line `REVIEW_CODE_SHA256 is not the SHA-256 of a code` means that the secret is malformed. If the code itself was stored instead of its hash, it has been in places it must never be: make a **new** code (steps 1 and 2), then deploy. Otherwise set the hash again and deploy.
 
-**Missing, empty or malformed never stops a deploy or a start:** the sign-in is off, nothing else changes. Only what §65 lists for every secret (a line break or single quote, a dashboard's mask, no letter or digit) stops the deploy, before anything is sent.
+**Missing, empty or malformed never stops a deploy or a start:** the sign-in is off, nothing else changes. Only what §65 lists for every secret (a line break or single quote, a backslash at the end, a dashboard's mask, no letter or digit) stops the deploy, before anything is sent.
 
 **Remove the code** (the app no longer needs Play reviews): switch `review_access` off, wait about a minute, `gh secret delete REVIEW_CODE_SHA256_<ENV>`, deploy, delete the code in the password manager.
 
 **Rotate the code** (after `auth.review_stopped`, a suspected leak, or a change in who can open the Play Console). A new code doesn't end a session opened with the old one, which lives up to 2 hours, so the order matters:
 1. Switch `review_access` off.
 2. Wait for one run of the health job, about a minute: it deletes what is left of the account's sessions.
-3. A new code as in "Set the code", steps 1 and 2 (it replaces the old one in the password manager and the Play Console).
-4. Deploy, so that the web server reads the new value.
-5. Switch `review_access` on again only if a Play review is running.
+3. A new code as in "Set the code", steps 1 and 2 (it replaces the old one in the Play Console; in the password manager keep the old one, marked "old", until step 5 is done).
+4. Deploy, so that the web server reads the new value, and wait until that deploy is green. Until then the server still takes the old code: leave the switch off.
+5. Only if a Play review is running: switch `review_access` on again, then check at once that the old code is refused at `/review-sign-in` ("That didn't work"). If it still signs in, switch off and look at the deploy. Then delete the old code from the password manager.

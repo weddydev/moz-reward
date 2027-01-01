@@ -577,6 +577,10 @@ describe("[P0-15] deploy env files", () => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     for (const key of ALL_SECRET_KEYS)
       expect(new RegExp(`^ +${key}(: |=)`, "m").test(workflow), key).toBe(true);
+    // [P5-13] Optional, so a wrong name here would only ever look like "off": the exact line.
+    expect(workflow.split("\n")).toContain(
+      "          REVIEW_CODE_SHA256: ${{ secrets[format('REVIEW_CODE_SHA256_{0}', needs.resolve.outputs.suffix)] }}",
+    );
   });
 
   it("[P5-14] production's committed settings name its own buckets and cdn. address, none of them staging's (H-141)", () => {
@@ -758,6 +762,14 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  // Compose reads the env file's 'abc\' as an escaped quote: the value would swallow the next line (DATABASE_URL).
+  it("[P5-13] refuses a setting that ends in a backslash", () => {
+    const config = new Map([...CONFIG, ["LOG_LEVEL", "info\\"]]);
+    expect(() => buildEnv("staging", "web", config, fullSecrets())).toThrow(
+      "settings: LOG_LEVEL ends in a backslash",
+    );
+  });
+
   describe("[P5-14] a wrongly pasted value stops the deploy before its first role is sent", () => {
     const PROVIDERS = parseConfig("EMAIL_PROVIDER=resend\nEMAIL_FALLBACK_PROVIDER=brevo");
     /** What every role of both environments answers: the first one the workflow sends must already refuse. */
@@ -786,6 +798,11 @@ describe("[P0-15] deploy env files", () => {
       ["AUTH_SECRET", '"re_aaaa"', "is a Resend key"],
       ["TURNSTILE_SECRET_KEY", " 'xkeysib-aaaa'", "is a Brevo key"],
       ["TURNSTILE_SECRET_KEY", "\u201cxkeysib-aaaa\u201d", "is a Brevo key"],
+      // [P5-13] Whatever would break the host's env file, in a secret of any role.
+      ...ALL_SECRET_KEYS.map((name) => [name, "abc1\\", "ends in a backslash"]),
+      ["REVIEW_CODE_SHA256", `${"a".repeat(64)}\\`, "ends in a backslash"],
+      ["VAPID_PRIVATE_KEY", "abc1\nX=2", "has a newline or single quote"],
+      ["REVIEW_CODE_SHA256", "it's1", "has a newline or single quote"],
       ["ALERT_EMAILS", "0x4AAAAAAA-secret", "is not a list of email addresses"],
       ["ALERT_EMAILS", "ops@test.moz.invalid;dev@test.moz.invalid", "is not a list of email"],
       ["ALERT_EMAILS", "ops@test.moz.invalid dev@test.moz.invalid", "is not a list of email"],
@@ -796,6 +813,12 @@ describe("[P0-15] deploy env files", () => {
         expect(said.startsWith(`${name} ${why}`), said).toBe(true);
         if (value.trim() !== "") expect(message).not.toContain(value.trim());
       }
+    });
+
+    it("[P5-13] a backslash inside a value passes: only the last character can escape the closing quote", () => {
+      expect(new Set(answers({ ...fullSecrets(), AUTH_SECRET: "ab\\cd1" }))).toEqual(
+        new Set(["built"]),
+      );
     });
 
     it("the right keys under their own names pass, whichever provider is the first one", () => {
