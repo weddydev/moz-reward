@@ -999,6 +999,7 @@ put_back() {
     [[ $svc != cloudflared ]] || restore_tunnel_token "$env" || log "could not put the last good Tunnel token back"
     compose "$env" "$prev" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" "$svc" ||
       log "could not put $svc back on $prev"
+    [[ $svc != worker ]] || worker_stays_up "$env" "$prev" || log "the worker put back on $prev does not stay up either"
   done
 }
 
@@ -1155,15 +1156,18 @@ staging_edge() {
 
 # The worker has no healthcheck, so `up --wait` is content with a container that has started, also one that stops at once
 # and is restarted for ever (KI-500: a missing setting, a green deploy). Watched for a while: it must run the whole time.
+# Its status decides, not State.Running: Docker calls a container that waits for its next restart running too.
 WORKER_WATCH_SECONDS=20
+worker_look() { docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$1" 2>/dev/null; }
 worker_stays_up() {
   local env=$1 sha=$2 id first="" now i
   id=$(container_of "$env" "$sha" worker)
   for ((i = 0; i <= WORKER_WATCH_SECONDS; i += 2)); do
-    now=$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null) || now=""
+    # One look that Docker doesn't answer is not a stopped worker: asked once more.
+    now=$(worker_look "$id") || { sleep 1; now=$(worker_look "$id") || now=""; }
     first=${first:-$now}
-    if [[ $now != "true "* || $now != "$first" ]]; then
-      log "release $sha: the worker does not stay up (running, restarts: ${now:-no container}); read: docker logs moz-$env-worker-1"
+    if [[ $now != "running "* || $now != "$first" ]]; then
+      log "release $sha: the worker does not stay up (status, restarts: ${now:-no container}); read: journalctl CONTAINER_NAME=moz-$env-worker-1"
       return 1
     fi
     sleep 2
@@ -1180,7 +1184,11 @@ roll_rest() {
   # The worker drains for 60 s on SIGTERM (stop_grace_period 90 s, C-27).
   ROLLED+=(worker)
   compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker || return 1
-  worker_stays_up "$env" "$sha" || return 1
+  # A rollback leaves a release that is broken for visitors: a restarting worker there is reported, never a reason to go back.
+  if ! worker_stays_up "$env" "$sha"; then
+    [[ ${ROLLING_BACK:-} == yes ]] || return 1
+    log "WARNING: the rollback goes on with a worker that does not stay up: no jobs or mails until it does"
+  fi
   if [[ $env == production ]]; then
     for svc in umami caddy cloudflared; do
       ROLLED+=("$svc")
@@ -1435,7 +1443,7 @@ cmd_rollback() {
   # Migrations are expand-only, so the previous code runs on the current schema; data services stay as they are.
   log "rolling back $env from ${cur:-?} to $prev"
   roll_web "$env" "$prev" "$cur" || die "rollback aborted; ${cur:-nothing} keeps serving"
-  roll_rest_or_put_back "$env" "$prev" "$cur"
+  ROLLING_BACK=yes roll_rest_or_put_back "$env" "$prev" "$cur"
   record_release "$env" "$prev" "$cur"
   log "rollback $env: now on $prev"
 }
