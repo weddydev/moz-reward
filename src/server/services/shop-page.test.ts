@@ -7,7 +7,7 @@ const joinable = vi.hoisted(() => vi.fn());
 const landing = vi.hoisted(() => vi.fn());
 vi.mock("@/server/repos/memberships", () => ({ readOwnMemberShop: own }));
 vi.mock("@/server/repos/shops", () => ({ findJoinableShopCode: joinable }));
-vi.mock("./shop-landing", () => ({ loadShopLanding: landing }));
+vi.mock("./shop-landing", () => ({ loadShopLandingFor: landing }));
 
 const { shopPageTitle } = await import("./shop-page");
 const scope = {} as CustomerScope;
