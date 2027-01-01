@@ -58,6 +58,20 @@ describe("listing area (P4-01: town or postcode district, never a full address)"
 });
 
 describe("[P5-14] area messages for a listing not priced in pounds", () => {
+  it("[P5-14] an area written like a UK district stays a plain label there (Islamabad's G10 isn't Glasgow's)", () => {
+    for (const currency of ["SAR", "INR", "PKR"] as const) {
+      expect(parseArea("g10", currency)).toEqual({ ok: true, label: "G10", district: null });
+      expect(parseArea("Islamabad, g10", currency)).toEqual({
+        ok: true,
+        label: "Islamabad, G10",
+        district: null,
+      });
+      expect(parseArea("12 High Street", currency)).toMatchObject({ reason: "address" });
+      expect(parseArea("NW1 7AB", currency)).toMatchObject({ reason: "full_postcode" });
+    }
+    expect(parseArea("g10", "GBP")).toEqual({ ok: true, label: "G10", district: "G10" });
+  });
+
   it("[P5-14] name no postcode district or UK place; pounds keep their words", () => {
     expect(areaMessages("GBP")).toBe(AREA_MESSAGES);
     for (const currency of ["SAR", "INR", "PKR"] as const) {
