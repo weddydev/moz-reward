@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 11:47 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 12:05 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -74,6 +74,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Follow-ups from the top of the list (W6), ninth batch, Android app, 3 items · code on main 31 Dec (`4e7f6112d`); **waits for** the app to be built and signed with them
 - [x] Follow-ups from the top of the list (W6), tenth batch, 11 things a shop, customer or admin can notice · on staging 1 Jan (`c5e5bccd7`), public pages checked
 - [ ] Follow-ups from the top of the list (W6), eleventh batch, 6 items (105, 437, 485, 64a, 250, and a deploy that refuses a wrongly pasted value) · **built**, checked, CI green; goes live in one release with the twelfth, **waits for talha.syed's yes**
+- [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **waits for talha.syed's yes**
+- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built**, both reviews and the full check passed 1 Jan; CI green; lands after the release that waits
 - [ ] Staging's old certificate retired (last part of the server work) · **built**, checked; goes live in the same release, **waits for talha.syed's yes**; then deleting the old files and keys
 - [ ] Follow-ups from the top of the list (W6), first batch · 104 is **built** (twelfth batch); 395 is left, after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
@@ -81,7 +83,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Owners are told when an owner is added, demoted or removed (182) · on staging 31 Dec
   - [x] Demo sign-in check covers every team account (109) · on staging 31 Dec
   - [ ] Signing in with a code while an old session lingers (395) · **open**
-  - [ ] Closed staff invites lose the email address after 30 days (104) · **open**, needs a database change
+  - [ ] Closed staff invites lose the email address after 30 days (104) · **built**, in the twelfth batch
 
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
@@ -91,14 +93,12 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Part 2: the sign-in and its session limits · **built**
   - [ ] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · **built**
   - [ ] Part 4: what the account may do, and the test shop hidden from everyone else · **built**
-  - [ ] Part 5: the sign-in page · **open**, next
+  - [ ] Part 5: the sign-in page · **built**; its browser test is **in work**
   - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
-- [ ] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · **built**, full check and CI passed 1 Jan; goes live with the eleventh, **waits for talha.syed's yes**
-- [ ] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · **built**, both reviews and the full check passed 1 Jan; left: CI, then landing after the release that waits
 - [ ] "After launch" follow-ups (W9)
 
 ### Before real customers and shops
@@ -110,6 +110,12 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 
 ### Went live on staging since 23 Dec
 - [x] 29 Dec · Countries, release 1 (a switch per country, own shops and offers, happy hours on the shop's clock) and the rating flow · A
+- [x] 1 Jan · Eleven things a shop, customer or admin can notice (tenth batch) · A
+- [x] 1 Jan · Server closed: the Cloudflare Tunnel is the only way in, no open port · A
+- [x] 31 Dec · Countries, release 2: billing and rules for Saudi Arabia, India and Pakistan · A
+- [x] 31 Dec · Follow-ups, batches two to eight (sign-in, accessibility, wallet, game, admin screens, privacy) · A
+- [x] 30 Dec · Staging gets its Tunnel · A
+- [x] 30 Dec · Sign out in the shop and admin menus, settings for production · B
 - [x] 29 Dec · Email limits, browser error reports, the lock for production · A
 - [x] 28 Dec · Forgotten password for shop teams and admins · A
 - [x] 28 Dec · The user-facing fixes of point 3 · B
@@ -393,7 +399,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [x] C · Warnings at 70% of every free limit (16 Dec; fired for real with step I)
   - [x] D · Automatic check of the live site every 10 minutes (17 Dec)
   - [x] E · Cost note and server instructions (16 Dec)
-  - [ ] F · Staging and production behind a Tunnel · **built**, go-live point 5
+  - [ ] F · Staging and production behind a Tunnel · staging **done** 1 Jan (go-live point 5) · left: production, with point 7
   - [ ] G · Production up · go-live point 7
   - [ ] H · Backups to R2: code done, staging backs up there (17 Dec) · left: production, proven by a restore
   - [ ] I · Cloudflare rules, email authentication, every alert fired once · with point 7
