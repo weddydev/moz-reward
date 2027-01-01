@@ -36,7 +36,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | Task | Waits for | Time |
 |---|---|---|
 | **H-147** part 3, the two restores | production's first backup (lane A's next steps) | 20 min |
-| T-3: delete the backup key from the old Windows key ring, if that laptop still exists | H-147 part 3 passed | 2 min |
+| T-3: delete the backup key from the old Windows key ring, if that laptop still exists | H-147 part 3 passed **and** the key with its passphrase seen in the password manager (1 Jan: the key ring may hold the only copy found so far) | 2 min |
 | **H-149**, the one-day GitHub key | both restores, and Claude's part | 10 min |
 | **Production on your phone, one sitting:** passkey, Google sign-in (H-139), email sign-in, a photo upload, install, a notification with the app closed, the test mails and alerts in both inboxes (H-118), one sign-in with the emergency admin (H-105), UptimeRobot on both phones, Google's three links (H-28b) | production's page open to the private list (step 7.7) | 45 min |
 | **H-78**, and **H-104** from step 2 | a quiet hour on staging that Claude prepares | 30 + 10 min |
