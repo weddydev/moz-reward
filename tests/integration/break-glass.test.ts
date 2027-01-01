@@ -49,7 +49,8 @@ import { closeQueues } from "@/server/jobs/queues";
 import { relayOnce } from "@/server/jobs/relay";
 import { startWorkers } from "@/server/jobs/worker";
 import { LOCAL_ALERT_EMAIL } from "@/server/ops/alerts";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
+import { approveRecovery, openRecovery } from "@/server/repos/account-recoveries";
 import { limiterRedis } from "@/server/security/rate-limit";
 import type * as RequestModule from "@/server/security/request";
 import {
@@ -860,6 +861,31 @@ describe("[P5-07] break-glass seal, last owner, session (LOW-14, Q7)", () => {
       approveAccountRecovery(scope, { recoveryId: randomUUID(), sessionId: newId(), ip: ip() }),
     );
     expect(other.message).toBe(RECOVERY_MESSAGES.missing);
+  });
+
+  it("[P5-14] the database itself refuses it both, past the service; an ordinary owner gets the usual answers", async () => {
+    const tries = (scope: ReturnType<typeof mintAdminScope>) => [
+      errorOf(() =>
+        transaction(scope, (tx) =>
+          openRecovery(scope, tx, {
+            id: newId(),
+            memberId: "ABC234",
+            phoneHash: "no-such-phone",
+            shopId: randomUUID(),
+            newEmail: fakeEmail("recovered"),
+            newEmailKey: randomUUID(),
+            newEmailMasked: "r•••@example.test",
+          }),
+        ).then((r) => r.outcome),
+      ),
+      errorOf(() =>
+        transaction(scope, (tx) => approveRecovery(scope, tx, randomUUID())).then((r) => r.outcome),
+      ),
+    ];
+    const bg = mintAdminScope({ userId, role: "owner" });
+    expect(await Promise.all(tries(bg))).toEqual([{ code: "42501" }, { code: "42501" }]);
+    const { scope } = await owner();
+    expect(await Promise.all(tries(scope))).toEqual([{}, {}]);
   });
 
   it("[P5-07] it can't register a passkey (password + code only)", async () => {

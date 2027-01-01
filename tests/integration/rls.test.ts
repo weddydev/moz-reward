@@ -915,6 +915,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "admin_invite_preview", // P2-15 (moz_admin_team)
       "admin_lock_other_owners", // P2-15 H1: the last-owner trigger's lock (moz_admin_team)
       "admin_members_cascading", // P2-15 (moz_admin_team)
+      "admin_members_keep_an_owner", // P5-14: that trigger itself, so no login role calls its helpers (moz_admin_team)
       "admin_overview", // P2-15 L2: the Overview's aggregates, NULL sections per role (moz_admin_overview)
       "admin_password_reset_open", // P5-14: an admin owner sends a password link, moz_app only (moz_admin_2fa_reset)
       "admin_reset_second_factor", // P2-15 H2: moz_app only (moz_admin_2fa_reset)
@@ -1028,6 +1029,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "shop_repeat_visitors",
       "shop_reward_preview",
       "shop_staff_cascading",
+      "shop_staff_keep_an_owner", // P5-14: the last-owner trigger itself, so no login role calls its helpers (moz_invite)
       "shop_team",
       "staff_invite_accept",
       "staff_invite_mark_credential",

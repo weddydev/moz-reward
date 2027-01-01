@@ -1224,6 +1224,29 @@ describe("[P2-15] invitee: accept, refusals, re-activation, re-enrolment (L3, L4
     ).toBe("FORBIDDEN");
   });
 
+  it("[P5-14] an accept by someone already on the team changes nothing there and uses up the link", async () => {
+    const { scope: owner } = await newAdmin("owner");
+    const member = await newAdmin("finance", "Mina Member");
+    await withTotp(member.user.id);
+    const { inviteId, token } = await invite(owner, fakeEmail("dup"), "moderator");
+    await db()
+      .update(adminInvites)
+      .set({ email: member.user.email })
+      .where(eq(adminInvites.id, inviteId));
+    const accept = () => acceptInvite({ token, session: fakeSession(member.user), ip: IP });
+    expect(await accept()).toEqual({ team: "admin", status: "already_member", kind: "join" });
+    const used = await inviteRow(inviteId);
+    expect(used.acceptedBy).toBe(member.user.id);
+    expect(used.acceptedAt).toBeInstanceOf(Date);
+    const [row] = await db()
+      .select()
+      .from(adminMembers)
+      .where(eq(adminMembers.userId, member.user.id));
+    expect(row).toMatchObject({ role: "finance", active: true });
+    expect(await readInvitePage({ token, session: null, ip: IP })).toEqual({ kind: "closed" });
+    expect(await codeOf(accept)).toBe("NOT_FOUND");
+  });
+
   it("L4: the invite page by kind — a staff invite stays closed for an admin; a re-enrolment invite opens only for its target", async () => {
     const { scope: owner } = await newAdmin("owner");
     const admin = await newAdmin("support");

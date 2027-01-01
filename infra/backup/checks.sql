@@ -98,7 +98,7 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_invite'
                AND proname IN ('staff_invite_preview', 'staff_invite_mark_credential', 'staff_invite_mark_enrolled',
                                'staff_invite_accept', 'shop_team', 'shop_lock_other_owners',
-                               'shop_staff_cascading'))
+                               'shop_staff_cascading', 'shop_staff_keep_an_owner'))
            OR (pg_get_userbyid(proowner) = 'moz_reward_pause' AND proname = 'restore_shop_rewards')
            OR (pg_get_userbyid(proowner) = 'moz_viewas_end'
                AND proname = 'admin_view_sessions_end_on_signout')
@@ -116,7 +116,7 @@ SELECT pg_temp.backup_check('definer-functions',
                AND proname IN ('admin_email_is_active_admin', 'admin_lock_other_owners', 'admin_members_cascading',
                                'admin_invite_preview', 'admin_invite_mark_credential', 'admin_invite_mark_enrolled',
                                'admin_invite_accept', 'admin_team', 'admin_team_has_email', 'audit_actor_names',
-                               'is_break_glass_user'))
+                               'is_break_glass_user', 'admin_members_keep_an_owner'))
            OR (pg_get_userbyid(proowner) = 'moz_admin_2fa_reset'
                AND proname IN ('admin_reset_second_factor', 'admin_reset_staff_second_factor',
                                'break_glass_forget_devices', 'admin_password_reset_open', 'password_reset_open',
