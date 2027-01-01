@@ -99,15 +99,25 @@ describe("[P5-12] restoring a lost host's database (step K): pure parts", () => 
 
   it("[W6 418] a restore that found no commit says only that, and warns that the archive may have stopped", () => {
     const at = new Date("2026-12-23T02:10:00Z");
-    const [pass, warn, ...rest] = latestChecks("base_1", 3, { at, commit: false });
+    const [pass, warn, ...rest] = latestChecks("base_1", 3, { at, commit: false }, at);
     expect(pass).toBe(
       "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; no commit in the archived WAL after the base backup, which ended at 2026-12-23T02:10:00.000Z",
     );
     expect(warn).toMatch(/^pitr\|warn\|.*on a database in use, the archive stopped/);
     expect(rest).toEqual([]);
-    expect(latestChecks("base_1", 3, { at, commit: true })).toEqual([
+    const earlier = new Date("2026-12-23T02:09:00Z");
+    expect(latestChecks("base_1", 3, { at, commit: true }, earlier)).toEqual([
       "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; last commit at 2026-12-23T02:10:00.000Z",
     ]);
+    // [P5-14] A commit made while the base backup ran doesn't hide that the archive stopped after it.
+    const during = latestChecks(
+      "base_1",
+      3,
+      { at, commit: true },
+      new Date("2026-12-23T02:11:00Z"),
+    );
+    expect(during[0]).toMatch(/last commit at .*, while the base backup was still running$/);
+    expect(during.slice(1)).toEqual([warn]);
     // No "last commit" for the callers (restore-host, the rehearsal's RPO) either.
     expect(replayEnd({ at, commit: false })).toEqual({ noCommitSince: at.toISOString() });
     expect(replayEnd({ at, commit: true })).toEqual({ stoppedAt: at.toISOString() });
