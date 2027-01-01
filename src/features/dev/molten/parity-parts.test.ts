@@ -28,6 +28,10 @@ describe("[PD-01] parity parts and the reference copy", () => {
     expect(new Set(PARITY_PARTS.map((p) => p.name)).size).toBe(PARITY_PARTS.length);
   });
 
+  it("[PD-01] every part is built and compared: none goes back to pending", () => {
+    expect(PARITY_PARTS.filter((p) => p.status !== "required").map((p) => p.name)).toEqual([]);
+  });
+
   it("[PD-01] a missing anchor fails loudly", () => {
     expect(() => addParityHooks(original.replace('id="collectBtn"', 'id="gone"'))).toThrow(
       /molten-button/,

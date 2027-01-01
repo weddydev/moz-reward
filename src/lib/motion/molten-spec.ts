@@ -1187,6 +1187,12 @@ export const MOLTEN_SPEC: readonly SpecRow[] = [
         prod: { value: () => FX.drag.spark },
       },
       {
+        name: "coin drag",
+        value: ".975",
+        ref: js("drag: type === 'leaf'", /\.985 : (\.\d+)/g),
+        prod: { value: () => FX.drag.coin },
+      },
+      {
         name: "leaf drag",
         value: ".985",
         ref: js("drag: type === 'leaf'", /'leaf' \? (\.\d+)/g),
