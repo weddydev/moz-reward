@@ -981,6 +981,13 @@ describe("[P0-15] deploy env files", () => {
       expect(failed.status).toBe(1);
       expect(failed.calls).toEqual(["rollback staging"]);
       expect(failed.out).not.toContain("the rollback is done");
+      // The connection lost during the rollback: it may have worked, so nobody is sent into a second one.
+      const lost = rollback("staging", { fails: "rollback staging", code: 255 });
+      expect(lost.status).toBe(1);
+      expect(lost.calls).toEqual(["rollback staging"]);
+      expect(lost.out).toContain("the rollback may have worked");
+      expect(lost.out).toContain("moz-deploy status staging");
+      expect(run).toContain("-o ServerAliveInterval=30 ");
       // Before launch production shows the maintenance page (503); the host refuses the synthetic checks then.
       const before = rollback("production", { maintenance: "on", curl: "503" });
       expect(before.status, before.out).toBe(0);

@@ -453,9 +453,15 @@ jobs:
           host_run() {
             ssh -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$GITHUB_WORKSPACE/infra/host/known_hosts" -o ConnectTimeout=20 -o ConnectionAttempts=6 \
-              "deploy@$VPS_HOST" "$1" < /dev/null
+              -o ServerAliveInterval=30 "deploy@$VPS_HOST" "$1" < /dev/null
           }
-          host_run "rollback $ENV"
+          rc=0; host_run "rollback $ENV" || rc=$?
+          # ssh's own 255: the link broke, perhaps after the switch. A second rollback would return to the broken release.
+          if [ "$rc" = 255 ]; then
+            echo "::error::connection lost, the rollback may have worked: run 'sudo moz-deploy status $ENV' on the host before another one (RUNBOOK §5)"
+            exit 1
+          fi
+          [ "$rc" = 0 ] || exit 1
           echo "::notice::rolled back; a second rollback returns to the release just left (RUNBOOK §5)"
           broken() { echo "::error::the rollback is done, but $*"; exit 1; }
           host=$(sed -n 's/^APP_HOST=//p' "infra/deploy/$ENV.env")
