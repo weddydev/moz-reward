@@ -94,8 +94,8 @@ async function leverPresent(file: string): Promise<boolean> {
     await stat(file);
     return true;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw err;
+    // Anything but "not there" counts as set: skipped archiving looks fresh, so an unreadable lever must alert.
+    return (err as NodeJS.ErrnoException).code !== "ENOENT";
   }
 }
 

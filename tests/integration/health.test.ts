@@ -247,6 +247,12 @@ describe("[P0-15] D2: the health monitor reads the backup measurements and the a
       const on = (await healthTick({ alerter, archiveOffFile: lever })).snapshot.backups;
       expect(on.archiveOff).toBe(true);
 
+      // A lever that can't be read (here ENOTDIR) counts as set: while archiving is skipped the archive looks fresh, so
+      // nothing else would alert.
+      const unreadable = path.join(lever, "archive-off");
+      const unknown = (await healthTick({ alerter, archiveOffFile: unreadable })).snapshot.backups;
+      expect(unknown.archiveOff).toBe(true);
+
       // A key without expiry is recorded as 0 and reads as "never expires".
       await db().execute(sql`SELECT public.record_backup_metric('backup:key-expiry', 0)`);
       expect(
