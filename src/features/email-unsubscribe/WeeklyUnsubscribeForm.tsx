@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { ownDocumentClick } from "@/components/motion/own-document";
 import { primaryButtonClass, secondaryButtonClass } from "@/features/auth/AuthCard";
 import { useHydrated } from "@/lib/use-hydrated";
 import { WEEKLY_UNSUBSCRIBE_COPY as COPY } from "@/lib/weekly-unsubscribe";
@@ -46,7 +47,13 @@ export function WeeklyUnsubscribeForm({
         <p className="text-body" role="status" data-testid="unsubscribe-result" data-result={state}>
           {message}
         </p>
-        <Link href="/dashboard/settings" className={secondaryButtonClass}>
+        <Link
+          href="/dashboard/settings"
+          className={secondaryButtonClass}
+          onClick={(e) => {
+            ownDocumentClick(e);
+          }}
+        >
           Open Settings
         </Link>
       </div>

@@ -31,6 +31,7 @@ import { listAdminPasswordLinks } from "@/server/repos/password-reset";
 import { emailKey } from "@/server/security/email-key";
 import { newInviteToken } from "@/server/security/invite-token";
 import { limitOrThrow } from "@/server/security/rate-limit";
+import { queueOwnerAlerts } from "./admin-owner-alerts";
 import { audit } from "./audit";
 
 /*
@@ -207,10 +208,7 @@ export async function inviteAdmin(
       );
       await writeOutbox(scope, tx, "email", "admin-invite", { inviteId: created.id });
       if (input.role === "owner") {
-        await writeOutbox(scope, tx, "email", "admin-owner-alert", {
-          event: "owner_invited",
-          exceptUserId: scope.userId,
-        });
+        await queueOwnerAlerts(scope, tx, "owner_invited", [scope.userId]);
       }
       await audit(tx, {
         actor: scope,
@@ -316,11 +314,8 @@ export async function changeAdminRole(
         role: input.role,
       });
       if (member.role === "owner" || input.role === "owner") {
-        await writeOutbox(scope, tx, "email", "admin-owner-changed", {
-          change: input.role === "owner" ? "owner_promoted" : "owner_demoted",
-          userId: input.userId,
-          exceptUserId: scope.userId,
-        });
+        const event = input.role === "owner" ? "owner_promoted" : "owner_demoted";
+        await queueOwnerAlerts(scope, tx, event, [scope.userId, input.userId]);
       }
       await audit(tx, {
         actor: scope,
@@ -383,11 +378,7 @@ export async function removeAdmin(
         notice: "removed",
       });
       if (member.role === "owner") {
-        await writeOutbox(scope, tx, "email", "admin-owner-changed", {
-          change: "owner_removed",
-          userId: input.userId,
-          exceptUserId: scope.userId,
-        });
+        await queueOwnerAlerts(scope, tx, "owner_removed", [scope.userId, input.userId]);
       }
       await audit(tx, {
         actor: scope,
@@ -451,10 +442,7 @@ export async function resetAdminSecondFactor(
         return r.status;
       }
       await writeOutbox(scope, tx, "email", "admin-invite", { inviteId });
-      await writeOutbox(scope, tx, "email", "admin-owner-alert", {
-        event: "second_factor_reset",
-        exceptUserId: scope.userId,
-      });
+      await queueOwnerAlerts(scope, tx, "second_factor_reset", [scope.userId]);
       await audit(tx, {
         actor: scope,
         action: "admin.second_factor_reset",

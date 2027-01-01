@@ -154,6 +154,14 @@ describe("[P1-04] errorSummary: one log line without row values (P1-A batch, sec
     expect(line).toContain("22P02");
     expect(line).toContain("invalid input syntax for type uuid");
     expect(line).not.toContain("Aisha");
+    // The value may hold quotes itself: everything up to the last one goes.
+    const quotes = Object.assign(
+      new Error('invalid input syntax for type uuid: "Aisha "Ash" Khan, 4 High St"'),
+      { code: "22P02" },
+    );
+    expect(errorSummary(quotes)).toBe(
+      `Error 22P02: invalid input syntax for type uuid: "${REDACTED}"`,
+    );
     const conn = errorSummary(
       new Error("connect failed: postgres://moz:hunter2@localhost:5432/moz"),
     );

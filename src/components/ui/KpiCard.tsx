@@ -26,18 +26,21 @@ export function KpiCard({
 }): React.JSX.Element {
   return (
     <Card gilded={gilded} className="flex h-full min-w-0 flex-col gap-2 p-4">
-      <div className="flex min-w-0 items-center gap-3">
-        {icon ? (
-          // Phones put two KPIs side by side: the tile would squeeze the label to three lines, so it shows from sm.
-          <span className="bg-champagne text-gold-deep hidden size-9 shrink-0 place-items-center rounded-full sm:grid">
-            <Icon icon={icon} size={18} />
-          </span>
-        ) : null}
-        {/* Two lines tall whatever the label (centred when it's one): the values of one row stay level when a
-            neighbour's label wraps ("Rewards redeemed"; P2-A close design review). */}
-        <p className="text-small text-ink-2 flex min-h-[3em] min-w-0 items-center [overflow-wrap:anywhere]">
-          {label}
-        </p>
+      <div className="@container">
+        <div className="flex min-w-0 items-center gap-3">
+          {icon ? (
+            // Phones put two KPIs side by side: the tile would squeeze the label to three lines, so it shows from sm,
+            // and only in a card with room for a long word beside it ("Applications" was cut in two, P5-14).
+            <span className="bg-champagne text-gold-deep hidden size-9 shrink-0 place-items-center rounded-full sm:@[8.5rem]:grid">
+              <Icon icon={icon} size={18} />
+            </span>
+          ) : null}
+          {/* Two lines tall whatever the label (centred when it's one): the values of one row stay level when a
+              neighbour's label wraps ("Rewards redeemed"; P2-A close design review). */}
+          <p className="text-small text-ink-2 flex min-h-[3em] min-w-0 items-center [overflow-wrap:anywhere]">
+            {label}
+          </p>
+        </div>
       </div>
       {/* A long value (e.g. £1,234,567.89 in a two-column grid at 320px) wraps instead of overflowing, but
           only after a thousands separator: a number is never split inside a digit group. */}

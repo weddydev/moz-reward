@@ -86,7 +86,13 @@ authzMatrix("restoreShopAction", {
 authzMatrix("removeShopSocialLinkAction", {
   allow: ACTORS,
   allowCodes: ["NOT_FOUND"],
-  run: () => removeShopSocialLinkAction({ shopId: newId(), network: "website", reason: REASON }),
+  run: () =>
+    removeShopSocialLinkAction({
+      shopId: newId(),
+      network: "website",
+      link: "https://not-the-cafe.example/",
+      reason: REASON,
+    }),
 });
 
 authzMatrix("saveShopTaxNumberAction", {

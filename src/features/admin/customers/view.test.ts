@@ -5,6 +5,7 @@ import {
   customerStateKey,
   displayName,
   filtersOf,
+  memberIdText,
 } from "./view";
 
 describe("[P2-13] admin customers view", () => {
@@ -36,5 +37,9 @@ describe("[P2-13] admin customers view", () => {
     expect(displayName("")).toBe("No name yet");
     expect(displayName("   ")).toBe("No name yet");
     expect(displayName("Priya Shah")).toBe("Priya Shah");
+  });
+
+  it("[P5-14] shows a member ID as the shop's screens do", () => {
+    expect(memberIdText("A3WZBV")).toBe("A3W-ZBV");
   });
 });

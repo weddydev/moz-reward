@@ -296,7 +296,16 @@ export const JOBS = {
       ]),
       { runAs: "tenant" },
     ),
-    /** P2-15 (MEDIUM 9): every other active admin owner is told an owner was invited or a second factor was reset. */
+    /**
+     * P2-15 (MEDIUM 9), one job per owner since P5-14: each other active admin owner of the moment hears of an owner
+     * invited, made, demoted or removed, and of a second factor reset. Only read for jobs already queued, written by the
+     * release before: `admin-owner-alert`, `admin-owner-changed`, `staff-second-factor-owner-alert` and
+     * `password-changed-owner-alert`.
+     */
+    "admin-owner-notice": defineJob(
+      z.object({ event: z.enum(ADMIN_OWNER_ALERTS), ownerId: z.uuid() }).strict(),
+      { runAs: "tenant" },
+    ),
     "admin-owner-alert": defineJob(
       z
         .object({
@@ -306,7 +315,6 @@ export const JOBS = {
         .strict(),
       { runAs: "tenant" },
     ),
-    /** An owner was made, demoted or removed: the other owners hear it. A name of its own, for the reason below. */
     "admin-owner-changed": defineJob(
       z
         .object({
@@ -329,10 +337,6 @@ export const JOBS = {
       z.object({ ownerId: z.uuid(), shopId: z.uuid(), userId: z.uuid() }).strict(),
       { runAs: "tenant" },
     ),
-    /**
-     * The other admin owners. Not a new event of `admin-owner-alert`: a worker of the release before would dead-letter a
-     * payload it can't read, while a name it doesn't know waits for the new worker.
-     */
     "staff-second-factor-owner-alert": defineJob(z.object({ exceptUserId: z.uuid() }).strict(), {
       runAs: "tenant",
     }),
@@ -370,6 +374,8 @@ export const JOBS = {
     "password-changed-notice": defineJob(
       z.object({ ownerId: z.uuid(), shopId: z.uuid(), userId: z.uuid() }).strict(),
     ),
+    /** One other admin owner hears that an admin's password was changed (`admin-owner-notice`, as the system). */
+    "password-changed-owner-notice": defineJob(z.object({ ownerId: z.uuid() }).strict()),
     "password-changed-owner-alert": defineJob(z.object({ exceptUserId: z.uuid() }).strict()),
     "password-changed-alert": defineJob(
       z

@@ -243,4 +243,20 @@ describe("[IC-5] migration 0165 walls", () => {
     );
     expect(c?.convalidated).toBe(true);
   });
+
+  it("[P5-14] no check of 0165 is left unvalidated (510)", async () => {
+    const names = [
+      ...["credit_notes_total", "featured_slots_amount", "featured_slots_currency"],
+      ...["invoices_currency", "invoices_vat_gbp_only", "payments_amount", "payments_currency"],
+    ];
+    const found = rows<{ conname: string; convalidated: boolean }>(
+      await db().execute(sql`
+        SELECT conname, convalidated FROM pg_constraint
+         WHERE conname IN (${sql.join(
+           names.map((n) => sql`${n}`),
+           sql`, `,
+         )}) ORDER BY conname`),
+    );
+    expect(found).toEqual(names.map((conname) => ({ conname, convalidated: true })));
+  });
 });

@@ -53,7 +53,7 @@ export const roleInput = z
 
 /**
  * What the owner confirms: a change of who owns the shop, or letting staff see phone numbers (P5-14). A code given for
- * one never does the other. Not sent (a page opened before this release): the owner role, as it was then.
+ * one never does the other.
  */
 const TEAM_PURPOSES = ["staff-role", "staff-reveal"] as const;
 export type TeamStepUpPurpose = (typeof TEAM_PURPOSES)[number];
@@ -61,7 +61,7 @@ export type TeamStepUpPurpose = (typeof TEAM_PURPOSES)[number];
 export const stepUpInput = z
   .object({
     shopId: uuid,
-    purpose: z.enum(TEAM_PURPOSES).default("staff-role"),
+    purpose: z.enum(TEAM_PURPOSES),
     ...stepUpProofFields,
   })
   .strict()

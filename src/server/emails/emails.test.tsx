@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrast, parseHex } from "@/styles/contrast";
 import { BUDGET_CLASS, EMAIL_BUDGET_KINDS } from "./budget";
-import { SUBJECT_MAX } from "./define";
+import { link, SUBJECT_MAX } from "./define";
 import { EMAIL_COLOURS, EMAIL_CONTRAST_PAIRS } from "./layout";
 import { EMAIL_TEMPLATE_IDS, EMAIL_TEMPLATES, type EmailTemplateId } from "./registry";
 import { EmailLinkError, emailLinks, renderEmail } from "./render";
@@ -68,6 +68,30 @@ describe("[P2-11] the template registry stays inside the email budget (ARCHITECT
       "staff-lockout",
     ];
     for (const id of required) expect(EMAIL_TEMPLATE_IDS).toContain(id);
+  });
+});
+
+describe("[P5-14] mail with a one-time link says so (it keeps Resend to the end of its share)", () => {
+  it.each(EMAIL_TEMPLATE_IDS)("%s", async (id) => {
+    const { html } = await renderEmail(id, emailSamples(STAGING)[id] as never, { appUrl: STAGING });
+    // The samples' own token; the weekly email's unsubscribe link signs nobody in.
+    const carriesOne = /href="[^"]*(sample-token|\/export\/sample)/.test(html);
+    expect(EMAIL_TEMPLATES[id].secretLink === true).toBe(carriesOne);
+  });
+
+  // A new template's sample may lack `sample-token`, and the test above would then pass: its author has to decide.
+  it("every template with a link among its props says true or false itself", () => {
+    const samples = emailSamples(STAGING);
+    const silent = EMAIL_TEMPLATE_IDS.filter((id) => {
+      const { props, secretLink } = EMAIL_TEMPLATES[id];
+      const takesLink =
+        Object.values<unknown>(props.shape).includes(link) ||
+        Object.values<unknown>(samples[id]).some(
+          (v) => typeof v === "string" && /^https?:/.test(v),
+        );
+      return takesLink && secretLink === undefined;
+    });
+    expect(silent).toEqual([]);
   });
 });
 

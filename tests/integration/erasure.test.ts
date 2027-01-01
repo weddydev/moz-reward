@@ -613,7 +613,9 @@ describe("[P2-13] erasure: the one routine", () => {
     expect(again.request.id).toBe(first);
 
     const owner = await admin("owner");
-    expect(await eraseNow(owner, w.user.id, w.profile.memberId.toLowerCase())).toEqual({
+    // As admin shows it ("A3W-ZBV", P5-14), in either case.
+    const shown = `${w.profile.memberId.slice(0, 3)}-${w.profile.memberId.slice(3)}`;
+    expect(await eraseNow(owner, w.user.id, shown.toLowerCase())).toEqual({
       queued: true,
       requestId: first,
     });

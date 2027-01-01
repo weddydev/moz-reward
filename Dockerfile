@@ -5,7 +5,7 @@
 # source tree, so Trivy scans it with no skips. Base pinned by digest (ENGINEERING §14).
 # Public build-time values (NEXT_PUBLIC_*) are passed per environment as build args by the deploy job.
 
-FROM node:24-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS node
+FROM node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS node
 
 FROM node AS base
 ENV PNPM_HOME=/pnpm \

@@ -132,13 +132,13 @@ export async function readGallery(scope: ShopReadScope, tx: Transaction): Promis
   return rows.map((r) => ({ ...r, variants: r.variants ?? [] }));
 }
 
-/** Locks the shop row (settings writes are serialised per shop) and returns its code. */
+/** Locks the shop row (settings writes are serialised per shop) and returns its code and social links as they stand. */
 export async function lockSettingsShop(
   scope: ShopScope,
   tx: Transaction,
-): Promise<{ shopCode: string } | null> {
+): Promise<{ shopCode: string; socialLinks: unknown } | null> {
   const [row] = await tx
-    .select({ shopCode: shops.shopCode })
+    .select({ shopCode: shops.shopCode, socialLinks: shops.socialLinks })
     .from(shops)
     .where(eq(shops.id, shopId(scope)))
     .for("update");

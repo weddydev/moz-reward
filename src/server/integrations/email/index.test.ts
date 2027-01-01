@@ -1,10 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Env from "@/server/env";
+import { countEmailSent } from "@/server/ops/usage";
 import {
   createEmailSender,
   type EmailMessage,
   type EmailProvider,
+  emailProvider,
   EmailProviderError,
+  sendEmail,
 } from "./index";
+
+vi.mock("@/server/ops/usage", () => ({ countEmailSent: vi.fn() }));
+vi.mock("@/server/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof Env>();
+  return {
+    ...actual,
+    env: () => ({ ...actual.env(), EMAIL_PROVIDER: "resend", EMAIL_API_KEY: "k" }),
+  };
+});
 
 const logged = vi.hoisted(() => ({ warn: [] as unknown[][], error: [] as unknown[][] }));
 vi.mock("@/server/log", () => ({
@@ -151,7 +164,8 @@ describe("[P5-13] W7 (A8): an .invalid address never reaches a real provider", (
         { name, provider: first },
         { name: name === "resend" ? "brevo" : "resend", provider: second },
       );
-      await send({ ...MESSAGE, to });
+      // Said to be unsent, so it isn't counted into Resend's day either (P5-14).
+      expect(await send({ ...MESSAGE, to })).toEqual({ via: name, unsent: true });
       await send({ ...MESSAGE, to: "Someone <x@SHOP.INVALID>" });
       expect([first.sent, second.sent]).toEqual([[], []]);
     }
@@ -167,5 +181,33 @@ describe("[P5-13] W7 (A8): an .invalid address never reaches a real provider", (
       to: "a@invalid.example.com",
     });
     expect([smtp.sent.length, resend.sent.length]).toEqual([1, 1]);
+  });
+});
+
+describe("[P5-14] sendEmail counts what a provider took", () => {
+  it("one sent mail is counted, one for an .invalid address is not", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(new Response("{}")));
+    await sendEmail({ ...MESSAGE, to: "play-review@mozrewards.invalid" });
+    expect(countEmailSent).not.toHaveBeenCalled();
+    await sendEmail(MESSAGE);
+    expect(vi.mocked(countEmailSent).mock.calls).toEqual([["resend"]]);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("[P5-14] why a provider could not be reached", () => {
+  it.each([
+    ["ECONNREFUSED", "resend: refused"],
+    ["ENOTFOUND", "resend: refused"],
+    ["ECONNRESET", "resend: network"],
+  ])("%s → %s (only a connection that never opened is a refusal)", async (code, message) => {
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(
+        new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) }),
+      ),
+    );
+    const sent = emailProvider("resend", "key").send(MESSAGE);
+    await expect(sent).rejects.toThrow(new EmailProviderError("resend", message.slice(8)));
+    vi.unstubAllGlobals();
   });
 });

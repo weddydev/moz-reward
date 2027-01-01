@@ -9,11 +9,13 @@ import { Icon } from "@/components/ui/Icon";
 import { toast } from "@/components/ui/Toast";
 import { newId } from "@/lib/id";
 import { BUTTON } from "@/lib/motion/controls";
+import { requestDeclinedText } from "@/lib/request-declined";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useOnline } from "@/lib/use-online";
 import { useUpdateHold } from "@/lib/use-update-hold";
 import { requestPointsAction } from "./actions";
 import { QUEUE_FLUSH_EVENT, REQUEST_OPEN_TOAST } from "./QueuedRequestSender";
+import { REQUEST_REJECTED_EVENT, type RequestRejected } from "./request-hint";
 import { browserQueueStorage, enqueueRequest, QUEUE_EVENT, queuedFor } from "./request-queue";
 import { RequestLocation, type RequestPosition } from "./RequestLocation";
 import { pendingRequestText } from "./view";
@@ -35,7 +37,8 @@ const tapKey = (): string =>
  * "Request points" on the member's shop page (P1-11, PRODUCT §5; Molten reference `.shop-body .btn-molten`:
  * sparks and coins from the press point (coins on every button, human 27 Nov 2026), the label rolls to "Request sent", and a toast). With a request
  * open (pending or awaiting the owner) the page shows its pending state instead; it updates live (the layout's
- * realtime stream refreshes the page on `request_created` and `request_decided`).
+ * realtime stream refreshes the page on `request_created` and `request_decided`); a rejection is also said in a
+ * toast, in the bell's words.
  *
  * Each tap gets one idempotency key; a second tap while the first is on its way does nothing, and a retry sends
  * the same key, so the server makes one request. A tap with no connection is queued on the phone
@@ -79,6 +82,17 @@ export function RequestPoints({
       window.removeEventListener("storage", read);
     };
   }, [shopId, userId]);
+
+  useEffect(() => {
+    const say = (e: Event): void => {
+      if ((e as CustomEvent<RequestRejected>).detail.shopId === shopId)
+        toast(requestDeclinedText(shopName));
+    };
+    window.addEventListener(REQUEST_REJECTED_EVENT, say);
+    return () => {
+      window.removeEventListener(REQUEST_REJECTED_EVENT, say);
+    };
+  }, [shopId, shopName]);
 
   // The swap to the pending card follows the Button's own roll (`onRollEnd`, design review M1, P1-C close); this
   // timer is only a fallback for a roll that never ran (the button gone before the answer).

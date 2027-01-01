@@ -42,7 +42,7 @@ export async function runPasswordResetMail(email: string): Promise<number> {
   let sent = 0;
   for (const { row, resetId, userId } of rows) {
     const { id } = row;
-    let done: "sent" | "skipped";
+    let done: "sent" | "skipped" | "late";
     if (row.jobName === "password-reset-admin-link") {
       const scope = tenantScopeFromOutbox(row);
       if (!scope) throw new Error(`runPasswordResetMail: no scope on outbox row ${id}`);

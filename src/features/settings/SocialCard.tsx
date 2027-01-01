@@ -43,9 +43,30 @@ export function SocialCard({
   initial: SocialView;
 }): React.JSX.Element {
   const [form, setForm] = useState(initial);
+  // What the boxes held when they were last the shop's: only a changed one is sent, so a link an admin took off since
+  // this page opened isn't put back (P5-14).
+  const [base, setBase] = useState(initial);
   const { busy, errors, attempt, clearError, signedOut, save } = useSettingsSave();
   // KI-137: the fields are React state; a link typed before hydration would be wiped (CI 49018024573, WebKit).
   const hydrated = useHydrated();
+
+  const saveChanges = async () => {
+    const sent = form;
+    const changed = SOCIAL_NETWORKS.filter((n) => sent[n] !== base[n]);
+    const links = Object.fromEntries(changed.map((n) => [n, sent[n]]));
+    const res = await save(() => saveSocialLinksAction({ shopId, links }), "Social links saved.");
+    if (!res) return false;
+    const now = { ...sent };
+    for (const n of SOCIAL_NETWORKS) if (!changed.includes(n)) now[n] = res.links[n] ?? "";
+    setBase(now);
+    // A box typed in meanwhile keeps its words.
+    setForm((f) => {
+      const next = { ...f };
+      for (const n of SOCIAL_NETWORKS) if (f[n] === sent[n]) next[n] = now[n];
+      return next;
+    });
+    return res;
+  };
 
   return (
     <SettingsCard
@@ -59,9 +80,7 @@ export function SocialCard({
           loading={busy}
           disabled={!hydrated}
           resultLabel="Saved"
-          onClick={() =>
-            save(() => saveSocialLinksAction({ shopId, links: form }), "Social links saved.")
-          }
+          onClick={saveChanges}
           data-testid="settings-social-save"
         >
           Save links

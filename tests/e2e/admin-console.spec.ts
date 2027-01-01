@@ -62,11 +62,27 @@ test.describe("[P2-15] admin Overview", () => {
     ]) {
       await expect(page.getByTestId(id)).toBeVisible();
     }
-    for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+    for (const width of [320, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
       await page.goto("/admin");
       await expect(page.getByTestId("overview-activity")).toBeVisible();
       await noHorizontalScroll(page);
+      // P5-14 (S-01 walk): at 1280 px a tile read "Application / s waiting". A word on two lines has two boxes.
+      const split = await kpis.locator("li p").evaluateAll((labels) =>
+        labels.flatMap((p) => {
+          const text = p.firstChild;
+          if (!(text instanceof Text)) return [];
+          return [...text.data.matchAll(/\S+/g)]
+            .filter((m) => {
+              const range = document.createRange();
+              range.setStart(text, m.index);
+              range.setEnd(text, m.index + m[0].length);
+              return range.getClientRects().length > 1;
+            })
+            .map((m) => m[0]);
+        }),
+      );
+      expect(split, `words cut in two at ${String(width)}`).toEqual([]);
       await shoot(`overview-owner-${String(width)}`, { fullPage: true });
     }
   });

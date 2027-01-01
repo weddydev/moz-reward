@@ -166,6 +166,25 @@ describe.each(Object.keys(KINDS) as Kind[])("[P0-09] %s overlay", (kind) => {
     expect(dialogs()).toHaveLength(0);
   });
 
+  it("[P5-14] a click on a toast that lies over the backdrop doesn't close it; one beside the toast does", async () => {
+    render(<Harness kind={kind} />);
+    openWith();
+    await new Promise((resolve) => setTimeout(resolve, 320));
+    const toast = document.createElement("li");
+    toast.className = "m-toast";
+    toast.getBoundingClientRect = () => new DOMRect(100, 500, 380, 56);
+    document.body.append(toast);
+    const backdrop = document.querySelector(".overlay-backdrop");
+    if (!backdrop) throw new Error("no backdrop");
+    fireEvent.click(backdrop, { clientX: 200, clientY: 520 });
+    await settle();
+    expect(dialogs()).toHaveLength(1);
+    fireEvent.click(backdrop, { clientX: 200, clientY: 300 });
+    await settle();
+    expect(dialogs()).toHaveLength(0);
+    toast.remove();
+  });
+
   it("a browser-forced close (no exit) tidies up and tells the parent", async () => {
     render(<Harness kind={kind} />);
     openWith();

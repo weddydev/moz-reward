@@ -348,6 +348,10 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       "0-3 3-6 6-12 12-18 18-24 months",
       "0-1 1-3 3-5 5-7 7-10 years",
       "0-7 7-14 14-21 days",
+      "Bundle of 5 0-3 3-6 6-9 9-12 12-18 months",
+      "£4.00 0-3 3-6 6-9 9-12 12-18 months",
+      "0-12 12-24 24-36 36-48 months",
+      "10 3-4 4-5 5-6 6-7 7-8 years",
     ]) {
       expect(m.match(text), text).toEqual([]);
     }
@@ -363,6 +367,18 @@ describe("contact details in listing text (C-212a, plan D8)", () => {
       // Every range follows the one before it, and the digits still read as a phone number (07770…, 0161…).
       "0-7 7-70 70-90 90-91",
       "01-61 61-62 62-90 90-91",
+      // From 0, but no size jumps like that (011…, 020…).
+      "0-1 1-34 34-96 96-97",
+      "0-2 2-7 7-94 94-96 96-97",
+      // A code, or the number's first digits, right before the chain.
+      "077 7-70 70-90 90-91",
+      "+44 7-70 70-90 90-91",
+      "0 7-70 70-90 90-91",
+      "0161 0-12 12-18 18-24",
+      "+44 0-1 1-16 16-19 19-34 34-36",
+      // A foreign number glued to the chain's end, with a size before it or not.
+      "Size 2 3-4 4-5+12025550123",
+      "Sizes 3-4 4-5+12025550123",
     ])
       expect(m.match(text), text).toEqual(["contact:phone"]);
   });

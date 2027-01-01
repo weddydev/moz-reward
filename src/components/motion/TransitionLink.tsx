@@ -7,6 +7,7 @@ import { setNavIntent } from "@/lib/motion/nav-intent";
 import { NAV, type NavType, tabTransitionTypes } from "@/lib/motion/route-transitions";
 import { startWipe, wipeBack } from "@/lib/motion/wipe-stage";
 import { rememberOpenedCard } from "@/lib/opened-card";
+import { ownDocumentClick } from "./own-document";
 
 type LinkProps = React.ComponentProps<typeof Link>;
 
@@ -18,6 +19,7 @@ type LinkProps = React.ComponentProps<typeof Link>;
  * what the card already shows) to the destination's loading state, so a card → page morph still forms when the
  * page commits its loading fallback first (`hero-handoff`). `wipe` plays the gold wipe (PD-08, `wipe-stage.ts`):
  * "open" on a Wallet card (the shop opens in a metal circle from the tap), "back" on the shop's back link.
+ * A page with a map loads as its own document (`own-document.ts`: the CSP is per document).
  * Inside a `NoPrefetchScope` (an admin's view as shop) it never prefetches.
  */
 export function TransitionLink({
@@ -49,7 +51,7 @@ export function TransitionLink({
       onClick={(e) => {
         onClick?.(e);
         const plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-        if (!plain || e.defaultPrevented) return;
+        if (!plain || e.defaultPrevented || ownDocumentClick(e)) return;
         if (type) setNavIntent(e.currentTarget.href, type);
         if (hero) setHero(e.currentTarget.href, hero);
         if (wipe === "open") {

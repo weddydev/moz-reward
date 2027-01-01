@@ -376,6 +376,22 @@ describe("[P2-05] settings: profile, business details, quick picks, notification
     });
   });
 
+  it("[P5-14] social links: only the fields sent change, so one an admin took off meanwhile stays off", async () => {
+    const t = await team();
+    const website = "https://not-the-cafe.example/";
+    await saveSocialLinks(t.owner, { links: { instagram: "@bean.leaf", website }, ip: IP });
+    await db().execute(
+      sql`UPDATE shops SET social_links = social_links - 'website' WHERE id = ${t.shopId}`,
+    );
+    // The Settings tab was open all along: it sends what the owner changed there.
+    const saved = await saveSocialLinks(t.owner, { links: { x: "@beanleaf" }, ip: IP });
+    const links = { instagram: "https://www.instagram.com/bean.leaf", x: "https://x.com/beanleaf" };
+    expect(saved.links).toEqual(links);
+    expect((await shopRow(t.shopId)).socialLinks).toEqual(links);
+    await saveSocialLinks(t.owner, { links: { instagram: "" }, ip: IP });
+    expect((await shopRow(t.shopId)).socialLinks).toEqual({ x: links.x });
+  });
+
   it("notification preferences and the weekly email toggle are saved and audited", async () => {
     const t = await team();
     const prefs = {

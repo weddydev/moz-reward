@@ -76,7 +76,12 @@ describe("[P5-14] a shop's social links on its admin page", () => {
     await waitFor(() => {
       expect(refresh).toHaveBeenCalledOnce();
     });
-    expect(remove).toHaveBeenCalledWith({ shopId: "s1", network: "website", reason: REASON });
+    expect(remove).toHaveBeenCalledWith({
+      shopId: "s1",
+      network: "website",
+      link: "https://not-the-cafe.example/",
+      reason: REASON,
+    });
     expect(toast).toHaveBeenCalledWith("Website link removed", "success");
   });
 

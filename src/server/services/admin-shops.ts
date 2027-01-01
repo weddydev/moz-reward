@@ -156,19 +156,19 @@ export async function suspendShop(
 
 /**
  * P5-14: takes one social link off a shop's public page (the Website link accepts any https host). The owner can add
- * a link again in Settings. The audit row names the network and the reason, never the link.
+ * a link again in Settings. `link` is the one the admin saw: one the owner has changed since stays (CONFLICT). The audit row names the network and the reason, never the link.
  */
 // admin-scope: an audited action on the one shop named
 export async function removeShopSocialLink(
   scope: AdminScope,
-  input: AdminShopInput & { network: SocialNetwork },
+  input: AdminShopInput & { network: SocialNetwork; link: string },
 ): Promise<{ removed: SocialNetwork }> {
   requireRole(scope, SHOP_ACTORS);
   const reason = cleanReason(input.reason);
-  const { network } = input;
+  const { network, link } = input;
   const shopCode = await transaction(scope, async (tx) => {
     const shop = await lockedShop(scope, tx, input.shopId);
-    if (!(await deleteSocialLink(scope, tx, { shopId: shop.id, network }))) {
+    if (!(await deleteSocialLink(scope, tx, { shopId: shop.id, network, link }))) {
       throw new AppError("CONFLICT", ADMIN_SHOP_MESSAGES.conflict);
     }
     await audit(tx, {

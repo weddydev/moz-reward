@@ -132,6 +132,7 @@ const NOT_STORAGE = new Set([
   "moz-active-shop", // cookie: ends with the session on the server's sign-out answer
   "moz-country", // cookie: the country last tapped on /offers, a code and nothing about the person; stays, like the consent choice
   "moz:redemption-hint",
+  "moz:request-rejected",
   "moz:request-queue-flush",
   "moz:request-queue",
   "moz:celebration-claim",

@@ -70,8 +70,8 @@ describe("[P2-13] the erase dialog's confirm field has a short label and says wh
   });
 
   it("[P2-13] an account with a member ID: 'Member ID to confirm', help text names the ID to type", () => {
-    const input = open({ kind: "member", value: "K7M2QX" });
+    const input = open({ kind: "member", value: "K7M-2QX" });
     expect(screen.getByLabelText("Member ID to confirm")).toBe(input);
-    expect(describedText(input)).toContain("K7M2QX");
+    expect(describedText(input)).toContain("K7M-2QX");
   });
 });

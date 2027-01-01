@@ -20,6 +20,8 @@ export type EmailMessage = {
   headers?: EmailHeaders;
   /** The mail's link must not pass through a provider's click tracking: never sent by one in `TRACKS_LINKS`. */
   noTrackedLinks?: true;
+  /** Resend's share of the day is (nearly) used: the other provider first, Resend as its failover (emails/budget.ts). */
+  resendLast?: true;
 };
 
 export interface EmailProvider {
@@ -108,6 +110,13 @@ const smtpProvider: EmailProvider = {
   },
 };
 
+/** The connection never opened, so the provider can't have taken the mail. */
+const NEVER_OPENED: ReadonlySet<string> = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
+
+/** The provider surely did not take the mail, and may later (P5-14): down, over its limit, or never reached. */
+export const refusedOutright = (err: unknown): boolean =>
+  err instanceof EmailProviderError && /^(http-(429|5\d\d)|refused)$/.test(err.reason);
+
 async function postJson(
   provider: EmailProviderName,
   url: string,
@@ -123,9 +132,11 @@ async function postJson(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
+    const { code } = ((err as Error).cause ?? {}) as { code?: string };
+    const unopened = code !== undefined && NEVER_OPENED.has(code);
     throw new EmailProviderError(
       provider,
-      (err as Error).name === "TimeoutError" ? "timeout" : "network",
+      (err as Error).name === "TimeoutError" ? "timeout" : unopened ? "refused" : "network",
     );
   }
   if (!res.ok) throw new EmailProviderError(provider, `http-${String(res.status)}`);
@@ -225,7 +236,9 @@ export function emailProvider(name: EmailProviderName, apiKey?: string): EmailPr
 }
 
 type Named = { name: EmailProviderName; provider: EmailProvider };
-export type EmailSender = (message: EmailMessage) => Promise<{ via: EmailProviderName }>;
+/** `unsent`: an address nothing can reach; no provider was handed the mail. */
+export type EmailSent = { via: EmailProviderName; unsent?: true };
+export type EmailSender = (message: EmailMessage) => Promise<EmailSent>;
 
 const isUnmailable = (to: string): boolean => /\.invalid\.?>?\s*$/i.test(to);
 
@@ -246,11 +259,13 @@ export function createEmailSender(first: Named, second?: Named): EmailSender {
     // Mailpit, where the tests' own addresses live. Not an error, so no job retries it.
     if (first.name !== "smtp" && isUnmailable(message.to)) {
       log().warn({ kind: message.kind }, "email to an .invalid address not sent");
-      return { via: first.name };
+      return { via: first.name, unsent: true };
     }
-    const [primary, fallback] = [first, second].filter(
+    const usable = [first, second].filter(
       (p): p is Named => p !== undefined && !(message.noTrackedLinks && TRACKS_LINKS.has(p.name)),
     );
+    if (message.resendLast && usable[0]?.name === "resend") usable.reverse();
+    const [primary, fallback] = usable;
     if (!primary) throw new EmailProviderError(first.name, "tracks links; mail not sent");
     try {
       await primary.provider.send(message);
@@ -302,10 +317,10 @@ function sender(): EmailSender {
  * Hands one message to the providers (primary, then fallback) and counts it. Only the email sender
  * (src/server/emails/send.ts) and `pnpm test:live` call this (eslint): every app email is a registry template.
  */
-export async function sendEmail(message: EmailMessage): Promise<{ via: EmailProviderName }> {
+export async function sendEmail(message: EmailMessage): Promise<EmailSent> {
   const sent = await sender()(message);
   // P0-13: today's sends vs the providers' combined cap (70% alert, System page; P2-11 budget).
-  countEmailSent();
+  if (!sent.unsent) countEmailSent(sent.via);
   return sent;
 }
 

@@ -715,14 +715,27 @@ export const CLOSED_INVITE_ADDRESS_DAYS = 30;
  * Left alone: an invite whose credential the sweep hasn't looked at, and an expired owner invite of a shop without an
  * active owner (an admin still re-sends those: `readOpenOwnerInvite`) until that shop has been closed for over 30 days
  * (nobody can join a closed shop). Two-step set-up links (`reenrol`) go too, an owner's as well: nobody re-sends one
- * after its 24 hours. The guards of 0168 let the worker write no other address on those and on admin invites. Returns
- * how many changed, at most `limit`; a row a re-send or an accept is holding waits for the next run.
+ * after its 24 hours. The guards of 0168 and 0181 let the worker write no other address on any of them. Returns
+ * how many changed, at most `limit`; a row a re-send or an accept is holding waits for the next run. An audit row in the
+ * same transaction names the invites, never an address.
  */
-export async function clearClosedInviteAddresses(
-  scope: SystemScope,
-  limit: number,
-): Promise<number> {
-  const team = await poolFor(scope).execute(sql`
+export function clearClosedInviteAddresses(scope: SystemScope, limit: number): Promise<number> {
+  return poolFor(scope).transaction(async (tx) => {
+    const ids = await clearAddresses(tx, limit);
+    if (ids.length > 0) {
+      await audit(tx, {
+        actor: scope,
+        action: "system.sweep",
+        entity: "staff_invites",
+        meta: { job: "staff-invites-sweep", closedInvites: ids },
+      });
+    }
+    return ids.length;
+  });
+}
+
+async function clearAddresses(tx: Transaction, limit: number): Promise<string[]> {
+  const team = await tx.execute<{ id: string }>(sql`
     WITH due AS (
       SELECT i.id FROM staff_invites i
        WHERE i.email <> 'erased+' || i.id::text || '@erased.invalid'
@@ -742,22 +755,23 @@ export async function clearClosedInviteAddresses(
            revoked_at = CASE WHEN i.accepted_at IS NULL THEN coalesce(i.revoked_at, now()) END
       FROM due WHERE i.id = due.id
     RETURNING i.id`);
-  if (team.length >= limit) return team.length;
-  const admin = await poolFor(scope).execute(sql`
+  const ids = [...team].map((r) => r.id);
+  if (ids.length >= limit) return ids;
+  const admin = await tx.execute<{ id: string }>(sql`
     WITH due AS (
       SELECT i.id FROM admin_invites i
        WHERE i.email <> 'erased+' || i.id::text || '@erased.invalid'
          AND coalesce(i.accepted_at, i.revoked_at, i.expires_at)
              < now() - make_interval(days => ${CLOSED_INVITE_ADDRESS_DAYS})
          AND (i.credential_user_id IS NULL OR i.accepted_at IS NOT NULL OR i.swept_at IS NOT NULL)
-       ORDER BY i.id LIMIT ${limit - team.length} FOR UPDATE OF i SKIP LOCKED
+       ORDER BY i.id LIMIT ${limit - ids.length} FOR UPDATE OF i SKIP LOCKED
     )
     UPDATE admin_invites i
        SET email = 'erased+' || i.id::text || '@erased.invalid',
            revoked_at = CASE WHEN i.accepted_at IS NULL THEN coalesce(i.revoked_at, now()) END
       FROM due WHERE i.id = due.id
     RETURNING i.id`);
-  return team.length + admin.length;
+  return [...ids, ...[...admin].map((r) => r.id)];
 }
 
 // ── Invitee accounts (auth scope) ───────────────────────────────────────────────────────────────────────────

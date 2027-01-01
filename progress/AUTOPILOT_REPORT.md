@@ -44,13 +44,16 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **The client's acceptance script was walked on a local copy of the app, all four roles: everything works.** Five small faults on the screens were found and are being fixed, the worst a cut-off Approve button
 - **Live on staging since about 02:00: the first half of the secrets split and a release with about 20 fixes** (old plan prices can't be saved, a renewal isn't recorded twice, a re-sent invite keeps its password, no account numbers in the shop's browser, database checks on credit notes and opening balances, the Mailjet sender)
 - Found on the way: the server image used a Node.js version two security releases old; fixed, comes with the next release
+- **Opening production to the private list is prepared:** the order for the morning, checks, a proof of the lock and a way back that takes seconds (`docs/plans/production-open.md`)
+- A third release with about 25 more fixes is in its tests, and the "before launch" list is nearly empty
 ### Skipped, to be faster
-- nothing yet
+- A signed-in look at staging: Claude may not sign in there (rule of 17 Dec), so Badshah's H-150 covers it. Everything was walked signed in on a local copy instead
 ### Parked (needs you)
 - For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
+- **Opening production to the private list: if Badshah's GitHub key (H-149) isn't there by midday, open without it?** Technically possible; the key makes the secrets safer, it doesn't block the opening. Suggested: yes
 - **May the launch-day and client lines (T-2, T-24, T-26, T-28, T-29) move to a launch list, so that P5-14 and phase 5 can close before the launch?** Today P5-14 needs "no temporary line open", and some of those close only at the launch itself, which needs P5-14. Suggested: yes. Nothing changed yet
 - **T-23, T-32 and T-33 still say that staging gets reset and leaves demo mode; your rule of 28 Dec says that staging stays as it is.** Suggested: the rule wins, the three lines are closed. Nothing changed yet
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
@@ -75,10 +78,16 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - **W7 is live on staging and checked signed out** (22:16); signed-in pages and Sentry are not checked. All six agreed follow-ups are built
 - **The six follow-ups are live on staging since 23:37**, checked signed out
 - H-154 done with Badshah up to its last step: production has a new Google secret
+- All four groups of "after launch" follow-ups built (about 85 lines fixed or closed); the first two in the release that is in CI now, not live
+- That release also holds security fixes: the review found one serious point and four small ones, all fixed and looked at again
+- P5-13: everything provable now is proven, incl. that production refuses a version without green CI. Left: the repo private, at the launch, only with GitHub Pro
+- Five unreliable iPhone/Safari tests fixed, green at GitHub
+- The Market on staging looked at, signed out: fine, photos carry no location data
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none
+- **P6-01, fresh demo shops on production:** steps are written (RUNBOOK §68, with the next release). Waits for the client's yes (H-99), invoice details (H-59), production open to the private list, and your plan, dates and amount per shop
+- **Staging's Market shows a "Disposable vape bundle"**, which our rules forbid: please remove it as admin (H-150)
 ### Decisions to review
 - All three sample listings show the same made-up number, 07700 900123
 - Each Google review that lists something with a photo leaves one item for a moderator to decide, and the decided list shows it

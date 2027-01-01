@@ -8,6 +8,8 @@ Template:
 
 ## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
 Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
+## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)
+Decision: the prepared launch numbers (T-27) are switched on only once Mailjet has replaced Brevo, sized for Resend 100 + Mailjet 200 = 300 a day (production 280, staging 20); from 70% of Resend's share mail without a one-time link goes through the other provider first. Why: Brevo rewrites links, and password links have only Resend. Consequence: today's split (staging 300, production 100) stays until then.
 
 ## 2027-01-01 — H-153: Mailjet becomes the backup email provider (talha.syed, 18:53)
 Decision: Mailjet's free plan (200 mails a day, 6,000 a month, no card) replaces Brevo, "if it is free and it works". Why: Brevo sends links through its click tracking and can't switch it off. Consequence: nothing is switched until one test mail shows an untouched link; a card, a cost or a logo that looks wrong goes back to talha.syed. Resend stays first.
@@ -3976,3 +3978,8 @@ Why: the installed `moz-deploy` works with the old files and without them, so th
 ## 2027-01-01 — The last-owner triggers run as their helpers' owner (P5-14, fu-B-batch14, Badshah's lane)
 Decision: `shop_staff_keep_an_owner` and `admin_members_keep_an_owner` are SECURITY DEFINER, and no login role may call the helpers they use. Not chosen: a `pg_trigger_depth() > 0` test in the helpers, which would refuse the erasure and a customer's own deletion start (they ask outside a trigger).
 Consequence: an accept that answers `already_member` also uses up its link; no audit row for it (nothing on the team changes, and the invite itself records who and when).
+
+## 2027-01-02 — A page with a map loads as its own document; the CSP stays as tight as it was (P5-14, fu-A-uatfix)
+Decision: a plain click on a link to a map page (`MAP_PAGE_PATHS`: Settings, `/join`) from any other page does a full page load (`src/components/motion/own-document.ts`, in `TransitionLink` and the unsubscribe page's link). Between map pages the router stays in charge, so nothing typed is lost. Not chosen: the tile origin in `img-src` on every dashboard page.
+Why: a CSP belongs to the document, so after a client-side navigation the first page's CSP stayed in force and blocked the tiles. No page but these two needs a third-party image origin. `/join` has no link inside the app today.
+Consequence / revisit when: a new link to a map page uses `TransitionLink`, or calls `ownDocumentClick`; a `router.push` to one would bring the blank map back. Left: reload another page reached from Settings, then press Back, and the map is blank until a reload (the pin still works).

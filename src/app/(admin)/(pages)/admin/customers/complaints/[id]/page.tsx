@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { ComplaintActions } from "@/features/admin/customers/ComplaintActions";
-import { displayName } from "@/features/admin/customers/view";
+import { displayName, memberIdText } from "@/features/admin/customers/view";
 import { COMPLAINT_ABOUT, COMPLAINT_STATUS, complaintReference } from "@/lib/complaints";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { isAppError } from "@/server/errors";
@@ -83,7 +83,9 @@ export default async function AdminComplaintPage({
             )}
           </Fact>
           <Fact label="Member ID">
-            <span className="font-mono">{erased ? "—" : (c.memberId ?? "—")}</span>
+            <span className="font-mono">
+              {erased || !c.memberId ? "—" : memberIdText(c.memberId)}
+            </span>
           </Fact>
           <Fact label="Email">{erased ? "—" : (c.email ?? "—")}</Fact>
           <Fact label="Received">{formatDateTime(c.createdAt)}</Fact>

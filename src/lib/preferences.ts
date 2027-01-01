@@ -131,7 +131,10 @@ export function storeSound(on: boolean | null): void {
 let saver: { save: PreferenceSaver; owner: string } | null = null;
 /** Where changes are saved from now on, and whose profile that is (null: this device only). */
 export function setSaver(next: { save: PreferenceSaver; owner: string } | null): void {
+  const stale = next !== null && saver !== null && saver.owner !== next.owner;
   saver = next;
+  // What this page kept to itself (`someoneElsesDevice`) was the last account's: the next one gets none of it.
+  if (stale) reread();
 }
 
 const listeners = new Set<() => void>();
@@ -187,12 +190,32 @@ function changed(): Promise<void> {
   return Promise.resolve();
 }
 
+/**
+ * Another account signed in from another tab since this page was opened (P5-14). The stored values are theirs now, and
+ * their next change would save ours to their profile: a change here stays on this page.
+ */
+function someoneElsesDevice(): boolean {
+  const { owner } = readMarker();
+  return saver !== null && owner !== null && owner !== saver.owner;
+}
+
 export function setMotionPreference(pref: MotionPreference): Promise<void> {
+  if (someoneElsesDevice()) {
+    memoryMotion = pref;
+    applyMotionPreference(pref);
+    notify();
+    return Promise.resolve();
+  }
   storeMotion(pref);
   return changed();
 }
 
 export function setSoundPreference(on: boolean): Promise<void> {
+  if (someoneElsesDevice()) {
+    memorySound = on;
+    notify();
+    return Promise.resolve();
+  }
   storeSound(on);
   return changed();
 }

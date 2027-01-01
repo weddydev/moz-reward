@@ -10,6 +10,7 @@ import {
   slaLeftMs,
 } from "@/lib/moderation/policy";
 import { REMOVE_REASON } from "@/lib/offers/claims";
+import { memberIdText } from "../customers/view";
 
 /**
  * The admin moderation screens' words and small rules (P4-04 plan §4.2): the queue's SLA badge, filter links, labels
@@ -113,7 +114,7 @@ export const appealsHref = (status: "open" | "decided", before?: string): string
 export function reporterLabel(r: { fullName: string | null; memberId: string | null }): string {
   const first = r.fullName?.trim().split(/\s+/)[0];
   if (!first || !r.memberId) return "Erased account";
-  return `${first} · ${r.memberId}`;
+  return `${first} · ${memberIdText(r.memberId)}`;
 }
 
 export type DecisionButton = {

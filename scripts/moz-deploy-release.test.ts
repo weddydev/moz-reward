@@ -63,7 +63,8 @@ compose() {
 wait_ready() { echo "ready $2 $3" >>"$LOG"; ! has_fail "ready:$3"; }
 worker_stays_up() { echo "stays $2" >>"$LOG"; ! has_fail stays; }
 run_migrations() { echo "migrate $2" >>"$LOG"; ! has_fail migrate; }
-run_bootstrap() { echo bootstrap >>"$LOG"; }
+BOOT=0
+run_bootstrap() { BOOT=$((BOOT + 1)); echo bootstrap >>"$LOG"; ! has_fail "bootstrap$BOOT"; }
 read_owner_password() { :; }
 set_owner_password() { :; }
 ensure_pg_image() { :; }
@@ -296,6 +297,21 @@ describe(
       expect(r.status).not.toBe(0);
       expect(ups(r.calls, SHA).filter((s) => s !== "redis-cache")).toEqual([]);
       expect(release("staging", "current")).toBe(PREV);
+    });
+
+    it("[P5-14] the bootstrap that takes the migration's rights back runs after a failed migration too, and the release still fails", () => {
+      const order = (calls: string[]) =>
+        calls.filter((c) => c === "bootstrap" || c.startsWith("migrate "));
+      const r = run(`cmd_release staging ${SHA}`, "migrate");
+      expect(r.status).not.toBe(0);
+      expect(order(r.calls)).toEqual(["bootstrap", `migrate ${SHA}`, "bootstrap"]);
+      expect(r.stderr).toContain("migrations failed");
+      // That bootstrap failing as well is said, and doesn't hide the migration's failure.
+      const both = run(`cmd_release staging ${SHA}`, "migrate bootstrap2");
+      expect(both.status).not.toBe(0);
+      expect(both.stderr).toContain("migrations failed");
+      expect(both.stderr).toContain("moz-deploy bootstrap-db staging");
+      expect(ups(both.calls, SHA)).not.toContain("web-1");
     });
 
     it("[P0-15] web-2 failing its readiness check puts web-1 and web-2 back on the previous release and records nothing", () => {

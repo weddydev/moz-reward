@@ -41,6 +41,7 @@ function healthy(): HealthSnapshot {
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
     demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 10, cap: 400 },
+    emailResend: { sent: 10, cap: 100 },
     emailMonth: { sent: 100, cap: 3000 },
     sentry: { sentThisMonth: 100, quota: 5000 },
     providers: {
@@ -158,6 +159,18 @@ describe("[P0-13] health thresholds (ARCHITECTURE §11)", () => {
     expect(kinds(s)).toEqual(["quota.email_month"]);
     s.emailMonth = { sent: null, cap: 3000 };
     expect(kinds(s)).toEqual([]);
+  });
+
+  it("[P5-14] Resend's own day (password links need it) at exactly 70%; unknown, or an older snapshot, never alerts", () => {
+    const s = healthy();
+    s.emailResend = { sent: 69, cap: 100 };
+    expect(kinds(s)).toEqual([]);
+    s.emailResend = { sent: 70, cap: 100 };
+    expect(kinds(s)).toEqual(["quota.email_resend"]);
+    const { emailResend: _drop, ...old } = healthy();
+    const parsed = healthSnapshotSchema.parse(old);
+    expect(parsed.emailResend).toEqual({ sent: null, cap: 100 });
+    expect(kinds(parsed)).toEqual([]);
   });
 
   it("[P5-12] R2 storage alerts at exactly 70% of the free 10 GB, not one byte below", () => {

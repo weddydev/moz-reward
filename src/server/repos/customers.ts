@@ -44,7 +44,7 @@ export type CustomerRow = {
   marketingOptIn: boolean | null;
   /** Approved spend, all time, without reversed receipts. */
   totalSpendPence: number;
-  /** Whether any approved visit recorded an amount, reversed or not; only `readCustomer` asks (the profile). */
+  /** Whether any approved visit recorded an amount, reversed or not (drizzle/0178); false shows "—", not £0.00. */
   hasAmounts?: boolean;
   cursor: CustomerCursor;
 };
@@ -67,7 +67,8 @@ type DirectoryRecord = {
   tier: CustomerRow["tier"];
   ingot_size: number | null;
   marketing_opt_in: boolean | null;
-  total_spend_pence: string | number;
+  /** null: no approved visit recorded an amount (drizzle/0178). */
+  total_spend_pence: string | number | null;
   sort_num: string | number;
 };
 
@@ -88,7 +89,8 @@ function toRow(r: DirectoryRecord): CustomerRow {
     tier: r.tier,
     ingotSize: r.ingot_size,
     marketingOptIn: r.marketing_opt_in,
-    totalSpendPence: Number(r.total_spend_pence),
+    totalSpendPence: Number(r.total_spend_pence ?? 0),
+    hasAmounts: r.total_spend_pence !== null,
     cursor: { num: String(r.sort_num), id: r.membership_id },
   };
 }
@@ -159,17 +161,7 @@ export async function readCustomer(
               ${now.toISOString()}::timestamptz, ${londonMonthStart(now).toISOString()}::timestamptz,
               'all', 'recent', NULL, NULL, ${sql.param([membershipId])}::uuid[], NULL, NULL, 1)`,
       );
-      if (!row) return null;
-      const [amounts] = await q.execute<{ any: boolean }>(
-        sql`SELECT EXISTS (SELECT 1 FROM point_requests r
-                            WHERE r.shop_id = ${scope.shopId} AND r.membership_id = ${row.membership_id}::uuid
-                              AND r.status = 'approved' AND r.amount_pence IS NOT NULL) AS any`,
-      );
-      return {
-        ...toRow(row),
-        memberUserId: row.member_user_id,
-        hasAmounts: amounts?.any === true,
-      };
+      return row ? { ...toRow(row), memberUserId: row.member_user_id } : null;
     },
     tx,
   );
