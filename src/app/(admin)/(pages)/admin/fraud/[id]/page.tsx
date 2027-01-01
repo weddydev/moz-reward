@@ -61,7 +61,7 @@ function Fact({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`flex min-w-0 flex-col gap-0.5${wide ? "sm:col-span-2" : ""}`}>
+    <div className={`flex min-w-0 flex-col gap-0.5 ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="text-small text-ink-2">{label}</dt>
       <dd className="[overflow-wrap:anywhere]">{children}</dd>
     </div>

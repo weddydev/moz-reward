@@ -2,14 +2,16 @@
 -- good, the worker moves the flag `shop_contacted` -> `action_failed`; the message stays on it, and the admin owner or
 -- support retries it back to `shop_contacted` (that part of the guard is unchanged). The function is 0127's with that one
 -- transition added; its owner, grants (none to PUBLIC) and trigger stay. The CHECK lets the message stay with that
--- failure only, and is added NOT VALID (every row that fits the old one fits this one); validate it in a later migration.
+-- failure only, and no longer passes a message on a flag with no outcome (a NULL comparison; the guard never let a
+-- release write one). It is added NOT VALID; validate it in a later migration.
 -- contract: fraud_flags_resolution_shape is replaced by a wider CHECK in the same transaction; the release still running
 -- writes nothing the new one refuses. No row changes here.
 SET lock_timeout = '5s';--> statement-breakpoint
 ALTER TABLE "fraud_flags" DROP CONSTRAINT "fraud_flags_resolution_shape";--> statement-breakpoint
 ALTER TABLE "fraud_flags" ADD CONSTRAINT "fraud_flags_resolution_shape" CHECK (("fraud_flags"."resolution" IS NULL OR "fraud_flags"."status" <> 'open')
           AND ("fraud_flags"."resolution" IS DISTINCT FROM 'dismissed' OR "fraud_flags"."status" = 'dismissed')
-          AND ("fraud_flags"."contact_message" IS NULL OR (("fraud_flags"."resolution" = 'shop_contacted' OR ("fraud_flags"."resolution" = 'action_failed'
+          AND ("fraud_flags"."contact_message" IS NULL OR ("fraud_flags"."resolution" IS NOT NULL
+               AND ("fraud_flags"."resolution" = 'shop_contacted' OR ("fraud_flags"."resolution" = 'action_failed'
                     AND "fraud_flags"."failed_resolution" IS NOT DISTINCT FROM 'shop_contacted'))
                AND char_length("fraud_flags"."contact_message") BETWEEN 1 AND 500
                AND btrim("fraud_flags"."contact_message") <> ''

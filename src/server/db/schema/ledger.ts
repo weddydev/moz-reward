@@ -395,7 +395,8 @@ export const fraudFlags = pgTable(
       "fraud_flags_resolution_shape",
       sql`(${t.resolution} IS NULL OR ${t.status} <> 'open')
           AND (${t.resolution} IS DISTINCT FROM 'dismissed' OR ${t.status} = 'dismissed')
-          AND (${t.contactMessage} IS NULL OR ((${t.resolution} = 'shop_contacted' OR (${t.resolution} = 'action_failed'
+          AND (${t.contactMessage} IS NULL OR (${t.resolution} IS NOT NULL
+               AND (${t.resolution} = 'shop_contacted' OR (${t.resolution} = 'action_failed'
                     AND ${t.failedResolution} IS NOT DISTINCT FROM 'shop_contacted'))
                AND char_length(${t.contactMessage}) BETWEEN 1 AND ${sql.raw(String(FRAUD_CONTACT_MESSAGE_MAX))}
                AND btrim(${t.contactMessage}) <> ''

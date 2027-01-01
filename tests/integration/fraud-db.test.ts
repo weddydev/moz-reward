@@ -577,6 +577,17 @@ describe("[P4-08] fraud_flags_resolve_guard, per role (M8)", () => {
     expect(await pgCode(set("void_requested"))).toBe("23514");
     expect(await pgCode(set(null))).toBe("23514");
     expect(await pgCode(set("shop_contacted"))).toBeUndefined();
+    // No outcome at all: the CHECK refuses it instead of passing on a NULL comparison.
+    const noOutcome = await openFlag();
+    for (const failedResolution of [null, "shop_contacted"] as const)
+      expect(
+        await pgCode(() =>
+          db()
+            .update(fraudFlags)
+            .set({ resolution: null, failedResolution, contactMessage: "Hello." })
+            .where(eq(fraudFlags.id, noOutcome.id)),
+        ),
+      ).toBe("23514");
   });
 
   it("the worker stamps the alert once; evidence is beyond every runtime role's grant", async () => {

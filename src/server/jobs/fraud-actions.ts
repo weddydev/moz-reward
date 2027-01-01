@@ -42,6 +42,7 @@ import { audit } from "@/server/services/audit";
 import { voidSessionBonus } from "@/server/services/fraud-void";
 import { isFinalAttempt } from "./attempts";
 import { alertFlags, recordFlags } from "./fraud-flags";
+import { errorSummary } from "./redact";
 
 /**
  * The fraud monitor's worker side (P4-08 plan §4; design check M7, M8, S6; C-307). A job carries `{ flagId }` only
@@ -327,6 +328,8 @@ async function contactShop(tx: Transaction, flag: MonitorFlag): Promise<FlagActi
   const receiptNumber =
     flag.entity === "receipt" ? await receiptNumberForWorker(WORK, flag.entityId, tx) : null;
   const owners = await activeOwnersForWorker(WORK, flag.shopId, tx);
+  // Nobody to write to (a notice to no one succeeds silently): the flag shows the failure, and Retry once there is one.
+  if (owners.length === 0) throw new UnrecoverableError("the shop has no active owner");
   await notify(WORK, tx, owners, {
     type: "fraud_review",
     shopId: flag.shopId,
@@ -363,7 +366,11 @@ async function markFailed(
       });
     });
   } catch (err) {
-    log().error({ err, cause: String(cause), flagId }, "fraud flag action_failed not recorded");
+    // A plain string field passes no scrubber of the logger's, and a failed query quotes the message and the owners' ids.
+    log().error(
+      { err, cause: errorSummary(cause), flagId },
+      "fraud flag action_failed not recorded",
+    );
     reportUnexpected(err, { where: "fraud flag action_failed" });
   }
 }

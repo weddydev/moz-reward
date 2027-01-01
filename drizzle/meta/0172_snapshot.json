@@ -5327,7 +5327,7 @@
       "checkConstraints": {
         "fraud_flags_resolution_shape": {
           "name": "fraud_flags_resolution_shape",
-          "value": "(\"fraud_flags\".\"resolution\" IS NULL OR \"fraud_flags\".\"status\" <> 'open')\n          AND (\"fraud_flags\".\"resolution\" IS DISTINCT FROM 'dismissed' OR \"fraud_flags\".\"status\" = 'dismissed')\n          AND (\"fraud_flags\".\"contact_message\" IS NULL OR ((\"fraud_flags\".\"resolution\" = 'shop_contacted' OR (\"fraud_flags\".\"resolution\" = 'action_failed'\n                    AND \"fraud_flags\".\"failed_resolution\" IS NOT DISTINCT FROM 'shop_contacted'))\n               AND char_length(\"fraud_flags\".\"contact_message\") BETWEEN 1 AND 500\n               AND btrim(\"fraud_flags\".\"contact_message\") <> ''\n               AND \"fraud_flags\".\"contact_message\" !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F]'))"
+          "value": "(\"fraud_flags\".\"resolution\" IS NULL OR \"fraud_flags\".\"status\" <> 'open')\n          AND (\"fraud_flags\".\"resolution\" IS DISTINCT FROM 'dismissed' OR \"fraud_flags\".\"status\" = 'dismissed')\n          AND (\"fraud_flags\".\"contact_message\" IS NULL OR (\"fraud_flags\".\"resolution\" IS NOT NULL\n               AND (\"fraud_flags\".\"resolution\" = 'shop_contacted' OR (\"fraud_flags\".\"resolution\" = 'action_failed'\n                    AND \"fraud_flags\".\"failed_resolution\" IS NOT DISTINCT FROM 'shop_contacted'))\n               AND char_length(\"fraud_flags\".\"contact_message\") BETWEEN 1 AND 500\n               AND btrim(\"fraud_flags\".\"contact_message\") <> ''\n               AND \"fraud_flags\".\"contact_message\" !~ '[\\x01-\\x09\\x0B-\\x1F\\x7F]'))"
         }
       },
       "isRLSEnabled": false

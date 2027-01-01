@@ -372,7 +372,7 @@ test.describe("[P4-08] fraud monitor", () => {
     await expect(page.getByTestId("fraud-flag-status")).toHaveText("Action failed");
     const message = page.getByTestId("fraud-contact-message");
     await expect(message).toHaveText("Please check last week's receipts.");
-    await shoot("fraud-contact-failed", { fullPage: true });
+    await shootWidths(page, shoot, "fraud-contact-failed");
     await page.getByTestId("fraud-retry").click();
     await expect(
       toasts(page).getByText("Sending the message again.", { exact: false }),
