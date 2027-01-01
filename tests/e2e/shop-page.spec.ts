@@ -1,4 +1,5 @@
 import { type APIRequestContext, type Page, type Response } from "@playwright/test";
+import { watchNetwork } from "./support/quiet";
 import { expect, test, testApiHeaders } from "./support/test";
 
 // P1-09 on the production build: the customer shop page (screen 4) for a member and for a non-member, "Mute
@@ -207,6 +208,7 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   });
   expect(sent.ok()).toBe(true);
   const feedback = page.getByTestId("own-feedback");
+  const quiet = watchNetwork(page);
   await page.goto(`/shops/${shopId}`);
   await expect(feedback).toContainText("Long wait.");
 
@@ -232,8 +234,9 @@ test("[P1-09] leave on day 1: the sheet explains the 30-day window, the shop lea
   await expect(page).toHaveURL("/wallet");
   await expect(page.getByRole("link", { name: new RegExp(SHOP) })).toHaveCount(0);
   // Let the client navigation's own fetches finish before a full load cuts them (KI-52: WebKit reports the
-  // cancelled RSC fetch as an uncaught "TypeError: Load failed").
-  await page.waitForLoadState("networkidle");
+  // cancelled RSC fetch as an uncaught "TypeError: Load failed"). Not `networkidle`: this document reached it on the
+  // shop page, so it answers at once, while the Wallet's nav links are still being prefetched.
+  await quiet();
 
   // The shop page now shows a non-member the join CTA instead of the member sections.
   await page.goto(`/shops/${shopId}`);

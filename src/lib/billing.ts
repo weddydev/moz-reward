@@ -197,7 +197,8 @@ export const TAX_NUMBER = z
 
 export const ACTIVATION_INPUT = z
   .object({
-    applicationId: z.uuid(),
+    /** Lower-cased like every admin action's id, so the step-up grant is bound to the id as the database has it. */
+    applicationId: z.uuid().transform((id) => id.toLowerCase()),
     plan: z.enum(["monthly", "lifetime"]),
     startsOn: day,
     expiresOn: day.nullable(),

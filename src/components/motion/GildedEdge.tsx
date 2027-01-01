@@ -72,6 +72,7 @@ export function GildedEdge(): React.JSX.Element {
     return () => {
       resize.disconnect();
       view.disconnect();
+      card.removeAttribute("data-paused"); // the card may outlive its edge; nothing would start it again
       card.removeEventListener("pointerenter", replay);
     };
   }, [late]);

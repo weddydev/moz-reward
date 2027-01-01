@@ -12,7 +12,7 @@ export const DEMO_BREW_OWNER_ID = "0199d3e0-0000-7000-8000-000000000003";
 export const DEMO_CUSTOMER_ID = "0199d3e0-0000-7000-8000-000000000001";
 /** The demo moderator (`DEMO_ACCOUNTS` key `admin-moderator`): the market seed decides as this account (P4-10 D1). */
 export const DEMO_MODERATOR_ID = "0199d3e0-0000-7000-8000-000000000006";
-/** The demo customer's invited friends (`DEMO_FRIENDS`, P3-11). */
+/** The demo customer's invited friends (`DEMO_FRIENDS`, P3-11). Ria's id equals the shop's above: another table. */
 export const DEMO_FRIEND_IDS = {
   ria: "0199d3e0-0000-7000-8000-000000000011",
   sam: "0199d3e0-0000-7000-8000-000000000012",

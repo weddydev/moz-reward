@@ -5,6 +5,8 @@
  * `user_id` / `shop_id` from the membership and stamps `created_at`, so they can't disagree with it, and a
  * deferred trigger on `memberships` refuses a `marketing_opt_in` value without a matching row from the same
  * transaction. Write only through `recordConsentChange` (src/server/repos/consents.ts).
+ * Anything that counts or exports these rows across customers leaves out the load test's made-up members
+ * (`user_id` like `LOAD_CUSTOMER_ID_LIKE`, src/server/db/load-seed.ts): their rows stay when the seed is removed.
  */
 import { sql } from "drizzle-orm";
 import { boolean, check, index, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";

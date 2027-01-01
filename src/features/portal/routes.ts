@@ -1,3 +1,4 @@
+import { trimTrailingSlashes } from "@/lib/trim-slashes";
 /**
  * The one table of portal routes (P0-12). The navigation, the page gates (`src/server/portal/gate.ts`) and
  * the authz matrix (`tests/authz/`) are all built from it, so a route can't have a nav item without a gate
@@ -624,7 +625,7 @@ export const customerNav = (marketOn: boolean): readonly CustomerRoute[] =>
  * would light up "Overview". Otherwise a hidden page's `navParent` (a shop page → Wallet).
  */
 export function activeRoute(pathname: string): PortalRoute | null {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  const path = pathname.length > 1 ? trimTrailingSlashes(pathname) : pathname;
   const roots: readonly string[] = Object.values(PORTAL_ROOT);
   let best: PortalRoute | null = null;
   for (const r of PORTAL_ROUTES) {

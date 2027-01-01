@@ -8,7 +8,6 @@ import {
   VT_DOWNGRADE_SCRIPT,
   cssTimeMs,
   enterKeyframes,
-  hasTypedViewTransitions,
   viewTransitionActive,
   navDirection,
   tabTransitionTypes,
@@ -171,14 +170,6 @@ describe("[P0-10] View Transitions support", () => {
       Object.defineProperty(FakeViewTransition.prototype, "types", { get: () => new Set() });
     win.ViewTransition = FakeViewTransition;
   };
-
-  it("reports typed support only when startViewTransition exists and ViewTransition has types", () => {
-    expect(hasTypedViewTransitions(window)).toBe(false); // jsdom: no API
-    withApi(false);
-    expect(hasTypedViewTransitions(window)).toBe(false);
-    withApi(true);
-    expect(hasTypedViewTransitions(window)).toBe(true);
-  });
 
   const run = () => {
     // The script is our own constant; this is how the browser runs it from the inline <script>.

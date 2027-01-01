@@ -2,7 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SweepIncomplete } from "@/server/ops/sweeps";
 import { type SweepJob, timedSweep } from "./handlers";
 
-const mocks = vi.hoisted(() => ({ auditAs: vi.fn(), recordHeartbeat: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  auditAs: vi.fn(),
+  recordHeartbeat: vi.fn(),
+  reportUnexpected: vi.fn(),
+  logError: vi.fn(),
+}));
+vi.mock("@/server/observability/sentry", async (original) => ({
+  ...(await original<object>()),
+  reportUnexpected: mocks.reportUnexpected,
+}));
+vi.mock("@/server/log", async (original) => ({
+  ...(await original<object>()),
+  log: () => ({ error: mocks.logError, warn: vi.fn(), info: vi.fn() }),
+}));
 vi.mock("@/server/services/audit", async (original) => ({
   ...(await original<object>()),
   auditAs: mocks.auditAs,
@@ -47,6 +60,37 @@ describe("[P5-14] timedSweep: a run that fails part-way", () => {
       meta: { job: "deletions-backstop", ...counts },
     });
     expect(mocks.recordHeartbeat).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] a finished run whose audit write fails still records its heartbeat, and the job fails", async () => {
+    mocks.auditAs.mockRejectedValueOnce(new Error("audit down"));
+    await expect(timedSweep("deletions-backstop", () => Promise.resolve(counts))).rejects.toThrow(
+      "audit down",
+    );
+    expect(mocks.recordHeartbeat).toHaveBeenCalledTimes(1);
+    // The retry finds nothing left to change, so what this run did is in the log and somebody is told.
+    expect(mocks.logError.mock.calls[0]?.[0]).toMatchObject({
+      sweep: "deletions-backstop",
+      counts,
+    });
+    expect(mocks.reportUnexpected).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] a heartbeat that fails too doesn't hide the audit error", async () => {
+    mocks.auditAs.mockRejectedValueOnce(new Error("audit down"));
+    mocks.recordHeartbeat.mockRejectedValueOnce(new Error("heartbeat down"));
+    await expect(timedSweep("deletions-backstop", () => Promise.resolve(counts))).rejects.toThrow(
+      "audit down",
+    );
+  });
+
+  it("[P5-14] a failed run whose audit write fails is reported, and fails with its own error", async () => {
+    mocks.auditAs.mockRejectedValueOnce(new Error("audit down"));
+    const failure = new SweepIncomplete("x", counts);
+    await expect(timedSweep("deletions-backstop", () => Promise.reject(failure))).rejects.toBe(
+      failure,
+    );
+    expect(mocks.reportUnexpected).toHaveBeenCalledTimes(1);
   });
 
   /** A job as BullMQ hands it to each attempt: its progress outlives a failed one. */
