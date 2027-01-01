@@ -170,7 +170,7 @@ describe("[P5-06] cascades into retention-guarded tables (COMPLIANCE §2.6)", ()
       "0153_p5_14_staff_reenrol.sql: private_offers",
       "0159_p5_14_password_resets.sql: private_offers",
       // W7: what a Play reviewer left, the fixed review account only.
-      "0168_w7_review_account.sql: push_subscriptions",
+      "0169_w7_review_account.sql: push_subscriptions",
       // Staging demo reset and load-test data only (seeds): users and shops of seeded accounts.
       "src/server/db/demo-seed.ts: shops",
       "src/server/db/demo-seed.ts: users",

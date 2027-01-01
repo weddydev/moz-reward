@@ -20,7 +20,7 @@ function isReadable(sealed: Sealed, listingId: string): boolean {
 
 /**
  * W7 (C-327, `docs/plans/review-account.md` A1): the review seller's number, so a reviewer can try the number reveal.
- * Sealed here because 0168 can't: the app encrypts a number for its own listing, and the keys never reach SQL. The
+ * Sealed here because 0169 can't: the app encrypts a number for its own listing, and the keys never reach SQL. The
  * worker's refresh calls it every minute while the switch is on, with the rights and keys it already has for the key
  * rotation. Only the three sample listings, only while live, and only a number that is missing or doesn't open: one
  * under an old key that still opens is left to `pnpm keys:reencrypt`.

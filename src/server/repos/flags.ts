@@ -109,7 +109,7 @@ export async function upsertFlag(
 
 /**
  * W7 (C-327, A6): the identity layer turns `review_access` off, only as it was set at `setAt` (an admin owner's later
- * change stays). RLS lets moz_auth write nothing else here: this row, off, in nobody's name (0168).
+ * change stays). RLS lets moz_auth write nothing else here: this row, off, in nobody's name (0169).
  */
 export async function stopReviewAccess(
   scope: AuthScope,

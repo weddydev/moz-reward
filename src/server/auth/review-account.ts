@@ -1,7 +1,7 @@
 import "server-only";
 
 /**
- * W7 (C-327, `docs/plans/review-account.md`): Google Play's review account. Migration 0168 creates and seals these
+ * W7 (C-327, `docs/plans/review-account.md`): Google Play's review account. Migration 0169 creates and seals these
  * rows (`review_account_ensure()`): the review customer, a review seller that never signs in (A1) and the review shop
  * the customer belongs to. Compile-time constants, like `synthetic-account.ts`: never read from env or arguments, so
  * nothing can point the review sign-in at another account (A2: the mint function takes no user id).

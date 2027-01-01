@@ -17,7 +17,7 @@ import { makeShop, makeUser } from "../fixtures/factories";
 
 /**
  * W7 part 1 (C-327, `docs/plans/review-account.md` W3, A1, A5, A9): Google Play's review account, its sealed seller
- * and its made-up shop, created and sealed by migration 0168. Every refusal below is a database trigger, so it holds
+ * and its made-up shop, created and sealed by migration 0169. Every refusal below is a database trigger, so it holds
  * under every pool whatever the app does.
  */
 
@@ -64,7 +64,7 @@ beforeEach(async () => {
   await ensureReviewAccount();
 });
 
-describe("[P5-13] W7: the review account's fixed rows (0168)", () => {
+describe("[P5-13] W7: the review account's fixed rows (0169)", () => {
   it("[P5-13] W7: the review customer, the review seller and the review shop exist with their fixed ids", async () => {
     const users = [
       ...(await db().execute<{ id: string; email: string; email_verified: boolean }>(sql`

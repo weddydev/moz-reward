@@ -87,7 +87,7 @@ beforeEach(async () => {
       SELECT ${newId()}, ${real.id}, version, earn_mode, earn_rate, ingot_size, main_reward, milestones, streak, tiers,
              reward_valid_days, active_from, rewards_from, created_by
         FROM loyalty_programs WHERE shop_id = ${REVIEW_SHOP_ID}`);
-    // A slot for each: the review shop can't be featured (0168), so its own is put past the seal too.
+    // A slot for each: the review shop can't be featured (0169), so its own is put past the seal too.
     for (const shopId of [real.id, REVIEW_SHOP_ID])
       await tx.execute(sql`INSERT INTO featured_slots (id, shop_id, starts_at, ends_at)
         VALUES (${newId()}, ${shopId}, now() - interval '1 hour', now() + interval '1 day')`);

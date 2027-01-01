@@ -17,7 +17,7 @@ import { sealSampleNumbers } from "@/server/services/review-numbers";
  * W7 part 3b (C-327, `docs/plans/review-account.md` A5, Q2): the review shop's and account's dated content while the
  * switch is on, and the clean-up of what a reviewer left while it is off. The health tick calls one of the two every
  * minute, so a switch-off by hand, by the failure counter or by expiry all end here, and no job can be lost. Both are
- * definers in 0168 that name the fixed ids themselves and write nothing when there is nothing to do.
+ * definers in 0169 that name the fixed ids themselves and write nothing when there is nothing to do.
  */
 const BANNER: BannerSpec = {
   template: "molten",

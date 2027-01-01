@@ -210,7 +210,7 @@ describe("[P5-13] W7: the customer routes outside the action template", () => {
         expiresAt: new Date(Date.now() + 720 * HOUR),
       });
     const sample = REVIEW_LISTING_IDS[0] ?? "";
-    // The review account is 18+ from its seed (0168); the sample's number is what the worker's refresh seals.
+    // The review account is 18+ from its seed (0169); the sample's number is what the worker's refresh seals.
     await sealSampleNumbers(db());
     await db()
       .update(customerProfiles)

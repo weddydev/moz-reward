@@ -17,7 +17,7 @@ import { ensureReviewAccount } from "@/server/testing/review";
 import { makeCustomerProfile, makeMembership, makeShop, makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
 
-/** W7 part 4b-3 (C-327, docs/plans/review-account.md A7): jobs read as moz_worker, which the 0168 policies don't cover. */
+/** W7 part 4b-3 (C-327, docs/plans/review-account.md A7): jobs read as moz_worker, which the 0169 policies don't cover. */
 const SYSTEM = systemScope("review wall jobs tests");
 const OCT = recapMonthOf("2026-10");
 let real: Awaited<ReturnType<typeof makeShop>>;

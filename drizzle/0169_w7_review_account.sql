@@ -830,9 +830,9 @@ $$;--> statement-breakpoint
 -- Evidence stays too (COMPLIANCE §2), in case the code leaked: a listing with a photo, held for its words or opened by a
 -- moderator (a look at the seller holds them all) keeps its pictures and its item until that is decided, for up to 30 days
 -- after it ended or ran out (the ordinary retention). It runs out with the switch: no public copy of its photo, no place
--- among the next reviewer's three, and an approval doesn't bring it back. Approved or dismissed, the next clean takes the
--- listing; removed, it stays its 30 days, like any removed listing. The decided item and the removal's snapshot stay their
--- 2 years either way.
+-- among the next reviewer's three, and it stays ended, approved or not, unless the account renews it. Approved or
+-- dismissed, the next clean takes the listing; removed, it stays its 30 days, like any removed listing. The decided item
+-- and the removal's snapshot stay their 2 years either way.
 CREATE OR REPLACE FUNCTION public.review_content_clean() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -858,7 +858,8 @@ BEGIN
   DELETE FROM public.listing_reveals WHERE viewer_id = v_user;
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   -- Locked before anything is judged, in a statement of its own, so that a photo saved meanwhile is seen below. One being
-  -- saved or decided right now is left for the next run, without waiting for it.
+  -- saved or decided right now is left for the next run. That doesn't rule out a deadlock with a moderator's decision on a
+  -- listing without a photo (harmless: Postgres aborts one side, and the clean runs again a minute later).
   v_mine := ARRAY(SELECT l.id FROM public.listings l WHERE l.seller_id = v_user ORDER BY l.id FOR UPDATE SKIP LOCKED);
   v_keep := ARRAY(
     SELECT l.id FROM public.listings l

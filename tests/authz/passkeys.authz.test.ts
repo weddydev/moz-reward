@@ -35,7 +35,7 @@ let secrets = new Map<string, string>();
 
 beforeAll(async () => {
   const w = await world();
-  // Not the review account: the seal (0168) refuses it any two-factor row, and every entry here refuses it before a code.
+  // Not the review account: the seal (0169) refuses it any two-factor row, and every entry here refuses it before a code.
   const ids = ROLES.filter((r) => r !== "review_account")
     .map((r) => w.principals[r]?.userId)
     .filter((id): id is string => !!id);

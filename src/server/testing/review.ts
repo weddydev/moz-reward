@@ -7,7 +7,7 @@ import { sealSampleNumbers } from "@/server/services/review-numbers";
 import { storedBanner } from "./offers";
 
 /**
- * Re-creates the review account's fixed rows as migration 0168 does (W7 part 1), through the same SQL function:
+ * Re-creates the review account's fixed rows as migration 0169 does (W7 part 1), through the same SQL function:
  * test databases are emptied between files (`truncateAll`), which removes the migration's rows.
  */
 export async function ensureReviewAccount(): Promise<void> {
