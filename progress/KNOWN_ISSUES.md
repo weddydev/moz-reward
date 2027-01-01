@@ -859,3 +859,5 @@ Same day, another order-only failure: a visitor's Market page (`loadMarketFeed(n
 
 
 **KI-403 · Two Tailwind classes run together (`gap-0.5sm:col-span-2`) and neither applies; a space typed inside the string (`${wide ? " sm:col-span-2" : ""}`) is gone after `pnpm fix:changed`** — 1 Jan 2027 (lane B). Prettier's Tailwind plugin trims class strings inside a template. Put the space outside: `gap-0.5 ${wide ? "sm:col-span-2" : ""}`.
+
+**KI-405 · Two E2E failures on a busy laptop, both the test's own: `review-sheet.spec.ts` "offline: saved, says it will be sent" (`requestfailed … chunks/… net::ERR_INTERNET_DISCONNECTED`) and `overlays.spec.ts` "a toast raised while a dialog is open" (30 s timeout in the closing axe scan)** — 1 Jan 2027 (lane B, gate:task P5-14). (1) The network was cut while page chunks were still loading: wait with `watchNetwork(page)` (started before `goto`) before `setOffline(true)`, as KI-49. (2) The guard's scan of the gallery took 22.6 s after the toast's own 4 s: that test has 60 s.

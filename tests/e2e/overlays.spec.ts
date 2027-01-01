@@ -195,6 +195,7 @@ test.describe("[P0-09] overlays", () => {
   });
 
   test("[P5-14] a toast raised while a dialog is open is drawn above it", async ({ page }) => {
+    test.setTimeout(60_000); // the guard's closing scan of the gallery alone can take 23 s (KI-405)
     // A dialog and the click that raises the toast, as a form in a dialog does (the page's own buttons are inert).
     await page.evaluate(() => {
       const dialog = document.createElement("dialog");
