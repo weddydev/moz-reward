@@ -1,3 +1,8 @@
+## 2027-01-01 (23:30 IST) — lane A — host evidence read on the server (C-229, C-315)
+
+- Read-only SSH: firewall, sshd, fail2ban, automatic updates, log ages, swap, container limits, database roles match SECURITY; rows 7.12, 7.13, 11.1 to 11.5, 11.9, 11.12 and COMPLIANCE 2.6-22 are evidence now (`a7f3e35dc`, report tests 13 of 13).
+- Worse than the docs, all LOW: host clock is UTC (the 04:30 restart is 05:30 UK in summer), journal reaches back to 24 Dec only, Caddy's log roll can slip a few days.
+
 ## 2027-01-01 (23:18 IST) — lane A — production v0.1.3, test alert, rollback proof (7.6 done)
 
 - Deploy 53172513097 of `44b36b9ee` (tag `v0.1.3`) success 22:58: nine containers, 0 errors, 0 restarts, no published port, app 503 with Retry-After, `stats.` at Access, website 200.
