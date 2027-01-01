@@ -41,12 +41,21 @@ describe("[P0-17] live provider smoke", () => {
     async () => {
       const { configuredProvider } = await import("@/server/integrations/email");
       const fallback = configuredProvider("fallback");
-      expect(fallback).not.toBeNull();
+      if (!fallback) throw new Error("no fallback provider is configured");
+      // H-153: whoever reads the mail compares this link's real target with the text, and looks for a provider's logo.
+      // The headers are the weekly owner email's: a provider that refuses them fails here.
+      const origin = new URL(process.env.APP_URL ?? "http://localhost:3000").origin;
+      const link = `${origin}/market?check=${randomUUID()}`;
       await expect(
-        fallback?.provider.send({
+        fallback.provider.send({
           to: process.env.LIVE_TEST_EMAIL_TO!,
-          subject: "Moz Rewards live smoke (fallback)",
-          text: `Live smoke ${new Date().toISOString()}`,
+          subject: `Moz Rewards live smoke (fallback: ${fallback.name})`,
+          text: `Live smoke ${new Date().toISOString()}\n${link}`,
+          html: `<p>Live smoke. This link must open exactly the address it shows:</p><p><a href="${link}">${link}</a></p>`,
+          headers: {
+            "List-Unsubscribe": `<${origin}/api/email/weekly-unsubscribe?token=live-smoke>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
           kind: "live-smoke",
         }),
       ).resolves.toBeUndefined();

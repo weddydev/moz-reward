@@ -830,6 +830,23 @@ describe("[P0-15] deploy env files", () => {
       expect(new Set(answers(t, swapped))).toEqual(new Set(["built"]));
     });
 
+    it("[P5-12] Mailjet's key is two parts under its own name, and is refused under any other", () => {
+      const mailjet = parseConfig("EMAIL_PROVIDER=resend\nEMAIL_FALLBACK_PROVIDER=mailjet");
+      const pair = `${"0a".repeat(16)}:${"b1".repeat(16)}`;
+      const s = { ...fullSecrets(), EMAIL_API_KEY: "re_1a", EMAIL_FALLBACK_API_KEY: pair };
+      expect(new Set(answers(s, mailjet))).toEqual(new Set(["built"]));
+      for (const half of ["0a".repeat(16), `${"0a".repeat(16)}:`, `"${pair}"`, `${pair}:x`]) {
+        const said = answers({ ...s, EMAIL_FALLBACK_API_KEY: half }, mailjet)[0];
+        expect(said).toBe(
+          "EMAIL_FALLBACK_API_KEY_STAGING is not a Mailjet key and its secret (key:secret)",
+        );
+      }
+      expect(answers(s)[0]).toMatch(/^EMAIL_FALLBACK_API_KEY_STAGING is a Mailjet key/);
+      expect(answers({ ...s, AUTH_SECRET: ` "${pair}"` }, mailjet)[0]).toMatch(
+        /^AUTH_SECRET_STAGING is a Mailjet key/,
+      );
+    });
+
     it("the workflow's fixed staging hash, a last comma and secrets that aren't set pass", () => {
       const s = {
         ...fullSecrets(),
