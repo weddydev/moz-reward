@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 12:28 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 12:32 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -97,6 +97,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Part 5: the sign-in page · **built**; its browser test is **in work**
   - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
+- [ ] Human tasks that can be done now, at any time · Badshah, 7 small ones, about 75 min in all: the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-105, H-150, H-151, H-152, and the first part of H-147, H-108, H-104)
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
@@ -416,7 +417,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [x] A · Every procedure names its alert and its owner (23 Dec)
   - [x] B · Runbook, admin guide and shop guide finished and reviewed (23 Dec)
   - [ ] C · Practice release and rollback on production · waits for go-live point 7
-  - [ ] D · Repo back to private · **waits for a decision** (GitHub Pro costs money)
+  - [ ] D · Repo back to private · **decided** 29 Dec (talha.syed): the same repo goes private at launch, when everything else is done
   - [ ] E · Criteria walk, gate, close
 - [ ] P5-14 · Release candidate
   - [x] Camera scan test back on iPhone and WebKit (23 Dec)
