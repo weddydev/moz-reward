@@ -10,6 +10,7 @@ import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
 import { coarsePosition, type LngLat } from "@/lib/geo";
 import type { FeedPage } from "@/lib/offers/feed";
+import { onUkClock } from "@/lib/uk-clock";
 import { formValue } from "@/lib/use-hydrated";
 import { type FeedAnswer, moreOffersAction, nearMeAction, type NearMeAnswer } from "./actions";
 import { FeedCard, FIRST_SCREEN_CARDS } from "./FeedCard";
@@ -31,12 +32,6 @@ const POSTCODE_ERROR = {
   not_found: "We couldn't find that postcode. Check it and try again.",
   unavailable: "We can't look up postcodes right now. Please try again in a moment.",
 } as const;
-
-/**
- * Whether this device's clock could be the UK's (UTC, or UTC+1 in summer). Anyone further off is told the box takes a UK
- * postcode; asked only once the location was refused, in the browser.
- */
-const onUkClock = (): boolean => [0, -60].includes(new Date().getTimezoneOffset());
 
 const FAILED = "We couldn't load offers. Please try again.";
 
