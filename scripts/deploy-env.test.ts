@@ -261,6 +261,8 @@ describe("[P0-15] deploy env files", () => {
       const key = (fill: string) => Buffer.alloc(32, fill).toString("base64");
       const push = createECDH("prime256v1");
       push.generateKeys();
+      // Node drops leading zero bytes (one key in 256): padded as bytes, not as characters (KI-501).
+      const priv = push.getPrivateKey();
       const secrets = {
         ...fullSecrets(),
         AUTH_SECRET: key("a"),
@@ -273,7 +275,9 @@ describe("[P0-15] deploy env files", () => {
         DATA_ENCRYPTION_OLD_KEYS: "",
         DEMO_EMAIL_BASE: "demo@test.moz.invalid",
         VAPID_PUBLIC_KEY: push.getPublicKey("base64url"),
-        VAPID_PRIVATE_KEY: push.getPrivateKey().toString("base64url").padStart(43, "A"),
+        VAPID_PRIVATE_KEY: Buffer.concat([Buffer.alloc(32 - priv.length), priv]).toString(
+          "base64url",
+        ),
       };
       const sent = parseConfig(buildEnv(env, role, parseConfig(text), secrets));
       // What the image and the host add (Dockerfile, compose.yml, moz-deploy generated_env).
@@ -289,7 +293,7 @@ describe("[P0-15] deploy env files", () => {
     },
   );
 
-  it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
+  it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging and production set it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(
       /^BACKUPS_ENABLED=true$/m,
@@ -302,6 +306,11 @@ describe("[P0-15] deploy env files", () => {
       readFileSync(path.join(root, "infra", "deploy", "staging.env"), "utf8"),
     );
     expect(staging.get("BACKUPS_ENABLED")).toBe("true");
+    // 7.6: production's backups run since 1 Jan 2027; without the flag a failed one tells nobody.
+    const production = parseConfig(
+      readFileSync(path.join(root, "infra", "deploy", "production.env"), "utf8"),
+    );
+    expect(production.get("BACKUPS_ENABLED")).toBe("true");
   });
 
   it("[P5-12] SYNTHETIC_ENABLED reaches the worker only; staging sets it, production leaves it off", () => {

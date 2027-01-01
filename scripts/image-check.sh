@@ -8,7 +8,11 @@
 #      the release config is inside.
 set -Eeuo pipefail
 image=${1:?usage: image-check.sh <image>}
-tmp=${RUNNER_TEMP:-$(mktemp -d)}
+tmp=${RUNNER_TEMP:-}
+if [[ -z $tmp ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+fi
 
 curl -sSfL -o "$tmp/trivy.tgz" https://github.com/aquasecurity/trivy/releases/download/v0.76.1/trivy_0.76.1_Linux-64bit.tar.gz
 echo "c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0  $tmp/trivy.tgz" | sha256sum -c -
@@ -28,6 +32,8 @@ docker run --rm --network none --entrypoint sh "$image" -c '
   for t in npm npx pnpm corepack yarn tsx; do
     if command -v "$t" >/dev/null; then echo "unexpected tool in the runtime: $t"; exit 1; fi
   done
+  # Without the folder the next check would find nothing and pass.
+  test -d node_modules/.pnpm || { echo "node_modules/.pnpm is missing: dev dependencies can not be checked"; exit 1; }
   if ls node_modules/.pnpm | grep -E "^(esbuild|@esbuild|lefthook|tsx|typescript|vitest|@playwright)"; then
     echo "dev dependency in the runtime"; exit 1
   fi
