@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 23:18 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 23:39 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -95,6 +95,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
 - [x] 1 Jan · One locked test account for Google's reviewers (W7) · B · on staging since 22:16, checked; switched off, and it stays off until the Play submission; its code is made with Badshah then (RUNBOOK §66)
+- [x] 1 Jan · Six follow-ups · B · on staging since 23:37, checked: tighter database rights, a used invite link really closes, a second lock on the emergency admin, push only to a confirmed sign-in, a message to a shop that never arrived shows as failed
   - [x] Part 1: the fixed account, shop and listings, and the seal on them · on staging 1 Jan
   - [x] Part 2: the sign-in and its session limits · on staging 1 Jan
   - [x] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · on staging 1 Jan
