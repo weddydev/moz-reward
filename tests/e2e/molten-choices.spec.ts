@@ -278,24 +278,28 @@ test("[PD-05] targets ≥ 44 px: switch, options and checkbox rows; form values 
   await expect(field).toHaveValue("yearly");
 });
 
-test("[PD-05] /dev/molten tiles at 320, 390 and 1440: no horizontal scroll (screens for inspection)", async ({
-  page,
-  shoot,
-}) => {
-  test.skip(
-    !["chromium", "webkit"].includes(test.info().project.name),
-    "inspection screens: one project per engine",
-  );
-  await open(page, "/dev/molten");
-  for (const width of [320, 390, 1440]) {
+// One test per width: the three together ran out of their time on Linux WebKit (scheduled runs of 18 Dec and 1 Jan; KI-10).
+for (const width of [320, 390, 1440]) {
+  test(`[PD-05] /dev/molten tiles at ${String(width)}: no horizontal scroll (screens for inspection)`, async ({
+    page,
+    shoot,
+  }) => {
+    test.skip(
+      !["chromium", "webkit"].includes(test.info().project.name),
+      "inspection screens: one project per engine",
+    );
+    await open(page, "/dev/molten");
     await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, `/dev/molten at ${String(width)}`).toBeLessThanOrEqual(0);
     for (const tile of ["coin-switch-tile", "liquid-choice-tile", "seal-checkbox-tile"]) {
-      await page.locator(`[data-parity="${tile}"]`).scrollIntoViewIfNeeded();
+      // Not `scrollIntoViewIfNeeded`: it waits for two drawn frames, seconds each on Linux WebKit after a resize.
+      await page.locator(`[data-parity="${tile}"]`).evaluate((el) => {
+        el.scrollIntoView({ block: "center", behavior: "instant" });
+      });
       await shoot(`molten-${tile}-${String(width)}`, { fullPage: false });
     }
-  }
-});
+  });
+}
