@@ -18,7 +18,7 @@ Rules (gates are defined once, in TESTING §4):
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
-**Newest (1 Jan):** the server session on staging is finished: its only way in is the Cloudflare Tunnel, no port is open, no data was lost. **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **6 of 8 points done** (1 to 6). The restore test (H-143) passed on 29 Dec; point 5 is done since 1 Jan; next is production itself (point 7).
+**Newest (1 Jan):** the server session on staging is finished: its only way in is the Cloudflare Tunnel, no port is open, no data was lost. **In short:** P0 to P5-C, PD, DR and DI are finished. Go-live: **6 of 8 points done** (1 to 6). The restore test (H-143) passed on 29 Dec; point 5 is done since 1 Jan. **Production is up since 1 Jan, 12:08, behind the maintenance page** (point 7, in work): next its worker, its backups, then the last steps.
 
 ### Go-live, the 8 points
 Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 and 7: [`production-first-deploy.md`](plans/production-first-deploy.md).

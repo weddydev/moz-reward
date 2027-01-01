@@ -50,7 +50,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- **Production's first deploy waits for Badshah, 5 minutes (H-148).** Two values were pasted wrongly on 25 Dec: the alert addresses hold a mail key, the sign-in check's secret is asterisks. The deploy stopped itself, nothing went live, staging was not touched
+- none: H-148 was done 1 Jan, 11:47; production is up behind the maintenance page since 12:08, its worker's fix is the next release
 ### Decisions to review
 - Speed tests (twelfth batch, not live): work on the page's main thread that is up to 20% over its limit in one run no longer fails at once; three runs are taken and two must be clean. No limit moved, more than 20% over still fails at once. Reason: GitHub's machines read 68 to 78 ms against 65 now and then
 ### Questions
