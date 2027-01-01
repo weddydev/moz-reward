@@ -92,8 +92,8 @@ export function ProfileCard({
         data-profile-form
         className="contents"
       >
-        {/* One column again from 1024 px, where the card is half the page: side by side cut "Brew & Bloc" and phones. */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:max-2xl:grid-cols-1">
+        {/* One column again from 1280 px, where the card is half the page: side by side cut "Brew & Bloc" and phones. */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
           <TextField
             label="Shop name"
             maxLength={PROFILE_LIMITS.name}

@@ -102,7 +102,7 @@ export function ClosuresCard({
           data-testid="settings-closure-date"
         />
         <TextField
-          className="grow basis-48"
+          className="grow basis-48 xl:basis-64"
           label="Note"
           hint="Optional, for example Bank holiday."
           maxLength={CLOSURE_NOTE_MAX}

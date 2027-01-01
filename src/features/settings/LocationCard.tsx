@@ -123,10 +123,10 @@ export function LocationCard({
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        {/* Line 1 and the postcode row are the card's full width: half of it, minus Find, cut a postcode (P5-14). */}
+      <div className="grid gap-4 sm:max-xl:grid-cols-2">
+        {/* One field a row from 1280 px (the card is half the page); below, line 1 and the postcode row are full width (P5-14). */}
         <TextField
-          className="sm:col-span-2"
+          className="sm:max-xl:col-span-2"
           label="Address line 1"
           autoComplete="address-line1"
           value={form.addressLine1}
@@ -152,7 +152,7 @@ export function LocationCard({
           onChange={set("town")}
         />
         {uk ? (
-          <div className="flex items-start gap-3 sm:col-span-2">
+          <div className="flex items-start gap-3 sm:max-xl:col-span-2">
             <TextField
               className="min-w-0 flex-1"
               label="Postcode"
@@ -186,7 +186,7 @@ export function LocationCard({
           </div>
         ) : (
           <TextField
-            className="sm:col-span-2"
+            className="sm:max-xl:col-span-2"
             label={COUNTRIES[country].postal.label}
             hint={`Optional. Like ${COUNTRIES[country].postal.example}.`}
             autoComplete="postal-code"
