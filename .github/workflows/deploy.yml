@@ -104,6 +104,20 @@ jobs:
               [ "$green" -gt 0 ] || { echo "::error::$sha has no successful CI run for its push to main"; exit 1; }
             fi
           fi
+          # Staging never goes back by itself: a re-run (or slow) CI of an older commit arrives here after a newer one
+          # was deployed. A newer main commit with a green CI has its own Deploy, which holds this commit too. An older
+          # one on purpose: the dispatch. No answer from the API: deploy, as before.
+          if [ "$EVENT" = workflow_run ]; then
+            green_shas=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" --jq '.workflow_runs[].head_sha') ||
+              { echo "::warning::could not list the green CI runs; not checked for a newer one"; green_shas=""; }
+            for newer in $green_shas; do
+              if [ "$newer" != "$sha" ] && git merge-base --is-ancestor "$sha" "$newer" 2>/dev/null; then
+                echo "::notice::$sha is not deployed: the newer $newer is green and has its own Deploy"
+                action=skip
+                break
+              fi
+            done
+          fi
           suffix=$(echo "$env" | tr '[:lower:]' '[:upper:]')
           { echo "env=$env"; echo "suffix=$suffix"; echo "sha=$sha"; echo "action=$action"; } >> "$GITHUB_OUTPUT"
           echo "$action $env ${sha:-(previous release)}"

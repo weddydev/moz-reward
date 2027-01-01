@@ -813,6 +813,59 @@ describe("[P0-15] deploy env files", () => {
     expect(step?.run).toMatch(/redirect=\$\(curl [^\n]*--retry 3 --retry-all-errors /);
   });
 
+  it("[P5-14] deploy.yml: a CI re-run of an older commit never puts staging back (W6 39)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { id?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { if?: string; steps?: Step[] }> };
+    const run = jobs["resolve"]?.steps?.find((s) => s.id === "r")?.run ?? "exit 9";
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-older-"));
+    try {
+      const git = (...args: string[]): string => {
+        const who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        const r = spawnSync("git", [...who, ...args], { cwd: dir, encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(0);
+        return r.stdout.trim();
+      };
+      git("init", "-q");
+      const [older, newer] = ["older", "newer"].map((name) => {
+        git("commit", "-q", "--allow-empty", "--no-verify", "-m", name);
+        return git("rev-parse", "HEAD");
+      }) as [string, string];
+      git("update-ref", "refs/remotes/origin/main", newer);
+      /** The step for a finished CI run of `sha`, while `green` is what the API lists (null: it doesn't answer). */
+      const resolve = (sha: string, green: string[] | null, event = "workflow_run") => {
+        const output = path.join(dir, "output");
+        writeFileSync(output, "");
+        const gh = `gh() { case "$*" in *head_sha=*) echo 1 ;; *) ${green ? 'printf "%s\\n" $GREEN' : "return 1"} ;; esac; }`;
+        const env = {
+          ...process.env,
+          ...{ EVENT: event, RUN_SHA: sha, IN_SHA: sha, IN_ENV: "staging", IN_ACTION: "deploy" },
+          ...{ REPO: "o/r", GITHUB_OUTPUT: output, GREEN: (green ?? []).join(" ") },
+        };
+        const r = spawnSync(findBash(), ["-c", `${gh}\n${run}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env,
+        });
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        return /^action=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1];
+      };
+      expect(resolve(older, [newer, older])).toBe("skip");
+      // The newest green one, a newer one that isn't green, a commit this checkout doesn't know, no answer.
+      expect(resolve(newer, [newer, older])).toBe("deploy");
+      expect(resolve(older, [older])).toBe("deploy");
+      expect(resolve(older, ["f".repeat(40), older])).toBe("deploy");
+      expect(resolve(older, null)).toBe("deploy");
+      // An older commit on purpose: the dispatch.
+      expect(resolve(older, [newer, older], "workflow_dispatch")).toBe("deploy");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // Neither job runs on "skip".
+    expect(jobs["deploy"]?.if).toBe("needs.resolve.outputs.action == 'deploy'");
+    expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
+  });
+
   it("the committed settings files hold no secret key", async () => {
     const { readFileSync } = await import("node:fs");
     const secretNames = new Set(ALL_SECRET_KEYS);
