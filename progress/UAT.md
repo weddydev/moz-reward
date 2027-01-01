@@ -11,6 +11,8 @@ This is your chance to use everything before real customers do. You don't need a
 - use made-up names and numbers, never a real customer's
 - use email addresses that you can open yourself.
 
+**A small box about cookies** shows the first time you open the site on each device. Tap **Allow analytics** or **No thanks**: both are fine for this test.
+
 **How to tick:** print this page, or copy it into a document. Tick ☐ when you see what the "You should see" column says. If you see something else, write the step number down, take a screenshot, and carry on.
 
 **Do parts 1 and 2 together:** the phone is the customer, the computer is the shop.
@@ -19,12 +21,12 @@ This is your chance to use everything before real customers do. You don't need a
 
 | Step | Do this | You should see | OK |
 |---|---|---|---|
-| C1 | Point the phone's camera at your test shop's QR code (on the computer: step S2) and tap the link | Your test shop's page, without signing in | ☐ |
+| C1 | Point the phone's camera at your test shop's QR code (on the computer: step S2) and tap the link | A short welcome, then your test shop's page, without signing in | ☐ |
 | C2 | Tap **Collect points**. Type your email and tap **Email me a sign-in link** | "Check your email" | ☐ |
 | C3 | Open the email, tap the link, then tap the sign-in button | You are back at the shop, signed in | ☐ |
-| C4 | Fill in a made-up name and the number `07400 123456`. Tick "I am 13 or over". Join | "You're a member", and a Member ID like `K7Q-42M` | ☐ |
-| C5 | Tap **Request points**. On the computer, do step S3 | The gold goes up on the phone by itself | ☐ |
-| C6 | Repeat C5 until a reward is ready | A short celebration, and the reward shows as ready | ☐ |
+| C4 | Fill in a made-up name and the number `07400 123456`. Tick "I am 13 or over" and "I agree to the Terms of Use". Tap **Join** at the bottom | "You're a member". Further down, a member card with a Member ID like `K7Q-42M` | ☐ |
+| C5 | Tap **Request points**. On the computer, do step S3 | "Request sent". After step S3, "Gold added" opens on the phone by itself. Tap **Done** | ☐ |
+| C6 | Repeat C5 until a reward is ready | "Your reward is ready", with the reward's name | ☐ |
 | C7 | Tap the reward, then **Redeem**. On the computer, do step S4 | A 6-character code, then "Redeemed" | ☐ |
 | C8 | On the shop's page, rate your visit with **2 stars**. Write a short note and tap **Send to the shop** | A question with two buttons of the same size, **Send to the shop** and **Skip**. Then "We heard you" | ☐ |
 | C9 | Open **Offers** and save one offer | The offer is in **Saved offers** | ☐ |
@@ -40,8 +42,8 @@ After C8 the app may also offer **Post on Google**. Please don't post: your test
 | Step | Do this | You should see | OK |
 |---|---|---|---|
 | S1 | Open https://staging.mozrewards.com/staff/sign-in. Sign in as **staff**: email, password, 6-digit code | The shop's **Overview** | ☐ |
-| S2 | Open **QR & NFC kit** | Your shop's QR code, large enough to scan (for step C1) | ☐ |
-| S3 | After step C5, open **Requests**. Tap **Approve**, type `25` as the amount and confirm | The request moves to **Approved today** | ☐ |
+| S2 | Open **QR & NFC kit**. Under **A5 poster**, tap **Download PDF** and open the file | A poster with your shop's QR code, large enough to scan (for step C1) | ☐ |
+| S3 | After step C5, open **Requests**. Tap **Approve**, type `25` as the amount and tap **Confirm and issue** | A receipt. Tap **Done**: the request is now under **Approved today** | ☐ |
 | S4 | After step C7, find the confirm box in **Requests**. Choose **Reward**, type the customer's code, and the Member ID if it asks. Tap **Confirm** | "Redeemed" | ☐ |
 | S5 | Type the same code again | "Already redeemed" | ☐ |
 | S6 | Ask for points on the phone once more. Tap **Reject** and pick a reason | The phone says that the request was rejected | ☐ |
@@ -93,7 +95,7 @@ Send us the ticked page, your screenshots, the phone you used, and the answers t
 
 ## For the developers
 
-**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, and a staff, an owner and an admin login. Walk every step once yourselves: **this script hasn't been walked as written yet.** Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
+**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, and a staff, an owner and an admin login. Walk every step once yourselves. **Walked so far** (1 Jan 2027, on a local production build, not on staging): C1 to C6 and S1 to S3. **Not walked yet:** C7 to C13, S4 to S9, and parts 3 and 4. Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
 
 **Feedback** (S-01). One row per point, sorted in the session that adds it. No names, emails, phone numbers or screenshots in this file: the repository is public.
 
