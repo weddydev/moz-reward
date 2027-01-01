@@ -1404,13 +1404,17 @@ cmd_release() {
 
   log "data services"
   compose "$env" "$sha" up -d --wait --wait-timeout "$WAIT_SECONDS" postgres redis-queue redis-cache
-  # Bootstrap → owner password → migrate (expand-only) → bootstrap again (drops the 0009 shim). A failure here
-  # stops before any replica is switched.
+  # Bootstrap → owner password → migrate (expand-only) → bootstrap again (drops the 0009 shim and any membership a
+  # migration left the owner), also after a failed migration. A failure here stops before any replica is switched.
   log "bootstrap"
   run_bootstrap "$env" "$infra"
   set_owner_password "$env"
   log "migrations"
-  run_migrations "$env" "$sha"
+  if ! run_migrations "$env" "$sha"; then
+    run_bootstrap "$env" "$infra" ||
+      log "the bootstrap after the failed migration failed too: run moz-deploy bootstrap-db $env"
+    die "migrations failed; release $sha stopped before any replica was switched"
+  fi
   run_bootstrap "$env" "$infra"
   if [[ $env == staging ]]; then
     if [[ -s $(etc_dir "$env")/caddy-tls/origin.crt ]]; then
