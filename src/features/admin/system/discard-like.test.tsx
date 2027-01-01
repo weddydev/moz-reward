@@ -91,6 +91,19 @@ describe("[P2-15] Discard all like this (fix-qa-1212 M7)", () => {
     expect(actions.discardLikeAction).not.toHaveBeenCalled();
   });
 
+  it("[P5-14] an older page says so and leads back to the newest, at the jobs and not the page's top", () => {
+    const { rerender } = render(
+      <FailedJobsTable rows={[row()]} olderHref="/admin/system?before=x#failed-jobs" />,
+    );
+    expect(screen.queryByText("Back to the newest")).toBeNull();
+    expect(screen.getByTestId("failed-jobs")).toHaveAttribute("id", "failed-jobs");
+    rerender(<FailedJobsTable rows={[]} olderHref={null} older />);
+    expect(screen.getByText("Back to the newest")).toHaveAttribute(
+      "href",
+      "/admin/system#failed-jobs",
+    );
+  });
+
   it("nothing left to discard: no dialog", async () => {
     actions.previewDiscardLikeAction.mockResolvedValue({
       ok: true,

@@ -10,7 +10,7 @@ import type { Redis } from "ioredis";
 
 /**
  * Health endpoints (P0-13, ARCHITECTURE §11):
- *  - `/api/health/live`: the process answers. Public, no detail, no I/O.
+ *  - `/api/health/live`: the process answers. Public, no I/O; the release in `x-app-release` is its only detail.
  *  - `/api/health/ready`: this web process can serve (Postgres and redis-queue answer, on both the `limiter`
  *    and the shared limiter's own `ratelimit` connection). Used by deploys and UptimeRobot, and by Caddy as
  *    `?for=caddy` (below); 503 takes the container out of rotation. KI-238: probing `ratelimit` here also opens it before the replica takes traffic, so a fresh
@@ -136,8 +136,16 @@ const readySeen: ReadySeen = { ready: false };
 
 const NO_STORE = { "cache-control": "no-store" } as const;
 
-export function liveResponse(): Response {
-  return Response.json({ status: "ok" }, { headers: NO_STORE });
+/**
+ * `release` (the image's commit) goes out as `x-app-release`, so a deploy's smoke can prove through the public
+ * hostname that the new version is the one answering. The repository is public, so the commit leads to the exact
+ * lockfile; accepted because that code is public anyway and nothing secret follows from it (DECISIONS 1 Jan).
+ */
+export function liveResponse(release: string | undefined = env().APP_RELEASE): Response {
+  return Response.json(
+    { status: "ok" },
+    { headers: { ...NO_STORE, ...(release ? { "x-app-release": release } : {}) } },
+  );
 }
 
 export async function readyResponse(

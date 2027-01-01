@@ -19,6 +19,13 @@ export type PlanPrices = Readonly<Record<PriceCurrency, PlanPrice>>;
 const EMPTY: PlanPrice = { monthly: null, lifetime: null };
 export const NO_PLAN_PRICES: PlanPrices = { SAR: EMPTY, INR: EMPTY, PKR: EMPTY };
 
+const samePrice = (a: PlanPrice, b: PlanPrice): boolean =>
+  a.monthly === b.monthly && a.lifetime === b.lifetime;
+
+/** The currencies whose prices differ. */
+export const changedPrices = (a: PlanPrices, b: PlanPrices): PriceCurrency[] =>
+  PRICE_CURRENCIES.filter((c) => !samePrice(a[c], b[c]));
+
 /** What a plan costs in a currency, in minor units: ours in pounds, the saved one elsewhere, null when none is set. */
 export const planPrice = (plan: PlanType, currency: Currency, prices: PlanPrices): number | null =>
   currency === "GBP" ? PLANS[plan].pricePence : prices[currency][plan];

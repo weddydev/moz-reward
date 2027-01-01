@@ -1,5 +1,7 @@
 import "server-only";
 import {
+  addMonthsClamped,
+  formatDay,
   INVOICE_SETTINGS_INPUT,
   invoiceNumber,
   type InvoiceSettingsInput,
@@ -11,7 +13,7 @@ import {
   vatSplit,
 } from "@/lib/billing";
 import { newId } from "@/lib/id";
-import { type Currency, currencyOf } from "@/lib/money";
+import { type Currency, currencyOf, formatMoney } from "@/lib/money";
 import type { PlanPrices } from "@/lib/plan-prices";
 import { londonDate } from "@/lib/time";
 import type { AdminRole } from "@/server/authz/policies";
@@ -59,6 +61,8 @@ export const BILLING_MESSAGES = {
   noPlan: "This shop has no plan to renew.",
   closed: "This shop is closed. Its plan can't be renewed.",
   noBillingEmail: "This shop has no owner or application email to send the invoice to.",
+  renewalRecorded: (amount: string, paidOn: string, until: string, invoice: string) =>
+    `This renewal was already recorded, with other details: ${amount} paid on ${formatDay(paidOn)}, plan until ${formatDay(until)}, invoice ${invoice}. Your changes were not saved. Close this window and check the invoice first.`,
 } as const;
 
 const FINANCE: readonly AdminRole[] = ["owner", "finance"];
@@ -270,6 +274,25 @@ async function renewalAlreadyRecorded(
   if (!done) return null;
   // Never answer a request for one shop with another shop's renewal.
   if (done.shopId !== input.shopId) throw new AppError("CONFLICT");
+  // A retry with corrected figures (the first answer was lost) must not read as if the correction was recorded.
+  const same =
+    done.amountPence === input.payment.amountPence &&
+    done.currency === input.payment.shownCurrency &&
+    done.periodEnd === addMonthsClamped(done.periodStart, input.months) &&
+    done.method === input.payment.method &&
+    done.reference === input.payment.reference &&
+    done.paidOn === input.payment.paidOn;
+  if (!same) {
+    throw new AppError(
+      "CONFLICT",
+      BILLING_MESSAGES.renewalRecorded(
+        formatMoney(done.amountPence, done.currency),
+        done.paidOn,
+        done.periodEnd,
+        done.invoiceNumber,
+      ),
+    );
+  }
   return {
     periodStart: done.periodStart,
     previousExpiry: null,

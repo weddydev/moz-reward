@@ -139,7 +139,7 @@ const areaIn = (currency: Currency) => {
       // As `text`: a cap on the raw string, with room for the spaces `parseArea` folds.
       .max(AREA_MAX * 4, { error: messages.too_long })
       .transform((value, ctx) => {
-        const r = parseArea(value);
+        const r = parseArea(value, currency);
         if (r.ok) return { label: r.label, district: r.district };
         ctx.addIssue({ code: "custom", message: messages[r.reason] });
         return z.NEVER;

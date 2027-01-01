@@ -1,11 +1,6 @@
 import { staticSecurityHeaders } from "./src/lib/static-security-headers";
 import type { NextConfig } from "next";
 
-/** Prefetch requests skip src/proxy.ts (keep in step with its matcher); they get the static headers here. */
-const PREFETCH = [
-  { type: "header" as const, key: "next-router-prefetch" },
-  { type: "header" as const, key: "purpose", value: "prefetch" },
-];
 const staticHeaders = Object.entries(staticSecurityHeaders()).map(([key, value]) => ({
   key,
   value,
@@ -41,13 +36,11 @@ const nextConfig: NextConfig = {
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'none'; script-src 'none'; frame-src 'none'; sandbox;",
   },
-  // SEC-10: prefetch responses still carry HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP and
-  // X-Frame-Options (SECURITY §5). Two rules because `has` entries must all match. What the proxy's matcher skips
-  // (built files, the image optimiser, the favicon) gets the same static set here (W6 398). No CSP and no
-  // Cache-Control on those: Next sets its own.
+  // SEC-10: what the proxy's matcher skips (built files, the image optimiser, the favicon) still carries HSTS, nosniff,
+  // Referrer-Policy, Permissions-Policy, COOP and X-Frame-Options (SECURITY §5, W6 398). No CSP and no Cache-Control on
+  // those: Next sets its own. Everything else, prefetches too, gets its headers from src/proxy.ts.
   headers: () =>
     Promise.resolve([
-      ...PREFETCH.map((h) => ({ source: "/:path*", has: [h], headers: staticHeaders })),
       ...["/_next/static/:path*", "/_next/image", "/favicon.ico"].map((source) => ({
         source,
         headers: staticHeaders,

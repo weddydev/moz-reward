@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { GET as liveRoute } from "@/app/api/health/live/route";
 import { newId } from "@/lib/id";
 import { mintAdminScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { opsSnapshot } from "@/server/db/schema";
+import { env } from "@/server/env";
 import { recordDemoSignInRun } from "@/server/jobs/demo-signin-run";
 import {
   collectHealth,
@@ -61,6 +63,22 @@ describe("[P0-13] AC2: health endpoints", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toEqual({ status: "ok" });
+  });
+
+  it("[P5-14] live: names the running release for the deploy's check, and sends no header without one", () => {
+    expect(liveResponse("0123abc").headers.get("x-app-release")).toBe("0123abc");
+    expect(liveResponse(undefined).headers.has("x-app-release")).toBe(false);
+  });
+
+  it("[P5-14] live: the route takes the release from APP_RELEASE", () => {
+    const vars = env();
+    const before = vars.APP_RELEASE;
+    try {
+      vars.APP_RELEASE = "0123abc";
+      expect(liveRoute().headers.get("x-app-release")).toBe("0123abc");
+    } finally {
+      vars.APP_RELEASE = before;
+    }
   });
 
   it("ready: 200 when Postgres and redis-queue answer, even with the worker down", async () => {

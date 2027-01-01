@@ -973,11 +973,21 @@ describe("[P4-04] records: reads, append-only actions, retention, erasure (D9)",
     await db().execute(
       sql`ALTER TABLE moderation_items DISABLE TRIGGER moderation_items_retention_guard`,
     );
+    await db().execute(
+      sql`ALTER TABLE moderation_actions DISABLE TRIGGER moderation_actions_guard`,
+    );
     try {
+      // [P5-14] Its action too: the two years run from the latest of them.
+      await db().execute(
+        sql`UPDATE moderation_actions SET created_at = now() - interval '2 years 1 day' WHERE item_id = ${item}`,
+      );
       await db().execute(
         sql`UPDATE moderation_items SET decided_at = now() - interval '2 years 1 day' WHERE id = ${item}`,
       );
     } finally {
+      await db().execute(
+        sql`ALTER TABLE moderation_actions ENABLE TRIGGER moderation_actions_guard`,
+      );
       await db().execute(
         sql`ALTER TABLE moderation_items ENABLE TRIGGER moderation_items_retention_guard`,
       );

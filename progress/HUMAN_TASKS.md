@@ -21,10 +21,11 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 
 **For both Claudes (human's standing rule, talha.syed, 1 Jan 2027):** the moment a task, **or a part of one**, can be done, it moves from "Later" to "Do now" in the same commit as the work that freed it, with a SIGNALS row to lane B that starts "For Badshah"; lane B's Claude shows it in its next reply, and every `/resume` shows the whole "Do now" list. Don't wait until the work needs it. A task with a part that can be done ahead is split. Work that will need a person later gets its row as soon as it is foreseen.
 
-**Do now** (about 59 min in all; any order, any time, one at a time is fine; nothing waits for them today)
+**Do now** (about 69 min in all; any order, any time, one at a time is fine; nothing waits for them today)
 
 | # | Task | What | Time | It will be needed for |
 |---|---|---|---|---|
+| 0 | **H-149**, the one-day GitHub key: **please first, production waits for it** | Make a GitHub key that lasts one day and paste it into your own terminal; your Claude gives the two steps from the H-149 row. Then tell your Claude "the token is in"; the copy runs at once, and you delete the key | 10 min | step 7.7: opening production to the private list |
 | 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one | 40 min | closing the countries (IC-5, IC-7) and the phone checks (P5-11) |
 | 2 | **H-153**, part 1: Mailjet account | Sign up for the free plan, add our sending domain, show your Claude the DNS records before you add them | 15 min | a backup email provider that doesn't track links |
 | 3 | **T-3** | Delete the spare copy of the backup key from the Windows key ring, now that a restore from the password manager's copy has passed. First look that the entry "Moz Rewards backup key" opens on a second device | 2 min | closing T-3 in TEMPORARY.md |
@@ -35,7 +36,6 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | Task | Waits for | Time |
 |---|---|---|
 | **H-154**, last step: switch off the old Google secret (the one of 15 Nov; never the new one of 1 Jan) | a production deploy that carries the new secret, and a Google sign-in on production that worked; Claude says when | 2 min |
-| **H-149**, the one-day GitHub key | both restores, and Claude's part | 10 min |
 | **Production on your phone, one sitting:** passkey, Google sign-in (H-139), email sign-in, a photo upload, install, a notification with the app closed, the test mails and alerts in both inboxes (H-118), one sign-in with the emergency admin (H-105), UptimeRobot on both phones, Google's three links (H-28b) | production's page open to the private list (step 7.7) | 45 min |
 | **H-78**, and **H-104** from step 2 | a quiet hour on staging that Claude prepares | 30 + 10 min |
 | **H-125**, Google Play upload | production open, and the client's Play account (H-12, talha.syed) | 1 h |

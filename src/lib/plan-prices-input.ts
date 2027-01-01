@@ -17,7 +17,9 @@ const price = (currency: PriceCurrency) =>
 const pair = (currency: PriceCurrency) =>
   z.object({ monthly: price(currency), lifetime: price(currency) }).strict();
 
-/** The "Prices outside the UK" card, whole: every currency, each price a number or empty. */
-export const PLAN_PRICES_INPUT = z
-  .object({ SAR: pair("SAR"), INR: pair("INR"), PKR: pair("PKR") })
-  .strict();
+const all = { SAR: pair("SAR"), INR: pair("INR"), PKR: pair("PKR") };
+/**
+ * The "Prices outside the UK" card, whole: every currency, each price a number or empty, and `expected`, the prices
+ * the form was loaded with: a stale card must not put old prices back.
+ */
+export const PLAN_PRICES_INPUT = z.object({ ...all, expected: z.object(all).strict() }).strict();

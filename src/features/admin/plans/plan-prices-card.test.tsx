@@ -43,12 +43,41 @@ describe("[IC-5] the prices outside the UK card", () => {
         SAR: { monthly: 125_050, lifetime: null },
         INR: { monthly: null, lifetime: 2_999_900 },
         PKR: { monthly: null, lifetime: null },
+        expected: SAVED,
       });
     });
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith("Prices saved.", "success");
     });
     expect(refresh).toHaveBeenCalled();
+    // The next save starts from what was just saved.
+    type("PKR-monthly", "70");
+    save();
+    await waitFor(() => {
+      expect(savePlanPricesAction).toHaveBeenCalledTimes(2);
+    });
+    expect(vi.mocked(savePlanPricesAction).mock.lastCall?.[0]).toMatchObject({
+      PKR: { monthly: 7_000, lifetime: null },
+      expected: { SAR: { monthly: 125_050, lifetime: null }, PKR: { monthly: null } },
+    });
+  });
+
+  it("[P5-14] prices changed elsewhere: the refusal is shown, what was typed and the old base stay", async () => {
+    const message = "The prices were changed somewhere else.";
+    vi.mocked(savePlanPricesAction).mockResolvedValue({
+      ok: false,
+      error: { code: "CONFLICT", message },
+    });
+    render(<PlanPricesCard prices={SAVED} canEdit />);
+    type("SAR-monthly", "99");
+    save();
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByTestId("plan-price-SAR-monthly")).toHaveValue("99");
+    save();
+    await waitFor(() => {
+      expect(savePlanPricesAction).toHaveBeenCalledTimes(2);
+    });
+    expect(vi.mocked(savePlanPricesAction).mock.lastCall?.[0]).toMatchObject({ expected: SAVED });
   });
 
   it("[IC-5] pounds, zero, words and one over the limit are refused on their own fields, nothing is sent", () => {
