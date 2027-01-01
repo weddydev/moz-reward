@@ -102,6 +102,15 @@ describe("[DI-03] Market listing input", () => {
     }
   });
 
+  it("[P5-14] only a listing in pounds gets a UK district from its area (follow-up 507)", () => {
+    const placed = (currency: Currency) =>
+      listingInput.parse({ ...base, currency, phone: HOME_PHONE[currency][0], area: "g10" }).area;
+    expect(placed("GBP")).toEqual({ label: "G10", district: "G10" });
+    for (const currency of ["SAR", "INR", "PKR"] as const) {
+      expect(placed(currency)).toEqual({ label: "G10", district: null });
+    }
+  });
+
   it("an unknown currency is refused under its own field, on a new listing and an edit", () => {
     for (const currency of ["USD", "sar", "", null, 1]) {
       const body = { ...base, phone: "07911 123456", currency };

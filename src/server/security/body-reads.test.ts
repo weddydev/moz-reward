@@ -21,6 +21,8 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "src/server/auth/link-confirm.ts: res.clone().json()": "our own auth handler's answer",
   "src/server/security/turnstile.ts: res.json()": "Cloudflare's answer",
   "src/server/integrations/breach/index.ts: res.text()": "the breached-password service's answer",
+  "src/server/integrations/email/index.ts: res.json()":
+    "Mailjet's answer to our own send, under the send's timeout",
   "src/server/ops/provider-usage.ts: res.json()": "a provider's usage answer",
   "src/server/share-cards/render.tsx: res.arrayBuffer()": "our own image renderer's answer",
 };

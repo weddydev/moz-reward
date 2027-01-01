@@ -531,14 +531,29 @@ export function replayedTo(
 
 export type ReplayedTo = NonNullable<ReturnType<typeof replayedTo>>;
 
+const NO_LATER_COMMIT =
+  "pitr|warn|no commit in the archived WAL after the base backup: right for a new or idle database; on a database in use, the archive stopped just after that backup, and what was committed since is not in this copy";
+
 /** The check lines of a "latest" replay: without a commit they claim nothing about the database, only about the archive. */
-export function latestChecks(base: string, walCount: number, end: ReplayedTo): string[] {
+export function latestChecks(
+  base: string,
+  walCount: number,
+  end: ReplayedTo,
+  baseFinished: Date,
+): string[] {
   const pass = `pitr|pass|base ${base} + ${String(walCount)} WAL files replayed to the end of the archive;`;
   const at = end.at.toISOString();
-  if (end.commit) return [`${pass} last commit at ${at}`];
+  if (end.commit && end.at > baseFinished) return [`${pass} last commit at ${at}`];
+  // A commit made while the base backup ran is in every copy: it says nothing about the archive after the backup.
+  if (end.commit) {
+    return [
+      `${pass} last commit at ${at}, while the base backup was still running`,
+      NO_LATER_COMMIT,
+    ];
+  }
   return [
     `${pass} no commit in the archived WAL after the base backup, which ended at ${at}`,
-    "pitr|warn|no commit in the archived WAL: right for a new or idle database; on a database in use, the archive stopped just after that backup, and what was committed since is not in this copy",
+    NO_LATER_COMMIT,
   ];
 }
 
@@ -1379,7 +1394,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         fail("recovery promoted without reporting where it stopped");
       const ended = end ? replayEnd(end) : { stoppedAt: stop.toISOString() };
       const checks = end
-        ? latestChecks(chosen.base, walCount, end)
+        ? latestChecks(chosen.base, walCount, end, chosen.finish)
         : [
             `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target === "latest" ? o.target : o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
           ];

@@ -1,7 +1,7 @@
 /**
  * The security headers that don't depend on the request (SECURITY §5). Shared by `src/proxy.ts` (every page and
  * route, with the nonce CSP added) and `next.config.ts` (what the proxy skips: built files, the
- * image optimiser and the favicon; and prefetches — P0-19, SEC-10). No `server-only`: next.config.ts loads outside the React server graph. No secrets here.
+ * image optimiser and the favicon — P0-19, SEC-10). No `server-only`: next.config.ts loads outside the React server graph. No secrets here.
  */
 
 /**

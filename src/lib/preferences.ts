@@ -149,6 +149,7 @@ export const deviceValues = (): AccountPreferences => ({
 export async function push(): Promise<void> {
   if (!saver) return;
   const { save, owner } = saver;
+  const connected = (): boolean => saver?.owner === owner;
   writeMarker("pending", owner);
   const sent = deviceValues();
   let result: Awaited<ReturnType<PreferenceSaver>>;
@@ -159,11 +160,15 @@ export async function push(): Promise<void> {
   }
   if (!result.ok) return;
   if (!result.saved) {
+    // Someone else connected on this browser meanwhile: their saver and marker stay.
+    if (!connected()) return;
     // No customer profile (staff or admin account): device-only from here on.
     saver = null;
     writeKey(STORAGE_KEYS.sync, null);
     return;
   }
+  // The same for a save that worked: the marker is now about the other person's profile, and may hold a change of theirs.
+  if (!connected()) return;
   const now = deviceValues();
   // A newer change made while this one was in flight has its own save; only that one may mark "synced".
   if (now.reduceMotion === sent.reduceMotion && now.soundOn === sent.soundOn) {

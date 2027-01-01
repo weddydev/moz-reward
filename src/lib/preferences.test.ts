@@ -365,6 +365,25 @@ describe("[P0-08] profile sync", () => {
     expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-a");
   });
 
+  it.each([true, false])(
+    "[P5-14] a save answered after the next person connected (profile: %s) leaves their marker and saver alone",
+    async (profile) => {
+      let finish: (v: { ok: true; saved: boolean }) => void = () => {};
+      await connectAs(NO_CHOICE, () => new Promise((resolve) => (finish = resolve)));
+      const first = setMotionPreference("reduce");
+      const offline = vi.fn<PreferenceSaver>(() => Promise.reject(new TypeError("offline")));
+      await connectAs({ reduceMotion: true, soundOn: null }, offline, "tag-b");
+      await setMotionPreference("full");
+      await setMotionPreference("reduce"); // the same values as the first person's save, still unsent
+      expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-b");
+      finish({ ok: true, saved: profile });
+      await first;
+      expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("pending:tag-b");
+      await setMotionPreference("full");
+      expect(offline).toHaveBeenCalledTimes(3);
+    },
+  );
+
   it("no customer profile (staff, admin): device-only, no error, no further saves", async () => {
     const save: PreferenceSaver = vi.fn(async () => ({ ok: true as const, saved: false }));
     await setMotionPreference("reduce");

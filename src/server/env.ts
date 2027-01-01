@@ -149,12 +149,12 @@ export const serverEnvSchema = z
     BLIND_INDEX_KEY: key32,
     MEMBER_QR_SIGNING_KEY: key32,
 
-    EMAIL_PROVIDER: z.enum(["smtp", "resend", "brevo"]),
+    EMAIL_PROVIDER: z.enum(["smtp", "resend", "brevo", "mailjet"]),
     EMAIL_API_KEY: optional,
     /** Secondary provider (P0-19): takes over when the primary fails. Required outside local/test. */
     EMAIL_FALLBACK_PROVIDER: z.preprocess(
       (v) => (v === "" ? undefined : v),
-      z.enum(["smtp", "resend", "brevo"]).optional(),
+      z.enum(["smtp", "resend", "brevo", "mailjet"]).optional(),
     ),
     EMAIL_FALLBACK_API_KEY: optional,
     EMAIL_FROM: z.string().min(3),
@@ -576,7 +576,7 @@ export const serverEnvSchema = z
         ctx.addIssue({
           code: "custom",
           path: [name],
-          message: "smtp is for local/test only (use resend or brevo)",
+          message: "smtp is for local/test only (use resend, brevo or mailjet)",
         });
       }
     }
@@ -715,12 +715,25 @@ export const serverEnvSchema = z
         message: "required when EMAIL_PROVIDER=smtp",
       });
     }
-    if ((e.EMAIL_PROVIDER === "resend" || e.EMAIL_PROVIDER === "brevo") && !e.EMAIL_API_KEY) {
+    if (e.EMAIL_PROVIDER !== "smtp" && !e.EMAIL_API_KEY) {
       ctx.addIssue({
         code: "custom",
         path: ["EMAIL_API_KEY"],
         message: `required when EMAIL_PROVIDER=${e.EMAIL_PROVIDER}`,
       });
+    }
+    // Mailjet signs in with two values; half of them would fail every mail, seen only when the other provider is down.
+    for (const [name, provider, key] of [
+      ["EMAIL_API_KEY", e.EMAIL_PROVIDER, e.EMAIL_API_KEY],
+      ["EMAIL_FALLBACK_API_KEY", e.EMAIL_FALLBACK_PROVIDER, e.EMAIL_FALLBACK_API_KEY],
+    ] as const) {
+      if (provider === "mailjet" && key && !/^[^\s:]+:[^\s:]+$/.test(key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "Mailjet's is its API key and secret key together, as key:secret",
+        });
+      }
     }
     // Auth/security mail fails over to a second provider (ARCHITECTURE §2, §10).
     const fallback = e.EMAIL_FALLBACK_PROVIDER;
@@ -738,7 +751,7 @@ export const serverEnvSchema = z
         message: "must differ from EMAIL_PROVIDER",
       });
     }
-    if ((fallback === "resend" || fallback === "brevo") && !e.EMAIL_FALLBACK_API_KEY) {
+    if (fallback && fallback !== "smtp" && !e.EMAIL_FALLBACK_API_KEY) {
       ctx.addIssue({
         code: "custom",
         path: ["EMAIL_FALLBACK_API_KEY"],

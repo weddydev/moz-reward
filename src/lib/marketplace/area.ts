@@ -25,20 +25,25 @@ function town(text: string): boolean {
   return TOWN.test(text);
 }
 
-export function parseArea(input: string): AreaResult {
+/**
+ * `currency` is the listing's: only a price in pounds has a UK district to find. Elsewhere the same letters are a
+ * place of that country (Islamabad's G10 isn't Glasgow's), so the label stays and no district is looked up.
+ */
+export function parseArea(input: string, currency: Currency = "GBP"): AreaResult {
+  const found = (district: string) => (currency === "GBP" ? district : null);
   const text = input.normalize("NFKC").replace(/\s+/g, " ").trim();
   if (text === "") return { ok: false, reason: "empty" };
   if (FULL_POSTCODE.test(text)) return { ok: false, reason: "full_postcode" };
   if (text.length > AREA_MAX) return { ok: false, reason: "too_long" };
 
   const upper = text.toUpperCase();
-  if (DISTRICT.test(upper)) return { ok: true, label: upper, district: upper };
+  if (DISTRICT.test(upper)) return { ok: true, label: upper, district: found(upper) };
 
   const comma = text.split(",").map((part) => part.trim());
   if (comma.length === 2 && comma[0] && comma[1]) {
     const district = comma[1].toUpperCase();
     if (town(comma[0]) && DISTRICT.test(district)) {
-      return { ok: true, label: `${comma[0]}, ${district}`, district };
+      return { ok: true, label: `${comma[0]}, ${district}`, district: found(district) };
     }
   }
 

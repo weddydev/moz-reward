@@ -7,7 +7,6 @@ const NOW = new Date("2026-11-30T10:00:00Z"); // 10:00 in London (GMT)
 
 const row = (over: Partial<CustomerRow> = {}): CustomerRow => ({
   membershipId: "m1",
-  memberUserId: "u1",
   name: "Aisha Khan",
   memberId: "K7Q42M" as MemberId,
   erased: false,

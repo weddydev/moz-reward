@@ -88,6 +88,11 @@ export type RecordedRenewal = {
   periodEnd: string;
   invoiceId: string;
   invoiceNumber: string;
+  amountPence: number;
+  currency: Currency;
+  method: string;
+  reference: string | null;
+  paidOn: string;
 };
 
 /** The renewal already recorded under a request id (CR-H1), with its invoice; null if none. Owner/finance (RLS). */
@@ -105,6 +110,11 @@ export async function readRenewalByRequest(
         periodEnd: payments.periodEnd,
         invoiceId: invoices.id,
         invoiceNumber: invoices.number,
+        amountPence: payments.amountPence,
+        currency: payments.currency,
+        method: payments.method,
+        reference: payments.reference,
+        paidOn: payments.paidOn,
       })
       .from(payments)
       .innerJoin(invoices, eq(invoices.paymentId, payments.id))

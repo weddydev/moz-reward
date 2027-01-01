@@ -5,7 +5,11 @@ import { NO_PLAN_PRICES, type PlanPrices } from "@/lib/plan-prices";
 import { type AdminScope, mintShopScope, publicScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { withScope } from "@/server/repos/_base";
-import { readPublicPlanPrices, savePlanPrices } from "@/server/services/plan-prices";
+import {
+  PRICES_CHANGED_MESSAGE,
+  readPublicPlanPrices,
+  savePlanPrices,
+} from "@/server/services/plan-prices";
 import { makeShop, makeUser } from "../fixtures/factories";
 import { admin, IP } from "../support/billing";
 
@@ -27,6 +31,9 @@ async function pgCode(run: () => Promise<unknown>): Promise<string | undefined> 
   }
   return undefined;
 }
+/** A save from a card that was just loaded. */
+const save = async (by: AdminScope, next: PlanPrices): Promise<unknown> =>
+  savePlanPrices(by, { ...next, expected: await readPublicPlanPrices() }, IP);
 const saves = async (): Promise<Array<{ meta: unknown }>> => [
   ...(await db().execute<{ meta: unknown }>(
     sql`SELECT meta FROM audit_logs WHERE action = 'plan_prices.save' ORDER BY id`,
@@ -44,7 +51,7 @@ describe("[IC-5] plan prices outside the UK", () => {
     owner = await admin("owner");
   });
   afterEach(async () => {
-    await savePlanPrices(owner, PROVISIONAL, IP);
+    await save(owner, PROVISIONAL);
   });
 
   it("[IC-5] the migration saves the provisional prices, and a visitor reads them", async () => {
@@ -54,9 +61,9 @@ describe("[IC-5] plan prices outside the UK", () => {
   it("[IC-5] the owner changes and empties prices; only what changed is written and audited", async () => {
     const before = (await saves()).length;
     const next = { ...PROVISIONAL, SAR: { monthly: 9_900, lifetime: null } };
-    await savePlanPrices(owner, next, IP);
+    await save(owner, next);
     expect(await readPublicPlanPrices()).toEqual(next);
-    await savePlanPrices(owner, next, IP); // the same again: no write, no audit row
+    await save(owner, next); // the same again: no write, no audit row
     const rows = await saves();
     expect(rows).toHaveLength(before + 1);
     expect(rows.at(-1)?.meta).toEqual({
@@ -74,14 +81,34 @@ describe("[IC-5] plan prices outside the UK", () => {
     expect(row).toEqual({ entity: "plan_prices", actor: owner.userId });
   });
 
+  it("[P5-14] a stale card puts no old price back; a retry of the same save is answered as saved", async () => {
+    const other = await admin("owner");
+    const first = { ...PROVISIONAL, SAR: { monthly: 9_900, lifetime: 149_900 } };
+    const second = { ...PROVISIONAL, INR: { monthly: 249_900, lifetime: 2_999_900 } };
+    const before = (await saves()).length;
+    // Both owners loaded the provisional prices and save at once: one is written, the other refused whole.
+    const results = await Promise.allSettled([
+      savePlanPrices(owner, { ...first, expected: PROVISIONAL }, IP),
+      savePlanPrices(other, { ...second, expected: PROVISIONAL }, IP),
+    ]);
+    const refused = results.filter((r) => r.status === "rejected");
+    expect(refused).toHaveLength(1);
+    expect(refused[0]?.reason).toMatchObject({ code: "CONFLICT", message: PRICES_CHANGED_MESSAGE });
+    const winner = results[0].status === "fulfilled" ? first : second;
+    expect(await readPublicPlanPrices()).toEqual(winner);
+    // The winner's answer got lost: the same save again is no conflict and writes nothing.
+    await savePlanPrices(owner, { ...winner, expected: PROVISIONAL }, IP);
+    expect(await saves()).toHaveLength(before + 1);
+  });
+
   it("[IC-5] the service refuses every other admin role and a bad price", async () => {
     for (const role of ["finance", "support", "moderator"] as const) {
-      await expect(savePlanPrices(await admin(role), NO_PLAN_PRICES, IP)).rejects.toMatchObject({
+      await expect(save(await admin(role), NO_PLAN_PRICES)).rejects.toMatchObject({
         code: "FORBIDDEN",
       });
     }
     await expect(
-      savePlanPrices(owner, { ...PROVISIONAL, INR: { monthly: 0, lifetime: null } }, IP),
+      save(owner, { ...PROVISIONAL, INR: { monthly: 0, lifetime: null } }),
     ).rejects.toMatchObject({ code: "VALIDATION" });
     expect(await readPublicPlanPrices()).toEqual(PROVISIONAL);
   });
