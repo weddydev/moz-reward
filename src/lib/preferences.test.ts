@@ -421,6 +421,21 @@ describe("[P0-08] profile sync", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("[P5-14] a tab still open from the account before changes this page only, not what the next one's tabs save", async () => {
+    await connectAs(NO_CHOICE, saved()); // A's tab
+    // B signed in from another tab, which wrote B's choices and marker.
+    localStorage.setItem(STORAGE_KEYS.motion, "full");
+    localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-b");
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    expect(readMotionPreference()).toBe("reduce");
+    expect(attr()).toBe("true");
+    expect(readSoundPreference()).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.motion)).toBe("full");
+    expect(localStorage.getItem(STORAGE_KEYS.sound)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-b");
+  });
+
   it.each(["pending", "synced"])(
     "[P5-14] another account signs in with no signed-out page between: it gets its own choices (%s)",
     async (state) => {

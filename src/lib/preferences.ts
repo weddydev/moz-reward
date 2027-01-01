@@ -187,12 +187,32 @@ function changed(): Promise<void> {
   return Promise.resolve();
 }
 
+/**
+ * Another account signed in from another tab since this page was opened (P5-14). The stored values are theirs now, and
+ * their next change would save ours to their profile: a change here stays on this page.
+ */
+function someoneElsesDevice(): boolean {
+  const { owner } = readMarker();
+  return saver !== null && owner !== null && owner !== saver.owner;
+}
+
 export function setMotionPreference(pref: MotionPreference): Promise<void> {
+  if (someoneElsesDevice()) {
+    memoryMotion = pref;
+    applyMotionPreference(pref);
+    notify();
+    return Promise.resolve();
+  }
   storeMotion(pref);
   return changed();
 }
 
 export function setSoundPreference(on: boolean): Promise<void> {
+  if (someoneElsesDevice()) {
+    memorySound = on;
+    notify();
+    return Promise.resolve();
+  }
   storeSound(on);
   return changed();
 }
