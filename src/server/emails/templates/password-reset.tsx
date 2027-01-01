@@ -14,6 +14,7 @@ const REASON = "This is a security notice about your Moz Rewards account.";
 export const passwordResetLink = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   noTrackedLinks: true,
   personal: [],
   props: z.object({ url: link, minutes: z.number().int().positive() }).strict(),
@@ -32,6 +33,7 @@ export const passwordResetLink = defineEmailTemplate({
         label="Choose a new password"
         note={`Or copy this link into your browser. It works once, for ${String(p.minutes)} minutes:`}
       />
+      <Para>If this email came more than once, use the newest: only its link works.</Para>
       <Para>
         You&apos;ll still need your authenticator app or a backup code to sign in. Lost those too?
         Change your password first, then reply to this email: we can reset two-step verification 3

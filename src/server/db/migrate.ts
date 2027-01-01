@@ -4,6 +4,7 @@ import path from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
+import { errorSummary } from "../../lib/error-summary";
 import { isDirectRun } from "../../lib/is-direct-run";
 
 /** Extensions the migrations need. Checked first so a missing one fails with instructions, not a raw error. */
@@ -306,12 +307,13 @@ async function main(): Promise<void> {
   );
 }
 
+/** What a failed run prints, into a public Actions log: never the error's `detail`, which quotes row values. */
+export const migrationFailure = (err: unknown): string =>
+  err instanceof MissingExtensionError ? err.message : errorSummary(err);
+
 if (isDirectRun(import.meta.url)) {
   main().catch((err: unknown) => {
-    console.error(
-      "[db] migration failed:",
-      err instanceof MissingExtensionError ? err.message : err,
-    );
+    console.error("[db] migration failed:", migrationFailure(err));
     process.exit(1);
   });
 }

@@ -73,6 +73,7 @@ import {
   privilegedRequestAllowed,
   privilegedSessionAllowed,
 } from "./mfa";
+import { withOnePasskeyPerCredential } from "./passkey-registration";
 import { passkeyPluginOptions } from "./passkey-rp";
 import {
   PASSKEY_SIGN_IN_PATH,
@@ -272,7 +273,9 @@ function createAuth() {
     onAPIError: { errorURL: `${e.APP_URL}/sign-in` },
     // Second layer behind the route allowlist (src/server/auth/routes.ts): unused endpoints answer 404.
     disabledPaths: [...DISABLED_PATHS],
-    database: drizzleAdapter(dbAs("auth"), { provider: "pg", schema, usePlural: true }),
+    database: withOnePasskeyPerCredential(
+      drizzleAdapter(dbAs("auth"), { provider: "pg", schema, usePlural: true }),
+    ),
     advanced: {
       database: { generateId: () => newId() },
       ...authCookieOptions(e.APP_URL),

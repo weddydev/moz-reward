@@ -8,6 +8,7 @@ import {
   DATA_REQUEST_KIND,
   DATA_REQUEST_SOURCE,
   displayName,
+  memberIdText,
 } from "@/features/admin/customers/view";
 import { COMPLAINT_ABOUT, COMPLAINT_STATUS, complaintReference } from "@/lib/complaints";
 import { formatDate } from "@/lib/format-date";
@@ -77,7 +78,7 @@ export default async function AdminCustomerRequestsPage(): Promise<React.JSX.Ele
                         {displayName(r.name)}
                       </span>
                       {r.memberId ? (
-                        <span className="text-ink-2 font-mono">{r.memberId}</span>
+                        <span className="text-ink-2 font-mono">{memberIdText(r.memberId)}</span>
                       ) : null}
                       <Badge tone={late ? "warning" : "neutral"}>
                         {late ? "Overdue" : "Pending"}

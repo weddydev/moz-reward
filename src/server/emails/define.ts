@@ -19,6 +19,11 @@ export type EmailTemplateDef<S extends z.ZodObject = z.ZodObject> = {
   subject: (p: z.output<S>) => string;
   preview: (p: z.output<S>) => string;
   heading: (p: z.output<S>) => string;
+  /**
+   * Its link carries a one-time token: it stays with Resend until Resend's share of the day is used (budget.ts). Every
+   * template with a link among its props says true or false (emails.test.tsx).
+   */
+  secretLink?: boolean;
   /** Its link must never pass through a provider's click tracking, even if the mail then can't go (H-116, T-35). */
   noTrackedLinks?: true;
   /** The footer's "why you got this" line. */

@@ -2,9 +2,11 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { POST as reviewHelpRoute } from "@/app/api/me/review-help/route";
 import { newId } from "@/lib/id";
+import { REVIEW_SHOP_ID, REVIEW_USER_ID } from "@/server/auth/review-account";
 import { requireCustomer } from "@/server/authz";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { mintShopScope } from "@/server/authz/scope";
+import { mintCustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import type { customerProfiles } from "@/server/db/schema";
 import {
@@ -21,6 +23,7 @@ import { draftWriter } from "@/server/integrations/ai/draft-writer";
 import type { DraftAnswer } from "@/server/integrations/ai/types";
 import { log } from "@/server/log";
 import { transaction } from "@/server/repos/_base";
+import { listOwnOffersPromptShops } from "@/server/repos/memberships";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { approveRequest } from "@/server/services/approvals";
 import { reviewHelpFor } from "@/server/services/review-help";
@@ -33,6 +36,7 @@ import {
   makeStaff,
   makeUser,
 } from "@/server/testing/factories";
+import { ensureReviewAccount } from "@/server/testing/review";
 import { scanKeys } from "../support/redis-keys";
 
 /** P3-02 / P3-02b: `POST /api/me/review-help` end to end with the built-in writer (plan §2; design check HIGH-1). */
@@ -106,6 +110,14 @@ it("[P3-02] 18+ members get the button, others the age question, while the flag 
   await db().update(featureFlags).set({ enabled: false }).where(eq(featureFlags.key, FLAG));
   expect(await offered(adult)).toBe("off");
   expect(await offered(minor)).toBe("off");
+});
+
+it("[P5-13] W7: Google's review account is offered neither review help nor a shop's offers, both of which refuse it", async () => {
+  await ensureReviewAccount();
+  const scope = mintCustomerScope({ userId: REVIEW_USER_ID });
+  expect(await reviewHelpFor(scope, REVIEW_SHOP_ID)).toBe("off");
+  expect(await listOwnOffersPromptShops(scope, { limit: 3 })).toEqual([]);
+  expect(await listOwnOffersPromptShops(scope, { limit: 1, shopId: REVIEW_SHOP_ID })).toEqual([]);
 });
 
 describe("[P3-02b] a draft", () => {

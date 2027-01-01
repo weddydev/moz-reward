@@ -416,7 +416,8 @@ export interface HigherWal {
  * later segment, or a later timeline. Every `wal-on` goes on where the folder before it stopped, so the chosen, newest
  * one should be the furthest; a copy of an older base backup and its first WAL files is not. The chosen folder counts
  * with all that is listed (its first segments can be uploaded just after `until`). A folder without a cluster id ("")
- * counts as the same cluster.
+ * counts as the same cluster. Chosen in `<env>/wal/` itself, every other folder is named, however far its WAL goes: a
+ * `wal-on` has used folders with a cluster id since, and a made-up file with a high number there would hide them (P5-14).
  */
 export function higherWalElsewhere(
   objects: Map<string, Version>,
@@ -437,7 +438,7 @@ export function higherWalElsewhere(
   const cluster = (f: string) => f.split("-")[0] ?? "";
   const own = last.get(folder) ?? "";
   return [...last]
-    .filter(([other, segment]) => other !== folder && segment > own)
+    .filter(([other, segment]) => other !== folder && (folder === "" || segment > own))
     .filter(([other]) => other === "" || folder === "" || cluster(other) === cluster(folder))
     .map(([other, segment]) => ({ folder: other, last: segment, own }));
 }
@@ -446,7 +447,8 @@ export function higherWalElsewhere(
  * Which of those say that the chosen base backup may be a copy: all but a newer folder without a base backup of its own
  * whose newer WAL `newer` names already (a `wal-on` whose base backup failed). `sameCluster` is false when either folder
  * is `<env>/wal/` itself: that names no cluster, so it may be another database's WAL (rebuilt from a dump since). When
- * the chosen base backup is the one there, its own files settle it once they are unpacked (copiesOfCluster).
+ * the chosen base backup is the one there, all of them stay: its own files settle it once they are unpacked
+ * (copiesOfCluster).
  */
 export function mayBeCopy(
   higher: HigherWal[],
@@ -458,6 +460,7 @@ export function mayBeCopy(
   return higher
     .filter(
       (h) =>
+        folder === "" ||
         stamp(h.folder) <= stamp(folder) ||
         bases.some((b) => b.folder === h.folder) ||
         !newer.some((w) => w.folder === h.folder),
@@ -1170,7 +1173,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       );
       // `seen`: the unpacked files named the same cluster, so a rebuild from a dump can't be the reason.
       const goesFurther = (h: HigherWal & { sameCluster: boolean }, seen = false) =>
-        `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}${seen ? ", whose files are of the same database cluster" : ""}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : seen ? ", or an older Postgres image runs" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`;
+        `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, ${h.last > h.own ? "further than" : "beside"} ${h.own} in the newest base backup's folder ${archive}${seen ? ", whose files are of the same database cluster" : ""}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : seen ? ", or an older Postgres image runs" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`;
       const copies = mayBeCopy(
         higherWalElsewhere(objects, o.env, chosen.folder, until),
         newer,

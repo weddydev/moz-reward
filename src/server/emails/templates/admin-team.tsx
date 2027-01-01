@@ -21,6 +21,7 @@ const role = z.enum(ADMIN_TEAM_ROLES);
 export const adminInvite = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   personal: ["inviterName"],
   props: z.object({ url: link, role, inviterName: name }).strict(),
   subject: () => "You're invited to the Moz Rewards admin team",
@@ -51,6 +52,7 @@ export const adminInvite = defineEmailTemplate({
 export const adminSecondFactorReset = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   personal: [],
   props: z.object({ url: link }).strict(),
   subject: () => "Set up two-step verification for Moz Rewards again",

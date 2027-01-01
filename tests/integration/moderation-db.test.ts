@@ -11,11 +11,13 @@ import {
   mintCustomerScope,
   mintShopScope,
   type Scope,
+  systemScope,
 } from "@/server/authz/scope";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   feedback,
   listings,
+  marketplaceSellers,
   marketplaceSuspensions,
   moderationActions,
   moderationItems,
@@ -26,7 +28,8 @@ import {
   users,
 } from "@/server/db/schema";
 import { runCustomerEraseJob } from "@/server/jobs/erasure-job";
-import { withScope } from "@/server/repos/_base";
+import { transaction, withScope } from "@/server/repos/_base";
+import { eraseCustomerRow } from "@/server/repos/erasure";
 import { openCustomerDataRequest } from "@/server/services/data-requests";
 import {
   makeAdmin,
@@ -1179,5 +1182,113 @@ describe("[P4-04] records: reads, append-only actions, retention, erasure (D9)",
       sql`SELECT seller_id, text FROM moderation_appeals WHERE action_id = ${actionId}`,
     )) as unknown as { seller_id: string | null; text: string }[];
     expect(kept).toEqual([{ seller_id: null, text: "[erased]" }]);
+  });
+});
+
+describe("[P5-14] a report and an erasure at the same moment (migration 0176)", () => {
+  /** Waits until a backend of this database waits on a lock (2 s at most). */
+  async function someoneWaits(): Promise<boolean> {
+    for (let i = 0; i < 200; i += 1) {
+      const [r] = await db().execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if ((r?.n ?? 0) > 0) return true;
+      await new Promise((res) => setTimeout(res, 10));
+    }
+    return false;
+  }
+
+  /** The erasure job's transaction, held open after customer_erase, while `meanwhile` runs; then it commits. */
+  async function whileErasing<T>(userId: string, meanwhile: () => Promise<T>): Promise<T> {
+    const opened = await openCustomerDataRequest(await adminScope("support"), {
+      userId,
+      kind: "deletion",
+      ip: "203.0.113.42",
+    });
+    const system = systemScope("test: erasure held during a report");
+    let release = () => {};
+    const gate = new Promise<void>((res) => (release = res));
+    let started = () => {};
+    const ready = new Promise<void>((res) => (started = res));
+    const erasing = transaction(system, async (tx) => {
+      const out = await eraseCustomerRow(system, tx, opened.request.id);
+      started();
+      await gate;
+      return out;
+    });
+    await Promise.race([ready, erasing]);
+    const other = meanwhile();
+    expect(await someoneWaits()).toBe(true);
+    release();
+    expect(await erasing).toMatchObject({ outcome: "erased" });
+    return other;
+  }
+
+  const itemsFor = (target: string) =>
+    db().select().from(moderationItems).where(eq(moderationItems.targetId, target));
+
+  it("the reporter is erased first: the report waits, is refused, and nothing is stored", async () => {
+    const seller = await customer();
+    const reporter = await customer();
+    const l = await createListing(seller);
+    const got = await whileErasing(reporter.id, () => report(reporter.scope, "listing", l, "scam"));
+    expect(got).toEqual({ outcome: "gone", report_id: null, item_id: null });
+    expect(await itemsFor(l)).toEqual([]);
+  });
+
+  it("the reported person is erased first: a report on their listing, on them or on their feedback is refused", async () => {
+    for (const kind of ["listing", "seller", "feedback"] as const) {
+      const person = await customer();
+      const reporter = await customer();
+      let scope = reporter.scope;
+      let target = person.id;
+      if (kind === "listing") target = await createListing(person);
+      if (kind === "feedback") {
+        const shop = await makeShop({ status: "active" });
+        await makeStaff(shop.id, reporter.id, "staff");
+        scope = mintShopScope({ userId: reporter.id, shopId: shop.id, role: "staff" });
+        const m = await makeMembership(person.id, shop.id);
+        target = newId();
+        await db().insert(feedback).values({
+          id: target,
+          shopId: shop.id,
+          membershipId: m.id,
+          stars: 1,
+          note: "Rude words",
+          idempotencyKey: newId(),
+        });
+      }
+      const got = await whileErasing(person.id, () =>
+        report(scope, kind, target, kind === "feedback" ? "abusive" : "scam"),
+      );
+      expect([kind, got]).toEqual([kind, { outcome: "gone", report_id: null, item_id: null }]);
+      expect(await itemsFor(target)).toEqual([]);
+    }
+  });
+
+  it("a moderator opens an item on sight while the person is erased: it waits, is refused, and nothing is stored", async () => {
+    for (const kind of ["listing", "seller"] as const) {
+      const person = await customer();
+      const listing = await createListing(person);
+      const [seller] = await db()
+        .select({ code: marketplaceSellers.sellerCode })
+        .from(marketplaceSellers)
+        .where(eq(marketplaceSellers.userId, person.id));
+      const moderator = await adminScope("moderator");
+      const got = await whileErasing(person.id, () =>
+        withScope(moderator, (q) =>
+          q.execute<{ outcome: string; item_id: string | null }>(
+            sql`SELECT outcome, item_id FROM public.moderation_open_on_sight(${kind},
+                  ${kind === "listing" ? listing : null}::uuid,
+                  ${kind === "seller" ? (seller?.code ?? "") : null}, ${newId()}::uuid)`,
+          ),
+        ),
+      );
+      // What each answers once the erasure is done: the listing is removed, the seller's code is unknown.
+      const outcome = kind === "listing" ? "gone" : "not_found";
+      expect([kind, [...got]]).toEqual([kind, [{ outcome, item_id: null }]]);
+      expect(await itemsFor(kind === "listing" ? listing : person.id)).toEqual([]);
+    }
   });
 });

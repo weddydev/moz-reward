@@ -1,4 +1,5 @@
 import "server-only";
+import { normaliseMemberId } from "@/lib/code-format";
 import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
@@ -77,10 +78,10 @@ export async function eraseCustomerNow(
     const request = await readOpenDataRequest(scope, input.userId, "deletion");
     if (!request) return { refused: "no_request" } as const;
     // An account that never joined a shop has no member ID: its email address is typed instead.
-    const typed = input.memberId.replace(/\s+/g, "");
+    // The admin sees the ID as "A3W-ZBV": it matches with or without the dash, in either case.
     const matches = account.profile
-      ? typed.toUpperCase() === account.profile.memberId
-      : typed.toLowerCase() === account.email.toLowerCase();
+      ? normaliseMemberId(input.memberId) === account.profile.memberId
+      : input.memberId.replace(/\s+/g, "").toLowerCase() === account.email.toLowerCase();
     if (!matches) return { refused: account.profile ? "member_id" : "email" } as const;
     await writeOutbox(scope, tx, "exports", "customer-erase", { requestId: request.id });
     await audit(tx, {

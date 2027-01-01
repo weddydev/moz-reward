@@ -129,6 +129,12 @@ async function recorded(userId: string): Promise<{ audits: number; mails: number
 }
 
 describe("[P5-14] adding a passkey", () => {
+  it("our wrapper keeps Better Auth's own schema check, and the schema passes it", async () => {
+    const { checkSchema } = await getAuth().$context;
+    expect(checkSchema).toBeDefined();
+    await checkSchema?.();
+  });
+
   it("a new one is stored, recorded and emailed", async () => {
     const m = await staffSession();
     const auth = softAuthenticator();
@@ -163,6 +169,34 @@ describe("[P5-14] adding a passkey", () => {
     expect(await holders(taken)).toEqual([owner.userId]);
     expect(await recorded(other.userId)).toEqual({ audits: 0, mails: 0 });
     expect(await recorded(owner.userId)).toEqual({ audits: 0, mails: 0 });
+  });
+
+  it("the same credential on two accounts at the same moment: the database keeps one, the other is refused", async () => {
+    const [owner, other] = [await staffSession(), await staffSession()];
+    const shared = softAuthenticator();
+    let answer: Promise<Response> | undefined;
+    // The first one is stored but not committed yet, so the second's check can't see it.
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`INSERT INTO passkeys (id, public_key, user_id, credential_id, counter, device_type, backed_up)
+        VALUES (${newId()}::uuid, 'x', ${owner.userId}::uuid, ${shared.credentialID}, 0, 'singleDevice', false)`);
+      let settled = false;
+      answer = register(other, shared).finally(() => (settled = true));
+      await expect
+        .poll(async () => {
+          const [w] = await db().execute<{ n: number }>(sql`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'
+               AND query ILIKE '%insert into "passkeys"%'`);
+          return settled || (w?.n ?? 0) > 0;
+        })
+        .toBe(true);
+    });
+    const res = await answer;
+    expect(await holders(shared)).toEqual([owner.userId]);
+    // What any failed registration answers (the test above), not the plugin's 500.
+    expect(res?.status).toBe(400);
+    expect(await res?.json()).toMatchObject({ code: "FAILED_TO_VERIFY_REGISTRATION" });
+    expect(await recorded(other.userId)).toEqual({ audits: 0, mails: 0 });
   });
 
   it("the check reads the verified credential, not the id the body names", async () => {

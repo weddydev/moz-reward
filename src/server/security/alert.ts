@@ -53,6 +53,7 @@ export type OpsAlertEvent =
   | "complaint.ack_due"
   | "push.refused"
   | "email.application_ceiling"
+  | "email.password_link_delayed"
   | "broadcast.scheduled"
   | "audit.export_lag"
   | "audit.drop_refused";

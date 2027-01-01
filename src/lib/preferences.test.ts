@@ -421,6 +421,21 @@ describe("[P0-08] profile sync", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("[P5-14] a tab still open from the account before changes this page only, not what the next one's tabs save", async () => {
+    await connectAs(NO_CHOICE, saved()); // A's tab
+    // B signed in from another tab, which wrote B's choices and marker.
+    localStorage.setItem(STORAGE_KEYS.motion, "full");
+    localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-b");
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    expect(readMotionPreference()).toBe("reduce");
+    expect(attr()).toBe("true");
+    expect(readSoundPreference()).toBe(false);
+    expect(localStorage.getItem(STORAGE_KEYS.motion)).toBe("full");
+    expect(localStorage.getItem(STORAGE_KEYS.sound)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-b");
+  });
+
   it.each(["pending", "synced"])(
     "[P5-14] another account signs in with no signed-out page between: it gets its own choices (%s)",
     async (state) => {
@@ -437,6 +452,21 @@ describe("[P0-08] profile sync", () => {
       expect(localStorage.getItem(STORAGE_KEYS.sync)).toBe("synced:tag-b");
     },
   );
+
+  it("[P5-14] a stale tab's choice for this page only is not sent to the account it connects next", async () => {
+    await connectAs(NO_CHOICE, saved());
+    // Another tab: B signed in, chose "full" with sound on, and the save hasn't got through.
+    localStorage.setItem(STORAGE_KEYS.motion, "full");
+    localStorage.setItem(STORAGE_KEYS.sound, "on");
+    localStorage.setItem(STORAGE_KEYS.sync, "pending:tag-b");
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    const save = saved();
+    await connectAs(NO_CHOICE, save, "tag-b");
+    expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: false, soundOn: true });
+    expect(readMotionPreference()).toBe("full");
+    expect(readSoundPreference()).toBe(true);
+  });
 
   it("[P5-14] an unsent change keeps its owner through a page that can't read the profile", async () => {
     localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-a");

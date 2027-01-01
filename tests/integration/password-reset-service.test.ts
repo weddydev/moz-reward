@@ -32,6 +32,7 @@ import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import type * as Breach from "@/server/integrations/breach";
 import type * as Email from "@/server/integrations/email";
+import { JobDeferral } from "@/server/jobs/defer";
 import { HANDLERS } from "@/server/jobs/handlers";
 import { sendPasswordChanged } from "@/server/jobs/password-reset-mail";
 import { log } from "@/server/log";
@@ -264,12 +265,13 @@ const resets = (userId: string) =>
     .orderBy(passwordResets.createdAt);
 
 /** Runs one queued job as the worker would. */
-const run = (r: Row) => {
+const run = (r: Row, attemptsMade = 0) => {
   const handler = (
     HANDLERS.email as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>
   )[r.jobName];
   if (!handler) throw new Error(`no handler for ${r.jobName}`);
-  return handler(dataOf(r), {}, { scope: null });
+  const job = { timestamp: Date.now(), attemptsMade, opts: { attempts: 3 } };
+  return handler(dataOf(r), job, { scope: null });
 };
 const tokenIn = (text: string) => /#([A-Za-z0-9_-]{43})/.exec(text)?.[1] ?? "";
 /** A mailed, usable link of this person's own. */
@@ -537,6 +539,7 @@ describe("[P5-14] the link's mail", () => {
     expect(token).toHaveLength(43);
     expect(mail.text).toContain(`${env().APP_URL}/staff/reset-password#${token}`);
     expect(mail.text).not.toMatch(/https?:\S+\?/);
+    expect(mail.text).toContain("use the newest");
     const [row] = await resets(user.id);
     expect(row?.tokenHash).toBe(inviteTokenHash(token));
     expect(row?.mailedAt).not.toBeNull();
@@ -600,6 +603,8 @@ describe("[P5-14] the link's mail", () => {
       const [job] = await queued(user.id, "password-reset-link");
       const failed = await run(job as Row).catch((err: unknown) => err);
       expect((failed as Error).message).toBe(`resend: ${why}`);
+      // The last quick try: the job waits instead of ending (password-link-retry.test.ts has the waits).
+      await expect(run(job as Row, 2)).rejects.toBeInstanceOf(JobDeferral);
       expect(await countEmailsTo(user.email)).toBe(0);
       const [lost] = await resets(user.id);
       expect(lost).toMatchObject({ mailedAt: null });
@@ -641,7 +646,8 @@ describe("[P5-14] the link's mail", () => {
       await askAndRespond(user.email);
       await change(user.id);
       const [job] = await queued(user.id);
-      expect(await run(job as Row)).toBe("skipped");
+      if (reason === "late") await expect(run(job as Row)).rejects.toThrow("nothing mailed");
+      else expect(await run(job as Row)).toBe("skipped");
       expect((await audits(user.id)).at(-1), reason).toMatchObject({
         action: "auth.password_reset_refused",
         meta: { reason, resetId: dataOf(job as Row).resetId },
@@ -842,11 +848,16 @@ describe("[P5-14] choosing the new password", () => {
       role: "admin",
     });
     const names = (await queued(target.id)).map((j) => j.jobName).sort();
-    expect(names).toEqual([
-      "password-changed",
-      "password-changed-alert",
-      "password-changed-owner-alert",
-    ]);
+    expect(names).toEqual(["password-changed", "password-changed-alert"]);
+    // The other admin owners, one job each, holding who it is for (never the person it is about).
+    const [told, ...more] = await queued(boss.id, "password-changed-owner-notice");
+    expect(more).toEqual([]);
+    expect(dataOf(told as Row)).toEqual({ ownerId: boss.id });
+    await db().update(adminMembers).set({ active: false }).where(eq(adminMembers.userId, boss.id));
+    expect(await run(told as Row)).toBe("sent");
+    expect((await latestEmailTo(boss.email)).subject).toBe(
+      "An admin's password was changed with an emailed link",
+    );
   });
 });
 
@@ -933,7 +944,7 @@ describe("[P5-14] who is told that a password was changed", () => {
     expect(await countEmailsTo(owner?.email ?? "")).toBe(0);
   });
 
-  it("another admin owner hears of an admin's", async () => {
+  it("a job the release before queued: another admin owner hears of an admin's", async () => {
     const other = await admin();
     await run({
       jobName: "password-changed-owner-alert",

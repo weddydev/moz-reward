@@ -186,11 +186,11 @@ export async function setShopStatusFrom(
   return row ?? null;
 }
 
-/** Takes one network's link off a shop: false when it isn't there any more, or the shop is archived. */
+/** Takes one network's link off a shop: false when it isn't that link any more, or the shop is archived. */
 export async function deleteSocialLink(
   scope: AdminScope,
   tx: Transaction,
-  v: { shopId: ShopId; network: SocialNetwork },
+  v: { shopId: ShopId; network: SocialNetwork; link: string },
 ): Promise<boolean> {
   // admin-scope: one shop, by id, inside the action's audited transaction
   const rows = await withScope(
@@ -206,7 +206,7 @@ export async function deleteSocialLink(
           and(
             eq(shops.id, v.shopId),
             isNull(shops.archivedAt),
-            sql`${shops.socialLinks} -> ${v.network}::text IS NOT NULL`,
+            sql`${shops.socialLinks} ->> ${v.network}::text = ${v.link}`,
           ),
         )
         .returning({ id: shops.id }),

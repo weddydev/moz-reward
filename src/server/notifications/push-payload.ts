@@ -11,6 +11,7 @@ import {
   sellerNoticeText,
   sellerNoticeTitle,
 } from "@/lib/moderation/notices";
+import { requestDeclinedText } from "@/lib/request-declined";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 import type { z } from "zod";
 
@@ -81,7 +82,7 @@ const PUSH_COPY: { [T in NotificationType]: Copy<T> } = {
   }),
   request_rejected: (p, c) => ({
     title: "Request declined",
-    body: `${shop(c)} couldn't approve your points request.`,
+    body: requestDeclinedText(shop(c)),
     path: `/shops/${p.shopId}`,
   }),
   request_awaiting_owner: (p) => ({

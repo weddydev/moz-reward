@@ -328,11 +328,12 @@ describe("[P5-14] an admin removes one of a shop's social links", () => {
   };
   const remove = (
     scope: AdminScope,
-    over: Partial<{ network: SocialNetwork; reason: string }> = {},
+    over: Partial<{ network: SocialNetwork; link: string; reason: string }> = {},
   ) =>
     removeShopSocialLink(scope, {
       shopId: w.shop.id,
       network: "website",
+      link: LINKS.website,
       reason: REASON,
       ip: IP,
       ...over,
@@ -381,13 +382,27 @@ describe("[P5-14] an admin removes one of a shop's social links", () => {
     expect((await shopRow()).socialLinks).toEqual({ instagram: LINKS.instagram });
   });
 
+  it("[P5-14] a link the owner changed while the dialog was open stays: CONFLICT, nothing written", async () => {
+    const fixed = { ...LINKS, website: "https://the-cafe.example/" };
+    await setShop({ socialLinks: fixed });
+    expect((await appError(() => remove(w.owner))).code).toBe("CONFLICT");
+    expect((await shopRow()).socialLinks).toEqual(fixed);
+    expect(await auditsFor("shop.social_link_removed")).toHaveLength(0);
+  });
+
   it("refuses a short or long reason, an unknown shop, an archived shop and the roles without the action", async () => {
     for (const reason of ["Too short", " ".repeat(20), "x".repeat(501)]) {
       const err = await appError(() => remove(w.owner, { reason }));
       expect(err.code).toBe("VALIDATION");
       expect(err.fieldErrors?.["reason"]).toHaveLength(1);
     }
-    const unknown = { shopId: newId(), network: "website", reason: REASON, ip: IP } as const;
+    const unknown = {
+      shopId: newId(),
+      network: "website",
+      link: LINKS.website,
+      reason: REASON,
+      ip: IP,
+    } as const;
     expect((await appError(() => removeShopSocialLink(w.owner, unknown))).code).toBe("NOT_FOUND");
     for (const role of ["moderator", "finance"] as const) {
       const scope = await admin(role);

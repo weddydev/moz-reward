@@ -118,6 +118,28 @@ test.describe("[P2-08] [J10] public shop registration", () => {
     await expect(monthlyCard).toHaveCSS("outline-style", "none");
   });
 
+  test("[P5-14] the postcode box shows a whole postcode at every desktop width", async ({
+    page,
+  }) => {
+    // The same row as Settings > Location, where a postcode was cut (the S-01 walk): at 1024 px it had 27 px here.
+    await routeTiles(page);
+    await page.goto("/join");
+    const box = page.getByTestId("join-postcode");
+    for (const width of [640, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(
+          () =>
+            box.evaluate((el) => {
+              const css = getComputedStyle(el);
+              return el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+            }),
+          { message: String(width) },
+        )
+        .toBeGreaterThanOrEqual(120);
+    }
+  });
+
   test("refusals keep every value and name each field; the same email again → 'we already have it'", async ({
     page,
     shoot,

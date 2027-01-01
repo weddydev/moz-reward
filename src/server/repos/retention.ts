@@ -194,16 +194,9 @@ export const PURGE_RULES = {
   moderationSnapshots: (n: number) => sql`DELETE FROM public.moderation_snapshots t USING (
       SELECT listing_id FROM public.moderation_snapshots WHERE removed_at < now() - interval '2 years'
        ORDER BY removed_at LIMIT ${n}) d WHERE t.listing_id = d.listing_id`,
-  /** Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). */
-  deviceSignals: (
-    n: number,
-  ) => sql`UPDATE public.sessions t SET ip_address = NULL, user_agent = NULL FROM (
-      SELECT id FROM public.sessions
-       WHERE (ip_address IS NOT NULL OR user_agent IS NOT NULL) AND created_at < now() - interval '90 days'
-       ORDER BY created_at LIMIT ${n}) d WHERE t.id = d.id`,
   /**
    * P4-08 (C-102): hashed device signals, 90 days after last seen (fraud_retention_guard repeats it). Not the sessions
-   * rule above (`deviceSignals`), which clears a session's raw IP and user agent.
+   * rule `deviceSignals` (`clearSessionSignals`), which clears a session's raw IP and user agent.
    */
   deviceSignalRows: (n: number) => sql`DELETE FROM public.device_signals t USING (
       SELECT id FROM public.device_signals WHERE last_seen_at < now() - interval '90 days'
@@ -248,9 +241,15 @@ export const PURGE_RULES = {
   dataComplaints: (n: number) => sql`DELETE FROM public.data_complaints t USING (
       SELECT id FROM public.data_complaints WHERE status = 'closed' AND closed_at < now() - interval '3 years'
        ORDER BY closed_at LIMIT ${n}) d WHERE t.id = d.id`,
-} as const satisfies Record<PurgeRuleKey, (n: number) => SQL>;
+} as const satisfies Record<Exclude<PurgeRuleKey, "deviceSignals">, (n: number) => SQL>;
 
 export type PurgeRule = PurgeRuleKey;
+
+/**
+ * Device signals [18]: a session's IP address and user agent, 90 days after it began (the session may live on). Through
+ * a definer (drizzle/0179), so the worker needn't be able to read either.
+ */
+const clearSessionSignals = (n: number): SQL => sql`SELECT public.clear_session_signals(${n}) AS n`;
 
 /** One batch of a row rule; returns how many rows it removed (or, for device signals, cleared). */
 export async function purgeBatch(
@@ -262,7 +261,9 @@ export async function purgeBatch(
     throw new Error(`purgeBatch: limit must be 1..10000, got ${String(limit)}`);
   const rows = await withScope(scope, (q) =>
     q.execute<{ n: number }>(
-      sql`WITH done AS (${PURGE_RULES[rule](limit)} RETURNING 1) SELECT count(*)::int AS n FROM done`,
+      rule === "deviceSignals"
+        ? clearSessionSignals(limit)
+        : sql`WITH done AS (${PURGE_RULES[rule](limit)} RETURNING 1) SELECT count(*)::int AS n FROM done`,
     ),
   );
   return [...rows][0]?.n ?? 0;

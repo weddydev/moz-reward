@@ -74,6 +74,15 @@ function lostFocus(dialog: HTMLDialogElement | null): boolean {
 }
 /** A backdrop press this soon after opening is the tail of a double-click on the trigger, not a dismissal. */
 const BACKDROP_GUARD_MS = 300;
+/**
+ * Whether a press is on a toast drawn over the dialog: the toasts are inert there, so the press goes through to the
+ * backdrop, and it was meant for the toast.
+ */
+const onToast = (x: number, y: number): boolean =>
+  [...document.querySelectorAll(".m-toast")].some((el) => {
+    const box = el.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  });
 /** How late a busy page may deliver a double-click's second click (`detail > 1`) and still count as its tail. */
 const TAIL_DETAIL_MS = 1000;
 /**
@@ -395,6 +404,7 @@ export function Overlay({
           // closes it. `detail > 1` catches a double-click a busy page delivers late; the time guard
           // catches a quick double tap, which can report `detail` 1.
           if (e.detail > 1) return;
+          if (onToast(e.clientX, e.clientY)) return;
           if (performance.now() - openedAt.current >= BACKDROP_GUARD_MS) requestClose();
         }}
       />

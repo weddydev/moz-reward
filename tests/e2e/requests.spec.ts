@@ -106,6 +106,35 @@ async function noHorizontalScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/** The widths where the board is a table: the narrowest and a common desktop, either side of the 1280 px step, and wide. */
+const TABLE_WIDTHS = [1024, 1280, 1440] as const;
+/** 25 characters, set on the page: the test session's member always has the short default name. */
+const LONG_NAME = "Mohammed Abdurrahman Khan";
+
+/**
+ * P5-14 (S-01 walk): at 1280 px "Approve" read "Appro", and at 1024 px a name was "Ale…". Each label sits inside its
+ * button and the name is not shortened. The button clips, so its label is measured, never a scroll width.
+ */
+async function rowFits(row: Locator): Promise<void> {
+  const name = row.getByTestId("request-name");
+  await name.evaluate((el, text) => {
+    if (el.firstChild) el.firstChild.nodeValue = text;
+  }, LONG_NAME);
+  for (const label of [/^Approve/, /^Reject/]) {
+    const button = row.getByRole("button", { name: label });
+    const box = await button.boundingBox();
+    const text = await button.locator(".m-txt").boundingBox();
+    if (!box || !text) throw new Error("the button isn't drawn");
+    // 12 px: the rounded end's own room, so the last letter isn't on the edge.
+    expect(text.x, String(label)).toBeGreaterThanOrEqual(box.x + 12);
+    expect(text.x + text.width, String(label)).toBeLessThanOrEqual(box.x + box.width - 12);
+  }
+  const cut = await name.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(cut, "the customer's name").toBeLessThanOrEqual(0);
+  await expect(row.getByTestId("request-member-id")).toHaveCount(1);
+  await expect(row.getByTestId("request-member-id")).toBeVisible();
+}
+
 test("[P1-12] J2: a request reaches the team live; staff approve it with items; the member sees the receipt live", async ({
   page,
   browser,
@@ -138,6 +167,15 @@ test("[P1-12] J2: a request reaches the team live; staff approve it with items; 
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       await noHorizontalScroll(page);
       await shoot(`requests-queue-${String(width)}`);
+    }
+    for (const width of TABLE_WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.getByTestId("requests-list").getByRole("table")).toBeVisible();
+      await expect(async () => {
+        await rowFits(row);
+      }).toPass({ timeout: 5_000 });
+      await noHorizontalScroll(page);
+      await shoot(`requests-table-${String(width)}`, { fullPage: false });
     }
     if (home) await page.setViewportSize(home);
 
@@ -405,7 +443,25 @@ test("[P1-12] over the staff limit the owner approves; a reject needs a preset r
     try {
       await openQueue(owner.page, "awaiting");
       const ownerRow = owner.page.getByTestId("request-row");
-      await expect(ownerRow.getByTestId("request-proposal")).toHaveText("Proposed: +100 gold");
+      const proposal = ownerRow.getByTestId("request-proposal");
+      await expect(proposal).toHaveText("Proposed: +100 gold");
+      // P5-14: a proposal is never shortened, or the gold at its end would be hidden (amounts in rupees are long).
+      const home = owner.page.viewportSize();
+      for (const width of TABLE_WIDTHS) {
+        await owner.page.setViewportSize({ width, height: 800 });
+        await expect(owner.page.getByTestId("requests-list").getByRole("table")).toBeVisible();
+        // Retried: right after a resize the columns are still the last width's for a moment.
+        await expect(async () => {
+          const cut = await proposal.evaluate((el) => {
+            el.textContent =
+              "Proposed: PKR\u00a0125,000.00 · Flat white, Cinnamon bun, Almond croissant · +1,250 gold";
+            return el.scrollWidth - el.clientWidth;
+          });
+          expect(cut, `the proposal at ${String(width)}`).toBeLessThanOrEqual(0);
+          await rowFits(ownerRow);
+        }).toPass({ timeout: 5_000 });
+      }
+      if (home) await owner.page.setViewportSize(home);
       await ownerRow.getByRole("button", { name: `Approve ${NAME}` }).click();
       const form = owner.page.getByTestId("approve-form");
       await expect(form.getByTestId("approve-proposal")).toContainText(
@@ -444,6 +500,10 @@ test("[P1-12] over the staff limit the owner approves; a reject needs a preset r
 
     expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
     await expect(member.page.getByTestId("request-pending")).toHaveCount(0);
+    // PRODUCT §5: with the shop's page open the member is told there and then, in the bell's words (no reason).
+    await expect(toasts(member.page)).toContainText(
+      "Brew & Bloom Café couldn't approve your points request.",
+    );
   } finally {
     await member.context.close();
   }

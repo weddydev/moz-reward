@@ -391,7 +391,50 @@ export async function openRecoveriesOpenedBy(
 
 // ── Worker (system scope) ─────────────────────────────────────────────────────────────────────────────────
 
-/** Every active admin owner's address except `exceptUserIds`, by account ID (the owner alert, MEDIUM 9; read at send time). */
+/**
+ * Every active admin owner except `exceptUserIds`, by account ID: who the owner alert is for, read in the change's own
+ * transaction, so an owner removed right after it still hears of it.
+ */
+// admin-scope: the ids of the admin team's own owners; each caller audits the change these alerts are about
+export async function readOtherOwnerIds(
+  scope: AdminScope | AuthScope,
+  exceptUserIds: readonly string[],
+  tx: Transaction,
+): Promise<string[]> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .select({ id: adminMembers.userId })
+        .from(adminMembers)
+        .where(
+          and(
+            eq(adminMembers.role, "owner"),
+            eq(adminMembers.active, true),
+            notInArray(adminMembers.userId, [...exceptUserIds]),
+          ),
+        )
+        .orderBy(adminMembers.userId)
+        .limit(100),
+    tx,
+  );
+  return rows.map((r) => r.id);
+}
+
+/** One owner's address for their alert (owner or not by now), or null once the account is erased. */
+export async function readOwnerAlertEmail(
+  scope: SystemScope,
+  userId: string,
+): Promise<string | null> {
+  const [row] = await poolFor(scope)
+    .select({ email: users.email })
+    .from(users)
+    .where(and(eq(users.id, userId), isNull(users.erasedAt)))
+    .limit(1);
+  return row?.email ?? null;
+}
+
+/** Every active admin owner's address except `exceptUserIds`, by account ID (alerts queued before P5-14's one job per owner). */
 export async function readOtherOwnerEmails(
   scope: SystemScope,
   exceptUserIds: readonly string[],

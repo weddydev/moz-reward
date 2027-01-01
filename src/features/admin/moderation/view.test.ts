@@ -57,7 +57,7 @@ describe("admin moderation view (P4-04 plan §4.2)", () => {
     expect(sourceLabel("new_seller")).toBe("New seller's first listings");
     expect(sourceLabel("keyword")).toBe("Keyword hold");
     expect(actionLabel("appeal_deny")).toBe("Appeal refused");
-    expect(reporterLabel({ fullName: "Sam Patel", memberId: "ABC234" })).toBe("Sam · ABC234");
+    expect(reporterLabel({ fullName: "Sam Patel", memberId: "ABC234" })).toBe("Sam · ABC-234");
     expect(reporterLabel({ fullName: null, memberId: null })).toBe("Erased account");
   });
 

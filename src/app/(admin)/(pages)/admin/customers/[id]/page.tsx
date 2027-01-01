@@ -16,6 +16,7 @@ import {
   DATA_REQUEST_SOURCE,
   DATA_REQUEST_STATUS,
   displayName,
+  memberIdText,
   RECOVERY_STATUS,
 } from "@/features/admin/customers/view";
 import { formatDate, formatDateTime } from "@/lib/format-date";
@@ -110,7 +111,9 @@ export default async function AdminCustomerPage({
         <Badge tone={state.tone} className="shrink-0">
           <span data-testid="customer-state">{state.label}</span>
         </Badge>
-        {c.memberId ? <span className="text-ink-2 font-mono">{c.memberId}</span> : null}
+        {c.memberId ? (
+          <span className="text-ink-2 font-mono">{memberIdText(c.memberId)}</span>
+        ) : null}
       </div>
       {c.isAdmin ? (
         <p className="text-body text-ink-2" data-testid="customer-admin-note">
@@ -143,7 +146,7 @@ export default async function AdminCustomerPage({
                 </Fact>
                 <Fact label="Mobile">{c.maskedPhone ?? "—"}</Fact>
                 <Fact label="Member ID">
-                  <span className="font-mono">{c.memberId ?? "—"}</span>
+                  <span className="font-mono">{c.memberId ? memberIdText(c.memberId) : "—"}</span>
                 </Fact>
                 <Fact label="Birthday month">{birthdayMonthText(c.birthdayMonth)}</Fact>
                 <Fact label="Joined">{formatDate(c.createdAt)}</Fact>
@@ -331,7 +334,7 @@ export default async function AdminCustomerPage({
                 name={name}
                 confirmWith={
                   c.memberId
-                    ? { kind: "member", value: c.memberId }
+                    ? { kind: "member", value: memberIdText(c.memberId) }
                     : { kind: "email", value: c.email ?? "" }
                 }
                 exportOpen={exportOpen}

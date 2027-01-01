@@ -4,6 +4,7 @@ import {
   budgetDecision,
   EMAIL_BUDGET_KINDS,
   nextLondonDayStart,
+  resendLast,
   shedThresholds,
   WEEKLY_DAILY_PACE,
 } from "./budget";
@@ -12,6 +13,21 @@ const CAP = 400;
 const NOW = new Date("2026-12-02T10:00:00Z");
 const decide = (kind: (typeof EMAIL_BUDGET_KINDS)[number], sentToday: number, weeklyToday = 0) =>
   budgetDecision(kind, { sentToday, weeklyToday, cap: CAP, now: NOW }).action;
+
+describe("[P5-14] Resend's own day (password links have no other way out)", () => {
+  const last = (secretLink: boolean, resendToday: number, resendCap = 100) =>
+    resendLast(secretLink, { resendToday, resendCap });
+
+  it("mail without a one-time link goes through the other provider first from 70 %, a link once the share is used", () => {
+    expect([69, 70, 99, 100].map((n) => last(false, n))).toEqual([false, true, true, true]);
+    expect([69, 70, 99, 100].map((n) => last(true, n))).toEqual([false, false, false, true]);
+  });
+
+  it("a small share (staging at launch, T-27) works the same way", () => {
+    expect([last(false, 6, 10), last(false, 7, 10)]).toEqual([false, true]);
+    expect([last(true, 9, 10), last(true, 10, 10)]).toEqual([false, true]);
+  });
+});
 
 describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DECISIONS 2 Dec)", () => {
   it("thresholds are 70 / 80 / 90 % of the combined cap (280 / 320 / 360 at 400)", () => {

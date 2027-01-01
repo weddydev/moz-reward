@@ -25,7 +25,6 @@ import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import type * as Email from "@/server/integrations/email";
 import { sendAdminOwnerAlert } from "@/server/jobs/admin-team-mail";
-import { JOBS } from "@/server/jobs/registry";
 import {
   sendStaffSecondFactorAlert,
   sendStaffSecondFactorLink,
@@ -248,6 +247,7 @@ describe("[P5-14] resetStaffSecondFactor: what a reset does", () => {
       vi.spyOn(log(), level).mockImplementation((...a: unknown[]) => void lines.push(a));
     }
     const admin = await newAdmin();
+    const watcher = await newAdmin();
     const { shop, owner, member } = await team();
     const second = await makeShop();
     await makeStaff(second.id, member.id, "staff");
@@ -276,15 +276,10 @@ describe("[P5-14] resetStaffSecondFactor: what a reset does", () => {
         { ownerId: secondOwner.id, shopId: second.id, userId: member.id },
       ]),
     );
-    // Under a name of its own: a worker of the release before defers it, and would dead-letter a new event it can't read.
-    expect(jobs("admin-owner-alert")).toEqual([]);
-    expect(jobs("staff-second-factor-owner-alert")).toEqual([{ exceptUserId: admin.userId }]);
-    expect(
-      JOBS.email["admin-owner-alert"].schema.safeParse({
-        event: "staff_second_factor_reset",
-        exceptUserId: admin.userId,
-      }).success,
-    ).toBe(false);
+    // One job per other admin owner, each holding who it is for.
+    const told = jobs("admin-owner-notice") as { event: string; ownerId: string }[];
+    expect(told.map((j) => j.ownerId)).not.toContain(admin.userId);
+    expect(told).toContainEqual({ event: "staff_second_factor_reset", ownerId: watcher.userId });
     expect(jobs("staff-second-factor-alert")).toEqual([
       {
         shopId: shop.id,

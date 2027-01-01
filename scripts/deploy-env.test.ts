@@ -191,6 +191,38 @@ describe("[P0-15] deploy env files", () => {
     expect(caps).toEqual([100, 300]);
   });
 
+  it("[P5-14] each environment's shares of the free email and Sentry limits reach web and worker; at launch they add up to no more than the limits (T-27)", () => {
+    const limits = {
+      // Resend's 100 and Mailjet's 200: switched on only once Mailjet has replaced Brevo (T-35).
+      EMAIL_DAILY_CAP: 300,
+      EMAIL_RESEND_DAILY_CAP: 100,
+      EMAIL_MONTHLY_CAP: 3000,
+      SENTRY_MONTHLY_QUOTA: 5000,
+    };
+    const files = (["production", "staging"] as const).map((env) => {
+      const text = readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8");
+      return { env, text };
+    });
+    for (const { env, text } of files)
+      expect(text, env).toMatch(/^# Only after Mailjet has replaced Brevo \(T-35, C-326\)/m);
+    for (const [key, limit] of Object.entries(limits)) {
+      const atLaunch = files.map(({ env, text }) => {
+        const now = parseConfig(text).get(key);
+        for (const role of ["web", "worker"])
+          expect(
+            buildEnv(env, role, parseConfig(text), fullSecrets()).split("\n"),
+            `${env} ${role}`,
+          ).toContain(`${key}=${now ?? "missing"}`);
+        // Prepared, not switched on: a comment the launch deploy turns into the setting.
+        return Number(new RegExp(`^# AT LAUNCH ${key}=(\\d+)$`, "m").exec(text)?.[1]);
+      });
+      const [production = NaN, staging = NaN] = atLaunch;
+      expect(production + staging, key).toBeLessThanOrEqual(limit);
+      expect(production, key).toBeGreaterThanOrEqual(limit * 0.9);
+      expect(staging, key).toBeGreaterThan(0);
+    }
+  });
+
   it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {
     const set = parseConfig("APP_URL=https://staging.example.com\nANDROID_CERT_FINGERPRINTS=AB:CD");
     expect(buildEnv("staging", "web", set, fullSecrets())).toMatch(
@@ -1045,6 +1077,62 @@ describe("[P0-15] deploy env files", () => {
     expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
   });
 
+  it('[P5-14] deploy.yml: "Re-run failed jobs" on an old staging deploy doesn\'t put staging back (547)', () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as {
+      jobs: Record<string, { permissions?: object; steps?: Step[] }>;
+    };
+    // `resolve` isn't run again then, so the deploy job itself looks, before anything else.
+    const step = jobs["deploy"]?.steps?.[0];
+    expect(step?.if).toBe("github.event_name == 'workflow_run' && github.run_attempt > 1");
+    expect(jobs["deploy"]?.permissions).toEqual({ contents: "read", actions: "read" });
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rerun-"));
+    try {
+      const asked = path.join(dir, "asked");
+      const [older, newer, newest] = ["a", "b", "c"].map((c) => c.repeat(40)) as [
+        string,
+        string,
+        string,
+      ];
+      /** The step for `older`, while the API lists these commits after it on main and these green ones (null: no answer). */
+      const again = (after: string[] | null, green: string[] | null) => {
+        const say = (list: string[] | null) =>
+          list ? `printf '%s\\n' ${list.join(" ") || "''"}` : "return 1";
+        const gh = `gh() { printf '%s\\n' "$*" >> "$ASKED"; case "$*" in *compare/*) ${say(after)} ;; *) ${say(green)} ;; esac; }`;
+        const r = spawnSync(findBash(), ["-c", `${gh}\n${step?.run ?? "exit 9"}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, SHA: older, REPO: "o/r", ASKED: asked },
+        });
+        return { status: r.status, out: r.stdout + r.stderr };
+      };
+      const refused = again([newer, newest], [newest, newer, older]);
+      expect(refused.status, refused.out).toBe(1);
+      expect(refused.out).toContain(`${newest} is green`);
+      expect(refused.out).toContain("nothing was changed");
+      const query = readFileSync(asked, "utf8");
+      expect(query).toContain(`repos/o/r/compare/${older}...main`);
+      expect(query).toContain("--paginate");
+      expect(query).not.toContain("status=");
+      expect(query).toContain('select(.conclusion == "success")');
+      // Still the newest; a newer one that isn't green; a green one that isn't after it on main; no answer.
+      for (const [after, green] of [
+        [[], [older]],
+        [[newer], [older]],
+        [[newer], ["f".repeat(40), older]],
+        [null, [newer, older]],
+        [[newer], null],
+      ] as const) {
+        const r = again(after && [...after], green && [...green]);
+        expect(r.status, r.out).toBe(0);
+      }
+      expect(again(null, [newer]).out).toContain("::warning::");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("[P5-13] deploy.yml: a commit without a green CI run for its push to main is refused, before anything is built", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { id?: string; run?: string };
@@ -1181,22 +1269,42 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
     const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rollback-"));
     try {
       mkdirSync(path.join(dir, "infra", "deploy"), { recursive: true });
+      const infra = (...p: string[]) => readFileSync(path.join(root, "infra", ...p), "utf8");
+      // What the host itself says, and the page itself: a change to either fails here.
+      const refusal =
+        /die "(synthetic \$env: the maintenance page is on[^"]*)"/.exec(
+          infra("host", "moz-deploy"),
+        )?.[1] ?? "";
+      expect(refusal).not.toBe("");
+      const page = infra("caddy", "maintenance", "index.html");
       /** The step, with `ssh` and `curl` answering as given; `calls` is what was asked of the host. */
       const rollback = (
         env: string,
-        o: { maintenance?: string; curl?: string; fails?: string; code?: number },
+        o: {
+          maintenance?: string;
+          hostMaintenance?: boolean;
+          curl?: string;
+          page?: string;
+          fails?: string;
+          code?: number;
+        },
       ) => {
         const settings = `APP_HOST=s.example\nMAINTENANCE=${o.maintenance ?? "off"}\n`;
         writeFileSync(path.join(dir, "infra", "deploy", `${env}.env`), settings);
         const fakes = [
-          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"; }',
-          "curl() { printf '%s' \"$CURL\"; }",
+          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"',
+          '  case "${!#}" in synthetic*) [ "$HOST_MAINTENANCE" != on ] || { echo "$REFUSAL" >&2; return 1; } ;; esac; }',
+          'curl() { while [ $# -gt 0 ]; do [ "$1" != -o ] || printf \'%s\' "$PAGE" > "$2"; shift; done',
+          "  printf 'HTTP/2 %s\\r\\nretry-after: 3600\\r\\n\\r\\n' \"$CURL\"; }",
           "sleep() { :; }",
         ].join("\n");
         const vars = {
           ...{ ENV: env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, VPS_HOST: "h.example" },
           ...{ DEPLOY_SSH_KEY: "k", CURL: o.curl ?? "200", FAILS: o.fails ?? "" },
           CODE: String(o.code ?? 1),
+          HOST_MAINTENANCE: o.hostMaintenance ? "on" : "off",
+          REFUSAL: `moz-deploy: ${refusal.replace("$env", env)}`,
+          PAGE: o.page ?? "",
         };
         const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
           cwd: dir,
@@ -1236,11 +1344,27 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
       expect(lost.out).toContain("the rollback may have worked");
       expect(lost.out).toContain("moz-deploy status staging");
       expect(run).toContain("-o ServerAliveInterval=30 ");
-      // Before launch production shows the maintenance page (503); the host refuses the synthetic checks then.
-      const before = rollback("production", { maintenance: "on", curl: "503" });
+      // Before launch production shows the maintenance page (503); the host says so and runs no synthetic check.
+      const closed = { hostMaintenance: true, curl: "503", page };
+      const before = rollback("production", { ...closed, maintenance: "on" });
       expect(before.status, before.out).toBe(0);
-      expect(before.calls).toEqual(["rollback production"]);
-      expect(rollback("production", { maintenance: "on", curl: "200" }).status).toBe(1);
+      expect(before.calls).toEqual(["rollback production", "synthetic production"]);
+      expect(before.out).toContain("both web replicas answered ready on the host");
+      // 548: main's production.env may be ahead of the host; the host's answer counts.
+      const notYetOpened = rollback("production", { ...closed, maintenance: "off" });
+      expect(notYetOpened.status, notYetOpened.out).toBe(0);
+      const notYetClosed = rollback("production", { maintenance: "on" });
+      expect(notYetClosed.status, notYetClosed.out).toBe(0);
+      // 549: another 503 is not the maintenance page; nor do the page and the host contradict each other.
+      for (const bad of [
+        { ...closed, page: "<h1>503 Service Unavailable</h1>" },
+        { ...closed, curl: "200" },
+        { ...closed, hostMaintenance: false },
+      ]) {
+        const r = rollback("production", bad);
+        expect(r.status, r.out).toBe(1);
+        expect(r.out).toContain("::error::the rollback is done, but");
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

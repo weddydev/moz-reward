@@ -62,6 +62,21 @@ export function shedThresholds(cap: number): Record<keyof typeof SHED_AT, number
   };
 }
 
+/** Share of Resend's own day at which mail without a one-time link goes through the other provider first. */
+export const RESEND_LAST_AT = 0.7;
+
+/**
+ * P5-14 (T-27): password links go through Resend only (DECISIONS 25 Dec), so other mail must not use up its day. True →
+ * the mail goes through the other provider first and Resend is its failover. Mail with a one-time link (`secretLink`)
+ * keeps Resend to the end of its share: the other provider may rewrite links (T-35).
+ */
+export function resendLast(
+  secretLink: boolean,
+  c: { resendToday: number; resendCap: number },
+): boolean {
+  return c.resendToday >= (secretLink ? c.resendCap : Math.floor(c.resendCap * RESEND_LAST_AT));
+}
+
 /** 00:00 Europe/London after `now` (a day across a clock change is 23 or 25 hours long). */
 export const nextLondonDayStart = (now: Date): Date => addLondonDays(londonDayStart(now), 1);
 

@@ -1,5 +1,6 @@
 import "server-only";
 import { chipsById, NO_DRAFT } from "@/lib/feedback";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import type { CustomerScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
 import { draftReview } from "@/server/integrations/ai";
@@ -29,6 +30,8 @@ export async function reviewHelpFor(
   scope: CustomerScope,
   shopId: string,
 ): Promise<"on" | "ask-age" | "off"> {
+  // Google's review account is refused a draft (W7, `review-actions.ts`), so it isn't offered one.
+  if (scope.userId === REVIEW_USER_ID) return "off";
   if (!(await isEnabled("ai_review_help"))) return "off";
   const reviewer = await readOwnReviewer(scope, shopId);
   if (!reviewer) return "off";

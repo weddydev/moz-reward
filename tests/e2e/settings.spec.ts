@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "./support/test";
 import { processUploads } from "./support/uploads";
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 
 /**
  * P2-05 (production build): the owner's Settings page. Each card saves on its own and the values survive a reload;
@@ -65,6 +65,17 @@ async function expectLoaded(page: Page, testId: string): Promise<void> {
     })
     .toBe(true);
 }
+
+/** The room a field has beside its typed text, in px: below 0 the text is cut. */
+const spareRoom = (field: Locator): Promise<number> =>
+  field.evaluate((el: HTMLInputElement) => {
+    const css = getComputedStyle(el);
+    const pen = document.createElement("canvas").getContext("2d");
+    if (!pen) throw new Error("no canvas");
+    pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    return room - pen.measureText(el.value).width;
+  });
 
 test.describe("[P2-05] shop settings", () => {
   test("owner: every card saves on its own and survives a reload; postcode pin; VAT checked inline", async ({
@@ -210,6 +221,79 @@ test.describe("[P2-05] shop settings", () => {
     // The switches' coins are 3D layers: shot in view as well (a full-page capture can drop them off-screen).
     await page.getByTestId("settings-notifications").scrollIntoViewIfNeeded();
     await shoot("settings-notifications-in-view", { fullPage: false });
+  });
+
+  test("[P5-14] the map draws when Settings is opened from the menu, not only directly", async ({
+    page,
+    signInAs,
+  }) => {
+    const tiles = await routeTiles(page);
+    await signInAs("owner");
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("shop-realtime")).toBeAttached();
+    const phone = page.locator('[data-portal-nav="bottom"]').getByRole("button", { name: "More" });
+    if (await phone.isVisible()) {
+      await phone.click();
+      await page
+        .getByRole("dialog", { name: "More" })
+        .getByRole("link", { name: "Settings" })
+        .click();
+    } else {
+      await page
+        .locator('[data-portal-nav="side"]')
+        .getByRole("link", { name: "Settings" })
+        .click();
+    }
+    await expect(page).toHaveURL(/\/dashboard\/settings$/);
+    await page.getByTestId("settings-postcode").fill("nw17jr");
+    await page.getByTestId("settings-postcode-find").click();
+    await expect(page.getByTestId("settings-pin-map")).toBeVisible();
+    await expect.poll(() => tiles.length, { message: "tiles asked for" }).toBeGreaterThan(0);
+  });
+
+  test("[P5-14] the postcode box shows a whole postcode at every desktop width", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    // The S-01 walk: at 1280 px "E1 6AN" read "E1 6A" and its label "Post…" (the card's half column, minus Find).
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    const box = page.getByTestId("settings-postcode");
+    await box.fill("SW1A 1AA");
+    for (const width of [640, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => spareRoom(box), { message: String(width) }).toBeGreaterThanOrEqual(4);
+      if (width !== 640) await shoot(`settings-postcode-${String(width)}`, { fullPage: false });
+    }
+  });
+
+  test("[P5-14] the shop's name, trading name and phone show in full at every desktop width", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    // The S-01 walk: at 1024 px "Brew & Bloc" was cut (half of a half-width card, minus the tick's room).
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    const card = page.getByTestId("settings-profile");
+    const fields = {
+      "Shop name": "Brew & Bloc",
+      "Trading name": "Brew & Bloc",
+      Phone: "+44 20 7946 0018",
+    };
+    for (const [label, text] of Object.entries(fields))
+      await card.getByLabel(label, { exact: true }).fill(text);
+    for (const width of [640, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const label of Object.keys(fields))
+        await expect
+          .poll(() => spareRoom(card.getByLabel(label, { exact: true })), {
+            message: `${label} at ${String(width)}`,
+          })
+          .toBeGreaterThanOrEqual(0);
+      if (width === 1024) await shoot("settings-profile-1024", { fullPage: false });
+    }
   });
 
   test("owner: logo and a gallery photo go through crop → presigned upload → image job → CDN", async ({

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { newId } from "@/lib/id";
 import { systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { adminInvites, staffInvites } from "@/server/db/schema";
+import { adminInvites, auditLogs, staffInvites } from "@/server/db/schema";
 import { sweepStaffInvites } from "@/server/jobs/staff-invites-sweep";
 import { withScope } from "@/server/repos/_base";
 import { clearClosedInviteAddresses } from "@/server/repos/staff";
@@ -122,6 +122,16 @@ describe("[P5-14] addresses of closed invites", () => {
     expect(Math.max(...batches)).toBe(2);
     expect((await adminRow(unswept.id))?.email).toBe(unswept.email);
 
+    // On record: which invites, never an address.
+    const rows = await db()
+      .select({ meta: auditLogs.meta })
+      .from(auditLogs)
+      .where(sql`${auditLogs.meta} ? 'closedInvites'`);
+    const named = rows.flatMap((r) => (r.meta as { closedInvites: string[] }).closedInvites);
+    for (const i of gone) expect(named.filter((id) => id === i.id)).toHaveLength(1);
+    for (const i of kept) expect(named).not.toContain(i.id);
+    expect(JSON.stringify(rows)).not.toContain("@");
+
     for (const i of gone) {
       const was = before.get(i.id);
       const row = await adminRow(i.id);
@@ -136,6 +146,31 @@ describe("[P5-14] addresses of closed invites", () => {
     await sweepStaffInvites(SWEEP);
     expect((await adminRow(unswept.id))?.email).toBe(placeholder(unswept.id));
     expect((await sweepStaffInvites(SWEEP)).cleared).toBe(0);
+  });
+
+  it("[P5-14] an invite that a re-send or an accept is holding waits for the next run, and is judged as they left it", async () => {
+    const shop = await makeShop();
+    const member = await makeUser();
+    const resent = await reenrol(shop.id, member.id, { expiresAt: daysAgo(31) });
+    const accepted = await adminInvite({ expiresAt: daysAgo(31) });
+    const left = await reenrol(shop.id, member.id, { expiresAt: daysAgo(31) });
+    const open = daysAgo(-7);
+    await db().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL session_replication_role = replica`);
+      await tx.update(staffInvites).set({ expiresAt: open }).where(eq(staffInvites.id, resent.id));
+      await tx
+        .update(adminInvites)
+        .set({ acceptedAt: new Date(), acceptedBy: member.id })
+        .where(eq(adminInvites.id, accepted.id));
+      await tx.select().from(staffInvites).where(eq(staffInvites.id, left.id)).for("update");
+      // Another connection: it neither waits for these three nor changes them.
+      await sweepStaffInvites(SWEEP);
+      expect((await staffRow(left.id))?.email).toBe(left.email);
+    });
+    await sweepStaffInvites(SWEEP);
+    expect(await staffRow(resent.id)).toMatchObject({ email: resent.email, revokedAt: null });
+    expect(await adminRow(accepted.id)).toMatchObject({ email: accepted.email, revokedAt: null });
+    expect((await staffRow(left.id))?.email).toBe(placeholder(left.id));
   });
 
   it("[W6 104] the worker can write nothing but that placeholder, and only on an invite that ended 30 days ago", async () => {
@@ -174,6 +209,50 @@ describe("[P5-14] addresses of closed invites", () => {
     await refused(
       sql`UPDATE staff_invites SET email = ${fakeEmail("thief").toLowerCase()} WHERE id = ${oldLink.id}::uuid`,
     );
+  });
+
+  it("[P5-14] on a team invite the worker writes that placeholder only too, and never opens or closes one otherwise (539)", async () => {
+    const shop = await makeShop();
+    const member = await makeUser();
+    const join = async (over: StaffOver) => {
+      const id = newId();
+      const email = fakeEmail().toLowerCase();
+      await db()
+        .insert(staffInvites)
+        .values({
+          ...{ id, shopId: shop.id, email, role: "staff", perAwardLimit: 100, tokenHash: hash() },
+          ...{ expiresAt: daysAgo(60), ...over },
+        });
+      return { id, email };
+    };
+    const open = await join({ expiresAt: daysAgo(-3) });
+    const late = await join({ revokedAt: daysAgo(29) });
+    const old = await join({ revokedAt: daysAgo(31) });
+    const used = await join({ acceptedAt: daysAgo(31), acceptedBy: member.id });
+    const thief = fakeEmail("thief").toLowerCase();
+    for (const [id, set] of [
+      [open.id, sql`email = ${placeholder(open.id)}`],
+      [late.id, sql`email = ${placeholder(late.id)}`],
+      [old.id, sql`email = ${thief}`],
+      [old.id, sql`email = ${placeholder(late.id)}`],
+      [old.id, sql`email = ${placeholder(old.id)}, revoked_at = NULL`],
+      [old.id, sql`revoked_at = NULL`],
+      [open.id, sql`revoked_at = now()`],
+    ] as const) {
+      const change = sql`UPDATE staff_invites SET ${set} WHERE id = ${id}::uuid`;
+      expect(await codeOf(() => withScope(SWEEP, (q) => q.execute(change)))).toBe(DENIED);
+    }
+    // Its own clean-up still passes, and so does the mark the credential sweep leaves on an open one.
+    const expired = await join({ expiresAt: daysAgo(31) });
+    await withScope(SWEEP, (q) =>
+      q.execute(sql`UPDATE staff_invites SET swept_at = now() WHERE id = ${open.id}::uuid`),
+    );
+    await sweepStaffInvites(SWEEP);
+    for (const i of [old, used, expired])
+      expect((await staffRow(i.id))?.email).toBe(placeholder(i.id));
+    expect((await staffRow(expired.id))?.revokedAt).not.toBeNull();
+    expect((await staffRow(used.id))?.revokedAt).toBeNull();
+    for (const i of [open, late]) expect((await staffRow(i.id))?.email).toBe(i.email);
   });
 
   it("[W6 104] a password given again after a re-send puts a swept invite back in front of the sweep", async () => {

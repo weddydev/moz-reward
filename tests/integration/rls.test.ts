@@ -366,6 +366,68 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       WHERE grantee = 'moz_rls' AND table_schema = 'public' AND table_name = 'users'`);
     expect([...table]).toEqual([]);
   });
+
+  it("[P5-14] moz_data_request on sessions: reads no token, clears the device signals past 90 days and nothing else", async () => {
+    const cols = await db().execute<{ priv: string }>(sql`
+      SELECT privilege_type || ' ' || column_name AS priv FROM information_schema.column_privileges
+      WHERE grantee = 'moz_data_request' AND table_schema = 'public' AND table_name = 'sessions'
+      ORDER BY 1`);
+    expect([...cols].map((c) => c.priv)).toEqual([
+      "SELECT created_at",
+      "SELECT expires_at",
+      "SELECT id",
+      "SELECT ip_address",
+      "SELECT user_agent",
+      "SELECT user_id",
+      "UPDATE ip_address",
+      "UPDATE user_agent",
+    ]);
+    const policies = await db().execute<{
+      cmd: string;
+      qual: string;
+      with_check: string | null;
+    }>(sql`
+      SELECT cmd, qual, with_check FROM pg_policies
+      WHERE tablename = 'sessions' AND 'moz_data_request' = ANY (roles) ORDER BY cmd`);
+    expect([...policies]).toEqual([
+      { cmd: "SELECT", qual: "true", with_check: null },
+      {
+        cmd: "UPDATE",
+        qual: "(created_at < (now() - '90 days'::interval))",
+        with_check: "((ip_address IS NULL) AND (user_agent IS NULL))",
+      },
+    ]);
+  });
+
+  it("[P5-14] moz_moderation on users: SELECT on id and erased_at, UPDATE on id only (the erasure lock), and no row can change", async () => {
+    const cols = await db().execute<{ priv: string }>(sql`
+      SELECT privilege_type || ' ' || column_name AS priv FROM information_schema.column_privileges
+      WHERE grantee = 'moz_moderation' AND table_schema = 'public' AND table_name = 'users'
+      ORDER BY 1`);
+    expect([...cols].map((c) => c.priv)).toEqual(["SELECT erased_at", "SELECT id", "UPDATE id"]);
+    const policies = await db().execute<{ cmd: string; with_check: string | null }>(sql`
+      SELECT cmd, with_check FROM pg_policies
+      WHERE tablename = 'users' AND 'moz_moderation' = ANY (roles) ORDER BY cmd`);
+    expect([...policies]).toEqual([
+      { cmd: "SELECT", with_check: null },
+      { cmd: "UPDATE", with_check: "false" },
+    ]);
+    const u = await makeUser();
+    const as = (q: ReturnType<typeof sql>) =>
+      db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL ROLE moz_moderation`);
+        return [...(await tx.execute<{ id: string }>(q))].map((r) => r.id);
+      });
+    // It can lock the row (the definers' FOR KEY SHARE) and change nothing, not even id to itself.
+    expect(await as(sql`SELECT id FROM users WHERE id = ${u.id}::uuid FOR KEY SHARE`)).toEqual([
+      u.id,
+    ]);
+    for (const q of [
+      sql`UPDATE users SET id = id WHERE id = ${u.id}::uuid`,
+      sql`UPDATE users SET erased_at = now() WHERE id = ${u.id}::uuid`,
+    ])
+      expect(await pgCode(() => as(q))).toBe("42501");
+  });
 });
 
 describe("[P0-20] AC1: with the app filter removed, RLS alone blocks cross-shop reads", () => {
@@ -937,6 +999,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "app_viewas_shop_id", // P2-12 [1]: the open view's shop, re-checked per statement
       "audit_actor_names", // P2-15 L5: the Audit log's actor names, owner only, ≤ 50 ids (moz_admin_team)
       "break_glass_forget_devices", // P5-07 E2 LOW-6: the CLI forgets the break-glass trusted devices (moz_admin_2fa_reset)
+      "clear_session_signals", // P5-14: the 90-day clean-up of sessions' IP and user agent, worker only (moz_data_request)
       "customer_confirm_adult", // P4-03: the 18+ check, month and year never stored; refusal date only (moz_age)
       "customer_deletion_start", // P5-01: the customer's own deletion start, sessions and codes (moz_deletion_start)
       "customer_erase", // P2-13: the erasure, worker only (moz_erasure)

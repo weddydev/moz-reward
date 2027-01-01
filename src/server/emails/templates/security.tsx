@@ -13,6 +13,7 @@ const MAGIC_LINK_EXPIRY = "15 minutes";
 export const magicLink = defineEmailTemplate({
   kind: "transactional",
   budget: "sign_in_link",
+  secretLink: true,
   personal: [],
   props: z.object({ url: link }).strict(),
   subject: () => "Your Moz Rewards sign-in link",
@@ -114,6 +115,7 @@ export const staffPasswordAdded = defineEmailTemplate({
 export const accountRecoveryNotice = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   personal: [],
   props: z.object({ cancelUrl: link, changesAt: z.coerce.date() }).strict(),
   subject: () => "Your Moz Rewards account is moving to a new email address",
@@ -145,6 +147,7 @@ export const accountRecoveryNotice = defineEmailTemplate({
 export const accountRecoveryConfirm = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   personal: [],
   props: z.object({ url: link, expiresAt: z.coerce.date() }).strict(),
   subject: () => "Confirm your new Moz Rewards email address",
