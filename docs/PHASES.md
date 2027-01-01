@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 19:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 20:49 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -50,7 +50,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [x] First deploy, behind the maintenance page · up since 1 Jan, 12:08; website, staging and data unaffected
   - [x] Production's background worker runs (mails, alerts, clean-up) · since 1 Jan, 18:48 (`v0.1.2`)
-  - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed, full check passed; its CI run and landing are left
+  - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed, full check passed; one part of its CI run ran out of time and runs again, then it lands
   - [x] Backups on · 1 Jan, 18:56: first dump and base backup uploaded, the server's own test restore passed
   - [ ] Two restores on a laptop · Badshah, H-147, free now
   - [ ] Rollback proof, one test alert, one email through each provider · **next** (A), with the release that brings the backup alerts: **built**
@@ -80,7 +80,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Follow-ups from the top of the list (W6), twelfth batch, 10 small things (old invites lose the email address, backups, an early tap on Request points, tests) · on staging 1 Jan (`e18589b1a`), public pages checked
 - [x] Follow-ups from the top of the list (W6), thirteenth batch, safer deploys and rollbacks, security headers on script files · on staging 1 Jan (`e18589b1a`), public pages checked
 - [ ] Staging's old certificate retired (last part of the server work) · code on staging 1 Jan (`e18589b1a`); **open**: deleting the old files and keys
-- [ ] A deploy fails when the background worker doesn't stay up · **built** 1 Jan (`wip/fu-A-workerwatch`), its CI and review are next
+- [ ] A deploy fails when the background worker doesn't stay up · **built** and reviewed 1 Jan (in `wip/fu-A-batch14`); lands when its CI run is green, before lane B's W7
 - [ ] Follow-ups from the top of the list (W6), first batch · 395 is left, after lane B's W7
   - [x] Alert when a wrong setting refuses every sign-in (422)
   - [x] Re-sending an owner invite asks for a fresh code (106) · on staging 31 Dec

@@ -1,3 +1,9 @@
+## 2027-01-01 (20:49 IST) — lane A — batch14 waits for one CI shard, Mailjet reviewed and on top of W7
+- CI 53146264063: 18 jobs green, Chromium shard 1/3 cut off at 35 min (KI-375), re-run alone since 20:40. `gate:task P5-12` PASS (19:53). Lane B agreed: batch14 lands first.
+- `wip/fu-A-mailjet` `9cafda9c6`: rebased onto W7 `587ba3ec`, two conflicts kept both sides; security review PASS, its 2 MEDIUM and 4 LOW fixed; integration 8, unit 209, types pass. Fourth Chromium shard.
+- Server, read-only: counts before the release saved; staging and production on `e18589b1a`; the old certificate files are still there.
+- Next: read CI 53146264063, land `wip/fu-A-batch14` `61293903a`, staging check, `harden.sh`, production `v0.1.3` (step 7.6).
+
 ## 2027-01-01 (19:45 IST) — lane A — the Mailjet sender is built
 - `wip/fu-A-mailjet` `13f042b68`, on top of batch14: tracking off per mail, a 200 without an accepted message is a failure, half a key stops the boot and the deploy; tests red first, then 294 unit and 42 integration pass
 - The test-mail command reached Mailjet with a made-up key and got 401, as it should; its docs don't say whether `List-Unsubscribe` is allowed, the test mail shows it
