@@ -418,28 +418,13 @@ export class Rehearsal {
     const caddy = /CADDY_IMAGE=(\S+)/.exec(readFileSync(path.join(this.infra, "host", "moz-deploy"), "utf8"))?.[1]; // prettier-ignore
     const hash = this.root(`docker run --rm -i --network none ${caddy ?? ""} caddy hash-password`, `${randomBytes(16).toString("hex")}\n`).trim(); // prettier-ignore
     this.deploy(`write-env ${ENV} caddy`, `APP_HOST=${APP_HOST}\nBASIC_AUTH_USER=moz\nBASIC_AUTH_HASH=${hash}\n`); // prettier-ignore
-    this.deploy(`write-env ${ENV} origin-tls`, this.originPair());
     this.deploy(`write-env ${ENV} cloudflared`, `TUNNEL_TOKEN=${DUMMY_TUNNEL_TOKEN}\n`);
-  }
-
-  /** A certificate shaped like Cloudflare's Origin CA ones (moz-deploy checks the issuer), from a throwaway CA. */
-  private originPair(): string {
-    const at = (f: string) => path.join(this.tmp, f);
-    if (!existsSync(at("origin.crt"))) {
-      // RSA: macOS's LibreSSL writes EC keys with explicit curve parameters, which moz-deploy rightly refuses.
-      const newKey = ["-newkey", "rsa:2048", "-nodes"];
-      run("openssl", ["req", "-x509", ...newKey, "-days", "100", "-subj", "/C=US/O=CloudFlare, Inc./OU=CloudFlare Origin SSL Certificate Authority", "-keyout", at("cf.key"), "-out", at("cf.crt")]); // prettier-ignore
-      run("openssl", ["req", ...newKey, "-subj", "/CN=CloudFlare Origin Certificate", "-keyout", at("origin.key"), "-out", at("origin.csr")]); // prettier-ignore
-      writeFileSync(at("origin.ext"), `subjectAltName=DNS:${APP_HOST}\n`);
-      run("openssl", ["x509", "-req", "-in", at("origin.csr"), "-CA", at("cf.crt"), "-CAkey", at("cf.key"), "-CAcreateserial", "-days", "90", "-extfile", at("origin.ext"), "-out", at("origin.crt")]); // prettier-ignore
-    }
-    return readFileSync(at("origin.crt"), "utf8") + readFileSync(at("origin.key"), "utf8");
   }
 
   /**
    * The real order (RUNBOOK §54): the Tunnel serves the hostname, the origin firewall is closed, then comes the release
    * that publishes no 443; moz-deploy refuses it otherwise. On a new host nothing runs yet, so `close` asks for no
-   * connected Tunnel. An older commit (--sha) that still publishes 443 keeps the firewall open, as staging had it.
+   * connected Tunnel. An older commit (--sha) that still publishes 443 is refused: its origin certificate is retired.
    */
   private closeOrigin(): void {
     const read = (f: string) => readFileSync(path.join(this.infra, "compose", f), "utf8");

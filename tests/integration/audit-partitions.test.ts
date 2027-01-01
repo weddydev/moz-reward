@@ -81,6 +81,18 @@ describe("[P2-13] audit_logs partitioned by month (step F2)", () => {
     expect([...seen][0]?.n).toBe(1);
   });
 
+  it("KI-402: takes a row from last month, whatever day the test database was made", async () => {
+    const id = newId();
+    await db().execute(sql`
+      INSERT INTO audit_logs (id, actor_role, action, entity, at) VALUES (${id}::uuid, 'system', 'test.last_month',
+        'test', (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '1 second')`);
+    const [row] = await db().execute<{ part: string; expected: string }>(sql`
+      SELECT tableoid::regclass::text AS part,
+             'audit_logs_' || to_char((now() AT TIME ZONE 'UTC') - interval '1 month', 'YYYYMM') AS expected
+        FROM audit_logs WHERE id = ${id}::uuid`);
+    expect(row?.part).toBe(row?.expected);
+  });
+
   it("is append-only on a child partition too: UPDATE, DELETE and TRUNCATE are refused", async () => {
     const id = newId();
     await db().execute(sql`

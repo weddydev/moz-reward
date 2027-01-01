@@ -180,7 +180,7 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await staff.page.goto("/dashboard/requests");
     await expect(staff.page.getByRole("heading", { level: 1, name: "Requests" })).toBeVisible();
 
-    await signInAs("owner", { shopId });
+    const owner = await signInAs("owner", { shopId, totp: true });
     await page.goto("/dashboard/staff");
     const members = page.getByTestId("staff-member");
     await expect(members).toHaveCount(2);
@@ -203,6 +203,12 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await page.getByTestId("staff-edit-limit").fill("250");
     await reveal.click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
+    // P5-14: turning it on needs the owner's fresh code; Save waits for it.
+    await expect(page.getByTestId("staff-edit-save")).toBeDisabled();
+    const totp = new TOTP({ secret: owner.totpSecret ?? "", digits: 6, period: 30 });
+    await page.getByTestId("staff-edit-code").fill(totp.generate());
+    await noHorizontalScroll(page);
+    await shoot("staff-edit-reveal-code", { fullPage: false });
     await page.getByTestId("staff-edit-save").click();
     await expect(limits).toHaveText(
       "Up to 250 gold per award · Can see phone numbers · Can't manage offers",
@@ -214,6 +220,7 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
     await target.getByTestId("staff-edit").click();
     await expect(reveal).toHaveAttribute("aria-checked", "true");
     await reveal.click();
+    await expect(page.getByTestId("staff-edit-code")).toHaveCount(0);
     await page.getByTestId("staff-edit-save").click();
     await expect(limits).toHaveText(
       "Up to 250 gold per award · Can't see phone numbers · Can't manage offers",
@@ -233,6 +240,36 @@ test("[P2-04] C-119 phone permission on and off; deactivating a member signs the
   } finally {
     await staff.context.close();
   }
+});
+
+test("[P5-14] an invite that lets staff see phone numbers waits for the owner's code, and so does sending it again", async ({
+  page,
+  signInAs,
+  shoot,
+}) => {
+  const seeded = await signInAs("customer");
+  const { shopId } = await seedShop(page.request, seeded.userId);
+  const owner = await signInAs("owner", { shopId, totp: true });
+  await page.goto("/dashboard/staff");
+  const email = uniqueEmail("e2ephoneinvitee");
+  await page.getByTestId("staff-invite-open").click();
+  await page.getByTestId("staff-invite-email").fill(email);
+  const send = page.getByTestId("staff-invite-send");
+  await expect(send).toBeEnabled();
+  await page.getByRole("switch", { name: "Can see customers' phone numbers" }).click();
+  await expect(page.getByTestId("staff-invite-code")).toBeVisible();
+  await expect(send).toBeDisabled();
+  const totp = new TOTP({ secret: owner.totpSecret ?? "", digits: 6, period: 30 });
+  await page.getByTestId("staff-invite-code").fill(totp.generate());
+  await expect(send).toBeEnabled();
+  await noHorizontalScroll(page);
+  await shoot("staff-invite-reveal-code", { fullPage: false });
+  await send.click();
+  const row = page.getByTestId("staff-invite-row");
+  await expect(row).toContainText(email, { timeout: 15_000 });
+  await row.getByTestId("staff-invite-resend").click();
+  await expect(page.getByTestId("staff-code-dialog")).toBeVisible();
+  await expect(page.getByTestId("staff-code-confirm")).toBeDisabled();
 });
 
 test("[P2-04] an unknown or used invite link says so and offers a way out", async ({

@@ -32,7 +32,7 @@ const snap = (takenSec: number, schedulerSec: number | null) =>
       storageBudgetBytes: 1,
       keyExpiresAt: null,
     },
-    originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null },
+    originFirewall: { enabled: false, lastOkAt: null, lastFailedAt: null },
     synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
     demoSignIn: { lastOkAt: null, lastFailedAt: null },
     email: { sentToday: 0, cap: 400 },

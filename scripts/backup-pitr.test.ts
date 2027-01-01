@@ -11,6 +11,7 @@ import {
   higherWalElsewhere,
   inArchive,
   lastReplayed,
+  latestChecks,
   listWalObjects,
   LiteralBody,
   MAX_JSON_BYTES,
@@ -18,12 +19,16 @@ import {
   MAX_PAGES,
   MAX_SENTINELS,
   mayBeCopy,
+  controlId,
+  copiesOfCluster,
   missingParts,
   newerWalElsewhere,
   oldestVersions,
   parseSentinel,
   pgTime,
   recoveryFailure,
+  replayedTo,
+  replayEnd,
   restoreVolume,
   SCRATCH_LIMITS,
   scratchSizes,
@@ -74,6 +79,38 @@ describe("[P5-12] restoring a lost host's database (step K): pure parts", () => 
     expect(lastReplayed(`x\n${line}\ny`)?.toISOString()).toBe("2026-12-23T01:14:59.812Z");
     expect(lastReplayed(line.replace("+00", "+05:30"))).toBeNull();
     expect(lastReplayed("LOG:  redo is not required")).toBeNull();
+  });
+
+  it("[W6 418] nothing committed since the base backup: the restore ends at the backup's own end time", () => {
+    const finished = new Date("2026-12-23T02:10:00Z");
+    const quiet =
+      "LOG:  redo done at 0/5000110 system usage: CPU: user: 0.00 s\nLOG:  selected new timeline ID: 2\nLOG:  archive recovery complete";
+    expect(replayedTo(quiet, finished)).toEqual({ at: finished, commit: false });
+    const line = "LOG:  last completed transaction was at log time 2026-12-23 03:14:59+00";
+    expect(replayedTo(`${quiet}\n${line}`, finished)).toEqual({
+      at: new Date("2026-12-23T03:14:59Z"),
+      commit: true,
+    });
+    // A commit in a form we can't read, a replay that didn't end, or none at all: still an error, not a pass.
+    expect(replayedTo(`${quiet}\n${line.replace("+00", "+05:30")}`, finished)).toBeNull();
+    expect(replayedTo(quiet.replace("archive recovery complete", ""), finished)).toBeNull();
+    expect(replayedTo("LOG:  redo is not required", finished)).toBeNull();
+  });
+
+  it("[W6 418] a restore that found no commit says only that, and warns that the archive may have stopped", () => {
+    const at = new Date("2026-12-23T02:10:00Z");
+    const [pass, warn, ...rest] = latestChecks("base_1", 3, { at, commit: false });
+    expect(pass).toBe(
+      "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; no commit in the archived WAL after the base backup, which ended at 2026-12-23T02:10:00.000Z",
+    );
+    expect(warn).toMatch(/^pitr\|warn\|.*on a database in use, the archive stopped/);
+    expect(rest).toEqual([]);
+    expect(latestChecks("base_1", 3, { at, commit: true })).toEqual([
+      "pitr|pass|base base_1 + 3 WAL files replayed to the end of the archive; last commit at 2026-12-23T02:10:00.000Z",
+    ]);
+    // No "last commit" for the callers (restore-host, the rehearsal's RPO) either.
+    expect(replayEnd({ at, commit: false })).toEqual({ noCommitSince: at.toISOString() });
+    expect(replayEnd({ at, commit: true })).toEqual({ stoppedAt: at.toISOString() });
   });
 
   it("[P5-12] an unreached target is only an error when there was a target", () => {
@@ -252,6 +289,41 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
       expect(suspects([seg("", s1(0x30), -90_000), seg(F2, s1(6), -30_000)], F2, ["", F2])).toEqual([["", false]]); // prettier-ignore
       expect(suspects([seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)], "", ["", F1])).toEqual([[F1, false]]); // prettier-ignore
     });
+
+    it("[P5-14] a copy put into <env>/wal/ itself is known by its cluster id: a proof fails on that folder", () => {
+      const copies = [F1, "", F2].map((folder) => ({ folder, last: s1(0x30), own: s1(6) }));
+      const id = F1.split("-")[0] ?? "";
+      expect(copiesOfCluster(copies, id).map((c) => c.folder)).toEqual([F1, F2]);
+      // Another database's WAL (rebuilt from a dump), and a folder that names no cluster, stay a warning.
+      expect(copiesOfCluster(copies, "7000000000000000009")).toEqual([]);
+      expect(copiesOfCluster(copies, "")).toEqual([]);
+    });
+  });
+});
+
+describe("[P5-14] the cluster id of an unpacked base backup (pg_controldata)", () => {
+  const good = { status: 0, stdout: "x: 1\nDatabase system identifier:           7000000000000000001\n", stderr: "" }; // prettier-ignore
+  const unreadable = { status: 1, stdout: "", stderr: "pg_controldata: error: could not read file\n" }; // prettier-ignore
+  const timedOut = { status: null, stdout: "", stderr: "" };
+  const dropped = { status: 1, stdout: "", stderr: "Error response from daemon: EOF\n" };
+  const read = (...runs: (typeof good | typeof timedOut)[]) => {
+    let calls = 0;
+    const result = controlId(() => runs[Math.min(calls++, runs.length - 1)] ?? good);
+    return { ...result, calls };
+  };
+
+  it("[P5-14] an answer is taken at once, whether it names the cluster or the file can't be read", () => {
+    expect(read(good)).toEqual({ id: "7000000000000000001", ran: true, calls: 1 });
+    expect(read(unreadable)).toEqual({ id: "", ran: true, calls: 1 });
+    expect(read({ ...good, stdout: "nothing" })).toEqual({ id: "", ran: true, calls: 1 });
+  });
+
+  it("[P5-14] a timeout or a dropped Docker call is tried once more, and is not called an unreadable file", () => {
+    for (const broken of [timedOut, dropped]) {
+      expect(read(broken, good)).toEqual({ id: "7000000000000000001", ran: true, calls: 2 });
+      expect(read(broken, unreadable)).toEqual({ id: "", ran: true, calls: 2 });
+      expect(read(broken)).toEqual({ id: "", ran: false, calls: 2 });
+    }
   });
 });
 

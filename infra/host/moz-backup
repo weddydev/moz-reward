@@ -76,6 +76,7 @@ DRILL_READY_SECONDS=180
 WAL_FOLDER_RETRY_SECONDS=5
 
 STAGE=""
+LOCK_UNRECORDED="" # the lock alert (backup:dump-failed) could not be written yet
 RUN_ENV=""
 WORK=""
 GNUPG_TMP=""
@@ -765,6 +766,10 @@ on_exit() {
     gpgconf --homedir "$GNUPG_TMP" --kill all >/dev/null 2>&1
     rm -rf "$GNUPG_TMP"
   fi
+  # Without this record nobody is told about the lock: once more at the end of the night, whatever else failed.
+  if [[ -n $LOCK_UNRECORDED ]]; then
+    heartbeat "$RUN_ENV" dump-failed || log "could not record backup:dump-failed, tried twice"
+  fi
   if ((rc != 0)) && [[ -n $STAGE ]]; then
     heartbeat "$RUN_ENV" "$STAGE-failed" || log "could not record backup:$STAGE-failed"
     log "FAILED: $STAGE ($RUN_ENV)"
@@ -802,7 +807,7 @@ cmd_run() {
   # A lock problem alerts like a failed dump, right after the good one: a fresh backup:dump with a newer
   # backup:dump-failed means "the lock", an old one "no dump". The rest of the night goes on, then the run fails.
   if [[ -n $unlocked ]]; then
-    heartbeat "$env" dump-failed || log "could not record backup:dump-failed"
+    heartbeat "$env" dump-failed || { log "could not record backup:dump-failed"; LOCK_UNRECORDED=1; }
   fi
   check_wal_folder "$env"
   (record_metrics "$env") || log "WARNING: could not record the storage total and key expiry for $env"

@@ -161,11 +161,40 @@ async function buildWorkerDatabases(workers: number): Promise<void> {
     await sql.unsafe(`CREATE DATABASE "${template}"`);
   });
   await runMigrations(withDatabase(baseTestUrl(), template));
+  await addLastMonthAuditPartition(withDatabase(baseTestUrl(), template));
   await ensureTestRoles();
   await admin(async (sql) => {
     for (let i = 1; i <= workers; i++)
       await sql.unsafe(`CREATE DATABASE "${workerDbName(i)}" TEMPLATE "${template}"`);
   });
+}
+
+/**
+ * KI-402: a fresh database has audit partitions from this month on, so a test row dated "two hours ago" had nowhere to
+ * go in the first hours (UTC) of a month. A live database always holds last month's; made as 0077 makes one.
+ */
+async function addLastMonthAuditPartition(url: string): Promise<void> {
+  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  try {
+    await sql.unsafe(`
+      SET TIME ZONE 'UTC';
+      DO $$
+      DECLARE
+        m date := (date_trunc('month', now()) - interval '1 month')::date;
+        part text := 'audit_logs_' || to_char(m, 'YYYYMM');
+      BEGIN
+        EXECUTE format('CREATE TABLE public.%I PARTITION OF public.audit_logs FOR VALUES FROM (%L) TO (%L)',
+          part, m::text || ' 00:00:00+00', (m + interval '1 month')::date::text || ' 00:00:00+00');
+        EXECUTE format('ALTER TABLE public.%I OWNER TO moz_partitions', part);
+        EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC, moz_app, moz_auth, moz_worker', part);
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', part);
+        EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', part);
+        EXECUTE format('CREATE TRIGGER audit_logs_no_truncate BEFORE TRUNCATE ON public.%I '
+          'FOR EACH STATEMENT EXECUTE FUNCTION public.reject_mutation()', part);
+      END $$;`);
+  } finally {
+    await sql.end();
+  }
 }
 
 export const e2eDbName = (): string => `${baseName()}_e2e`;

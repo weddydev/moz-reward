@@ -37,7 +37,7 @@ describe("[P0-15] deploy secrets generator", () => {
     expect((byName.HEALTH_TOKEN_STAGING ?? "").length).toBeGreaterThanOrEqual(32);
     // moz-deploy read_owner_password: 24-128 URL-safe characters.
     expect(byName.DB_OWNER_PASSWORD_STAGING).toMatch(/^[A-Za-z0-9._~-]{24,128}$/);
-    // Basic auth goes through a netrc file in the smoke step: no spaces or quotes.
+    // The weekly ZAP puts it into an Authorization header (scheduled.yml): no spaces or quotes.
     expect(byName.BASIC_AUTH_PASSWORD_STAGING).toMatch(/^[A-Za-z0-9_-]{24,}$/);
   });
 

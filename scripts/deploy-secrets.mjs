@@ -30,7 +30,7 @@ const COMMON = [
   { key: "DB_OWNER_PASSWORD", make: hex(32) },
 ];
 const ONLY = {
-  // Staging basic auth (Caddy stores only its bcrypt hash); URL-safe so the smoke step's netrc can hold it.
+  // Staging basic auth (Caddy stores only its bcrypt hash); URL-safe: no spaces or quotes.
   staging: [{ key: "BASIC_AUTH_PASSWORD", make: base64url(24) }],
   production: [{ key: "UMAMI_APP_SECRET", make: hex(32) }],
 };

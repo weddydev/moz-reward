@@ -39,7 +39,8 @@ import { assertPlanAllows } from "./plan-guard";
  * Staff page (P2-04, PRODUCT §2 + §14 Staff; design check 30 Nov in the P2-04 brief). Owners only (the actions'
  * requireShopRole, then RLS `shop_staff_owner_write` / `staff_invites_owner`). Every change is audited in its own
  * transaction. Inviting an owner (or re-sending that invite), role changes, deactivating an owner and transferring ownership need a fresh "staff-role" step-up
- * (the owner's authenticator code, SECURITY §2 re-auth), consumed last inside the transaction.
+ * (the owner's authenticator code, SECURITY §2 re-auth), letting staff see phone numbers a "staff-reveal" one (P5-14);
+ * each is consumed last inside the transaction.
  *
  * The database is the guarantee for what must never happen: a shop without an active owner (trigger
  * `shop_staff_keep_an_owner`), a row added without an invite (no web INSERT on shop_staff), a member re-activated
@@ -82,14 +83,18 @@ function teamWriteError(err: unknown): never {
   throw err;
 }
 
-/** Uses up the "staff-role" step-up grant. Callers run it last inside their transaction: no grant, nothing kept. */
-async function requireStepUp(scope: ShopScope, sessionId: string | undefined): Promise<void> {
+/** Uses up the step-up grant for `purpose`. Callers run it last inside their transaction: no grant, nothing kept. */
+async function requireStepUp(
+  scope: ShopScope,
+  sessionId: string | undefined,
+  purpose: "staff-role" | "staff-reveal",
+): Promise<void> {
   if (!sessionId) throw new AppError("REAUTH_REQUIRED");
   const granted = await consumeStepUp({
     sessionId,
     userId: scope.userId,
     shopId: scope.shopId,
-    purpose: "staff-role",
+    purpose,
   });
   if (!granted) throw new AppError("MFA_REQUIRED", STAFF_MESSAGES.stepUp);
 }
@@ -109,6 +114,16 @@ async function checkStaffLimit(
     throw new AppError("VALIDATION", message, { perAwardLimit: [message] });
   }
   return limit;
+}
+
+/** An invite's step-up: the owner role takes the owner's own code; a staff invite only when it shows phone numbers. */
+async function requireInviteStepUp(
+  scope: ShopScope,
+  sessionId: string | undefined,
+  invite: { role: ShopRole; canRevealPhone: boolean },
+): Promise<void> {
+  if (invite.role === "owner") await requireStepUp(scope, sessionId, "staff-role");
+  else if (invite.canRevealPhone) await requireStepUp(scope, sessionId, "staff-reveal");
 }
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -262,8 +277,9 @@ export async function inviteStaff(
         },
         ip: input.ip,
       });
-      // Granting the owner role is a role change: the step-up is used up last, so nothing is kept without it.
-      if (input.role === "owner") await requireStepUp(scope, input.sessionId);
+      // Granting the owner role is a role change, and phone numbers are personal data (P5-14): the step-up is used
+      // up last, so nothing is kept without it.
+      await requireInviteStepUp(scope, input.sessionId, row);
       return row;
     });
   } catch (err) {
@@ -297,11 +313,11 @@ export async function resendInvite(
       action: "staff.invite_resent",
       entity: "staff_invite",
       entityId: row.id,
-      meta: { sendCount: row.sendCount },
+      meta: { sendCount: row.sendCount, role: row.role, revealPermission: row.canRevealPhone },
       ip: input.ip,
     });
-    // A fresh link for an owner invite grants the owner role again, even after it expired: as inviting one.
-    if (row.role === "owner") await requireStepUp(scope, input.sessionId);
+    // A fresh link grants the owner role, or the phone permission, again, even after it expired: as inviting did.
+    await requireInviteStepUp(scope, input.sessionId, row);
     return row;
   });
   return { inviteId: invite.id, ...(await deliverInvite(scope, invite, token)) };
@@ -330,6 +346,7 @@ export async function revokeInvite(
 /**
  * Per-award limit, the phone permission (C-119) and the offers permission (P3-04; unchanged when not sent). None
  * touches sessions; each applies on the next use (the offers one is read live by every offer action and by RLS).
+ * Turning the phone permission on needs the step-up (P5-14); keeping it, or turning it off, doesn't.
  */
 export async function updateStaffMember(
   scope: ShopScope,
@@ -338,6 +355,7 @@ export async function updateStaffMember(
     perAwardLimit: number;
     canRevealPhone: boolean;
     canManageOffers?: boolean;
+    sessionId?: string | undefined;
     ip: string;
   },
 ): Promise<{ saved: true }> {
@@ -369,6 +387,8 @@ export async function updateStaffMember(
       },
       ip: input.ip,
     });
+    if (input.canRevealPhone && !member.canRevealPhone)
+      await requireStepUp(scope, input.sessionId, "staff-reveal");
   });
   return { saved: true };
 }
@@ -409,7 +429,7 @@ export async function changeStaffRole(
         meta: { from: member.role, to: input.role, perAwardLimit: limit },
         ip: input.ip,
       });
-      await requireStepUp(scope, input.sessionId);
+      await requireStepUp(scope, input.sessionId, "staff-role");
     });
   } catch (err) {
     teamWriteError(err);
@@ -438,7 +458,7 @@ export async function deactivateStaffMember(
         ip: input.ip,
       });
       // Removing an owner is a role change (design check MEDIUM 8).
-      if (member.role === "owner") await requireStepUp(scope, input.sessionId);
+      if (member.role === "owner") await requireStepUp(scope, input.sessionId, "staff-role");
     });
   } catch (err) {
     teamWriteError(err);
@@ -485,7 +505,7 @@ export async function transferOwnership(
         meta: { from: me.id, to: target.id, formerOwnerLimit: cap.gold },
         ip: input.ip,
       });
-      await requireStepUp(scope, input.sessionId);
+      await requireStepUp(scope, input.sessionId, "staff-role");
     });
   } catch (err) {
     teamWriteError(err);

@@ -42,12 +42,16 @@ const nextConfig: NextConfig = {
     contentSecurityPolicy: "default-src 'none'; script-src 'none'; frame-src 'none'; sandbox;",
   },
   // SEC-10: prefetch responses still carry HSTS, nosniff, Referrer-Policy, Permissions-Policy, COOP and
-  // X-Frame-Options (SECURITY §5). Two rules because `has` entries must all match. The image optimiser sits outside
-  // the proxy (its matcher skips `_next/`), so its responses get the same static set here.
+  // X-Frame-Options (SECURITY §5). Two rules because `has` entries must all match. What the proxy's matcher skips
+  // (built files, the image optimiser, the favicon) gets the same static set here (W6 398). No CSP and no
+  // Cache-Control on those: Next sets its own.
   headers: () =>
     Promise.resolve([
       ...PREFETCH.map((h) => ({ source: "/:path*", has: [h], headers: staticHeaders })),
-      { source: "/_next/image", headers: staticHeaders },
+      ...["/_next/static/:path*", "/_next/image", "/favicon.ico"].map((source) => ({
+        source,
+        headers: staticHeaders,
+      })),
       // P1-14 (design check M6): the service worker is always re-checked, so a fix or the kill switch lands on
       // the next visit (registered with updateViaCache: "none" too).
       {

@@ -1177,6 +1177,13 @@
       "when": 1798649474545,
       "tag": "0167_ic_4_legal_time_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1798750841799,
+      "tag": "0168_p5_14_closed_invite_addresses",
+      "breakpoints": true
     }
   ]
 }

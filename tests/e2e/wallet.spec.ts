@@ -313,10 +313,15 @@ test("[PD-08] wallet stack: phones stack cards in threes with their header strip
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(visible).toHaveCount(5);
   await expect(more).toBeHidden();
-  const row = await cards(page).evaluateAll((els) =>
-    els.slice(0, 3).map((el) => Math.round(el.getBoundingClientRect().top)),
-  );
-  expect(new Set(row).size).toBe(1);
+  // A fanned stack springs back over 0.6 s after the resize, so the row is read until it has settled (W6 420).
+  await expect
+    .poll(async () => {
+      const tops = await cards(page).evaluateAll((els) =>
+        els.slice(0, 3).map((el) => Math.round(el.getBoundingClientRect().top)),
+      );
+      return new Set(tops).size;
+    })
+    .toBe(1);
   await shoot("wallet-stack-1440");
 });
 

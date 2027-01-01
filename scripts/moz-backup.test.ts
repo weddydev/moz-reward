@@ -1217,6 +1217,18 @@ describe.skipIf(process.platform === "win32")(
       expect(mute.status).toBe(1);
       expect(mute.stdout).toContain("wal folder\nmetrics\ndrill\n");
       expect(mute.stderr).toContain("could not record backup:dump-failed");
+      // [W6 417] It is tried once more at the end of the night, and that is enough.
+      const late = nightly("staging", `delete_object() { echo 204; }; tries=0; heartbeat() { echo "heartbeat $2"; [[ $2 != dump-failed ]] || (( ++tries > 1 )); }; ${rest}`); // prettier-ignore
+      expect(late.status).toBe(1);
+      expect(late.stdout.match(/heartbeat dump-failed/g)).toHaveLength(2);
+      expect(late.stdout).toMatch(/drill\n(?:heartbeat restore-drill\n)?heartbeat dump-failed\n$/);
+      expect(late.stderr).not.toContain("tried twice");
+      // A drill that dies doesn't skip it.
+      const dies = nightly("staging", `delete_object() { echo 204; }; tries=0; heartbeat() { echo "heartbeat $2"; [[ $2 != dump-failed ]] || (( ++tries > 1 )); }; ${rest}; cmd_drill() { STAGE=drill; die "drill broke"; }`); // prettier-ignore
+      expect(dies.status).toBe(1);
+      expect(dies.stderr).toContain("drill broke");
+      expect(dies.stdout.match(/heartbeat dump-failed/g)).toHaveLength(2);
+      expect(dies.stdout).toContain("heartbeat drill-failed");
     });
 
     it("[P5-12] a record file half written by a run that was killed is cleaned up by the next one", () => {

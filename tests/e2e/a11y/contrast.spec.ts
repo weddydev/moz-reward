@@ -96,14 +96,21 @@ async function worst(page: Page, text: Locator): Promise<number> {
   return min;
 }
 
-/** Measures `text` at each of the project's widths, scans the page with axe and keeps the evidence. */
-async function check(page: Page, project: string, name: string, text: Locator): Promise<void> {
+/** Measures `text` (under the pointer with `hover`) at each of the project's widths, scans the page with axe and keeps the evidence. */
+async function check(
+  page: Page,
+  project: string,
+  name: string,
+  text: Locator,
+  hover = false,
+): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   for (const width of WIDTHS[project] ?? []) {
     await page.setViewportSize({ width, height: width > 500 ? 900 : 844 });
     // The desktop rail opens under a resting pointer (KI-206).
     await page.mouse.move(width - 1, 1);
     await expect(text).toBeVisible();
+    if (hover) await text.hover();
     const ratio = await worst(page, text);
     await hold(page, 0); // the colour fades back in
     await page.screenshot({ path: path.join(OUT, `${name}-${String(width)}.png`) });
@@ -167,10 +174,22 @@ test.describe("[P5-09] small text on gradients and moving light is at least 4.5:
     await check(page, info.project.name, "offer", chosen);
   });
 
-  test("admin: Close shop", async ({ page, signInAs }, info) => {
+  test("admin: Close shop, and the red button of a dialog at rest and on hover", async ({
+    page,
+    signInAs,
+  }, info) => {
     const { shopId } = await post<{ shopId: string }>(page, "shop", SHOP);
     await signInAs("admin_owner");
     await open(page, `/admin/shops/${shopId}`);
     await check(page, info.project.name, "close-shop", page.getByTestId("shop-close"));
+
+    // Every other destructive button has the same fill: one in a dialog, on.
+    await page.getByTestId("shop-suspend").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").first().fill("The owner asked us to pause it.");
+    const confirm = dialog.getByTestId("suspend-confirm");
+    await expect(confirm).toBeEnabled();
+    await check(page, info.project.name, "dialog", confirm);
+    await check(page, info.project.name, "dialog-hover", confirm, true);
   });
 });

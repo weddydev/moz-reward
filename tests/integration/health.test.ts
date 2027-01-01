@@ -272,10 +272,9 @@ describe("[P0-15] C1b: the health monitor reads the origin firewall's heartbeats
         enabled: false,
         lastOkAt: null,
         lastFailedAt: null,
-        certExpiresAt: null,
       });
       await db().execute(sql`SELECT public.record_host_heartbeat('host:origin-firewall')`);
-      // 2041-11-11T07:26:00Z, the staging certificate's real expiry (0019, epoch seconds).
+      // The retired origin certificate's expiry (0019): the installed moz-deploy may still record it; nothing reads it.
       await db().execute(
         sql`SELECT public.record_host_metric('host:origin-cert-expiry', 2267767560)`,
       );
@@ -284,7 +283,7 @@ describe("[P0-15] C1b: the health monitor reads the origin firewall's heartbeats
       expect(snapshot.originFirewall.enabled).toBe(false);
       expect(snapshot.originFirewall.lastOkAt).not.toBeNull();
       expect(snapshot.originFirewall.lastFailedAt).not.toBeNull();
-      expect(snapshot.originFirewall.certExpiresAt).toBe("2041-11-11T07:26:00.000Z");
+      expect(Object.keys(snapshot.originFirewall)).toEqual(Object.keys(none));
       // Not enabled in the test env: a failure heartbeat raises nothing.
       expect(raised.map((a) => a.kind)).not.toContain("health.origin_firewall");
     } finally {

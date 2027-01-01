@@ -46,6 +46,7 @@ Implement as CSS variables in `src/styles/tokens.css` and expose via Tailwind th
 | `--success` | `#2F7D5B` | Success states |
 | `--warning` | `#B7791F` | Warnings |
 | `--danger` | `#B3432F` | Errors, destructive |
+| `--molten-danger-flow` | `115deg`: `#8F2F1F`, `#B3432F`, `#C04A35`, `#B3432F`, `#8F2F1F` | Destructive button's flowing fill: the demo's red a little darker on purpose, so white text is at least 4.5:1 on all of it (C-319; human, 31 Dec 2026) |
 | `--focus` | `--ink`: 2px outline, offset 3px, over a 5px `--focus-ring` halo `rgba(210,160,51,.55)` (Molten reference) | Focus ring |
 
 Rules (v2): no area cap on gold (it is a material; the v1 "≤ 10%" rule is retired, human 20 Nov 2026). Text on gold uses ink. Gold text uses `--gold-deep` (or the metal-text gradient on display sizes) on light surfaces. Never gold text on gold. Ember is for alerts and urgency only. Check contrast (WCAG AA 4.5:1 body, 3:1 large text/UI).

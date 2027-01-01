@@ -87,7 +87,8 @@ describe("[P0-15] record_host_heartbeat", () => {
 /**
  * P0-15 C1b: moz-deploy records the staging origin certificate's expiry (epoch seconds) through
  * `record_host_metric(name, value)` (0019) as the superuser; only `host:origin-cert-expiry`, a non-negative value,
- * and no application role may call it.
+ * and no application role may call it. The certificate is retired and nothing reads the value any more (P5-12 step F);
+ * the function stays while a host's moz-deploy may still call it (RUNBOOK §54 step 10).
  */
 describe("[P0-15] record_host_metric", () => {
   const opts = { max: 1, onnotice: () => {} } as const;

@@ -62,14 +62,12 @@ export type HealthSnapshot = {
   /**
    * The staging origin lock (P0-15 C1b, infra/host/moz-origin-firewall): its daily refresh writes
    * `host:origin-firewall`, or `host:origin-firewall-failed` (suspicious or stale range list, failed apply or
-   * check). `certExpiresAt`: the staging origin certificate's expiry (`host:origin-cert-expiry`, recorded by
-   * moz-deploy at each release); null = not known. Checked only when ORIGIN_FIREWALL_ENABLED.
+   * check). Checked only when ORIGIN_FIREWALL_ENABLED.
    */
   originFirewall: {
     enabled: boolean;
     lastOkAt: string | null;
     lastFailedAt: string | null;
-    certExpiresAt: string | null;
   };
   /**
    * P5-12 step D: the synthetic checks (scripts/synthetic-check.ts, a host timer every 10 min) write
@@ -154,10 +152,8 @@ export const healthSnapshotSchema: z.ZodType<HealthSnapshot> = z.object({
       enabled: z.boolean(),
       lastOkAt: iso,
       lastFailedAt: iso,
-      // Added with 0019: snapshots stored before then have no such field.
-      certExpiresAt: iso.default(null),
     })
-    .default({ enabled: false, lastOkAt: null, lastFailedAt: null, certExpiresAt: null }),
+    .default({ enabled: false, lastOkAt: null, lastFailedAt: null }),
   // Added in P5-12 step D: snapshots stored before then have no such field.
   synthetic: z
     .object({ enabled: z.boolean(), lastOkAt: iso, lastFailedAt: iso })
@@ -226,8 +222,6 @@ export const THRESHOLDS = {
   keyExpiryWarnDays: 30,
   /** Daily timer (05:20 + up to 30 min) with room for one late run. */
   originFirewallMaxHours: 36,
-  /** infra/host/moz-deploy ORIGIN_MIN_DAYS: the same 30 days (it refuses a certificate with less left). */
-  originCertWarnDays: 30,
   /** Synthetic checks run every 10 min: three missed or failed runs in a row before the "stopped" alert. */
   syntheticMaxMin: 30,
 } as const;
@@ -244,10 +238,6 @@ export const BACKUP_STORAGE_BUDGET_BYTES = {
 
 const ageSec = (iso: string | null, now: Date): number | null =>
   iso === null ? null : Math.floor((now.getTime() - new Date(iso).getTime()) / 1000);
-
-/** Seconds from now until an ISO time (negative once past); null when unknown. */
-export const secondsUntil = (iso: string | null, now: Date): number | null =>
-  iso === null ? null : Math.floor((new Date(iso).getTime() - now.getTime()) / 1000);
 
 /** A failure heartbeat counts until a success newer than it is recorded. */
 export const failedSinceSuccess = (failedAt: string | null, okAt: string | null): boolean =>
@@ -429,19 +419,10 @@ export function evaluateHealth(s: HealthSnapshot, now: Date): Alert[] {
   if (s.originFirewall.enabled) {
     const okAge = ageSec(s.originFirewall.lastOkAt, now);
     const failed = failedSinceSuccess(s.originFirewall.lastFailedAt, s.originFirewall.lastOkAt);
-    const certLeftSec = secondsUntil(s.originFirewall.certExpiresAt, now);
-    const certExpiring =
-      certLeftSec !== null && certLeftSec < THRESHOLDS.originCertWarnDays * 86400;
-    if (
-      failed ||
-      certExpiring ||
-      okAge === null ||
-      okAge > THRESHOLDS.originFirewallMaxHours * 3600
-    ) {
+    if (failed || okAge === null || okAge > THRESHOLDS.originFirewallMaxHours * 3600) {
       ops("health.origin_firewall", {
         lastRefreshAgeHours: okAge === null ? null : Math.floor(okAge / 3600),
         failed,
-        certExpiresInDays: certLeftSec === null ? null : Math.floor(certLeftSec / 86400),
       });
     }
   }

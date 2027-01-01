@@ -131,7 +131,7 @@ One row per checkbox of `docs/SECURITY.md` §2–§15, in order (ids are section
 
 | Id | Item | Status | Evidence |
 |---|---|---|---|
-| 11.1 | Origin lock is mandatory: the origin is reachable only through Cloudflare Tunnel (cloud… | deferred | Built for staging: `scripts/moz-origin-firewall.test.ts`, `scripts/infra-compose.test.ts` (no host port but staging Caddy; origin-pull certificate; Tunnel in production only). The production origin lock (C-44/T-5, criterion 4) → P5-12, DECISIONS "P5-07 step H3" |
+| 11.1 | Origin lock is mandatory: the origin is reachable only through Cloudflare Tunnel (cloud… | deferred | Built for staging: `scripts/moz-origin-firewall.test.ts`, `scripts/infra-compose.test.ts` (no published port in any stack; one Tunnel per environment). The production origin lock (C-44/T-5, criterion 4) → P5-12, DECISIONS "P5-07 step H3" |
 | 11.2 | Host firewall: ufw default-deny inbound; only SSH is open. | deferred | `infra/host/harden.sh` sets ufw default-deny with SSH as the only inbound rule; the host check (`ufw status verbose`) → P5-12, DECISIONS "P5-07 step H3" |
 | 11.3 | SSH key-only (password and root login disabled) as a non-root deploy user; both develop… | deferred | `infra/host/harden.sh` sets sshd (keys only, no root, AllowUsers, checked with `sshd -t`/`sshd -T`) and fail2ban; the host check → P5-12, DECISIONS "P5-07 step H3" |
 | 11.4 | unattended-upgrades for security updates (reboot window documented in the RUNBOOK; cont… | deferred | `infra/host/harden.sh` installs unattended-upgrades; the reboot window (T-4, criterion 11) and the host check → P5-12, DECISIONS "P5-07 step H3" |

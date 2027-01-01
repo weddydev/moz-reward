@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { toast } from "@/components/ui/Toast";
 import { newId } from "@/lib/id";
 import { BUTTON } from "@/lib/motion/controls";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useOnline } from "@/lib/use-online";
 import { useUpdateHold } from "@/lib/use-update-hold";
 import { requestPointsAction } from "./actions";
@@ -58,6 +59,7 @@ export function RequestPoints({
   const router = useRouter();
   const inFlight = useRef(false);
   const online = useOnline();
+  const hydrated = useHydrated(); // a tap before React owns the button would be lost (FOLLOWUPS 438)
   const [queued, setQueued] = useState(false);
   useUpdateHold("pending-request", open !== null || queued);
   // After a successful tap the button stays for its label roll before the pending state takes its place.
@@ -206,6 +208,8 @@ export function RequestPoints({
         onRollEnd={() => {
           setRolling(false);
         }}
+        disabled={!hydrated}
+        data-hydrating={hydrated ? undefined : ""}
         data-testid="request-points"
       >
         Request points

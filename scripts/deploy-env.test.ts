@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createECDH } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
+import { parseServerEnv } from "@/server/env";
 import { addressAllowed, siteIsPrivate } from "@/server/security/site-access";
 import { ALL_SECRET_KEYS, EMAIL, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
 import { findBash } from "./lib/find-bash";
@@ -35,9 +37,7 @@ const fullSecrets = (): Record<string, string> => ({
   S3_ENDPOINT: R2_ENDPOINT_URL,
   // Production's web role checks every address of the list while the site is private (W3).
   ACCESS_ALLOWLIST: "ana@test.moz.invalid,ben+2@test.moz.invalid",
-  // origin-tls is PEM (the root helper does the full validation).
-  CLOUDFLARE_ORIGIN_CERT: "-----BEGIN CERTIFICATE-----\nvalue\n-----END CERTIFICATE-----",
-  CLOUDFLARE_ORIGIN_KEY: "-----BEGIN PRIVATE KEY-----\nvalue\n-----END PRIVATE KEY-----",
+  ALERT_EMAILS: "ops@alerts.example.com, dev@alerts.example.com",
 });
 
 const keysOf = (body: string): string[] =>
@@ -253,6 +253,42 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  // 1 Jan 2027: production's worker restarted for ever, its env lacked two settings the shared schema requires.
+  it.each(["staging", "production"].flatMap((env) => ["web", "worker"].map((role) => [env, role])))(
+    "[P5-12] %s's %s starts with exactly what the deploy sends it",
+    (env, role) => {
+      const text = readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8");
+      const key = (fill: string) => Buffer.alloc(32, fill).toString("base64");
+      const push = createECDH("prime256v1");
+      push.generateKeys();
+      const secrets = {
+        ...fullSecrets(),
+        AUTH_SECRET: key("a"),
+        DATA_ENCRYPTION_KEY: key("b"),
+        BLIND_INDEX_KEY: key("c"),
+        MEMBER_QR_SIGNING_KEY: key("d"),
+        HEALTH_TOKEN: key("e"),
+        TURNSTILE_SECRET_KEY: "0x4AAAAAAA-test-only-secret",
+        SENTRY_DSN: "",
+        DATA_ENCRYPTION_OLD_KEYS: "",
+        DEMO_EMAIL_BASE: "demo@test.moz.invalid",
+        VAPID_PUBLIC_KEY: push.getPublicKey("base64url"),
+        VAPID_PRIVATE_KEY: push.getPrivateKey().toString("base64url").padStart(43, "A"),
+      };
+      const sent = parseConfig(buildEnv(env, role, parseConfig(text), secrets));
+      // What the image and the host add (Dockerfile, compose.yml, moz-deploy generated_env).
+      const host = {
+        NODE_ENV: "production",
+        APP_ENV: env,
+        DATABASE_URL: "postgres://moz_app:p@postgres:5432/moz",
+        DATABASE_URL_AUTH: "postgres://moz_auth:p@postgres:5432/moz",
+        REDIS_URL: `rediss://${role}:p@redis-queue:6379`,
+        REDIS_CACHE_URL: `rediss://${role}:q@redis-cache:6379`,
+      };
+      expect(() => parseServerEnv({ ...Object.fromEntries(sent), ...host })).not.toThrow();
+    },
+  );
+
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(
@@ -370,7 +406,7 @@ describe("[P0-15] deploy env files", () => {
 
   it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {
     for (const env of ["staging", "production"] as const) {
-      for (const role of ROLES[env].filter((r) => r !== "origin-tls"))
+      for (const role of ROLES[env])
         expect(
           keysOf(buildEnv(env, role, CONFIG, { ...fullSecrets(), AI_API_KEY: "a-key" })),
           role,
@@ -631,33 +667,13 @@ describe("[P0-15] deploy env files", () => {
     expect(workflow.slice(b2, b2 + 400)).toMatch(/::warning::.*Backblaze B2/);
   });
 
-  it("[P0-15] origin-tls (staging) is the certificate then the key, CRs dropped, and refuses anything else", () => {
-    const cert = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
-    const key = "-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----";
-    // The key secret was pasted with CRLF endings (H-40).
-    const secrets = {
-      CLOUDFLARE_ORIGIN_CERT: `${cert}\n`,
-      CLOUDFLARE_ORIGIN_KEY: key.replaceAll("\n", "\r\n"),
-    };
-    expect(ROLES.staging).toEqual([
-      ...["cloudflared", "web", "worker", "caddy", "origin-tls", "backup"],
-    ]);
-    expect(buildEnv("staging", "origin-tls", CONFIG, secrets)).toBe(`${cert}\n${key}\n`);
-    expect(() =>
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_KEY: "" }),
-    ).toThrow("CLOUDFLARE_ORIGIN_KEY_STAGING is not set");
-    expect(() =>
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_CERT: key }),
-    ).toThrow("CLOUDFLARE_ORIGIN_CERT_STAGING is not a PEM certificate");
-    const encrypted = key.replaceAll("PRIVATE KEY", "ENCRYPTED PRIVATE KEY");
-    let message = "";
-    try {
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_KEY: encrypted });
-    } catch (e) {
-      message = (e as Error).message;
-    }
-    expect(message).toBe("CLOUDFLARE_ORIGIN_KEY_STAGING is not an unencrypted PEM private key");
-    expect(message).not.toContain("MIGH");
+  it("[P5-12] the origin certificate is retired: no role, no secret, not in the workflow (T-5, R18)", () => {
+    expect(ROLES.staging).toEqual(["cloudflared", "web", "worker", "caddy", "backup"]);
+    for (const env of ["staging", "production"] as const)
+      expect(() => buildEnv(env, "origin-tls", CONFIG, fullSecrets())).toThrow("unknown role");
+    expect(ALL_SECRET_KEYS.filter((k) => k.includes("ORIGIN"))).toEqual([]);
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(workflow).not.toMatch(/origin-tls|CLOUDFLARE_ORIGIN/);
   });
 
   it("a missing or blank required secret fails, naming the key and not any value", () => {
@@ -690,6 +706,68 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  describe("[P5-14] a wrongly pasted value stops the deploy before its first role is sent", () => {
+    const PROVIDERS = parseConfig("EMAIL_PROVIDER=resend\nEMAIL_FALLBACK_PROVIDER=brevo");
+    /** What every role of both environments answers: the first one the workflow sends must already refuse. */
+    const answers = (secrets: Record<string, string>, config = PROVIDERS): string[] =>
+      Object.entries(ROLES).flatMap(([env, roles]) =>
+        roles.map((role) => {
+          try {
+            buildEnv(env, role, config, secrets);
+            return "built";
+          } catch (e) {
+            return (e as Error).message;
+          }
+        }),
+      );
+
+    it.each([
+      ["TURNSTILE_SECRET_KEY", "*".repeat(35), "has no letter or digit"],
+      ["TUNNEL_TOKEN", " ", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "•••••", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "GOCSPX-****wxyz", "holds a dashboard's mask"],
+      ["EMAIL_API_KEY", "re_aaaa•••", "holds a dashboard's mask"],
+      ["TURNSTILE_SECRET_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_API_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_FALLBACK_API_KEY", "re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", " re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", '"re_aaaa"', "is a Resend key"],
+      ["TURNSTILE_SECRET_KEY", " 'xkeysib-aaaa'", "is a Brevo key"],
+      ["TURNSTILE_SECRET_KEY", "\u201cxkeysib-aaaa\u201d", "is a Brevo key"],
+      ["ALERT_EMAILS", "0x4AAAAAAA-secret", "is not a list of email addresses"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid;dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid,not-an-address", "is not a list of email"],
+    ])("%s = %s", (name, value, why) => {
+      for (const message of answers({ ...fullSecrets(), [name]: value })) {
+        const said = message.replace(/^(\w+)_(STAGING|PRODUCTION) /, "$1 ");
+        expect(said.startsWith(`${name} ${why}`), said).toBe(true);
+        if (value.trim() !== "") expect(message).not.toContain(value.trim());
+      }
+    });
+
+    it("the right keys under their own names pass, whichever provider is the first one", () => {
+      const s = { ...fullSecrets(), EMAIL_API_KEY: "re_1a", EMAIL_FALLBACK_API_KEY: "xkeysib-1a" };
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+      const swapped = parseConfig("EMAIL_PROVIDER=brevo\nEMAIL_FALLBACK_PROVIDER=resend");
+      expect(answers(s, swapped)[0]).toMatch(/^EMAIL_API_KEY_STAGING is a Resend key/);
+      const t = { ...s, EMAIL_API_KEY: "xkeysib-1a", EMAIL_FALLBACK_API_KEY: "re_1a" };
+      expect(new Set(answers(t, swapped))).toEqual(new Set(["built"]));
+    });
+
+    it("the workflow's fixed staging hash, a last comma and secrets that aren't set pass", () => {
+      const s = {
+        ...fullSecrets(),
+        BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`,
+        SENTRY_DSN: "",
+        // Two in a row can be part of a password; three are a dashboard's mask.
+        AUTH_SECRET: `a**b${"c".repeat(40)}*d`,
+        ALERT_EMAILS: "ops@test.moz.invalid, dev@test.moz.invalid,",
+      };
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+    });
+  });
+
   it("refuses an unknown environment or role and a role the environment doesn't run", () => {
     expect(() => buildEnv("dev", "web", CONFIG, fullSecrets())).toThrow(/environment/);
     expect(() => buildEnv("staging", "postgres", CONFIG, fullSecrets())).toThrow(/role/);
@@ -697,10 +775,6 @@ describe("[P0-15] deploy env files", () => {
       "umami does not run in staging",
     );
     expect(ROLES.staging).not.toContain("umami");
-    // Production has no origin certificate of its own.
-    expect(() => buildEnv("production", "origin-tls", CONFIG, fullSecrets())).toThrow(
-      "origin-tls does not run in production",
-    );
   });
 
   it("[P5-12] staging's Tunnel gets its own token and nothing else; without one the role fails (step F, R11)", () => {
@@ -715,9 +789,7 @@ describe("[P0-15] deploy env files", () => {
   /** The workflow's own role choice, run by bash in a checkout whose staging.yml is `compose`. */
   const staging = (compose: string, token: string): { status: number | null; out: string } => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
-    const block = /^ {12}roles="web worker caddy origin-tls"\n[\s\S]*?^ {12}fi\n/m.exec(
-      workflow,
-    )?.[0];
+    const block = /^ {12}roles="web worker caddy"\n[\s\S]*?^ {12}fi\n/m.exec(workflow)?.[0];
     const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-roles-"));
     mkdirSync(path.join(dir, "infra", "compose"), { recursive: true });
     writeFileSync(path.join(dir, "infra", "compose", "staging.yml"), compose);
@@ -736,17 +808,14 @@ describe("[P0-15] deploy env files", () => {
 
   it("[P5-12] deploy.yml sends the token first, only for a commit with a Tunnel; without it nothing is sent (R11, R12)", () => {
     const now = readFileSync(path.join(root, "infra", "compose", "staging.yml"), "utf8");
-    expect(staging(now, "x")).toEqual({
-      status: 0,
-      out: "cloudflared web worker caddy origin-tls",
-    });
+    expect(staging(now, "x")).toEqual({ status: 0, out: "cloudflared web worker caddy" });
     const missing = staging(now, "");
     expect(missing.status).toBe(1);
     expect(missing.out).toContain("::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set");
     // An older commit, deployed by hand: no Tunnel, no token asked for.
     const before = now.replace("\n  cloudflared:\n", "\n  other:\n");
     expect(before).not.toBe(now);
-    expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy origin-tls" });
+    expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy" });
   });
 
   it("[P5-12] deploy.yml: a staging that answers plain http without a redirect fails the smoke (R14, release 2)", () => {
@@ -767,6 +836,45 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  it("[P5-14] deploy.yml: staging is checked without a login, its front page open and noindex (W6 24, 442)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    // Staging has no basic auth (T-23): no password is sent, so no file on the runner holds one.
+    expect(text).not.toMatch(/netrc|BASIC_AUTH_PASSWORD/);
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
+    const step = steps.find((s) => s.name?.startsWith("staging checks without a login"));
+    expect(step?.if).toBe("needs.resolve.outputs.env == 'staging'");
+    // The whole step, with a curl that answers every address as staging does; only the front page varies.
+    const curl = String.raw`curl() {
+      case "$*" in
+        *two-factor/enable*) printf 'HTTP/2 401 \r\n' ;;
+        *api/health/live*) printf 'HTTP/2 200 \r\nx-request-id: made-by-caddy\r\n' ;;
+        */u | */u/*) printf 404 ;;
+        *"https://staging.mozrewards.com/") printf '%b' "$FRONT" ;;
+        *) return 9 ;;
+      esac
+    }`;
+    const check = (front: string[]): { status: number | null; out: string } => {
+      const env = { ...process.env, FRONT: front.map((l) => `${l}\\r\\n`).join("") };
+      const script = `${curl}\n${step?.run ?? "exit 9"}`;
+      const r = spawnSync(findBash(), ["-c", script], { cwd: root, encoding: "utf8", env });
+      return { status: r.status, out: r.stdout + r.stderr };
+    };
+    const open = check(["HTTP/2 200 ", "x-robots-tag: noindex, nofollow"]);
+    expect(open.status, open.out).toBe(0);
+    for (const front of [
+      ["HTTP/2 401 ", "www-authenticate: Basic", "x-robots-tag: noindex, nofollow"],
+      ["HTTP/2 503 ", "x-robots-tag: noindex, nofollow"],
+      ["HTTP/2 200 "],
+      ["HTTP/2 200 ", "x-robots-tag: nofollow"],
+    ]) {
+      const r = check(front);
+      expect(r.status, front.join(" ")).toBe(1);
+      expect(r.out).toContain("::error::DR-02: ");
+    }
+  });
+
   it("[P5-12] deploy.yml: the redirect check comes after the direct-IP probes and retries a network error (release 2)", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { name?: string; if?: string; run?: string };
@@ -780,6 +888,152 @@ describe("[P0-15] deploy env files", () => {
     const step = steps[checks[0] ?? -1];
     expect(step?.if).toBe("needs.resolve.outputs.env == 'staging'");
     expect(step?.run).toMatch(/redirect=\$\(curl [^\n]*--retry 3 --retry-all-errors /);
+  });
+
+  it("[P5-14] deploy.yml: a CI re-run of an older commit never puts staging back (W6 39)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { id?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { if?: string; steps?: Step[] }> };
+    const run = jobs["resolve"]?.steps?.find((s) => s.id === "r")?.run ?? "exit 9";
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-older-"));
+    try {
+      const git = (...args: string[]): string => {
+        const who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        const r = spawnSync("git", [...who, ...args], { cwd: dir, encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(0);
+        return r.stdout.trim();
+      };
+      git("init", "-q");
+      const [older, newer] = ["older", "newer"].map((name) => {
+        git("commit", "-q", "--allow-empty", "--no-verify", "-m", name);
+        return git("rev-parse", "HEAD");
+      }) as [string, string];
+      git("update-ref", "refs/remotes/origin/main", newer);
+      // Built on `older` too, but not on main (a run GitHub lists under main by mistake, a rewritten branch).
+      git("checkout", "-q", "--detach", older);
+      git("commit", "-q", "--allow-empty", "--no-verify", "-m", "elsewhere");
+      const elsewhere = git("rev-parse", "HEAD");
+      const asked = path.join(dir, "asked");
+      let said = "";
+      /** The step for a finished CI run of `sha`, while `green` is what the API lists (null: it doesn't answer). */
+      const resolve = (sha: string, green: string[] | null, event = "workflow_run") => {
+        const output = path.join(dir, "output");
+        writeFileSync(output, "");
+        const gh = `gh() { printf '%s\\n' "$*" >> "$ASKED"; case "$*" in *head_sha=*) echo 1 ;; *) ${green ? 'printf "%s\\n" $GREEN' : "return 1"} ;; esac; }`;
+        const env = {
+          ...process.env,
+          ...{ EVENT: event, RUN_SHA: sha, IN_SHA: sha, IN_ENV: "staging", IN_ACTION: "deploy" },
+          ...{ REPO: "o/r", GITHUB_OUTPUT: output, GREEN: (green ?? []).join(" ") },
+          ASKED: asked,
+        };
+        const r = spawnSync(findBash(), ["-c", `${gh}\n${run}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env,
+        });
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+        said = r.stdout;
+        return /^action=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1];
+      };
+      expect(resolve(older, [newer, older])).toBe("skip");
+      expect(said).toContain(`${newer} is green`);
+      expect(said).toContain("if its Deploy failed, re-run that one");
+      // KI-138: GitHub's `status=` index leaves finished green runs out for a while; the conclusion is read here.
+      const query = readFileSync(asked, "utf8");
+      expect(query).toContain("per_page=100");
+      expect(query).not.toContain("status=");
+      expect(query).toContain('select(.conclusion == "success")');
+      // The newest green one, a newer one that isn't green, a commit this checkout doesn't know, no answer.
+      expect(resolve(newer, [newer, older])).toBe("deploy");
+      expect(resolve(older, [older])).toBe("deploy");
+      expect(resolve(older, ["f".repeat(40), older])).toBe("deploy");
+      expect(resolve(older, [elsewhere, older])).toBe("deploy");
+      expect(resolve(older, null)).toBe("deploy");
+      // An older commit on purpose: the dispatch.
+      expect(resolve(older, [newer, older], "workflow_dispatch")).toBe("deploy");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // Neither job runs on "skip".
+    expect(jobs["deploy"]?.if).toBe("needs.resolve.outputs.action == 'deploy'");
+    expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
+  });
+
+  it("[P5-14] deploy.yml: a rollback is checked afterwards (W6 39)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; run?: string; with?: Record<string, string> };
+    const { jobs } = parse(text) as {
+      jobs: Record<string, { steps?: Step[]; "timeout-minutes"?: number }>;
+    };
+    const steps = jobs["rollback"]?.steps ?? [];
+    expect(steps[0]?.with?.["sparse-checkout"]).toContain("infra/deploy");
+    const run = steps.find((s) => s.name?.startsWith("moz-deploy rollback"))?.run ?? "exit 9";
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rollback-"));
+    try {
+      mkdirSync(path.join(dir, "infra", "deploy"), { recursive: true });
+      /** The step, with `ssh` and `curl` answering as given; `calls` is what was asked of the host. */
+      const rollback = (
+        env: string,
+        o: { maintenance?: string; curl?: string; fails?: string; code?: number },
+      ) => {
+        const settings = `APP_HOST=s.example\nMAINTENANCE=${o.maintenance ?? "off"}\n`;
+        writeFileSync(path.join(dir, "infra", "deploy", `${env}.env`), settings);
+        const fakes = [
+          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"; }',
+          "curl() { printf '%s' \"$CURL\"; }",
+          "sleep() { :; }",
+        ].join("\n");
+        const vars = {
+          ...{ ENV: env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, VPS_HOST: "h.example" },
+          ...{ DEPLOY_SSH_KEY: "k", CURL: o.curl ?? "200", FAILS: o.fails ?? "" },
+          CODE: String(o.code ?? 1),
+        };
+        const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, ...vars },
+        });
+        const calls = [...r.stdout.matchAll(/^host: (.*)$/gm)].map((m) => m[1]);
+        return { status: r.status, out: r.stdout, calls };
+      };
+      for (const env of ["staging", "production"]) {
+        const ok = rollback(env, {});
+        expect(ok.status, ok.out).toBe(0);
+        expect(ok.calls).toEqual([`rollback ${env}`, `synthetic ${env}`]);
+      }
+      // Never ready, or a failed page: red, and it says the rollback itself is done.
+      for (const bad of [{ curl: "502" }, { fails: "synthetic staging" }]) {
+        const r = rollback("staging", bad);
+        expect(r.status).toBe(1);
+        expect(r.out).toContain("::error::the rollback is done, but");
+      }
+      // ssh's own 255 says nothing about the release: the host wasn't reached (KI-252), so nothing was checked.
+      const unreached = rollback("staging", { fails: "synthetic staging", code: 255 });
+      expect(unreached.status).toBe(1);
+      expect(unreached.out).toContain("could not reach the host");
+      expect(unreached.out).not.toContain("a synthetic check fails");
+      expect(run).toContain("-o ConnectionAttempts=6 ");
+      expect(jobs["rollback"]?.["timeout-minutes"]).toBe(30);
+      // A rollback that failed is not smoked.
+      const failed = rollback("staging", { fails: "rollback staging" });
+      expect(failed.status).toBe(1);
+      expect(failed.calls).toEqual(["rollback staging"]);
+      expect(failed.out).not.toContain("the rollback is done");
+      // The connection lost during the rollback: it may have worked, so nobody is sent into a second one.
+      const lost = rollback("staging", { fails: "rollback staging", code: 255 });
+      expect(lost.status).toBe(1);
+      expect(lost.calls).toEqual(["rollback staging"]);
+      expect(lost.out).toContain("the rollback may have worked");
+      expect(lost.out).toContain("moz-deploy status staging");
+      expect(run).toContain("-o ServerAliveInterval=30 ");
+      // Before launch production shows the maintenance page (503); the host refuses the synthetic checks then.
+      const before = rollback("production", { maintenance: "on", curl: "503" });
+      expect(before.status, before.out).toBe(0);
+      expect(before.calls).toEqual(["rollback production"]);
+      expect(rollback("production", { maintenance: "on", curl: "200" }).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("the committed settings files hold no secret key", async () => {

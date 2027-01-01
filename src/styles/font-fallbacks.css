@@ -9,10 +9,13 @@
  * - Roboto (Android) gets its own, by next/font's formula from Next's capsize metrics.
  * Fraunces the same way: next/font's face is `local(Times New Roman)`; Liberation Serif (Linux) has Times' metrics
  * and Noto Serif (Android) gets its own (Linux CI: a heading line box 1 px taller until Fraunces arrived).
+ * `font-weight: 100 900`: a face without it stands for 400 only, and the browser smears a false bold onto every
+ * heading and button until the real font arrives (64a). Where the local font is variable (Android) it is truly bold.
  * `font-fallbacks.test.ts` recomputes every value from those metrics, so they can't drift.
  */
 @font-face {
   font-family: "Manrope Fallback Liberation";
+  font-weight: 100 900;
   src: local("Liberation Sans"), local("LiberationSans");
   ascent-override: 103.31%;
   descent-override: 29.07%;
@@ -21,6 +24,7 @@
 }
 @font-face {
   font-family: "Manrope Fallback Roboto";
+  font-weight: 100 900;
   src: local("Roboto"), local("Roboto-Regular");
   ascent-override: 103.08%;
   descent-override: 29.01%;
@@ -29,6 +33,7 @@
 }
 @font-face {
   font-family: "Fraunces Fallback Liberation";
+  font-weight: 100 900;
   src: local("Liberation Serif"), local("LiberationSerif"), local("Tinos");
   ascent-override: 84.71%;
   descent-override: 22.09%;
@@ -37,6 +42,7 @@
 }
 @font-face {
   font-family: "Fraunces Fallback Noto";
+  font-weight: 100 900;
   src: local("Noto Serif"), local("NotoSerif-Regular");
   ascent-override: 100.3%;
   descent-override: 26.15%;

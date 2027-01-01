@@ -9,6 +9,12 @@ Template:
 ## 2027-01-01 — Releases as needed, production to the end, the waiting release (talha.syed, 12:00)
 Decision: (1) no fixed number of releases a day, Claude decides each time with the other lane (CLAUDE.md "Releases as needed"). (2) The release `wip/fu-A-batch12` keeps its test-text edits in `scripts/deploy-env.test.ts`, which a helper made with the edit tool after the safety check had stopped two shell commands ("do the recommended one"). (3) Production 7.6 to 7.9 may follow once every step before them has passed ("you decide"). (4) Client, solicitor and Google Play are talha.syed's and hold nothing up.
 Why: two releases were used by 02:30 on 1 Jan and finished work waited. Consequence: (2) is a yes for that one change, not for the method: a stopped command still goes to the human.
+## 2027-01-01 — P5-14: which older commits an automatic deploy leaves out (W6 39, lane A)
+Decision: an automatic staging deploy is skipped when a newer commit on main has a green CI run, not "unless it is main's head". Why: a newer commit whose run is red, cancelled or still going would otherwise hold back a good commit, and nothing would be deployed at all. Consequence: the newer commit's own Deploy has to succeed; if it failed, that one is re-run (RUNBOOK §4).
+
+## 2027-01-01 — P5-14: the owner's code for phone numbers, on invites too (follow-up 105, lane A)
+Decision: (1) sending an invite that carries "Can see customers' phone numbers" again needs the owner's fresh code, like sending it the first time. (2) An accepted code stands until a team change uses it, so correcting another field in the form doesn't ask for a second one. (3) A code is for one of two purposes, a change of the owner role (`staff-role`) or phone numbers (`staff-reveal`), and never does the other; a page opened before this release sends none and gets `staff-role`, until the purpose is required one release later.
+Why: the second email hands out the same access as the first. A code works once, so asking again after a typo would mean waiting for the next one. Consequence: turning the permission off, or an invite without it, asks for nothing.
 
 ## 2026-12-31 — P5-14: which look-alike letters are folded, and which phone shapes the Market looks for
 Decision: the moderation look-alikes are Unicode's list for Latin, Greek, Cyrillic, Armenian, Cherokee, Coptic and Lisu; Arabic, Hebrew and Indian scripts stay out. An Indian or Saudi mobile without its country code or 0 is no longer held in listings.
@@ -3915,3 +3921,9 @@ Consequence / revisit when: a synthetic check should press a button; then allow 
 Decision: on the full tier the gate's convergence at 4x CPU must hold p95 ≤ 20 ms from 450 ms to 1250 ms (was from 300 ms), and no single gap may pass 65 ms (`LONG_TASK_MS`) from 300 to 450 ms, in any of the three loads. The lite tier's check is unchanged.
 Why: the dropped frames lie where Next.js and React start up on the same thread; pausing or removing the gate's rays changes nothing (60 interleaved CI runs each). The old window failed about 15% of the time, the new one about 0.4% (estimated from 78 unchanged runs). Not chosen: a median of nine (about 4%), leaving it.
 Consequence / revisit when: a miss after 450 ms, or a gap over 65 ms before it, is a real cost to look for, not this start-up. Look again when Next.js or React starts up faster.
+
+## 2027-01-01 — A long-task miss of up to 20% is decided by the median of three runs (P5-14, W6 419/472/479)
+`judgeMainThread` failed on one run of 68 to 78 ms CPU against 65, 5/5 clean alone. As for the @fps tests (process fix 3), such a miss is measured again and two of three runs must be clean; over 20% fails at once. `LONG_TASK_MS` and the gate's allowances don't move. Cost: work that is a little over in one run of three passes, with a `[near]` line in the perf log.
+### 2027-01-01 — P5-12 step F: the origin certificate is retired in the repo first, on the host later
+Decision: `wip/P5-12-r3` removes the `origin-tls` role, its secrets, the mount, the origin-pull CA and the expiry alert; `infra/host/*` and `record_host_metric` (0019) stay until a later `harden.sh`.
+Why: the installed `moz-deploy` works with the old files and without them, so this release needs no host step and has no wrong order. Host code gone first would refuse the role that main's `deploy.yml` still sends; the function gone first would stop every release while the files are there.

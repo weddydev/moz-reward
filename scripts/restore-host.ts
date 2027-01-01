@@ -153,6 +153,14 @@ export function parseRestoreArgs(argv: string[], now: Date = new Date()): Restor
   };
 }
 
+/** The last line of a restore that passed: the restore point (RUNBOOK §14 step 4 notes it). */
+export function passLine(env: string, seconds: number, r: PitrResult): string {
+  const point = r.noCommitSince
+    ? `no commit in the archived WAL (see the warning above); restore point: the base backup's end, ${r.noCommitSince}`
+    : `last commit restored: ${r.stoppedAt ?? "?"}`;
+  return `PASS (${env}) in ${String(seconds)} s; ${point}. Now deploy.`;
+}
+
 async function main(): Promise<number> {
   const repoRoot = path.resolve(import.meta.dirname, "..");
   let args: RestoreArgs;
@@ -178,7 +186,7 @@ async function main(): Promise<number> {
     console.error(`restore-host: FAIL (${args.env}): ${r.error ?? "unknown"}`);
     return 1;
   }
-  say(`PASS (${args.env}) in ${String(Math.round((Date.now() - started) / 1000))} s; last commit restored: ${r.stoppedAt ?? "?"}. Now deploy.`); // prettier-ignore
+  say(passLine(args.env, Math.round((Date.now() - started) / 1000), r));
   return 0;
 }
 

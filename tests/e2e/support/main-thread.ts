@@ -7,12 +7,16 @@ import { expect, type Page, type TestInfo } from "@playwright/test";
  * the thread's own CPU time, so work of ours reads the same in both.
  *
  * The verdict (`judgeMainThread`): the limits are the specs' own and don't move.
- * - over its limit in wall and in CPU time → our work: fails at once;
+ * - over its limit in wall and in CPU time → our work: fails at once when it is more than `NEAR` over. A smaller
+ *   miss is measured again and the median of three runs decides, as for the @fps tests (W6 419, 472, 479: 68 to 78 ms
+ *   once, then 5/5 under): CPU time still differs between runners and runs;
  * - over it in wall time only → the thread was waiting: the whole measurement is taken again, and it must come in
  *   under the limit in wall time within `STALL_RUNS`. Something of ours that holds the thread up does so in every
  *   run, so it still fails (under throttling a blocked thread even reads as CPU time, and fails at once).
  */
 export const STALL_RUNS = 3;
+/** A run within 20% over its limit doesn't decide alone. The limits stay: two such runs of three fail. */
+export const NEAR = 1.2;
 
 export interface TraceEvent {
   name: string;
@@ -155,16 +159,32 @@ export async function judgeMainThread(
   info: TestInfo,
   once: () => Promise<Judged[]>,
 ): Promise<void> {
+  let near = 0;
+  let clean = 0;
+  const missed: string[] = [];
   for (let run = 1; ; run++) {
     const began = Date.now();
     const { ours, stalled } = sortOver(await once());
-    expect(ours.map(line), "main-thread work over its limit").toEqual([]);
-    if (stalled.length === 0) return;
-    const seen = stalled.map(line);
-    info.annotations.push({ type: `stalled (run ${String(run)})`, description: seen.join(" | ") });
-    console.warn(`[stall] ${info.project.name} run ${String(run)}: ${seen.join(" | ")}`);
-    if (run >= STALL_RUNS)
-      expect(seen, `the main thread was held up in all ${String(run)} runs`).toEqual([]);
+    if (ours.length > 0) near += 1;
+    else if (stalled.length === 0) clean += 1;
+    const far = ours.some((j) => j.cpu > j.limit * NEAR);
+    if (far || near > 1 || (near > 0 && run >= STALL_RUNS && clean <= near))
+      expect(ours.length > 0 ? ours.map(line) : missed, "main-thread work over its limit").toEqual(
+        [],
+      );
+    if (clean > near) return;
+    const over = [...ours, ...stalled].map(line);
+    if (over.length > 0) {
+      const kind = ours.length > 0 ? "near" : "stall";
+      if (ours.length > 0) missed.push(...ours.map(line));
+      info.annotations.push({
+        type: `${kind === "near" ? "a little over" : "stalled"} (run ${String(run)})`,
+        description: over.join(" | "),
+      });
+      console.warn(`[${kind}] ${info.project.name} run ${String(run)}: ${over.join(" | ")}`);
+      if (kind === "stall" && run >= STALL_RUNS)
+        expect(over, `the main thread was held up in all ${String(run)} runs`).toEqual([]);
+    }
     // The next run gets the time this one took, so it can't turn a stall into a timeout.
     if (info.timeout > 0) info.setTimeout(info.timeout + 2 * (Date.now() - began));
   }

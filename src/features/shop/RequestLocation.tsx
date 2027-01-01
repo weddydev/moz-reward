@@ -4,6 +4,7 @@ import { MapPin } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /**
  * "Add my location" on the points request (P4-08 rule 10, plan §2 "Location"; human H2, design check M5; PRODUCT
@@ -67,6 +68,7 @@ export function RequestLocation({
   onChange: (position: RequestPosition | null) => void;
 }): React.JSX.Element {
   const [state, setState] = useState<State>("off");
+  const hydrated = useHydrated(); // as "Request points" itself: a tap before hydration would be lost
 
   async function add(): Promise<boolean> {
     setState("asking");
@@ -102,6 +104,8 @@ export function RequestLocation({
             size={46}
             celebrate={false}
             loading={state === "asking"}
+            disabled={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
             onClick={add}
             data-testid="request-location-add"
           >

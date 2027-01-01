@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { zstdCompressSync } from "node:zlib";
 import {
   DeleteObjectCommand,
   ListObjectsV2Command,
@@ -22,6 +23,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   BASE_SLACK_MS,
   MAX_SENTINELS,
+  tarHeader,
   verifyPitr,
   type PitrOptions,
 } from "../../scripts/backup-pitr";
@@ -597,6 +599,40 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
       mc(`mc rm --recursive --versions --force ${at(copy)}/ >/dev/null`);
     }
 
+    // The same copy in staging/wal/ itself, which names no cluster: the files of the base backup do.
+    const copied = `base_${start}`;
+    const inRoot = [`basebackups_005/${copied}`, ...[first, second].map((s) => `wal_005/${s}.zst`)];
+    const sentinel = `basebackups_005/${copied}_backup_stop_sentinel.json`;
+    mc(`mc cp --recursive ${at(folder)}/basebackups_005/ ${at("basebackups_005/")} >/dev/null && mc cp ${wal} ${at("wal_005/")} >/dev/null`); // prettier-ignore
+    try {
+      const further = `staging/wal/${folder}/ holds WAL up to [0-9A-F]{24}, further than ${second} in the newest base backup's folder staging/wal/`;
+      const shown = `${further}, whose files are of the same database cluster: expected for up to 35 days if this database was restored twice from one backup or went back to its old host, or an older Postgres image runs; if not`;
+      const proof = await verifyPitr(latest);
+      expect(proof.ok).toBe(false);
+      expect(proof.error).toMatch(new RegExp(shown));
+      const said: string[] = [];
+      const real = await verifyPitr({ ...latest, intoVolume: true, log: (l) => said.push(l), testQuery: { db: "postgres", sql: "SELECT to_regclass('pitr_later') IS NULL" } }); // prettier-ignore
+      expect(real.error).toBeUndefined();
+      expect(real.testOutput).toBe("t");
+      const warned = real.checks.filter((c) => new RegExp(`^wal_folder\\|warn\\|${further}`).test(c)); // prettier-ignore
+      expect(warned).toEqual([expect.stringMatching(new RegExp(shown))]);
+      expect(said.some((l) => new RegExp(`^WARNING: ${shown}`).test(l))).toBe(true);
+
+      // A control file cut short: pg_controldata runs and can't read it. The sentinel last, so nothing is "added later".
+      const part = `staging/wal/basebackups_005/${copied}/tar_partitions/pg_control.tar.zst`;
+      const cut = Buffer.concat([tarHeader("global/pg_control", 100, Date.now()), Buffer.alloc(512 + 1024)]); // prettier-ignore
+      await purge(part);
+      await purge(`staging/wal/${sentinel}`);
+      await put(part, encrypt(zstdCompressSync(cut)));
+      mc(`mc cp ${at(folder)}/${sentinel} ${at(sentinel)} >/dev/null`);
+      const unreadable = await verifyPitr(latest);
+      expect(unreadable.error).toBe(`base backup ${copied} has no readable control file`);
+      expect(containerGone()).toBe(true);
+    } finally {
+      sh("docker", ["volume", "rm", volume]);
+      for (const key of inRoot) await purge(`staging/wal/${key}`);
+    }
+
     // An older image ignores the file: WAL goes back to staging/wal/, without a base backup of its own there.
     rmSync(file);
     psql("INSERT INTO pitr_probe VALUES ('D')");
@@ -605,7 +641,7 @@ describe("[P0-15] backup:verify --wal: point-in-time restore from the WAL archiv
     expect(lost.ok).toBe(false);
     expect(lost.error).toMatch(/^staging\/wal\/ holds \d+ newer WAL files \(uploaded .*\) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on staging' on its host/); // prettier-ignore
     expect(containerGone()).toBe(true);
-  }, 900_000);
+  }, 1_500_000);
 
   it("[P5-12] a host rebuilt from a restore (timeline 2, whose history file is not in the archive) can be restored again from its own backups", async () => {
     const volume = "moz-staging_pgdata";

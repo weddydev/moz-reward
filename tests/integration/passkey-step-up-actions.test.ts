@@ -211,23 +211,18 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
     expect(queued).toMatchObject({ ok: true, data: { status: "queued" } });
   });
 
-  it("a shop owner's team step-up takes a passkey too", async () => {
+  it("a shop owner's team step-up takes a passkey too, for the one purpose it names", async () => {
     const { p, auth, shopId } = await shopOwner();
     const res = await passkeyRound(
       p,
       auth,
-      (proof) => staff.stepUpForTeamAction({ shopId, ...proof }),
+      (proof) => staff.stepUpForTeamAction({ shopId, purpose: "staff-reveal", ...proof }),
       1,
     );
     expect(res).toEqual({ ok: true, data: { confirmed: true } });
-    expect(
-      await consumeStepUp({
-        sessionId: p.sessionId ?? "",
-        userId: p.userId,
-        shopId,
-        purpose: "staff-role",
-      }),
-    ).toBe(true);
+    const target = { sessionId: p.sessionId ?? "", userId: p.userId, shopId };
+    expect(await consumeStepUp({ ...target, purpose: "staff-role" })).toBe(false);
+    expect(await consumeStepUp({ ...target, purpose: "staff-reveal" })).toBe(true);
   });
 
   it("exactly one proof: a code and a passkey together, or neither, is VALIDATION on the code field", async () => {

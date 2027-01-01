@@ -15,6 +15,8 @@ import type { APIRequestContext, Browser, BrowserContext, Page, Request } from "
  */
 
 const ADMIN_AGE_DAYS = 30;
+/** An answer of the server or a fresh load, on a busy machine: 5 s was too short at load 16 (FOLLOWUPS 502). */
+const SERVER_MS = 15_000;
 const LINK = /\/account\/recovery\/(confirm|cancel)#[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/;
 
 async function noHorizontalScroll(page: Page): Promise<void> {
@@ -83,7 +85,9 @@ async function runRecoveryJobs(request: APIRequestContext, userId: string): Prom
 async function openLink(page: Page, link: string): Promise<void> {
   await page.goto("about:blank");
   await page.goto(link);
-  await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("link-form")).toHaveAttribute("data-ready", "", {
+    timeout: SERVER_MS,
+  });
   expect(new URL(page.url()).hash).toBe("");
 }
 
@@ -137,12 +141,14 @@ async function recoverToApproved(
   await sp.getByTestId("recovery-phone").fill(`07400 ${digits}`);
   await sp.getByTestId("recovery-shop-search").fill(shopCode);
   await sp.getByTestId("recovery-shop-find").click();
-  await expect(sp.getByRole("radio", { name: /Hilltop Roasters/ })).toBeChecked();
+  await expect(sp.getByRole("radio", { name: /Hilltop Roasters/ })).toBeChecked({
+    timeout: SERVER_MS,
+  });
   await sp.getByTestId("recovery-new-email").fill(newEmail);
   await sp.getByTestId("recovery-open-submit").click();
-  await expect(sp).toHaveURL(new RegExp(`/admin/customers/${me.userId}$`));
+  await expect(sp).toHaveURL(new RegExp(`/admin/customers/${me.userId}$`), { timeout: SERVER_MS });
   const spRow = sp.getByTestId("customer-recovery");
-  await expect(spRow).toContainText("Waiting for approval");
+  await expect(spRow).toContainText("Waiting for approval", { timeout: SERVER_MS });
   // The opener can't approve their own request.
   await expect(sp.getByTestId("recovery-approve")).toHaveCount(0);
   await expect(sp.getByTestId("recovery-approve-note")).toHaveText(
@@ -162,7 +168,9 @@ async function recoverToApproved(
   const ip = await inbox.newPage();
   await openLink(ip, confirmLink);
   await ip.getByTestId("link-submit").click();
-  await expect(ip).toHaveURL(/\/account\/recovery\/confirm\?result=confirmed$/);
+  await expect(ip).toHaveURL(/\/account\/recovery\/confirm\?result=confirmed$/, {
+    timeout: SERVER_MS,
+  });
   await inbox.close();
 
   // A second admin (the owner) approves: the confirm dialog, then the TOTP step-up for this request.
@@ -170,14 +178,14 @@ async function recoverToApproved(
   const op = owner.page;
   await op.goto(`/admin/customers/${me.userId}`);
   const opRow = op.getByTestId("customer-recovery");
-  await expect(opRow).toContainText("new address confirmed");
+  await expect(opRow).toContainText("new address confirmed", { timeout: SERVER_MS });
   await op.getByTestId("recovery-approve").click();
   await op.getByTestId("recovery-approve-confirm").click();
   const code = op.getByTestId("recovery-step-up-code");
-  await expect(code).toBeFocused();
+  await expect(code).toBeFocused({ timeout: SERVER_MS });
   await code.fill(owner.totp?.generate() ?? "");
   await op.getByTestId("recovery-step-up-confirm").click();
-  await expect(opRow).toContainText("Approved, on hold");
+  await expect(opRow).toContainText("Approved, on hold", { timeout: SERVER_MS });
   await expect(opRow).toContainText("changes after");
 
   // The old address gets the notice with its cancel link; the customer and the admin owners get in-app notices.
@@ -209,7 +217,9 @@ async function recoverToApproved(
 /** The request is cancelled and the account keeps its email (the owner's view of the customer page). */
 async function expectStopped(owner: Page, userId: string, oldEmail: string): Promise<void> {
   await owner.goto(`/admin/customers/${userId}`);
-  await expect(owner.getByTestId("customer-recovery")).toContainText("Cancelled");
+  await expect(owner.getByTestId("customer-recovery")).toContainText("Cancelled", {
+    timeout: SERVER_MS,
+  });
   await expect(owner.getByTestId("recovery-cancel")).toHaveCount(0);
   await expect(owner.getByTestId("customer-profile")).toContainText(oldEmail);
   await expect(owner.getByTestId("customer-history")).toContainText("customer.recovery_cancel");
@@ -229,7 +239,7 @@ test.describe("[P2-13] account recovery with two admins", () => {
 
     await page.goto("/me");
     const notice = page.getByTestId("me-recovery-notice");
-    await expect(notice).toContainText("Your login email is changing");
+    await expect(notice).toContainText("Your login email is changing", { timeout: SERVER_MS });
     // The new address masked, never in full.
     await expect(notice).not.toContainText(r.newEmail);
     await expect(notice).toContainText("@");
@@ -247,7 +257,7 @@ test.describe("[P2-13] account recovery with two admins", () => {
     page.on("requestfinished", (req) => rscOpen.delete(req));
     page.on("requestfailed", (req) => rscOpen.delete(req));
     await page.getByTestId("me-recovery-cancel").click();
-    await expect(page.getByTestId("me-recovery-stopped")).toBeVisible();
+    await expect(page.getByTestId("me-recovery-stopped")).toBeVisible({ timeout: SERVER_MS });
     await expect.poll(() => refreshes > 0 && rscOpen.size === 0, { timeout: 15_000 }).toBe(true);
     // The refresh no longer has a pending recovery; the confirmation stays anyway (it used to vanish with the
     // notice, so a slow assertion missed it: KI-319).
@@ -259,7 +269,9 @@ test.describe("[P2-13] account recovery with two admins", () => {
     // The old address's link no longer stops anything.
     await openLink(page, r.cancelLink);
     await page.getByTestId("link-submit").click();
-    await expect(page).toHaveURL(/\/account\/recovery\/cancel\?result=invalid$/);
+    await expect(page).toHaveURL(/\/account\/recovery\/cancel\?result=invalid$/, {
+      timeout: SERVER_MS,
+    });
     await r.close();
   });
 
@@ -281,11 +293,15 @@ test.describe("[P2-13] account recovery with two admins", () => {
       op.getByRole("heading", { level: 1, name: "Stop the email change" }),
     ).toBeVisible();
     await op.getByTestId("link-submit").click();
-    await expect(op).toHaveURL(/\/account\/recovery\/cancel\?result=cancelled$/);
+    await expect(op).toHaveURL(/\/account\/recovery\/cancel\?result=cancelled$/, {
+      timeout: SERVER_MS,
+    });
     // Used once: the same link again is refused.
     await openLink(op, r.cancelLink);
     await op.getByTestId("link-submit").click();
-    await expect(op).toHaveURL(/\/account\/recovery\/cancel\?result=invalid$/);
+    await expect(op).toHaveURL(/\/account\/recovery\/cancel\?result=invalid$/, {
+      timeout: SERVER_MS,
+    });
     await old.close();
 
     await expectStopped(r.owner, r.userId, r.oldEmail);
