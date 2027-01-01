@@ -500,6 +500,10 @@ test("[P1-12] over the staff limit the owner approves; a reject needs a preset r
 
     expect(await relay(page.request, shopId)).toBeGreaterThanOrEqual(1);
     await expect(member.page.getByTestId("request-pending")).toHaveCount(0);
+    // PRODUCT §5: with the shop's page open the member is told there and then, in the bell's words (no reason).
+    await expect(toasts(member.page)).toContainText(
+      "Brew & Bloom Café couldn't approve your points request.",
+    );
   } finally {
     await member.context.close();
   }

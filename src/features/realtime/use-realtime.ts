@@ -17,8 +17,11 @@ export const REFRESH_COALESCE_MS = 300;
 export function useRealtime(
   url: string,
   relevant: (type: RealtimeEventType) => boolean,
-  /** P1-15: every event by name, and `"reconnect"` when the stream comes back (events may have been missed). */
-  onHint?: (hint: RealtimeEventType | "reconnect") => void,
+  /**
+   * P1-15: every event by name with its data (ids and enums only), and `"reconnect"` when the stream comes back
+   * (events may have been missed).
+   */
+  onHint?: (hint: RealtimeEventType | "reconnect", data?: unknown) => void,
 ): { state: RealtimeState; events: number } {
   const router = useRouter();
   const [state, setState] = useState<RealtimeState>("idle");
@@ -41,10 +44,10 @@ export function useRealtime(
     };
     const client = createRealtimeClient({
       url,
-      onEvent: (type) => {
+      onEvent: (type, data) => {
         setEvents((n) => n + 1);
         if (relevantRef.current(type)) refresh();
-        hintRef.current?.(type);
+        hintRef.current?.(type, data);
       },
       refetch: () => {
         refresh();
