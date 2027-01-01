@@ -453,6 +453,21 @@ describe("[P0-08] profile sync", () => {
     },
   );
 
+  it("[P5-14] a stale tab's choice for this page only is not sent to the account it connects next", async () => {
+    await connectAs(NO_CHOICE, saved());
+    // Another tab: B signed in, chose "full" with sound on, and the save hasn't got through.
+    localStorage.setItem(STORAGE_KEYS.motion, "full");
+    localStorage.setItem(STORAGE_KEYS.sound, "on");
+    localStorage.setItem(STORAGE_KEYS.sync, "pending:tag-b");
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    const save = saved();
+    await connectAs(NO_CHOICE, save, "tag-b");
+    expect(save).toHaveBeenCalledExactlyOnceWith({ reduceMotion: false, soundOn: true });
+    expect(readMotionPreference()).toBe("full");
+    expect(readSoundPreference()).toBe(true);
+  });
+
   it("[P5-14] an unsent change keeps its owner through a page that can't read the profile", async () => {
     localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-a");
     await connectAs("unknown", saved());
