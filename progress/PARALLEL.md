@@ -32,4 +32,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 |---|---|---|---|
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-admin-owner-1440-chromium-linux.png | B | — | 2026-12-30 15:02 |
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-owner-1440-chromium-linux.png | B | — | 2026-12-30 15:02 |
-| src/styles/molten.css | A | P5-12 | 2027-01-01 01:44 |
