@@ -50,7 +50,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [x] First deploy, behind the maintenance page · up since 1 Jan, 12:08; website, staging and data unaffected
   - [x] Production's background worker runs (mails, alerts, clean-up) · since 1 Jan, 18:48 (`v0.1.2`)
-  - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed; its full check and landing are left
+  - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed, full check passed; its CI run and landing are left
   - [x] Backups on · 1 Jan, 18:56: first dump and base backup uploaded, the server's own test restore passed
   - [ ] Two restores on a laptop · Badshah, H-147, free now
   - [ ] Rollback proof, one test alert, one email through each provider · **next** (A), with the release that brings the backup alerts: **built**
