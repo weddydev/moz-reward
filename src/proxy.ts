@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
-import { isMapPage, MAP_TILES } from "@/lib/map-tiles";
+import { isMapPage } from "@/lib/map-pages";
+import { MAP_TILES } from "@/lib/map-tiles";
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from "@/lib/password-reset";
 import { REVIEW_SIGN_IN_PAGE_PATH } from "@/lib/review-access";
 import { trimTrailingSlashes } from "@/lib/trim-slashes";
