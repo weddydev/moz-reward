@@ -1334,8 +1334,8 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   the photo job then takes its public copy off `cdn.` (a photo keeps one only while its listing is active,
   `src/server/jobs/images-pipeline.ts`; C-217).
 - **Clear Cloudflare's copy** (developers; always for illegal content): Cloudflare keeps a photo for about 2 hours after
-  its file is gone, for anyone who has its exact address. Wait until the photo job has run (a removed listing: about a
-  minute; a suspended seller's other listings: up to an hour, the uploads sweep), then Cloudflare → the domain →
+  its file is gone, for anyone who has its exact address. Wait until the photo job has run (a removed listing or a
+  suspended seller: about a minute; an account blocked on its own page: up to an hour, the uploads sweep), then Cloudflare → the domain →
   Caching → Configuration → Purge Cache → **Custom Purge** → Purge by **Hostname** → `cdn.mozrewards.com` (staging:
   `cdn-staging.mozrewards.com`) → **Purge**. It needs no photo address, so nobody opens the picture again; the other
   photos load afresh by themselves. Too early, and a visitor's request can put the photo back: purge once more. A

@@ -336,7 +336,7 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       ],
     ]);
     expect(sqlCrossings(sql)).toEqual(["9999_seeded.sql: reward_five_stars"]);
-  });
+  }, 30_000); // several passes over the whole source tree: 8 s on a loaded laptop (KI-407)
 
   it("[P5-06] the module groups match real files (a rename can't empty a check)", () => {
     const files = [...tree.keys()];

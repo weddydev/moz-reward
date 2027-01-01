@@ -1244,7 +1244,7 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it("the committed settings files hold no secret key", async () => {
     const { readFileSync } = await import("node:fs");

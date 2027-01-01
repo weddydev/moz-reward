@@ -59,7 +59,9 @@ const dynamicScopeImportRules = [
   },
   {
     // The two selectors above read a string; `import(`…`)` and `import("a" + b)` carry none (D1 security review LOW 5).
-    selector: "ImportExpression > :matches(TemplateLiteral, BinaryExpression).source",
+    // A plain variable still passes: two tests import each file of a list.
+    selector:
+      "ImportExpression > :matches(TemplateLiteral, BinaryExpression, ConditionalExpression, LogicalExpression, TSAsExpression).source",
     message:
       'Write the module of a dynamic import as a plain string ("…"), so the dynamic import rules can read it.',
   },

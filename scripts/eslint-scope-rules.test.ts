@@ -244,6 +244,8 @@ describe(
         ["src/server/services/flags.ts", "`@/server/authz/scope`"],
         ["src/server/services/flags.ts", '"@/server/authz/" + "scope"'],
         ["scripts/lib/load-offers.ts", "`../../src/server/db/demo-market`"],
+        ["src/server/services/flags.ts", 'Date.now() ? "@/server/authz/scope" : "node:fs"'],
+        ["src/server/services/flags.ts", '"@/server/authz/scope" as string'],
       ] as const) {
         const code = `export async function f(): Promise<unknown> {\n  return import(${arg});\n}\n`;
         expect(await restrictedAny(file, code), `${file} ← ${arg}`).toEqual([

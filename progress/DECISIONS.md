@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
+Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
+
 ## 2027-01-01 — H-153: Mailjet becomes the backup email provider (talha.syed, 18:53)
 Decision: Mailjet's free plan (200 mails a day, 6,000 a month, no card) replaces Brevo, "if it is free and it works". Why: Brevo sends links through its click tracking and can't switch it off. Consequence: nothing is switched until one test mail shows an untouched link; a card, a cost or a logo that looks wrong goes back to talha.syed. Resend stays first.
 ## 2027-01-01 — P5-14: how staging's and production's secrets are split (404, lane A)
