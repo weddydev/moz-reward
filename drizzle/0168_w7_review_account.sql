@@ -828,13 +828,16 @@ $$;--> statement-breakpoint
 -- What a reviewer left behind (A5). Returns how many rows went; nothing left = no writes. The refresh makes none of these
 -- kinds of row for the customer; an approved request would be the ledger's, so it stays.
 -- Evidence stays too (COMPLIANCE §2), in case the code leaked: a listing with a photo, held for its words or opened by a
--- moderator (a look at the seller holds them all) keeps its pictures and its item until that is decided. Approved or dismissed, the
--- next clean takes the listing; removed, it stays its 30 days with the ordinary retention, like any removed listing. The
--- decided item and the removal's snapshot stay their 2 years either way.
+-- moderator (a look at the seller holds them all) keeps its pictures and its item until that is decided, for up to 30 days
+-- after it ended or ran out (the ordinary retention). It runs out with the switch: no public copy of its photo, no place
+-- among the next reviewer's three, and an approval doesn't bring it back. Approved or dismissed, the next clean takes the
+-- listing; removed, it stays its 30 days, like any removed listing. The decided item and the removal's snapshot stay their
+-- 2 years either way.
 CREATE OR REPLACE FUNCTION public.review_content_clean() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   v_user constant uuid := 'e7e1e400-0000-4000-8000-000000000001';
+  v_mine uuid[];
   v_keep uuid[];
   v_total integer := 0;
   n integer;
@@ -854,9 +857,12 @@ BEGIN
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   DELETE FROM public.listing_reveals WHERE viewer_id = v_user;
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  -- Locked before anything is judged, in a statement of its own, so that a photo saved meanwhile is seen below. One being
+  -- saved or decided right now is left for the next run, without waiting for it.
+  v_mine := ARRAY(SELECT l.id FROM public.listings l WHERE l.seller_id = v_user ORDER BY l.id FOR UPDATE SKIP LOCKED);
   v_keep := ARRAY(
     SELECT l.id FROM public.listings l
-     WHERE l.seller_id = v_user
+     WHERE l.id = ANY (v_mine)
        AND (l.status = 'removed'
             OR (l.held_terms IS NOT NULL
                 AND NOT EXISTS (SELECT 1 FROM public.moderation_items i
@@ -867,20 +873,23 @@ BEGIN
                                 AND (i.source IN ('keyword', 'on_sight') OR i.matched_terms <> '{}'
                                      OR EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = l.id)))
                                OR (i.kind = 'seller' AND i.source = 'on_sight')))));
-  -- Released pictures lose their files to the upload clean-up, like any deleted listing's.
+  -- Once: the next run finds it run out. The hourly upload sweep then withdraws the photo's public copy.
+  UPDATE public.listings SET expires_at = now()
+   WHERE id = ANY (v_keep) AND status IN ('pending_review', 'active') AND expires_at > now();
+  DELETE FROM public.listings WHERE id = ANY (v_mine) AND id <> ALL (v_keep);
+  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
+  -- Pictures no listing names any more lose their files to the upload clean-up, like any deleted listing's.
   UPDATE public.uploads u SET released_at = now()
    WHERE u.owner_user_id = v_user AND u.attached_at IS NOT NULL AND u.released_at IS NULL
-     AND NOT EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.upload_id = u.id AND p.listing_id = ANY (v_keep));
-  GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
-  DELETE FROM public.listings WHERE seller_id = v_user AND id <> ALL (v_keep);
+     AND NOT EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.upload_id = u.id);
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   -- What is left open here is the review customer's own report (the seal lets nobody else report the review users) or an
   -- ordinary new seller's hold without a photo. A held word (merged into an item whatever opened it), a photo or a
-  -- moderator's own item stays.
+  -- moderator's own item stays, and so does the item of any listing of the account that is still here.
   DELETE FROM public.moderation_items
    WHERE subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
      AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}'
-     AND target_id <> ALL (v_keep);
+     AND NOT EXISTS (SELECT 1 FROM public.listings l WHERE l.id = target_id AND l.seller_id = v_user);
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   RETURN v_total;
 END;

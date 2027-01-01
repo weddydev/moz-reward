@@ -1,7 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
-import { variantPrefixOf } from "@/lib/uploads";
+import { listingInput } from "@/lib/marketplace/listing";
+import { listingPublicPrefixOf, variantPrefixOf } from "@/lib/uploads";
 import { REVIEW_ACCESS_MAX_MS } from "@/server/auth/review-access";
 import {
   REVIEW_LISTING_IDS,
@@ -14,7 +15,9 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { featureFlags, listings } from "@/server/db/schema";
 import { storage } from "@/server/integrations/storage";
 import { healthTick, monitorKey } from "@/server/jobs/health-monitor";
+import { sweepUploads } from "@/server/jobs/images-job";
 import { transaction, withScope } from "@/server/repos/_base";
+import { listingPhotoStates } from "@/server/repos/uploads";
 import { openField, parseKeyring, sealField } from "@/server/security/field-crypto";
 import {
   fieldKeyring,
@@ -23,11 +26,17 @@ import {
 } from "@/server/security/field-keys";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { findIntegrityIssues } from "@/server/services/integrity-checks";
+import { createListing } from "@/server/services/listings";
 import { claimOffer } from "@/server/services/offer-claims";
-import { BANNER_RETRY_MS, refreshReviewContent } from "@/server/services/review-content";
+import {
+  BANNER_RETRY_MS,
+  cleanReviewContent,
+  refreshReviewContent,
+} from "@/server/services/review-content";
 import { ensureReviewAccount } from "@/server/testing/review";
 import { makeAdmin, makeOffer, makeShop, makeUser } from "../fixtures/factories";
 import { truncateAll } from "../support/db";
+import { ensureBucket } from "../support/storage";
 
 /** W7 part 3b (C-327, docs/plans/review-account.md A5, Q2), through the health tick and the worker's own pool. */
 const MEMBERSHIP = "e7e1e400-0000-4000-8000-000000000005";
@@ -489,6 +498,125 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
       item: "keyword decided",
     });
     expect(await evidence(edited)).toEqual({ ...held, item: "new_seller open" });
+  });
+
+  it("[P5-13] a kept listing runs out with the switch: no public copy, no place in the limit, still decided as usual", async () => {
+    await ensureBucket();
+    const { moderator, decide } = await makeModerator();
+    const sys = systemScope("review test");
+    await setSwitch(true);
+    const [shown, approved, removed] = [
+      await makeListing(REVIEW_USER_ID),
+      await makeListing(REVIEW_USER_ID),
+      await makeListing(REVIEW_USER_ID),
+    ];
+    // Live with its photo still to judge, as a fourth listing is (the owner role's update leaves the item open).
+    await db().update(listings).set({ status: "active" }).where(eq(listings.id, shown));
+    const photoOf = async (listing: string) =>
+      String(
+        (await one(sql`SELECT upload_id AS id FROM listing_photos WHERE listing_id = ${listing}`))[
+          "id"
+        ],
+      );
+    const photo = await photoOf(shown);
+    const isPublic = async (upload: string) =>
+      (await listingPhotoStates(sys, [upload])).map((s) => s.published);
+    const copies = () => storage.list(listingPublicPrefixOf({ id: photo }));
+    await storage.put(
+      `${listingPublicPrefixOf({ id: photo })}a1-320.webp`,
+      Buffer.from("x"),
+      "image/webp",
+    );
+    const add = () =>
+      createListing(
+        mintCustomerScope({ userId: REVIEW_USER_ID }),
+        listingInput.parse({
+          title: "Desk",
+          description: "A plain desk.",
+          pricePence: 1_000,
+          category: "other",
+          area: "Testbury",
+          sellerType: "private",
+          phone: "07911 123456",
+          photoIds: [],
+          rulesAccepted: true,
+        }),
+      );
+    await tick();
+    await expect(add()).rejects.toMatchObject({ code: "LIMIT_REACHED" });
+    expect(await isPublic(photo)).toEqual([true]);
+
+    await setSwitch(false);
+    await tick();
+    expect(await isPublic(photo)).toEqual([false]);
+    await sweepUploads(sys);
+    expect(await copies()).toEqual([]);
+    // Nothing to do for the next runs, and all still there for the moderator.
+    const rows = () =>
+      one(sql`SELECT json_agg(l ORDER BY l.id)::text AS rows, count(*)::int AS n FROM listings l
+        WHERE seller_id = ${REVIEW_USER_ID}`);
+    const before = await rows();
+    expect(before["n"]).toBe(3);
+    await tick();
+    expect(await rows()).toEqual(before);
+    const seen = await withScope(moderator, (q) =>
+      q.execute(sql`SELECT p.upload_id AS id FROM listings l JOIN listing_photos p ON p.listing_id = l.id
+        WHERE l.id = ${shown}`),
+    );
+    expect([...seen]).toEqual([{ id: photo }]);
+    expect(await evidence(shown)).toEqual({
+      listing: "active",
+      pictures: 1,
+      item: "new_seller open",
+    });
+
+    // The next review finds room for its own listing, and brings none of the old ones back.
+    await setSwitch(true);
+    await tick();
+    await add();
+    expect(await isPublic(photo)).toEqual([false]);
+
+    await setSwitch(false);
+    await tick();
+    const held = await photoOf(approved);
+    await decide(approved, "approve");
+    expect(await evidence(approved)).toMatchObject({ listing: "active" });
+    expect(await isPublic(held)).toEqual([false]);
+    await decide(removed, "remove");
+    await tick();
+    const gone = { listing: null, pictures: 0, item: "new_seller decided" };
+    expect(await evidence(approved)).toEqual(gone);
+    expect(await evidence(removed)).toEqual({ ...gone, listing: "removed", pictures: 1 });
+    expect(await rows()).toMatchObject({ n: 2 });
+  });
+
+  it("[P5-13] a photo being saved while the switch goes off is kept for a moderator too", async () => {
+    await setSwitch(true);
+    const listing = await makeListing(REVIEW_USER_ID, null, false);
+    const upload = newId();
+    await db()
+      .execute(sql`INSERT INTO uploads (id, owner_user_id, purpose, content_type, size, status, expires_at, etag,
+        submitted_at, processed_at, variants)
+      VALUES (${upload}, ${REVIEW_USER_ID}, 'listing', 'image/png', 10, 'ready', now(), 'e', now(), now(), '[]')`);
+    await setSwitch(false);
+    // As an edit saves it: the listing's row first, then its photo; the clean-up starts before the commit.
+    let cleaning: Promise<number> | undefined;
+    await transaction(mintCustomerScope({ userId: REVIEW_USER_ID }), async (tx) => {
+      await tx.execute(sql`UPDATE listings SET version = version + 1 WHERE id = ${listing}`);
+      await tx.execute(
+        sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
+      );
+      await tx.execute(sql`UPDATE uploads SET attached_at = now() WHERE id = ${upload}`);
+      cleaning = cleanReviewContent(systemScope("review test"));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await cleaning;
+    await tick();
+    expect(await evidence(listing)).toEqual({
+      listing: "pending_review",
+      pictures: 1,
+      item: "new_seller open",
+    });
   });
 
   it("keeps all the account's listings while a moderator looks at the seller", async () => {
