@@ -86,13 +86,14 @@ function imports(tree: Tree, file: string): { target: string; names: string[] }[
         .filter((n) => n && !n.startsWith("type "))
         .map((n) => n.split(/\s+as\s+/));
       const code = tree.get(source) ?? "";
+      // Every word between an `export` and the next `;`, `=` or `(`: the names a declaration or a list gives away.
+      const exported = new Set(
+        [...code.matchAll(/\bexport\b[^;=(]*/g)].flatMap(([words]) => words.split(/\W+/)),
+      );
       const through =
         list === undefined
           ? names.filter(
-              (n) =>
-                whole ||
-                new RegExp(String.raw`\bexport\b[^;=(]*\b${n.replace(/\W/g, "")}\b`).test(code) ||
-                /^export\s+\*/m.test(code),
+              (n) => whole || exported.has(n.replace(/\W/g, "")) || /^export\s+\*/m.test(code),
             )
           : passed
               .filter(([from = "", as]) => whole || names.includes(as ?? from))
