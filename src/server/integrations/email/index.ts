@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
+import { z } from "zod";
 import { env } from "@/server/env";
 import { log } from "@/server/log";
 import { countEmailSent } from "@/server/ops/usage";
@@ -25,13 +26,14 @@ export interface EmailProvider {
   send(message: EmailMessage): Promise<void>;
 }
 
-export type EmailProviderName = "smtp" | "resend" | "brevo";
+export type EmailProviderName = "smtp" | "resend" | "brevo" | "mailjet";
 
 /**
- * Providers that rewrite links to count clicks, with no off switch (H-116, T-35): the link, and the token in it, would
- * pass through their server. Take one off this list only once a test mail through it shows our own address in its link.
+ * Providers that rewrite links to count clicks (H-116, T-35): the link, and the token in it, would pass through their
+ * server. Brevo has no off switch; Mailjet has one per message, not proven yet (H-153). Take one off this list only
+ * once a test mail through it shows our own address in its link.
  */
-const TRACKS_LINKS: ReadonlySet<EmailProviderName> = new Set(["brevo"]);
+const TRACKS_LINKS: ReadonlySet<EmailProviderName> = new Set(["brevo", "mailjet"]);
 
 const TIMEOUT_MS = 10_000;
 
@@ -111,7 +113,7 @@ async function postJson(
   url: string,
   headers: Record<string, string>,
   body: unknown,
-): Promise<void> {
+): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(url, {
@@ -127,6 +129,7 @@ async function postJson(
     );
   }
   if (!res.ok) throw new EmailProviderError(provider, `http-${String(res.status)}`);
+  return res;
 }
 
 const resendProvider = (apiKey: string): EmailProvider => ({
@@ -167,6 +170,40 @@ const brevoProvider = (apiKey: string): EmailProvider => ({
   },
 });
 
+/** What Mailjet answers per message; its docs don't say that a 200 means every message was accepted. */
+const mailjetAnswer = z.object({ Messages: z.tuple([z.object({ Status: z.literal("success") })]) });
+
+/** `apiKey` is Mailjet's pair, `key:secret`: exactly what HTTP Basic takes (env.ts checks the shape). */
+const mailjetProvider = (apiKey: string): EmailProvider => ({
+  async send(message) {
+    const headers = sendableHeaders(message);
+    const from = parseFrom(env().EMAIL_FROM);
+    const res = await postJson(
+      "mailjet",
+      "https://api.mailjet.com/v3.1/send",
+      { authorization: `Basic ${Buffer.from(apiKey).toString("base64")}` },
+      {
+        Messages: [
+          {
+            From: { Email: from.email, ...(from.name ? { Name: from.name } : {}) },
+            To: [{ Email: message.to }],
+            Subject: message.subject,
+            TextPart: message.text,
+            ...(message.html ? { HTMLPart: message.html } : {}),
+            ...(headers ? { Headers: headers } : {}),
+            TrackClicks: "disabled",
+            TrackOpens: "disabled",
+          },
+        ],
+      },
+    );
+    const answer: unknown = await res.json().catch(() => null);
+    // Its error text can quote the recipient: only the fact is kept.
+    if (!mailjetAnswer.safeParse(answer).success)
+      throw new EmailProviderError("mailjet", "not accepted");
+  },
+});
+
 /** A provider by name with its key (the sender wires primary + fallback; tests build their own). */
 export function emailProvider(name: EmailProviderName, apiKey?: string): EmailProvider {
   switch (name) {
@@ -176,6 +213,8 @@ export function emailProvider(name: EmailProviderName, apiKey?: string): EmailPr
       return resendProvider(apiKey ?? "");
     case "brevo":
       return brevoProvider(apiKey ?? "");
+    case "mailjet":
+      return mailjetProvider(apiKey ?? "");
     default: {
       const unreachable: never = name;
       throw new Error(`Unknown email provider: ${String(unreachable)}`);

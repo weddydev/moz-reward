@@ -9,15 +9,20 @@ afterEach(() => {
 });
 
 /** Answers the email providers' APIs with `status`; everything else (Mailpit) goes to the real network. */
-function stubProviderApis(status: number, seen: Array<{ url: string; body: unknown }> = []) {
+function stubProviderApis(
+  status: number,
+  seen: Array<{ url: string; body: unknown; auth?: string | null }> = [],
+  answer = "{}",
+) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (/api\.(resend|brevo)\.com/.test(url)) {
+    if (/api\.(resend|brevo|mailjet)\.com/.test(url)) {
       seen.push({
         url,
         body: JSON.parse(typeof init?.body === "string" ? init.body : "null") as unknown,
+        auth: new Headers(init?.headers).get("authorization"),
       });
-      return new Response("{}", { status });
+      return new Response(answer, { status });
     }
     return realFetch(input, init);
   });
@@ -60,6 +65,64 @@ describe("[P0-19] email failover (ARCHITECTURE §10: Resend → Brevo failover i
       subject: "Subject",
       textContent: "Plain",
       htmlContent: "<p>Rich</p>",
+    });
+  });
+
+  describe("[P5-12] Mailjet (H-153)", () => {
+    const MAIL = {
+      kind: "staff-lockout",
+      to: "owner@example.test",
+      subject: "Subject",
+      text: "Plain",
+      html: "<p>Rich</p>",
+    };
+    const sent = '{"Messages":[{"Status":"success","To":[{"Email":"owner@example.test"}]}]}';
+
+    it("sends both bodies with click and open tracking off, signed in with key and secret", async () => {
+      const seen = stubProviderApis(200, [], sent);
+      await emailProvider("mailjet", "key:secret").send(MAIL);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.url).toBe("https://api.mailjet.com/v3.1/send");
+      expect(seen[0]?.auth).toBe(`Basic ${Buffer.from("key:secret").toString("base64")}`);
+      expect(seen[0]?.body).toEqual({
+        Messages: [
+          {
+            From: expect.objectContaining({
+              Email: expect.stringContaining("@") as unknown,
+            }) as unknown,
+            To: [{ Email: "owner@example.test" }],
+            Subject: "Subject",
+            TextPart: "Plain",
+            HTMLPart: "<p>Rich</p>",
+            TrackClicks: "disabled",
+            TrackOpens: "disabled",
+          },
+        ],
+      });
+    });
+
+    it.each([
+      [
+        "a message it refused",
+        '{"Messages":[{"Status":"error","Errors":[{"ErrorMessage":"owner@example.test"}]}]}',
+      ],
+      ["no message at all", '{"Messages":[]}'],
+      ["something that isn't JSON", "<html>"],
+    ])("a 200 with %s is a failure, and says nothing of the recipient", async (_label, answer) => {
+      stubProviderApis(200, [], answer);
+      const err: unknown = await emailProvider("mailjet", "key:secret")
+        .send(MAIL)
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({ provider: "mailjet", reason: "not accepted" });
+      expect(String(err)).not.toContain("owner@");
+    });
+
+    it("its daily limit (429) is a loggable reason", async () => {
+      stubProviderApis(429);
+      await expect(emailProvider("mailjet", "key:secret").send(MAIL)).rejects.toMatchObject({
+        provider: "mailjet",
+        reason: "http-429",
+      });
     });
   });
 
