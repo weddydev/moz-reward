@@ -45,6 +45,7 @@ export default async function ShopStaffPage(): Promise<React.JSX.Element> {
           kind: i.kind,
           email: i.email,
           role: i.role,
+          canRevealPhone: i.canRevealPhone,
           expiresAt: i.expiresAt.toISOString(),
           expired: i.expired,
         }))}

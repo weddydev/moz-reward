@@ -112,7 +112,11 @@ it("[P2-04] re-sending an owner invite asks for the code first; a staff invite g
   await waitFor(() => {
     expect(resendInviteAction).toHaveBeenCalledWith({ shopId: "s1", inviteId: "own" });
   });
-  expect(stepUpForTeamAction).toHaveBeenCalledWith({ shopId: "s1", code: "123456" });
+  expect(stepUpForTeamAction).toHaveBeenCalledWith({
+    shopId: "s1",
+    purpose: "staff-role",
+    code: "123456",
+  });
   await waitFor(() => {
     expect(screen.queryByTestId("staff-code-dialog")).toBeNull();
   });

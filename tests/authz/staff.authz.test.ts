@@ -119,6 +119,22 @@ authzMatrix("inviteStaffAction", {
     }),
 });
 
+authzMatrix("inviteStaffAction, with phone numbers", {
+  // Past the role gate, the service asks for the owner's code (P5-14): the one thing still missing here.
+  allow: OWNER,
+  allowCodes: ["MFA_REQUIRED"],
+  run: (w) =>
+    withSession(() =>
+      inviteStaffAction({
+        shopId: w.shopA.id,
+        email: fakeEmail("authz-invite-reveal"),
+        role: "staff",
+        perAwardLimit: 100,
+        canRevealPhone: true,
+      }),
+    ),
+});
+
 authzMatrix("resendInviteAction", {
   allow: OWNER,
   allowCodes: ["NOT_FOUND"],

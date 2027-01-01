@@ -192,7 +192,7 @@ All jobs idempotent, with retries + exponential backoff and a dead-letter queue 
 
 **Production topology (H-21 answered: single VPS, free tiers).**
 - **Host:** one Hostinger KVM 4 VPS in the UK (4 vCPU, 16 GB RAM, 200 GB NVMe), Ubuntu LTS, Docker Compose. Provisioned by an idempotent hardening script in `infra/` (SECURITY §11).
-- **Edge:** Cloudflare free plan (DNS, proxy, TLS, free WAF managed rules and rate-limit rule as a backstop). The origin is reachable **only through Cloudflare Tunnel** (`cloudflared` container, one tunnel per environment); the host has no inbound 80/443. (Staging, until its cut-over is done, RUNBOOK §54: Cloudflare's proxy on a published 443 that only Cloudflare reaches, T-5; its Tunnel is built beside it.) ufw default-deny; SSH key-only as a non-root deploy user.
+- **Edge:** Cloudflare free plan (DNS, proxy, TLS, free WAF managed rules and rate-limit rule as a backstop). The origin is reachable **only through Cloudflare Tunnel** (`cloudflared` container, one tunnel per environment); the host has no inbound 80/443. ufw default-deny; SSH key-only as a non-root deploy user.
 - **Production containers** (every container has a memory limit; the budget table lives in `infra/RESOURCES.md` and must fit 16 GB with headroom):
   - `cloudflared` → `caddy` → `web-1`, `web-2` (two replicas so rolling deploys work on one host);
   - `worker` (+ outbox relay);

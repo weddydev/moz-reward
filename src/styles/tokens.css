@@ -262,16 +262,8 @@
   --reward-card-lift:
     0 24px 50px -20px rgba(21, 16, 10, 0.7), inset 0 0 0 1.5px rgba(255, 206, 74, 0.45);
   --redeem-digit: #2a2014;
+  /* The demo's red flow with its light held back, so white text stays at 4.5:1 all the way along it (C-319). */
   --molten-danger-flow: linear-gradient(
-    115deg,
-    #8f2f1f 0%,
-    #c8553f 12%,
-    #e07a5f 18%,
-    #b3432f 26%,
-    #8f2f1f 33.333%
-  );
-  /* The same flow with its light held back, so white text stays at 4.5:1 all the way along it (C-319). */
-  --molten-danger-flow-deep: linear-gradient(
     115deg,
     #8f2f1f 0%,
     #b3432f 12%,

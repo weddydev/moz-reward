@@ -1,11 +1,10 @@
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDateTime } from "@/lib/format-date";
 import {
   evaluateHealth,
   failedSinceSuccess,
   type HealthSnapshot,
   redisMemoryPct,
   sameUtcMonth,
-  secondsUntil,
   THRESHOLDS,
 } from "@/server/ops/health-rules";
 
@@ -189,22 +188,6 @@ function demoSignInStatus(
   };
 }
 
-/** The staging origin certificate (P0-15 C1b, recorded at each release); same rule as health.origin_firewall. */
-function originCertStatus(
-  f: HealthSnapshot["originFirewall"],
-  now: Date,
-): SystemView["status"][number] {
-  if (f.certExpiresAt === null) {
-    return { label: "Origin certificate", ok: true, detail: "expiry not recorded yet" };
-  }
-  const left = secondsUntil(f.certExpiresAt, now) ?? 0;
-  return {
-    label: "Origin certificate",
-    ok: left >= THRESHOLDS.originCertWarnDays * 86400,
-    detail: `expires ${formatDate(new Date(f.certExpiresAt))}`,
-  };
-}
-
 /** redis-queue: answering, and (P2-16 K) its memory under the health.redis_memory threshold. */
 function redisQueueStatus(r: HealthSnapshot["redis"]): SystemView["status"][number] {
   if (!r.ok) return { label: "Redis (queue)", ok: false, detail: "not answering" };
@@ -245,9 +228,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
         ok: schedulerAge !== null && schedulerAge <= THRESHOLDS.schedulerStaleSec,
         detail: `last heartbeat ${agoText(schedulerAge)}`,
       },
-      ...(s.originFirewall.enabled
-        ? [originFirewallStatus(s.originFirewall, now), originCertStatus(s.originFirewall, now)]
-        : []),
+      ...(s.originFirewall.enabled ? [originFirewallStatus(s.originFirewall, now)] : []),
       ...(s.synthetic.enabled ? [syntheticStatus(s.synthetic, now)] : []),
       ...(s.demoSignIn.lastOkAt !== null || s.demoSignIn.lastFailedAt !== null
         ? [demoSignInStatus(s.demoSignIn, now)]

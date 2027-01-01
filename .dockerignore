@@ -29,8 +29,6 @@ infra
 **/.env*
 !.env.example
 **/*.pem
-# Cloudflare's public origin-pull CA (not a secret): the staging Caddy config ships inside the image.
-!infra/caddy/cloudflare-origin-pull-ca.pem
 **/*.key
 **/*.keystore
 **/*.jks

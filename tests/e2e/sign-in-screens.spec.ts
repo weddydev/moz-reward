@@ -139,6 +139,33 @@ async function misplacedLabels(page: Page): Promise<string[]> {
   });
 }
 
+/** The labels that end in "…" because they don't fit. */
+const cutLabels = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".m-field label")]
+      .filter((l) => l.offsetParent !== null && l.scrollWidth > l.clientWidth)
+      .map((l) => l.textContent),
+  );
+
+test("[P5-14] /join: text at twice its size, 320 px: the two address lines can be told apart", async ({
+  page,
+  shoot,
+}) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/join");
+  const lines = [page.getByLabel("Address line 1"), page.getByLabel("Address line 2")];
+  for (const line of lines) await expect(line).toBeEnabled();
+  await doubleText(page);
+  expect(await cutLabels(page), "empty").not.toContainEqual(expect.stringMatching(/^Address line/));
+  await shoot("join-address-text-200-320");
+  for (const line of lines) await line.fill("12 Camden High Street");
+  expect(await cutLabels(page), "filled in").not.toContainEqual(
+    expect.stringMatching(/^Address line/),
+  );
+  await lines[1]?.scrollIntoViewIfNeeded();
+  await shoot("join-address-text-200-filled-320");
+});
+
 for (const route of ["/sign-in", "/staff/sign-in", "/join"]) {
   test(`[P5-14] ${route}: text at twice its size keeps every label inside its field, empty and filled in`, async ({
     page,

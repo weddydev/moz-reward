@@ -35,9 +35,7 @@ const fullSecrets = (): Record<string, string> => ({
   S3_ENDPOINT: R2_ENDPOINT_URL,
   // Production's web role checks every address of the list while the site is private (W3).
   ACCESS_ALLOWLIST: "ana@test.moz.invalid,ben+2@test.moz.invalid",
-  // origin-tls is PEM (the root helper does the full validation).
-  CLOUDFLARE_ORIGIN_CERT: "-----BEGIN CERTIFICATE-----\nvalue\n-----END CERTIFICATE-----",
-  CLOUDFLARE_ORIGIN_KEY: "-----BEGIN PRIVATE KEY-----\nvalue\n-----END PRIVATE KEY-----",
+  ALERT_EMAILS: "ops@alerts.example.com, dev@alerts.example.com",
 });
 
 const keysOf = (body: string): string[] =>
@@ -370,7 +368,7 @@ describe("[P0-15] deploy env files", () => {
 
   it("[P3-02b] no AI provider key anywhere: not in any container, the workflow or .env.example", () => {
     for (const env of ["staging", "production"] as const) {
-      for (const role of ROLES[env].filter((r) => r !== "origin-tls"))
+      for (const role of ROLES[env])
         expect(
           keysOf(buildEnv(env, role, CONFIG, { ...fullSecrets(), AI_API_KEY: "a-key" })),
           role,
@@ -631,33 +629,13 @@ describe("[P0-15] deploy env files", () => {
     expect(workflow.slice(b2, b2 + 400)).toMatch(/::warning::.*Backblaze B2/);
   });
 
-  it("[P0-15] origin-tls (staging) is the certificate then the key, CRs dropped, and refuses anything else", () => {
-    const cert = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----";
-    const key = "-----BEGIN PRIVATE KEY-----\nMIGH\n-----END PRIVATE KEY-----";
-    // The key secret was pasted with CRLF endings (H-40).
-    const secrets = {
-      CLOUDFLARE_ORIGIN_CERT: `${cert}\n`,
-      CLOUDFLARE_ORIGIN_KEY: key.replaceAll("\n", "\r\n"),
-    };
-    expect(ROLES.staging).toEqual([
-      ...["cloudflared", "web", "worker", "caddy", "origin-tls", "backup"],
-    ]);
-    expect(buildEnv("staging", "origin-tls", CONFIG, secrets)).toBe(`${cert}\n${key}\n`);
-    expect(() =>
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_KEY: "" }),
-    ).toThrow("CLOUDFLARE_ORIGIN_KEY_STAGING is not set");
-    expect(() =>
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_CERT: key }),
-    ).toThrow("CLOUDFLARE_ORIGIN_CERT_STAGING is not a PEM certificate");
-    const encrypted = key.replaceAll("PRIVATE KEY", "ENCRYPTED PRIVATE KEY");
-    let message = "";
-    try {
-      buildEnv("staging", "origin-tls", CONFIG, { ...secrets, CLOUDFLARE_ORIGIN_KEY: encrypted });
-    } catch (e) {
-      message = (e as Error).message;
-    }
-    expect(message).toBe("CLOUDFLARE_ORIGIN_KEY_STAGING is not an unencrypted PEM private key");
-    expect(message).not.toContain("MIGH");
+  it("[P5-12] the origin certificate is retired: no role, no secret, not in the workflow (T-5, R18)", () => {
+    expect(ROLES.staging).toEqual(["cloudflared", "web", "worker", "caddy", "backup"]);
+    for (const env of ["staging", "production"] as const)
+      expect(() => buildEnv(env, "origin-tls", CONFIG, fullSecrets())).toThrow("unknown role");
+    expect(ALL_SECRET_KEYS.filter((k) => k.includes("ORIGIN"))).toEqual([]);
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    expect(workflow).not.toMatch(/origin-tls|CLOUDFLARE_ORIGIN/);
   });
 
   it("a missing or blank required secret fails, naming the key and not any value", () => {
@@ -690,6 +668,68 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  describe("[P5-14] a wrongly pasted value stops the deploy before its first role is sent", () => {
+    const PROVIDERS = parseConfig("EMAIL_PROVIDER=resend\nEMAIL_FALLBACK_PROVIDER=brevo");
+    /** What every role of both environments answers: the first one the workflow sends must already refuse. */
+    const answers = (secrets: Record<string, string>, config = PROVIDERS): string[] =>
+      Object.entries(ROLES).flatMap(([env, roles]) =>
+        roles.map((role) => {
+          try {
+            buildEnv(env, role, config, secrets);
+            return "built";
+          } catch (e) {
+            return (e as Error).message;
+          }
+        }),
+      );
+
+    it.each([
+      ["TURNSTILE_SECRET_KEY", "*".repeat(35), "has no letter or digit"],
+      ["TUNNEL_TOKEN", " ", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "•••••", "has no letter or digit"],
+      ["GOOGLE_CLIENT_SECRET", "GOCSPX-****wxyz", "holds a dashboard's mask"],
+      ["EMAIL_API_KEY", "re_aaaa•••", "holds a dashboard's mask"],
+      ["TURNSTILE_SECRET_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_API_KEY", "xkeysib-aaaa", "is a Brevo key"],
+      ["EMAIL_FALLBACK_API_KEY", "re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", " re_aaaa", "is a Resend key"],
+      ["AUTH_SECRET", '"re_aaaa"', "is a Resend key"],
+      ["TURNSTILE_SECRET_KEY", " 'xkeysib-aaaa'", "is a Brevo key"],
+      ["TURNSTILE_SECRET_KEY", "\u201cxkeysib-aaaa\u201d", "is a Brevo key"],
+      ["ALERT_EMAILS", "0x4AAAAAAA-secret", "is not a list of email addresses"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid;dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid dev@test.moz.invalid", "is not a list of email"],
+      ["ALERT_EMAILS", "ops@test.moz.invalid,not-an-address", "is not a list of email"],
+    ])("%s = %s", (name, value, why) => {
+      for (const message of answers({ ...fullSecrets(), [name]: value })) {
+        const said = message.replace(/^(\w+)_(STAGING|PRODUCTION) /, "$1 ");
+        expect(said.startsWith(`${name} ${why}`), said).toBe(true);
+        if (value.trim() !== "") expect(message).not.toContain(value.trim());
+      }
+    });
+
+    it("the right keys under their own names pass, whichever provider is the first one", () => {
+      const s = { ...fullSecrets(), EMAIL_API_KEY: "re_1a", EMAIL_FALLBACK_API_KEY: "xkeysib-1a" };
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+      const swapped = parseConfig("EMAIL_PROVIDER=brevo\nEMAIL_FALLBACK_PROVIDER=resend");
+      expect(answers(s, swapped)[0]).toMatch(/^EMAIL_API_KEY_STAGING is a Resend key/);
+      const t = { ...s, EMAIL_API_KEY: "xkeysib-1a", EMAIL_FALLBACK_API_KEY: "re_1a" };
+      expect(new Set(answers(t, swapped))).toEqual(new Set(["built"]));
+    });
+
+    it("the workflow's fixed staging hash, a last comma and secrets that aren't set pass", () => {
+      const s = {
+        ...fullSecrets(),
+        BASIC_AUTH_HASH: `$2a$14$${".".repeat(53)}`,
+        SENTRY_DSN: "",
+        // Two in a row can be part of a password; three are a dashboard's mask.
+        AUTH_SECRET: `a**b${"c".repeat(40)}*d`,
+        ALERT_EMAILS: "ops@test.moz.invalid, dev@test.moz.invalid,",
+      };
+      expect(new Set(answers(s))).toEqual(new Set(["built"]));
+    });
+  });
+
   it("refuses an unknown environment or role and a role the environment doesn't run", () => {
     expect(() => buildEnv("dev", "web", CONFIG, fullSecrets())).toThrow(/environment/);
     expect(() => buildEnv("staging", "postgres", CONFIG, fullSecrets())).toThrow(/role/);
@@ -697,10 +737,6 @@ describe("[P0-15] deploy env files", () => {
       "umami does not run in staging",
     );
     expect(ROLES.staging).not.toContain("umami");
-    // Production has no origin certificate of its own.
-    expect(() => buildEnv("production", "origin-tls", CONFIG, fullSecrets())).toThrow(
-      "origin-tls does not run in production",
-    );
   });
 
   it("[P5-12] staging's Tunnel gets its own token and nothing else; without one the role fails (step F, R11)", () => {
@@ -715,9 +751,7 @@ describe("[P0-15] deploy env files", () => {
   /** The workflow's own role choice, run by bash in a checkout whose staging.yml is `compose`. */
   const staging = (compose: string, token: string): { status: number | null; out: string } => {
     const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
-    const block = /^ {12}roles="web worker caddy origin-tls"\n[\s\S]*?^ {12}fi\n/m.exec(
-      workflow,
-    )?.[0];
+    const block = /^ {12}roles="web worker caddy"\n[\s\S]*?^ {12}fi\n/m.exec(workflow)?.[0];
     const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-roles-"));
     mkdirSync(path.join(dir, "infra", "compose"), { recursive: true });
     writeFileSync(path.join(dir, "infra", "compose", "staging.yml"), compose);
@@ -736,17 +770,14 @@ describe("[P0-15] deploy env files", () => {
 
   it("[P5-12] deploy.yml sends the token first, only for a commit with a Tunnel; without it nothing is sent (R11, R12)", () => {
     const now = readFileSync(path.join(root, "infra", "compose", "staging.yml"), "utf8");
-    expect(staging(now, "x")).toEqual({
-      status: 0,
-      out: "cloudflared web worker caddy origin-tls",
-    });
+    expect(staging(now, "x")).toEqual({ status: 0, out: "cloudflared web worker caddy" });
     const missing = staging(now, "");
     expect(missing.status).toBe(1);
     expect(missing.out).toContain("::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set");
     // An older commit, deployed by hand: no Tunnel, no token asked for.
     const before = now.replace("\n  cloudflared:\n", "\n  other:\n");
     expect(before).not.toBe(now);
-    expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy origin-tls" });
+    expect(staging(before, "")).toEqual({ status: 0, out: "web worker caddy" });
   });
 
   it("[P5-12] deploy.yml: a staging that answers plain http without a redirect fails the smoke (R14, release 2)", () => {

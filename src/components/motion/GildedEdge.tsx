@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { anim } from "@/lib/motion/anim";
 import { currentTier } from "@/lib/motion/current-tier";
 import { EDGE, type EdgeGeometry, gildedEdge } from "@/lib/motion/gilded-edge";
+import { useHydrated } from "@/lib/use-hydrated";
 
 /**
  * The gilded edge (DESIGN v2 §6.2; PD-02): rendered as the last child of a card that doesn't clip, it draws the
@@ -11,6 +13,8 @@ import { EDGE, type EdgeGeometry, gildedEdge } from "@/lib/motion/gilded-edge";
  * P2-C close D1, KI-318),
  * starts at a random point of the 8 s glint-and-glide cycle, sleeps off screen, and replays at once when a
  * fine pointer enters the card (not under reduced motion or the lite tier). Decorative: aria-hidden.
+ * On a card the server sent, the script draws it after the first paint (1 to 3 s later on a slow phone): there it
+ * fades in once instead of popping (FOLLOWUPS 64a); under reduced motion it holds still and is simply there.
  */
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -21,6 +25,9 @@ export function GildedEdge(): React.JSX.Element {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const [g, setG] = useState<EdgeGeometry | null>(null);
   const [phase, setPhase] = useState<string | null>(null);
+  const hydrated = useHydrated();
+  // Kept from the first render: true only while React takes over a card that is already on screen.
+  const [late] = useState(!hydrated);
 
   useIsoLayoutEffect(() => {
     const svg = ref.current;
@@ -36,6 +43,9 @@ export function GildedEdge(): React.JSX.Element {
       );
     };
     draw();
+    // No fill: nothing stays running or listed once it is in. A script animation, as `data-paused` holds CSS ones.
+    if (late && !reducedMotion())
+      anim(svg, [{ opacity: 0 }, { opacity: 1 }], { duration: EDGE.fadeMs, fill: "none" });
     // A random point of the cycle per card (reference: −random × 8 s), set after hydration so the server HTML
     // and the first client render agree.
     setPhase(`${(-Math.random() * (EDGE.cycleMs / 1000)).toFixed(2)}s`);
@@ -64,7 +74,7 @@ export function GildedEdge(): React.JSX.Element {
       view.disconnect();
       card.removeEventListener("pointerenter", replay);
     };
-  }, []);
+  }, [late]);
 
   // Light glides the full length of each line: its length feeds the keyframes (--L).
   useIsoLayoutEffect(() => {

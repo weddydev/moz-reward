@@ -27,8 +27,9 @@ import {
 
 /**
  * The Staff page's actions (P2-04, PRODUCT §2 + §14). Owner only: requireShopRole(['owner']) from the session, then
- * RLS (owner write) and the 0042 walls in the database. Granting or removing the owner role, deactivating an owner
- * and transferring ownership need a "staff-role" step-up first (the owner's authenticator code, SECURITY §2).
+ * RLS (owner write) and the 0042 walls in the database. Granting or removing the owner role, deactivating an owner,
+ * transferring ownership need a "staff-role" step-up first (the owner's authenticator code, SECURITY §2); letting staff
+ * see phone numbers needs a "staff-reveal" one (P5-14).
  */
 
 const OWNER = ["owner"] as const;
@@ -52,7 +53,7 @@ export const stepUpForTeamAction = defineAction({
   handler: async (input, { scope, sessionId }, { ip }) => {
     if (!sessionId) throw new AppError("REAUTH_REQUIRED");
     return stepUp({
-      target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: "staff-role" },
+      target: { sessionId, userId: scope.userId, shopId: scope.shopId, purpose: input.purpose },
       proof: stepUpProofOf(input),
       ip,
     });
@@ -97,12 +98,13 @@ export const updateStaffMemberAction = defineAction({
   input: updateMemberInput,
   authorize: owner,
   rateLimit: { max: 60, windowSec: 60, failMode: "closed" },
-  handler: (input, { scope }, { ip }) =>
+  handler: (input, { scope, sessionId }, { ip }) =>
     updateStaffMember(scope, {
       staffId: input.staffId,
       perAwardLimit: input.perAwardLimit,
       canRevealPhone: input.canRevealPhone,
       ...(input.canManageOffers === undefined ? {} : { canManageOffers: input.canManageOffers }),
+      sessionId,
       ip,
     }),
 });
