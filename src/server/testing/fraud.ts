@@ -17,8 +17,9 @@ import { approvedVisit } from "./visits";
 
 /**
  * P4-08 step G test hooks (APP_ENV=test, behind the test-API walls): a shop with one customer's real approved
- * visit and scored games, and four open-or-failed fraud flags about them as the rule jobs record them (a receipt
- * flag to reverse, a staff flag, a game flag to void, and a game flag whose void failed, `action_failed`). Written as
+ * visit and scored games, and five open-or-failed fraud flags about them as the rule jobs record them (a receipt
+ * flag to reverse, a staff flag, a game flag to void, and two `action_failed` ones: a game flag whose void failed and a
+ * staff flag whose message to the shop never went). Written as
  * the table owner, so the flag guard's per-role transitions don't apply to the seeding itself; every admin action
  * still goes through the real actions and services, and the worker's step runs the real job in its own worker
  * process (tests/e2e/support/fraud-flag-job-run.ts).
@@ -58,10 +59,10 @@ export type FraudSeed = {
   shopId: string;
   shopName: string;
   receiptNumber: number;
-  flags: { receipt: string; staff: string; game: string; failed: string };
+  flags: { receipt: string; staff: string; game: string; failed: string; failedContact: string };
 };
 
-/** The shop, the customer's approved visit and games, and the four flags (see the file comment). */
+/** The shop, the customer's approved visit and games, and the five flags (see the file comment). */
 export async function seedFraudFlags(input: {
   customerUserId: string;
   shopName: string;
@@ -154,10 +155,35 @@ export async function seedFraudFlags(input: {
     .update(fraudFlags)
     .set({ resolution: "action_failed", failedResolution: "void_requested" })
     .where(eq(fraudFlags.id, failed));
+  // The same for a message whose notice never went (confirmed, so the open list keeps its three flags).
+  const failedContact = await flag({
+    ...common,
+    staffUserId: staffer.id,
+    rule: FRAUD_RULES.staffCustomerWeekly,
+    entity: "staff_customer_week",
+    entityId: newId(),
+    severity: "medium",
+    status: "confirmed",
+    resolution: "shop_contacted",
+    contactMessage: "Please check last week's receipts.",
+    details: {
+      staffUserId: staffer.id,
+      userId: input.customerUserId,
+      shopId: shop.id,
+      requestId: visit.requestId,
+      weekStart: ukDay,
+      awards: 7,
+      party: "approver",
+    },
+  });
+  await db()
+    .update(fraudFlags)
+    .set({ resolution: "action_failed", failedResolution: "shop_contacted" })
+    .where(eq(fraudFlags.id, failedContact));
   return {
     shopId: shop.id,
     shopName: input.shopName,
     receiptNumber: visit.receiptNumber,
-    flags: { receipt, staff, game, failed },
+    flags: { receipt, staff, game, failed, failedContact },
   };
 }

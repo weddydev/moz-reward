@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, DrizzleQueryError, eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { londonDate } from "@/lib/time";
@@ -30,6 +30,8 @@ import {
 } from "@/server/db/schema";
 import { type AppError, isAppError } from "@/server/errors";
 import { runFlagAction } from "@/server/jobs/fraud-actions";
+import { createLogger } from "@/server/log";
+import type * as NotifyModule from "@/server/notifications/notify";
 import { notificationContent } from "@/server/notifications/push-payload";
 import type * as SentryModule from "@/server/observability/sentry";
 import { transaction } from "@/server/repos/_base";
@@ -62,6 +64,7 @@ import {
 } from "@/server/testing/factories";
 import { approvedVisit } from "@/server/testing/visits";
 import type { Job } from "bullmq";
+import type { Logger } from "pino";
 
 /**
  * P4-08 step F: the fraud monitor's admin actions, server side (plan docs/plans/p4-08.md §4; design check 11 Dec M1,
@@ -81,6 +84,17 @@ vi.mock("@/server/services/audit", async (importOriginal) => {
       }
       return real.audit(...args);
     },
+  };
+});
+
+// The notice write fails with this error while a test sets it.
+const noticeFails = vi.hoisted(() => ({ with: null as Error | null }));
+vi.mock("@/server/notifications/notify", async (importOriginal) => {
+  const real = await importOriginal<typeof NotifyModule>();
+  return {
+    ...real,
+    notify: (...args: Parameters<typeof real.notify>) =>
+      noticeFails.with === null ? real.notify(...args) : Promise.reject(noticeFails.with),
   };
 });
 
@@ -734,6 +748,223 @@ describe("[P4-08] fraud monitor: contact the shop (M10)", () => {
     // In the inbox (only there) the row shows the team's message.
     const item = await loadInboxItem(mintCustomerScope({ userId: w.owner.id }), rows[0]?.id ?? "");
     expect(item?.body).toBe("Please call us about receipt checks.");
+  });
+
+  it("[P5-14] an undelivered message shows as failed; a retry needs no step-up and the shop gets it once", async () => {
+    const w = await world();
+    const asker = await admin("support");
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    const message = "Please call us about receipt checks.";
+    await contactFraudFlagShop(asker, { flagId: f.id, message, ip: IP });
+    const closedAt = (await flagRow(f.id))?.closedAt;
+    expect(closedAt).toBeInstanceOf(Date);
+
+    // The asking admin lost the role: the worker refuses, and the last attempt records the failure.
+    await db()
+      .update(adminMembers)
+      .set({ role: "finance" })
+      .where(eq(adminMembers.userId, asker.userId));
+    await expect(runFlagAction("contact", { flagId: f.id }, asker, FINAL)).rejects.toThrow();
+    expect(await flagRow(f.id)).toMatchObject({
+      status: "confirmed",
+      resolution: "action_failed",
+      failedResolution: "shop_contacted",
+      contactMessage: message,
+      closedAt,
+    });
+    expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(0);
+    const [failure] = await audits("fraud_flag.action_failed", f.id);
+    expect(failure?.meta).toEqual({ resolution: "shop_contacted" });
+    // While it is failed, a replay of the old job sends nothing.
+    expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+      skipped: "not-pending",
+    });
+
+    const moderator = await admin("moderator");
+    const retry = { flagId: f.id, sessionId: undefined, ip: IP };
+    expect((await appError(() => retryFraudFlagAction(moderator, retry))).code).toBe("FORBIDDEN");
+    expect((await readFraudFlagDetail(support, f.id)).fits.retry).toBe(true);
+    expect(await retryFraudFlagAction(support, retry)).toEqual({ resolution: "shop_contacted" });
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+      contactMessage: message,
+      closedAt,
+    });
+    expect(await jobsFor("flag-contact", f.id)).toHaveLength(2);
+
+    // The retry's job, its replay and the old dead letter retried from the System page: one notice, one push job.
+    expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+      outcome: "shop_contacted",
+      recipients: 1,
+    });
+    for (let i = 0; i < 2; i += 1)
+      expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+        skipped: "already-sent",
+      });
+    const rows = await noticesFor("fraud_review", w.owner.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.createdAt).toEqual(closedAt);
+    const pushes = await db().select().from(outbox).where(eq(outbox.jobName, "push-system"));
+    expect(
+      pushes.filter((p) => JSON.stringify(p.payload).includes(rows[0]?.id ?? "-")),
+    ).toHaveLength(1);
+  });
+
+  it("[P5-14] a message the shop already has never turns into a failure", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    await contactFraudFlagShop(support, { flagId: f.id, message: "Please call us.", ip: IP });
+    await runFlagAction("contact", { flagId: f.id }, support, FIRST);
+    expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(1);
+    await db()
+      .update(adminMembers)
+      .set({ role: "finance" })
+      .where(eq(adminMembers.userId, support.userId));
+    await expect(runFlagAction("contact", { flagId: f.id }, support, FINAL)).rejects.toThrow();
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+    });
+    expect(await audits("fraud_flag.action_failed", f.id)).toHaveLength(0);
+  });
+
+  it("[P5-14] a shop with no active owner: the flag shows the failure at once, and a retry reaches the next owner", async () => {
+    const support = await admin("support");
+    const shop = await makeShop();
+    const owner = await makeUser();
+    const f = await flag({
+      rule: "staff_customer_weekly",
+      entity: "staff_customer_week",
+      entityId: newId(),
+      shopId: shop.id,
+    });
+    await contactFraudFlagShop(support, { flagId: f.id, message: "Please call us.", ip: IP });
+    // No attempt can reach anybody, so the first one is the last.
+    await expect(runFlagAction("contact", { flagId: f.id }, support, FIRST)).rejects.toThrow(
+      "the shop has no active owner",
+    );
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "action_failed",
+      failedResolution: "shop_contacted",
+      contactMessage: "Please call us.",
+    });
+    await makeStaff(shop.id, owner.id, "owner");
+    await retryFraudFlagAction(support, { flagId: f.id, sessionId: undefined, ip: IP });
+    expect(await runFlagAction("contact", { flagId: f.id }, support, FIRST)).toEqual({
+      outcome: "shop_contacted",
+      recipients: 1,
+    });
+    expect(await noticesFor("fraud_review", owner.id)).toHaveLength(1);
+  });
+
+  it("[P5-14] a failure that can't be recorded logs why, never the message or who it was for", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    const message = "Ask Hannah about\nthe Friday receipts.";
+    await contactFraudFlagShop(support, { flagId: f.id, message, ip: IP });
+    const lines: string[] = [];
+    const holder = ((globalThis as { __mozLog?: { logger?: Logger | undefined } }).__mozLog ??= {});
+    const before = holder.logger;
+    holder.logger = createLogger({
+      level: "info",
+      destination: { write: (line: string) => void lines.push(line) },
+    });
+    noticeFails.with = new DrizzleQueryError(
+      'insert into "notifications" ("user_id", "payload") values ($1, $2)',
+      [w.owner.id, JSON.stringify({ message }), message],
+      new Error("connection terminated"),
+    );
+    failing.action = "fraud_flag.action_failed";
+    try {
+      await expect(runFlagAction("contact", { flagId: f.id }, support, FINAL)).rejects.toThrow();
+    } finally {
+      noticeFails.with = null;
+      failing.action = null;
+      holder.logger = before;
+    }
+    const line = lines.find((l) => l.includes("fraud flag action_failed not recorded")) ?? "";
+    for (const secret of ["Hannah", "Friday", w.owner.id])
+      expect(lines.join("\n")).not.toContain(secret);
+    expect(line).toContain(f.id);
+    expect(line).toContain("Failed query");
+    expect(line).toContain("connection terminated");
+  });
+
+  /** Runs the jobs at once: each waits, in this order, for the flag's row lock that this test holds and lets go. */
+  async function atOnce(flagId: string, jobs: (() => Promise<unknown>)[]) {
+    const running: Promise<PromiseSettledResult<unknown>[]>[] = [];
+    await db().transaction(async (tx) => {
+      await tx.select().from(fraudFlags).where(eq(fraudFlags.id, flagId)).for("update");
+      for (const [i, job] of jobs.entries()) {
+        running.push(Promise.allSettled([job()]));
+        await expect
+          .poll(
+            async () => {
+              const [waiting] = await db().execute<{ n: number }>(sql`
+                SELECT count(*)::int AS n FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'
+                   AND query ILIKE '%fraud_flags%'`);
+              return waiting?.n;
+            },
+            { timeout: 10_000 },
+          )
+          .toBe(i + 1);
+      }
+    });
+    return (await Promise.all(running)).flat();
+  }
+
+  it("[P5-14] two contact jobs for one flag at once give one notice", async () => {
+    const w = await world();
+    const support = await admin("support");
+    const f = await receiptFlag(w);
+    await contactFraudFlagShop(support, { flagId: f.id, message: "Please call us.", ip: IP });
+    const job = () => runFlagAction("contact", { flagId: f.id }, support, FIRST);
+    expect(await atOnce(f.id, [job, job])).toEqual([
+      { status: "fulfilled", value: { outcome: "shop_contacted", recipients: 1 } },
+      { status: "fulfilled", value: { skipped: "already-sent" } },
+    ]);
+    expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(1);
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+    });
+  });
+
+  it("[P5-14] a contact job against another one's failure: sent and contacted, or failed and not sent; a retry then sends it once", async () => {
+    const gone = await admin("support");
+    const support = await admin("support");
+    await db()
+      .update(adminMembers)
+      .set({ role: "finance" })
+      .where(eq(adminMembers.userId, gone.userId));
+    for (const first of ["send", "fail"] as const) {
+      const w = await world();
+      const f = await receiptFlag(w);
+      await contactFraudFlagShop(support, { flagId: f.id, message: "Please call us.", ip: IP });
+      const send = () => runFlagAction("contact", { flagId: f.id }, support, FIRST);
+      // This admin lost the role, so the job's only step at the flag is to record the failure.
+      const fail = () => runFlagAction("contact", { flagId: f.id }, gone, FINAL);
+      const settled = await atOnce(f.id, first === "send" ? [send, fail] : [fail, send]);
+      expect(settled.map((s) => s.status)).toEqual(
+        first === "send" ? ["fulfilled", "rejected"] : ["rejected", "fulfilled"],
+      );
+      const sent = first === "send";
+      expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(sent ? 1 : 0);
+      expect(await flagRow(f.id)).toMatchObject({
+        resolution: sent ? "shop_contacted" : "action_failed",
+        failedResolution: sent ? null : "shop_contacted",
+      });
+      if (sent) continue;
+      await retryFraudFlagAction(support, { flagId: f.id, sessionId: undefined, ip: IP });
+      await send();
+      expect(await noticesFor("fraud_review", w.owner.id)).toHaveLength(1);
+      expect(await flagRow(f.id)).toMatchObject({ resolution: "shop_contacted" });
+    }
   });
 });
 

@@ -144,6 +144,7 @@ export const FAILED_ACTION: Partial<Record<FraudResolution, string>> = {
   reversal_requested: "reversing the award",
   staff_suspension_requested: "suspending the team member",
   void_requested: "voiding the game",
+  shop_contacted: "sending the message to the shop",
 };
 
 export const REVERSAL_REASON_OPTIONS = [

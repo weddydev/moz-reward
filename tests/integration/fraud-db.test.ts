@@ -518,6 +518,78 @@ describe("[P4-08] fraud_flags_resolve_guard, per role (M8)", () => {
     }
   });
 
+  it("[P5-14] a contact that couldn't be delivered: the worker fails it only, the message and closing time stay, owner/support retry it as it was", async () => {
+    const boss = await admin("owner");
+    const support = await admin("support");
+    const moderator = await admin("moderator");
+    const message = "Please check receipt 1042.";
+    const f = await openFlag();
+    await resolveAs(boss, f.id, {
+      status: "confirmed",
+      resolution: "shop_contacted",
+      contactMessage: message,
+    });
+    const closedAt = (await flagRow(f.id))?.closedAt;
+    expect(closedAt).toBeInstanceOf(Date);
+    for (const resolution of ["reversed", "staff_suspended", "session_voided"] as const)
+      expect(await pgCode(() => asWorker(f.id, { resolution }))).toBe("42501");
+    await asWorker(f.id, { resolution: "action_failed" });
+    expect(await flagRow(f.id)).toMatchObject({
+      status: "confirmed",
+      resolution: "action_failed",
+      failedResolution: "shop_contacted",
+      contactMessage: message,
+      closedAt,
+    });
+    // The worker never puts it back, and a retry changes neither the action nor the message.
+    expect(await pgCode(() => asWorker(f.id, { resolution: "shop_contacted" }))).toBe("42501");
+    const retry = { status: "confirmed", resolution: "shop_contacted" } as const;
+    expect(await pgCode(() => resolveAs(moderator, f.id, retry))).toBe("42501");
+    expect(
+      await pgCode(() => resolveAs(support, f.id, { ...retry, contactMessage: "Another text." })),
+    ).toBe("42501");
+    expect(
+      await pgCode(() =>
+        resolveAs(support, f.id, { status: "confirmed", resolution: "reversal_requested" }),
+      ),
+    ).toBe("42501");
+    expect(await resolveAs(support, f.id, retry)).toHaveLength(1);
+    expect(await flagRow(f.id)).toMatchObject({
+      resolution: "shop_contacted",
+      failedResolution: null,
+      contactMessage: message,
+      closedAt,
+    });
+  });
+
+  it("[P5-14] a message stays with a failed contact only, never with another failed action (CHECK, as the table owner)", async () => {
+    const f = await openFlag();
+    const set = (failedResolution: "shop_contacted" | "void_requested" | null) => () =>
+      db()
+        .update(fraudFlags)
+        .set({
+          status: "confirmed",
+          resolution: "action_failed",
+          failedResolution,
+          contactMessage: "Hello.",
+        })
+        .where(eq(fraudFlags.id, f.id));
+    expect(await pgCode(set("void_requested"))).toBe("23514");
+    expect(await pgCode(set(null))).toBe("23514");
+    expect(await pgCode(set("shop_contacted"))).toBeUndefined();
+    // No outcome at all: the CHECK refuses it instead of passing on a NULL comparison.
+    const noOutcome = await openFlag();
+    for (const failedResolution of [null, "shop_contacted"] as const)
+      expect(
+        await pgCode(() =>
+          db()
+            .update(fraudFlags)
+            .set({ resolution: null, failedResolution, contactMessage: "Hello." })
+            .where(eq(fraudFlags.id, noOutcome.id)),
+        ),
+      ).toBe("23514");
+  });
+
   it("the worker stamps the alert once; evidence is beyond every runtime role's grant", async () => {
     const f = await openFlag();
     await asWorker(f.id, { alertedAt: new Date() });

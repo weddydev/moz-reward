@@ -1,6 +1,6 @@
 import "server-only";
 import { and, desc, eq, gte, lt, type SQL, sql } from "drizzle-orm";
-import type { FraudPendingResolution, FraudResolution } from "@/lib/fraud/flags";
+import type { FraudFailableResolution, FraudResolution } from "@/lib/fraud/flags";
 import type { PageCursor } from "@/lib/page-cursor";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
@@ -336,11 +336,11 @@ export async function requestedReversalReason(
   return row?.reason ?? null;
 }
 
-/** Pending → its outcome or `action_failed` (the guard allows nothing else to the worker). */
+/** Pending → its outcome or `action_failed`; an undelivered contact → `action_failed` (the guard allows no more). */
 export async function finishFlagAction(
   scope: SystemScope,
   flagId: string,
-  from: FraudPendingResolution,
+  from: FraudFailableResolution,
   to: FraudResolution,
   tx: Transaction,
 ): Promise<boolean> {

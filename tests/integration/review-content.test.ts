@@ -583,11 +583,25 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     expect(await evidence(approved)).toMatchObject({ listing: "active" });
     expect(await isPublic(held)).toEqual([false]);
     await decide(removed, "remove");
+    const heldCopies = () => storage.list(listingPublicPrefixOf({ id: held }));
+    await storage.put(
+      `${listingPublicPrefixOf({ id: held })}a1-320.webp`,
+      Buffer.from("x"),
+      "image/webp",
+    );
     await tick();
     const gone = { listing: null, pictures: 0, item: "new_seller decided" };
     expect(await evidence(approved)).toEqual(gone);
     expect(await evidence(removed)).toEqual({ ...gone, listing: "removed", pictures: 1 });
     expect(await rows()).toMatchObject({ n: 2 });
+    // The deleted listing's photo leaves the public bucket with the next hourly run; its own files wait their day.
+    await sweepUploads(sys, new Date(Date.now() + 60_000));
+    expect(await heldCopies()).toEqual([]);
+    expect(
+      await one(
+        sql`SELECT status, released_at IS NOT NULL AS released FROM uploads WHERE id = ${held}`,
+      ),
+    ).toEqual({ status: "ready", released: true });
   });
 
   it("[P5-13] a photo being saved while the switch goes off is kept for a moderator too", async () => {

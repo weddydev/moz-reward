@@ -3961,3 +3961,6 @@ Consequence / revisit when: a miss after 450 ms, or a gap over 65 ms before it, 
 ### 2027-01-01 — P5-12 step F: the origin certificate is retired in the repo first, on the host later
 Decision: `wip/P5-12-r3` removes the `origin-tls` role, its secrets, the mount, the origin-pull CA and the expiry alert; `infra/host/*` and `record_host_metric` (0019) stay until a later `harden.sh`.
 Why: the installed `moz-deploy` works with the old files and without them, so this release needs no host step and has no wrong order. Host code gone first would refuse the role that main's `deploy.yml` still sends; the function gone first would stop every release while the files are there.
+## 2027-01-01 — The last-owner triggers run as their helpers' owner (P5-14, fu-B-batch14, Badshah's lane)
+Decision: `shop_staff_keep_an_owner` and `admin_members_keep_an_owner` are SECURITY DEFINER, and no login role may call the helpers they use. Not chosen: a `pg_trigger_depth() > 0` test in the helpers, which would refuse the erasure and a customer's own deletion start (they ask outside a trigger).
+Consequence: an accept that answers `already_member` also uses up its link; no audit row for it (nothing on the team changes, and the invite itself records who and when).

@@ -1021,6 +1021,20 @@ describe("[P2-04] invitee: expiry, single use, account cases, accept", () => {
       kind: "join",
       shopId: shopA.id,
     });
+    // P5-14: that answer uses up the link, and the team row keeps its role and limit.
+    const used = await inviteRow(dup.inviteId);
+    expect(used.acceptedBy).toBe(again.user.id);
+    expect(used.acceptedAt).toBeInstanceOf(Date);
+    const [same] = await db().select().from(shopStaff).where(eq(shopStaff.id, again.row.id));
+    expect(same).toEqual(again.row);
+    expect(await readInvitePage({ token: dup.token, session: null, ip: IP })).toEqual({
+      kind: "closed",
+    });
+    expect(
+      await codeOf(() =>
+        acceptStaffInvite({ token: dup.token, session: fakeSession(again.user), ip: IP }),
+      ),
+    ).toBe("NOT_FOUND");
   });
 
   it("an admin account can't use an invite; the page shows it as closed", async () => {

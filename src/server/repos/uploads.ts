@@ -461,7 +461,8 @@ export async function listingPhotoStates(
  * listing change to write a sync job: an `active` listing whose time ran out since `since`, or one whose seller was
  * admin-blocked since then (an erased seller's photos go with the erasure job), or one whose seller an admin unblocked
  * since then (P4-04, FOLLOWUPS P4-01 H1: the unblock writes no listing change, so its copies come back here). The
- * hourly sweep re-syncs them.
+ * hourly sweep re-syncs them. Also every listing photo released since then (P5-14): the review account's clean-up
+ * (0169 `review_content_clean`) deletes listings in the database, which writes no job; the private files keep their day.
  * `since` is the sweep's watermark (P4-10: its last completed run, so any outage is covered); `deletePrefix` is
  * idempotent, so a repeat costs one list.
  */
@@ -479,7 +480,11 @@ export async function listingPhotosToResync(
            AND ((l.expires_at <= ${now.toISOString()}::timestamptz AND l.expires_at > ${since.toISOString()}::timestamptz)
                 OR (s.blocked_at IS NOT NULL AND s.blocked_at > ${since.toISOString()}::timestamptz)
                 OR EXISTS (SELECT 1 FROM ${accountBlocks} b
-                            WHERE b.user_id = l.seller_id AND b.unblocked_at > ${since.toISOString()}::timestamptz))`,
+                            WHERE b.user_id = l.seller_id AND b.unblocked_at > ${since.toISOString()}::timestamptz))
+        UNION
+        SELECT u.id FROM ${uploads} u
+         WHERE u.purpose = 'listing' AND u.released_at > ${since.toISOString()}::timestamptz
+           AND u.released_at <= ${now.toISOString()}::timestamptz`,
   );
   return [...rows].map((r) => r.id);
 }

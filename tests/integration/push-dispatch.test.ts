@@ -8,6 +8,8 @@ import { londonDate, londonInstant } from "@/lib/time";
 import { mintCustomerScope, mintShopScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import {
+  accounts,
+  adminMembers,
   announcements,
   shopNotices,
   customerProfiles,
@@ -36,15 +38,23 @@ import {
   type NotificationType,
 } from "@/server/notifications/types";
 import { transaction } from "@/server/repos/_base";
-import { claimPushDelivery, settlePushDelivery } from "@/server/repos/push-dispatch";
+import {
+  admitToPushCap,
+  claimPushDelivery,
+  insertPushDeliveries,
+  pendingPushDeliveries,
+  settlePushDelivery,
+} from "@/server/repos/push-dispatch";
 import type * as AlertModule from "@/server/security/alert";
 import { setNotificationCategory } from "@/server/services/notification-preferences";
 import { deliverPrivateOffer } from "@/server/services/private-offers";
 import {
+  makeAdmin,
   makeCustomerProfile,
   makeMembership,
   makeOffer,
   makeShop,
+  makeStaff,
   makeUser,
   setCustomerPhone,
 } from "@/server/testing/factories";
@@ -90,7 +100,7 @@ const keys = () => {
 };
 
 /** One signed-in browser of the user with a push subscription (its own session unless one is given). */
-async function device(userId: string, opts: { sessionId?: string } = {}) {
+async function device(userId: string, opts: { sessionId?: string; mfaVerified?: boolean } = {}) {
   const sessionId =
     opts.sessionId ??
     (
@@ -100,6 +110,7 @@ async function device(userId: string, opts: { sessionId?: string } = {}) {
           userId,
           token: `push_${newId()}`,
           expiresAt: new Date(Date.now() + 30 * 24 * HOUR),
+          mfaVerified: opts.mfaVerified ?? false,
         })
         .returning({ id: sessions.id })
     )[0]?.id;
@@ -320,6 +331,93 @@ describe("[P3-07] transactional push through the outbox (MUSTs 3, 10, 12)", () =
     );
     expect(await run(await onlyJob(ids), NOON)).toMatchObject({ sent: 0 });
     expect(pushedTo(phone.endpoint)).toEqual([]);
+  });
+});
+
+describe("[P5-14] a team account's session without its second factor gets no push", () => {
+  const TEAM = [
+    ["a shop owner", (userId: string, shopId: string) => makeStaff(shopId, userId, "owner")],
+    ["a team member", (userId: string, shopId: string) => makeStaff(shopId, userId, "staff")],
+    [
+      "a member who left the team",
+      (userId: string, shopId: string) => makeStaff(shopId, userId, "staff", { active: false }),
+    ],
+    ["an admin", (userId: string) => makeAdmin(userId, "support")],
+    [
+      "a removed admin",
+      async (userId: string) => {
+        await makeAdmin(userId, "support");
+        await db()
+          .update(adminMembers)
+          .set({ active: false })
+          .where(eq(adminMembers.userId, userId));
+      },
+    ],
+  ] as const;
+
+  it.each(TEAM)("%s: only the device whose session passed it", async (_who, join) => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    await join(userId, shop.id);
+    const passwordOnly = await device(userId);
+    const verified = await device(userId, { mfaVerified: true });
+    const { job } = await transactionalNotice(shop.id, [userId]);
+    expect(await run(job, NOON)).toMatchObject({ sent: 1 });
+    expect(pushedTo(passwordOnly.endpoint)).toEqual([]);
+    expect(pushedTo(verified.endpoint)).toHaveLength(1);
+  });
+
+  it("a customer's device gets it as before, whatever the session's second factor", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    const phones = [await device(userId), await device(userId, { mfaVerified: true })];
+    const { job } = await transactionalNotice(shop.id, [userId]);
+    expect(await run(job, NOON)).toMatchObject({ sent: 2 });
+    for (const p of phones) expect(pushedTo(p.endpoint)).toHaveLength(1);
+  });
+
+  it("an account with a password but no team row is a customer: it still gets push (decided 1 Jan)", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    await db().insert(accounts).values({ userId, providerId: "credential", accountId: userId });
+    const phone = await device(userId);
+    const { job } = await transactionalNotice(shop.id, [userId]);
+    expect(await run(job, NOON)).toMatchObject({ sent: 1 });
+    expect(pushedTo(phone.endpoint)).toHaveLength(1);
+  });
+
+  it("asked again at the send and for the marketing cap: a waiting delivery isn't live, and no place is used", async () => {
+    const shop = await makeShop();
+    const userId = await member(shop.id);
+    await makeStaff(shop.id, userId, "staff");
+    await device(userId, { mfaVerified: true });
+    const secondFactor = (mfaVerified: boolean) =>
+      db().update(sessions).set({ mfaVerified }).where(eq(sessions.userId, userId));
+    const { ids } = await transactionalNotice(shop.id, [userId]);
+    const notificationId = ids[0] ?? "";
+    const cap = (id: string) =>
+      transaction(SYSTEM, (tx) =>
+        admitToPushCap(SYSTEM, tx, { userId, notificationId: id, shopId: shop.id, now: NOON }),
+      );
+    const live = async () =>
+      (
+        await pendingPushDeliveries(SYSTEM, {
+          notificationIds: [notificationId],
+          after: null,
+          limit: 10,
+          now: NOON,
+        })
+      ).map((d) => d.live);
+    await transaction(SYSTEM, (tx) =>
+      insertPushDeliveries(SYSTEM, tx, [{ notificationId, userId }], NOON),
+    );
+    expect(await live()).toEqual([true]);
+    await secondFactor(false);
+    expect(await live()).toEqual([false]);
+    expect(await cap(newId())).toBe(false);
+    await secondFactor(true);
+    expect(await live()).toEqual([true]);
+    expect(await cap(newId())).toBe(true);
   });
 });
 

@@ -50,9 +50,18 @@ function Section({
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+/** One `<dl>` pair; `wide` takes both columns (on this `div` itself: a second one around it breaks the list, axe). */
+function Fact({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className={`flex min-w-0 flex-col gap-0.5 ${wide ? "sm:col-span-2" : ""}`}>
       <dt className="text-small text-ink-2">{label}</dt>
       <dd className="[overflow-wrap:anywhere]">{children}</dd>
     </div>
@@ -253,13 +262,11 @@ export default async function AdminFraudFlagPage({
             ) : null}
             {flag.closedAt ? <Fact label="Closed">{formatDateTime(flag.closedAt)}</Fact> : null}
             {flag.contactMessage ? (
-              <div className="sm:col-span-2">
-                <Fact label="Message to the shop">
-                  <span className="whitespace-pre-line" data-testid="fraud-contact-message">
-                    {flag.contactMessage}
-                  </span>
-                </Fact>
-              </div>
+              <Fact label="Message to the shop" wide>
+                <span className="whitespace-pre-line" data-testid="fraud-contact-message">
+                  {flag.contactMessage}
+                </span>
+              </Fact>
             ) : null}
           </dl>
         </Section>

@@ -832,7 +832,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
       return NextResponse.json({ ok: true });
     }
     case "fraud-flags": {
-      // P4-08: a shop, the customer's real approved visit and games, and four flags about them (one action_failed).
+      // P4-08: a shop, the customer's real approved visit and games, and five flags about them (two action_failed).
       const parsed = fraudFlagsInput.safeParse(body);
       if (!parsed.success) return invalid();
       return NextResponse.json(await seedFraudFlags(parsed.data));
