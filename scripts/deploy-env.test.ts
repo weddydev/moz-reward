@@ -1269,22 +1269,42 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
     const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rollback-"));
     try {
       mkdirSync(path.join(dir, "infra", "deploy"), { recursive: true });
+      const infra = (...p: string[]) => readFileSync(path.join(root, "infra", ...p), "utf8");
+      // What the host itself says, and the page itself: a change to either fails here.
+      const refusal =
+        /die "(synthetic \$env: the maintenance page is on[^"]*)"/.exec(
+          infra("host", "moz-deploy"),
+        )?.[1] ?? "";
+      expect(refusal).not.toBe("");
+      const page = infra("caddy", "maintenance", "index.html");
       /** The step, with `ssh` and `curl` answering as given; `calls` is what was asked of the host. */
       const rollback = (
         env: string,
-        o: { maintenance?: string; curl?: string; fails?: string; code?: number },
+        o: {
+          maintenance?: string;
+          hostMaintenance?: boolean;
+          curl?: string;
+          page?: string;
+          fails?: string;
+          code?: number;
+        },
       ) => {
         const settings = `APP_HOST=s.example\nMAINTENANCE=${o.maintenance ?? "off"}\n`;
         writeFileSync(path.join(dir, "infra", "deploy", `${env}.env`), settings);
         const fakes = [
-          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"; }',
-          "curl() { printf '%s' \"$CURL\"; }",
+          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"',
+          '  case "${!#}" in synthetic*) [ "$HOST_MAINTENANCE" != on ] || { echo "$REFUSAL" >&2; return 1; } ;; esac; }',
+          'curl() { while [ $# -gt 0 ]; do [ "$1" != -o ] || printf \'%s\' "$PAGE" > "$2"; shift; done',
+          "  printf 'HTTP/2 %s\\r\\nretry-after: 3600\\r\\n\\r\\n' \"$CURL\"; }",
           "sleep() { :; }",
         ].join("\n");
         const vars = {
           ...{ ENV: env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, VPS_HOST: "h.example" },
           ...{ DEPLOY_SSH_KEY: "k", CURL: o.curl ?? "200", FAILS: o.fails ?? "" },
           CODE: String(o.code ?? 1),
+          HOST_MAINTENANCE: o.hostMaintenance ? "on" : "off",
+          REFUSAL: `moz-deploy: ${refusal.replace("$env", env)}`,
+          PAGE: o.page ?? "",
         };
         const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
           cwd: dir,
@@ -1324,11 +1344,27 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
       expect(lost.out).toContain("the rollback may have worked");
       expect(lost.out).toContain("moz-deploy status staging");
       expect(run).toContain("-o ServerAliveInterval=30 ");
-      // Before launch production shows the maintenance page (503); the host refuses the synthetic checks then.
-      const before = rollback("production", { maintenance: "on", curl: "503" });
+      // Before launch production shows the maintenance page (503); the host says so and runs no synthetic check.
+      const closed = { hostMaintenance: true, curl: "503", page };
+      const before = rollback("production", { ...closed, maintenance: "on" });
       expect(before.status, before.out).toBe(0);
-      expect(before.calls).toEqual(["rollback production"]);
-      expect(rollback("production", { maintenance: "on", curl: "200" }).status).toBe(1);
+      expect(before.calls).toEqual(["rollback production", "synthetic production"]);
+      expect(before.out).toContain("both web replicas answered ready on the host");
+      // 548: main's production.env may be ahead of the host; the host's answer counts.
+      const notYetOpened = rollback("production", { ...closed, maintenance: "off" });
+      expect(notYetOpened.status, notYetOpened.out).toBe(0);
+      const notYetClosed = rollback("production", { maintenance: "on" });
+      expect(notYetClosed.status, notYetClosed.out).toBe(0);
+      // 549: another 503 is not the maintenance page; nor do the page and the host contradict each other.
+      for (const bad of [
+        { ...closed, page: "<h1>503 Service Unavailable</h1>" },
+        { ...closed, curl: "200" },
+        { ...closed, hostMaintenance: false },
+      ]) {
+        const r = rollback("production", bad);
+        expect(r.status, r.out).toBe(1);
+        expect(r.out).toContain("::error::the rollback is done, but");
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

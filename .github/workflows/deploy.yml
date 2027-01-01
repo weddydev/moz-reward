@@ -471,8 +471,8 @@ jobs:
             infra/host/known_hosts
             infra/deploy
           sparse-checkout-cone-mode: false
-      # Then the smoke, as after a deploy: the public hostname answers (before launch production's is the maintenance
-      # page, 503) and the synthetic checks pass. Red there means: rolled back, but still broken.
+      # Then the smoke, as after a deploy: the public hostname answers and the synthetic checks pass; while the host has
+      # the maintenance page on, that page shows instead. Red there means: rolled back, but still broken.
       - name: moz-deploy rollback, then its smoke
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -496,20 +496,28 @@ jobs:
           echo "::notice::rolled back; a second rollback returns to the release just left (RUNBOOK §5)"
           broken() { echo "::error::the rollback is done, but $*"; exit 1; }
           host=$(sed -n 's/^APP_HOST=//p' "infra/deploy/$ENV.env")
-          maintenance=$(sed -n 's/^MAINTENANCE=//p' "infra/deploy/$ENV.env")
-          expected=200
-          if [ "$ENV" = production ] && [ "$maintenance" = on ]; then expected=503; fi
+          # Open (ready, 200) or closed (the maintenance page itself, not just any 503): the host says which one is right,
+          # not main's production.env, which may be ahead of it.
+          ready="https://$host/api/health/ready"
           code=""
           for i in $(seq 1 20); do
-            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://$host/api/health/ready") || true
-            [ "$code" = "$expected" ] && break
-            [ "$i" = 20 ] && broken "https://$host/api/health/ready answers ${code:-nothing}, expected $expected"
+            : > "$d/page"
+            head=$(curl -sS --max-time 15 -D - -o "$d/page" "$ready" | tr -d '\r') || true
+            code=$(printf '%s\n' "$head" | sed -n '1s/^HTTP\/[0-9.]* \([0-9]*\).*/\1/p')
+            [ "$code" = 200 ] && break
+            [ "$code" = 503 ] && grep -qi '^retry-after: 3600$' <<< "$head" &&
+              grep -q '<title>Moz Rewards — coming soon</title>' "$d/page" && break
+            [ "$i" = 20 ] && broken "$ready answers ${code:-nothing}: not ready, and not the maintenance page"
             sleep 6
           done
-          echo "https://$host/api/health/ready: $code"
-          if [ "$expected" = 200 ]; then
-            rc=0; host_run "synthetic $ENV" || rc=$?
-            # 255 is ssh's own: no answer from the host (KI-252), so nothing was checked.
-            [ "$rc" != 255 ] || broken "the synthetic checks didn't run: could not reach the host over SSH"
-            [ "$rc" = 0 ] || broken "a synthetic check fails (log above)"
+          echo "$ready: $code"
+          rc=0; host_run "synthetic $ENV" 2>&1 | tee "$d/said" || rc=$?
+          # 255 is ssh's own: no answer from the host (KI-252), so nothing was checked.
+          [ "$rc" != 255 ] || broken "the synthetic checks didn't run: could not reach the host over SSH"
+          if [ "$rc" != 0 ] && grep -qF "synthetic $ENV: the maintenance page is on" "$d/said"; then
+            [ "$code" = 503 ] || broken "the host has the maintenance page on, yet $ready answers $code"
+            echo "::notice::the maintenance page is on, so no synthetic checks; both web replicas answered ready on the host (the rollback fails otherwise)"
+            exit 0
           fi
+          [ "$code" = 200 ] || broken "$ready shows the maintenance page, yet the host has it off"
+          [ "$rc" = 0 ] || broken "a synthetic check fails (log above)"
