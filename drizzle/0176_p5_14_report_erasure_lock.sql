@@ -2,9 +2,13 @@
 -- their id from the reports and items it finds; a report sent in that instant waited on its foreign key only and was
 -- then stored with the erased person's id. moderation_report now takes KEY SHARE on the reporter's and the reported
 -- person's users rows, in id order, before it writes, and answers 'gone' if either is erased (as 0085 did for feedback).
+-- * moderation_open_on_sight takes the same lock on the person it opens an item about; a listing then answers 'gone',
+--   a seller 'not_found', as both do after an erasure. The rest of its body is 0129's.
 -- * Locking needs UPDATE on a column and an UPDATE policy's USING: moz_moderation gets UPDATE (id) with WITH CHECK
 --   (false), so its definers can lock the row and no statement can change it. The rest of the body is 0129's.
 -- * 0143's rule: a role that holds a write grant on users may run the sealed account's lookup, so its trigger never fails.
+-- * Never in one release with 0173: that locks ledger_entries and this waits for users, and pending migrations run in
+--   one transaction. 0173 goes live with an earlier release.
 -- contract: none needed (same signature, owner, grants and answers; one policy that refuses every update).
 SET lock_timeout = '5s';--> statement-breakpoint
 GRANT SELECT (id, erased_at), UPDATE (id) ON users TO moz_moderation;--> statement-breakpoint
@@ -131,5 +135,66 @@ BEGIN
     RETURN;
   END IF;
   RETURN QUERY SELECT 'ok'::text, v_report, v_item;
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.moderation_open_on_sight(p_kind text, p_listing uuid, p_seller_code text, p_item_id uuid)
+RETURNS TABLE (outcome text, item_id uuid)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+#variable_conflict use_column
+DECLARE
+  v_target uuid;
+  v_subject uuid;
+  v_status text;
+  v_item uuid;
+BEGIN
+  IF public.app_admin_role() IS NULL OR public.app_admin_role() NOT IN ('owner', 'moderator')
+     OR public.app_user_id() IS NULL THEN
+    RAISE EXCEPTION 'moderation_open_on_sight: admin Owner or Moderator only' USING ERRCODE = '42501';
+  END IF;
+  IF p_item_id IS NULL OR p_kind IS NULL OR p_kind NOT IN ('listing', 'seller')
+     OR (p_kind = 'listing' AND (p_listing IS NULL OR p_seller_code IS NOT NULL))
+     OR (p_kind = 'seller' AND (p_seller_code IS NULL OR p_listing IS NOT NULL)) THEN
+    RAISE EXCEPTION 'moderation_open_on_sight: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  IF p_kind = 'listing' THEN
+    SELECT l.id, l.seller_id, l.status::text INTO v_target, v_subject, v_status
+      FROM public.listings l WHERE l.id = p_listing;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::uuid;
+      RETURN;
+    END IF;
+    IF v_status = 'removed' THEN
+      RETURN QUERY SELECT 'gone'::text, NULL::uuid;
+      RETURN;
+    END IF;
+  ELSE
+    SELECT s.user_id INTO v_target FROM public.marketplace_sellers s
+     WHERE p_seller_code ~ '^[0-9a-hjkmnp-tv-z]{12}$' AND s.seller_code = p_seller_code;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT 'not_found'::text, NULL::uuid;
+      RETURN;
+    END IF;
+    v_subject := v_target;
+  END IF;
+  -- The account stays as it is until the item is stored: an erasure that came first has finished by now.
+  IF v_subject IS NOT NULL THEN
+    PERFORM 1 FROM public.users u WHERE u.id = v_subject AND u.erased_at IS NULL FOR KEY SHARE;
+    IF NOT FOUND THEN
+      RETURN QUERY SELECT (CASE WHEN p_kind = 'listing' THEN 'gone' ELSE 'not_found' END)::text, NULL::uuid;
+      RETURN;
+    END IF;
+  END IF;
+  INSERT INTO public.moderation_items AS i (id, kind, target_id, subject_user_id, source, opened_at, sla_due_at)
+  VALUES (p_item_id, p_kind::public.moderation_item_kind, v_target, v_subject, 'on_sight', now(),
+          now() + interval '48 hours')
+  ON CONFLICT (kind, target_id) WHERE status = 'open' DO NOTHING
+  RETURNING i.id INTO v_item;
+  IF v_item IS NULL THEN
+    SELECT i.id INTO v_item FROM public.moderation_items i
+     WHERE i.kind = p_kind::public.moderation_item_kind AND i.target_id = v_target AND i.status = 'open';
+    RETURN QUERY SELECT 'open'::text, v_item;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT 'ok'::text, v_item;
 END;
 $$;

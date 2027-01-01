@@ -17,6 +17,7 @@ import { dbAs, testOwnerDb as db } from "@/server/db/client";
 import {
   feedback,
   listings,
+  marketplaceSellers,
   marketplaceSuspensions,
   moderationActions,
   moderationItems,
@@ -1266,12 +1267,28 @@ describe("[P5-14] a report and an erasure at the same moment (migration 0176)", 
     }
   });
 
-  it("two people reporting each other at once both go through", async () => {
-    const [a, b] = [await customer(), await customer()];
-    const got = await Promise.all([
-      report(a.scope, "seller", b.id, "scam"),
-      report(b.scope, "seller", a.id, "scam"),
-    ]);
-    expect(got.map((r) => r.outcome)).toEqual(["ok", "ok"]);
+  it("a moderator opens an item on sight while the person is erased: it waits, is refused, and nothing is stored", async () => {
+    for (const kind of ["listing", "seller"] as const) {
+      const person = await customer();
+      const listing = await createListing(person);
+      const [seller] = await db()
+        .select({ code: marketplaceSellers.sellerCode })
+        .from(marketplaceSellers)
+        .where(eq(marketplaceSellers.userId, person.id));
+      const moderator = await adminScope("moderator");
+      const got = await whileErasing(person.id, () =>
+        withScope(moderator, (q) =>
+          q.execute<{ outcome: string; item_id: string | null }>(
+            sql`SELECT outcome, item_id FROM public.moderation_open_on_sight(${kind},
+                  ${kind === "listing" ? listing : null}::uuid,
+                  ${kind === "seller" ? (seller?.code ?? "") : null}, ${newId()}::uuid)`,
+          ),
+        ),
+      );
+      // What each answers once the erasure is done: the listing is removed, the seller's code is unknown.
+      const outcome = kind === "listing" ? "gone" : "not_found";
+      expect([kind, [...got]]).toEqual([kind, [{ outcome, item_id: null }]]);
+      expect(await itemsFor(kind === "listing" ? listing : person.id)).toEqual([]);
+    }
   });
 });

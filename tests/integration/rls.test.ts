@@ -412,6 +412,21 @@ describe("[P0-20] catalog: every table has RLS enabled, forced and a policy, unl
       { cmd: "SELECT", with_check: null },
       { cmd: "UPDATE", with_check: "false" },
     ]);
+    const u = await makeUser();
+    const as = (q: ReturnType<typeof sql>) =>
+      db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL ROLE moz_moderation`);
+        return [...(await tx.execute<{ id: string }>(q))].map((r) => r.id);
+      });
+    // It can lock the row (the definers' FOR KEY SHARE) and change nothing, not even id to itself.
+    expect(await as(sql`SELECT id FROM users WHERE id = ${u.id}::uuid FOR KEY SHARE`)).toEqual([
+      u.id,
+    ]);
+    for (const q of [
+      sql`UPDATE users SET id = id WHERE id = ${u.id}::uuid`,
+      sql`UPDATE users SET erased_at = now() WHERE id = ${u.id}::uuid`,
+    ])
+      expect(await pgCode(() => as(q))).toBe("42501");
   });
 });
 
