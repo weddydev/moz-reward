@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-01 — P5-14: which older commits an automatic deploy leaves out (W6 39, lane A)
+Decision: an automatic staging deploy is skipped when a newer commit on main has a green CI run, not "unless it is main's head". Why: a newer commit whose run is red, cancelled or still going would otherwise hold back a good commit, and nothing would be deployed at all. Consequence: the newer commit's own Deploy has to succeed; if it failed, that one is re-run (RUNBOOK §4).
+
 ## 2027-01-01 — P5-14: the owner's code for phone numbers, on invites too (follow-up 105, lane A)
 Decision: (1) sending an invite that carries "Can see customers' phone numbers" again needs the owner's fresh code, like sending it the first time. (2) An accepted code stands until a team change uses it, so correcting another field in the form doesn't ask for a second one. (3) A code is for one of two purposes, a change of the owner role (`staff-role`) or phone numbers (`staff-reveal`), and never does the other; a page opened before this release sends none and gets `staff-role`, until the purpose is required one release later.
 Why: the second email hands out the same access as the first. A code works once, so asking again after a typo would mean waiting for the next one. Consequence: turning the permission off, or an invite without it, asks for nothing.

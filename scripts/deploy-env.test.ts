@@ -832,15 +832,22 @@ describe("[P0-15] deploy env files", () => {
         return git("rev-parse", "HEAD");
       }) as [string, string];
       git("update-ref", "refs/remotes/origin/main", newer);
+      // Built on `older` too, but not on main (a run GitHub lists under main by mistake, a rewritten branch).
+      git("checkout", "-q", "--detach", older);
+      git("commit", "-q", "--allow-empty", "--no-verify", "-m", "elsewhere");
+      const elsewhere = git("rev-parse", "HEAD");
+      const asked = path.join(dir, "asked");
+      let said = "";
       /** The step for a finished CI run of `sha`, while `green` is what the API lists (null: it doesn't answer). */
       const resolve = (sha: string, green: string[] | null, event = "workflow_run") => {
         const output = path.join(dir, "output");
         writeFileSync(output, "");
-        const gh = `gh() { case "$*" in *head_sha=*) echo 1 ;; *) ${green ? 'printf "%s\\n" $GREEN' : "return 1"} ;; esac; }`;
+        const gh = `gh() { printf '%s\\n' "$*" >> "$ASKED"; case "$*" in *head_sha=*) echo 1 ;; *) ${green ? 'printf "%s\\n" $GREEN' : "return 1"} ;; esac; }`;
         const env = {
           ...process.env,
           ...{ EVENT: event, RUN_SHA: sha, IN_SHA: sha, IN_ENV: "staging", IN_ACTION: "deploy" },
           ...{ REPO: "o/r", GITHUB_OUTPUT: output, GREEN: (green ?? []).join(" ") },
+          ASKED: asked,
         };
         const r = spawnSync(findBash(), ["-c", `${gh}\n${run}`], {
           cwd: dir,
@@ -848,13 +855,22 @@ describe("[P0-15] deploy env files", () => {
           env,
         });
         expect(r.status, r.stdout + r.stderr).toBe(0);
+        said = r.stdout;
         return /^action=(.*)$/m.exec(readFileSync(output, "utf8"))?.[1];
       };
       expect(resolve(older, [newer, older])).toBe("skip");
+      expect(said).toContain(`${newer} is green`);
+      expect(said).toContain("if its Deploy failed, re-run that one");
+      // KI-138: GitHub's `status=` index leaves finished green runs out for a while; the conclusion is read here.
+      const query = readFileSync(asked, "utf8");
+      expect(query).toContain("per_page=100");
+      expect(query).not.toContain("status=");
+      expect(query).toContain('select(.conclusion == "success")');
       // The newest green one, a newer one that isn't green, a commit this checkout doesn't know, no answer.
       expect(resolve(newer, [newer, older])).toBe("deploy");
       expect(resolve(older, [older])).toBe("deploy");
       expect(resolve(older, ["f".repeat(40), older])).toBe("deploy");
+      expect(resolve(older, [elsewhere, older])).toBe("deploy");
       expect(resolve(older, null)).toBe("deploy");
       // An older commit on purpose: the dispatch.
       expect(resolve(older, [newer, older], "workflow_dispatch")).toBe("deploy");
@@ -869,7 +885,9 @@ describe("[P0-15] deploy env files", () => {
   it("[P5-14] deploy.yml: a rollback is checked afterwards (W6 39)", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { name?: string; run?: string; with?: Record<string, string> };
-    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const { jobs } = parse(text) as {
+      jobs: Record<string, { steps?: Step[]; "timeout-minutes"?: number }>;
+    };
     const steps = jobs["rollback"]?.steps ?? [];
     expect(steps[0]?.with?.["sparse-checkout"]).toContain("infra/deploy");
     const run = steps.find((s) => s.name?.startsWith("moz-deploy rollback"))?.run ?? "exit 9";
@@ -879,18 +897,19 @@ describe("[P0-15] deploy env files", () => {
       /** The step, with `ssh` and `curl` answering as given; `calls` is what was asked of the host. */
       const rollback = (
         env: string,
-        o: { maintenance?: string; curl?: string; fails?: string },
+        o: { maintenance?: string; curl?: string; fails?: string; code?: number },
       ) => {
         const settings = `APP_HOST=s.example\nMAINTENANCE=${o.maintenance ?? "off"}\n`;
         writeFileSync(path.join(dir, "infra", "deploy", `${env}.env`), settings);
         const fakes = [
-          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ]; }',
+          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"; }',
           "curl() { printf '%s' \"$CURL\"; }",
           "sleep() { :; }",
         ].join("\n");
         const vars = {
           ...{ ENV: env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, VPS_HOST: "h.example" },
           ...{ DEPLOY_SSH_KEY: "k", CURL: o.curl ?? "200", FAILS: o.fails ?? "" },
+          CODE: String(o.code ?? 1),
         };
         const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
           cwd: dir,
@@ -911,6 +930,13 @@ describe("[P0-15] deploy env files", () => {
         expect(r.status).toBe(1);
         expect(r.out).toContain("::error::the rollback is done, but");
       }
+      // ssh's own 255 says nothing about the release: the host wasn't reached (KI-252), so nothing was checked.
+      const unreached = rollback("staging", { fails: "synthetic staging", code: 255 });
+      expect(unreached.status).toBe(1);
+      expect(unreached.out).toContain("could not reach the host");
+      expect(unreached.out).not.toContain("a synthetic check fails");
+      expect(run).toContain("-o ConnectionAttempts=6 ");
+      expect(jobs["rollback"]?.["timeout-minutes"]).toBe(30);
       // A rollback that failed is not smoked.
       const failed = rollback("staging", { fails: "rollback staging" });
       expect(failed.status).toBe(1);

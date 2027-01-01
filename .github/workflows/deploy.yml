@@ -106,13 +106,15 @@ jobs:
           fi
           # Staging never goes back by itself: a re-run (or slow) CI of an older commit arrives here after a newer one
           # was deployed. A newer main commit with a green CI has its own Deploy, which holds this commit too. An older
-          # one on purpose: the dispatch. No answer from the API: deploy, as before.
+          # one on purpose: the dispatch. No answer from the API: deploy, as before. The conclusion is judged by jq,
+          # never by `status=` (KI-138).
           if [ "$EVENT" = workflow_run ]; then
-            green_shas=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=50" --jq '.workflow_runs[].head_sha') ||
+            green_shas=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=100" --jq '.workflow_runs[] | select(.conclusion == "success") | .head_sha') ||
               { echo "::warning::could not list the green CI runs; not checked for a newer one"; green_shas=""; }
             for newer in $green_shas; do
-              if [ "$newer" != "$sha" ] && git merge-base --is-ancestor "$sha" "$newer" 2>/dev/null; then
-                echo "::notice::$sha is not deployed: the newer $newer is green and has its own Deploy"
+              if [ "$newer" != "$sha" ] && git merge-base --is-ancestor "$sha" "$newer" 2>/dev/null &&
+                git merge-base --is-ancestor "$newer" origin/main; then
+                echo "::notice::$sha is not deployed: the newer $newer is green and has its own Deploy; if its Deploy failed, re-run that one"
                 action=skip
                 break
               fi
@@ -425,7 +427,7 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.action == 'rollback'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     concurrency:
       group: deploy-${{ needs.resolve.outputs.env }}
       cancel-in-progress: false
@@ -452,7 +454,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           host_run() {
             ssh -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-              -o UserKnownHostsFile="$GITHUB_WORKSPACE/infra/host/known_hosts" -o ConnectTimeout=20 \
+              -o UserKnownHostsFile="$GITHUB_WORKSPACE/infra/host/known_hosts" -o ConnectTimeout=20 -o ConnectionAttempts=6 \
               "deploy@$VPS_HOST" "$1" < /dev/null
           }
           host_run "rollback $ENV"
@@ -471,5 +473,8 @@ jobs:
           done
           echo "https://$host/api/health/ready: $code"
           if [ "$expected" = 200 ]; then
-            host_run "synthetic $ENV" || broken "a synthetic check fails (log above)"
+            rc=0; host_run "synthetic $ENV" || rc=$?
+            # 255 is ssh's own: no answer from the host (KI-252), so nothing was checked.
+            [ "$rc" != 255 ] || broken "the synthetic checks didn't run: could not reach the host over SSH"
+            [ "$rc" = 0 ] || broken "a synthetic check fails (log above)"
           fi
