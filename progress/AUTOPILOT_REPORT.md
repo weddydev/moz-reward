@@ -37,21 +37,29 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **Production runs `v0.1.3` since 22:58**, still behind the maintenance page: backups now raise alerts, and a deploy notices a worker that doesn't stay up. Every check passed, staging untouched
 - Audit of everything that still keeps P5 open (`docs/plans/p5-close.md`, comes with `wip/fu-A-closing`)
 - **Production's last tests behind the closed page passed (step 7.6):** the test alert fired and was cleared by a real backup; rolled back to the older version and forward again, both healthy
+- The twice-weekly full test run was cut off by its time limit again and again; its parts are now evenly split (`wip/fu-A-nightly`, goes out with a release). Seen on GitHub at its next run
+- Drafts on main: the release paper, the client's acceptance script (41 steps), the launch-day list, a new README, and what each launch step must survive
+- The server's security settings read and logged as evidence: as promised, three small differences noted
+- Staging's and production's secrets kept apart: built and security-checked, lands tonight; then Badshah has 10 minutes (H-149)
+- **The client's acceptance script was walked on a local copy of the app, all four roles: everything works.** Five small faults on the screens were found and are being fixed, the worst a cut-off Approve button
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none
+- For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
 - **May the launch-day and client lines (T-2, T-24, T-26, T-28, T-29) move to a launch list, so that P5-14 and phase 5 can close before the launch?** Today P5-14 needs "no temporary line open", and some of those close only at the launch itself, which needs P5-14. Suggested: yes. Nothing changed yet
 - **T-23, T-32 and T-33 still say that staging gets reset and leaves demo mode; your rule of 28 Dec says that staging stays as it is.** Suggested: the rule wins, the three lines are closed. Nothing changed yet
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
+- **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
+- **Private repository on GitHub's free plan: its protected secret areas stop working there, so every deploy would stop.** GitHub Pro (about 4 dollars a month) just before the repository goes private? Suggested: yes (question 21 in HUMAN_TASKS once the branch lands)
+- Resending an admin invite without a fresh code (line 514), deleting finished upload records after 30 days (112), a one-day limit for removed photos on the image network (117): suggested yes to all three, nothing built
 ### Awaiting sign-off
 - none
 
 ## Lane B · Badshah
-Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
+Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say stop)
 ### Summary
 - **Google's reviewers' account (W7) is live on staging since 22:16**, switched off. In work: six follow-ups, their last review notes are being fixed
 ### Done
@@ -63,6 +71,8 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review passed; one medium point to fix: kept pictures stop being public at once)
 - Four of the seven agreed follow-ups built: tighter database rights, a used invite link really closes, a second lock on the emergency admin (`49df7517`, not live, in review)
 - **W7 is live on staging and checked signed out** (22:16); signed-in pages and Sentry are not checked. All six agreed follow-ups are built
+- **The six follow-ups are live on staging since 23:37**, checked signed out
+- H-154 done with Badshah up to its last step: production has a new Google secret
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

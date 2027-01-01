@@ -1,3 +1,20 @@
+## 2027-01-02 (00:18 IST) — lane A — the client's acceptance script walked on a local production build
+
+- 40 of 41 steps (C13 needs a phone): customer and staff at phone size, owner and admin at 1280 px; all work, 26 steps reworded to match the real screens (`1160b67a8`).
+- Faults found, being fixed on `wip/fu-A-uatfix`: **Approve** cut off on Requests at 1280 px and below, the Settings map blank when reached by the menu, a postcode field too narrow, an internal note on the programme page, a tile label broken inside a word.
+
+## 2027-01-01 (23:39 IST) — lane B — six follow-ups live on staging
+
+- 107, 183, 108, 397, 494, 307 with all review notes: merge `f4fb695e`, CI 53169141800 and main's 53176220958 green, Deploy 53177249222 success 23:37.
+- `gate:task P5-14`: FAIL on 2 of 200 browser tests, all other steps PASS (unit 7936, integration 9890). Alone: `review-sheet` offline 3 of 3; `overlays` toast red 3 of 3 under load (30 s limit), green alone in 22.6 s with more time. Test faults, fix on `wip/fu-B-after1`.
+- Staging signed out: 23 addresses as expected. NOT VERIFIED: signed-in pages, Sentry.
+- H-154 steps 1 and 2 done with Badshah (22:21).
+
+## 2027-01-01 (23:30 IST) — lane A — host evidence read on the server (C-229, C-315)
+
+- Read-only SSH: firewall, sshd, fail2ban, automatic updates, log ages, swap, container limits, database roles match SECURITY; rows 7.12, 7.13, 11.1 to 11.5, 11.9, 11.12 and COMPLIANCE 2.6-22 are evidence now (`a7f3e35dc`, report tests 13 of 13).
+- Worse than the docs, all LOW: host clock is UTC (the 04:30 restart is 05:30 UK in summer), journal reaches back to 24 Dec only, Caddy's log roll can slip a few days.
+
 ## 2027-01-01 (23:18 IST) — lane A — production v0.1.3, test alert, rollback proof (7.6 done)
 
 - Deploy 53172513097 of `44b36b9ee` (tag `v0.1.3`) success 22:58: nine containers, 0 errors, 0 restarts, no published port, app 503 with Retry-After, `stats.` at Access, website 200.
