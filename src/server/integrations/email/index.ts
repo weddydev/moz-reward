@@ -197,7 +197,9 @@ const mailjetProvider = (apiKey: string): EmailProvider => ({
         ],
       },
     );
-    const answer: unknown = await res.json().catch(() => null);
+    const answer: unknown = await res.json().catch(() => {
+      throw new EmailProviderError("mailjet", "unreadable answer");
+    });
     // Its error text can quote the recipient: only the fact is kept.
     if (!mailjetAnswer.safeParse(answer).success)
       throw new EmailProviderError("mailjet", "not accepted");

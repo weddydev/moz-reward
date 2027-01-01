@@ -105,17 +105,22 @@ describe("[P0-19] email failover (ARCHITECTURE §10: Resend → Brevo failover i
       [
         "a message it refused",
         '{"Messages":[{"Status":"error","Errors":[{"ErrorMessage":"owner@example.test"}]}]}',
+        "not accepted",
       ],
-      ["no message at all", '{"Messages":[]}'],
-      ["something that isn't JSON", "<html>"],
-    ])("a 200 with %s is a failure, and says nothing of the recipient", async (_label, answer) => {
-      stubProviderApis(200, [], answer);
-      const err: unknown = await emailProvider("mailjet", "key:secret")
-        .send(MAIL)
-        .catch((e: unknown) => e);
-      expect(err).toMatchObject({ provider: "mailjet", reason: "not accepted" });
-      expect(String(err)).not.toContain("owner@");
-    });
+      ["no message at all", '{"Messages":[]}', "not accepted"],
+      // It may have taken the mail, so a retry can send it twice: the log must say which case it was.
+      ["something that isn't JSON", "<html>", "unreadable answer"],
+    ])(
+      "a 200 with %s is a failure, and says nothing of the recipient",
+      async (_label, answer, reason) => {
+        stubProviderApis(200, [], answer);
+        const err: unknown = await emailProvider("mailjet", "key:secret")
+          .send(MAIL)
+          .catch((e: unknown) => e);
+        expect(err).toMatchObject({ provider: "mailjet", reason });
+        expect(String(err)).not.toContain("owner@");
+      },
+    );
 
     it("its daily limit (429) is a loggable reason", async () => {
       stubProviderApis(429);
