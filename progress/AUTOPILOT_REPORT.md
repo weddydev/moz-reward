@@ -61,7 +61,7 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 ## Lane B · Badshah
 Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 ### Summary
-- In work: Google's reviewers' account (W7): all five parts built, left are one speed try, the deploy setting and the last checks
+- **Google's reviewers' account (W7) is live on staging since 22:16**, switched off. In work: six follow-ups, their last review notes are being fixed
 ### Done
 - Before the run: the reviewers' sign-in page built; H-148 and H-147 part 1 done with Badshah
 - H-147 part 2 done with Badshah (the statistics page's password)
@@ -70,6 +70,7 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7: security review passed, nothing serious; three small notes to fix
 - W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review passed; one medium point to fix: kept pictures stop being public at once)
 - Four of the seven agreed follow-ups built: tighter database rights, a used invite link really closes, a second lock on the emergency admin (`49df7517`, not live, in review)
+- **W7 is live on staging and checked signed out** (22:16); signed-in pages and Sentry are not checked. All six agreed follow-ups are built
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

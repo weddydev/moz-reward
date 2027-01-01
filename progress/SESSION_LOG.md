@@ -1,3 +1,10 @@
+## 2027-01-01 (22:19 IST) — lane B — W7 is live on staging
+
+- W7 merge `44b36b9e`: branch CI 53155738410 and main CI 53164570555 green, Deploy 53165038267 success 22:16; all security reviews passed.
+- Staging, signed out: three health checks, `/market`, six listings, `/offers`, sign-in pages, `/join`, `/privacy`, `/help` 200; `/review-sign-in` 404 (switch off).
+- `gate:task` not run separately (the hook skips it on code CI passed in full). NOT VERIFIED: signed-in pages, Sentry.
+- H-147 done with Badshah; H-154 in work. Next: the follow-ups' review fixes, CI, landing.
+
 ## 2027-01-01 (21:52 IST) — lane A — waited for W7, two follow-ups built
 - W7 merged by lane B (`44b36b9ee`), main CI 53164570555 green; its Deploy and staging check are lane B's. No freeze started, nothing run on the server.
 - `wip/fu-A-stalesession` `0367ec09c`: 395 (test only, 12 of 12 in `mfa-bypass.test.ts`) and 507's second half (test red first; unit 73, integration 291, types).
