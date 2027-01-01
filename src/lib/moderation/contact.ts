@@ -67,16 +67,31 @@ const PHONE_NATIONAL = new RegExp(`(?<!\\d)0${SEP}[1-9](?:${SEP}\\d){8,9}(?!\\d)
 const RANGES = /(?<![\d-])\d{1,2}-\d{1,2}(?:\s{1,3}\d{1,2}-\d{1,2})+(?![\d-])/g;
 /** How a number is written that no size is: a zero before another digit ("01-61"), or a mobile's 07 ("0-7 7-70 70-90"). */
 const NUMBER_LIKE = /(?<!\d)0\d|^0-7/;
+/** The number a chain goes on from: a digit or + and a gap. Before "0-3" only + and a code, or digits from a 0. */
+const NUMBER_BEFORE = /[+\d][\s.()-]{1,3}$/;
+const NUMBER_BEFORE_ZERO = /(?:\+\d{0,3}|(?<![\d.,])0\d{0,4})[\s.()-]{1,3}$/;
+/** From 0 the digits can be a national number ("0-1 1-34 34-96"): sizes and ages from 0 take no wider steps. */
+const WIDEST_FROM_ZERO = 18;
+const LARGEST_FROM_ZERO = 60;
 /**
  * Baby and age sizes: each range goes up and starts where the one before it ended. A number can be written that way
- * too, so a chain that reads like one (`NUMBER_LIKE`) is left for the patterns above.
+ * too, so a chain that reads like one (`NUMBER_LIKE`), goes on from one (`before`, the text in front of it) or takes
+ * steps no size does is left for the patterns above.
  */
-const isSizeChain = (ranges: string): boolean =>
-  !NUMBER_LIKE.test(ranges) &&
-  ranges
+const isSizeChain = (ranges: string, before: string): boolean => {
+  const fromZero = ranges.startsWith("0-");
+  if (NUMBER_LIKE.test(ranges) || (fromZero ? NUMBER_BEFORE_ZERO : NUMBER_BEFORE).test(before))
+    return false;
+  return ranges
     .split(/\s+/)
     .map((r) => r.split("-").map(Number))
-    .every(([from = 0, to = 0], i, all) => from < to && (i === 0 || all[i - 1]?.[1] === from));
+    .every(
+      ([from = 0, to = 0], i, all) =>
+        from < to &&
+        (i === 0 || all[i - 1]?.[1] === from) &&
+        (!fromZero || (to - from <= WIDEST_FROM_ZERO && to <= LARGEST_FROM_ZERO)),
+    );
+};
 /** Dashes that people and keyboards put for "-". */
 const DASHES = /[\u2010-\u2015\u2212\uFF0D]/g;
 /** "o" or "O" written for zero next to digits ("O77OO 9OO123"). */
@@ -111,7 +126,9 @@ export function findContactDetails(text: string, toks: readonly string[]): Conta
   const digitsSide = clean
     .replace(DASHES, "-")
     .replace(LETTER_O_AS_ZERO, "0")
-    .replace(RANGES, (ranges) => (isSizeChain(ranges) ? "," : ranges));
+    .replace(RANGES, (ranges: string, at: number, all: string) =>
+      isSizeChain(ranges, all.slice(Math.max(0, at - 9), at)) ? "," : ranges,
+    );
   if (
     PHONE_INTL.test(digitsSide) ||
     PHONE_ANY_COUNTRY.test(digitsSide) ||
