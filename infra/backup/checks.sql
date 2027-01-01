@@ -144,7 +144,7 @@ SELECT pg_temp.backup_check('definer-functions',
                AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
                                'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
                                'moderation_own_actions', 'moderation_open_on_sight',
-                               'review_report_subject'))
+                               'review_report_subject', 'review_photo_enqueue'))
            OR (pg_get_userbyid(proowner) = 'moz_file_state' AND proname = 'file_jobs_failed')
            OR (pg_get_userbyid(proowner) = 'moz_deletion_start'
                AND proname IN ('customer_deletion_start', 'review_content_refresh', 'review_content_clean')))) = 0,
