@@ -175,7 +175,8 @@ export function AddressFields({
       <legend className="text-h3 mb-3">Business address</legend>
       {countryField}
       <div className="grid gap-4 sm:grid-cols-2">
-        <div data-field="addressLine1">
+        {/* As in Settings > Location: line 1 and the postcode row are full width, so a postcode isn't cut (P5-14). */}
+        <div data-field="addressLine1" className="sm:col-span-2">
           <TextField
             label="Address line 1 *"
             autoComplete="address-line1"
@@ -204,7 +205,7 @@ export function AddressFields({
           />
         </div>
         {country === "GB" ? (
-          <div className="flex items-start gap-3" data-field="postcode">
+          <div className="flex items-start gap-3 sm:col-span-2" data-field="postcode">
             <TextField
               className="min-w-0 flex-1"
               label="Postcode *"

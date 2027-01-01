@@ -1,7 +1,7 @@
 import path from "node:path";
 import { expect, test } from "./support/test";
 import { processUploads } from "./support/uploads";
-import type { Page, Request } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 
 /**
  * P2-05 (production build): the owner's Settings page. Each card saves on its own and the values survive a reload;
@@ -65,6 +65,17 @@ async function expectLoaded(page: Page, testId: string): Promise<void> {
     })
     .toBe(true);
 }
+
+/** The room a field has beside its typed text, in px: below 0 the text is cut. */
+const spareRoom = (field: Locator): Promise<number> =>
+  field.evaluate((el: HTMLInputElement) => {
+    const css = getComputedStyle(el);
+    const pen = document.createElement("canvas").getContext("2d");
+    if (!pen) throw new Error("no canvas");
+    pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+    const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    return room - pen.measureText(el.value).width;
+  });
 
 test.describe("[P2-05] shop settings", () => {
   test("owner: every card saves on its own and survives a reload; postcode pin; VAT checked inline", async ({
@@ -238,6 +249,23 @@ test.describe("[P2-05] shop settings", () => {
     await page.getByTestId("settings-postcode-find").click();
     await expect(page.getByTestId("settings-pin-map")).toBeVisible();
     await expect.poll(() => tiles.length, { message: "tiles asked for" }).toBeGreaterThan(0);
+  });
+
+  test("[P5-14] the postcode box shows a whole postcode at every desktop width", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    // The S-01 walk: at 1280 px "E1 6AN" read "E1 6A" and its label "Post…" (the card's half column, minus Find).
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    const box = page.getByTestId("settings-postcode");
+    await box.fill("SW1A 1AA");
+    for (const width of [640, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(() => spareRoom(box), { message: String(width) }).toBeGreaterThanOrEqual(4);
+      if (width !== 640) await shoot(`settings-postcode-${String(width)}`, { fullPage: false });
+    }
   });
 
   test("owner: logo and a gallery photo go through crop → presigned upload → image job → CDN", async ({
