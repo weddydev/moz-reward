@@ -1,3 +1,9 @@
+## 2027-01-01 (18:50 IST) — lane A — production's worker runs
+- talha.syed allowed the stopped command: tag `v0.1.2`, Deploy 53143608748 green; `check.sh`: worker `running`, 0 restarts for a minute, no error in nine containers, app 503, `stats.` at Access, no published port
+- Staging while it ran: 18 addresses as before, no row count lower, photos the same, synthetic check passes; website 200
+- NOT VERIFIED: production's mails, alerts, rollback; CI on `wip/fu-A-workerwatch` `93728d666` and `wip/fu-A-batch14`
+- Next: PROGRESS lane A "Next (exact)", step 2 (production's backups)
+
 ## 2027-01-01 (18:42 IST) — lane A — production deploy stopped by the permission check; worker watch reviewed
 - Production with `e18589b1a` not started: the command (tag `v0.1.2`, `gh workflow run`) was denied in auto mode; no tag, no run, nothing changed on the server. Staging was frozen for two minutes, then opened for lane B's W7
 - `wip/fu-A-workerwatch` `93728d666`: security review PASS, two MEDIUMs and the LOWs fixed, 113 of 113 tests; `wip/fu-A-batch14`: two small ops fixes, health tests 19 of 19; FOLLOWUPS 507 closed by a count

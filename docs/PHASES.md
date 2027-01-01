@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 18:42 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 18:50 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -49,8 +49,9 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Plan, security-checked (29 Dec)
   - [x] The list of people who may use it, H-144 · set in GitHub (Badshah, 29 Dec)
   - [x] First deploy, behind the maintenance page · up since 1 Jan, 12:08; website, staging and data unaffected
-  - [ ] Production's background worker runs (mails, alerts, clean-up) · two settings were missing; the fix is on main and staging since 1 Jan, production's next deploy brings it: **next step, waits for talha.syed's click** (the permission check stopped the command, 1 Jan 18:34). A deploy that notices such a worker by itself: **built**, reviewed
-  - [ ] Backups on, one restore proven
+  - [x] Production's background worker runs (mails, alerts, clean-up) · since 1 Jan, 18:48 (`v0.1.2`)
+  - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed; its full check and landing are left
+  - [ ] Backups on, one restore proven · **next step** (A), then the two restores (Badshah, H-147)
   - [ ] Rollback proof, one test alert, one email through each provider
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
   - [ ] Emergency admin, uptime monitors
