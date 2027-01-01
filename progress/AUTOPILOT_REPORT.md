@@ -61,30 +61,18 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 - none
 
 ## Lane B · Badshah
-Run: 2026-12-31 · started 23:45 · ended 08:32 on 1 Jan (soft stop)
+Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 ### Summary
-- Google's reviewers' account (W7): 4 of 5 parts built on `wip/fu-B-review`, CI green up to `85c89303`, the run on the last commit was still queued. Nothing of it is live. Left: its sign-in page, the deploy setting, the full checks, the last security review.
-- No release from this lane tonight. Go-live went from 5 to 6 of 8 points (lane A). Production's first deploy stopped on two wrongly pasted settings: H-148.
+- In work: Google's reviewers' account (W7), its browser test first
 ### Done
-- W7 part 2, the reviewers' sign-in and its session limits: on `wip/fu-B-review`, security review passed, not live
-- W7 part 3, first half: failed-try limits, alerts, the switch turns itself off; RUNBOOK §66
-- W7 part 3b: the test account's content is refreshed while the switch is on and cleaned when it goes off (`71e26e6e`)
-- W7 part 3c: the switch for it on the admin's Content page, with Renew and a plain reason when it is closed (`b4d291c8`)
-- The six points of the security review of 3a and 3b fixed (`7e826c7a`)
-- W7 part 4a: the account may do only what is on a short list; four test groups still to write (`56836c67`)
-- W7 part 4b, customer side: the test shop is hidden from everyone else and real shops from the reviewer (`f9f9228b`)
-- W7 part 4b, the rest: the test account is left out of admin lists, totals, recaps and sends (`c738d66b`); the red CI tests of the night fixed
-- W7 step 4c: the tests part 4 still lacked; a fault in the delete page fixed (`ec8ef361`)
+- Before the run: the reviewers' sign-in page built; H-148 and H-147 part 1 done with Badshah
 ### Skipped, to be faster
-- Nothing. The run went on past the 150k session limit on your "don't stop"; each step had its own fresh helper
+- nothing yet
 ### Parked (needs you)
-- H-148, 5 minutes: two of production's settings were pasted wrongly, its first deploy waits for them
+- none
 ### Decisions to review
-- The reviewer may play the game, for practice or in the test shop, with no reward and no place on a leaderboard. Undo: take the game out of `review-actions.ts`
-- Switching off deletes what a reviewer left, except what a moderator still has to decide on
-- The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
-- The test shop is left out of the admin shop list instead of carrying a \"Play review\" label; its emergency stop is the switch on the Content page. Undo: show it with a label
+- From the run of 31 Dec, not answered yet: the reviewer may play the game without a reward; switching off deletes what a reviewer left, except what a moderator still decides on; the sign-in stays open 14 days from the last switch-on; the test shop is left out of the admin shop list
 ### Questions
-- None that blocks. When can you do H-148 (5 minutes)? After it H-147
+- none
 ### Awaiting sign-off
 - none
