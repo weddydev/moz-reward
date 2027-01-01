@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 18:57 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 19:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -99,7 +99,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Part 4: what the account may do, and the test shop hidden from everyone else · **built**
   - [ ] Part 5: the sign-in page · **built**; its browser test is **in work**
   - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
-- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account, A builds the sender)
+- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account; the sender is **built** (A, 1 Jan), not live; then one test mail, then the switch)
 - [ ] Human tasks that can be done now, at any time · Badshah, 4 small ones, about 50 min in all (H-105's and H-108's first parts, H-151 and H-152 done 1 Jan): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-154, and the first part of H-147, H-104)
 
 **Free, nobody has started**

@@ -1,3 +1,10 @@
+## 2027-01-01 (19:45 IST) — lane A — the Mailjet sender is built
+- `wip/fu-A-mailjet` `09f20e26c`, on top of batch14: tracking off per mail, a 200 without an accepted message is a failure, half a key stops the boot and the deploy; tests red first, then 294 unit and 42 integration pass
+- The test-mail command reached Mailjet with a made-up key and got 401, as it should; its docs don't say whether `List-Unsubscribe` is allowed, the test mail shows it
+- `gate:task P5-12` of batch14 and CI 53146264063 running, no failure so far; lane B lets batch14 land first
+- NOT VERIFIED: the Mailjet branch's CI and security review, a real mail
+- Next: PROGRESS lane A "Next (exact)", step 3
+
 ## 2027-01-01 (18:57 IST) — lane A — production's backups are on
 - `wal-on production` 18:55: base backup uploaded, 24 WAL files, 0 failed; `run production` exit 0: dump uploaded, lock checks pass, restore drill "every check passed"; five heartbeats there
 - Staging during it: ready and `/market` 200, no container restarted; freeze closed
