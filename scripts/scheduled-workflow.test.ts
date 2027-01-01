@@ -51,6 +51,14 @@ describe("[P5-07] weekly ZAP with staging basic auth (C-211, MED-5)", () => {
     expect(script).toContain("ZAP_AUTH_HEADER_VALUE");
   });
 
+  it("[P5-14] ZAP runs from a pinned digest of a release ZAP itself doesn't call out of date (10116, W6 398)", () => {
+    const image = /ghcr\.io\/zaproxy\/zaproxy:(\d+)\.(\d+)\.\d+@sha256:[0-9a-f]{64} /.exec(
+      runs(zap as Job),
+    );
+    expect(image, "a version and its digest").not.toBeNull();
+    expect(Number(image?.[1]) * 100 + Number(image?.[2])).toBeGreaterThanOrEqual(217);
+  });
+
   it("[P5-07] no report or alert detail leaves the job: no artifact upload, no set -x; counts only in the job summary", () => {
     const steps = (zap as Job).steps ?? [];
     expect(steps.some((s) => s.uses?.startsWith("actions/upload-artifact"))).toBe(false);

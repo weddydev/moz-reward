@@ -305,7 +305,7 @@ jobs:
           # goes into zap/ and is deleted with it below.
           docker run --rm -v "$PWD/zap:/zap/wrk:rw" \
             -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE="$host" \
-            ghcr.io/zaproxy/zaproxy:2.16.1@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab \
+            ghcr.io/zaproxy/zaproxy:2.17.1@sha256:fe2488fefce791fb4cb8588a19b0a3b055f50c66fb6fb729e0f91e3a2c9d88d8 \
             zap-baseline.py -t "$STAGING_URL" -I -J report.json > zap/console.txt 2>&1 || status=$?
           if [ -f zap/report.json ]; then
             jq -r --arg status "$status" '[.site[]?.alerts[]?.riskcode] as $r
