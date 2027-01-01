@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-01 — H-153: Mailjet becomes the backup email provider (talha.syed, 18:53)
+Decision: Mailjet's free plan (200 mails a day, 6,000 a month, no card) replaces Brevo, "if it is free and it works". Why: Brevo sends links through its click tracking and can't switch it off. Consequence: nothing is switched until one test mail shows an untouched link; a card, a cost or a logo that looks wrong goes back to talha.syed. Resend stays first.
+
 ## 2027-01-01 — Releases as needed, production to the end, the waiting release (talha.syed, 12:00)
 Decision: (1) no fixed number of releases a day, Claude decides each time with the other lane (CLAUDE.md "Releases as needed"). (2) The release `wip/fu-A-batch12` keeps its test-text edits in `scripts/deploy-env.test.ts`, which a helper made with the edit tool after the safety check had stopped two shell commands ("do the recommended one"). (3) Production 7.6 to 7.9 may follow once every step before them has passed ("you decide"). (4) Client, solicitor and Google Play are talha.syed's and hold nothing up.
 Why: two releases were used by 02:30 on 1 Jan and finished work waited. Consequence: (2) is a yes for that one change, not for the method: a stopped command still goes to the human.

@@ -98,7 +98,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] Part 4: what the account may do, and the test shop hidden from everyone else · **built**
   - [ ] Part 5: the sign-in page · **built**; its browser test is **in work**
   - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
-- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326)
+- [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account, A builds the sender)
 - [ ] Human tasks that can be done now, at any time · Badshah, 4 small ones, about 50 min in all (H-105's and H-108's first parts, H-151 and H-152 done 1 Jan): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-154, and the first part of H-147, H-104)
 
 **Free, nobody has started**
