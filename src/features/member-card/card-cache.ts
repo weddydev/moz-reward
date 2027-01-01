@@ -1,6 +1,7 @@
 import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 import { updateStarting } from "@/lib/update-hold";
 import type { WalletSnapshot } from "@/lib/wallet-snapshot";
+import { CARD_CACHE, PERSONAL_CACHES, WALLET_CACHE } from "./personal-caches";
 import { type CardToken, cardKept } from "./qr-state";
 
 /**
@@ -8,15 +9,9 @@ import { type CardToken, cardKept } from "./qr-state";
  * no Cache API (old browser, insecure origin), a private window that refuses storage, or no worker all mean
  * "nothing cached", never an error (PRODUCT §18: every cache is optional).
  */
-export const CARD_CACHE = "moz-card-token";
 export const CARD_URL = "/api/me/member-qr";
-export const WALLET_CACHE = "moz-wallet-snapshot";
 export const WALLET_URL = "/api/me/wallet-snapshot";
-/**
- * Every cache that belongs to a person (public/sw.js PERSONAL_CACHES). The page deletes them itself too: the worker in
- * charge may be an older version that doesn't know them all.
- */
-export const PERSONAL_CACHES = [CARD_CACHE, WALLET_CACHE, "moz-images-v1"] as const;
+export { CARD_CACHE, PERSONAL_CACHES, WALLET_CACHE };
 export const RECEIVED_HEADER = "x-moz-received-at";
 export { OFFLINE_SHELL_ATTR } from "./offline-shell";
 
