@@ -9,6 +9,11 @@ Template:
 ## 2027-01-01 — Releases as needed, production to the end, the waiting release (talha.syed, 12:00)
 Decision: (1) no fixed number of releases a day, Claude decides each time with the other lane (CLAUDE.md "Releases as needed"). (2) The release `wip/fu-A-batch12` keeps its test-text edits in `scripts/deploy-env.test.ts`, which a helper made with the edit tool after the safety check had stopped two shell commands ("do the recommended one"). (3) Production 7.6 to 7.9 may follow once every step before them has passed ("you decide"). (4) Client, solicitor and Google Play are talha.syed's and hold nothing up.
 Why: two releases were used by 02:30 on 1 Jan and finished work waited. Consequence: (2) is a yes for that one change, not for the method: a stopped command still goes to the human.
+## 2027-01-01 — P5-14: the public liveness answer names its release (W6 39, lane A)
+Decision: `/api/health/live` sends `x-app-release` with the image's commit, to everyone, so a deploy can prove through the public hostname which version answers. Marketing consents: `recordConsentChange` refuses an answer the membership doesn't say (34).
+Why: the deploy's smoke has no health token, and a commit id names no library or version to attack.
+Consequence / revisit when: the smoke may fail on a wrong release only after a release with the header is live (a rollback to an older one sends none).
+
 ## 2027-01-01 — P5-14: which older commits an automatic deploy leaves out (W6 39, lane A)
 Decision: an automatic staging deploy is skipped when a newer commit on main has a green CI run, not "unless it is main's head". Why: a newer commit whose run is red, cancelled or still going would otherwise hold back a good commit, and nothing would be deployed at all. Consequence: the newer commit's own Deploy has to succeed; if it failed, that one is re-run (RUNBOOK §4).
 
