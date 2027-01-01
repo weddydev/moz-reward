@@ -189,6 +189,26 @@ describe("[P5-14] the scheduled runs keep every HTML report (P2-16 T code review
     }
   });
 
+  it("[P5-14] the twice-weekly run splits Chromium and WebKit apart, and together its shards are every test of all five projects (KI-342)", () => {
+    const e2e = jobs.e2e as Job & {
+      "timeout-minutes": number;
+      strategy: { matrix: { include: { projects: string; shard: string }[] } };
+    };
+    const byProjects = new Map<string, string[]>();
+    for (const { projects, shard } of e2e.strategy.matrix.include)
+      byProjects.set(projects, [...(byProjects.get(projects) ?? []), shard]);
+    const all = (n: number): string[] =>
+      Array.from({ length: n }, (_, i) => `${String(i + 1)}/${String(n)}`);
+    expect(Object.fromEntries(byProjects)).toEqual({
+      "chromium pixel7 desktop1440": all(5),
+      "webkit iphone14": all(7),
+    });
+    const step = (e2e.steps ?? []).find((s) => s.run?.includes("--shard"));
+    expect(step?.env?.PROJECTS).toBe("${{ matrix.projects }}");
+    expect(step?.run).toContain("--fail-on-flaky-tests");
+    expect(step?.run).toContain("--project");
+  });
+
   it("[P5-14] every E2E shard uploads its report under its own name", () => {
     const upload = (jobs.e2e?.steps ?? []).find((s) =>
       s.uses?.startsWith("actions/upload-artifact"),
