@@ -629,32 +629,32 @@ test.describe("[P0-09] bottom sheet touch paths", () => {
 });
 
 test.describe("[P0-09] overlay screenshots", () => {
-  // One test per width: all three in one test took 15s on macOS WebKit and ran past the 30s test timeout
-  // under full-suite load on Windows WebKit (it surfaced as the `open` helper's waitForFunction timing out).
+  // One test per width and overlay. All three widths in one test ran past its time on Windows WebKit; all five
+  // overlays in one did on Linux WebKit, at whichever step came last (4 of 5 at 1440, 2 Jan; KI-10).
   for (const width of [320, 390, 1440, 0] as const) {
     const label = width > 0 ? String(width) : "native";
-    test(`[P0-09] each overlay open at ${width > 0 ? `${label}px` : "the touch project's own size"}`, async ({
-      page,
-      shoot,
-      isMobile,
-    }, testInfo) => {
-      // chromium + webkit cover the three widths; the touch projects and desktop1440 shoot at their own size.
-      const own = isMobile || testInfo.project.name === "desktop1440";
-      test.skip(
-        own !== (width === 0),
-        own ? "shoots at its own size" : "covered by the 320/390/1440 tests",
-      );
-      // ≈ 31 s on the Mac's WebKit; Linux WebKit (CI) ran past 30 s (CI 45548579038, KI-54/C-83).
-      test.setTimeout(60_000);
-      if (width > 0) await page.setViewportSize({ width, height: 800 });
-      await page.goto("/dev/ui");
-      await expect(trigger(page, "modal")).toBeEnabled();
-      for (const demo of ["modal", "tall", "panel", "sheet", "sheet-long"] as const) {
+    for (const demo of ["modal", "tall", "panel", "sheet", "sheet-long"] as const) {
+      test(`[P0-09] overlay ${demo} open at ${width > 0 ? `${label}px` : "the touch project's own size"}`, async ({
+        page,
+        shoot,
+        isMobile,
+      }, testInfo) => {
+        // chromium + webkit cover the three widths; the touch projects and desktop1440 shoot at their own size.
+        const own = isMobile || testInfo.project.name === "desktop1440";
+        test.skip(
+          own !== (width === 0),
+          own ? "shoots at its own size" : "covered by the 320/390/1440 tests",
+        );
+        // /dev/ui is the longest page: on Linux WebKit its load and the guard's axe scan take most of 30 s (KI-54/C-83).
+        test.setTimeout(60_000);
+        if (width > 0) await page.setViewportSize({ width, height: 800 });
+        await page.goto("/dev/ui");
+        await expect(trigger(page, "modal")).toBeEnabled();
         await open(page, demo);
         await shoot(`overlay-${demo}-${label}`, { fullPage: false });
         await topDialog(page).getByRole("button", { name: "Close" }).click();
         await expect(page.locator("dialog")).toHaveCount(0);
-      }
-    });
+      });
+    }
   }
 });
