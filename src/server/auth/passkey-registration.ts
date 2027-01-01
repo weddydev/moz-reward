@@ -35,15 +35,17 @@ export const afterPasskeyRegistration: AfterVerification = async ({ verification
 /**
  * Two registrations of one credential at the same moment both pass the check above; the unique index (drizzle/0177)
  * then refuses the later one. That gets the same answer, not the plugin's 500. Wraps Better Auth's database adapter.
+ * The adapter object stays the same one: Better Auth finds its schema check by it, and a copy would switch that off.
  */
 export function withOnePasskeyPerCredential(
   database: (options: BetterAuthOptions) => DBAdapter,
 ): (options: BetterAuthOptions) => DBAdapter {
   return (options) => {
     const adapter = database(options);
-    const create: DBAdapter["create"] = async (data) => {
+    const create: DBAdapter["create"] = adapter.create;
+    adapter.create = async (data) => {
       try {
-        return await adapter.create(data);
+        return await create(data);
       } catch (err) {
         const { code, constraint } = pgError(err);
         if (code === PG.UNIQUE_VIOLATION && constraint === "passkeys_credential_id_uq")
@@ -51,6 +53,6 @@ export function withOnePasskeyPerCredential(
         throw err;
       }
     };
-    return { ...adapter, create };
+    return adapter;
   };
 }

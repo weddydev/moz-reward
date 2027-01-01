@@ -35,7 +35,8 @@ const FAILED_QUERY = /^Failed query\b[\s\S]*$/;
 const MAX_CAUSES = 4;
 /** Connection strings and URLs (`postgres://user:pass@localhost/db`) can carry credentials. */
 const URL_LIKE = /\b[a-z][a-z0-9+.-]{0,40}:\/\/\S+/gi;
-const QUOTED = /"[^"]*"/g;
+/** Up to the last quote: the value between them may hold quotes itself. */
+const QUOTED = /"[\s\S]*"/;
 
 /**
  * One log line for an error in a CLI or job that touches personal data (P1-A batch, security review L3): name,

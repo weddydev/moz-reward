@@ -159,6 +159,7 @@ export const shopActivated = defineEmailTemplate({
 export const invoiceIssued = defineEmailTemplate({
   kind: "transactional",
   budget: "shop_account",
+  secretLink: false,
   personal: ["shopName"],
   props: z
     .object({

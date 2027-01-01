@@ -129,6 +129,12 @@ async function recorded(userId: string): Promise<{ audits: number; mails: number
 }
 
 describe("[P5-14] adding a passkey", () => {
+  it("our wrapper keeps Better Auth's own schema check, and the schema passes it", async () => {
+    const { checkSchema } = await getAuth().$context;
+    expect(checkSchema).toBeDefined();
+    await checkSchema?.();
+  });
+
   it("a new one is stored, recorded and emailed", async () => {
     const m = await staffSession();
     const auth = softAuthenticator();

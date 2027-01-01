@@ -9,8 +9,11 @@
 -- * 0143's rule: a role that holds a write grant on users may run the sealed account's lookup, so its trigger never fails.
 -- * Never in one release with 0173: that locks ledger_entries and this waits for users, and pending migrations run in
 --   one transaction. 0173 goes live with an earlier release.
+-- * Both tables are locked first, sessions before users as a sign-in takes them (the new session, then its person):
+--   0179 changes sessions in the same transaction, and would else wait for a sign-in that waits for users.
 -- contract: none needed (same signature, owner, grants and answers; one policy that refuses every update).
 SET lock_timeout = '5s';--> statement-breakpoint
+LOCK TABLE sessions, users IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 GRANT SELECT (id, erased_at), UPDATE (id) ON users TO moz_moderation;--> statement-breakpoint
 CREATE POLICY users_moderation ON users AS PERMISSIVE FOR SELECT TO moz_moderation USING (true);--> statement-breakpoint
 CREATE POLICY users_moderation_lock ON users AS PERMISSIVE FOR UPDATE TO moz_moderation USING (true) WITH CHECK (false);--> statement-breakpoint

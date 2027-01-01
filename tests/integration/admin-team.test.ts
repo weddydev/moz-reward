@@ -846,6 +846,42 @@ describe("[P2-15] owner: role, removal, second-factor reset (M7, M9, H2)", () =>
     ).toBe(false);
   });
 
+  it("[P5-14] the alerts the release before queued, one job for all the owners, still have a handler that mails them", async () => {
+    const actor = await newAdmin("owner");
+    const watcher = await newAdmin("owner", "Wendy Watcher");
+    const target = await newAdmin("owner", "Tom Target");
+    const by = { exceptUserId: actor.user.id };
+    const { email } = JOBS;
+    const run = { scope: actor.scope };
+    const told = async () => (await latestEmailTo(watcher.user.email)).subject;
+    await onlyOwners([actor.user.id, watcher.user.id, target.user.id], async () => {
+      await HANDLERS.email["admin-owner-changed"](
+        email["admin-owner-changed"].schema.parse({
+          ...by,
+          change: "owner_promoted",
+          userId: target.user.id,
+        }),
+        {} as never,
+        run,
+      );
+      expect(await told()).toBe("An admin was made an owner of Moz Rewards");
+      expect(await countEmailsTo(target.user.email)).toBe(0);
+      await HANDLERS.email["staff-second-factor-owner-alert"](
+        email["staff-second-factor-owner-alert"].schema.parse(by),
+        {} as never,
+        run,
+      );
+      expect(await told()).toBe("A shop team member's two-step verification was reset");
+      await HANDLERS.email["admin-owner-alert"](
+        email["admin-owner-alert"].schema.parse({ ...by, event: "second_factor_reset" }),
+        {} as never,
+        run,
+      );
+      expect(await told()).toBe("An admin's two-step verification was reset");
+    });
+    expect(await countEmailsTo(actor.user.email)).toBe(0);
+  });
+
   it("[W6] one owner's failing address doesn't keep the alert from the owners after it; the job still fails", async () => {
     const { scope: owner } = await newAdmin("owner");
     const a = await newAdmin("owner", "Alex Alert");
