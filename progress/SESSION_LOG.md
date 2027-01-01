@@ -1,3 +1,10 @@
+## 2027-01-01 (12:11 IST) — lane A — production's first deploy is up, its worker isn't
+- talha.syed's answers recorded: CLAUDE.md "Releases as needed" and "What the humans take care of holds nothing up", DECISIONS 1 Jan; stale PHASES lines corrected
+- Deploy 53101262415 (`c5e5bccd7`, `v0.1.1`) green: app 503 everywhere, `stats.` at Access, no published port, tunnel ID equal; staging's counts and photos not lower, website 200
+- The worker restarts for ever (KI-500), though the deploy was green. Fix `f8ff8526c`: test red with production's exact error, then 145 of 145
+- NOT VERIFIED: the fix on production, CI on `f8ff8526c`, mail, alerts and backups of production
+- Next: PROGRESS lane A "Next (exact)", step 1
+
 ## 2027-01-01 (11:05 IST) — lane B — W7 part 5, the reviewers' sign-in page
 - `e8f100ed` on `wip/fu-B-review`: the page, its form, `noindex` and `no-store` in the proxy; tests first (red, then 138 unit and 32 integration tests pass), types and lint pass
 - Found: a listing's number is encrypted by the app, so the sample number can't come from migration 0168; the way is in the plan
