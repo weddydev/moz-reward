@@ -5,6 +5,7 @@ import * as authRoute from "@/app/api/auth/[...all]/route";
 import { setFeatureFlag } from "@/features/flags/actions";
 import { newId } from "@/lib/id";
 import { getAuth } from "@/server/auth/auth";
+import { setDeviceTestContext, settleDeviceSignals } from "@/server/auth/device-signal";
 import {
   REVIEW_ACCESS_MAX_MS,
   reviewAccessOpen,
@@ -26,7 +27,14 @@ import { sessionFromHeaders } from "@/server/auth/session";
 import { streamDeadline } from "@/server/auth/stream-sessions";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { dbAs, testOwnerDb as db } from "@/server/db/client";
-import { auditLogs, featureFlags, sessions, users, verifications } from "@/server/db/schema";
+import {
+  auditLogs,
+  deviceSignals,
+  featureFlags,
+  sessions,
+  users,
+  verifications,
+} from "@/server/db/schema";
 import { healthTick } from "@/server/jobs/health-monitor";
 import type { Alerter } from "@/server/ops/alerts";
 import { securityAlert } from "@/server/security/alert";
@@ -414,6 +422,50 @@ describe("[P5-13] W7: the walls around a review session", () => {
     expect(read.status).toBe(200);
     expect((await post("/sign-out", {}, headers)).status).toBe(200);
     expect(await sessionRows()).toHaveLength(0);
+  });
+
+  it("[P5-13] signing in leaves no device signal for the review account (A7); a customer's sign-in leaves one", async () => {
+    const phone = {
+      "x-forwarded-for": ip,
+      "user-agent":
+        "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    };
+    const signals = (userId: string) =>
+      db()
+        .select({ source: deviceSignals.source, browser: deviceSignals.browser })
+        .from(deviceSignals)
+        .where(eq(deviceSignals.userId, userId));
+    const customer = await makeUser({ password: null });
+    const customerSignsIn = async () => {
+      const token = randomBytes(24).toString("hex");
+      await db()
+        .insert(verifications)
+        .values({
+          id: newId(),
+          identifier: `magic-link:${createHash("sha256").update(token).digest("base64url")}`,
+          value: JSON.stringify({ type: "magic-link", email: customer.email }),
+          expiresAt: new Date(Date.now() + 600_000),
+        });
+      const res = await getAuth().handler(
+        new Request(`${ORIGIN}/api/auth/magic-link/verify?token=${token}`, { headers: phone }),
+      );
+      expect(res.status).toBeLessThan(400);
+      return settleDeviceSignals();
+    };
+    setDeviceTestContext({ trusted: "caddy" });
+    try {
+      await settleDeviceSignals();
+      expect((await signIn(undefined, phone)).status).toBe(200);
+      expect(await settleDeviceSignals()).toEqual([]);
+      expect(await sessionRows()).toHaveLength(1);
+      expect(await signals(REVIEW_USER_ID)).toEqual([]);
+      // KI-291: a capture gives up after 200 ms by design; one that did is taken again.
+      for (let tries = 1; (await customerSignsIn()).includes("timeout") && tries < 5; tries++);
+      expect(await signals(customer.id)).toEqual([{ source: "sign_in", browser: "Chrome" }]);
+    } finally {
+      await settleDeviceSignals();
+      setDeviceTestContext(undefined);
+    }
   });
 
   it("[P5-13] no other path makes a review session: an email link, a direct create; the seller never gets one", async () => {
