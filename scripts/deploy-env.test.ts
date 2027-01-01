@@ -798,6 +798,45 @@ describe("[P0-15] deploy env files", () => {
     }
   });
 
+  it("[P5-14] deploy.yml: staging is checked without a login, its front page open and noindex (W6 24, 442)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    // Staging has no basic auth (T-23): no password is sent, so no file on the runner holds one.
+    expect(text).not.toMatch(/netrc|BASIC_AUTH_PASSWORD/);
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const steps = Object.values(jobs).flatMap((job) => job.steps ?? []);
+    const step = steps.find((s) => s.name?.startsWith("staging checks without a login"));
+    expect(step?.if).toBe("needs.resolve.outputs.env == 'staging'");
+    // The whole step, with a curl that answers every address as staging does; only the front page varies.
+    const curl = String.raw`curl() {
+      case "$*" in
+        *two-factor/enable*) printf 'HTTP/2 401 \r\n' ;;
+        *api/health/live*) printf 'HTTP/2 200 \r\nx-request-id: made-by-caddy\r\n' ;;
+        */u | */u/*) printf 404 ;;
+        *"https://staging.mozrewards.com/") printf '%b' "$FRONT" ;;
+        *) return 9 ;;
+      esac
+    }`;
+    const check = (front: string[]): { status: number | null; out: string } => {
+      const env = { ...process.env, FRONT: front.map((l) => `${l}\\r\\n`).join("") };
+      const script = `${curl}\n${step?.run ?? "exit 9"}`;
+      const r = spawnSync(findBash(), ["-c", script], { cwd: root, encoding: "utf8", env });
+      return { status: r.status, out: r.stdout + r.stderr };
+    };
+    const open = check(["HTTP/2 200 ", "x-robots-tag: noindex, nofollow"]);
+    expect(open.status, open.out).toBe(0);
+    for (const front of [
+      ["HTTP/2 401 ", "www-authenticate: Basic", "x-robots-tag: noindex, nofollow"],
+      ["HTTP/2 503 ", "x-robots-tag: noindex, nofollow"],
+      ["HTTP/2 200 "],
+      ["HTTP/2 200 ", "x-robots-tag: nofollow"],
+    ]) {
+      const r = check(front);
+      expect(r.status, front.join(" ")).toBe(1);
+      expect(r.out).toContain("::error::DR-02: ");
+    }
+  });
+
   it("[P5-12] deploy.yml: the redirect check comes after the direct-IP probes and retries a network error (release 2)", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { name?: string; if?: string; run?: string };
