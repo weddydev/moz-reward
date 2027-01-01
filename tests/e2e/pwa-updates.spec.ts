@@ -110,6 +110,39 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await page.goto("/dashboard");
   await install(page);
   const second = await context.newPage();
+  await second.addInitScript(() => {
+    const w = window as unknown as { dbg: string[] };
+    w.dbg = [];
+    const say = (m: string) => w.dbg.push(`${String(Math.round(performance.now()))} ${m}`);
+    const states = (r: ServiceWorkerRegistration) =>
+      `i=${String(r.installing?.state)} w=${String(r.waiting?.state)} a=${String(r.active?.state)}`;
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (
+      this: EventTarget,
+      type: string,
+      fn: never,
+      opt: never,
+    ) {
+      if (type === "updatefound" || (type === "statechange" && this instanceof ServiceWorker))
+        say(`app listens ${type}`);
+      add.call(this, type, fn, opt);
+    };
+    window.addEventListener("error", (e) => say(`error ${e.message}`));
+    window.addEventListener("unhandledrejection", (e) => say(`rejection ${String(e.reason)}`));
+    void navigator.serviceWorker.ready.then((r) => {
+      say(`ready ${states(r)}`);
+      let last = "";
+      setInterval(() => {
+        if (states(r) !== last) say(`poll ${(last = states(r))}`);
+      }, 50);
+      add.call(r, "updatefound", () => {
+        say(`updatefound ${states(r)}`);
+        const n = r.installing;
+        if (n) add.call(n, "statechange", () => say(`statechange ${n.state} ${states(r)}`));
+      });
+    });
+  });
   await second.goto("/dashboard");
   await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached();
   await mark(page);
@@ -118,7 +151,34 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await arrive(page);
   // Each tab loads the prompt's code after its page.
   await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
-  await expect(updateToast(second)).toBeVisible({ timeout: SERVER_MS });
+  const shown = await updateToast(second)
+    .waitFor({ state: "visible", timeout: SERVER_MS })
+    .then(
+      () => true,
+      () => false,
+    );
+  const dbg = await second.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration("/");
+    return {
+      log: (window as unknown as { dbg: string[] }).dbg,
+      now: Math.round(performance.now()),
+      fresh: `i=${String(r?.installing?.state)} w=${String(r?.waiting?.state)} a=${String(r?.active?.state)}`,
+      vis: document.visibilityState,
+      online: navigator.onLine,
+      ctl: navigator.serviceWorker.controller?.scriptURL,
+      html: document.documentElement.outerHTML.slice(0, 400),
+      late: performance
+        .getEntriesByType("resource")
+        .filter((e) => e.name.includes("chunks"))
+        .slice(-12)
+        .map(
+          (e) =>
+            `${String(Math.round(e.startTime))}+${String(Math.round(e.duration))} ${e.name.split("/").pop() ?? ""}`,
+        ),
+    };
+  });
+  console.warn(`DBG shown=${String(shown)} ${JSON.stringify(dbg)}`);
+  expect(shown).toBe(true);
   // Longer than an ordinary toast lives.
   await page.waitForTimeout(4_500);
   await expect(updateToast(page)).toBeVisible();
