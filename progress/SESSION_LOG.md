@@ -1,3 +1,10 @@
+## 2027-01-01 (21:44 IST) — lane A — batch14 is live on staging
+- CI 53146264063 green on `61293903a` (21:14), merge `878b47ee3`, main CI 53160736890 and Deploy 53161934613 green; `after.sh` 21:43: no error or restart in six containers, page answers as the last release, rows not lower, photos the same, synthetic check passes.
+- H-147 (3) done by Badshah: both restores of production's first backup passed.
+- Prepared, not run: `host.sh`, `mail-both.mjs`, `alert.sh`. Read-only comparison: only `moz-deploy` and `moz-backup` differ on the server, SSH keys match.
+- FOLLOWUPS looked at: 446 done already, 117 only its index clean-up left, 102 needs a migration. NOT VERIFIED: signed-in pages, Sentry.
+- Next: PROGRESS lane A "Next (exact)" (3b).
+
 ## 2027-01-01 (20:49 IST) — lane A — batch14 waits for one CI shard, Mailjet reviewed and on top of W7
 - CI 53146264063: 18 jobs green, Chromium shard 1/3 cut off at 35 min (KI-375), re-run alone since 20:40. `gate:task P5-12` PASS (19:53). Lane B agreed: batch14 lands first.
 - `wip/fu-A-mailjet` `9cafda9c6`: rebased onto W7 `587ba3ec`, two conflicts kept both sides; security review PASS, its 2 MEDIUM and 4 LOW fixed; integration 8, unit 209, types pass. Fourth Chromium shard.
