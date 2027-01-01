@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 02:51 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 04:45 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -113,7 +113,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
-- [ ] "After launch" follow-ups (W9) · B · **built, all four groups** (about 85 lines fixed or closed, a few left open with a reason): Database and server and Code tidiness go out with the next release (in CI since 02:49), Our own tests and Developer tools with the one after it
+- [ ] "After launch" follow-ups (W9) · B · all four groups built (about 85 lines fixed or closed, a few left open with a reason); **Database and server and Code tidiness are on staging since 2 Jan, 04:28** (`3ae666c6`), public pages checked; Our own tests and Developer tools are **built** and go out after lane A's next release
 
 ### Before real customers and shops
 - [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · to do, talha.syed gets it done; holds nothing up (asked 25 Dec)
@@ -428,7 +428,7 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
 - [ ] P5-13 · Runbook, operator docs, release workflow (lane B)
   - [x] A · Every procedure names its alert and its owner (23 Dec)
   - [x] B · Runbook, admin guide and shop guide finished and reviewed (23 Dec)
-  - [ ] C · Practice release and rollback on production · waits for go-live point 7
+  - [x] C · Practice release and rollback · production 1 Jan, staging 2 Jan, there and back; production refuses a version without green CI (`docs/evidence/P5-13-walk.md`)
   - [ ] D · Repo back to private · **decided** 29 Dec (talha.syed): the same repo goes private at launch, when everything else is done
   - [ ] E · Criteria walk, gate, close
 - [ ] P5-14 · Release candidate (lane A)

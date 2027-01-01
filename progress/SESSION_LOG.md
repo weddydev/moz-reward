@@ -4,6 +4,13 @@
 - Release16, about twenty follow-ups: merge `8102c2618`, CI 53183007897, main CI 53193825384, Deploy 53194310808 green; security review without BLOCK or HIGH, its findings fixed in `68c5419ff`.
 - After each: 14 public pages, synthetic check, no error or restart in six containers, no table lower, photos the same. NOT VERIFIED: signed-in pages, Sentry.
 
+## 2027-01-02 (04:45 IST) — lane B — release17 on staging, rollback practised there and back
+
+- W9 Database and server, Code tidiness, P5-13's evidence walk, five WebKit tests, security fixes: merge `3ae666c6`, CI 53201284935 and main's 53210366064 green, Deploy 53210890609 success at 04:28 on its second try (first: port 22 timed out, KI-252).
+- `gate:task P5-14` on `2100f7b3`: first run red on two timing tests (laptop overloaded by our own helpers, KI-407), second PASS: unit 7995, integration 9909, browser 200.
+- C-222 closed: staging `action: rollback` 53213006220, then 53214571917 back to release17; both green with synthetic checks, 13 pages as before after each.
+- Security review: one HIGH and four smaller points fixed and looked at again. NOT VERIFIED: signed-in pages, Sentry.
+
 ## 2027-01-02 (00:18 IST) — lane A — the client's acceptance script walked on a local production build
 
 - 40 of 41 steps (C13 needs a phone): customer and staff at phone size, owner and admin at 1280 px; all work, 26 steps reworded to match the real screens (`1160b67a8`).
