@@ -37,7 +37,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
 | `health.disk` | Disk ≥ 80% on `DISK_PATH`. | §12. |
-| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `dumpFailed` with a fresh dump (`dumpAgeHours` 0–1; System page "Last nightly dump") is a **bucket lock** problem: the dumps are safe, the journal's last line names the folders (§6). `dumpFailed` with yesterday's dump: the dump itself failed. | §6 backups; P0-15 backup scripts. |
+| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `dumpFailed` with a fresh dump (`dumpAgeHours` 0–1; System page "Last nightly dump") is a **bucket lock** problem: the dumps are safe, the journal names the folders (its last line, unless the restore drill failed that night too; `dumpAgeHours` is 0–1 only just after the run) (§6). `dumpFailed` with yesterday's dump: the dump itself failed. | §6 backups; P0-15 backup scripts. |
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
 | `quota.email_month` | *(P5-12)* ≥ 70% of Resend's monthly allowance used (`EMAIL_MONTHLY_CAP`, default 3,000; our own count). Detail: `sentThisMonth`, `cap`. | §35 and §11. |
@@ -305,13 +305,15 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   - **A lock problem never costs the night's backup.** The dumps are uploaded and checked, both folders, the WAL folder, the
     metrics and the drill are done as on any night, and `backup:dump` is recorded; then `backup:dump-failed` right after it
     (health.backup alerts) and the run fails, with one line per problem and the last line `the dumps of <env> are uploaded and
-    checked, but the bucket lock check failed on: …`. A dump that failed looks different: `FAILED: dump (<env>)`, and
+    checked, but the bucket lock check failed on: …`. When the drill fails the same night, the run stops there and that last line is
+    missing: the lines per problem are further up in the journal. A dump that failed looks different: `FAILED: dump (<env>)`, and
     `backup:dump` stays at the night before.
   - **`bucket lock canaries this host uploaded are gone from <env>/<folder>/: <dates>`** fails the run, every night until
     those dates are 30 days old: someone deleted them (`(uploaded on …)`: and uploaded them again later), so the rule was off or shorter and the dumps or WAL of those days may
     be gone too. Check the rule, then the dumps and WAL, and treat it as a leaked token (§57). Once that is settled, take the dates off the
     record so the nightly run passes again: `sudo sed -i '/^<date>$/d' /var/lib/moz/<env>/lock-canaries-<folder>`.
     The run fails once more when such a date is 29 days old and its dumps are there (the next message): expected.
+    Both (the 30 days and the one more failure) hold for canaries that are really gone, not for a date marked `(uploaded on …)`.
   - **`the bucket lock canary … was already there, uploaded on …`** fails that night's run: the host uploads a canary on its
     own day, so somebody put it there with the host's backup token (§57). It isn't recorded; the next nights pass, and this
     day too fails once more when it is 29 days old.
