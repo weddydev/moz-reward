@@ -36,6 +36,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - Before the run, same evening: the server's deploy and backup scripts updated and checked; two test mails sent from production, one per provider, both accepted
 - **Production runs `v0.1.3` since 22:58**, still behind the maintenance page: backups now raise alerts, and a deploy notices a worker that doesn't stay up. Every check passed, staging untouched
 - Audit of everything that still keeps P5 open (`docs/plans/p5-close.md`, comes with `wip/fu-A-closing`)
+- **Production's last tests behind the closed page passed (step 7.6):** the test alert fired and was cleared by a real backup; rolled back to the older version and forward again, both healthy
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

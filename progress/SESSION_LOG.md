@@ -1,3 +1,9 @@
+## 2027-01-01 (23:18 IST) — lane A — production v0.1.3, test alert, rollback proof (7.6 done)
+
+- Deploy 53172513097 of `44b36b9ee` (tag `v0.1.3`) success 22:58: nine containers, 0 errors, 0 restarts, no published port, app 503 with Retry-After, `stats.` at Access, website 200.
+- Test alert: `backup:dump-failed` recorded 23:00, `health.backup` with `dumpFailed: true` 23:01, `moz-backup@production` exit 0 and the failure gone. Mail arrival NOT VERIFIED (H-118).
+- Rollback 53173773734 to `e18589b1a`, forward 53174381054 to `44b36b9ee`: the same checks passed each time; staging's rows not lower, photos the same.
+
 ## 2027-01-01 (22:37 IST) — lane A — host scripts on the server, test mails out, v0.1.3 waits for a click
 
 - `host.sh` exit 0 at 22:35: `moz-deploy` and `moz-backup` same as main's (sha256), firewall closed, keys 1 and 2, staging 200, production 503, website 200; containers not restarted.
