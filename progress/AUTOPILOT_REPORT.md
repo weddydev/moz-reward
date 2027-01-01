@@ -29,32 +29,19 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
+Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, until they say stop)
 ### Summary
-- **Ended 09:07.** Go-live: 6 of 8 points (5 and 6 closed in this run). Live on staging: the server release and the tenth batch. Ready and waiting for your answers: one release with the certificate clean-up, the eleventh and the twelfth batch. Built and checked, next in line: the thirteenth batch. Production's first deploy stopped itself on two wrongly pasted values (H-148, Badshah)
-- About two hours were lost between 04:31 and 06:39: a helper stopped without reporting and it was noticed late
+- In work
 ### Done
-- Before the run: go-live point 6 ticked, lane B's rows answered, both lanes' order agreed by signal
-- Lane B's autopilot runs too since 23:43; the rest of W6 is split between the lanes by signal
-- Tenth batch: security review of its nine built items, nothing serious; the public texts now say how long moderation records are really kept
-- **Go-live point 5 is done (6 of 8).** P5-12 release 2 is on staging since about 00:40, checked: no port open, the Tunnel is the only way in, no data or photo lost, no errors. Signed-in pages, UptimeRobot and Sentry are not checked
-- Tenth batch: the review's findings fixed and the Shop Terms version on applications built ; admins can see and remove a shop's social links. All 11 items built, last review and full gate passed, waiting for CI
-- Production checked without changing anything: ready for its first deploy behind the maintenance page. **The server restarts by itself at 10:00 on 1 Jan (a kernel update), 1 to 3 minutes without staging and website**
-- Staging's old certificate: its removal is built and reviewed; goes live after the tenth batch
-- Eleventh batch: a deploy now refuses a wrongly pasted key before anything is sent; owners need a fresh two-step code before staff can see customers' phone numbers. In review
-- Eleventh batch: security review of its first two items passed, five small notes to fix
-- **The tenth batch is live on staging since about 02:25**, checked: no errors, no data lost. 11 things, among them: admins see and remove a shop's social links, applications show which Shop Terms were agreed
-- Eleventh batch: all six items built, both reviews passed
-- Twelfth batch: all ten items built; with the eleventh batch and the certificate clean-up in one branch, full check passed 08:12
-- Thirteenth batch: an old version can no longer replace a newer one by accident, a rollback checks itself, script files get the security headers; both reviews and the full check passed
+- Before the run, same evening: the server's deploy and backup scripts updated and checked; two test mails sent from production, one per provider, both accepted
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
-- none: H-148 was done 1 Jan, 11:47; production is up behind the maintenance page since 12:08, its worker's fix is the next release
+- none
 ### Decisions to review
-- Speed tests (twelfth batch, not live): work on the page's main thread that is up to 20% over its limit in one run no longer fails at once; three runs are taken and two must be clean. No limit moved, more than 20% over still fails at once. Reason: GitHub's machines read 68 to 78 ms against 65 now and then
+- Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
-- All three answered yes by talha.syed, 1 Jan 12:00 (DECISIONS "Releases as needed")
+- none
 ### Awaiting sign-off
 - none
 
