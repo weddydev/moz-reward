@@ -34,3 +34,4 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | tests/e2e/portal-shells.spec.ts-snapshots/shell-owner-1440-chromium-linux.png | B | — | 2026-12-30 15:02 |
 | .github/workflows/ | A | P5-12 | 2027-01-01 22:55 |
 | package.json | A | P5-12 | 2027-01-02 00:39 |
+| pnpm-lock.yaml | A | P5-12 | 2027-01-02 00:40 |
