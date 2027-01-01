@@ -271,7 +271,7 @@ jobs:
             # P5-12 step F: a commit whose staging has a Tunnel needs its token, sent first: without it, or with a
             # moz-deploy that doesn't know the role yet (harden.sh first), the deploy stops with nothing written.
             if grep -qx '  cloudflared:' infra/compose/staging.yml; then
-              [ -n "$TUNNEL_TOKEN" ] || { echo "::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set (H-110; RUNBOOK §54): nothing was changed, staging keeps running its release"; exit 1; }
+              [ -n "$TUNNEL_TOKEN" ] || { echo "::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set (H-110; RUNBOOK §54, where to set it: §58): nothing was changed, staging keeps running its release"; exit 1; }
               roles="cloudflared $roles"
             fi
           else

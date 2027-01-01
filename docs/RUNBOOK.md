@@ -381,7 +381,7 @@ Symptoms: `/api/health/worker` 503, stale System page banner, `health.scheduler`
 Rotate first, investigate second. This is the **contain** step of the incident process (§57: open an incident record first, it takes a minute). Inventory and rotation consequences: SECURITY §7; how to rotate each secret: §58.
 1. Identify the secret and every environment that used it (each environment has its own values).
 2. Generate the new value as in the inventory (`openssl rand -base64 32|48`, or the provider's console for Resend/Brevo/R2/Google/Turnstile/Sentry).
-3. Update the GitHub secret and the password manager; redeploy (§4) so the deploy job rewrites the host env file. Revoke the old value at the provider.
+3. Update the GitHub secret (in the right place, or both: §58 "Where") and the password manager; redeploy (§4) so the deploy job rewrites the host env file. Revoke the old value at the provider.
 4. Consequences: `AUTH_SECRET` signs everyone out; `MEMBER_QR_SIGNING_KEY` invalidates saved QR codes; `DATA_ENCRYPTION_KEY` is never rotated in place: follow §18; `BLIND_INDEX_KEY` follows §62 (phones are re-hashed after the deploy); database passwords need the P0-15 bootstrap re-run; `HEALTH_TOKEN` needs the deploy scripts updated; the VAPID pair follows §24 (every device re-subscribes).
 5. Investigate: how it leaked (gitleaks history, logs, a laptop), what it could reach (audit log, provider logs). Personal data exposed → §57 steps 5–6 (tell the client; 72 h to the ICO if reportable).
 6. **Worked when:** the old value is refused at the provider and the app is healthy on the new one.
@@ -428,7 +428,7 @@ Rotate first, investigate second. This is the **contain** step of the incident p
 
 *(P0-15)* Site unreachable from outside, UptimeRobot alerts, but the containers are healthy on the host.
 1. `sudo docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' moz-<env>-cloudflared-1` (healthy = connected to Cloudflare); Cloudflare dashboard → Zero Trust → Tunnels: connector status. The container logs only fatal errors on purpose: at error level cloudflared writes a failed request's whole URL, sign-in token included. Never raise the level on a host that serves people.
-2. Restart `cloudflared` (`sudo docker restart moz-<env>-cloudflared-1`). If the tunnel token was revoked or leaked: create a new token, update the GitHub secret, redeploy (§9).
+2. Restart `cloudflared` (`sudo docker restart moz-<env>-cloudflared-1`). If the tunnel token was revoked or leaked: create a new token, update the GitHub secret (where: §58), redeploy (§9).
 3. **Worked when:** `https://<domain>/api/health/live` is 200 from outside and UptimeRobot recovers.
 
 **Staging's closed origin (T-5, C-44):** nothing on the VPS publishes 443 or 80 any more, and the host firewall drops both for everyone, Cloudflare too. SSL/TLS mode stays **Full (strict)**. `health.origin_firewall` or a red System page row "Origin firewall": `sudo moz-origin-firewall check`, `journalctl -u moz-origin-firewall-refresh`.
@@ -545,7 +545,8 @@ can never point at the wrong key, even across a rollback. A rotation adds a key;
 a key leak (§9) or on a schedule. One environment at a time, staging first.
 1. **New key.** `openssl rand -base64 32` → password manager entry "Moz `<env>` data key `<date>`". Keep the old
    key's entry: you need it in step 2 and until the last backup sealed with it has expired (step 6).
-2. **Secrets (human, GitHub → Settings → Secrets → Actions):** `DATA_ENCRYPTION_OLD_KEYS_<ENV>` = the **old** key
+2. **Secrets (human; the names here are the old, repository-wide ones: where and under which name is in §58 "Where",
+   and while both places exist, each of the two goes into both before the next):** `DATA_ENCRYPTION_OLD_KEYS_<ENV>` = the **old** key
    (base64; if an earlier rotation's key is still listed, keep it after a comma), then `DATA_ENCRYPTION_KEY_<ENV>` =
    the **new** key. Set the old-keys secret first: a deploy started between the two steps then fails its boot check
    (the old key listed is still the current key) and aborts with the previous release serving, whereas the other
@@ -566,7 +567,7 @@ a key leak (§9) or on a schedule. One environment at a time, staging first.
    `STOPPED … does not open` names the row: that value is damaged; restore it from a backup (§6), never delete it
    to make the job pass. `FAIL … still on an old key id` = a process kept the old keyring (a container not
    replaced): redeploy, run again.
-5. **Drop the old key from the app:** delete `DATA_ENCRYPTION_OLD_KEYS_<ENV>` (or remove that key from the list),
+5. **Drop the old key from the app:** delete `DATA_ENCRYPTION_OLD_KEYS_<ENV>` (or remove that key from the list; where: §58),
    redeploy, and run `--dry-run` once more: the keyring lists only the new id.
 6. **Keep the old key in the password manager** until every backup taken before step 4 has expired (35 days,
    §6). Restoring an older backup needs it back in `DATA_ENCRYPTION_OLD_KEYS_<ENV>`, then step 4 again. After
@@ -746,7 +747,7 @@ lost or leaked key is never recovered, it is replaced.
 
 **Rotate (leak, or a key that is lost):**
 1. Claude generates a new pair and sets the two secrets of that environment from a local file without printing them
-   (`generateVapidKeys` in `src/lib/vapid-keys.ts`; `gh secret set NAME < file`, then delete the file).
+   (`generateVapidKeys` in `src/lib/vapid-keys.ts`; `gh secret set NAME < file`, where: §58; then delete the file).
 2. Redeploy (§4): the image is rebuilt with the new public key and the worker's env file gets the new pair. The worker
    refuses to boot if the pair doesn't match or a key is missing (`vapidKeyProblem`, env schema), so a half-done
    rotation fails loudly instead of sending with the wrong key.
@@ -857,7 +858,7 @@ images nothing uses after 24 h.
 `cdn-staging.mozrewards.com` + the Transform Rule "cdn-staging headers") and `moz-rewards-private-staging` (CORS PUT from
 the app origin, lifecycle `incoming-expiry` 2 days; never public). Names, region and CDN origin are in
 `infra/deploy/staging.env`; the endpoint and the two bucket-scoped key pairs are GitHub secrets `S3_*_STAGING`
-(rotate: new R2 token → `gh secret set` → Deploy). Production (H-141, 28 Dec): `moz-rewards-production` (custom domain
+(rotate: new R2 token → `gh secret set`, where: §58 → Deploy). Production (H-141, 28 Dec): `moz-rewards-production` (custom domain
 `cdn.mozrewards.com`, Transform Rule "cdn headers") and `moz-rewards-private-production` (same CORS, for the production
 app origin, and lifecycle rules), named in `infra/deploy/production.env`; secrets `S3_*_PRODUCTION`. An upload with
 these keys is proven only by the first production deploy.
@@ -1569,7 +1570,7 @@ Staging moves from the VPS's published 443 (three walls, §13) to its own Tunnel
 
 **Before:** write down the current staging release and Deploy run, the DNS record as it is (`staging` = proxied A → the VPS IPv4), and the undo of each step below.
 
-1. **Token:** `CLOUDFLARE_TUNNEL_TOKEN_STAGING` is set. Without it a Deploy stops at "env files" with nothing written and staging keeps running its release.
+1. **Token:** `CLOUDFLARE_TUNNEL_TOKEN_STAGING` is set (where: §58). Without it a Deploy stops at "env files" with nothing written and staging keeps running its release.
 2. **Host scripts first:** `harden.sh` from the new checkout (an older `moz-deploy` refuses the new role, so the Deploy would stop there, staging untouched). `sudo moz-origin-firewall mode` → `open`. *Undo:* `sudo moz-origin-firewall open`, **then** `harden.sh` from the old checkout (the old firewall script doesn't know the closed mode's two extra rules and would leave them).
 3. **Release 1, the Tunnel beside 443. Deploy it twice** (two commits), so that the current *and* the previous release have the Tunnel: from here on a rollback to a release without one would cut staging off. The release passes only with a connected Tunnel. *Undo:* roll back (§5).
 4. **The hostname (human).** Only once a Deploy's smoke says "http is redirected to https" (not its warning): through the Tunnel, Caddy takes plain http for https. From here until step 6, deploy no commit from before the Tunnel (it would remove the Tunnel's container and staging with it): the freeze stays on until `close`. Cloudflare → DNS → edit the `staging` record **in place** from A to CNAME, target `<moz-staging's tunnel id>.cfargotunnel.com`, proxied; and the hostname on the tunnel. Never delete it first and add it again: in between, resolvers cache "no such name". 443 still answers, so *undo:* edit the same record back to the proxied A record. (31 Dec 2026: the dashboard says that a type change "replaces this record"; the name kept resolving in our check after it. Between the record and the route staging answers 503, so have the route's form ready: Networking → Tunnels → `moz-staging` → Routes → Add route → Published application.)
@@ -1647,7 +1648,17 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 **Alert:** none (planned: when a developer leaves, a laptop is lost, a provider asks, or yearly; unplanned: §9 and §57).
 **Owner:** developers (a provider-held key needs that account's holder; the human enters the new value into GitHub secrets and the password manager, Claude never sees it).
 
-*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. **Where it is set changes with §67:** until its copy has run, repository-wide as written here and in §18, §24, §62, §65, §66 (`gh secret set <KEY>_<ENV>`); afterwards in the environment, without the ending (`gh secret set <KEY> --env <env>`, `gh secret delete <KEY> --env <env>`). `scripts/deploy-secrets.mjs` finds the right place by itself. Never between §67 steps 4 and 7. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY` via §62, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): `gh secret delete <KEY>_<ENV>`, then `node scripts/deploy-secrets.mjs <env>` (it makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
+*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. **Where** is the table below. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY` via §62, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): delete it (every place the table names), then `node scripts/deploy-secrets.mjs <env>` (it finds the right place by itself, makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
+
+**Where a secret is set or deleted** (§67 moves them; `gh secret list --env <env>` shows whether the copy has run). The deploy reads the environment's value first, so a change in the old place alone does nothing once the copy exists, and a value deleted in one place alone comes back from the other:
+
+| When | Set | Delete |
+|---|---|---|
+| Before §67 step 4 (`--env <env>` lists nothing, or there is no such environment) | `gh secret set <KEY>_<ENV>` | `gh secret delete <KEY>_<ENV>` |
+| From step 4 to step 7 (both lists hold it): **in both places.** Only what can't wait, such as a leak | both commands, the same value | both commands |
+| After step 7 (`gh secret list` is empty) | `gh secret set <KEY> --env <env>` | `gh secret delete <KEY> --env <env>` |
+
+`DEPLOY_SSH_KEY` has no ending anywhere: one repository-wide, later one in each environment. A **generated** secret replaced in the middle row: the script fills the environment only; put the same value from its file into the old place too, else §67 step 4 can't be run again and step 6 can't be undone for it.
 
 | Secret | Rotate how | What breaks |
 |---|---|---|
@@ -1665,7 +1676,7 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 | `SENTRY_DSN` | Sentry project settings (new key, then disable the old) | Nothing (low sensitivity) |
 | `HEALTH_TOKEN` | General steps (base64url) | Only the per-check detail of `/api/health/ready` (anyone reading it with the old token) |
 | `CLOUDFLARE_ANALYTICS_TOKEN`, `UPTIMEROBOT_READONLY_KEY` (provider-usage readers) | Provider console (read-only scope), GitHub secret, deploy | The `quota.r2_*` / `quota.uptime_monitors` readings until deployed |
-| `ACCESS_ALLOWLIST_PRODUCTION` (addresses, not a key) | §65 | Nothing; a leak is personal data (§57) |
+| `ACCESS_ALLOWLIST` (production; addresses, not a key) | §65 | Nothing; a leak is personal data (§57) |
 | `REVIEW_CODE_SHA256` (hash of the Play reviewers' code) | §66 "Rotate the code" | The old code; a session made with it lives up to 2 h unless the switch goes off first |
 | `UMAMI_APP_SECRET` (production) | General steps | Umami dashboard sessions |
 | `BASIC_AUTH_PASSWORD` (staging) | General steps (H-53); tell whoever uses the staging login, and update the developers' local copies (CLAUDE.md §3) | The staging login, for anyone with the old one |
@@ -1674,7 +1685,7 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 | Synthetic checks' staging login | §52 "Staging login rotation" | Nothing |
 | Break-glass account | §48 | Nothing |
 | Backup OpenPGP key pair | A new pair (H-26 steps), the new public key into the backup config, a deploy; keep the **old private key** in the password manager until every backup sealed with it has expired (35 days) | Nothing; a restore of an older backup needs the old private key |
-| `DEPLOY_SSH_KEY` | Never add a line to `authorized_keys` by hand (it would give CI an unrestricted shell). Replace `infra/host/files/deploy_ci.pub` (commit), re-run `harden.sh` inside the freeze (it writes the restricted `command="sudo -n moz-deploy"` line), update the `DEPLOY_SSH_KEY` secret, then a staging deploy to check | Deploys between the harden run and the secret update |
+| `DEPLOY_SSH_KEY` | Never add a line to `authorized_keys` by hand (it would give CI an unrestricted shell). Replace `infra/host/files/deploy_ci.pub` (commit), re-run `harden.sh` inside the freeze (it writes the restricted `command="sudo -n moz-deploy"` line), update the `DEPLOY_SSH_KEY` secret (every place it is in), then a staging deploy to check | Deploys between the harden run and the secret update |
 | A developer's SSH key | Replace their `.pub` in `infra/host/files/admins/` (commit), re-run `harden.sh` inside the freeze | That developer's SSH access until done |
 
 - **Worked when:** the old value is refused (provider console, or a sign-in with an old session), the new deploy is healthy (§4 checks), and the password manager holds only the new value (plus any old key a rule above keeps).
@@ -1763,7 +1774,7 @@ What else is made with the key (`--dry-run` prints this list):
    sudo docker exec moz-production-worker-1 node cli/keys-rehash.mjs --dry-run
    ```
    It must exit 0 with `0 of <n> phone(s) are hashed with another key`. Note the **lookup key id** it prints. `STOPPED … does not open` names a damaged row: restore that value first (§6), never delete it. After a leak, the human decides whether to rotate before that repair: the run in step 5 then stops at that row, and customers after it can't be found by phone until it is repaired. `STOPPED … not in the keyring`: §18 step 4.
-3. **New key and deploy:** the general steps of §58 (`gh secret delete BLIND_INDEX_KEY_PRODUCTION`, `node scripts/deploy-secrets.mjs production`, the new key into the password manager next to the old one, then deploy, §4). **Deploy red?** Don't touch the secret again: the containers may be on different keys. Fix the cause and deploy again until it is green, then go on.
+3. **New key and deploy:** the general steps of §58 (`gh secret delete BLIND_INDEX_KEY_PRODUCTION`; after §67 step 7 `gh secret delete BLIND_INDEX_KEY --env production`; in between both, see §58 "Where"; then `node scripts/deploy-secrets.mjs production`, the new key into the password manager next to the old one, then deploy, §4). **Deploy red?** Don't touch the secret again: the containers may be on different keys. Fix the cause and deploy again until it is green, then go on.
 4. **All three containers are new:** `sudo docker ps --filter name=moz-production- --format '{{.Names}} {{.Status}}'` shows web-1, web-2 and worker-1 started by this deploy. A container left on the old key goes on writing old values.
 5. **Re-hash.** First the dry run, to compare the key id before anything is written:
    ```
@@ -1773,7 +1784,7 @@ What else is made with the key (`--dry-run` prints this list):
    ```
    **Same id as in step 2?** The worker still has the old key: don't run the second command and don't touch the secret again; deploy again until it is green, then steps 4 and 5. For the dry runs read the count, not the exit code: they exit 0 with phones still to do. Interrupted? Run it again: at most one batch was rolled back. `FAIL … still hashed with another key` = a process still writes with the old key: deploy again, run again.
 6. **Worked when:** the last line of the run is `keys:rehash: PASS, every phone is on lookup key id "<new id>"`, the dry run after it counts 0, and searching a known customer's phone in the admin finds them. Copy the lines into SESSION_LOG and write the id next to the key in the password manager.
-- **Way back (planned rotation only):** put the **old key** back into the GitHub secret, deploy, run step 5 again: every value returns to what it was. `action=rollback` (§5) changes the image, not the key, so it is not the way back. **After a leak never go back to the old key:** fix forward, with another new key if needed.
+- **Way back (planned rotation only):** put the **old key** back into the GitHub secret (where: §58), deploy, run step 5 again: every value returns to what it was. `action=rollback` (§5) changes the image, not the key, so it is not the way back. **After a leak never go back to the old key:** fix forward, with another new key if needed.
 - **Keep the old key** in the password manager until step 6 has held for a few days, then delete it (after a leak: mark the entry "leaked, never use again" at once). Backups don't need it: after restoring one from before the rotation, run step 5 (§6 step 3).
 - **After a leak:** values already made with the old key stay in logs, audit rows and backups, and rotating doesn't change them. Do the personal-data assessment of §57 step 6 as well.
 - A new `*_hash` or `*_key` column must be listed in `HASH_COLUMNS` (src/server/jobs/rehash.ts), and a new purpose of the key in `ROTATION` (src/server/security/key-rotation.ts); the command refuses to run otherwise, and the tests fail.
@@ -1852,14 +1863,19 @@ What else is made with the key (`--dry-run` prints this list):
 
 While `infra/deploy/production.env` says `SITE_ACCESS=private`, only a listed address can open an account or, without one, get a sign-in link. Everyone gets the same "check your inbox". Signed-out visitors see `/not-open` instead of shops, offers and the Market. Existing accounts, staff and admin invites, and the break-glass account work as usual. A missing or misspelt `SITE_ACCESS` also counts as private on production. Staging has neither setting and is open.
 
-- **Set or change the list (H-144):** in your own terminal, `gh secret set ACCESS_ALLOWLIST_PRODUCTION`, then paste **all** addresses on one line with commas between them (it replaces the old list). Each address exactly as it signs in: `name+test@` is not `name@`; capitals don't matter. Keep the same line in the password manager. Never put an address in the repo, a workflow, a log or a chat. Then **deploy**: the same tag again is enough (§4), the web containers restart with the new list.
-- **The deploy refuses** with `ACCESS_ALLOWLIST_PRODUCTION is not set`, `has a newline or single quote` or `has an entry that is not an email address`: nothing was sent to the server and the running release keeps serving. Set the secret again. The message never says which entry.
-- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key` or `is a Brevo key` (`…, which belongs under another name`), `has a newline or single quote`, `ends in a backslash` (either would break the env file on the server), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again (`scripts/deploy-env.mjs`).
-- **A secret nobody uses any more: delete it** (`gh secret delete <NAME>_<ENV>`), never fill it with a placeholder. Every secret the job knows is checked, used or not, so one junk value stops every deploy of that environment.
+- **Set or change the list (H-144):** in your own terminal, the command for now (§58 "Where"), then paste **all** addresses on one line with commas between them (it replaces the old list).
+  - Before §67 step 4: `gh secret set ACCESS_ALLOWLIST_PRODUCTION`
+  - After §67 step 7: `gh secret set ACCESS_ALLOWLIST --env production`
+  - In between: **both commands, the same line.** With only the first, the old list stays in use and somebody you removed can still get in.
+
+  Each address exactly as it signs in: `name+test@` is not `name@`; capitals don't matter. Keep the same line in the password manager. Never put an address in the repo, a workflow, a log or a chat. Then **deploy**: the same tag again is enough (§4), the web containers restart with the new list.
+- **The deploy refuses** with `ACCESS_ALLOWLIST_PRODUCTION is not set`, `has a newline or single quote` or `has an entry that is not an email address`: nothing was sent to the server and the running release keeps serving. Set the secret again, with the command above for now: the message always shows the old name. It never says which entry.
+- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key` or `is a Brevo key` (`…, which belongs under another name`), `has a newline or single quote`, `ends in a backslash` (either would break the env file on the server), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again, in the place §58 "Where" names (`scripts/deploy-env.mjs`).
+- **A secret nobody uses any more: delete it** (`gh secret delete <NAME>_<ENV>`; after §67 step 7 `gh secret delete <NAME> --env <env>`; in between both), never fill it with a placeholder. Every secret the job knows is checked, used or not, so one junk value stops every deploy of that environment.
 - **Removing an address** stops a new account only. It ends no account and no session: block the customer in Admin.
 - **Somebody listed gets no email:** compare their address with the line in the password manager, letter by letter, then check that a deploy ran after the last change. `ACCESS_ALLOWLIST is blank or has a bad entry` in the web log means that nobody new gets in: set the secret again and deploy.
-- **Open to everyone:** (1) a commit with `SITE_ACCESS=open` in `infra/deploy/production.env`, released as in §4; that deploy also takes the list off the server. (2) Check: a signed-out visitor sees `/offers`, `/robots.txt` no longer refuses everything, an unlisted address gets a sign-in link. (3) `gh secret delete ACCESS_ALLOWLIST_PRODUCTION`, delete the line in the password manager, close T-28.
-- **Close it again:** `SITE_ACCESS=private`, the secret set again, a deploy. Quicker in an emergency: a deploy with `MAINTENANCE=on`.
+- **Open to everyone:** (1) a commit with `SITE_ACCESS=open` in `infra/deploy/production.env`, released as in §4; that deploy also takes the list off the server. (2) Check: a signed-out visitor sees `/offers`, `/robots.txt` no longer refuses everything, an unlisted address gets a sign-in link. (3) `gh secret delete ACCESS_ALLOWLIST_PRODUCTION` (after §67 step 7 `gh secret delete ACCESS_ALLOWLIST --env production`; in between both), delete the line in the password manager, close T-28.
+- **Close it again:** `SITE_ACCESS=private`, the secret set again (as above), a deploy. Quicker in an emergency: a deploy with `MAINTENANCE=on`.
 - **Never roll back past the first release that has the lock** (§5), and never deploy an older SHA. A rollback keeps the last deployed settings, but older code ignores them and is open to everyone. A rollback never opens or closes the site by itself either: that is always a deploy.
 
 ## 66. The Google Play reviewers' sign-in (P5-13, C-327)
@@ -1871,25 +1887,28 @@ One made-up customer account that signs in with a fixed code, so Google's review
 
 **After a suspected leak, check the moderation queue first** (`/admin/moderation`), before switching off: within a minute of the switch going off the health job deletes what the review account left (its listings and their pictures, requests, feedback, push devices, its own reports). Remove anything illegal in the queue: the decision keeps a snapshot for 2 years and the listing its usual 30 days. What stays by itself until a moderator decides it, for up to 30 days after it ended or ran out (it runs out when the switch goes off, and its photo's public copy goes within the hour): a listing with a photo, one held for its words, one a moderator opened on sight, and all of the account's listings while the seller is open on sight. A listing without any of these does **not** stay, nor does a photo the account took out of its listing itself. An item from a real Play review (source "New seller's first listings", harmless photo): approve it, and the next run deletes the listing once the switch is off. Before switching on, decide any open item of the review account. If someone is using the account right now, switching off can't wait for the whole queue: look at the review account's own listings, then switch off.
 
-**Set the code** (the secret is `REVIEW_CODE_SHA256_STAGING` or `REVIEW_CODE_SHA256_PRODUCTION`, each from its own code; only the web containers get it):
+**Set the code** (the secret is `REVIEW_CODE_SHA256`, one per environment, each from its own code; only the web containers get it):
 1. Claude, on the laptop, makes the code in a file and prints nothing:
    ```bash
    umask 077; f=$(mktemp)
    node -e 'const a="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";process.stdout.write(Array.from({length:32},()=>a[crypto.randomInt(62)]).join(""))' > "$f"
-   sha256sum < "$f" | cut -c1-64 | tr -d '\n' | gh secret set REVIEW_CODE_SHA256_PRODUCTION
+   h=$(sha256sum < "$f" | cut -c1-64)
+   printf %s "$h" | gh secret set REVIEW_CODE_SHA256_PRODUCTION           # before §67 step 7
+   printf %s "$h" | gh secret set REVIEW_CODE_SHA256 --env production     # from §67 step 4 on
    ```
+   **From step 4 to step 7 both lines:** with only the first, the old code stays valid, a leaked one too (§58 "Where"). For staging: `_STAGING` and `--env staging`.
 2. Badshah opens that file in their own terminal, saves the code in the password manager (and in the Play Console's "App access"), and says so; Claude then deletes the file. The code never goes into the chat, the repo or a log.
 3. Deploy: the same commit or tag again is enough (§4).
 4. Check `/admin/content`: the card no longer says that the server holds no code. A web log line `REVIEW_CODE_SHA256 is not the SHA-256 of a code` means that the secret is malformed. If the code itself was stored instead of its hash, it has been in places it must never be: make a **new** code (steps 1 and 2), then deploy. Otherwise set the hash again and deploy.
 
 **Missing, empty or malformed never stops a deploy or a start:** the sign-in is off, nothing else changes. Only what §65 lists for every secret (a line break or single quote, a backslash at the end, a dashboard's mask, no letter or digit) stops the deploy, before anything is sent.
 
-**Remove the code** (the app no longer needs Play reviews): switch `review_access` off, wait about a minute, `gh secret delete REVIEW_CODE_SHA256_<ENV>`, deploy, delete the code in the password manager.
+**Remove the code** (the app no longer needs Play reviews): switch `review_access` off, wait about a minute, `gh secret delete REVIEW_CODE_SHA256_<ENV>` (after §67 step 7 `gh secret delete REVIEW_CODE_SHA256 --env <env>`; in between both, or the other one keeps the code alive), deploy, delete the code in the password manager.
 
 **Rotate the code** (after `auth.review_stopped`, a suspected leak, or a change in who can open the Play Console). A new code doesn't end a session opened with the old one, which lives up to 2 hours, so the order matters:
 1. Switch `review_access` off.
 2. Wait for one run of the health job, about a minute: it deletes what is left of the account's sessions.
-3. A new code as in "Set the code", steps 1 and 2 (it replaces the old one in the Play Console; in the password manager keep the old one, marked "old", until step 5 is done).
+3. A new code as in "Set the code", steps 1 and 2, **in both places while both exist** (it replaces the old one in the Play Console; in the password manager keep the old one, marked "old", until step 5 is done).
 4. Deploy, so that the web server reads the new value, and wait until that deploy is green. Until then the server still takes the old code: leave the switch off.
 5. Only if a Play review is running: switch `review_access` on again, then check at once that the old code is refused at `/review-sign-in` ("That didn't work"). If it still signs in, switch off and look at the deploy. Then delete the old code from the password manager.
 
@@ -1908,12 +1927,12 @@ What goes where, what GitHub does and the undo of each step: `docs/plans/secrets
      gh api -X POST "repos/weddydev/moz-reward/environments/$e/deployment-branch-policies" -f name=main -f type=branch --jq .name
    done
    ```
-   Check: `gh api repos/weddydev/moz-reward/environments/<env>/deployment-branch-policies --jq '.branch_policies[].name'` says `main` and nothing else, for both.
+   Check: `gh api repos/weddydev/moz-reward/environments/<env>/deployment-branch-policies --jq '.branch_policies[].name'` says `main` and nothing else, for both. "Main only" keeps out other branches, not people: whoever can write to the repository can push to `main` and so reach these secrets (branch protection: HUMAN_TASKS, question 22).
 2. **Land it.** The next staging deploy is green on the old secrets. "Branch … is not allowed to deploy" means that the rule of step 1 is wrong.
 3. **Names first:** `node scripts/secrets-copy.mjs check`. A name it doesn't know, or one that is gone, is corrected in the script and the workflow before going on. Then Badshah does H-149.
-4. **Copy:** `gh workflow run secrets-copy.yml --ref main`. Worked when all four jobs are green ("every copy equals its original") and `gh secret list --env staging` and `--env production` show the 31 and 33 names of the plan. Red: nothing is broken, read which name; the run can be started again.
+4. **Copy.** Straight before it, the names again: `node scripts/secrets-copy.mjs check` (a secret may have come or gone since step 3; it must pass). Then `gh workflow run secrets-copy.yml --ref main`. Worked when all four jobs are green ("every copy equals its original") and `gh secret list --env staging` and `--env production` show the 31 and 33 names of the plan. Red: nothing is broken, read which name; the run can be started again.
 5. **The token goes:** Badshah deletes it on GitHub, Claude runs `gh secret delete ENV_COPY_TOKEN`.
-6. **Clean-up commit:** take the fallback out, delete the one-off files, then drop `COPY_JOBS` and `FALLBACK` from `scripts/lib/workflow-secrets.ts` with their test cases, and close T-37:
+6. **Clean-up commit:** take the fallback out, delete the one-off files, then drop `COPY_JOBS`, `FALLBACK` and `endingProblem` from `scripts/lib/workflow-secrets.ts` with their test cases, and close T-40:
    ```bash
    perl -pi -e "s/ \|\| secrets\[format\('[A-Z0-9_]+_\{0\}', needs\.resolve\.outputs\.suffix\)\]//" .github/workflows/deploy.yml
    perl -pi -e 's/ \|\| secrets\.BASIC_AUTH_PASSWORD_STAGING//' .github/workflows/scheduled.yml
@@ -1924,6 +1943,6 @@ What goes where, what GitHub does and the undo of each step: `docs/plans/secrets
    ```bash
    gh secret list --json name --jq '.[].name' | grep -E '_(STAGING|PRODUCTION)$|^DEPLOY_SSH_KEY$' | while read -r n; do gh secret delete "$n" < /dev/null; done
    ```
-   `gh secret list` is empty. One more staging deploy is green.
+   Check that the repository-wide list is empty: `gh secret list --json name --jq 'if length == 0 then "empty" else .[].name end'` says `empty`. A name it still shows is one that any workflow on any branch can read: move it or delete it. Then one more staging deploy is green, and the "before" and "in between" commands of §58, §62, §65 and §66 come out of this file.
 
 **Before the repository goes private (C-43):** GitHub Pro first. On the Free plan a private repository's environments are ignored, so every deploy would stop with "… is not set" (the running release keeps serving). Public again, or on Pro, they are back.

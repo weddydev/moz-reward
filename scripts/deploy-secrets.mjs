@@ -52,10 +52,20 @@ export function specsFor(env, inEnvironment = false) {
 }
 
 /**
- * Were the deploy secrets copied into the environment? The copy brings DEPLOY_SSH_KEY last; no other step sets it there.
- * @param {readonly string[]} environmentNames
+ * Do this environment's secrets live in the GitHub environment (true) or still repository-wide (false)? The copy brings
+ * DEPLOY_SSH_KEY last; once the old names are gone the environment is the only place, whatever is missing there.
+ * @param {string} env
+ * @param {readonly string[]} inside names in the environment
+ * @param {readonly string[]} wide repository-wide names
  */
-export const copiedInto = (environmentNames) => environmentNames.includes("DEPLOY_SSH_KEY");
+export function livesInEnvironment(env, inside, wide) {
+  if (inside.includes("DEPLOY_SSH_KEY")) return true;
+  if (!wide.some((n) => n.endsWith(`_${env.toUpperCase()}`))) return true;
+  if (inside.length === 0) return false;
+  throw new Error(
+    `the ${env} environment holds secrets but no DEPLOY_SSH_KEY, and the old ones still exist: finish the copy or set that key there first (RUNBOOK §67)`,
+  );
+}
 
 /** @param {SecretSpec} spec @returns {string} */
 export const generate = (spec) => spec.make();
@@ -84,9 +94,10 @@ function main() {
     JSON.parse(gh(["secret", "list", "--json", "name", ...where])).map((s) => s.name);
   // Any failure here stops: a guess could make a second key beside the one in use.
   const inside = names(["--env", env]);
-  const there = copiedInto(inside);
+  const wide = names([]);
+  const there = livesInEnvironment(env, inside, wide);
   const where = there ? ["--env", env] : [];
-  const todo = missingSecrets(env, there ? inside : names([]), there);
+  const todo = missingSecrets(env, there ? inside : wide, there);
   if (todo.length === 0) {
     console.warn(`deploy-secrets: every generated ${env} secret already exists; nothing changed`);
     return;

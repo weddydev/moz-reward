@@ -295,7 +295,7 @@ jobs:
           BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD || secrets.BASIC_AUTH_PASSWORD_STAGING }}
         run: |
           set -euo pipefail
-          [ -n "$BASIC_AUTH_PASSWORD" ] || { echo "::error::BASIC_AUTH_PASSWORD_STAGING is not set"; exit 1; }
+          [ -n "$BASIC_AUTH_PASSWORD" ] || { echo "::error::BASIC_AUTH_PASSWORD_STAGING is not set (where to set it: RUNBOOK §58)"; exit 1; }
           user=$(sed -n 's/^BASIC_AUTH_USER=//p' infra/deploy/staging.env)
           host=$(sed -n 's/^APP_HOST=//p' infra/deploy/staging.env)
           [ -n "$user" ] && [ -n "$host" ] || { echo "::error::BASIC_AUTH_USER or APP_HOST missing in staging.env"; exit 1; }

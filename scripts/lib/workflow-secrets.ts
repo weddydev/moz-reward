@@ -28,9 +28,44 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-/** The expressions in a part of a workflow (`${{ … }}`; a bare `if:` is one too, but GitHub refuses secrets there). */
+/** One `${{ … }}`, ended as GitHub ends it: a `}}` inside single quotes is text. */
+const EXPRESSION = /\$\{\{((?:'[^']*'|[^'])*?)\}\}/g;
+
+/** The expressions in a part of a workflow (a bare `if:` is one too, but GitHub refuses secrets there). */
 const expressions = (value: unknown): string[] =>
-  strings(value).flatMap((s) => [...s.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1] ?? ""));
+  strings(value).flatMap((s) => [...s.matchAll(EXPRESSION)].map((m) => m[1] ?? ""));
+
+/** Texts that name a secret where no whole expression was found: read by nobody here, so refused. */
+const unread = (value: unknown): string[] =>
+  strings(value).filter((s) => {
+    const rest = s.replace(EXPRESSION, "");
+    return (
+      /(?<![\w.-])secrets\s*(?:\.\s*\w|\[)/i.test(rest) || /\$\{\{[\s\S]*\bsecrets\b/i.test(rest)
+    );
+  });
+
+/** deploy.yml's last two lines of `resolve`: the ending is the environment's name in capitals, both written once. */
+const DERIVED =
+  /^suffix=\$\(echo "\$env" \| tr '\[:lower:\]' '\[:upper:\]'\)\n\{ echo "env=\$env"; echo "suffix=\$suffix"; (?:echo "(?:sha|action)=\$\w+"; )*\} >> "\$GITHUB_OUTPUT"$/m;
+
+/** The old names' ending (`needs.resolve.outputs.suffix`) must belong to the environment the job runs in. */
+function endingProblem(file: string, jobs: Record<string, WorkflowJob>): string[] {
+  const { outputs, steps } = (jobs["resolve"] ?? {}) as {
+    outputs?: Record<string, unknown>;
+    steps?: { id?: unknown; run?: unknown }[];
+  };
+  const [step, ...others] = (steps ?? []).filter((s) => s.id === "r");
+  const run = typeof step?.run === "string" ? step.run.replace(/^[ \t]+/gm, "") : "";
+  const derived =
+    others.length === 0 &&
+    outputs?.["env"] === "${{ steps.r.outputs.env }}" &&
+    outputs["suffix"] === "${{ steps.r.outputs.suffix }}" &&
+    DERIVED.test(run) &&
+    run.split("GITHUB_OUTPUT").length === 2;
+  return derived
+    ? []
+    : [`${file}: the old names' ending doesn't come from the environment that \`resolve\` chose`];
+}
 
 /** The environment's name as written; anything that isn't text counts as an unknown one. */
 function environmentOf(job: WorkflowJob): string | undefined {
@@ -48,8 +83,9 @@ export const fallbacks = (workflow: WorkflowFile): number =>
 export function secretProblems(file: string, workflow: WorkflowFile): string[] {
   const problems: string[] = [];
   const { jobs, ...top } = workflow;
-  if (expressions(top).some((e) => /\bsecrets\b/i.test(e)))
+  if (unread(top).length > 0 || expressions(top).some((e) => /\bsecrets\b/i.test(e)))
     problems.push(`${file}: a secret outside a job reaches every job`);
+  if (fallbacks(workflow) > 0) problems.push(...endingProblem(file, jobs));
   for (const [name, job] of Object.entries(jobs)) {
     const at = `${file}/${name}`;
     const environment = environmentOf(job);
@@ -57,6 +93,7 @@ export function secretProblems(file: string, workflow: WorkflowFile): string[] {
     if (job["secrets"] === "inherit") problems.push(`${at}: "secrets: inherit" hands over all`);
     if (environment !== undefined && !["staging", "production", CHOSEN].includes(environment))
       problems.push(`${at}: unknown environment ${environment}`);
+    if (unread(job).length > 0) problems.push(`${at}: a secret outside an expression`);
     for (const expression of expressions(job)) {
       const rest = expression.replace(FALLBACK, (whole, own: string, wide: string) =>
         environment === CHOSEN && own === wide ? "" : whole,
