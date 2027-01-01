@@ -372,8 +372,8 @@ export function LoyaltySettings({
                   <fieldset className="flex flex-col gap-4">
                     <legend className="text-body mb-1 font-semibold">Milestones</legend>
                     <p className="text-small text-ink-2 -mt-2">
-                      Up to three, repeated in every ingot (default — client to confirm). A mystery
-                      reward shows “?” until the member reaches it.
+                      Up to three, repeated in every ingot. A mystery reward shows “?” until the
+                      member reaches it.
                     </p>
                     {MILESTONE_PERCENTS.map((p) => {
                       const m = draft.milestones[p];
@@ -420,7 +420,7 @@ export function LoyaltySettings({
                   <h2 className="text-h3">Streak, tiers and expiry</h2>
                   <Switch
                     label="Weekly streak bonus"
-                    description={`Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, ${ruleClock(country)}). Default — client to confirm.`}
+                    description={`Bonus gold on the first visit of each week that extends a streak of 2 or more weeks in a row (Mon–Sun, ${ruleClock(country)}).`}
                     checked={draft.streakOn}
                     onCheckedChange={(on) => {
                       set("streakOn", on);
@@ -442,7 +442,7 @@ export function LoyaltySettings({
                     <p className="text-body font-semibold">Tiers</p>
                     <p className="text-small text-ink-2">
                       Bronze from the start. A status label only, based on ingots filled; it never
-                      goes down. Default — client to confirm.
+                      goes down.
                     </p>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
