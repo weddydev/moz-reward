@@ -74,3 +74,13 @@ export function packagesReached(
   walk(entry, []);
   return [...found].map(([pkg, via]) => ({ pkg, via }));
 }
+
+/** Every source file reachable from `entry` the same way (repo-relative, entry included). */
+export function filesReached(root: string, entry: string): string[] {
+  const seen = new Set<string>();
+  packagesReached(root, entry, [], (file) => {
+    seen.add(path.relative(root, file).split(path.sep).join("/"));
+    return readFileSync(file, "utf8");
+  });
+  return [...seen].sort();
+}

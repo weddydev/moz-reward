@@ -6,7 +6,7 @@ import { toast } from "@/components/ui/Toast";
 import { endSession } from "@/lib/auth-sign-out";
 import { useHydrated } from "@/lib/use-hydrated";
 import { secondaryButtonClass } from "./AuthCard";
-import { clearAccountDataOnDevice } from "./clear-device";
+import { prepareDeviceClear } from "./clear-on-sign-out";
 import { networkErrorMessage } from "./network";
 
 /** The server answered but didn't end the session (429, 5xx): not the connection's fault, so not its words. */
@@ -66,6 +66,7 @@ export function SignOutButton({
     // on as if signed out would leave a shared phone signed in without a word.
     setFailed(null);
     setBusy(true);
+    const clearDevice = prepareDeviceClear();
     void endSession().then(async (result) => {
       if (result !== "ended") {
         setBusy(false);
@@ -76,7 +77,7 @@ export function SignOutButton({
         return;
       }
       ended.current = true;
-      await clearAccountDataOnDevice();
+      await clearDevice();
       // From inside a sheet, its own history entry goes first (sheet-history.ts); nothing to do without one.
       await leaveSheets();
       window.location.assign(to);
