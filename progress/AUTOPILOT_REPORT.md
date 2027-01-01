@@ -51,7 +51,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - none
 
 ## Lane B · Badshah
-Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
+Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say stop)
 ### Summary
 - **Google's reviewers' account (W7) is live on staging since 22:16**, switched off. In work: six follow-ups, their last review notes are being fixed
 ### Done
@@ -63,6 +63,8 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review passed; one medium point to fix: kept pictures stop being public at once)
 - Four of the seven agreed follow-ups built: tighter database rights, a used invite link really closes, a second lock on the emergency admin (`49df7517`, not live, in review)
 - **W7 is live on staging and checked signed out** (22:16); signed-in pages and Sentry are not checked. All six agreed follow-ups are built
+- **The six follow-ups are on main (23:21)**; staging follows
+- H-154 done with Badshah up to its last step: production has a new Google secret
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
