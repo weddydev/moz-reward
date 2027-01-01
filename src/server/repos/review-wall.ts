@@ -26,13 +26,15 @@ export const sellerOnViewersSide = (sellerId: AnyColumn, scope: Scope): SQL =>
 export const notReviewUser = (userId: AnyColumn): SQL => notInArray(userId, [...REVIEW_USER_IDS]);
 
 /**
- * Keeps a moderation item (`i`) unless it is a review user's and harmless: a report or a first listing without a held
- * word, which the clean-up deletes. The same rule as 0168's `moderation_items_review_clean` and `admin_overview()`; an
- * item with a held word or opened on sight is real work and shows.
+ * Keeps a moderation item (`i`) unless it is a review user's and harmless: an open report or listing without a held word
+ * or a photo, which the clean-up deletes. The same rule as 0168's `moderation_items_review_clean` and
+ * `admin_overview()`; an item with a held word, a photo or opened on sight is real work and shows, a decided one is a
+ * record and always shows.
  */
-export const moderationItemShown: SQL = sql`(i.subject_user_id IS NULL
+export const moderationItemShown: SQL = sql`(i.status = 'decided' OR i.subject_user_id IS NULL
     OR i.subject_user_id NOT IN (${sql.join(
       REVIEW_USER_IDS.map((id) => sql`${id}::uuid`),
       sql`, `,
     )})
-    OR i.source NOT IN ('report', 'new_seller') OR i.matched_terms <> '{}')`;
+    OR i.source NOT IN ('report', 'new_seller') OR i.matched_terms <> '{}'
+    OR EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = i.target_id))`;

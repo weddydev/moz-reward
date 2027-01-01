@@ -66,8 +66,15 @@ const content = async () =>
     (SELECT json_agg(u ORDER BY u.id)::text FROM uploads u WHERE shop_id = ${REVIEW_SHOP_ID}) AS uploads,
     (SELECT json_agg(l ORDER BY l.id)::text FROM listings l WHERE seller_id = ${REVIEW_SELLER_ID}) AS listings`);
 
-/** A listing with one picture, held for its words when `terms` are given (the triggers open its queue item). */
-async function makeListing(userId: string, terms: string | null = null): Promise<string> {
+/**
+ * A listing with one picture, held for its words when `terms` are given (the triggers open its queue item). `photo`
+ * false: the picture is there, but the listing doesn't name it.
+ */
+async function makeListing(
+  userId: string,
+  terms: string | null = null,
+  photo = true,
+): Promise<string> {
   const [listing, upload] = [newId(), newId()];
   await db().execute(sql`INSERT INTO marketplace_sellers (user_id, seller_code)
     VALUES (${userId}, ${newId().replaceAll("-", "").slice(-12)}) ON CONFLICT DO NOTHING`);
@@ -80,9 +87,10 @@ async function makeListing(userId: string, terms: string | null = null): Promise
       area_label, seller_type, expires_at, currency, held_terms)
     VALUES (${listing}, ${userId}, 'pending_review', 'Lamp', 'A lamp', 100, 'other', 'Testbury', 'private',
       now() + interval '30 days', 'GBP', string_to_array(${terms}::text, ','))`);
-  await db().execute(
-    sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
-  );
+  if (photo)
+    await db().execute(
+      sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
+    );
   return listing;
 }
 /** What is left of one listing: its row, its picture (still kept) and its queue item's source and state. */
@@ -123,7 +131,7 @@ async function leaveThings(
   await db()
     .execute(sql`INSERT INTO point_requests (id, membership_id, user_id, shop_id, idempotency_key)
     VALUES (${newId()}, ${membershipId}, ${userId}, ${shopId}, ${newId()})`);
-  await makeListing(userId);
+  await makeListing(userId, null, false);
 }
 const left = (userId: string, membershipId: string) =>
   one(sql`SELECT
@@ -329,7 +337,7 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     expect(await content()).toEqual(kept);
   });
 
-  it("keeps what a moderator still has to judge when the switch goes off, until it is decided", async () => {
+  async function makeModerator() {
     const { id } = await makeUser();
     await makeAdmin(id, "moderator");
     const moderator = mintAdminScope({ userId: id, role: "moderator" });
@@ -337,10 +345,112 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
       const [r] = await withScope(moderator, (q) =>
         q.execute<{ outcome: string }>(sql`SELECT d.outcome FROM moderation_items i,
           moderation_decide(i.id, ${action}, 'Checked by a moderator', i.version, ${newId()}::uuid) d
-          WHERE i.target_id = ${listing}`),
+          WHERE i.target_id = ${listing} AND i.status = 'open'`),
       );
       expect(r?.outcome).toBe("ok");
     };
+    return { moderator, decide };
+  }
+
+  it("[P5-13] keeps a first listing with a photo until it is decided, then the next run takes it", async () => {
+    const { decide } = await makeModerator();
+    await setSwitch(true);
+    const plain = await makeListing(REVIEW_USER_ID, null, false);
+    const [approved, removed, ended] = [
+      await makeListing(REVIEW_USER_ID),
+      await makeListing(REVIEW_USER_ID),
+      await makeListing(REVIEW_USER_ID),
+    ];
+    // Deleting it in the app only ends it: the photo is still there to judge.
+    await db().execute(
+      sql`UPDATE listings SET status = 'ended', ended_at = now(), version = version + 1 WHERE id = ${ended}`,
+    );
+    await setSwitch(false);
+    await tick();
+    await tick();
+    const gone = { listing: null, pictures: 0, item: null };
+    const kept = { listing: "pending_review", pictures: 1, item: "new_seller open" };
+    expect(await evidence(plain)).toEqual(gone);
+    expect(await evidence(approved)).toEqual(kept);
+    expect(await evidence(removed)).toEqual(kept);
+    expect(await evidence(ended)).toEqual({ ...kept, listing: "ended" });
+
+    // Decided after the switch is off.
+    await decide(approved, "approve");
+    await decide(ended, "approve");
+    await decide(removed, "remove");
+    await tick();
+    expect(await evidence(approved)).toEqual({ ...gone, item: "new_seller decided" });
+    expect(await evidence(ended)).toEqual({ ...gone, item: "new_seller decided" });
+    expect(await evidence(removed)).toEqual({
+      listing: "removed",
+      pictures: 1,
+      item: "new_seller decided",
+    });
+  });
+
+  it("[P5-13] a photo that reaches the Market without a first-listing hold opens an item; an old one doesn't again", async () => {
+    const { decide } = await makeModerator();
+    await setSwitch(true);
+    /** As the app saves photos: the rows replaced, each new upload attached beside its row. */
+    const setPhotos = async (userId: string, listing: string, photos: readonly string[]) => {
+      const scope = mintCustomerScope({ userId });
+      await transaction(scope, async (tx) => {
+        await tx.execute(sql`DELETE FROM listing_photos WHERE listing_id = ${listing}`);
+        for (const [position, id] of photos.entries()) {
+          await tx.execute(
+            sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${id}, ${position})`,
+          );
+          await tx.execute(
+            sql`UPDATE uploads SET attached_at = now() WHERE id = ${id} AND attached_at IS NULL`,
+          );
+        }
+      });
+    };
+    const fresh = async (userId: string) => {
+      const id = newId();
+      await db()
+        .execute(sql`INSERT INTO uploads (id, owner_user_id, purpose, content_type, size, status, expires_at, etag,
+          submitted_at, processed_at, variants)
+        VALUES (${id}, ${userId}, 'listing', 'image/png', 10, 'ready', now(), 'e', now(), now(), '[]')`);
+      return id;
+    };
+    const items = (listing: string) =>
+      one(sql`SELECT string_agg(source || ' ' || status, ',' ORDER BY opened_at) AS items
+        FROM moderation_items WHERE target_id = ${listing}`);
+    const live = async (userId: string) => {
+      const listing = await makeListing(userId, null, false);
+      await decide(listing, "approve");
+      return listing;
+    };
+
+    const listing = await live(REVIEW_USER_ID);
+    const first = await fresh(REVIEW_USER_ID);
+    await setPhotos(REVIEW_USER_ID, listing, [first]);
+    expect(await items(listing)).toEqual({ items: "new_seller decided,new_seller open" });
+    await decide(listing, "approve");
+    await setPhotos(REVIEW_USER_ID, listing, [first]);
+    expect(await items(listing)).toEqual({ items: "new_seller decided,new_seller decided" });
+    await setPhotos(REVIEW_USER_ID, listing, [first, await fresh(REVIEW_USER_ID)]);
+    await setSwitch(false);
+    await tick();
+    expect(
+      await count(sql`SELECT count(*) AS n FROM listing_photos p JOIN uploads u ON u.id = p.upload_id
+        WHERE p.listing_id = ${listing} AND u.released_at IS NULL`),
+    ).toBe(2);
+    await decide(listing, "approve");
+    await tick();
+    expect(await count(sql`SELECT count(*) AS n FROM listings WHERE id = ${listing}`)).toBe(0);
+
+    // Anyone else's approved listing takes a new photo as before.
+    const other = (await makeUser()).id;
+    const theirs = await live(other);
+    await setPhotos(other, theirs, [await fresh(other)]);
+    expect(await items(theirs)).toEqual({ items: "new_seller decided" });
+  });
+
+  it("keeps what a moderator still has to judge when the switch goes off, until it is decided", async () => {
+    const { moderator, decide } = await makeModerator();
     await setSwitch(true);
     const word = await makeListing(REVIEW_USER_ID, "knife");
     const word2 = await makeListing(REVIEW_USER_ID, "knife");
@@ -357,7 +467,7 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
         sql`SELECT * FROM moderation_open_on_sight('listing', ${seen}::uuid, NULL, ${newId()}::uuid)`,
       ),
     );
-    const ordinary = await makeListing(REVIEW_USER_ID);
+    const ordinary = await makeListing(REVIEW_USER_ID, null, false);
 
     await setSwitch(false);
     await tick();
@@ -382,12 +492,12 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
   });
 
   it("keeps all the account's listings while a moderator looks at the seller", async () => {
-    const listing = await makeListing(REVIEW_USER_ID);
+    const listing = await makeListing(REVIEW_USER_ID, null, false);
     await db()
       .execute(sql`INSERT INTO moderation_items (id, kind, target_id, subject_user_id, source, sla_due_at)
       VALUES (${newId()}, 'seller', ${REVIEW_USER_ID}, ${REVIEW_USER_ID}, 'on_sight', now() + interval '2 days')`);
     await tick();
-    expect(await evidence(listing)).toMatchObject({ listing: "pending_review", pictures: 1 });
+    expect(await evidence(listing)).toMatchObject({ listing: "pending_review" });
     expect(await count(sql`SELECT count(*) AS n FROM moderation_items WHERE kind = 'seller'`)).toBe(
       1,
     );

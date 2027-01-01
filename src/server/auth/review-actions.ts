@@ -12,9 +12,10 @@ import {
 
 /**
  * W7 part 4a (C-327, `docs/plans/review-account.md` A4): what Google Play's review account may run. Deny by default:
- * an action or route that isn't named here is refused for it, so one added later is closed until someone opens it here.
- * `execute()` applies it to every action and template route; the few customer routes outside the template call
- * `assertReviewMay` themselves. The authz matrix runs every entry as the review account (`tests/authz/harness.ts`).
+ * `execute()` refuses it every action and template route that isn't named here, so one added later is closed until
+ * someone opens it here. **That holds for `execute()` only:** a hand-written route must call `assertReviewMay` (and
+ * `assertReviewTarget` when its input names a target) itself. What catches a route that forgets is the authz matrix
+ * (`tests/authz/harness.ts`): it expects the review account to be refused on every entry not in its `REVIEW_MAY`.
  */
 export const REVIEW_REFUSAL = "This is a test account, so this isn't available here.";
 

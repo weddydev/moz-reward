@@ -60,14 +60,40 @@ const visits = (people: readonly string[]) =>
       FROM memberships m, (VALUES (now()), ('2026-10-20T12:00:00Z'::timestamptz)) AS t(at)
      WHERE m.user_id = ANY(${sql.param([...people])}::uuid[])`);
 
-type Item = { subject: string | null; source: string; terms?: string; late?: boolean };
+type Item = {
+  subject: string | null;
+  source: string;
+  terms?: string;
+  late?: boolean;
+  target?: string;
+};
 async function openItem(i: Item): Promise<string> {
   const id = newId();
   await db().execute(sql`INSERT INTO moderation_items
       (id, kind, target_id, subject_user_id, source, matched_terms, opened_at, sla_due_at)
-    VALUES (${id}, 'listing', ${newId()}, ${i.subject}, ${i.source}::moderation_source, ${i.terms ?? "{}"}::text[],
+    VALUES (${id}, 'listing', ${i.target ?? newId()}, ${i.subject}, ${i.source}::moderation_source, ${i.terms ?? "{}"}::text[],
             now() - interval '3 days', now() + ${i.late ? "-1 hour" : "1 day"}::interval)`);
   return id;
+}
+
+/** The review customer's live listing with a photo (live: the queue's own trigger opens nothing for it). */
+async function listingWithPhoto(): Promise<string> {
+  const [listing, upload] = [newId(), newId()];
+  await db().execute(sql`INSERT INTO marketplace_sellers (user_id, seller_code)
+    VALUES (${REVIEW_USER_ID}, 'bbbbbbbbbbbb') ON CONFLICT DO NOTHING`);
+  await db()
+    .execute(sql`INSERT INTO uploads (id, owner_user_id, purpose, content_type, size, status, expires_at, etag,
+      submitted_at, processed_at, attached_at, variants)
+    VALUES (${upload}, ${REVIEW_USER_ID}, 'listing', 'image/png', 10, 'ready', now(), 'e', now(), now(), now(), '[]')`);
+  await db()
+    .execute(sql`INSERT INTO listings (id, seller_id, status, title, description, price_pence, category,
+      area_label, seller_type, expires_at, currency)
+    VALUES (${listing}, ${REVIEW_USER_ID}, 'active', 'Lamp', 'A lamp', 100, 'other', 'Testbury', 'private',
+      now() + interval '30 days', 'GBP')`);
+  await db().execute(
+    sql`INSERT INTO listing_photos (listing_id, upload_id, position) VALUES (${listing}, ${upload}, 0)`,
+  );
+  return listing;
 }
 
 const overview = () => transaction(admin, (tx) => readOverviewAggregates(admin, tx));
@@ -115,19 +141,30 @@ describe("[P5-13] W7: the admin lists leave the review rows out", () => {
       await openItem({ subject: null, source: "report", late: true }),
       await openItem({ subject: member, source: "report" }),
       await openItem({ subject: member, source: "new_seller" }),
+      // No held word, but a photo only a person can judge.
+      await openItem({
+        subject: REVIEW_USER_ID,
+        source: "new_seller",
+        target: await listingWithPhoto(),
+        late: true,
+      }),
     ];
     const page = { kind: null, after: null };
     const open = await readQueuePage(admin, { ...page, status: "open", breached: false });
     expect(open.items.map((i) => i.id).sort()).toEqual([...shown].sort());
     const late = await readQueuePage(admin, { ...page, status: "open", breached: true });
-    expect(late.items.map((i) => i.id).sort()).toEqual([shown[0], shown[3]].sort());
-    expect(await readQueueCounts(admin)).toEqual({ open: 6, breached: 2, appeals: 0 });
-    expect(await overview()).toMatchObject({ moderationOpen: 6, moderationBreached: 2 });
+    expect(late.items.map((i) => i.id).sort()).toEqual([shown[0], shown[3], shown[6]].sort());
+    expect(await readQueueCounts(admin)).toEqual({ open: 7, breached: 3, appeals: 0 });
+    expect(await overview()).toMatchObject({ moderationOpen: 7, moderationBreached: 3 });
+    expect(hidden).toHaveLength(2);
 
-    await db().execute(sql`UPDATE moderation_items SET status = 'decided', decided_at = now()`);
+    // A decision stays on record after the clean-up has taken the listing and its photo.
+    await db().execute(
+      sql`UPDATE moderation_items SET status = 'decided', decided_at = now() WHERE id = ${shown[6] ?? ""}`,
+    );
+    await db().execute(sql`DELETE FROM listings WHERE seller_id = ${REVIEW_USER_ID}`);
     const decided = await readQueuePage(admin, { ...page, status: "decided", breached: false });
-    expect(decided.items.map((i) => i.id)).not.toEqual(expect.arrayContaining([hidden[0]]));
-    expect(decided.items).toHaveLength(shown.length);
+    expect(decided.items.map((i) => i.id)).toEqual([shown[6]]);
   });
 });
 

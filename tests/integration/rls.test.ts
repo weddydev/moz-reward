@@ -1012,6 +1012,7 @@ describe("[P0-20] re-review (0011): admin writes bound to the admin role; define
       "reveal_member_phone",
       "review_content_clean", // W7: what a Play reviewer left, fixed ids, worker only (moz_deletion_start)
       "review_content_refresh", // W7: the review account's dated content, fixed ids, worker only (moz_deletion_start)
+      "review_photo_enqueue", // W7 trigger: the review customer's new listing photo opens its queue item (moz_moderation)
       "review_report_subject", // 0168: a report's subject id for the review account's seal; moz_moderation only
       "revoke_sessions_on_privilege_change",
       "shared_device_sessions",

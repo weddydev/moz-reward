@@ -22,6 +22,7 @@
 --     reports only between the review customer and the review users' listings.
 -- * Part 3b: review_content_refresh() / review_content_clean(), run by the worker's health tick while the switch is on /
 --   off: definers owned by moz_deletion_start, whose policies for them name the review rows alone.
+--   review_photo_enqueue(): a new photo on the review customer's listing always has a queue item.
 -- * Part 4b: shops_review_wall / offers_review_wall (restrictive, moz_app), listing_seller_open and admin_overview leave
 --   the review rows out for everyone else, and everyone else's out for the review customer.
 -- * Part 3: moz_auth may turn the `review_access` switch off (and nothing else in feature_flags).
@@ -377,6 +378,28 @@ ALTER FUNCTION public.review_report_subject(uuid) OWNER TO moz_moderation;--> st
 REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
 REVOKE ALL ON FUNCTION public.review_report_subject(uuid) FROM PUBLIC;--> statement-breakpoint
 
+-- A moderator sees every photo the review customer lists, in case the code leaked. 0129 opens an item only for a listing
+-- held for review: not for a seller's 4th listing ever, nor for a photo added to an approved one, and nobody else can
+-- see those to report them. So a photo's first use opens one. An edit that only keeps or moves it attaches nothing.
+CREATE OR REPLACE FUNCTION public.review_photo_enqueue() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  INSERT INTO public.moderation_items (id, kind, target_id, subject_user_id, source, opened_at, sla_due_at)
+  SELECT gen_random_uuid(), 'listing', p.listing_id, NEW.owner_user_id, 'new_seller', now(), now() + interval '48 hours'
+    FROM public.listing_photos p WHERE p.upload_id = NEW.id
+  ON CONFLICT (kind, target_id) WHERE status = 'open' DO NOTHING;
+  RETURN NULL;
+END;
+$$;--> statement-breakpoint
+GRANT CREATE ON SCHEMA public TO moz_moderation;--> statement-breakpoint
+ALTER FUNCTION public.review_photo_enqueue() OWNER TO moz_moderation;--> statement-breakpoint
+REVOKE CREATE ON SCHEMA public FROM moz_moderation;--> statement-breakpoint
+REVOKE ALL ON FUNCTION public.review_photo_enqueue() FROM PUBLIC;--> statement-breakpoint
+CREATE TRIGGER uploads_review_photo_enqueue AFTER UPDATE OF attached_at ON public.uploads
+  FOR EACH ROW WHEN (OLD.attached_at IS NULL AND NEW.attached_at IS NOT NULL AND NEW.purpose::text = 'listing'
+                     AND NEW.owner_user_id = 'e7e1e400-0000-4000-8000-000000000001'::uuid)
+  EXECUTE FUNCTION public.review_photo_enqueue();--> statement-breakpoint
+
 CREATE OR REPLACE FUNCTION public.review_seal_report() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
@@ -458,12 +481,10 @@ CREATE POLICY point_requests_deletion_start_update ON public.point_requests AS P
 CREATE POLICY point_requests_review ON public.point_requests AS PERMISSIVE FOR ALL TO moz_deletion_start
   USING (user_id = 'e7e1e400-0000-4000-8000-000000000001') WITH CHECK (false);--> statement-breakpoint
 -- The ids written out, not is_review_user(): so moderation_items_subject_idx serves the minute's look. The delete policy
--- repeats the clean-up's rule: nothing with a held word, nothing a moderator opened, nothing decided.
+-- repeats the clean-up's rule: nothing with a held word or a photo, nothing a moderator opened, nothing decided. It comes
+-- after listing_photos' own policy below, which it reads through.
 CREATE POLICY moderation_items_review ON public.moderation_items AS PERMISSIVE FOR SELECT TO moz_deletion_start
   USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002'));--> statement-breakpoint
-CREATE POLICY moderation_items_review_clean ON public.moderation_items AS PERMISSIVE FOR DELETE TO moz_deletion_start
-  USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
-         AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}');--> statement-breakpoint
 -- Part 4a: what a reviewer claimed, saved, blocked or revealed, so the next one finds the offers and the listings again.
 GRANT SELECT, DELETE ON public.offer_claims, public.saved_offers, public.user_blocks, public.listing_reveals
   TO moz_deletion_start;--> statement-breakpoint
@@ -479,6 +500,10 @@ GRANT SELECT (listing_id, upload_id) ON public.listing_photos TO moz_deletion_st
 CREATE POLICY listing_photos_review ON public.listing_photos AS PERMISSIVE FOR SELECT TO moz_deletion_start
   USING (listing_id IN (SELECT l.id FROM public.listings l
                          WHERE l.seller_id = 'e7e1e400-0000-4000-8000-000000000001'));--> statement-breakpoint
+CREATE POLICY moderation_items_review_clean ON public.moderation_items AS PERMISSIVE FOR DELETE TO moz_deletion_start
+  USING (subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
+         AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}'
+         AND NOT EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = target_id));--> statement-breakpoint
 
 -- Idempotent: what is still current stays as it is. A visit a week (the last six at first), each on the ledger with the
 -- card's counters moved by the same gold (earn_rate 100, ingot 1000, as review_account_ensure() set the programme).
@@ -698,7 +723,11 @@ $$;--> statement-breakpoint
 -- CREATE OR REPLACE of 0129's admin_overview() (owner moz_admin_overview kept): the same numbers without the review rows.
 -- Of the moderation items only the harmless ones go (the rule of moderation_items_review_clean), as in the queue itself.
 GRANT SELECT (shop_id) ON public.ledger_entries TO moz_admin_overview;--> statement-breakpoint
-GRANT SELECT (subject_user_id, source, matched_terms) ON public.moderation_items TO moz_admin_overview;--> statement-breakpoint
+GRANT SELECT (subject_user_id, source, matched_terms, target_id) ON public.moderation_items TO moz_admin_overview;--> statement-breakpoint
+GRANT SELECT (listing_id) ON public.listing_photos TO moz_admin_overview;--> statement-breakpoint
+-- The same two roles as the queue (0129 listing_photos_moderation_read) and as the sections that read it.
+CREATE POLICY listing_photos_admin_overview ON public.listing_photos AS PERMISSIVE FOR SELECT TO moz_admin_overview
+  USING ((SELECT public.app_admin_role()) IN ('owner', 'moderator'));--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.admin_overview()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -783,12 +812,14 @@ BEGIN
       SELECT count(*) FROM public.moderation_items m
        WHERE m.status = 'open'
          AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users)
-              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}')) END,
+              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}'
+              OR EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = m.target_id))) END,
     'moderationBreached', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_items m
        WHERE m.status = 'open' AND m.sla_due_at < now()
          AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users)
-              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}')) END,
+              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}'
+              OR EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = m.target_id))) END,
     'appealsWaiting', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_appeals a WHERE a.status = 'open') END);
 END;
@@ -796,8 +827,8 @@ $$;--> statement-breakpoint
 
 -- What a reviewer left behind (A5). Returns how many rows went; nothing left = no writes. The refresh makes none of these
 -- kinds of row for the customer; an approved request would be the ledger's, so it stays.
--- Evidence stays too (COMPLIANCE §2), in case the code leaked: a listing held for its words or opened by a moderator
--- (a look at the seller holds them all) keeps its pictures and its item until that is decided. Approved or dismissed, the
+-- Evidence stays too (COMPLIANCE §2), in case the code leaked: a listing with a photo, held for its words or opened by a
+-- moderator (a look at the seller holds them all) keeps its pictures and its item until that is decided. Approved or dismissed, the
 -- next clean takes the listing; removed, it stays its 30 days with the ordinary retention, like any removed listing. The
 -- decided item and the removal's snapshot stay their 2 years either way.
 CREATE OR REPLACE FUNCTION public.review_content_clean() RETURNS integer
@@ -833,7 +864,8 @@ BEGIN
             OR EXISTS (SELECT 1 FROM public.moderation_items i
                         WHERE i.subject_user_id = v_user AND i.status = 'open'
                           AND ((i.kind = 'listing' AND i.target_id = l.id
-                                AND (i.source IN ('keyword', 'on_sight') OR i.matched_terms <> '{}'))
+                                AND (i.source IN ('keyword', 'on_sight') OR i.matched_terms <> '{}'
+                                     OR EXISTS (SELECT 1 FROM public.listing_photos p WHERE p.listing_id = l.id)))
                                OR (i.kind = 'seller' AND i.source = 'on_sight')))));
   -- Released pictures lose their files to the upload clean-up, like any deleted listing's.
   UPDATE public.uploads u SET released_at = now()
@@ -843,7 +875,8 @@ BEGIN
   DELETE FROM public.listings WHERE seller_id = v_user AND id <> ALL (v_keep);
   GET DIAGNOSTICS n = ROW_COUNT; v_total := v_total + n;
   -- What is left open here is the review customer's own report (the seal lets nobody else report the review users) or an
-  -- ordinary new seller's hold. A held word (merged into an item whatever opened it) or a moderator's own item stays.
+  -- ordinary new seller's hold without a photo. A held word (merged into an item whatever opened it), a photo or a
+  -- moderator's own item stays.
   DELETE FROM public.moderation_items
    WHERE subject_user_id IN ('e7e1e400-0000-4000-8000-000000000001', 'e7e1e400-0000-4000-8000-000000000002')
      AND status = 'open' AND source IN ('report', 'new_seller') AND matched_terms = '{}'
