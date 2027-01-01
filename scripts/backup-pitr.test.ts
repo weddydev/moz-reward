@@ -300,6 +300,16 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
       expect(suspects([seg(F1, s1(0x30), -90_000), seg("", s1(6), -30_000)], "", ["", F1])).toEqual([[F1, false]]); // prettier-ignore
     });
 
+    it("[P5-14] chosen in <env>/wal/ itself, every folder with a cluster id is compared, whatever it or the copy holds", () => {
+      const copy = [seg("", s1(5), -30_000), seg("", s1(6), -29_000)];
+      // The database goes on archiving to the folder whose base backups' sentinels are gone.
+      const busy = [seg(F1, s1(5), -90_000), ...copy, seg(F1, s1(0x30), -10_000)];
+      expect(suspects(busy, "", [""])).toEqual([[F1, false]]);
+      // A made-up file with a high number beside the copy.
+      const madeUp = [seg(F1, s1(0x30), -90_000), ...copy, seg("", s1(0xf0), -28_000)];
+      expect(suspects(madeUp, "", [""])).toEqual([[F1, false]]);
+    });
+
     it("[P5-14] a copy put into <env>/wal/ itself is known by its cluster id: a proof fails on that folder", () => {
       const copies = [F1, "", F2].map((folder) => ({ folder, last: s1(0x30), own: s1(6) }));
       const id = F1.split("-")[0] ?? "";
