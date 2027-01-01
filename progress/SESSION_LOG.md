@@ -1,3 +1,10 @@
+## 2027-01-01 (22:37 IST) — lane A — host scripts on the server, test mails out, v0.1.3 waits for a click
+
+- `host.sh` exit 0 at 22:35: `moz-deploy` and `moz-backup` same as main's (sha256), firewall closed, keys 1 and 2, staging 200, production 503, website 200; containers not restarted.
+- `mail-both.mjs` in production's worker: 2 recipients, Resend 200, Brevo 201. Arrival NOT VERIFIED.
+- Production deploy refused by auto mode, nothing of it ran (no tag, no run). Staging frozen 22:33, open again 22:36.
+- `wip/fu-A-batch15` `bfdda1c93`: `email-failover` and `mfa-bypass` 20 of 20; review and CI open.
+
 ## 2027-01-01 (22:19 IST) — lane B — W7 is live on staging
 
 - W7 merge `44b36b9e`: branch CI 53155738410 and main CI 53164570555 green, Deploy 53165038267 success 22:16; all security reviews passed.
