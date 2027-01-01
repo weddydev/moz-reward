@@ -147,6 +147,28 @@ describe("[P1-17] ledger replay (the counters a membership's ledger implies)", (
     });
   });
 
+  it("[P5-14] only a membership's first opening adjustment counts, also after the seed's backdated visits", () => {
+    const opening = (min: number): LedgerRowForReplay => ({
+      type: "adjustment",
+      points: 300,
+      requestId: null,
+      createdAt: at(min),
+      ref: { reason: "opening", ingots: 2 },
+    });
+    const replay = (rows: LedgerRowForReplay[]) =>
+      replayLedger({ joinedAt: T0, versions: V1, rows });
+    expect(replay([earn("r1", 100, 1), opening(2)])).toEqual({
+      progress: 400,
+      ingotsCompleted: 2,
+      shortfall: 0,
+    });
+    expect(replay([opening(0), opening(1)])).toEqual({
+      progress: 300,
+      ingotsCompleted: 2,
+      shortfall: 0,
+    });
+  });
+
   it("[P1-17] an ingot size change applies from the next ingot (the version at the ingot's start)", () => {
     const versions = [v(1, new Date("2025-01-01T00:00:00Z")), v(2, at(5), { ingotSize: 500 })];
     const rows = [earn("r1", 900, 1), earn("r2", 200, 10), earn("r3", 450, 11)];

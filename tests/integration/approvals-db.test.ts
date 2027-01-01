@@ -349,6 +349,31 @@ describe("[P1-12] ledger_entries: append-only, tied to an approval", () => {
     ).toBe(DENIED);
   });
 
+  it("[P5-14] an opening balance comes from the worker's seed only, never from a definer's owner", async () => {
+    const m = await makeMembership((await makeUser()).id, w.shop.id);
+    const opening = () =>
+      sql`INSERT INTO ledger_entries (id, membership_id, shop_id, type, points, idempotency_key, ref)
+          VALUES (${newId()}, ${m.id}, ${w.shop.id}, 'adjustment', 500, ${`opening:${newId()}`},
+                  '{"reason": "opening", "ingots": 1}'::jsonb)`;
+    let refusal: unknown;
+    try {
+      await db().transaction(async (tx) => {
+        await tx.execute(sql`SET LOCAL ROLE moz_forfeit`);
+        await tx.execute(opening());
+      });
+    } catch (err) {
+      refusal = (err as { cause?: unknown }).cause ?? err;
+    }
+    expect(refusal).toMatchObject({
+      code: DENIED,
+      message: "ledger_entries: an opening balance comes from the seed only",
+    });
+    await withScope(systemScope("test: the seed's opening balance"), (q) => q.execute(opening()));
+    expect(
+      await db().select().from(ledgerEntries).where(eq(ledgerEntries.membershipId, m.id)),
+    ).toHaveLength(1);
+  });
+
   it("membership progress moves only beside the writer's ledger row in the same transaction", async () => {
     expect(await pgCode(() => run(w.staff, () => [bumpMember(w.member, 10)]))).toBe(DENIED);
   });

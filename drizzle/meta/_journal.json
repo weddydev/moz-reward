@@ -1212,6 +1212,13 @@
       "when": 1798818301376,
       "tag": "0172_p5_14_contact_failed",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798824435557,
+      "tag": "0173_p5_14_ledger_opening",
+      "breakpoints": true
     }
   ]
 }

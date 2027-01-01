@@ -7,7 +7,9 @@
  * Row meanings: `earn` and the bonuses of one request are one award (the approval wrote them together);
  * `reversal` takes progress down (the rest becomes a shortfall); `expiry` empties the current ingot (rolling
  * expiry and the 30-day forfeit after leaving); `redeem` moves no gold; an `adjustment` with `reason: "opening"`
- * is an opening balance (the demo seed's counters: progress + `ingots` completed before the ledger began).
+ * is an opening balance (the demo seed's counters: progress + `ingots` completed before the ledger began); a
+ * membership has one, so a second moves nothing. Who wrote it is the database's check (the seeds' role alone,
+ * migration 0173), not its place: the demo seed dates some visits before it.
  */
 import { points } from "@/lib/brand";
 import {
@@ -43,6 +45,7 @@ export function replayLedger(input: {
 }): ReplayResult {
   let state = initialMemberState(input.joinedAt);
   const rows = input.rows;
+  let opened = false;
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (!row) continue;
@@ -62,7 +65,8 @@ export function replayLedger(input: {
       state = applyReversal(state, points(-row.points)).state;
     } else if (row.type === "expiry") {
       state = { ...state, progress: points(Math.max(0, state.progress + row.points)) };
-    } else if (row.type === "adjustment" && row.ref["reason"] === "opening") {
+    } else if (!opened && row.type === "adjustment" && row.ref["reason"] === "opening") {
+      opened = true;
       const ingots = typeof row.ref["ingots"] === "number" ? row.ref["ingots"] : 0;
       state = {
         ...state,
