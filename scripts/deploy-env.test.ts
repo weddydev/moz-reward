@@ -261,6 +261,8 @@ describe("[P0-15] deploy env files", () => {
       const key = (fill: string) => Buffer.alloc(32, fill).toString("base64");
       const push = createECDH("prime256v1");
       push.generateKeys();
+      // Node drops leading zero bytes (one key in 256): padded as bytes, not as characters (KI-501).
+      const priv = push.getPrivateKey();
       const secrets = {
         ...fullSecrets(),
         AUTH_SECRET: key("a"),
@@ -273,7 +275,9 @@ describe("[P0-15] deploy env files", () => {
         DATA_ENCRYPTION_OLD_KEYS: "",
         DEMO_EMAIL_BASE: "demo@test.moz.invalid",
         VAPID_PUBLIC_KEY: push.getPublicKey("base64url"),
-        VAPID_PRIVATE_KEY: push.getPrivateKey().toString("base64url").padStart(43, "A"),
+        VAPID_PRIVATE_KEY: Buffer.concat([Buffer.alloc(32 - priv.length), priv]).toString(
+          "base64url",
+        ),
       };
       const sent = parseConfig(buildEnv(env, role, parseConfig(text), secrets));
       // What the image and the host add (Dockerfile, compose.yml, moz-deploy generated_env).
