@@ -208,7 +208,8 @@ test("[P4-09] a moderator edits the content cards and sees Stack the Gold read-o
   await expect(game.getByTestId("content-game-save")).toHaveCount(0);
   // W7: the reviewers' sign-in is read-only too; its states: src/features/admin/content/review-access-card.test.tsx.
   const reviewers = page.getByRole("region", { name: "Google Play reviewers" });
-  await expect(reviewers.getByTestId("review-access-state")).toHaveText("Off");
+  // One switch for the whole run: review-account.spec.ts turns it on for a while (KI-211), so both states are right here.
+  await expect(reviewers.getByTestId("review-access-state")).toHaveText(/^(Off|Open until .+)$/);
   await expect(reviewers.getByTestId("review-access-read-only")).toBeVisible();
   await expect(reviewers.getByRole("switch")).toHaveCount(0);
   await shootSizes(page, shoot, "moderator");
