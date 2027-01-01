@@ -277,10 +277,11 @@ test("[P5-14] an owner switches the Market off and on from the page, and a moder
   await change("off");
   await change("on");
 
-  // W7: this server holds no review code, so the reviewers' sign-in is off, locked, and says why.
+  // W7: this server holds a review code (server-env.ts), so an owner gets a working switch. review-account.spec.ts turns
+  // it on for a while, so both states are right; off and locked without a code: review-access-card.test.tsx.
   const reviewers = page.getByTestId("review-access-card");
-  await expect(reviewers.getByRole("switch", { name: "Reviewers can sign in" })).toBeDisabled();
-  await expect(reviewers).toContainText("Off. This server has no valid review code yet.");
+  await expect(reviewers.getByRole("switch", { name: "Reviewers can sign in" })).toBeEnabled();
+  await expect(reviewers.getByTestId("review-access-state")).toHaveText(/^(Off|Open until .+)$/);
 
   const card = page.getByTestId("platform-switches");
   for (const [width, height] of SIZES) {
