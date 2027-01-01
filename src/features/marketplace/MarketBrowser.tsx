@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { callAction } from "@/features/offers/call-action";
 import type { ListingPage } from "@/lib/marketplace/feed";
+import { onUkClock } from "@/lib/uk-clock";
 import { formValue } from "@/lib/use-hydrated";
 import { moreListingsAction, nearListingsAction } from "./actions";
 import { ListingGrid } from "./ListingCard";
@@ -132,7 +133,7 @@ export function MarketBrowser({
           >
             <TextField
               name="place"
-              label="Your postcode district"
+              label={onUkClock() ? "Your postcode district" : "UK postcode district"}
               autoComplete="off"
               autoCapitalize="characters"
               maxLength={10}
