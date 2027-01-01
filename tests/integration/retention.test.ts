@@ -21,7 +21,7 @@ import {
 } from "@/server/db/schema";
 import { timedSweep } from "@/server/jobs/handlers";
 import { dropExpiredAuditPartitions, partitionMonthsAhead } from "@/server/repos/partitions";
-import { dropExpiredNotificationPartitions } from "@/server/repos/retention";
+import { dropExpiredNotificationPartitions, purgeBatch } from "@/server/repos/retention";
 import { flagInactiveAccounts, runRetention } from "@/server/services/retention-job";
 import {
   makeAdmin,
@@ -414,6 +414,63 @@ describe("[P2-13] retention purge: the ledger and the database guards", () => {
         dbAs("app").execute(sql`DELETE FROM phone_reveals WHERE id = ${fresh.reveal}::uuid`),
       ),
     ).toBe(DENIED);
+  });
+});
+
+describe("[P5-14] the device-signal clean-up runs through its definer (drizzle/0179)", () => {
+  async function signalSession(createdAt: ReturnType<typeof past>): Promise<string> {
+    const user = await makeUser({ password: null });
+    const id = newId();
+    await db().execute(sql`
+      INSERT INTO sessions (id, token, user_id, expires_at, created_at, ip_address, user_agent)
+      VALUES (${id}::uuid, ${newId()}, ${user.id}::uuid, now() + interval '30 days', ${createdAt}, '203.0.113.7', 'UA')`);
+    return id;
+  }
+  const signalsOf = async (id: string) => {
+    const [row] = await db()
+      .select({ ip: sessions.ipAddress, ua: sessions.userAgent })
+      .from(sessions)
+      .where(eq(sessions.id, id));
+    return row;
+  };
+  const clear = (role: "app" | "auth" | "system", limit: SQL) =>
+    pgCode(() => dbAs(role).execute(sql`SELECT public.clear_session_signals(${limit})`));
+
+  it("clears past 90 days only, without the worker's own rights on the two columns", async () => {
+    const old = await signalSession(past("90 days"));
+    const fresh = await signalSession(kept("90 days"));
+    // What a later release takes away: the purge must not need it any more.
+    const rights = sql.raw(
+      "SELECT (ip_address, user_agent), UPDATE (ip_address, user_agent) ON sessions",
+    );
+    await db().execute(sql`REVOKE ${rights} FROM moz_worker`);
+    try {
+      expect(
+        await pgCode(() => dbAs("system").execute(sql`SELECT ip_address FROM sessions LIMIT 1`)),
+      ).toBe(DENIED);
+      let cleared = 0;
+      for (let n = 1; n > 0; cleared += n) n = await purgeBatch(SCOPE, "deviceSignals", 1_000);
+      expect(cleared).toBeGreaterThanOrEqual(1);
+    } finally {
+      await db().execute(sql`GRANT ${rights} TO moz_worker`);
+    }
+    expect(await signalsOf(old)).toEqual({ ip: null, ua: null });
+    expect(await signalsOf(fresh)).toEqual({ ip: "203.0.113.7", ua: "UA" });
+  });
+
+  it("takes at most the batch, oldest first, and refuses a limit outside 1..10000", async () => {
+    const older = await signalSession(sql.raw("now() - interval '3000 days'"));
+    const newer = await signalSession(sql.raw("now() - interval '2999 days'"));
+    expect(await purgeBatch(SCOPE, "deviceSignals", 1)).toBe(1);
+    expect(await signalsOf(older)).toEqual({ ip: null, ua: null });
+    expect(await signalsOf(newer)).toEqual({ ip: "203.0.113.7", ua: "UA" });
+    for (const limit of [sql`0`, sql`10001`, sql`NULL`])
+      expect(await clear("system", limit)).toBe("22023");
+  });
+
+  it("answers the worker only", async () => {
+    for (const role of ["app", "auth"] as const)
+      expect(await clear(role, sql`1`), role).toBe(DENIED);
   });
 });
 

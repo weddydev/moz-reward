@@ -74,8 +74,9 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_forfeit only the rejoin forfeit (P1-13); moz_rls_phone only the phone search and reveal (P2-03);
          -- moz_invite only the staff team definers (P2-04); moz_reward_pause only the C-109 reward restore and
          -- moz_viewas_end only the view-as sign-out cleanup (P2-12); moz_account_block only the admin block and
-         -- unblock, moz_data_request only the DSAR download and identity reads, moz_account_recovery only the
-         -- account recovery definers and moz_erasure only the erasure and its pre-check (P2-13); moz_admin_team only
+         -- unblock, moz_data_request only the DSAR download, its identity reads and the 90-day
+         -- clean-up of sessions' device signals (P5-14), moz_account_recovery only the account recovery definers and
+         -- moz_erasure only the erasure and its pre-check (P2-13); moz_admin_team only
          -- the admin team definers (and the audit log's actor names) and moz_admin_2fa_reset only the admin
          -- and shop team second-factor resets and the emailed password resets (P5-14); moz_audit_customer only the customer page's audit history;
          -- moz_ops_admin only the
@@ -105,7 +106,7 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_account_block'
                AND proname IN ('admin_block_moved_team', 'admin_block_user', 'admin_unblock_user'))
            OR (pg_get_userbyid(proowner) = 'moz_data_request'
-               AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices'))
+               AND proname IN ('dsar_take_download', 'dsar_sign_in_methods', 'dsar_devices', 'clear_session_signals'))
            OR (pg_get_userbyid(proowner) = 'moz_account_recovery'
                AND proname IN ('account_recovery_ineligible', 'account_recovery_open', 'account_recovery_confirm',
                                'account_recovery_approve', 'account_recovery_cancel',
