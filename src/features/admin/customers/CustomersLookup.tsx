@@ -26,6 +26,7 @@ import {
   type CustomerFilter,
   customerStateKey,
   displayName,
+  memberIdText,
 } from "./view";
 
 type Row = {
@@ -130,7 +131,7 @@ export function CustomersLookup({
       key: "member",
       header: "Member ID",
       width: "12%",
-      cell: (r) => <span className="font-mono">{r.memberId ?? "—"}</span>,
+      cell: (r) => <span className="font-mono">{r.memberId ? memberIdText(r.memberId) : "—"}</span>,
     },
     { key: "joined", header: "Joined", width: "12%", cell: (r) => formatDate(r.createdAt) },
     { key: "state", header: "State", width: "12%", cell: (r) => <StateBadge r={r} /> },
@@ -261,7 +262,7 @@ export function CustomersLookup({
                         {r.memberId ? (
                           <>
                             {" "}
-                            · <span className="font-mono">{r.memberId}</span>
+                            · <span className="font-mono">{memberIdText(r.memberId)}</span>
                           </>
                         ) : null}
                       </span>

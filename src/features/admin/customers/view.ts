@@ -1,4 +1,6 @@
 import type { BadgeTone } from "@/components/ui/Badge";
+import type { MemberId } from "@/lib/brand";
+import { formatMemberId } from "@/lib/code-format";
 
 /** Client-safe labels for the admin Customers pages (P2-13, PRODUCT §16; plan docs/phases/P2-13-plan.md §2, §8). */
 
@@ -29,6 +31,9 @@ export const CUSTOMER_FILTER_LABELS: Readonly<Record<CustomerFilter, string>> = 
  */
 export const NO_NAME = "No name yet";
 export const displayName = (name: string): string => name.trim() || NO_NAME;
+
+/** A stored member ID as the shop's screens and the customer's own card show it ("A3W-ZBV"). */
+export const memberIdText = (memberId: string): string => formatMemberId(memberId as MemberId);
 
 /** The filter object the search action takes, from the one chosen. */
 export function filtersOf(filter: CustomerFilter | ""): Partial<Record<CustomerFilter, true>> {
