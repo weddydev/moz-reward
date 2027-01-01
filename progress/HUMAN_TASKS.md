@@ -21,19 +21,19 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 
 **For both Claudes (human's standing rule, talha.syed, 1 Jan 2027):** the moment a task, **or a part of one**, can be done, it moves from "Later" to "Do now" in the same commit as the work that freed it, with a SIGNALS row to lane B that starts "For Badshah"; lane B's Claude shows it in its next reply, and every `/resume` shows the whole "Do now" list. Don't wait until the work needs it. A task with a part that can be done ahead is split. Work that will need a person later gets its row as soon as it is foreseen.
 
-**Do now** (about 85 min in all; any order, any time, one at a time is fine; nothing waits for them today)
+**Do now** (about 62 min in all; any order, any time, one at a time is fine; nothing waits for them today)
 
 | # | Task | What | Time | It will be needed for |
 |---|---|---|---|---|
 | 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one | 40 min | closing the countries (IC-5, IC-7) and the phone checks (P5-11) |
 | 2 | **H-154** | A new secret for production's Google sign-in, because nobody knows who used the old one on 24 Dec | 5 min | opening production to the private list (step 7.7) |
 | 3 | **H-153**, part 1: Mailjet account | Sign up for the free plan, add our sending domain, show your Claude the DNS records before you add them | 15 min | a backup email provider that doesn't track links |
+| 4 | **T-3** | Delete the spare copy of the backup key from the Windows key ring, now that a restore from the password manager's copy has passed. First look that the entry "Moz Rewards backup key" opens on a second device | 2 min | closing T-3 in TEMPORARY.md |
 
 **Later: what each one waits for** (Claude moves it up and tells you)
 
 | Task | Waits for | Time |
 |---|---|---|
-| T-3: delete the backup key from the old Windows key ring, if that laptop still exists | H-147 part 3 passed **and** the key with its passphrase seen in the password manager (1 Jan: the key ring may hold the only copy found so far) | 2 min |
 | **H-149**, the one-day GitHub key | both restores, and Claude's part | 10 min |
 | **Production on your phone, one sitting:** passkey, Google sign-in (H-139), email sign-in, a photo upload, install, a notification with the app closed, the test mails and alerts in both inboxes (H-118), one sign-in with the emergency admin (H-105), UptimeRobot on both phones, Google's three links (H-28b) | production's page open to the private list (step 7.7) | 45 min |
 | **H-78**, and **H-104** from step 2 | a quiet hour on staging that Claude prepares | 30 + 10 min |
