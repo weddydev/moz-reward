@@ -18,6 +18,7 @@ const PARTIES: [RegExp, string][] = [
   [/^challenges\.cloudflare\.com$/, "Cloudflare Turnstile"],
   [/^api\.resend\.com$/, "Resend"],
   [/^api\.brevo\.com$/, "Brevo"],
+  [/^api\.mailjet\.com$/, "Mailjet"],
   [/(^|\.)sentry\.io$/, "Sentry"],
   [/^api\.postcodes\.io$/, "postcodes.io"],
   [/(^|\.)openstreetmap\.org$/, "OpenStreetMap"],

@@ -17,6 +17,7 @@
 | Cloudflare Turnstile | Bot check on sign-in, registration, reveal and report forms | IP address and browser signals of the person being checked | Global network | As above | No | To add |
 | Resend (primary email) | Sends sign-in links, security notices, staff invites, shop-account mail, plan reminders, data-request notices, the weekly owner email | Recipient email address and the message content | United States company | Data bridge or Addendum | No | To add |
 | Brevo (failover email) | The same mail when the primary is down or at its daily limit | As above | EU company | UK adequacy (EU) | No | To add |
+| Mailjet (failover email, **not in use yet**) | Takes Brevo's place once its test mail shows an untouched link (DECISIONS 1 Jan 2027, H-153); click and open tracking are off in every mail | As above | Data in Frankfurt and Belgium (its security page) | UK adequacy (EU) | No | To add |
 | Sentry | Error monitoring for web and worker | Error reports after scrubbing: no user, cookies, request bodies or query strings; emails and phone numbers removed from text | United States company; choose the EU data region at sign-up where offered | Data bridge or Addendum | No | To add |
 | Google (Business Profile API) | Optional, off at launch: lets a shop reply to its Google reviews | The shop's Google account connection and its replies | To confirm | As above | Only if enabled | To add |
 
