@@ -1,5 +1,5 @@
 import "server-only";
-import { type AnyColumn, eq, inArray, ne, notInArray, type SQL } from "drizzle-orm";
+import { type AnyColumn, eq, inArray, ne, notInArray, type SQL, sql } from "drizzle-orm";
 import { REVIEW_SHOP_ID, REVIEW_USER_ID, REVIEW_USER_IDS } from "@/server/auth/review-account";
 import type { Scope } from "@/server/authz/scope";
 
@@ -21,3 +21,18 @@ export const sellerOnViewersSide = (sellerId: AnyColumn, scope: Scope): SQL =>
   isReviewer(scope)
     ? inArray(sellerId, [...REVIEW_USER_IDS])
     : notInArray(sellerId, [...REVIEW_USER_IDS]);
+
+/** The account is not one of the two review users: for the admin lookup, whose account page still opens by its link. */
+export const notReviewUser = (userId: AnyColumn): SQL => notInArray(userId, [...REVIEW_USER_IDS]);
+
+/**
+ * Keeps a moderation item (`i`) unless it is a review user's and harmless: a report or a first listing without a held
+ * word, which the clean-up deletes. The same rule as 0168's `moderation_items_review_clean` and `admin_overview()`; an
+ * item with a held word or opened on sight is real work and shows.
+ */
+export const moderationItemShown: SQL = sql`(i.subject_user_id IS NULL
+    OR i.subject_user_id NOT IN (${sql.join(
+      REVIEW_USER_IDS.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+    OR i.source NOT IN ('report', 'new_seller') OR i.matched_terms <> '{}')`;

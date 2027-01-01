@@ -17,6 +17,7 @@ import { users } from "@/server/db/schema/auth";
 import { adminMembers, customerProfiles, memberships, shops } from "@/server/db/schema/core";
 import { accountBlocks, accountRecoveries, dataRequests } from "@/server/db/schema/customer-admin";
 import { withScope } from "./_base";
+import { notReviewUser } from "./review-wall";
 
 /*
  * Admin customer tools (P2-13; plan docs/phases/P2-13-plan.md). Every write goes through a SECURITY DEFINER that
@@ -120,7 +121,7 @@ const profileNamed = (term: string): SQL =>
 
 /**
  * One page of customer accounts for the admin lookup (plan §2). Admin accounts are left out (the Team page owns
- * them). An erased account shows "Former member" and no email or member ID.
+ * them), and the two review users (W7). An erased account shows "Former member" and no email or member ID.
  */
 export async function searchAdminCustomers(
   scope: AdminScope,
@@ -168,6 +169,7 @@ export async function searchAdminCustomers(
         .where(
           and(
             sql`NOT EXISTS (SELECT 1 FROM ${adminMembers} WHERE ${adminMembers.userId} = ${users.id})`,
+            notReviewUser(users.id),
             matchSql,
             q.filters.blocked ? isNotNull(users.blockedAt) : undefined,
             q.filters.erased ? isNotNull(users.erasedAt) : undefined,

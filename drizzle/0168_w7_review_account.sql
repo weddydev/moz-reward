@@ -692,8 +692,9 @@ BEGIN
 END;
 $$;--> statement-breakpoint
 -- CREATE OR REPLACE of 0129's admin_overview() (owner moz_admin_overview kept): the same numbers without the review rows.
+-- Of the moderation items only the harmless ones go (the rule of moderation_items_review_clean), as in the queue itself.
 GRANT SELECT (shop_id) ON public.ledger_entries TO moz_admin_overview;--> statement-breakpoint
-GRANT SELECT (subject_user_id) ON public.moderation_items TO moz_admin_overview;--> statement-breakpoint
+GRANT SELECT (subject_user_id, source, matched_terms) ON public.moderation_items TO moz_admin_overview;--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.admin_overview()
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -776,10 +777,14 @@ BEGIN
         FROM public.fraud_flags ff WHERE ff.status = 'open') END,
     'moderationOpen', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_items m
-       WHERE m.status = 'open' AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users))) END,
+       WHERE m.status = 'open'
+         AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users)
+              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}')) END,
     'moderationBreached', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_items m
-       WHERE m.status = 'open' AND m.sla_due_at < now() AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users))) END,
+       WHERE m.status = 'open' AND m.sla_due_at < now()
+         AND (m.subject_user_id IS NULL OR m.subject_user_id <> ALL (v_review_users)
+              OR m.source NOT IN ('report', 'new_seller') OR m.matched_terms <> '{}')) END,
     'appealsWaiting', CASE WHEN r IN ('owner', 'moderator') THEN (
       SELECT count(*) FROM public.moderation_appeals a WHERE a.status = 'open') END);
 END;

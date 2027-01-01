@@ -15,6 +15,7 @@ import type { UploadVariant } from "@/lib/uploads";
 import type { AdminScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { withScope } from "./_base";
+import { moderationItemShown } from "./review-wall";
 
 /**
  * P4-04 step F (plan §4.2): the moderator's reads, all through RLS as the web role (DECISIONS 11 Dec step C (1)):
@@ -98,7 +99,7 @@ export async function listQueue(
                     (SELECT count(*)::int FROM public.moderation_reports r WHERE r.item_id = i.id) AS reports,
                     i.opened_at, i.sla_due_at, i.decided_at, ${sortCol}::text AS cursor_at
                FROM public.moderation_items i
-              WHERE i.status = ${q.status}::moderation_item_status
+              WHERE i.status = ${q.status}::moderation_item_status AND ${moderationItemShown}
                 ${q.kind ? sql`AND i.kind = ${q.kind}::moderation_item_kind` : sql``}
                 ${q.breached ? sql`AND i.sla_due_at < now()` : sql``}
                 ${after}
@@ -131,8 +132,9 @@ export async function countQueue(
     scope,
     (db) =>
       db.execute<{ open: number; breached: number; appeals: number }>(sql`SELECT
-        (SELECT count(*)::int FROM public.moderation_items WHERE status = 'open') AS open,
-        (SELECT count(*)::int FROM public.moderation_items WHERE status = 'open' AND sla_due_at < now()) AS breached,
+        (SELECT count(*)::int FROM public.moderation_items i WHERE i.status = 'open' AND ${moderationItemShown}) AS open,
+        (SELECT count(*)::int FROM public.moderation_items i
+          WHERE i.status = 'open' AND i.sla_due_at < now() AND ${moderationItemShown}) AS breached,
         (SELECT count(*)::int FROM public.moderation_appeals WHERE status = 'open') AS appeals`),
     tx,
   );
