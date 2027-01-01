@@ -28,7 +28,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one | 40 min | closing the countries (IC-5, IC-7) and the phone checks (P5-11) |
 | 2 | **H-153**, part 1: Mailjet account | Sign up for the free plan, add our sending domain, show your Claude the DNS records before you add them | 15 min | a backup email provider that doesn't track links |
 | 3 | **T-3** | Delete the spare copy of the backup key from the Windows key ring, now that a restore from the password manager's copy has passed. First look that the entry "Moz Rewards backup key" opens on a second device | 2 min | closing T-3 in TEMPORARY.md |
-| 4 | **H-118**, first part: the two test mails | Look in both alert inboxes (spam too) for "Moz Rewards production: test mail 1 of 2 (Resend)" and "2 of 2 (Brevo)", sent 1 Jan 22:36; tell your Claude which arrived where | 2 min | step 7.6: production can reach you through both providers |
+| 4 | **H-118**, first part: the test mails and the test alert | Look in both alert inboxes (spam too) for "Moz Rewards production: test mail 1 of 2 (Resend)" and "2 of 2 (Brevo)", sent 1 Jan 22:36; and for one alert about a failed backup on production, sent 23:01 (our test, the backup is fine; a second mail may say that it is over); tell your Claude which arrived where | 2 min | step 7.6: production can reach you through both providers |
 
 **Later: what each one waits for** (Claude moves it up and tells you)
 
