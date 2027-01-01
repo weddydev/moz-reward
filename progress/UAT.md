@@ -71,16 +71,16 @@ After C8 the app may also offer **Post on Google**. Please don't post: your test
 
 | Step | Do this | You should see | OK |
 |---|---|---|---|
-| A1 | Open https://staging.mozrewards.com/join. Apply with a made-up business called "UAT Test" and your own email | A confirmation on the screen, and an email | ☐ |
-| A2 | Sign in as **admin** at the staff sign-in page | The admin **Overview** | ☐ |
-| A3 | Open **Applications** and find "UAT Test" | The details you typed | ☐ |
-| A4 | Reject it with the reason "test" | It is no longer waiting, and you get an email | ☐ |
-| A5 | Open **Shops**, find your test shop, and choose **View as shop** | The shop's dashboard with a banner. You can look but not change anything | ☐ |
-| A6 | Leave that view. Open **Customers** and look up your customer by Member ID | Your customer from part 1 | ☐ |
+| A1 | Open https://staging.mozrewards.com/join. Fill in every box marked * with made-up details: call the business "UAT Test", but use your own email. Tick the box for the Shop Terms and tap **Submit application** | "Application received", and an email that says the same | ☐ |
+| A2 | Tap **Shop sign in** at the top of that page. Sign in as **admin**: email, password, 6-digit code | The admin **Overview**. "UAT Test" is under **Applications waiting** | ☐ |
+| A3 | Open **Applications** and tap "UAT Test" | The details you typed | ☐ |
+| A4 | Tap **Reject**. As the reason, type `This is only a test` (at least 10 letters) and tap **Reject application** | The application now says **Rejected**, and you get an email with your reason | ☐ |
+| A5 | Open **Shops**, tap your test shop, then tap **View as shop** | The shop's dashboard. A bar at the top says "read-only". You can open every page, but the buttons that change things don't work | ☐ |
+| A6 | Tap **Exit view** at the top. Open **Customers**, type the Member ID from step C4 and tap **Find customers**. Tap the name | Your customer from part 1, with your test shop under **Memberships** | ☐ |
 | A7 | Open **Moderation** and **Fraud monitor**. Only look | Both lists open, even if they are empty | ☐ |
 | A8 | Sign out | The sign-in page | ☐ |
 
-Please don't press **Suspend**, **Block**, **Activate** or a platform switch: they can affect the other shops on the practice site.
+Please don't press **Activate shop**, **Suspend shop**, **Close shop**, **Send password link**, **Reset two-step** or **Block account**, and don't change anything under **Content settings**: these can stop your test, or affect the other shops on the practice site.
 
 ## When you have finished
 
@@ -95,7 +95,7 @@ Send us the ticked page, your screenshots, the phone you used, and the answers t
 
 ## For the developers
 
-**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, one live offer (step C9 comes before O4), one item in the Market (C10), and a staff, an owner and an admin login. Send the "higher amount" of step S7 in pounds: the staff limit is in gold (limit 60 at 2 gold per £1: £40). Walk every step once yourselves. **Walked so far** (1 and 2 Jan 2027, on a local production build, not on staging): C1 to C12, S1 to S9 and O1 to O11 (S4 to S9 at phone size). **Not walked yet:** C13 (needs a real phone) and part 4. Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
+**Before sending this page:** make a UK test shop with a small ingot (three approvals of £25 fill it), a low staff limit, one live offer (step C9 comes before O4), one item in the Market (C10), and a staff, an owner and an admin login (the admin as admin owner, the role part 4 was walked with). Send the "higher amount" of step S7 in pounds: the staff limit is in gold (limit 60 at 2 gold per £1: £40). Walk every step once yourselves. **Walked so far** (1 and 2 Jan 2027, on a local production build, not on staging): C1 to C12, S1 to S9, O1 to O11 and A1 to A8 (S4 to S9 at phone size, part 4 at 1280 px). **Not walked yet:** C13 (needs a real phone). Send sign-ins outside the repository. Afterwards, remove the test shop only with the human's word.
 
 **Feedback** (S-01). One row per point, sorted in the session that adds it. No names, emails, phone numbers or screenshots in this file: the repository is public.
 
