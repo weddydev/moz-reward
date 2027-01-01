@@ -1,3 +1,9 @@
+## 2027-01-01 (18:42 IST) — lane A — production deploy stopped by the permission check; worker watch reviewed
+- Production with `e18589b1a` not started: the command (tag `v0.1.2`, `gh workflow run`) was denied in auto mode; no tag, no run, nothing changed on the server. Staging was frozen for two minutes, then opened for lane B's W7
+- `wip/fu-A-workerwatch` `93728d666`: security review PASS, two MEDIUMs and the LOWs fixed, 113 of 113 tests; `wip/fu-A-batch14`: two small ops fixes, health tests 19 of 19; FOLLOWUPS 507 closed by a count
+- NOT VERIFIED: CI on both branches, `gate:task P5-12`
+- Next: PROGRESS lane A "Next (exact)", step 1
+
 ## 2027-01-01 (12:11 IST) — lane A — production's first deploy is up, its worker isn't
 - talha.syed's answers recorded: CLAUDE.md "Releases as needed" and "What the humans take care of holds nothing up", DECISIONS 1 Jan; stale PHASES lines corrected
 - Deploy 53101262415 (`c5e5bccd7`, `v0.1.1`) green: app 503 everywhere, `stats.` at Access, no published port, tunnel ID equal; staging's counts and photos not lower, website 200
