@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 12:11 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 12:28 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -89,7 +89,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Lane B · Badshah and Claude** (checked against git on 30 Dec, 11:10)
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
-- [ ] One locked test account for Google's reviewers (W7) · B · **in work**, 4 of 5 parts and the sign-in page built on `wip/fu-B-review`, nothing live; left: its browser test, a phone number on the sample listings, the deploy setting, the last checks; Badshah chose "on only around each Play submission"
+- [ ] One locked test account for Google's reviewers (W7) · B · **in work**: all 5 parts built and tried in a real browser on `wip/fu-B-review`, nothing live; left: a phone number on the sample listings, one speed try, the deploy setting, the last checks; goes out after lane A's next release; Badshah chose "on only around each Play submission"
   - [ ] Part 1: the fixed account, shop and listings, and the seal on them · **built**
   - [ ] Part 2: the sign-in and its session limits · **built**
   - [ ] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · **built**

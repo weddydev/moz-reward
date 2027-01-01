@@ -61,9 +61,11 @@ Run: 2026-12-31 · started 23:41 · soft stop 09:30 (1 Jan)
 ## Lane B · Badshah
 Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 ### Summary
-- In work: Google's reviewers' account (W7), its browser test first
+- In work: Google's reviewers' account (W7): all five parts built, left are a sample phone number, one speed try, the deploy setting and the last checks
 ### Done
 - Before the run: the reviewers' sign-in page built; H-148 and H-147 part 1 done with Badshah
+- H-147 part 2 done with Badshah (the statistics page's password)
+- W7 part 5's browser test: the reviewer's whole path in a real phone-size browser, passed; no fault found in the app (`26e9f0cb`, not live)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
