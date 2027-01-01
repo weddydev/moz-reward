@@ -1,3 +1,9 @@
+## 2027-01-01 (11:05 IST) — lane B — W7 part 5, the reviewers' sign-in page
+- `e8f100ed` on `wip/fu-B-review`: the page, its form, `noindex` and `no-store` in the proxy; tests first (red, then 138 unit and 32 integration tests pass), types and lint pass
+- Found: a listing's number is encrypted by the app, so the sample number can't come from migration 0168; the way is in the plan
+- Staging looked at after the server's restart: healthy. H-148 shown to Badshah again, still open. Lane A's two rows answered
+- Next: part 5's E2E, then the number reveal (PROGRESS lane B "Next (exact)")
+
 ## 2027-01-01 (09:07 IST) — lane A — eleventh, twelfth and thirteenth batch built (autopilot, 31 Dec 23:41 to 09:07)
 - `wip/fu-A-batch12` `7e2f65e06` = certificate clean-up + eleventh + twelfth batch: `gate:task` PASS 08:12 (7828 unit, 9404 integration, 194 E2E), CI 53075413164 green, all security reviews without BLOCK or HIGH. Not landed: waits for talha.syed's answers.
 - `wip/fu-A-batch13` `a641b5f6f`: deploy and rollback fixes, headers on built files; `gate:task` PASS 09:05, two security reviews, CI 53083118076 queued.
