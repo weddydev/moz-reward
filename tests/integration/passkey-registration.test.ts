@@ -187,8 +187,9 @@ describe("[P5-14] adding a passkey", () => {
     });
     const res = await answer;
     expect(await holders(shared)).toEqual([owner.userId]);
-    expect(res?.ok).toBe(false);
-    expect(JSON.stringify(await res?.json())).not.toContain(shared.credentialID);
+    // What any failed registration answers (the test above), not the plugin's 500.
+    expect(res?.status).toBe(400);
+    expect(await res?.json()).toMatchObject({ code: "FAILED_TO_VERIFY_REGISTRATION" });
     expect(await recorded(other.userId)).toEqual({ audits: 0, mails: 0 });
   });
 
