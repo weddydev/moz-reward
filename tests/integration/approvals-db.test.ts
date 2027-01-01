@@ -108,9 +108,16 @@ const run = (scope: Scope, statements: (receiptId: string) => SQL[]) =>
 const decide = (id: string, by: string, set: SQL): SQL =>
   sql`UPDATE point_requests SET ${set}, decided_by = ${by}, decided_at = now() WHERE id = ${id} RETURNING id`;
 
-const earn = (m: Membership, requestId: string, by: string, points: number, receiptId: string) =>
-  sql`INSERT INTO ledger_entries (id, membership_id, shop_id, type, points, request_id, receipt_id, idempotency_key, created_by)
-      VALUES (${newId()}, ${m.id}, ${m.shopId}, 'earn', ${points}, ${requestId}, ${receiptId}, ${`${requestId}:earn`}, ${by})`;
+const earn = (
+  m: Membership,
+  requestId: string,
+  by: string,
+  points: number,
+  receiptId: string,
+  ref: Record<string, unknown> = {},
+) =>
+  sql`INSERT INTO ledger_entries (id, membership_id, shop_id, type, points, request_id, receipt_id, idempotency_key, created_by, ref)
+      VALUES (${newId()}, ${m.id}, ${m.shopId}, 'earn', ${points}, ${requestId}, ${receiptId}, ${`${requestId}:earn`}, ${by}, ${JSON.stringify(ref)}::jsonb)`;
 
 const bumpMember = (m: Membership, gold: number) =>
   sql`UPDATE memberships SET progress_gold = progress_gold + ${gold}, purchase_count = purchase_count + 1,
@@ -349,25 +356,37 @@ describe("[P1-12] ledger_entries: append-only, tied to an approval", () => {
     ).toBe(DENIED);
   });
 
-  it("[P5-14] an opening balance comes from the worker's seed only, never from a definer's owner", async () => {
+  it("[P5-14] an opening balance comes from the worker's seed only, never from the app or a definer's owner", async () => {
     const m = await makeMembership((await makeUser()).id, w.shop.id);
     const opening = () =>
       sql`INSERT INTO ledger_entries (id, membership_id, shop_id, type, points, idempotency_key, ref)
           VALUES (${newId()}, ${m.id}, ${w.shop.id}, 'adjustment', 500, ${`opening:${newId()}`},
                   '{"reason": "opening", "ingots": 1}'::jsonb)`;
-    let refusal: unknown;
-    try {
-      await db().transaction(async (tx) => {
-        await tx.execute(sql`SET LOCAL ROLE moz_forfeit`);
-        await tx.execute(opening());
-      });
-    } catch (err) {
-      refusal = (err as { cause?: unknown }).cause ?? err;
-    }
-    expect(refusal).toMatchObject({
+    const refusalOf = (write: Promise<unknown>) =>
+      write.then(
+        () => "allowed",
+        (err: unknown) => (err as { cause?: unknown }).cause ?? err,
+      );
+    const refused = {
       code: DENIED,
-      message: "ledger_entries: an opening balance comes from the seed only",
+      message: "ledger_entries: an opening balance comes from the seed or a shop move only",
+    };
+    const asForfeit = db().transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL ROLE moz_forfeit`);
+      await tx.execute(opening());
     });
+    expect(await refusalOf(asForfeit)).toMatchObject(refused);
+    // moz_app, in the one row its own guard (0108) would take: gold this user approved in this transaction.
+    const r = await request(w.member);
+    const asApp = run(w.staff, (rid) => [
+      decide(
+        r.id,
+        w.staff.userId,
+        sql`status = 'approved', progress_before = 0, progress_after = 0, ingot_size = 1000, award_gold = 50`,
+      ),
+      earn(w.member, r.id, w.staff.userId, 50, rid, { reason: "opening" }),
+    ]);
+    expect(await refusalOf(asApp)).toMatchObject(refused);
     await withScope(systemScope("test: the seed's opening balance"), (q) => q.execute(opening()));
     expect(
       await db().select().from(ledgerEntries).where(eq(ledgerEntries.membershipId, m.id)),

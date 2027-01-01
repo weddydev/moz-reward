@@ -18,7 +18,7 @@ Decision: (1) no fixed number of releases a day, Claude decides each time with t
 Why: two releases were used by 02:30 on 1 Jan and finished work waited. Consequence: (2) is a yes for that one change, not for the method: a stopped command still goes to the human.
 ## 2027-01-01 — P5-14: the public liveness answer names its release (W6 39, lane A)
 Decision: `/api/health/live` sends `x-app-release` with the image's commit, to everyone, so a deploy can prove through the public hostname which version answers. Marketing consents: `recordConsentChange` refuses an answer the membership doesn't say (34).
-Why: the deploy's smoke has no health token, and a commit id names no library or version to attack.
+Why: the deploy's smoke has no health token. The repository is public, so the commit does lead to the exact lockfile (library versions); acceptable because the code is public anyway and nothing secret follows from it. It gets better once the repository is private: the commit then leads nowhere for an outsider.
 Consequence / revisit when: the smoke may fail on a wrong release only after a release with the header is live (a rollback to an older one sends none).
 
 ## 2027-01-01 — P5-14: which older commits an automatic deploy leaves out (W6 39, lane A)

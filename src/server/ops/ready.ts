@@ -138,7 +138,8 @@ const NO_STORE = { "cache-control": "no-store" } as const;
 
 /**
  * `release` (the image's commit) goes out as `x-app-release`, so a deploy's smoke can prove through the public
- * hostname that the new version is the one answering. The commit names no library or version (DECISIONS 1 Jan).
+ * hostname that the new version is the one answering. The repository is public, so the commit leads to the exact
+ * lockfile; accepted because that code is public anyway and nothing secret follows from it (DECISIONS 1 Jan).
  */
 export function liveResponse(release: string | undefined = env().APP_RELEASE): Response {
   return Response.json(

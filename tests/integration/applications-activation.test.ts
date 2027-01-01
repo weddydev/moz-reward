@@ -809,6 +809,7 @@ describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
       { ...once, months: 3 },
       { ...once, payment: { ...once.payment, reference: "OTHER" } },
       { ...once, payment: { ...once.payment, method: "cash" as const } },
+      { ...once, payment: { ...once.payment, shownCurrency: "SAR" as const } },
       { ...once, payment: { ...once.payment, paidOn: addMonthsClamped(today(), -1) } },
     ];
     for (const retry of corrected) {

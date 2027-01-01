@@ -201,6 +201,13 @@ export interface Snapshot {
   ids: string;
 }
 
+/** How much was lost: from the newest commit in the archive to the moment the host was lost. */
+export function rpoMs(newest: string | null | undefined, lostAt: Date): number {
+  if (!newest)
+    throw new Error("no commit in the archive after the base backup: the RPO can't be read");
+  return lostAt.getTime() - new Date(newest).getTime();
+}
+
 export function restoreProblems(atPoint: Snapshot, restored: Snapshot, point: Date): string[] {
   const problems: string[] = [];
   for (const key of ["done", "lost", "users", "memberships", "ids"] as const) {

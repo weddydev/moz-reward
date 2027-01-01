@@ -17,6 +17,7 @@ import {
   report,
   restoreProblems,
   RPO_MS,
+  rpoMs,
   RTO_MS,
   type Snapshot,
   standInTunnel,
@@ -249,5 +250,14 @@ describe("[P5-12] the rehearsal host is cut off from everything but its stand-in
     expect(yaml).toMatch(/^mounts: \[\]$/m);
     expect(yaml).toMatch(/^ {2}loadDotSSHPubKeys: false$/m);
     expect(yaml).toMatch(/^ {4}ignore: true$/m);
+  });
+});
+
+describe("[P5-14] the rehearsal's RPO", () => {
+  it("[P5-14] counts from the newest archived commit; without one it is an error, never a figure", () => {
+    const lostAt = new Date("2026-12-23T02:00:30Z");
+    expect(rpoMs("2026-12-23T02:00:00Z", lostAt)).toBe(30_000);
+    for (const none of [null, undefined, ""])
+      expect(() => rpoMs(none, lostAt)).toThrow(/no commit in the archive/);
   });
 });

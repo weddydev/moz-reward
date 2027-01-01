@@ -277,6 +277,7 @@ async function renewalAlreadyRecorded(
   // A retry with corrected figures (the first answer was lost) must not read as if the correction was recorded.
   const same =
     done.amountPence === input.payment.amountPence &&
+    done.currency === input.payment.shownCurrency &&
     done.periodEnd === addMonthsClamped(done.periodStart, input.months) &&
     done.method === input.payment.method &&
     done.reference === input.payment.reference &&

@@ -44,4 +44,14 @@ describe("[IC-5] plan prices outside the UK", () => {
     expect(PLAN_PRICES_INPUT.safeParse({ ...saved, expected }).success).toBe(true);
     expect(PLAN_PRICES_INPUT.safeParse(saved).success).toBe(false);
   });
+
+  it("[P5-14] the prices a card was loaded with have the same bounds as the saved ones", () => {
+    const loaded = (monthly: unknown) =>
+      PLAN_PRICES_INPUT.safeParse({
+        ...saved,
+        expected: { ...expected, SAR: { monthly, lifetime: null } },
+      }).success;
+    expect(loaded(50_000_000)).toBe(true);
+    for (const bad of [0, -1, 1.5, "95", 50_000_001]) expect(loaded(bad)).toBe(false);
+  });
 });
