@@ -76,7 +76,20 @@ const FILE_ROUTES: readonly RegExp[] = [
   new RegExp(`^/api/me/share-cards/${SEG}/${SEG}$`),
 ];
 
-export const isFileRoute = (pathname: string): boolean => FILE_ROUTES.some((r) => r.test(pathname));
+/** The path as the router reads it, percent-escapes decoded; unchanged when they don't decode. */
+export function decodedPath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
+
+/** Raw and decoded, with or without a trailing slash: `/api/customers/%65xport` reaches the same file. */
+export const isFileRoute = (pathname: string): boolean =>
+  [pathname, decodedPath(pathname)].some((p) =>
+    FILE_ROUTES.some((r) => r.test(p.replace(/\/+$/, ""))),
+  );
 
 export function securityHeaders(input: HeaderInput & { pathname: string }): Record<string, string> {
   return {

@@ -133,6 +133,10 @@ export async function reserveRedeemAttempt(opts: {
   const keys = keysFor(opts.shopId, opts.staffId);
   const weight = attemptWeight(opts.liveCodes);
   const id = randomUUID();
+  const reservation: RedeemReservation = {
+    keys: keys.slice(0, 2),
+    member: `${id}:${String(weight)}`,
+  };
   let raw: [string, number, number];
   try {
     raw = (await (opts.redis ?? limiterRedis()).eval(
@@ -151,6 +155,9 @@ export async function reserveRedeemAttempt(opts: {
     )) as [string, number, number];
   } catch (err) {
     log().error({ err }, "redeem guard unavailable");
+    // The reserve may still land after the deadline. Nothing was looked up, so take it back out: sent after it on the
+    // same connection, this runs after it. Not awaited: the refusal doesn't wait for a slow Redis twice.
+    void releaseRedeemAttempt(reservation, opts.redis);
     throw new RedeemGuardUnavailable(err);
   }
   const [decision, retryMs, first] = raw;
@@ -162,10 +169,7 @@ export async function reserveRedeemAttempt(opts: {
     case "shop_exhausted":
       return { kind: "shop_exhausted", retryAfterSec: seconds(retryMs), firstRefusal: first === 1 };
     default:
-      return {
-        kind: "reserved",
-        reservation: { keys: keys.slice(0, 2), member: `${id}:${String(weight)}` },
-      };
+      return { kind: "reserved", reservation };
   }
 }
 

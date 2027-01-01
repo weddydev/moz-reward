@@ -49,6 +49,14 @@ describe("[P5-14] timedSweep: a run that fails part-way", () => {
     expect(mocks.recordHeartbeat).toHaveBeenCalledTimes(1);
   });
 
+  it("[P5-14] a finished run whose audit write fails still records its heartbeat, and the job fails", async () => {
+    mocks.auditAs.mockRejectedValueOnce(new Error("audit down"));
+    await expect(timedSweep("deletions-backstop", () => Promise.resolve(counts))).rejects.toThrow(
+      "audit down",
+    );
+    expect(mocks.recordHeartbeat).toHaveBeenCalledTimes(1);
+  });
+
   /** A job as BullMQ hands it to each attempt: its progress outlives a failed one. */
   const fakeJob = () => {
     const job = {

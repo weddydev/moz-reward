@@ -128,6 +128,12 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       "/api/admin/audit/export",
       "/api/me/share-cards/recap/2026-11",
       `/api/me/share-cards/reward/${receipt}`,
+      // Other spellings of the same routes: escaped, a trailing slash, an escaped slash inside an ID.
+      `/api/me/receipts/${receipt}/%70df`,
+      "/api/customers/%65xport",
+      "/api/customers/export/",
+      "/%61pi/data-export/",
+      "/api/me/receipts/a%2Fb/pdf",
     ])
       expect(csp(path), path).toBe(FILE_CSP);
     // Near misses and pages keep the page CSP.
@@ -144,6 +150,8 @@ describe("[P0-05] security headers (SECURITY §5)", () => {
       "/dashboard/analytics",
       "/dashboard/settings",
       "/api/uploads",
+      "/api/customers/export%",
+      "/api/customers/EXPORT",
     ])
       expect(csp(path), path).toContain("script-src 'self' 'nonce-");
   });

@@ -91,6 +91,23 @@ describe("[P0-05] proxy: CSP nonce, security headers, request id, /dev gate", ()
     expect((await run("/dev/ui")).res.status).toBe(200);
   });
 
+  it("[P2-05] the CDN twin has the CDN's headers locally; deployed it is a 404 with every page header", async () => {
+    const path = "/dev-cdn/public/a.webp";
+    const local = await run(path);
+    expect(local.res.status).toBe(200);
+    expect(local.res.headers.get("strict-transport-security")).toBeNull();
+    for (const deployed of ["production", "staging"] as const) {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+      stubDeployedEnv(deployed);
+      const { res } = await run(path);
+      expect(res.status, deployed).toBe(404);
+      expect(res.headers.get("content-security-policy")).toContain("script-src 'self' 'nonce-");
+      expect(res.headers.get("strict-transport-security")).toBeTruthy();
+      expect(res.headers.get("cross-origin-opener-policy")).toBeTruthy();
+    }
+  });
+
   it("[P2-05] [P2-08] the map tile origin is in img-src only on the pin-map pages", async () => {
     const { MAP_TILES } = await import("@/lib/map-tiles");
     const imgSrc = async (path: string): Promise<string> => {
