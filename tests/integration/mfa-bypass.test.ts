@@ -41,6 +41,24 @@ const registerOptions = (headers: Headers) =>
     new Request("http://localhost:3000/api/auth/passkey/generate-register-options", { headers }),
   );
 
+/** A browser's cookies: every answer's Set-Cookie adds, replaces or (Max-Age=0) removes one. */
+function browser(first: Response) {
+  const cookies = new Map<string, string>();
+  const take = (res: Response): void => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = line.split(";");
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      if (attributes.some((a) => a.trim().toLowerCase() === "max-age=0")) cookies.delete(name);
+      else cookies.set(name, pair.slice(at + 1));
+    }
+  };
+  take(first);
+  const headers = () =>
+    new Headers({ ...ORIGIN, cookie: [...cookies].map(([n, v]) => `${n}=${v}`).join("; ") });
+  return { take, headers };
+}
+
 async function staffUser() {
   const user = await createPasswordUser();
   const shop = await makeShop();
@@ -239,6 +257,48 @@ describe("[P0-06] first enrolment can't stand in for the second factor (audit se
     const rows = await sessionsOf(user.id);
     expect(rows.find((s) => s.token === token)?.mfaVerified).toBe(true);
   });
+
+  // FOLLOWUPS 395 (P5-07 D2 LOW 7): the password step expires the old session cookie, so the code step of a browser
+  // that still held a live session is a sign-in challenge like any other, and one code is enough.
+  it.each(["their own", "someone else's"])(
+    "a browser still holding %s live session gets an MFA-verified session from one code",
+    async (whose) => {
+      const user = await staffUser();
+      const signIn = (email: string, headers = new Headers(ORIGIN)) =>
+        getAuth().api.signInEmail({
+          body: { email, password: TEST_PASSWORD },
+          headers,
+          asResponse: true,
+        });
+      const own = browser(await signIn(user.email));
+      const enabled = await getAuth().api.enableTwoFactor({
+        body: { password: TEST_PASSWORD },
+        headers: own.headers(),
+      });
+      if (enabled.method !== "totp") throw new Error("expected TOTP enrolment");
+      const code = () => ({ code: totpFromUri(enabled.totpURI) });
+      own.take(
+        await getAuth().api.verifyTOTP({ body: code(), headers: own.headers(), asResponse: true }),
+      );
+
+      const jar = whose === "their own" ? own : browser(await signIn((await staffUser()).email));
+      expect(await getAuth().api.getSession({ headers: jar.headers() })).not.toBeNull();
+
+      jar.take(await signIn(user.email, jar.headers()));
+      expect(await getAuth().api.getSession({ headers: jar.headers() })).toBeNull();
+      const verified = await getAuth().api.verifyTOTP({
+        body: code(),
+        headers: jar.headers(),
+        asResponse: true,
+      });
+      expect(verified.status).toBe(200);
+      jar.take(verified);
+      const now = await getAuth().api.getSession({ headers: jar.headers() });
+      expect(now?.user.id).toBe(user.id);
+      const row = (await sessionsOf(user.id)).find((s) => s.token === now?.session.token);
+      expect(row?.mfaVerified).toBe(true);
+    },
+  );
 });
 
 describe("[P0-06] breached passwords are refused when a password is set", () => {
