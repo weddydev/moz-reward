@@ -69,12 +69,14 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 - W7 part 3c: the switch for it on the admin's Content page, with Renew and a plain reason when it is closed (`b4d291c8`)
 - The six points of the security review of 3a and 3b fixed (`7e826c7a`)
 - W7 part 4a: the account may do only what is on a short list; four test groups still to write (`56836c67`)
+- W7 part 4b, customer side: the test shop is hidden from everyone else and real shops from the reviewer (`f9f9228b`)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
 - H-148, 5 minutes: two of production's settings were pasted wrongly, its first deploy waits for them
 ### Decisions to review
 - The reviewers' sign-in stays open 14 days from the last time the switch was turned on; no separate end date is stored (DECISIONS on the branch)
+- The test shop is left out of the admin shop list instead of carrying a \"Play review\" label; its emergency stop is the switch on the Content page. Undo: show it with a label
 ### Questions
 - When can you do H-147 (two test restores of production and the statistics page's password, about 20 minutes)? It waits for production's first deploy; until you answer nothing is planned
 ### Awaiting sign-off
