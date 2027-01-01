@@ -61,6 +61,7 @@ compose() {
   return 0
 }
 wait_ready() { echo "ready $2 $3" >>"$LOG"; ! has_fail "ready:$3"; }
+worker_stays_up() { echo "stays $2" >>"$LOG"; ! has_fail stays; }
 run_migrations() { echo "migrate $2" >>"$LOG"; ! has_fail migrate; }
 run_bootstrap() { echo bootstrap >>"$LOG"; }
 read_owner_password() { :; }
@@ -317,6 +318,7 @@ describe(
 
     it.each([
       ["the worker's up --wait fails", `up:${SHA}:worker`, ["web-1", "web-2", "worker"]],
+      ["the worker keeps restarting (KI-500)", "stays", ["web-1", "web-2", "worker"]],
       ["the in-release firewall check dies", "firewall2", ["web-1", "web-2", "worker"]],
       ["Caddy fails to start", `up:${SHA}:caddy`, ["web-1", "web-2", "worker", "caddy"]],
       ["the mTLS probe dies", "mtls", ["web-1", "web-2", "worker", "caddy"]],
@@ -386,6 +388,16 @@ describe("[P0-15] moz-deploy rollback", { timeout: 60_000 }, () => {
     expect(r.status).toBe(1);
     expect(ups(r.calls, SHA)).toEqual(["web-1", "web-2", "worker"]);
     expect(release("staging", "current")).toBe(SHA);
+  });
+
+  it("[P5-12] a rollback goes on when the older release's worker keeps restarting, and says so", () => {
+    // Undoing it would bring back the release somebody is leaving because it is broken.
+    setRelease("staging", SHA, PREV);
+    const r = run("cmd_rollback staging", "stays");
+    expect(r.status).toBe(0);
+    expect(r.stderr).toMatch(/WARNING: the rollback goes on/);
+    expect(ups(r.calls, SHA)).toEqual([]);
+    expect(release("staging", "current")).toBe(PREV);
   });
 
   it("[P0-15] rollback without a recorded previous release refuses before touching anything", () => {
@@ -1028,6 +1040,46 @@ rm() { echo "rm $*" >>"$LOG"; if [[ $* == *load-test.env* ]]; then command rm "$
         'env_file: [{ path: "${MOZ_ETC:?}/env/load-test.env", required: false }]\n',
       );
       setRelease("staging", SHA);
+    });
+
+    // The real function (the release tests stub it). `answers`: what each `docker inspect` says, the last one repeats.
+    it.each([
+      ["runs without a restart", ["running 0"], 0],
+      ["ran before this release and restarted then", ["running 3"], 0],
+      ["misses one look (Docker was busy)", ["running 0", "", "running 0"], 0],
+      ["restarts while it is watched (KI-500)", ["running 0", "running 1"], 1],
+      // Docker calls a container that waits for its next restart running too; only its status tells.
+      ["waits for its next restart the whole time", ["restarting 5"], 1],
+      ["stops while it is watched", ["running 0", "exited 0"], 1],
+      ["is gone", [""], 1],
+    ])("[P5-12] worker_stays_up: a worker that %s", (_what, answers, status) => {
+      writeFileSync(path.join(t, "answers"), `${answers.join("\n")}\n`);
+      const r = spawnSync(
+        bash,
+        [
+          "-c",
+          `source "$1"
+          container_of() { echo w1; }
+          sleep() { echo "$1" >>"$MOZ_T/slept"; }
+          docker() {
+            [[ $1 == inspect ]] || return 0
+            [[ $3 == '{{.State.Status}} {{.RestartCount}}' ]] || exit 9
+            local first; first=$(head -n 1 "$MOZ_T/answers")
+            if (($(wc -l <"$MOZ_T/answers") > 1)); then tail -n +2 "$MOZ_T/answers" >"$MOZ_T/a2"; mv "$MOZ_T/a2" "$MOZ_T/answers"; fi
+            [[ -n $first ]] && echo "$first" || return 1
+          }
+          worker_stays_up production ${SHA}`,
+          "_",
+          helper,
+        ],
+        { encoding: "utf8", env: { ...process.env, MOZ_T: t } },
+      );
+      expect(r.status).toBe(status);
+      if (status) expect(r.stderr).toMatch(/worker does not stay up/);
+      else {
+        const slept = readFileSync(path.join(t, "slept"), "utf8").trim().split("\n").map(Number);
+        expect(slept.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(20);
+      }
     });
 
     it("[P2-16] web_load_test_count: 1 or 0 from the container's env; ? when the container is gone or its inspect fails (K4 review LOW 8)", () => {
