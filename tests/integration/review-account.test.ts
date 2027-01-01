@@ -78,17 +78,24 @@ describe("[P5-13] W7: the review account's fixed rows (0168)", () => {
     expect(REVIEW_USER_IDS).toEqual([REVIEW_USER_ID, REVIEW_SELLER_ID]);
     expect(REVIEW_SESSION_MAX_MS).toBe(2 * 60 * 60 * 1000);
 
-    // A5: a complete profile with no personal data (no phone, no birthday), the age question answered.
+    // A5: a complete profile with no personal data (no phone, no birthday), the age questions answered (13+, and 18+ for the number reveal).
     const [profile] = [
       ...(await db().execute<{
         full_name: string;
         phone_enc: string | null;
         declared: boolean;
+        adult: boolean;
       }>(sql`
-        SELECT full_name, phone_enc, age_declared_at IS NOT NULL AS declared
+        SELECT full_name, phone_enc, age_declared_at IS NOT NULL AS declared,
+               is_adult_confirmed AND adult_confirmed_at IS NOT NULL AS adult
           FROM customer_profiles WHERE user_id = ${REVIEW_USER_ID}`)),
     ];
-    expect(profile).toEqual({ full_name: "Play Reviewer", phone_enc: null, declared: true });
+    expect(profile).toEqual({
+      full_name: "Play Reviewer",
+      phone_enc: null,
+      declared: true,
+      adult: true,
+    });
 
     const [shop] = [
       ...(await db().execute<{
@@ -211,6 +218,11 @@ describe("[P5-13] W7: the seal on the review users (W3, A5)", () => {
     const id = REVIEW_USER_ID;
     expect(
       await probe(sql`UPDATE customer_profiles SET full_name = 'Real Name' WHERE user_id = ${id}`),
+    ).toEqual(sealed("customer_profiles"));
+    expect(
+      await probe(
+        sql`UPDATE customer_profiles SET is_adult_confirmed = NOT is_adult_confirmed WHERE user_id = ${id}`,
+      ),
     ).toEqual(sealed("customer_profiles"));
     expect(
       await probe(

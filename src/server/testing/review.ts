@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { REVIEW_SHOP_ID } from "@/server/auth/review-account";
 import { testOwnerDb as db } from "@/server/db/client";
 import { featureFlags, uploads } from "@/server/db/schema";
+import { sealSampleNumbers } from "@/server/services/review-numbers";
 import { storedBanner } from "./offers";
 
 /**
@@ -33,6 +34,7 @@ export async function refreshReviewContentNow(): Promise<void> {
     );
   if (ready.length === 0) await storedBanner(REVIEW_SHOP_ID);
   await db().execute(sql`SELECT public.review_content_refresh()`);
+  await sealSampleNumbers(db());
 }
 
 /** `/api/test/review-close`: the switch off whatever a failed spec left, then the health tick's clean-up. */

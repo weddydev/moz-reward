@@ -30,6 +30,7 @@ import { renderReceiptJob } from "@/server/jobs/receipt-pdf-job";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
 import { requestOwnDataExport } from "@/server/services/data-requests";
+import { sealSampleNumbers } from "@/server/services/review-numbers";
 import { ensureReviewAccount } from "@/server/testing/review";
 import { approvedVisit } from "@/server/testing/visits";
 import {
@@ -209,13 +210,12 @@ describe("[P5-13] W7: the customer routes outside the action template", () => {
         expiresAt: new Date(Date.now() + 720 * HOUR),
       });
     const sample = REVIEW_LISTING_IDS[0] ?? "";
-    // The sample listings carry no number, and nobody here has said they are 18 yet.
-    await db().update(listings).set(sealed(sample)).where(eq(listings.id, sample));
-    for (const userId of [REVIEW_USER_ID, customer])
-      await db()
-        .update(customerProfiles)
-        .set({ isAdultConfirmed: true, adultConfirmedAt: new Date() })
-        .where(eq(customerProfiles.userId, userId));
+    // The review account is 18+ from its seed (0168); the sample's number is what the worker's refresh seals.
+    await sealSampleNumbers(db());
+    await db()
+      .update(customerProfiles)
+      .set({ isAdultConfirmed: true, adultConfirmedAt: new Date() })
+      .where(eq(customerProfiles.userId, customer));
 
     const own = await reveal(REVIEW_USER_ID, sample);
     expect(own.status).toBe(200);
@@ -225,6 +225,9 @@ describe("[P5-13] W7: the customer routes outside the action template", () => {
     const body: unknown = await refused.json();
     expect(body).toMatchObject(REFUSED);
     expect(JSON.stringify(body)).not.toContain("900123");
+    const hidden = await reveal(customer, sample);
+    expect(hidden.status).toBe(404);
+    expect(JSON.stringify(await hidden.json())).not.toContain("900123");
     const served = await reveal(customer, real);
     expect(served.status).toBe(200);
     expect(JSON.stringify(await served.json())).toContain("900123");

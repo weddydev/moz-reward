@@ -209,6 +209,20 @@ test("[P5-13] W7: the reviewer's way through the app, and out", async ({
     await shoot("review-market");
   });
 
+  await test.step("a sample seller's number, by the ordinary button", async () => {
+    await page.getByTestId("listing-card").filter({ hasText: "Sample: desk lamp" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample: desk lamp", {
+      timeout: SERVER_MS,
+    });
+    await hydrated(page);
+    await page.getByTestId("reveal-button").click();
+    // No age sheet: the account is 18+ from its seed.
+    await expect(page.getByTestId("reveal-call")).toHaveAttribute("href", "tel:+447700900123", {
+      timeout: SERVER_MS,
+    });
+    await shoot("review-market-number");
+  });
+
   await test.step("a game, to game over", async () => {
     type Hook = { running: () => boolean; aim: (to: "miss") => void };
     await page.goto("/game");

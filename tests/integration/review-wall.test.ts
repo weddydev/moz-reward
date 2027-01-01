@@ -88,6 +88,8 @@ describe("[P5-13] W7: the review account's Market, offers and shops are its own"
 
   it("[P5-13] W7: the offers feed and offer pages", async () => {
     const now = new Date();
+    // The reviewer is 18+ by the seed, which opens no other shop's 18+ offer.
+    const adultOffer = await makeOffer(real.id, { ageRestricted: true });
     const ids = async (scope: CustomerScope) =>
       (await readFeed(scope, { now, limit: 20, countries: ["IN"] })).map((o) => o.id);
     const all = async (scope: CustomerScope) =>
@@ -97,7 +99,8 @@ describe("[P5-13] W7: the review account's Market, offers and shops are its own"
     expect(await ids(reviewer)).toEqual([reviewOffer]); // whatever country the reviewer sits in
     for (const viewer of [null, customer])
       expect(await loadOfferDetail(viewer, reviewOffer, now)).toBeNull();
-    expect(await loadOfferDetail(reviewer, realOffer, now)).toBeNull();
+    for (const id of [realOffer, adultOffer])
+      expect(await loadOfferDetail(reviewer, id, now)).toBeNull();
   });
 
   it("[P5-13] W7: the sitemap, the public shop page and the sign-in page's shop name", async () => {

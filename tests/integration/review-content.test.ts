@@ -3,13 +3,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { variantPrefixOf } from "@/lib/uploads";
 import { REVIEW_ACCESS_MAX_MS } from "@/server/auth/review-access";
-import { REVIEW_SELLER_ID, REVIEW_SHOP_ID, REVIEW_USER_ID } from "@/server/auth/review-account";
+import {
+  REVIEW_LISTING_IDS,
+  REVIEW_SELLER_ID,
+  REVIEW_SHOP_ID,
+  REVIEW_USER_ID,
+} from "@/server/auth/review-account";
 import { mintAdminScope, mintCustomerScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { featureFlags } from "@/server/db/schema";
+import { featureFlags, listings } from "@/server/db/schema";
 import { storage } from "@/server/integrations/storage";
 import { healthTick, monitorKey } from "@/server/jobs/health-monitor";
 import { transaction, withScope } from "@/server/repos/_base";
+import { openField, parseKeyring, sealField } from "@/server/security/field-crypto";
+import {
+  fieldKeyring,
+  listingPhoneContext,
+  setFieldKeyringForTests,
+} from "@/server/security/field-keys";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { findIntegrityIssues } from "@/server/services/integrity-checks";
 import { claimOffer } from "@/server/services/offer-claims";
@@ -196,6 +207,84 @@ describe("[P5-13] W7 part 3b: the review account's content", () => {
     expect(
       await count(sql`SELECT count(*) AS n FROM listings WHERE seller_id = ${REVIEW_SELLER_ID}`),
     ).toBe(3);
+  });
+
+  const NUMBER = "+447700900123";
+  const stored = () =>
+    db()
+      .select({
+        id: listings.id,
+        enc: listings.contactPhoneEnc,
+        keyId: listings.contactPhoneKeyId,
+      })
+      .from(listings)
+      .orderBy(listings.id);
+  /** What each listing's number opens to, with the keys the process holds now. */
+  const numbers = async () =>
+    Object.fromEntries(
+      (await stored()).map((r) => [
+        r.id,
+        r.enc && r.keyId
+          ? openField(
+              fieldKeyring(),
+              { ciphertext: r.enc, keyId: r.keyId },
+              listingPhoneContext(r.id),
+            )
+          : null,
+      ]),
+    );
+  const SAMPLES = Object.fromEntries(REVIEW_LISTING_IDS.map((id) => [id, NUMBER]));
+
+  it("[P5-13] seals the fictional number on the three sample listings only, each for its own row", async () => {
+    await setSwitch(true);
+    const real = await makeListing((await makeUser()).id);
+    const reviewers = await makeListing(REVIEW_USER_ID);
+    await tick();
+    expect(await numbers()).toEqual({ ...SAMPLES, [real]: null, [reviewers]: null });
+    expect(new Set((await stored()).flatMap((r) => r.enc ?? [])).size).toBe(3);
+  });
+
+  it("[P5-13] a listing made again, one under a retired key and one that doesn't open get the number; a readable one stays", async () => {
+    await setSwitch(true);
+    await tick();
+    const [again = "", retired = "", broken = ""] = REVIEW_LISTING_IDS;
+    const old = parseKeyring({ key: Buffer.alloc(32, 7).toString("base64") });
+    const under = (ring: typeof old, context: string) => {
+      const { ciphertext, keyId } = sealField(ring, NUMBER, listingPhoneContext(context));
+      return { contactPhoneEnc: ciphertext, contactPhoneKeyId: keyId };
+    };
+    await db().delete(listings).where(eq(listings.id, again));
+    await db().update(listings).set(under(old, retired)).where(eq(listings.id, retired));
+    // Another row's value: right key, wrong listing.
+    await db().update(listings).set(under(fieldKeyring(), retired)).where(eq(listings.id, broken));
+    await tick();
+    expect(await numbers()).toEqual(SAMPLES);
+
+    // Mid-rotation: the value still opens with the old key, so it is the rotation job's to rewrite, not the tick's.
+    const before = await stored();
+    setFieldKeyringForTests(
+      parseKeyring({
+        key: Buffer.alloc(32, 8).toString("base64"),
+        old: process.env.DATA_ENCRYPTION_KEY,
+      }),
+    );
+    try {
+      await tick();
+      expect(await stored()).toEqual(before);
+    } finally {
+      setFieldKeyringForTests(undefined);
+    }
+  });
+
+  it("[P5-13] a sample listing a moderator removed gets no number back", async () => {
+    await setSwitch(true);
+    const [removed = ""] = REVIEW_LISTING_IDS;
+    await db()
+      .update(listings)
+      .set({ status: "removed", endedAt: new Date() })
+      .where(eq(listings.id, removed));
+    await tick();
+    expect(await numbers()).toEqual({ ...SAMPLES, [removed]: null });
   });
 
   it("writes nothing while off", async () => {

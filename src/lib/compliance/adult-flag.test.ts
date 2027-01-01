@@ -94,6 +94,7 @@ describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
       "public.memberships_customer_guard", // joining a shop outside the UK needs the joiner's own 18+ (IC-4, 0164)
       "public.offer_banner_variants", // age-restricted banner hidden unless the viewer is 18+
       "public.offer_claims_insert_guard", // an age-restricted claim needs the claimer's own 18+
+      "public.review_account_ensure", // sets it on Google Play's sealed test account, a made-up adult (W7, 0168)
       "public.review_seal_profile", // W7: the Play review profile's flag can't change; reads nothing for anyone (0168)
     ]);
     const grants = statements.filter((s) => /\bGRANT\b/i.test(s));

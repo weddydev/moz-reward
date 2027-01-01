@@ -11,6 +11,7 @@ import { storage } from "@/server/integrations/storage";
 import { renderBanner } from "@/server/jobs/images-job";
 import { log } from "@/server/log";
 import { withScope } from "@/server/repos/_base";
+import { sealSampleNumbers } from "@/server/services/review-numbers";
 
 /**
  * W7 part 3b (C-327, `docs/plans/review-account.md` A5, Q2): the review shop's and account's dated content while the
@@ -45,6 +46,8 @@ export async function refreshReviewContent(
     });
   }
   await withScope(scope, (q) => q.execute(sql`SELECT public.review_content_refresh()`));
+  // After it: it makes a deleted sample listing again, without a number.
+  await withScope(scope, sealSampleNumbers);
 }
 
 /** How many rows went. */

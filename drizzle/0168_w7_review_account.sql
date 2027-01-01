@@ -77,8 +77,12 @@ BEGIN
     RAISE EXCEPTION 'review_account_ensure: a review account id or email is taken by another account';
   END IF;
 
-  INSERT INTO public.customer_profiles (user_id, full_name, member_id, age_declared_at)
-  VALUES (v_user, 'Play Reviewer', 'PRVW22', now()), (v_seller, 'Sample Seller', 'PRVW33', now())
+  -- The reviewer is 18+, or the number reveal refuses them. The listings' number isn't here: the app encrypts it, so the
+  -- worker's refresh seals it (src/server/services/review-numbers.ts).
+  INSERT INTO public.customer_profiles (user_id, full_name, member_id, age_declared_at, is_adult_confirmed,
+                                        adult_confirmed_at)
+  VALUES (v_user, 'Play Reviewer', 'PRVW22', now(), true, now()),
+         (v_seller, 'Sample Seller', 'PRVW33', now(), false, NULL)
   ON CONFLICT DO NOTHING;
   IF (SELECT count(*) FROM public.customer_profiles
        WHERE (user_id = v_user AND member_id = 'PRVW22') OR (user_id = v_seller AND member_id = 'PRVW33')) <> 2 THEN
