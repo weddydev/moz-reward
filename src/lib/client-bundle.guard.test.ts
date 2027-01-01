@@ -63,6 +63,10 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
       "src/features/member-card/card-cache.ts",
       "src/lib/motion/wipe-stage.ts", // the Wallet's gold wipe: the customer shell's
       "src/lib/map-tiles.ts", // the pin map: Settings and /join
+      "src/features/portal/shell/CustomerHeader.tsx", // with the install store and chip, and the bell's words
+      "src/features/install/store.ts",
+      "src/lib/notification-inbox.ts",
+      "src/features/portal/routes.ts", // every portal's route table: the menus get their items as props
     ];
     expect(reached.filter((f) => kept.includes(f))).toEqual([]);
   });

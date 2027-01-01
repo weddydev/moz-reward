@@ -1,6 +1,7 @@
 "use client";
 
 import { Ellipsis } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { TransitionLink } from "@/components/motion";
 import { BottomSheet } from "@/components/ui/BottomSheet";
 import { DOCK_ITEM } from "@/components/ui/Dock";
@@ -8,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cx } from "@/lib/cx";
 import { useHydrated } from "@/lib/use-hydrated";
+import { activeItem } from "../active-item";
 import { navIcon } from "../nav-icons";
 import { BottomNav, type DockMore } from "./BottomNav";
 import { NavCount } from "./NavCount";
@@ -92,5 +94,6 @@ export function StaffDock(props: {
   items: readonly PortalRoute[];
   chrome: ShellProps;
 }): React.JSX.Element {
-  return <BottomNav {...props} iconOf={navIcon} more={MORE} />;
+  const active = activeItem(props.items, usePathname())?.path ?? null;
+  return <BottomNav {...props} active={active} iconOf={navIcon} more={MORE} />;
 }

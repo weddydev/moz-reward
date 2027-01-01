@@ -8,8 +8,8 @@ import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
 import { SignOutButton } from "@/features/auth/SignOutButton";
 import { cx } from "@/lib/cx";
+import { activeItem } from "../active-item";
 import { navIcon } from "../nav-icons";
-import { activeRoute, type PortalRoute } from "../routes";
 import { plainClick } from "./dock-placement";
 import { NAV_LABEL, ROLE_LABEL } from "./labels";
 import { NavCount } from "./NavCount";
@@ -17,6 +17,7 @@ import { PlanStatus } from "./PlanStatus";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { ShopSwitcher } from "./ShopSwitcher";
 import { Wordmark } from "./Wordmark";
+import type { PortalRoute } from "../routes";
 import type { ShellProps } from "./types";
 
 /**
@@ -36,7 +37,7 @@ export function SideNav({
   chrome: ShellProps;
 }): React.JSX.Element {
   const pathname = usePathname();
-  const active = activeRoute(pathname)?.path ?? null;
+  const active = activeItem(items, pathname)?.path ?? null;
   const shop = chrome.shops.find((s) => s.id === chrome.activeShopId) ?? null;
   const shown = items.filter((r) => r.nav !== "mobile-only");
   // A tap pours the gold at once; the committed route takes over when the URL changes (as the rail).
