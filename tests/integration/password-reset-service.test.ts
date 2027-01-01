@@ -32,6 +32,7 @@ import { env } from "@/server/env";
 import { isAppError } from "@/server/errors";
 import type * as Breach from "@/server/integrations/breach";
 import type * as Email from "@/server/integrations/email";
+import { JobDeferral } from "@/server/jobs/defer";
 import { HANDLERS } from "@/server/jobs/handlers";
 import { sendPasswordChanged } from "@/server/jobs/password-reset-mail";
 import { log } from "@/server/log";
@@ -264,12 +265,13 @@ const resets = (userId: string) =>
     .orderBy(passwordResets.createdAt);
 
 /** Runs one queued job as the worker would. */
-const run = (r: Row) => {
+const run = (r: Row, attemptsMade = 0) => {
   const handler = (
     HANDLERS.email as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>
   )[r.jobName];
   if (!handler) throw new Error(`no handler for ${r.jobName}`);
-  return handler(dataOf(r), {}, { scope: null });
+  const job = { timestamp: Date.now(), attemptsMade, opts: { attempts: 3 } };
+  return handler(dataOf(r), job, { scope: null });
 };
 const tokenIn = (text: string) => /#([A-Za-z0-9_-]{43})/.exec(text)?.[1] ?? "";
 /** A mailed, usable link of this person's own. */
@@ -537,6 +539,7 @@ describe("[P5-14] the link's mail", () => {
     expect(token).toHaveLength(43);
     expect(mail.text).toContain(`${env().APP_URL}/staff/reset-password#${token}`);
     expect(mail.text).not.toMatch(/https?:\S+\?/);
+    expect(mail.text).toContain("use the newest");
     const [row] = await resets(user.id);
     expect(row?.tokenHash).toBe(inviteTokenHash(token));
     expect(row?.mailedAt).not.toBeNull();
@@ -600,6 +603,8 @@ describe("[P5-14] the link's mail", () => {
       const [job] = await queued(user.id, "password-reset-link");
       const failed = await run(job as Row).catch((err: unknown) => err);
       expect((failed as Error).message).toBe(`resend: ${why}`);
+      // The last quick try: the job waits instead of ending (password-link-retry.test.ts has the waits).
+      await expect(run(job as Row, 2)).rejects.toBeInstanceOf(JobDeferral);
       expect(await countEmailsTo(user.email)).toBe(0);
       const [lost] = await resets(user.id);
       expect(lost).toMatchObject({ mailedAt: null });
@@ -641,7 +646,8 @@ describe("[P5-14] the link's mail", () => {
       await askAndRespond(user.email);
       await change(user.id);
       const [job] = await queued(user.id);
-      expect(await run(job as Row)).toBe("skipped");
+      if (reason === "late") await expect(run(job as Row)).rejects.toThrow("nothing mailed");
+      else expect(await run(job as Row)).toBe("skipped");
       expect((await audits(user.id)).at(-1), reason).toMatchObject({
         action: "auth.password_reset_refused",
         meta: { reason, resetId: dataOf(job as Row).resetId },

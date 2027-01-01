@@ -20,6 +20,8 @@ export type EmailMessage = {
   headers?: EmailHeaders;
   /** The mail's link must not pass through a provider's click tracking: never sent by one in `TRACKS_LINKS`. */
   noTrackedLinks?: true;
+  /** Resend's share of the day is (nearly) used: the other provider first, Resend as its failover (emails/budget.ts). */
+  resendLast?: true;
 };
 
 export interface EmailProvider {
@@ -108,6 +110,13 @@ const smtpProvider: EmailProvider = {
   },
 };
 
+/** The connection never opened, so the provider can't have taken the mail. */
+const NEVER_OPENED: ReadonlySet<string> = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN"]);
+
+/** The provider surely did not take the mail, and may later (P5-14): down, over its limit, or never reached. */
+export const refusedOutright = (err: unknown): boolean =>
+  err instanceof EmailProviderError && /^(http-(429|5\d\d)|refused)$/.test(err.reason);
+
 async function postJson(
   provider: EmailProviderName,
   url: string,
@@ -123,9 +132,11 @@ async function postJson(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
+    const { code } = ((err as Error).cause ?? {}) as { code?: string };
+    const unopened = code !== undefined && NEVER_OPENED.has(code);
     throw new EmailProviderError(
       provider,
-      (err as Error).name === "TimeoutError" ? "timeout" : "network",
+      (err as Error).name === "TimeoutError" ? "timeout" : unopened ? "refused" : "network",
     );
   }
   if (!res.ok) throw new EmailProviderError(provider, `http-${String(res.status)}`);
@@ -248,9 +259,11 @@ export function createEmailSender(first: Named, second?: Named): EmailSender {
       log().warn({ kind: message.kind }, "email to an .invalid address not sent");
       return { via: first.name };
     }
-    const [primary, fallback] = [first, second].filter(
+    const usable = [first, second].filter(
       (p): p is Named => p !== undefined && !(message.noTrackedLinks && TRACKS_LINKS.has(p.name)),
     );
+    if (message.resendLast && usable[0]?.name === "resend") usable.reverse();
+    const [primary, fallback] = usable;
     if (!primary) throw new EmailProviderError(first.name, "tracks links; mail not sent");
     try {
       await primary.provider.send(message);
@@ -305,7 +318,7 @@ function sender(): EmailSender {
 export async function sendEmail(message: EmailMessage): Promise<{ via: EmailProviderName }> {
   const sent = await sender()(message);
   // P0-13: today's sends vs the providers' combined cap (70% alert, System page; P2-11 budget).
-  countEmailSent();
+  countEmailSent(sent.via);
   return sent;
 }
 

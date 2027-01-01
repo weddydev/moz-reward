@@ -114,6 +114,10 @@ export const ALERT_KINDS = [
   "auth.review_failures",
   "auth.review_stopped",
   "auth.review_session",
+  /** P5-14: ≥ 70 % of today's share of Resend's 100: password links go through Resend only. */
+  "quota.email_resend",
+  /** P5-14: Resend refuses mail, so a password link waits (up to 2 h from its request). Raised at its first wait. */
+  "email.password_link_delayed",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

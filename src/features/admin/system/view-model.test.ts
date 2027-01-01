@@ -35,6 +35,7 @@ const snapshot = (over: Partial<HealthSnapshot> = {}): HealthSnapshot => ({
   synthetic: { enabled: false, lastOkAt: null, lastFailedAt: null },
   demoSignIn: { lastOkAt: null, lastFailedAt: null },
   email: { sentToday: 290, cap: 400 },
+  emailResend: { sent: 8, cap: 100 },
   emailMonth: { sent: 240, cap: 3000 },
   sentry: { sentThisMonth: null, quota: 5000 },
   providers: {

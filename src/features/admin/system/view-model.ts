@@ -48,6 +48,7 @@ const ALERT_LABELS: Readonly<Record<string, string>> = {
   "health.synthetic": "Synthetic check failed",
   "health.demo_signin": "Demo sign-in check failed",
   "quota.email": "Email quota",
+  "quota.email_resend": "Resend quota (day)",
   "quota.email_month": "Email quota (month)",
   "quota.sentry": "Sentry quota",
   "quota.r2_storage": "R2 storage quota",
@@ -116,6 +117,7 @@ export type SystemView = {
   disk: { path: string; text: string; warn: boolean };
   dbSize: string;
   email: ReturnType<typeof quotaView>;
+  emailResend: ReturnType<typeof quotaView>;
   emailMonth: ReturnType<typeof quotaView>;
   sentry: ReturnType<typeof quotaView>;
   /** P5-12 step C2: R2 (whole account) and UptimeRobot, read hourly from their usage APIs. */
@@ -276,6 +278,7 @@ export function systemView(s: HealthSnapshot, now: Date): SystemView {
     },
     dbSize: bytesText(s.db.sizeBytes),
     email: quotaView(s.email.sentToday, s.email.cap),
+    emailResend: quotaView(s.emailResend.sent, s.emailResend.cap),
     emailMonth: quotaView(s.emailMonth.sent, s.emailMonth.cap),
     sentry: quotaView(s.sentry.sentThisMonth, s.sentry.quota),
     providers: providerViews(s.providers, now),

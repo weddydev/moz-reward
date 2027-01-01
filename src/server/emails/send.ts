@@ -4,9 +4,12 @@ import { type EmailMessage, type EmailProviderName, sendEmail } from "@/server/i
 import { JobDeferral } from "@/server/jobs/defer";
 import { log } from "@/server/log";
 import { countWeeklyEmailSent, readEmailCounts } from "@/server/ops/usage";
-import { BUDGET_CLASS, type BudgetDecision, budgetDecision } from "./budget";
+import { BUDGET_CLASS, type BudgetDecision, budgetDecision, resendLast } from "./budget";
 import { EMAIL_TEMPLATES, type EmailProps, type EmailTemplateId } from "./registry";
 import { renderEmail } from "./render";
+
+/** For a job that waits while the provider refuses mail (jobs/password-link-retry.ts). */
+export { EmailProviderError, refusedOutright } from "@/server/integrations/email";
 
 /**
  * The one way the app sends email (P2-11): a registry template, its props and the recipient. The budget is
@@ -22,13 +25,17 @@ export type SendOutcome =
   | { status: "dropped" }
   | { status: "deferred"; until: Date };
 
+type EmailCounts = { sentToday: number; weeklyToday: number; resendToday?: number };
+
 export type SendDeps = {
   now?: Date;
   /** Today's counts (UK day); default redis-queue. */
-  counts?: (now: Date) => Promise<{ sentToday: number; weeklyToday: number }>;
+  counts?: (now: Date) => Promise<EmailCounts>;
   /** Hands the rendered message to the providers; default the configured Resend/Brevo/SMTP sender. */
   deliver?: (message: EmailMessage) => Promise<{ via: EmailProviderName }>;
   cap?: number;
+  /** Resend's own share of the day (password links go through Resend only). */
+  resendCap?: number;
   appUrl?: string;
   /**
    * A last check after the budget said "send" and before anything is rendered (P2-16: the `/join` confirmation's
@@ -37,10 +44,16 @@ export type SendDeps = {
   admit?: (now: Date) => Promise<boolean>;
 };
 
-async function decide(id: EmailTemplateId, deps: SendDeps, now: Date): Promise<BudgetDecision> {
-  const budget = EMAIL_TEMPLATES[id].budget;
-  if (BUDGET_CLASS[budget] === "critical") return { action: "send" };
-  let counts = { sentToday: 0, weeklyToday: 0 };
+/** Whether the mail goes today, and whether Resend is asked last. A password link needs neither: no counter is read. */
+async function decide(
+  id: EmailTemplateId,
+  deps: SendDeps,
+  now: Date,
+): Promise<{ decision: BudgetDecision; resendLast: boolean }> {
+  const { budget, noTrackedLinks } = EMAIL_TEMPLATES[id];
+  if (noTrackedLinks && BUDGET_CLASS[budget] === "critical")
+    return { decision: { action: "send" }, resendLast: false };
+  let counts: EmailCounts = { sentToday: 0, weeklyToday: 0 };
   try {
     counts = await (deps.counts ?? readEmailCounts)(now);
   } catch (err) {
@@ -50,7 +63,11 @@ async function decide(id: EmailTemplateId, deps: SendDeps, now: Date): Promise<B
       "email budget counter unreadable; sending",
     );
   }
-  return budgetDecision(budget, { ...counts, cap: deps.cap ?? env().EMAIL_DAILY_CAP, now });
+  const resendCap = deps.resendCap ?? env().EMAIL_RESEND_DAILY_CAP;
+  return {
+    decision: budgetDecision(budget, { ...counts, cap: deps.cap ?? env().EMAIL_DAILY_CAP, now }),
+    resendLast: resendLast(budget, { resendToday: counts.resendToday ?? 0, resendCap }),
+  };
 }
 
 export async function sendTemplate<T extends EmailTemplateId>(
@@ -60,7 +77,7 @@ export async function sendTemplate<T extends EmailTemplateId>(
   deps: SendDeps = {},
 ): Promise<SendOutcome> {
   const now = deps.now ?? new Date();
-  const decision = await decide(id, deps, now);
+  const { decision, resendLast: last } = await decide(id, deps, now);
   const budget = EMAIL_TEMPLATES[id].budget;
   if (decision.action === "drop") {
     log().info({ template: id, budget }, "email dropped: over today's email budget");
@@ -84,6 +101,7 @@ export async function sendTemplate<T extends EmailTemplateId>(
     to,
     ...message,
     ...(EMAIL_TEMPLATES[id].noTrackedLinks ? { noTrackedLinks: true } : {}),
+    ...(last ? { resendLast: true } : {}),
   });
   if (budget === "weekly_owner_email") countWeeklyEmailSent(now);
   return { status: "sent", via };

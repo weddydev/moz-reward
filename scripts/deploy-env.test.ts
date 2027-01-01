@@ -191,6 +191,35 @@ describe("[P0-15] deploy env files", () => {
     expect(caps).toEqual([100, 300]);
   });
 
+  it("[P5-14] each environment's shares of the free email and Sentry limits reach web and worker; at launch they add up to no more than the limits (T-27)", () => {
+    const limits = {
+      EMAIL_DAILY_CAP: 400,
+      EMAIL_RESEND_DAILY_CAP: 100,
+      EMAIL_MONTHLY_CAP: 3000,
+      SENTRY_MONTHLY_QUOTA: 5000,
+    };
+    const files = (["production", "staging"] as const).map((env) => {
+      const text = readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8");
+      return { env, text };
+    });
+    for (const [key, limit] of Object.entries(limits)) {
+      const atLaunch = files.map(({ env, text }) => {
+        const now = parseConfig(text).get(key);
+        for (const role of ["web", "worker"])
+          expect(
+            buildEnv(env, role, parseConfig(text), fullSecrets()).split("\n"),
+            `${env} ${role}`,
+          ).toContain(`${key}=${now ?? "missing"}`);
+        // Prepared, not switched on: a comment the launch deploy turns into the setting.
+        return Number(new RegExp(`^# AT LAUNCH ${key}=(\\d+)$`, "m").exec(text)?.[1]);
+      });
+      const [production = NaN, staging = NaN] = atLaunch;
+      expect(production + staging, key).toBeLessThanOrEqual(limit);
+      expect(production, key).toBeGreaterThanOrEqual(limit * 0.9);
+      expect(staging, key).toBeGreaterThan(0);
+    }
+  });
+
   it("[P5-04] the Android app's certificate fingerprints reach the web process only, and only when set", () => {
     const set = parseConfig("APP_URL=https://staging.example.com\nANDROID_CERT_FINGERPRINTS=AB:CD");
     expect(buildEnv("staging", "web", set, fullSecrets())).toMatch(

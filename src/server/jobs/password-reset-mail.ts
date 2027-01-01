@@ -35,6 +35,9 @@ const SCOPE = systemScope(
 /** Nothing to say to anyone: it was used, replaced or already mailed (a retry after the job had finished). */
 const OVER: readonly PasswordResetTokenStatus[] = ["closed", "mailed"];
 
+/** `late`: over 2 h since the request, nothing mailed (jobs/password-link-retry.ts keeps the job failed). */
+type LinkOutcome = "sent" | "skipped" | "late";
+
 type LinkPayload = { resetId: string; userId: string };
 
 /** Job `email:password-reset-link`: the link a person asked for on the sign-in page. */
@@ -42,7 +45,7 @@ export const sendPasswordResetLink = (
   payload: LinkPayload,
   /** E2E only: the test server has no worker pool, so its hook brings `moz_worker` transactions of its own. */
   inTransaction: typeof transaction = transaction,
-): Promise<"sent" | "skipped"> => mailLink({ ...payload, sentBy: null }, inTransaction);
+): Promise<LinkOutcome> => mailLink({ ...payload, sentBy: null }, inTransaction);
 
 /**
  * Job `email:password-reset-admin-link`: the link an admin owner sent someone. A request wrote it, so it runs as that
@@ -53,7 +56,7 @@ export async function sendAdminPasswordLink(
   scope: TenantScope,
   payload: LinkPayload,
   inTransaction: typeof transaction = transaction,
-): Promise<"sent" | "skipped"> {
+): Promise<LinkOutcome> {
   if (scope.kind === "admin") return mailLink({ ...payload, sentBy: scope.userId }, inTransaction);
   log().warn({ resetId: payload.resetId }, "password link skipped: not an admin's job");
   return "skipped";
@@ -67,7 +70,7 @@ export async function sendAdminPasswordLink(
 async function mailLink(
   link: LinkPayload & { sentBy: string | null },
   inTransaction: typeof transaction,
-): Promise<"sent" | "skipped"> {
+): Promise<LinkOutcome> {
   const { resetId, userId } = link;
   const row = { actorId: null, actorRole: "system", entity: "user", entityId: userId } as const;
   const email = await inTransaction(SCOPE, (tx) => passwordLinkMailbox(SCOPE, link, tx));
@@ -98,7 +101,7 @@ async function mailLink(
   });
   if (status !== "set") {
     log().info({ resetId, status }, "password link skipped");
-    return "skipped";
+    return status === "late" ? "late" : "skipped";
   }
   await sendTemplateFromJob("password-reset-link", email, {
     url: passwordResetUrl(env().APP_URL, token),

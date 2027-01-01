@@ -13,13 +13,14 @@ const APP = "http://localhost:3000";
 const NOW = new Date("2026-12-02T10:00:00Z");
 const samples = emailSamples(APP);
 
-function harness(sentToday: number, weeklyToday = 0) {
+function harness(sentToday: number, weeklyToday = 0, resendToday = 0) {
   const sent: EmailMessage[] = [];
   const deps = {
     now: NOW,
     cap: 400,
+    resendCap: 100,
     appUrl: APP,
-    counts: () => Promise.resolve({ sentToday, weeklyToday }),
+    counts: () => Promise.resolve({ sentToday, weeklyToday, resendToday }),
     deliver: (m: EmailMessage) => {
       sent.push(m);
       return Promise.resolve({ via: "resend" as const });
@@ -205,6 +206,46 @@ describe("[P2-11] provider failover with both providers mocked", () => {
     expect(out).toEqual({ status: "sent", via: "brevo" });
     expect(fallback.got).toEqual(primary.got);
     expect(fallback.got[0]?.subject).toBe("Your Moz Rewards sign-in link");
+  });
+
+  it("[P5-14] from 70 of Resend's 100 a reminder goes via Brevo first, and via Resend if Brevo fails", async () => {
+    for (const [resendToday, brevoFails, via] of [
+      [69, undefined, "resend"],
+      [70, undefined, "brevo"],
+      [70, "http-500", "resend"],
+    ] as const) {
+      const deliver = createEmailSender(
+        { name: "resend", provider: provider().provider },
+        { name: "brevo", provider: provider(brevoFails).provider },
+      );
+      const { deps } = harness(0, 0, resendToday);
+      const out = sendTemplate("plan-reminder", "x@example.test", samples["plan-reminder"], {
+        ...deps,
+        deliver,
+      });
+      expect(await out).toEqual({ status: "sent", via });
+    }
+  });
+
+  it("[P5-14] with Resend's share used up a sign-in link goes via Brevo; a password link still goes via Resend, and asks no counter", async () => {
+    for (const [id, via, asked] of [
+      ["magic-link", "brevo", 1],
+      ["password-reset-link", "resend", 0],
+    ] as const) {
+      const deliver = createEmailSender(
+        { name: "resend", provider: provider().provider },
+        { name: "brevo", provider: provider().provider },
+      );
+      const { deps } = harness(0, 0, 100);
+      const counts = vi.fn(deps.counts);
+      const out = sendTemplate(id, "x@example.test", samples[id] as never, {
+        ...deps,
+        counts,
+        deliver,
+      });
+      expect(await out, id).toEqual({ status: "sent", via });
+      expect(counts, id).toHaveBeenCalledTimes(asked);
+    }
   });
 
   it("both failing throws (a job then retries with backoff and dead-letters with an alert)", async () => {

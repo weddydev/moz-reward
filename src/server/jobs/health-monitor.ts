@@ -277,6 +277,7 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
       lastFailedAt: beat(DEMO_SIGNIN_HEARTBEATS.failed),
     },
     email: { sentToday: usageValue?.emailToday ?? null, cap: e.EMAIL_DAILY_CAP },
+    emailResend: { sent: usageValue?.resendToday ?? null, cap: e.EMAIL_RESEND_DAILY_CAP },
     emailMonth: { sent: usageValue?.emailMonth ?? null, cap: e.EMAIL_MONTHLY_CAP },
     sentry: { sentThisMonth: usageValue?.sentryMonth ?? null, quota: e.SENTRY_MONTHLY_QUOTA },
     providers: {

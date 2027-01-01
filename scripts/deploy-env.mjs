@@ -25,6 +25,10 @@ const APP_CONFIG = [
   "EMAIL_FALLBACK_PROVIDER",
   "EMAIL_FROM",
   "EMAIL_DAILY_CAP",
+  // Shares of the accounts both environments use (T-27; FOLLOWUPS W2).
+  "EMAIL_RESEND_DAILY_CAP",
+  "EMAIL_MONTHLY_CAP",
+  "SENTRY_MONTHLY_QUOTA",
   "LOG_LEVEL",
 ];
 

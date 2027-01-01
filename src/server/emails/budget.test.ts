@@ -4,6 +4,7 @@ import {
   budgetDecision,
   EMAIL_BUDGET_KINDS,
   nextLondonDayStart,
+  resendLast,
   shedThresholds,
   WEEKLY_DAILY_PACE,
 } from "./budget";
@@ -12,6 +13,26 @@ const CAP = 400;
 const NOW = new Date("2026-12-02T10:00:00Z");
 const decide = (kind: (typeof EMAIL_BUDGET_KINDS)[number], sentToday: number, weeklyToday = 0) =>
   budgetDecision(kind, { sentToday, weeklyToday, cap: CAP, now: NOW }).action;
+
+describe("[P5-14] Resend's own day (password links have no other way out)", () => {
+  const last = (kind: (typeof EMAIL_BUDGET_KINDS)[number], resendToday: number, resendCap = 100) =>
+    resendLast(kind, { resendToday, resendCap });
+
+  it("weekly and reminder mail goes through Brevo first from 70 %, everything else once the share is used", () => {
+    for (const kind of EMAIL_BUDGET_KINDS) {
+      const early = kind === "weekly_owner_email" || kind === "plan_reminder";
+      expect(last(kind, 69), kind).toBe(false);
+      expect(last(kind, 70), kind).toBe(early);
+      expect(last(kind, 99), kind).toBe(early);
+      expect(last(kind, 100), kind).toBe(true);
+    }
+  });
+
+  it("a small share (staging at launch, T-27) works the same way", () => {
+    expect([last("plan_reminder", 6, 10), last("plan_reminder", 7, 10)]).toEqual([false, true]);
+    expect([last("sign_in_link", 9, 10), last("sign_in_link", 10, 10)]).toEqual([false, true]);
+  });
+});
 
 describe("[P2-11] email budget: shed order and thresholds (ARCHITECTURE §10, DECISIONS 2 Dec)", () => {
   it("thresholds are 70 / 80 / 90 % of the combined cap (280 / 320 / 360 at 400)", () => {

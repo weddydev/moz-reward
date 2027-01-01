@@ -3,6 +3,7 @@ import {
   createEmailSender,
   type EmailMessage,
   type EmailProvider,
+  emailProvider,
   EmailProviderError,
 } from "./index";
 
@@ -167,5 +168,22 @@ describe("[P5-13] W7 (A8): an .invalid address never reaches a real provider", (
       to: "a@invalid.example.com",
     });
     expect([smtp.sent.length, resend.sent.length]).toEqual([1, 1]);
+  });
+});
+
+describe("[P5-14] why a provider could not be reached", () => {
+  it.each([
+    ["ECONNREFUSED", "resend: refused"],
+    ["ENOTFOUND", "resend: refused"],
+    ["ECONNRESET", "resend: network"],
+  ])("%s → %s (only a connection that never opened is a refusal)", async (code, message) => {
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(
+        new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) }),
+      ),
+    );
+    const sent = emailProvider("resend", "key").send(MESSAGE);
+    await expect(sent).rejects.toThrow(new EmailProviderError("resend", message.slice(8)));
+    vi.unstubAllGlobals();
   });
 });
