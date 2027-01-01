@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { AttemptGuardUnavailable, reserveAttempt } from "@/server/auth/attempt-guard";
 import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
+import { env } from "@/server/env";
 import {
   COMMAND_BACKSTOP_MS,
   createRedis,
@@ -13,7 +14,11 @@ import {
   REQUEST_PATH_SOCKET_TIMEOUT_MS,
 } from "@/server/jobs/connection";
 import { limiterRedis } from "@/server/security/rate-limit";
-import { reserveRedeemAttempt } from "@/server/security/redeem-guard";
+import {
+  RedeemGuardUnavailable,
+  reserveRedeemAttempt,
+  toldKey,
+} from "@/server/security/redeem-guard";
 import { claimFileRetry } from "@/server/services/file-jobs";
 import { takeDailyDraft } from "@/server/services/review-help-limit";
 
@@ -60,6 +65,27 @@ describe("[P4-10] the limiter connection's deadline tolerates a stalled event lo
     const redeem = reserveRedeemAttempt({ shopId: newId(), staffId: newId(), liveCodes: 1 });
     stall(1_200);
     expect((await redeem).kind).toBe("reserved");
+  });
+
+  it("a redeem reserve that lands after its refusal is taken back out of the shop's and the team member's budget", async () => {
+    const slow = new DeadlineRedis(env().REDIS_URL, {}, 100);
+    try {
+      await slow.ping();
+      const [shopId, staffId] = [newId(), newId()];
+      // Redis answers this connection's next commands only after the 0.5 s wait, so after their deadline.
+      slow.blpop(`test:limiter:${newId()}`, 0.5).catch(() => undefined);
+      await expect(
+        reserveRedeemAttempt({ shopId, staffId, liveCodes: 1, redis: slow }),
+      ).rejects.toBeInstanceOf(RedeemGuardUnavailable);
+      await new Promise((r) => setTimeout(r, 800));
+      await slow.ping(); // everything sent before it has run
+      const shopKey = toldKey(shopId).replace(/told$/, "spent");
+      const staffKey = shopKey.replace(`shop:${shopId}`, `staff:${shopId}:${staffId}`);
+      expect(await limiterRedis().zcard(shopKey)).toBe(0);
+      expect(await limiterRedis().zcard(staffKey)).toBe(0);
+    } finally {
+      slow.disconnect();
+    }
   });
 
   it("the limiter connection's values are set explicitly: a DeadlineRedis, 750 ms deadline, 10 s backstop (SECURITY §14)", async () => {

@@ -178,8 +178,12 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
     throw err;
   }
   const ms = Math.round(performance.now() - start);
-  await auditChanges(withKept(result));
-  await recordHeartbeat(JOBS_SCOPE, sweepHeartbeat(name), ms);
+  try {
+    await auditChanges(withKept(result));
+  } finally {
+    // The sweep itself ran: a failed audit write still fails the job, but isn't reported as a late sweep.
+    await recordHeartbeat(JOBS_SCOPE, sweepHeartbeat(name), ms);
+  }
   log().info({ sweep: name, ms, result }, `sweep ${name} done`);
   return result;
 }

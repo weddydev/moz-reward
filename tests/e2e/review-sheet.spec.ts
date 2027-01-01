@@ -1,3 +1,4 @@
+import { watchNetwork } from "./support/quiet";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Locator, Page } from "@playwright/test";
 
@@ -288,12 +289,15 @@ test("[P5-14] W8: [J5] offline: saved, says it will be sent, then 'We heard you'
   test.setTimeout(60_000);
   const { userId } = await signInAs("customer", { profile: true });
   const shop = await seedShop(page, userId);
+  const quiet = watchNetwork(page);
   await page.goto(`/shops/${shop.shopId}?rate=1`);
   await hydrated(page);
   const sheet = page.getByRole("dialog", { name: `How was ${shop.name}?` });
   await expect(sheet).toBeVisible({ timeout: SERVER_MS });
   await sheet.getByRole("radio", { name: "1 star" }).click();
   await sheet.getByTestId("review-submit").click();
+  // A chunk still on its way when the network is cut fails the guard (KI-405).
+  await quiet();
   await page.context().setOffline(true);
   await asAPerson(askOf(page, shop.name));
   await askOf(page, shop.name).getByRole("button", { name: "Send to the shop" }).click();
