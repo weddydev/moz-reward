@@ -86,8 +86,11 @@ export default async function SystemPage({
       <FailedJobsTable
         rows={data.failedJobs.map(failedJobView)}
         olderHref={
-          data.olderCursor ? `/admin/system?before=${encodeURIComponent(data.olderCursor)}` : null
+          data.olderCursor
+            ? `/admin/system?before=${encodeURIComponent(data.olderCursor)}#failed-jobs`
+            : null
         }
+        older={typeof before === "string"}
       />
 
       <Card className="p-4 md:p-6" data-testid="integrity-card">
