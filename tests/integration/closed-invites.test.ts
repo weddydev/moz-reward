@@ -211,6 +211,50 @@ describe("[P5-14] addresses of closed invites", () => {
     );
   });
 
+  it("[P5-14] on a team invite the worker writes that placeholder only too, and never opens or closes one otherwise (539)", async () => {
+    const shop = await makeShop();
+    const member = await makeUser();
+    const join = async (over: StaffOver) => {
+      const id = newId();
+      const email = fakeEmail().toLowerCase();
+      await db()
+        .insert(staffInvites)
+        .values({
+          ...{ id, shopId: shop.id, email, role: "staff", perAwardLimit: 100, tokenHash: hash() },
+          ...{ expiresAt: daysAgo(60), ...over },
+        });
+      return { id, email };
+    };
+    const open = await join({ expiresAt: daysAgo(-3) });
+    const late = await join({ revokedAt: daysAgo(29) });
+    const old = await join({ revokedAt: daysAgo(31) });
+    const used = await join({ acceptedAt: daysAgo(31), acceptedBy: member.id });
+    const thief = fakeEmail("thief").toLowerCase();
+    for (const [id, set] of [
+      [open.id, sql`email = ${placeholder(open.id)}`],
+      [late.id, sql`email = ${placeholder(late.id)}`],
+      [old.id, sql`email = ${thief}`],
+      [old.id, sql`email = ${placeholder(late.id)}`],
+      [old.id, sql`email = ${placeholder(old.id)}, revoked_at = NULL`],
+      [old.id, sql`revoked_at = NULL`],
+      [open.id, sql`revoked_at = now()`],
+    ] as const) {
+      const change = sql`UPDATE staff_invites SET ${set} WHERE id = ${id}::uuid`;
+      expect(await codeOf(() => withScope(SWEEP, (q) => q.execute(change)))).toBe(DENIED);
+    }
+    // Its own clean-up still passes, and so does the mark the credential sweep leaves on an open one.
+    const expired = await join({ expiresAt: daysAgo(31) });
+    await withScope(SWEEP, (q) =>
+      q.execute(sql`UPDATE staff_invites SET swept_at = now() WHERE id = ${open.id}::uuid`),
+    );
+    await sweepStaffInvites(SWEEP);
+    for (const i of [old, used, expired])
+      expect((await staffRow(i.id))?.email).toBe(placeholder(i.id));
+    expect((await staffRow(expired.id))?.revokedAt).not.toBeNull();
+    expect((await staffRow(used.id))?.revokedAt).toBeNull();
+    for (const i of [open, late]) expect((await staffRow(i.id))?.email).toBe(i.email);
+  });
+
   it("[W6 104] a password given again after a re-send puts a swept invite back in front of the sweep", async () => {
     const shop = await makeShop();
     const user = await makeUser();

@@ -715,7 +715,7 @@ export const CLOSED_INVITE_ADDRESS_DAYS = 30;
  * Left alone: an invite whose credential the sweep hasn't looked at, and an expired owner invite of a shop without an
  * active owner (an admin still re-sends those: `readOpenOwnerInvite`) until that shop has been closed for over 30 days
  * (nobody can join a closed shop). Two-step set-up links (`reenrol`) go too, an owner's as well: nobody re-sends one
- * after its 24 hours. The guards of 0168 let the worker write no other address on those and on admin invites. Returns
+ * after its 24 hours. The guards of 0168 and 0181 let the worker write no other address on any of them. Returns
  * how many changed, at most `limit`; a row a re-send or an accept is holding waits for the next run. An audit row in the
  * same transaction names the invites, never an address.
  */
