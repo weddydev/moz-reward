@@ -37,6 +37,38 @@ afterEach(() => {
   Reflect.deleteProperty(SVGElement.prototype, "getTotalLength");
 });
 
+describe("[P5-14] a card that loses its gilded edge", () => {
+  it("isn't left paused when the edge went while the card was off screen", () => {
+    let seen: IntersectionObserverCallback | undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(cb: IntersectionObserverCallback) {
+          seen = cb;
+        }
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const { container, rerender } = render(
+      <div>
+        <GildedEdge />
+      </div>,
+    );
+    const host = container.firstElementChild;
+    act(() => {
+      seen?.(
+        [{ isIntersecting: false } as IntersectionObserverEntry],
+        {} as unknown as IntersectionObserver,
+      );
+    });
+    expect(host).toHaveAttribute("data-paused");
+    rerender(<div />);
+    expect(container.firstElementChild).toBe(host);
+    expect(host).not.toHaveAttribute("data-paused");
+  });
+});
+
 describe("[P5-14] the gilded edge of a card that was already on screen", () => {
   it("fades in once when the script draws it, and leaves nothing running", async () => {
     const host = document.createElement("div");

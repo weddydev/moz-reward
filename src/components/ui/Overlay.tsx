@@ -242,6 +242,13 @@ export function Overlay({
     if (phase !== "closing") return;
     const panel = panelRef.current;
     const backdrop = backdropRef.current;
+    // Esc in the middle of a drag: the drag's own `transition: none` would cut the exit short.
+    if (panel?.dataset.dragging !== undefined) {
+      delete panel.dataset.dragging;
+      panel.style.transition = "";
+      panel.style.willChange = "";
+      if (backdrop) backdrop.style.transition = "";
+    }
     if (panel && panel.dataset.keepTransform === undefined) panel.style.transform = "";
     if (backdrop) backdrop.style.opacity = "";
     let cancelled = false;

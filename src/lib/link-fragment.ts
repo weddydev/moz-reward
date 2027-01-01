@@ -1,3 +1,5 @@
+import { namesPagePart } from "./names-page-part";
+
 /**
  * The emailed links of P2-13 (account recovery confirm/cancel, the DSAR download) carry `#<id>.<token>` in the URL
  * fragment: no server, log or Referer ever sees it. The page reads it once, drops it from the address bar and
@@ -21,4 +23,39 @@ export function parseLinkFragment(hash: string): LinkFragment | null {
   const token = raw.slice(dot + 1);
   if (!UUID.test(id) || !TOKEN.test(token)) return null;
   return { id: id.toLowerCase(), token };
+}
+
+/**
+ * Takes the fragment out of the address bar, twice (KI-282): at once, under this entry's own state, which Next's router
+ * doesn't notice; then, once the router listens (its effects run after the page's), as a change of address it does
+ * notice. It holds its own copy of the address from the load, token included, and would write that back with its next
+ * update, such as a refresh.
+ */
+function dropFragment(): void {
+  const clean = `${window.location.pathname}${window.location.search}`;
+  window.history.replaceState(window.history.state, "", clean);
+  queueMicrotask(() => {
+    if (window.location.pathname + window.location.search !== clean) return;
+    window.history.replaceState(null, "", clean);
+  });
+}
+
+/**
+ * For a page behind an emailed link, in an effect once it has read its own fragment: drops that from the address bar,
+ * and hands over the fragment of each later link opened in the same tab, which changes it without a load. A link to a
+ * part of the page (the skip link) is no such link. The event's address is read, not the bar's, which may have moved on
+ * by the time the event arrives. Returns the clean-up. Browser only.
+ */
+export function takeLinkFragment(onAnother: (hash: string) => void): () => void {
+  if (window.location.hash) dropFragment();
+  const onHash = (e: HashChangeEvent): void => {
+    const { hash } = new URL(e.newURL);
+    if (!hash || namesPagePart(hash)) return;
+    onAnother(hash);
+    dropFragment();
+  };
+  window.addEventListener("hashchange", onHash);
+  return () => {
+    window.removeEventListener("hashchange", onHash);
+  };
 }

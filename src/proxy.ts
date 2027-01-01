@@ -4,6 +4,7 @@ import { isPortalPath } from "@/features/portal/routes";
 import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from "@/lib/password-reset";
 import { REVIEW_SIGN_IN_PAGE_PATH } from "@/lib/review-access";
+import { trimTrailingSlashes } from "@/lib/trim-slashes";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import {
   WEEKLY_UNSUBSCRIBE_API_PATH,
@@ -12,7 +13,7 @@ import {
 import { env } from "@/server/env";
 import { CDN_HEADERS, isDevCdnPath } from "@/server/images/cdn";
 import { presignOrigin } from "@/server/integrations/storage/origin";
-import { securityHeaders } from "@/server/security/headers";
+import { decodedPath, securityHeaders } from "@/server/security/headers";
 import {
   checkLandingLimit,
   checkMarketLimit,
@@ -53,11 +54,11 @@ const EMAILED_LINK_PATHS: ReadonlySet<string> = new Set([
 ]);
 /** The unsubscribe page and endpoint and the password link pages, with or without a trailing slash. */
 const isEmailedLinkPath = (pathname: string): boolean =>
-  EMAILED_LINK_PATHS.has(pathname.replace(/\/+$/, ""));
+  EMAILED_LINK_PATHS.has(trimTrailingSlashes(pathname));
 
 /** The Google reviewers' sign-in page (W7): not indexed, never stored. No `no-referrer`: its POST must carry an Origin. */
 const isReviewSignInPath = (pathname: string): boolean =>
-  pathname.replace(/\/+$/, "") === REVIEW_SIGN_IN_PAGE_PATH;
+  trimTrailingSlashes(pathname) === REVIEW_SIGN_IN_PAGE_PATH;
 
 function requestId(request: NextRequest, trustedProxy: string): string {
   const incoming = request.headers.get("x-request-id");
@@ -111,8 +112,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const e = env();
   const nonce = randomBytes(16).toString("base64");
   const { pathname } = request.nextUrl;
-  // The local/test CDN twin answers like the `cdn.` origin (infra/cdn/headers.json), not like a page.
-  const cdnTwin = isDevCdnPath(pathname);
+  const localOnly = e.APP_ENV === "local" || e.APP_ENV === "test";
+  // The local/test CDN twin answers like the `cdn.` origin (infra/cdn/headers.json), not like a page. Elsewhere the
+  // path is a 404 with the page headers.
+  const cdnTwin = localOnly && isDevCdnPath(pathname);
   const headers = cdnTwin
     ? { ...CDN_HEADERS }
     : securityHeaders({
@@ -134,7 +137,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   // The router decodes percent-escapes, so `/%73/<code>` or `/%6Fffers` would reach the page: the limits test the
   // raw path and the decoded one (P3-B security re-review; raw too, since `/s/a%2Fb` decodes to two segments).
-  const routed = decodes(pathname) ? decodeURIComponent(pathname) : pathname;
+  const routed = decodedPath(pathname);
   const landing = isLandingPath(pathname) || isLandingPath(routed);
   const market = !landing && (isMarketPath(pathname) || isMarketPath(routed));
   const lookup = landing
@@ -147,11 +150,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   let response: NextResponse;
   if (
-    // /dev/*: local and tests only (DR-02: staging is public while T-23 is open; DevGate repeats it).
-    (e.APP_ENV !== "local" &&
-      e.APP_ENV !== "test" &&
-      (pathname === "/dev" || pathname.startsWith("/dev/"))) ||
-    (cdnTwin && e.APP_ENV !== "local" && e.APP_ENV !== "test")
+    // /dev/* and the CDN twin: local and tests only (DR-02: staging is public while T-23 is open; DevGate repeats it).
+    !localOnly &&
+    (pathname === "/dev" || pathname.startsWith("/dev/") || isDevCdnPath(pathname))
   ) {
     response = new NextResponse("Not found", { status: 404 });
   } else if (landing && !decodes(pathname)) {

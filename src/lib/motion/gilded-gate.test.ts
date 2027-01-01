@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import {
@@ -349,6 +351,22 @@ describe("[P1-03] gateMorphScript (inlined, so its functions must stand alone)",
 });
 
 describe("[PD-09] gateSceneScript (inlined after the gate markup)", () => {
+  it("[P5-14] the coin has one size: the styles and the inlined script (which can't import it) match GATE.coin", () => {
+    const css = readFileSync(
+      path.resolve(__dirname, "../../components/motion/gilded-gate.css"),
+      "utf8",
+    );
+    const coin = /\n\.gate-coin \{[^}]*\}/.exec(css)?.[0] ?? "";
+    const { size, radius } = GATE.coin;
+    expect(radius).toBe(size / 2);
+    expect(coin).toContain(`width: calc(${size}px * var(--gate-k));`);
+    expect(coin).toContain(`height: calc(${size}px * var(--gate-k));`);
+    expect(coin).toContain(
+      `margin: calc(-${radius}px * var(--gate-k)) 0 0 calc(-${radius}px * var(--gate-k));`,
+    );
+    expect(gateSceneScript(gateTimeline(10))).toMatch(new RegExp(`\\bs = ${size};`));
+  });
+
   it("[P2-16] reads the gate only in the second frame (C-106: a first-frame callback forces that frame's style + layout)", () => {
     const script = gateSceneScript(gateTimeline(10));
     let reads = 0;

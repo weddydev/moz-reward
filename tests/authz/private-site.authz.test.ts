@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SHOP_TERMS_VERSION } from "@/lib/consent-versions";
+import { newId } from "@/lib/id";
+import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import { runAsPrincipal } from "@/server/authz/principal";
 import type { Result } from "@/server/errors";
+import { fakeEmail } from "@/server/testing/factories";
 import { world } from "./harness";
 
 // The feed's actions read the request's headers for the countries that are on (IC-2); there is no request here.
@@ -88,5 +92,36 @@ describe("[P5-14] W3: public actions while the site is private", () => {
       moreOffersAction({ search: null, category: null, after: null }),
     );
     expect(res.ok).toBe(true);
+  });
+
+  it("[P6-01] a shop applies while the site is private: signed in only, and the same form then arrives", async () => {
+    const { submitApplicationAction } = await import("@/features/registration/actions");
+    const w = await world();
+    const form = {
+      submissionId: newId(),
+      businessName: "Private Café",
+      tradingName: "",
+      category: "cafe",
+      ownerName: "Private Owner",
+      email: fakeEmail("join-private"),
+      phone: "07911 123456",
+      addressLine1: "1 Test Street",
+      addressLine2: "",
+      town: "London",
+      postcode: "NW1 7JR",
+      pin: null,
+      googleBusinessLink: "",
+      companiesHouseNumber: "",
+      plan: "monthly" as const,
+      termsAccepted: true,
+      termsVersion: SHOP_TERMS_VERSION,
+      turnstileToken: TURNSTILE_BYPASS_TOKEN,
+    };
+    const signedOut = await runAsPrincipal(null, () => submitApplicationAction(form));
+    expect(codeOf(signedOut)).toBe("UNAUTHENTICATED");
+    const signedIn = await runAsPrincipal(w.principals.customer, () =>
+      submitApplicationAction(form),
+    );
+    expect(signedIn).toEqual({ ok: true, data: { status: "received" } });
   });
 });

@@ -49,7 +49,7 @@ export class RedeemGuardUnavailable extends Error {
   }
 }
 
-// KEYS[1] staff zset, KEYS[2] shop zset, KEYS[3] shop "told the owner" flag. zset members are "<uuid>:<weight>",
+// KEYS[1] staff zset, KEYS[2] shop zset, KEYS[3] shop "told the owner" flag (holds the uuid of the attempt that set it). zset members are "<uuid>:<weight>",
 // scored by time; a committed confirm removes its member, so the staff zset holds exactly the attempts that were
 // not right (or are in flight) in the last 24 h. The lock counts those: after `lockAfter`, locked until the latest
 // one + min(max, base × 2^(n − lockAfter)). A correct confirm never moves the lock (code review M6, P1-D close).
@@ -88,7 +88,7 @@ local function freesIn(key)
   return oldest and (tonumber(oldest) + window - now) or window
 end
 if total(KEYS[2]) + w > budget then
-  local first = redis.call('SET', KEYS[3], '1', 'NX', 'PX', window) and 1 or 0
+  local first = redis.call('SET', KEYS[3], ARGV[9], 'NX', 'PX', window) and 1 or 0
   return {'shop_exhausted', freesIn(KEYS[2]), first}
 end
 if total(KEYS[1]) + w > share then return {'staff_share', freesIn(KEYS[1]), 0} end
@@ -99,10 +99,12 @@ for i = 1, 2 do redis.call('PEXPIRE', KEYS[i], window) end
 return {'ok', 0, 0}
 `;
 
-// A committed confirm: drop its weight from both budgets, which also takes it out of the lock count.
+// A committed confirm, or a reserve nobody got the answer to: drop its weight from both budgets, which also takes it
+// out of the lock count, and the "told" flag if this very attempt set it (then nobody told the owners).
 const RELEASE = `
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
+if redis.call('GET', KEYS[3]) == string.match(ARGV[1], '^[^:]+') then redis.call('DEL', KEYS[3]) end
 return 1
 `;
 
@@ -133,6 +135,7 @@ export async function reserveRedeemAttempt(opts: {
   const keys = keysFor(opts.shopId, opts.staffId);
   const weight = attemptWeight(opts.liveCodes);
   const id = randomUUID();
+  const reservation: RedeemReservation = { keys, member: `${id}:${String(weight)}` };
   let raw: [string, number, number];
   try {
     raw = (await (opts.redis ?? limiterRedis()).eval(
@@ -151,6 +154,9 @@ export async function reserveRedeemAttempt(opts: {
     )) as [string, number, number];
   } catch (err) {
     log().error({ err }, "redeem guard unavailable");
+    // The reserve may still land after the deadline. Nothing was looked up, so take it back out: sent after it on the
+    // same connection, this runs after it. Not awaited: the refusal doesn't wait for a slow Redis twice.
+    void releaseRedeemAttempt(reservation, opts.redis);
     throw new RedeemGuardUnavailable(err);
   }
   const [decision, retryMs, first] = raw;
@@ -162,10 +168,7 @@ export async function reserveRedeemAttempt(opts: {
     case "shop_exhausted":
       return { kind: "shop_exhausted", retryAfterSec: seconds(retryMs), firstRefusal: first === 1 };
     default:
-      return {
-        kind: "reserved",
-        reservation: { keys: keys.slice(0, 2), member: `${id}:${String(weight)}` },
-      };
+      return { kind: "reserved", reservation };
   }
 }
 
