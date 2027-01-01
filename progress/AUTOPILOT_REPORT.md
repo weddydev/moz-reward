@@ -70,6 +70,7 @@ Run: 2026-12-31 · started 23:43 · soft stop 09:00 (1 Jan)
 - The six points of the security review of 3a and 3b fixed (`7e826c7a`)
 - W7 part 4a: the account may do only what is on a short list; four test groups still to write (`56836c67`)
 - W7 part 4b, customer side: the test shop is hidden from everyone else and real shops from the reviewer (`f9f9228b`)
+- W7 part 4b, the rest: the test account is left out of admin lists, totals, recaps and sends (`c738d66b`); the red CI tests of the night fixed
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
