@@ -1077,6 +1077,62 @@ describe("[P0-15] deploy env files", () => {
     expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
   });
 
+  it('[P5-14] deploy.yml: "Re-run failed jobs" on an old staging deploy doesn\'t put staging back (547)', () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; if?: string; run?: string };
+    const { jobs } = parse(text) as {
+      jobs: Record<string, { permissions?: object; steps?: Step[] }>;
+    };
+    // `resolve` isn't run again then, so the deploy job itself looks, before anything else.
+    const step = jobs["deploy"]?.steps?.[0];
+    expect(step?.if).toBe("github.event_name == 'workflow_run' && github.run_attempt > 1");
+    expect(jobs["deploy"]?.permissions).toEqual({ contents: "read", actions: "read" });
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rerun-"));
+    try {
+      const asked = path.join(dir, "asked");
+      const [older, newer, newest] = ["a", "b", "c"].map((c) => c.repeat(40)) as [
+        string,
+        string,
+        string,
+      ];
+      /** The step for `older`, while the API lists these commits after it on main and these green ones (null: no answer). */
+      const again = (after: string[] | null, green: string[] | null) => {
+        const say = (list: string[] | null) =>
+          list ? `printf '%s\\n' ${list.join(" ") || "''"}` : "return 1";
+        const gh = `gh() { printf '%s\\n' "$*" >> "$ASKED"; case "$*" in *compare/*) ${say(after)} ;; *) ${say(green)} ;; esac; }`;
+        const r = spawnSync(findBash(), ["-c", `${gh}\n${step?.run ?? "exit 9"}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, SHA: older, REPO: "o/r", ASKED: asked },
+        });
+        return { status: r.status, out: r.stdout + r.stderr };
+      };
+      const refused = again([newer, newest], [newest, newer, older]);
+      expect(refused.status, refused.out).toBe(1);
+      expect(refused.out).toContain(`${newest} is green`);
+      expect(refused.out).toContain("nothing was changed");
+      const query = readFileSync(asked, "utf8");
+      expect(query).toContain(`repos/o/r/compare/${older}...main`);
+      expect(query).toContain("--paginate");
+      expect(query).not.toContain("status=");
+      expect(query).toContain('select(.conclusion == "success")');
+      // Still the newest; a newer one that isn't green; a green one that isn't after it on main; no answer.
+      for (const [after, green] of [
+        [[], [older]],
+        [[newer], [older]],
+        [[newer], ["f".repeat(40), older]],
+        [null, [newer, older]],
+        [[newer], null],
+      ] as const) {
+        const r = again(after && [...after], green && [...green]);
+        expect(r.status, r.out).toBe(0);
+      }
+      expect(again(null, [newer]).out).toContain("::warning::");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("[P5-13] deploy.yml: a commit without a green CI run for its push to main is refused, before anything is built", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { id?: string; run?: string };
