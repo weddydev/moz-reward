@@ -76,6 +76,9 @@ const CONFIG_KEYS = {
     "VAPID_SUBJECT",
     "DEMO_MODE",
     "SHOP_COUNTRIES",
+    // Served by the web alone, but production's shared schema (src/server/env.ts) refuses to boot any process without them.
+    "SECURITY_CONTACT",
+    "SECURITY_TXT_EXPIRES",
   ],
   caddy: ["APP_HOST", "BASIC_AUTH_USER", "UMAMI_HOST", "MAINTENANCE"],
   cloudflared: [],

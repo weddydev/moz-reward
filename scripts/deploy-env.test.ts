@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createECDH } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
 import { assetLinks, parseFingerprints } from "@/lib/android-app";
+import { parseServerEnv } from "@/server/env";
 import { addressAllowed, siteIsPrivate } from "@/server/security/site-access";
 import { ALL_SECRET_KEYS, EMAIL, ROLES, buildEnv, parseConfig } from "./deploy-env.mjs";
 import { findBash } from "./lib/find-bash";
@@ -250,6 +252,42 @@ describe("[P0-15] deploy env files", () => {
       ).toEqual([]);
     }
   });
+
+  // 1 Jan 2027: production's worker restarted for ever, its env lacked two settings the shared schema requires.
+  it.each(["staging", "production"].flatMap((env) => ["web", "worker"].map((role) => [env, role])))(
+    "[P5-12] %s's %s starts with exactly what the deploy sends it",
+    (env, role) => {
+      const text = readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8");
+      const key = (fill: string) => Buffer.alloc(32, fill).toString("base64");
+      const push = createECDH("prime256v1");
+      push.generateKeys();
+      const secrets = {
+        ...fullSecrets(),
+        AUTH_SECRET: key("a"),
+        DATA_ENCRYPTION_KEY: key("b"),
+        BLIND_INDEX_KEY: key("c"),
+        MEMBER_QR_SIGNING_KEY: key("d"),
+        HEALTH_TOKEN: key("e"),
+        TURNSTILE_SECRET_KEY: "0x4AAAAAAA-test-only-secret",
+        SENTRY_DSN: "",
+        DATA_ENCRYPTION_OLD_KEYS: "",
+        DEMO_EMAIL_BASE: "demo@test.moz.invalid",
+        VAPID_PUBLIC_KEY: push.getPublicKey("base64url"),
+        VAPID_PRIVATE_KEY: push.getPrivateKey().toString("base64url").padStart(43, "A"),
+      };
+      const sent = parseConfig(buildEnv(env, role, parseConfig(text), secrets));
+      // What the image and the host add (Dockerfile, compose.yml, moz-deploy generated_env).
+      const host = {
+        NODE_ENV: "production",
+        APP_ENV: env,
+        DATABASE_URL: "postgres://moz_app:p@postgres:5432/moz",
+        DATABASE_URL_AUTH: "postgres://moz_auth:p@postgres:5432/moz",
+        REDIS_URL: `rediss://${role}:p@redis-queue:6379`,
+        REDIS_CACHE_URL: `rediss://${role}:q@redis-cache:6379`,
+      };
+      expect(() => parseServerEnv({ ...Object.fromEntries(sent), ...host })).not.toThrow();
+    },
+  );
 
   it("[P0-15] BACKUPS_ENABLED reaches the worker (it runs the health monitor) and no other role; staging sets it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nBACKUPS_ENABLED=true");
