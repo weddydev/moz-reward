@@ -19,6 +19,7 @@ import {
   MAX_PAGES,
   MAX_SENTINELS,
   mayBeCopy,
+  controlId,
   copiesOfCluster,
   missingParts,
   newerWalElsewhere,
@@ -297,6 +298,32 @@ describe("[P5-12] one WAL folder per wal-on (step H, C-232 M3)", () => {
       expect(copiesOfCluster(copies, "7000000000000000009")).toEqual([]);
       expect(copiesOfCluster(copies, "")).toEqual([]);
     });
+  });
+});
+
+describe("[P5-14] the cluster id of an unpacked base backup (pg_controldata)", () => {
+  const good = { status: 0, stdout: "x: 1\nDatabase system identifier:           7000000000000000001\n", stderr: "" }; // prettier-ignore
+  const unreadable = { status: 1, stdout: "", stderr: "pg_controldata: error: could not read file\n" }; // prettier-ignore
+  const timedOut = { status: null, stdout: "", stderr: "" };
+  const dropped = { status: 1, stdout: "", stderr: "Error response from daemon: EOF\n" };
+  const read = (...runs: (typeof good | typeof timedOut)[]) => {
+    let calls = 0;
+    const result = controlId(() => runs[Math.min(calls++, runs.length - 1)] ?? good);
+    return { ...result, calls };
+  };
+
+  it("[P5-14] an answer is taken at once, whether it names the cluster or the file can't be read", () => {
+    expect(read(good)).toEqual({ id: "7000000000000000001", ran: true, calls: 1 });
+    expect(read(unreadable)).toEqual({ id: "", ran: true, calls: 1 });
+    expect(read({ ...good, stdout: "nothing" })).toEqual({ id: "", ran: true, calls: 1 });
+  });
+
+  it("[P5-14] a timeout or a dropped Docker call is tried once more, and is not called an unreadable file", () => {
+    for (const broken of [timedOut, dropped]) {
+      expect(read(broken, good)).toEqual({ id: "7000000000000000001", ran: true, calls: 2 });
+      expect(read(broken, unreadable)).toEqual({ id: "", ran: true, calls: 2 });
+      expect(read(broken)).toEqual({ id: "", ran: false, calls: 2 });
+    }
   });
 });
 

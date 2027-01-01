@@ -474,6 +474,23 @@ export const copiesOfCluster = <T extends { folder: string }>(
   clusterId: string,
 ): T[] => (clusterId === "" ? [] : copies.filter((c) => c.folder.split("-")[0] === clusterId));
 
+/**
+ * The cluster id pg_controldata reads in an unpacked base backup, "" when it ran and couldn't tell. A timeout or a
+ * dropped Docker call says nothing about the file: tried once more, then `ran` is false.
+ */
+export function controlId(
+  read: () => Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr">,
+): { id: string; ran: boolean } {
+  const once = () => {
+    const r = read();
+    const id = /^Database system identifier: +(\d+)$/m.exec(r.stdout || "")?.[1] ?? "";
+    const ran = r.status === 0 || /^pg_controldata: /m.test(r.stderr || "");
+    return { id: r.status === 0 ? id : "", ran };
+  };
+  const first = once();
+  return first.ran ? first : once();
+}
+
 /** recovery_target_time as Postgres reads it, from the parsed instant (never the raw argument). */
 export const pgTime = (at: Date): string => at.toISOString().replace("T", " ").replace("Z", "+00");
 
@@ -1136,15 +1153,15 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         (w) =>
           `${archiveRoot(o.env, w.folder)} holds ${String(w.segments)} newer WAL files${w.timeline ? ` of timeline ${w.timeline}` : ""} (uploaded ${w.from.toISOString()} to ${w.to.toISOString()}) that this base backup can't use: if the database still runs, 'sudo moz-backup wal-on ${o.env}' on its host (RUNBOOK §6)`,
       );
+      // `seen`: the unpacked files named the same cluster, so a rebuild from a dump can't be the reason.
+      const goesFurther = (h: HigherWal & { sameCluster: boolean }, seen = false) =>
+        `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}${seen ? ", whose files are of the same database cluster" : ""}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : seen ? ", or an older Postgres image runs" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`;
       const copies = mayBeCopy(
         higherWalElsewhere(objects, o.env, chosen.folder, until),
         newer,
         chosen.folder,
         candidates,
-      ).map((h) => ({
-        ...h,
-        line: `${archiveRoot(o.env, h.folder)} holds WAL up to ${h.last}, further than ${h.own} in the newest base backup's folder ${archive}: expected for up to 35 days if this database was restored twice from one backup or went back to its old host${h.sameCluster ? "" : ", was rebuilt from a dump, or an older Postgres image runs"}; if not, that base backup may be a copy of an older one, made with the host's backup token (RUNBOOK §6 "goes further")`,
-      }));
+      ).map((h) => ({ ...h, line: goesFurther(h) }));
       const further = copies.map((h) => h.line);
       // To a time, Postgres itself fails when the folder's WAL ends too early; to the latest, nothing else would. A
       // base backup that may be a copy proves nothing at any time, but only the same cluster's WAL is reason enough to
@@ -1282,11 +1299,9 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
         30 * 60_000,
       );
       if (fetched.status !== 0) fail(`wal-g could not unpack base backup ${chosen.base}`);
-      const control = dx([container, ...walEnv, "pg_controldata", PGDATA], 30_000);
-      const id = /^Database system identifier: +(\d+)$/m.exec(control.stdout || "")?.[1] ?? "";
-      if (control.status !== 0 || id === "") {
-        fail(`base backup ${chosen.base} has no readable control file`);
-      }
+      const { id, ran } = controlId(() => dx([container, ...walEnv, "pg_controldata", PGDATA], 30_000)); // prettier-ignore
+      if (!ran) fail(`the control file of base backup ${chosen.base} was not read: the Docker call timed out or failed, twice`); // prettier-ignore
+      if (id === "") fail(`base backup ${chosen.base} has no readable control file`);
       if (chosen.folder !== "" && id !== chosen.folder.split("-")[0]) {
         fail(
           `base backup ${chosen.base} is not from the database cluster its folder ${archive} names`,
@@ -1294,7 +1309,10 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
       }
       // `<env>/wal/` itself names no cluster, so the listing could only warn; the files say which one it is.
       const same = chosen.folder === "" ? copiesOfCluster(copies, id) : [];
-      if (same.length > 0 && !volume) fail(same.map((h) => h.line).join("; "));
+      const seen = same.map((h) => goesFurther(h, true));
+      if (seen.length > 0 && !volume) fail(seen.join("; "));
+      for (const line of seen) log(`WARNING: ${line}`);
+      const named = [...lost, ...copies.filter((h) => !same.includes(h)).map((h) => h.line), ...seen]; // prettier-ignore
       // Settings come from the image and the command line only: the restored auto.conf is emptied.
       const prep = dx([container, "sh", "-c", 'chmod 0700 "$1" && : > "$1/postgresql.auto.conf" && rm -f "$1/standby.signal" && touch "$1/recovery.signal"', "sh", PGDATA], 30_000); // prettier-ignore
       if (prep.status !== 0) fail("could not prepare the restored data directory");
@@ -1366,7 +1384,7 @@ export async function verifyPitr(o: PitrOptions): Promise<PitrResult> {
             `pitr|pass|base ${chosen.base} + ${String(walCount)} WAL files replayed to ${o.target === "latest" ? o.target : o.target.toISOString()}; stopped at a commit at ${stop.toISOString()}`,
           ];
       log(checks[0] ?? "");
-      checks.push(...[...lost, ...further].map((line) => `wal_folder|warn|${line}`));
+      checks.push(...named.map((line) => `wal_folder|warn|${line}`));
 
       const sql = readFileSync(path.join(o.repoRoot, "infra", "backup", "checks.sql"), "utf8");
       const r = dx(
