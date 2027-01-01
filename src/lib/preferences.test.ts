@@ -468,6 +468,22 @@ describe("[P0-08] profile sync", () => {
     expect(readSoundPreference()).toBe(true);
   });
 
+  it("[P5-14] nor after a signed-out answer in between", async () => {
+    await connectAs(NO_CHOICE, saved());
+    // Another tab: B signed in; this one keeps A's change to itself. Then B signed out, which cleared B's choices.
+    localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-b");
+    await setMotionPreference("reduce");
+    await setSoundPreference(false);
+    localStorage.removeItem(STORAGE_KEYS.sync);
+    await connectAs("none", saved());
+    expect(readMotionPreference()).toBe("system");
+    const save = saved();
+    await connectAs(NO_CHOICE, save, "tag-c");
+    expect(save).not.toHaveBeenCalled();
+    expect(readMotionPreference()).toBe("system");
+    expect(readSoundPreference()).toBe(true);
+  });
+
   it("[P5-14] an unsent change keeps its owner through a page that can't read the profile", async () => {
     localStorage.setItem(STORAGE_KEYS.sync, "synced:tag-a");
     await connectAs("unknown", saved());
