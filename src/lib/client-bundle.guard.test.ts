@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { directiveOf, packagesReached } from "../../scripts/lib/client-graph";
+import { directiveOf, filesReached, packagesReached } from "../../scripts/lib/client-graph";
 
 /**
  * P5-08 step D: what customer and shop-dashboard client code may ship (initial JS budgets, DESIGN §12). Read from the
@@ -51,5 +51,19 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
       ),
     );
     expect(leaks).toEqual([]);
+  });
+
+  // Every shop page loads the shell, so what it reaches is in all of their initial JS (follow-up 507).
+  it("[P5-14] the shop and admin shell doesn't reach code only another portal, or a press, needs", () => {
+    const reached = filesReached(ROOT, path.join(SRC, "features/portal/StaffShell.tsx"));
+    expect(reached).toContain("src/features/auth/SignOutButton.tsx");
+    expect(reached).toContain("src/components/motion/RouteContent.tsx");
+    const kept = [
+      "src/features/auth/clear-device.ts", // sign-out's clean-up: on the press
+      "src/features/member-card/card-cache.ts",
+      "src/lib/motion/wipe-stage.ts", // the Wallet's gold wipe: the customer shell's
+      "src/lib/map-tiles.ts", // the pin map: Settings and /join
+    ];
+    expect(reached.filter((f) => kept.includes(f))).toEqual([]);
   });
 });
