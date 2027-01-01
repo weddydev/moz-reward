@@ -10,7 +10,7 @@ import {
   FADE_IN_PLACE_QUERY,
   viewTransitionActive,
 } from "@/lib/motion/route-transitions";
-import { liftCover, openWipe, returnWipe, settleWipe } from "@/lib/motion/wipe-stage";
+import { wipePlayer } from "@/lib/motion/wipe-player";
 import { cardToReturnTo } from "@/lib/opened-card";
 
 /** Lets a nested `RouteContent` tell its parent it animated this navigation (the innermost one wins). */
@@ -53,7 +53,8 @@ export function RouteContent({
     claimParent?.(pathname);
     const type = takeNavIntent(pathname);
     const el = ref.current;
-    liftCover();
+    const wipe = wipePlayer();
+    wipe?.liftCover();
     // Focus went with the old page (the pressed link is gone): give it to the new page's heading, so keyboard
     // and screen reader users carry on from the top of it, not from <body> (P1-B close QA L4). Focus that is
     // still somewhere (the dock, the rail) stays where it is. Back on the Wallet it goes to the card that was opened.
@@ -61,7 +62,7 @@ export function RouteContent({
     const stopFocus = el ? focusNewPage(el, card) : () => undefined;
     if (!el || typeof el.animate !== "function") return stopFocus;
     // A Wallet card's gold wipe (or its way back) waiting for this page plays instead of the slide (PD-08).
-    const wiped = openWipe(el, pathname) ?? returnWipe(el, pathname);
+    const wiped = wipe?.openWipe(el, pathname) ?? wipe?.returnWipe(el, pathname);
     if (wiped) {
       // Reduced motion switched on mid-wipe: the wipe and the parts rising with it land at once (FOLLOWUPS L8).
       const unwatchWipe = onReducedMotion(() => {
@@ -77,7 +78,7 @@ export function RouteContent({
       };
     }
     // Any other page: a wipe still showing (it pointed elsewhere, or the user left mid-way) goes now.
-    settleWipe();
+    wipe?.settleWipe();
     const root = getComputedStyle(document.documentElement);
     const duration = cssTimeMs(root.getPropertyValue("--dur-expressive"));
     if (duration <= 0) return stopFocus;

@@ -1,4 +1,4 @@
-import { WipeStage } from "@/components/motion";
+import { WipeStage } from "@/components/motion/WipeStage";
 import { InstallGuide } from "@/features/install/InstallGuide";
 import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
 import { PortalShell } from "./PortalShell";
