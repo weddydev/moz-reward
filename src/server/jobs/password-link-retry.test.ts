@@ -43,11 +43,14 @@ describe("[P5-14] a password link while Resend refuses mail", () => {
     expect(waits).toEqual([5, 10, 20, 40, 80, 115]);
   });
 
-  it("the developers hear of it at the first wait, once, with the reset's id and the reason only", async () => {
-    for (const minutes of [0, 5, 10, 20]) await run(minutes, "http-429");
-    expect(vi.mocked(opsAlert).mock.calls).toEqual([
-      ["email.password_link_delayed", { resetId: "reset-1", reason: "resend: http-429" }],
-    ]);
+  it("the developers hear of it at every wait (alerts of a kind are deduplicated), with the reset's id and the reason only", async () => {
+    // A queue that stood still: the first wait starts 20 minutes after the request.
+    for (const minutes of [0, 20]) await run(minutes, "http-429");
+    const alert = [
+      "email.password_link_delayed",
+      { resetId: "reset-1", reason: "resend: http-429" },
+    ];
+    expect(vi.mocked(opsAlert).mock.calls).toEqual([alert, alert]);
   });
 
   it.each(["http-500", "http-503", "http-429", "refused"])(

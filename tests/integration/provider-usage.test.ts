@@ -6,6 +6,7 @@ import { env } from "@/server/env";
 import { collectHealth } from "@/server/jobs/health-monitor";
 import { evaluateHealth } from "@/server/ops/health-rules";
 import { checkProviderUsage, PROVIDER_HEARTBEATS } from "@/server/ops/provider-usage";
+import { countEmailSent } from "@/server/ops/usage";
 import { heartbeats } from "@/server/repos/ops";
 
 vi.mock("@/server/env", { spy: true });
@@ -121,6 +122,19 @@ describe("[P5-12] provider-usage sweep → heartbeats → health alerts (criteri
     expect(kinds).toEqual(
       expect.arrayContaining(["quota.r2_storage", "quota.r2_ops", "quota.uptime_monitors"]),
     );
+  });
+
+  it("[P5-14] Resend's own day, as this server counted it, is in the snapshot with this server's share", async () => {
+    const before = (await collectHealth()).emailResend;
+    countEmailSent("resend");
+    countEmailSent("brevo");
+    await vi.waitFor(async () => {
+      const { emailResend } = await collectHealth();
+      expect(emailResend).toEqual({
+        sent: (before.sent ?? 0) + 1,
+        cap: env().EMAIL_RESEND_DAILY_CAP,
+      });
+    });
   });
 
   it("one below 70% everywhere raises none of the provider alerts", async () => {

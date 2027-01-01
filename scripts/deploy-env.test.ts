@@ -193,7 +193,8 @@ describe("[P0-15] deploy env files", () => {
 
   it("[P5-14] each environment's shares of the free email and Sentry limits reach web and worker; at launch they add up to no more than the limits (T-27)", () => {
     const limits = {
-      EMAIL_DAILY_CAP: 400,
+      // Resend's 100 and Mailjet's 200: switched on only once Mailjet has replaced Brevo (T-35).
+      EMAIL_DAILY_CAP: 300,
       EMAIL_RESEND_DAILY_CAP: 100,
       EMAIL_MONTHLY_CAP: 3000,
       SENTRY_MONTHLY_QUOTA: 5000,
@@ -202,6 +203,8 @@ describe("[P0-15] deploy env files", () => {
       const text = readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8");
       return { env, text };
     });
+    for (const { env, text } of files)
+      expect(text, env).toMatch(/^# Only after Mailjet has replaced Brevo \(T-35, C-326\)/m);
     for (const [key, limit] of Object.entries(limits)) {
       const atLaunch = files.map(({ env, text }) => {
         const now = parseConfig(text).get(key);

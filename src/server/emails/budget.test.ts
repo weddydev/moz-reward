@@ -15,22 +15,17 @@ const decide = (kind: (typeof EMAIL_BUDGET_KINDS)[number], sentToday: number, we
   budgetDecision(kind, { sentToday, weeklyToday, cap: CAP, now: NOW }).action;
 
 describe("[P5-14] Resend's own day (password links have no other way out)", () => {
-  const last = (kind: (typeof EMAIL_BUDGET_KINDS)[number], resendToday: number, resendCap = 100) =>
-    resendLast(kind, { resendToday, resendCap });
+  const last = (secretLink: boolean, resendToday: number, resendCap = 100) =>
+    resendLast(secretLink, { resendToday, resendCap });
 
-  it("weekly and reminder mail goes through Brevo first from 70 %, everything else once the share is used", () => {
-    for (const kind of EMAIL_BUDGET_KINDS) {
-      const early = kind === "weekly_owner_email" || kind === "plan_reminder";
-      expect(last(kind, 69), kind).toBe(false);
-      expect(last(kind, 70), kind).toBe(early);
-      expect(last(kind, 99), kind).toBe(early);
-      expect(last(kind, 100), kind).toBe(true);
-    }
+  it("mail without a one-time link goes through the other provider first from 70 %, a link once the share is used", () => {
+    expect([69, 70, 99, 100].map((n) => last(false, n))).toEqual([false, true, true, true]);
+    expect([69, 70, 99, 100].map((n) => last(true, n))).toEqual([false, false, false, true]);
   });
 
   it("a small share (staging at launch, T-27) works the same way", () => {
-    expect([last("plan_reminder", 6, 10), last("plan_reminder", 7, 10)]).toEqual([false, true]);
-    expect([last("sign_in_link", 9, 10), last("sign_in_link", 10, 10)]).toEqual([false, true]);
+    expect([last(false, 6, 10), last(false, 7, 10)]).toEqual([false, true]);
+    expect([last(true, 9, 10), last(true, 10, 10)]).toEqual([false, true]);
   });
 });
 

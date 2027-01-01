@@ -11,6 +11,7 @@ import { Cta, Para, Rule } from "../layout";
 export const staffSecondFactorReset = defineEmailTemplate({
   kind: "transactional",
   budget: "security_notice",
+  secretLink: true,
   personal: ["shopName"],
   props: z.object({ url: link, shopName: name }).strict(),
   subject: () => "Set up two-step verification for Moz Rewards again",

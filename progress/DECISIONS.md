@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)
+Decision: the prepared launch numbers (T-27) are switched on only once Mailjet has replaced Brevo, sized for Resend 100 + Mailjet 200 = 300 a day (production 280, staging 20); from 70% of Resend's share mail without a one-time link goes through the other provider first. Why: Brevo rewrites links, and password links have only Resend. Consequence: today's split (staging 300, production 100) stays until then.
+
 ## 2027-01-01 — H-153: Mailjet becomes the backup email provider (talha.syed, 18:53)
 Decision: Mailjet's free plan (200 mails a day, 6,000 a month, no card) replaces Brevo, "if it is free and it works". Why: Brevo sends links through its click tracking and can't switch it off. Consequence: nothing is switched until one test mail shows an untouched link; a card, a cost or a logo that looks wrong goes back to talha.syed. Resend stays first.
 ## 2027-01-01 — P5-14: how staging's and production's secrets are split (404, lane A)

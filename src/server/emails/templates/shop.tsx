@@ -20,6 +20,7 @@ const plan = z.enum(["monthly", "lifetime"]);
 export const staffInvite = defineEmailTemplate({
   kind: "transactional",
   budget: "staff_invite",
+  secretLink: true,
   personal: ["shopName", "inviterName"],
   props: z
     .object({ url: link, shopName: name, role: z.enum(["owner", "staff"]), inviterName: name })
@@ -107,6 +108,7 @@ export const applicationRejected = defineEmailTemplate({
 export const shopActivated = defineEmailTemplate({
   kind: "transactional",
   budget: "shop_account",
+  secretLink: true,
   personal: ["firstName", "shopName"],
   props: z
     .object({
@@ -295,6 +297,7 @@ export const planReminder = defineEmailTemplate({
 export const dataExportReady = defineEmailTemplate({
   kind: "transactional",
   budget: "data_request",
+  secretLink: true,
   personal: [],
   props: z.object({ url: link, expiresAt: z.coerce.date() }).strict(),
   subject: () => "Your Moz Rewards data is ready to download",

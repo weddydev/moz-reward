@@ -22,6 +22,7 @@ import {
 } from "@/server/db/schema";
 import { isAppError } from "@/server/errors";
 import type * as Email from "@/server/integrations/email";
+import { JobDeferral } from "@/server/jobs/defer";
 import { HANDLERS } from "@/server/jobs/handlers";
 import { JOBS } from "@/server/jobs/registry";
 import { log } from "@/server/log";
@@ -48,6 +49,8 @@ import { countEmailsTo, latestEmailTo } from "../support/mailpit";
 const hooks = vi.hoisted(() => ({
   downFor: undefined as string | undefined,
   mailDown: false,
+  /** Set: the reason Resend gives for refusing every mail. */
+  refused: undefined as string | undefined,
   /** Set: what would be mailed, kept here and not sent (the developers' mailbox is shared by every test file). */
   kept: null as string[] | null,
   offList: false,
@@ -61,6 +64,8 @@ vi.mock("@/server/integrations/email", async (importOriginal) => {
         hooks.kept.push(JSON.stringify(a));
         return Promise.resolve({ via: "smtp" as const });
       }
+      if (hooks.refused)
+        return Promise.reject(new actual.EmailProviderError("resend", hooks.refused));
       return hooks.mailDown ? Promise.reject(new Error("provider down")) : actual.sendEmail(...a);
     },
   };
@@ -88,6 +93,7 @@ vi.mock("@/server/security/rate-limit", async (importOriginal) => {
 afterEach(() => {
   hooks.downFor = undefined;
   hooks.mailDown = false;
+  hooks.refused = undefined;
   hooks.kept = null;
   hooks.offList = false;
   vi.restoreAllMocks();
@@ -184,13 +190,18 @@ const refusals = async (userId: string) =>
   }));
 
 /** The queued mail, run as the worker would run it, for the admin who queued it unless told otherwise. */
-async function deliver(by: AdminScope, as: unknown = by, over: Record<string, string> = {}) {
+async function deliver(
+  by: AdminScope,
+  as: unknown = by,
+  over: Record<string, string> = {},
+  job: object = {},
+) {
   const row = (await outboxOf(by)).filter((r) => r.jobName === "password-reset-admin-link").at(-1);
   if (!row) throw new Error("no mail queued");
   const { data } = row.payload as { data: Record<string, string> };
   return HANDLERS.email["password-reset-admin-link"](
     { ...data, ...over } as never,
-    {} as never,
+    job as never,
     { scope: as } as never,
   );
 }
@@ -239,7 +250,7 @@ describe("[P5-14] Send password link: what it does", () => {
         meta: { resetId: link?.id, shopId, checkedBy, targetRole },
       });
 
-      expect(await deliver(boss.scope)).toBeUndefined();
+      expect(await deliver(boss.scope)).toBe("sent");
       const mail = await latestEmailTo(user.email, { subject: "Choose a new password" });
       const token = tokenIn(mail.text);
       expect(token).not.toBe("");
@@ -252,6 +263,28 @@ describe("[P5-14] Send password link: what it does", () => {
       expect(kept).not.toContain(token);
       expect(kept).not.toContain(user.email);
     }
+  });
+
+  it("while Resend refuses mail the job waits and then mails it; over 2 h late it fails and mails nothing", async () => {
+    const boss = await admin();
+    const target = await admin("support");
+    await send(boss.scope, target.user.id);
+    const job = { timestamp: Date.now(), attemptsMade: 2, opts: { attempts: 3 } };
+    const go = () => deliver(boss.scope, boss.scope, {}, job);
+    hooks.refused = "http-503";
+    await expect(go()).rejects.toBeInstanceOf(JobDeferral);
+    expect(await countEmailsTo(target.user.email)).toBe(0);
+    hooks.refused = undefined;
+    expect(await go()).toBe("sent");
+    expect(await countEmailsTo(target.user.email)).toBe(1);
+
+    const late = await admin("support");
+    await send(boss.scope, late.user.id);
+    await pastTheGuard(
+      sql`UPDATE password_resets SET created_at = now() - interval '121 minutes' WHERE user_id = ${late.user.id}::uuid`,
+    );
+    await expect(go()).rejects.toThrow("nothing mailed");
+    expect(await countEmailsTo(late.user.email)).toBe(0);
   });
 
   it("the link signs nobody in and leaves two-step as it was; the other admin owners and the developers hear of an admin's", async () => {

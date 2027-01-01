@@ -227,6 +227,21 @@ describe("[P2-11] provider failover with both providers mocked", () => {
     }
   });
 
+  it("[P5-14] from 70 of Resend's 100 a security notice goes via Brevo first too; a sign-in link stays with Resend", async () => {
+    for (const [id, via] of [
+      ["admin-owner-alert", "brevo"],
+      ["magic-link", "resend"],
+    ] as const) {
+      const deliver = createEmailSender(
+        { name: "resend", provider: provider().provider },
+        { name: "brevo", provider: provider().provider },
+      );
+      const { deps } = harness(0, 0, 70);
+      const out = sendTemplate(id, "x@example.test", samples[id] as never, { ...deps, deliver });
+      expect(await out, id).toEqual({ status: "sent", via });
+    }
+  });
+
   it("[P5-14] with Resend's share used up a sign-in link goes via Brevo; a password link still goes via Resend, and asks no counter", async () => {
     for (const [id, via, asked] of [
       ["magic-link", "brevo", 1],

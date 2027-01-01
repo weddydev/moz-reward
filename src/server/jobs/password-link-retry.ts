@@ -31,7 +31,8 @@ export async function mailPasswordLink(
     const wait = Math.min(Math.max(elapsed, FIRST_WAIT), LONGEST_WAIT, LAST_TRY - elapsed);
     if (wait < FIRST_WAIT) throw err;
     const reason = err instanceof Error ? err.message : String(err);
-    if (elapsed < FIRST_WAIT) opsAlert("email.password_link_delayed", { resetId, reason });
+    // Every wait: the first may start late (a queue that stood still), and alerts of a kind are deduplicated.
+    opsAlert("email.password_link_delayed", { resetId, reason });
     throw new JobDeferral(new Date(now().getTime() + wait), `password link refused: ${reason}`);
   }
   // Not "done" on the System page when someone re-runs it after the 2 hours: nothing was mailed.

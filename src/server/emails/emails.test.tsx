@@ -71,6 +71,15 @@ describe("[P2-11] the template registry stays inside the email budget (ARCHITECT
   });
 });
 
+describe("[P5-14] mail with a one-time link says so (it keeps Resend to the end of its share)", () => {
+  it.each(EMAIL_TEMPLATE_IDS)("%s", async (id) => {
+    const { html } = await renderEmail(id, emailSamples(STAGING)[id] as never, { appUrl: STAGING });
+    // The samples' own token; the weekly email's unsubscribe link signs nobody in.
+    const carriesOne = /href="[^"]*(sample-token|\/export\/sample)/.test(html);
+    expect(EMAIL_TEMPLATES[id].secretLink === true).toBe(carriesOne);
+  });
+});
+
 describe("[P2-11] links use the environment's APP_URL", () => {
   it("every link in every template starts with a staging APP_URL; none points at localhost", async () => {
     const samples = emailSamples(STAGING);

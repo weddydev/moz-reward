@@ -50,7 +50,7 @@ async function decide(
   deps: SendDeps,
   now: Date,
 ): Promise<{ decision: BudgetDecision; resendLast: boolean }> {
-  const { budget, noTrackedLinks } = EMAIL_TEMPLATES[id];
+  const { budget, noTrackedLinks, secretLink = false } = EMAIL_TEMPLATES[id];
   if (noTrackedLinks && BUDGET_CLASS[budget] === "critical")
     return { decision: { action: "send" }, resendLast: false };
   let counts: EmailCounts = { sentToday: 0, weeklyToday: 0 };
@@ -66,7 +66,7 @@ async function decide(
   const resendCap = deps.resendCap ?? env().EMAIL_RESEND_DAILY_CAP;
   return {
     decision: budgetDecision(budget, { ...counts, cap: deps.cap ?? env().EMAIL_DAILY_CAP, now }),
-    resendLast: resendLast(budget, { resendToday: counts.resendToday ?? 0, resendCap }),
+    resendLast: resendLast(secretLink, { resendToday: counts.resendToday ?? 0, resendCap }),
   };
 }
 

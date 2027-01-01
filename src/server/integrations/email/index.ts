@@ -236,7 +236,9 @@ export function emailProvider(name: EmailProviderName, apiKey?: string): EmailPr
 }
 
 type Named = { name: EmailProviderName; provider: EmailProvider };
-export type EmailSender = (message: EmailMessage) => Promise<{ via: EmailProviderName }>;
+/** `unsent`: an address nothing can reach; no provider was handed the mail. */
+export type EmailSent = { via: EmailProviderName; unsent?: true };
+export type EmailSender = (message: EmailMessage) => Promise<EmailSent>;
 
 const isUnmailable = (to: string): boolean => /\.invalid\.?>?\s*$/i.test(to);
 
@@ -257,7 +259,7 @@ export function createEmailSender(first: Named, second?: Named): EmailSender {
     // Mailpit, where the tests' own addresses live. Not an error, so no job retries it.
     if (first.name !== "smtp" && isUnmailable(message.to)) {
       log().warn({ kind: message.kind }, "email to an .invalid address not sent");
-      return { via: first.name };
+      return { via: first.name, unsent: true };
     }
     const usable = [first, second].filter(
       (p): p is Named => p !== undefined && !(message.noTrackedLinks && TRACKS_LINKS.has(p.name)),
@@ -315,10 +317,10 @@ function sender(): EmailSender {
  * Hands one message to the providers (primary, then fallback) and counts it. Only the email sender
  * (src/server/emails/send.ts) and `pnpm test:live` call this (eslint): every app email is a registry template.
  */
-export async function sendEmail(message: EmailMessage): Promise<{ via: EmailProviderName }> {
+export async function sendEmail(message: EmailMessage): Promise<EmailSent> {
   const sent = await sender()(message);
   // P0-13: today's sends vs the providers' combined cap (70% alert, System page; P2-11 budget).
-  countEmailSent(sent.via);
+  if (!sent.unsent) countEmailSent(sent.via);
   return sent;
 }
 
