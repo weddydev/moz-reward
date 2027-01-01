@@ -284,7 +284,7 @@ test.describe("[P2-05] shop settings", () => {
     };
     for (const [label, text] of Object.entries(fields))
       await card.getByLabel(label, { exact: true }).fill(text);
-    for (const width of [640, 1024, 1280, 1440]) {
+    for (const width of [640, 1024, 1280, 1440, 1600]) {
       await page.setViewportSize({ width, height: 800 });
       for (const label of Object.keys(fields))
         await expect
@@ -293,6 +293,43 @@ test.describe("[P2-05] shop settings", () => {
           })
           .toBeGreaterThanOrEqual(0);
       if (width === 1024) await shoot("settings-profile-1024", { fullPage: false });
+    }
+  });
+
+  test("[P5-14] links, address, closure note, Place ID and VAT number show in full at every desktop width", async ({
+    page,
+    signInAs,
+    shoot,
+  }) => {
+    await signInAs("owner");
+    await page.goto("/dashboard/settings");
+    const social = page.getByTestId("settings-social");
+    const business = page.getByTestId("settings-business");
+    const location = page.getByTestId("settings-location");
+    // The links are the card's own example texts, typed: the same font and room as the placeholder.
+    const fields: [string, Locator, string][] = [
+      ["Instagram", social.getByLabel("Instagram", { exact: true }), "@brewandbloom"],
+      ["Facebook", social.getByLabel("Facebook", { exact: true }), "facebook.com/brewandbloom"],
+      ["Website", social.getByLabel("Website", { exact: true }), "https://brewandbloom.co.uk"],
+      ["Line 2", location.getByLabel("Address line 2"), "12 Market Arcade"],
+      ["Town", location.getByLabel("Town or city"), "Stratford-upon-Avon"],
+      ["Note", page.getByTestId("settings-closure-note"), "Staff training"],
+      ["Place ID", business.getByLabel("Google Place ID"), "ChIJN1t_tDeuEmsRUsoyG83frY4"],
+      ["VAT number", business.getByLabel("VAT number"), "GB123456789"],
+    ];
+    for (const [, field, text] of fields) await field.fill(text);
+    for (const width of [1024, 1280, 1440, 1600]) {
+      await page.setViewportSize({ width, height: 800 });
+      const cut = async (): Promise<string[]> => {
+        const rooms = await Promise.all(fields.map(([, field]) => spareRoom(field)));
+        return fields.flatMap(([name], i) => ((rooms[i] ?? -1) < 0 ? [name] : []));
+      };
+      await expect.poll(cut, { message: `cut at ${String(width)}` }).toEqual([]);
+      if (width !== 1024) continue;
+      for (const [name, card] of Object.entries({ social, location, business })) {
+        await card.scrollIntoViewIfNeeded();
+        await shoot(`settings-${name}-1024`, { fullPage: false });
+      }
     }
   });
 

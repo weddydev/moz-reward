@@ -93,7 +93,8 @@ export function SocialCard({
         data-social-form
         className="contents"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        {/* One link a row: side by side cut the example addresses at every width but a phone's. */}
+        <div className="grid gap-4">
           {SOCIAL_NETWORKS.map((network) => (
             <TextField
               key={network}

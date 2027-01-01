@@ -429,7 +429,7 @@ export function OfferEditor({
                   </p>
                 )}
               </Section>
-              <div className="grid items-start gap-5 xl:grid-cols-2">
+              <div className="grid items-start gap-5 min-[1400px]:grid-cols-2">
                 <Section icon={FileText} title="Offer details" testId="offer-details">
                   <TextField
                     label="Title"
