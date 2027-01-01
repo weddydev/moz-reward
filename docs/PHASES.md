@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 02:35 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 02:45 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -55,7 +55,8 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Two restores on a laptop · Badshah, H-147, both passed 1 Jan
   - [ ] One email through each provider · sent 1 Jan, 22:36, both accepted; **waits for** Badshah's look in both inboxes
   - [x] Rollback proof and one test alert · 1 Jan, 23:20: back to the older version and forward again, both healthy; the alert fired and a real backup cleared it (its mail is part of Badshah's look in the inboxes)
-  - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
+  - [ ] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · **next** (A), after both are checked on staging
+  - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone · **prepared** 2 Jan (order, checks and undo in [`production-open.md`](plans/production-open.md)); opens last, in the morning
   - [ ] Emergency admin, uptime monitors
 - [ ] **8 · Production closed to strangers** · A
   - [x] The lock built, reviewed and on main, off on staging (29 Dec)
