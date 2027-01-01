@@ -1032,12 +1032,17 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
   backoff, then dead-letter (re-run from the System page once a provider is back).
 - **Mailjet in Brevo's place (H-153, T-35; built, not switched on).** First one test mail, in a terminal in the repo
   (`<sender>` = `EMAIL_FROM` of `infra/deploy/staging.env`; the key is typed, never shown or stored):
-  `read -rs "K?key:secret "; EMAIL_FALLBACK_PROVIDER=mailjet EMAIL_FALLBACK_API_KEY="$K" EMAIL_FROM='<sender>' LIVE_TEST_EMAIL_TO='<your inbox>' APP_ENV=test APP_URL=http://localhost:3000 pnpm test:live -t "fallback email"; unset K`
+  `read -rs "K?key:secret "; EMAIL_FALLBACK_PROVIDER=mailjet EMAIL_FALLBACK_API_KEY="$K" EMAIL_FROM='<sender>' LIVE_TEST_EMAIL_TO='<your inbox>' LIVE_LINK_ORIGIN=https://staging.mozrewards.com APP_ENV=test APP_URL=http://localhost:3000 pnpm test:live -t "fallback email"; unset K`
   (bash: `read -rsp "key:secret " K`). It passes when the link's real target (copy link address) is exactly the address
-  shown, with no Mailjet logo or one talha.syed accepts. Only then, **in one release per environment:** the secret
+  shown, with no Mailjet logo or one talha.syed accepts. Also look up first what Mailjet does past 200 mails a day: it must refuse, not queue (a queued
+  sign-in link arrives expired). Only then, **and only when the environment's previous release already holds the Mailjet
+  sender** (`release-previous`; an older one doesn't know `mailjet`, and a rollback keeps the env file, so it wouldn't
+  start; keep Brevo's key until then), **in one release per environment:** the secret
   `EMAIL_FALLBACK_API_KEY_<ENV>` (`key:secret`; set just before its deploy: with the other provider configured the
   deploy refuses it), `EMAIL_FALLBACK_PROVIDER=mailjet`, both daily caps down to 300 together (Resend 100 + Mailjet
-  200), `mailjet` off `TRACKS_LINKS`, Privacy Policy, register, ROPA and ARCHITECTURE §10. Then Brevo's key is deleted.
+  200), `mailjet` off `TRACKS_LINKS` (this gives the password link its failover back, as T-35 plans; SECURITY's "Resend only"
+  line and §10 here change with it, plus a DECISIONS line), Privacy Policy, register, ROPA, ARCHITECTURE §10, COMPLIANCE's
+  processor table and SECURITY's key list. Then Brevo's key is deleted.
 - **Budget (`EMAIL_DAILY_CAP` a UK day: staging 300 and production 100 until launch, T-27; the same Resend and Brevo accounts, 400 together;
   `infra/deploy/<env>.env`):** near the cap the classes are shed in order: `weekly` owner
   emails wait from **70 %** (and are paced at ≤ 150 a day; a week's mail still unsent at the next Monday batch is

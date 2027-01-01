@@ -45,7 +45,8 @@ describe("[P0-17] live provider smoke", () => {
       // H-153: whoever reads the mail compares this link's real target with the text, and looks for a provider's logo.
       // The headers are the weekly owner email's: a provider that refuses them fails here.
       const origin = new URL(process.env.APP_URL ?? "http://localhost:3000").origin;
-      const link = `${origin}/market?check=${randomUUID()}`;
+      // An https address of ours, as in real mails (LIVE_LINK_ORIGIN); APP_ENV=test allows only localhost as APP_URL.
+      const link = `${process.env.LIVE_LINK_ORIGIN ?? origin}/market?check=${randomUUID()}`;
       await expect(
         fallback.provider.send({
           to: process.env.LIVE_TEST_EMAIL_TO!,
