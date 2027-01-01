@@ -95,12 +95,12 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [x] Sign out in the shop and admin menus, with production's settings (B1) · on staging 30 Dec (`981ab715`), public pages checked; the signed-in menus are seen at the next walk
 - [ ] Faults found in the staging walk (B2) · one so far, the missing sign-out (fixed in B1); more may come with the open parts of point 4
 - [x] 1 Jan · One locked test account for Google's reviewers (W7) · B · on staging since 22:16, checked; switched off, and it stays off until the Play submission; its code is made with Badshah then (RUNBOOK §66)
-  - [ ] Part 1: the fixed account, shop and listings, and the seal on them · **built**
-  - [ ] Part 2: the sign-in and its session limits · **built**
-  - [ ] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · **built**
-  - [ ] Part 4: what the account may do, and the test shop hidden from everyone else · **built**
-  - [ ] Part 5: the sign-in page · **built**; its browser test is **in work**
-  - [ ] Full checks, last security review, release · **waits for** lane A's next releases (they hold `deploy.yml` and migration 0168)
+  - [x] Part 1: the fixed account, shop and listings, and the seal on them · on staging 1 Jan
+  - [x] Part 2: the sign-in and its session limits · on staging 1 Jan
+  - [x] Part 3: the switch on the admin's Content page, limits, alerts, clean-up · on staging 1 Jan
+  - [x] Part 4: what the account may do, and the test shop hidden from everyone else · on staging 1 Jan
+  - [x] Part 5: the sign-in page, with its browser test · on staging 1 Jan
+  - [x] Full checks, last security review, release · 1 Jan, 22:16
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account; the sender is **built** (A, 1 Jan), not live; then one test mail, then the switch)
 - [ ] Human tasks that can be done now, at any time · Badshah, 3 small ones, about 57 min in all (done 1 Jan: H-154 up to its last step, H-147, H-148, H-151, H-152, the first parts of H-105, H-108 and H-104): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-154, H-153 part 1, T-3)
 
@@ -408,9 +408,9 @@ The open P5 work, moved here unchanged: IDs, briefs (`docs/phases/P5.md`) and CA
   - [x] E · Cost note and server instructions (16 Dec)
   - [ ] F · Staging and production behind a Tunnel · staging **done** 1 Jan (go-live point 5) · left: production, with point 7
   - [ ] G · Production up · go-live point 7
-  - [ ] H · Backups to R2: code done, staging backs up there (17 Dec) · left: production, proven by a restore
+  - [ ] H · Backups to R2 · staging (17 Dec) and production (1 Jan) back up there, both restores of production's first backup passed (H-147) · left: production's own health page looked at; Backblaze closed on 21 Jan
   - [ ] I · Cloudflare rules, email authentication, every alert fired once · with point 7
-  - [ ] J · Staging checks carried over from P4 and P5-07 · **open** (H-78, H-104)
+  - [ ] J · Staging checks carried over from P4 and P5-07 · receipt files and the clean-up rules are **done** · left: listing photos (C-217), the ZAP counts (C-211), signed-in ZAP and key rotation (H-78, H-104)
   - [ ] K · Rebuild a server and restore: tool ready, passed on generated data (23 Dec) · left: the run with the real backup
   - [ ] L · Criteria walk, gate, close
 - [ ] P5-11 · Cross-device verification (lane A); the load test is **skipped** (talha.syed, 30 Dec)
