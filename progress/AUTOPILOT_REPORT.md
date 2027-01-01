@@ -38,6 +38,9 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - Audit of everything that still keeps P5 open (`docs/plans/p5-close.md`, comes with `wip/fu-A-closing`)
 - **Production's last tests behind the closed page passed (step 7.6):** the test alert fired and was cleared by a real backup; rolled back to the older version and forward again, both healthy
 - The twice-weekly full test run was cut off by its time limit again and again; its parts are now evenly split (`wip/fu-A-nightly`, goes out with a release). Seen on GitHub at its next run
+- Drafts on main: the release paper, the client's acceptance script (41 steps), the launch-day list, a new README, and what each launch step must survive
+- The server's security settings read and logged as evidence: as promised, three small differences noted
+- Staging's and production's secrets kept apart: built and security-checked, lands tonight; then Badshah has 10 minutes (H-149)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
@@ -49,6 +52,8 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **T-23, T-32 and T-33 still say that staging gets reset and leaves demo mode; your rule of 28 Dec says that staging stays as it is.** Suggested: the rule wins, the three lines are closed. Nothing changed yet
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
 - **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
+- **Private repository on GitHub's free plan: its protected secret areas stop working there, so every deploy would stop.** GitHub Pro (about 4 dollars a month) just before the repository goes private? Suggested: yes (question 21 in HUMAN_TASKS once the branch lands)
+- Resending an admin invite without a fresh code (line 514), deleting finished upload records after 30 days (112), a one-day limit for removed photos on the image network (117): suggested yes to all three, nothing built
 ### Awaiting sign-off
 - none
 
