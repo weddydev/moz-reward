@@ -2,6 +2,7 @@ import "server-only";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { newId } from "@/lib/id";
 import type { Recap, RecapMonth, RecapShopRow } from "@/lib/recap";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import type { CustomerScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { monthlyRecaps } from "@/server/db/schema";
@@ -43,6 +44,7 @@ export async function recapCandidates(
        WHERE l.type = 'earn'
          AND l.created_at >= ${month.from.toISOString()}::timestamptz
          AND l.created_at < ${month.to.toISOString()}::timestamptz
+         AND m.user_id <> ${REVIEW_USER_ID}::uuid
          ${only ? sql`AND m.user_id = ANY (${sql.param(only)}::uuid[])` : sql``}
          AND NOT EXISTS (SELECT 1 FROM monthly_recaps r WHERE r.user_id = m.user_id AND r.month = ${month.month})
        ORDER BY m.user_id`),

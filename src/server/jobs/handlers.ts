@@ -352,7 +352,9 @@ export const HANDLERS: Handlers = {
         ? { skipped: "review-account" }
         : (await import("./fraud-game-score")).checkGameScorePattern(payload, scope),
     "request-distance": async (payload, _job, { scope }) =>
-      (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
+      isReviewPlayer(scope)
+        ? { skipped: "review-account" }
+        : (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
     "flag-reverse": async (payload, job, { scope }) =>
       (await import("./fraud-actions")).runFlagAction("reverse", payload, scope, job),
     "flag-staff-suspend": async (payload, job, { scope }) =>

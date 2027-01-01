@@ -1,5 +1,6 @@
 import "server-only";
 import { desc, sql } from "drizzle-orm";
+import { REVIEW_SHOP_ID } from "@/server/auth/review-account";
 import type { AdminScope, ShopReadScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { type BroadcastStatus, broadcasts } from "@/server/db/schema";
@@ -244,6 +245,7 @@ export async function broadcastShopPage(
           FROM shops s LEFT JOIN plans p ON p.shop_id = s.id
          WHERE s.id > coalesce(${after}::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
            AND s.status NOT IN ('pending', 'suspended', 'closed')
+           AND s.id <> ${REVIEW_SHOP_ID}::uuid
          ORDER BY s.id LIMIT ${limit}`),
     tx,
   )) as unknown as Raw<{

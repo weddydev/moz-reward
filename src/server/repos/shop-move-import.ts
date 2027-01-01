@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { getTableColumns, type SQL, sql } from "drizzle-orm";
+import { REVIEW_USER_IDS } from "@/server/auth/review-account";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { SystemScope } from "@/server/authz/scope";
 import * as schema from "@/server/db/schema";
@@ -197,9 +198,9 @@ export type MoveTarget = ReturnType<typeof targetOf> & {
 /** Random bytes nobody has seen, in the form of a token's hash. */
 export const unusableToken = (): string => randomBytes(32).toString("base64url");
 
-/** Accounts that no import may bring, unless they are left out: seeded, synthetic (plan §1). */
+/** Accounts that no import may bring, unless they are left out: seeded, synthetic, Play review (plan §1). */
 export const fixedPeople = (): ReadonlySet<string> =>
-  new Set([...demoPersonIds(), SYNTHETIC_USER_ID]);
+  new Set([...demoPersonIds(), SYNTHETIC_USER_ID, ...REVIEW_USER_IDS]);
 
 const aloneLock = sql`pg_try_advisory_xact_lock(hashtextextended('shop_move:import', 0))`;
 

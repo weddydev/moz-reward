@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { type SQL, sql } from "drizzle-orm";
+import { REVIEW_USER_IDS } from "@/server/auth/review-account";
 import { SYNTHETIC_USER_ID } from "@/server/auth/synthetic-account";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope, SystemScope } from "@/server/authz/scope";
@@ -35,9 +36,9 @@ const peopleAt = (shops: SQL): SQL =>
   sql`(SELECT user_id FROM memberships WHERE shop_id = ANY(${shops})
        UNION SELECT user_id FROM shop_staff WHERE shop_id = ANY(${shops}))`;
 
-/** Someone who never moves in full, whoever asks: erased, seeded, load-test, synthetic or break-glass (plan §5). */
+/** Someone who never moves in full, whoever asks: erased, seeded, load-test, synthetic, Play review or break-glass (plan §5). */
 const neverMoves = (): SQL => sql`(u.erased_at IS NOT NULL
-  OR u.id = ANY(${uuids([...demoPersonIds(), SYNTHETIC_USER_ID])})
+  OR u.id = ANY(${uuids([...demoPersonIds(), SYNTHETIC_USER_ID, ...REVIEW_USER_IDS])})
   OR u.id::text LIKE ${LOAD_ID_LIKE} OR u.email LIKE ${LOAD_EMAIL_LIKE}
   OR EXISTS (SELECT 1 FROM admin_members a WHERE a.user_id = u.id AND a.break_glass))`;
 

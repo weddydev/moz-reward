@@ -13,6 +13,7 @@ import {
   type WinbackThreshold,
 } from "@/lib/suggestions";
 import { LONDON_TZ } from "@/lib/time";
+import { REVIEW_SHOP_ID } from "@/server/auth/review-account";
 import type { ShopReadScope, ShopScope, SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { memberships, shops, suggestions, suggestionSettings } from "@/server/db/schema";
@@ -43,6 +44,7 @@ export async function suggestionShopsPage(
       .where(
         and(
           notInArray(shops.status, ["pending", "suspended", "closed"]),
+          sql`${shops.id} <> ${REVIEW_SHOP_ID}::uuid`,
           page.after ? sql`${shops.id} > ${page.after}::uuid` : undefined,
           page.shopId ? sql`${shops.id} = ${page.shopId}::uuid` : undefined,
         ),
