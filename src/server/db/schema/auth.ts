@@ -152,6 +152,8 @@ export const passkeys = pgTable(
   (t) => [
     index("passkeys_user_id_idx").on(t.userId),
     index("passkeys_credential_id_idx").on(t.credentialID),
+    // P5-14 (0177, built in drizzle/concurrent): one credential belongs to one account, also for two at the same moment.
+    uniqueIndex("passkeys_credential_id_uq").on(t.credentialID),
   ],
 );
 
