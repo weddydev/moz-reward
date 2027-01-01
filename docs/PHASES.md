@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 1 Jan 2027, 18:56 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 1 Jan 2027, 18:57 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -53,7 +53,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [ ] A deploy that notices a worker that doesn't stay up · **built**, reviewed; its full check and landing are left
   - [x] Backups on · 1 Jan, 18:56: first dump and base backup uploaded, the server's own test restore passed
   - [ ] Two restores on a laptop · Badshah, H-147, free now
-  - [ ] Rollback proof, one test alert, one email through each provider
+  - [ ] Rollback proof, one test alert, one email through each provider · **next** (A), with the release that brings the backup alerts: **built**
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone
   - [ ] Emergency admin, uptime monitors
 - [ ] **8 · Production closed to strangers** · A

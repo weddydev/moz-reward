@@ -1,3 +1,10 @@
+## 2027-01-01 (18:57 IST) — lane A — production's backups are on
+- `wal-on production` 18:55: base backup uploaded, 24 WAL files, 0 failed; `run production` exit 0: dump uploaded, lock checks pass, restore drill "every check passed"; five heartbeats there
+- Staging during it: ready and `/market` 200, no container restarted; freeze closed
+- `wip/fu-A-batch14` `062d495f3` = the next release (worker watch, lever, image check, `BACKUPS_ENABLED`), tests red first, 204 of 204
+- talha.syed: Mailjet yes (H-153); the two password entries are asked of Badshah. NOT VERIFIED: the two laptop restores, CI and `gate:task` of the branch
+- Next: PROGRESS lane A "Next (exact)", step 3
+
 ## 2027-01-01 (18:50 IST) — lane A — production's worker runs
 - talha.syed allowed the stopped command: tag `v0.1.2`, Deploy 53143608748 green; `check.sh`: worker `running`, 0 restarts for a minute, no error in nine containers, app 503, `stats.` at Access, no published port
 - Staging while it ran: 18 addresses as before, no row count lower, photos the same, synthetic check passes; website 200
