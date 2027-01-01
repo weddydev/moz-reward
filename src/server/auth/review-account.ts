@@ -23,6 +23,8 @@ export const REVIEW_LISTING_IDS: readonly string[] = [
 
 /** The made-up café the review account belongs to; no staff, no other member, no billing, never in others' lists. */
 export const REVIEW_SHOP_ID = "e7e1e400-0000-4000-8000-000000000003";
+/** Its code (`review_account_ensure()`): `/s/PRVWSH` opens for the review account and is a 404 for everybody else. */
+export const REVIEW_SHOP_CODE = "PRVWSH";
 
 /** Both review users: the filters that keep them out of counts and lists (A7) take this set. */
 export const REVIEW_USER_IDS: readonly string[] = [REVIEW_USER_ID, REVIEW_SELLER_ID];

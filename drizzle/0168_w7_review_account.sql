@@ -579,12 +579,18 @@ $$;--> statement-breakpoint
 -- The app filters say the same (src/server/repos/review-wall.ts). These hold for the release before this one too, and
 -- for any read that forgets the filter: for moz_app the review shop and its offers exist only for the review customer,
 -- and no other shop or offer exists for that customer. The ids are written out and the caller is read once per query.
+-- Written as two halves the planner knows keep nearly every row: `(id = …) = (…)` is guessed at half of them, and the
+-- offers feed then joined the shops in a nested loop (p95 29 ms to 304 ms, offers-feed.scale.test.ts).
 CREATE POLICY shops_review_wall ON public.shops AS RESTRICTIVE FOR SELECT TO moz_app
-  USING ((id = 'e7e1e400-0000-4000-8000-000000000003')
-         = ((SELECT public.app_user_id()) IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
+  USING ((id <> 'e7e1e400-0000-4000-8000-000000000003'
+          OR NOT ((SELECT public.app_user_id()) IS DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid))
+         AND (id = 'e7e1e400-0000-4000-8000-000000000003'
+              OR (SELECT public.app_user_id()) IS DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
 CREATE POLICY offers_review_wall ON public.offers AS RESTRICTIVE FOR SELECT TO moz_app
-  USING ((shop_id = 'e7e1e400-0000-4000-8000-000000000003')
-         = ((SELECT public.app_user_id()) IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
+  USING ((shop_id <> 'e7e1e400-0000-4000-8000-000000000003'
+          OR NOT ((SELECT public.app_user_id()) IS DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid))
+         AND (shop_id = 'e7e1e400-0000-4000-8000-000000000003'
+              OR (SELECT public.app_user_id()) IS DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid));--> statement-breakpoint
 -- The Market's one rule: CREATE OR REPLACE of 0129's listing_seller_open (owner moz_listing kept), which the live-read
 -- policies and every read, reveal and report definer already ask. The first line is new: a review user's listings are
 -- open only to the review customer, and nobody else's are.
@@ -595,6 +601,95 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
      AND EXISTS (SELECT 1 FROM public.users u
                   WHERE u.id = p_seller AND u.blocked_at IS NULL AND u.erased_at IS NULL)
      AND NOT EXISTS (SELECT 1 FROM public.marketplace_suspensions s WHERE s.user_id = p_seller)
+$$;--> statement-breakpoint
+-- The definers that answer for a shop or offer by its id skip the two policies above, so each says the same in one new
+-- line: CREATE OR REPLACE of 0106's shop_happy_hours(), 0026's shop_reward_preview() and 0117's offer_banner_variants()
+-- (the policies' twin), owner moz_rls and grants kept. The feed's search, near and featured definers return ids alone,
+-- which every caller joins to the walled tables; game_board() answers a shop's own members only.
+CREATE OR REPLACE FUNCTION public.shop_happy_hours(p_shop_ids uuid[], p_at timestamptz)
+RETURNS TABLE (shop_id uuid, happy_hours jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+  IF public.app_scope() IS NULL OR public.app_scope() NOT IN ('public', 'customer') THEN
+    RAISE EXCEPTION 'shop_happy_hours: visitors and customers only' USING ERRCODE = '42501';
+  END IF;
+  IF p_at IS NULL OR p_shop_ids IS NULL OR cardinality(p_shop_ids) > 100 THEN
+    RAISE EXCEPTION 'shop_happy_hours: invalid arguments' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+    SELECT s.id,
+           COALESCE(
+             (SELECT lp.happy_hours FROM public.loyalty_programs lp
+               WHERE lp.shop_id = s.id AND lp.active_from <= p_at
+               ORDER BY lp.version DESC LIMIT 1),
+             (SELECT lp.happy_hours FROM public.loyalty_programs lp
+               WHERE lp.shop_id = s.id ORDER BY lp.version LIMIT 1))
+      FROM public.shops s
+     WHERE s.id = ANY (p_shop_ids) AND s.status IN ('active', 'expiring', 'grace', 'restricted')
+       AND (s.id = 'e7e1e400-0000-4000-8000-000000000003'::uuid) = (public.app_user_id() IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid)
+       AND EXISTS (SELECT 1 FROM public.loyalty_programs lp WHERE lp.shop_id = s.id);
+END;
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.shop_reward_preview(p_shop_id uuid)
+RETURNS TABLE (
+  version integer,
+  ingot_size integer,
+  main_reward text,
+  milestones jsonb,
+  active_from timestamptz,
+  rewards_from timestamptz
+)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT lp.version,
+         lp.ingot_size,
+         lp.main_reward->>'text',
+         COALESCE((
+           SELECT jsonb_agg(
+                    jsonb_build_object(
+                      'percent', (m->>'percent')::int,
+                      'reward', CASE WHEN (m->>'isMystery')::boolean THEN '' ELSE m->>'reward' END,
+                      'isMystery', (m->>'isMystery')::boolean
+                    ) ORDER BY (m->>'percent')::int)
+           FROM jsonb_array_elements(lp.milestones) AS m
+         ), '[]'::jsonb),
+         lp.active_from,
+         lp.rewards_from
+  FROM public.loyalty_programs lp
+  JOIN public.shops s ON s.id = lp.shop_id
+  WHERE lp.shop_id = p_shop_id
+    AND s.status NOT IN ('pending', 'suspended', 'closed')
+    AND (s.id = 'e7e1e400-0000-4000-8000-000000000003'::uuid) = (public.app_user_id() IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid)
+  ORDER BY lp.version
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.offer_banner_variants(p_offer_ids uuid[])
+RETURNS TABLE (offer_id uuid, variants jsonb)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+DECLARE
+  v_scope text := public.app_scope();
+  v_user uuid := public.app_user_id();
+BEGIN
+  IF v_scope IS NULL OR v_scope NOT IN ('public', 'customer') THEN
+    RAISE EXCEPTION 'offer_banner_variants: visitors and customers only' USING ERRCODE = '42501';
+  END IF;
+  IF cardinality(p_offer_ids) > 60 THEN
+    RAISE EXCEPTION 'offer_banner_variants: at most 60 ids per call' USING ERRCODE = '22023';
+  END IF;
+  IF v_scope = 'public' THEN
+    v_user := NULL;
+  END IF;
+  RETURN QUERY
+    SELECT o.id, u.variants FROM public.offers o JOIN public.uploads u ON u.id = o.banner_upload_id
+     WHERE o.id = ANY (p_offer_ids) AND o.status = 'live' AND o.audience::text <> 'private'
+       AND (o.shop_id = 'e7e1e400-0000-4000-8000-000000000003'::uuid) = (v_user IS NOT DISTINCT FROM 'e7e1e400-0000-4000-8000-000000000001'::uuid)
+       AND (NOT o.age_restricted
+            OR (v_user IS NOT NULL
+                AND EXISTS (SELECT 1 FROM public.customer_profiles p
+                             WHERE p.user_id = v_user AND p.is_adult_confirmed)))
+       AND (o.audience::text = 'all'
+            OR (v_user IS NOT NULL
+                AND EXISTS (SELECT 1 FROM public.memberships m
+                             WHERE m.user_id = v_user AND m.shop_id = o.shop_id AND m.left_at IS NULL)));
+END;
 $$;--> statement-breakpoint
 -- CREATE OR REPLACE of 0129's admin_overview() (owner moz_admin_overview kept): the same numbers without the review rows.
 GRANT SELECT (shop_id) ON public.ledger_entries TO moz_admin_overview;--> statement-breakpoint

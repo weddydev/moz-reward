@@ -236,12 +236,16 @@ export const loadShopOffers = (
     now,
   );
 
-/** The landing's one offer: today's Drop if there is one, else the newest (visitor rule: its page is shared). */
+/**
+ * The landing's one offer: today's Drop if there is one, else the newest (visitor rule: its page is shared; only the
+ * review account, whose shop no visitor sees, passes itself: W7).
+ */
 export async function loadTodaysOffer(
   shopId: string,
   now: Date = new Date(),
+  viewer: Viewer = null,
 ): Promise<OfferCard | null> {
-  const cards = await loadShopOffers(null, shopId, now);
+  const cards = await loadShopOffers(viewer, shopId, now);
   return cards.find((c) => c.kind === "daily_drop") ?? cards[0] ?? null;
 }
 
