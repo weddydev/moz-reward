@@ -189,6 +189,8 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 - Cause: the plain-path guard (for the cmd.exe fallback on native Windows) also ran when no shell is used, and App Router paths carry `( ) [ ]`.
 - Fix: `scripts/fix-changed.ts` checks paths only when the invocation goes through a shell.
 
+**KI-404 · After a second `pnpm db:reset` on one day the demo Market is empty: `demo listing "…" not seeded (RATE_LIMITED)`** — 1 Jan 2027 (lane B; found by reading the code, not reproduced). The day's listing allowance is counted in Redis (`listings-day:<day>:<user>`, `listing-limits.ts`, kept 48 h); `db:reset` wipes only Postgres, and the demo sellers keep their ids, so their allowance stays used up. Local only, staging is never reset. Listings come back with `pnpm db:seed` on the next London day; no need to debug the seed.
+
 ## WebKit (Linux CI + container)
 
 **KI-369 · WebKit: an offline spec fails the guard with `pageerror: TypeError: Load failed` + `requestfailed: GET …/_next/static/chunks/….js FetchEvent.respondWith received an error` (passes on retry, 1/5 red alone)** — 15 Dec 2026 (lane B, P5-02; `member-card.spec` ×2, CI 49540226362; the same run on Chromium: `point-requests.spec` "offline: the tap is queued", every try, `requestfailed … net::ERR_INTERNET_DISCONNECTED`). A real bug, not noise: a component that loads its code after the page (`OfflineWarmup`, a 1.5 s timer) asked for its chunk when the phone had just gone offline; WebKit raises the failed load as an uncaught error even though the `import()` is caught. Tell-tale: the error comes a fixed time after the last navigation. Fix: `whenOnline()` (`src/features/pwa/when-online.ts`) around a late `import()`; test `lazy-hosts.test.tsx`.
