@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addMonthsClamped, invoiceNumber, type ActivationInput } from "@/lib/billing";
+import { addMonthsClamped, formatDay, invoiceNumber, type ActivationInput } from "@/lib/billing";
 import { newId } from "@/lib/id";
 import { addDays } from "@/lib/time";
 import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
@@ -798,6 +798,27 @@ describe("[P2-09] renewals, invoice numbering and invoice settings", () => {
     expect(
       await codeOf(() => recordRenewal(finance, { ...once, shopId: other.shopId, ip: IP })),
     ).toBe("CONFLICT");
+  });
+
+  it("[P5-14] a retry with corrected details says what was recorded, never that the correction was", async () => {
+    const shop = await activeShop();
+    const once = renewal(shop.shopId, 2);
+    const first = await recordRenewal(finance, { ...once, ip: IP });
+    const corrected = [
+      { ...once, payment: { ...once.payment, amountPence: 2_000 } },
+      { ...once, months: 3 },
+      { ...once, payment: { ...once.payment, reference: "OTHER" } },
+      { ...once, payment: { ...once.payment, method: "cash" as const } },
+      { ...once, payment: { ...once.payment, paidOn: addMonthsClamped(today(), -1) } },
+    ];
+    for (const retry of corrected) {
+      const err = await recordRenewal(finance, { ...retry, ip: IP }).catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: "CONFLICT" });
+      expect((err as AppError).message).toContain(`£19.00 paid on ${formatDay(today())}`);
+      expect((err as AppError).message).toContain(first.invoiceNumber);
+    }
+    const pays = await db().select().from(payments).where(eq(payments.shopId, shop.shopId));
+    expect(pays.filter((p) => p.kind === "renewal")).toHaveLength(1);
   });
 
   it("[P2-09] renewal extends a live plan from its expiry and an expired plan from today; one payment and invoice each", async () => {
