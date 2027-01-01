@@ -68,15 +68,17 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7 part 5's browser test: the reviewer's whole path in a real phone-size browser, passed; no fault found in the app (`26e9f0cb`, not live)
 - W7: the reviewer can reveal a made-up phone number on the sample listings (`6f6172f2`, not live)
 - W7: security review passed, nothing serious; three small notes to fix
+- W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review is running)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
 - none
 ### Decisions to review
 - All three sample listings show the same made-up number, 07700 900123
+- Each Google review that lists something with a photo leaves one item for a moderator to decide, and the decided list shows it
 - "Market near me" stays a little slower with the reviewers' wall (about a tenth; it was already over its guide value before): the faster way was a second, weaker rule
 - From the run of 31 Dec, not answered yet: the reviewer may play the game without a reward; switching off deletes what a reviewer left, except what a moderator still decides on; the sign-in stays open 14 days from the last switch-on; the test shop is left out of the admin shop list
 ### Questions
-- none
+- **Line 489, needs a yes:** someone taken off every shop or admin team before setting up two-step again can sign in only with their old team password, also to their own customer account. Suggested: let them in by email link or Google once they hold no active team role. Went with: not built until you answer
 ### Awaiting sign-off
 - none
