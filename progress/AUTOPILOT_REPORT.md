@@ -74,6 +74,7 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - none
 ### Decisions to review
 - All three sample listings show the same made-up number, 07700 900123
+- "Market near me" stays a little slower with the reviewers' wall (about a tenth; it was already over its guide value before): the faster way was a second, weaker rule
 - From the run of 31 Dec, not answered yet: the reviewer may play the game without a reward; switching off deletes what a reviewer left, except what a moderator still decides on; the sign-in stays open 14 days from the last switch-on; the test shop is left out of the admin shop list
 ### Questions
 - none
