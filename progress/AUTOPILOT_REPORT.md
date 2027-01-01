@@ -69,6 +69,7 @@ Run: 2027-01-01 · started 11:48 · soft stop 09:00 (2 Jan)
 - W7: the reviewer can reveal a made-up phone number on the sample listings (`6f6172f2`, not live)
 - W7: security review passed, nothing serious; three small notes to fix
 - W7: those notes are built; a gap found on the way is closed (a photo added to a later listing never reached a moderator) (`26d9e5a1`, its own review passed; one medium point to fix: kept pictures stop being public at once)
+- Four of the seven agreed follow-ups built: tighter database rights, a used invite link really closes, a second lock on the emergency admin (`49df7517`, not live, in review)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
