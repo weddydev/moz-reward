@@ -6,6 +6,10 @@ export { TEST_PASSWORD };
 /** Unique, obviously-fake email per test (never real personal data). */
 export const testEmail = (label: string): string => fakeEmail(label);
 
+/** For a test that stands in for a real provider, which is never handed an `.invalid` address (W7, A8): `.test`, reserved too. */
+export const mailableEmail = (label: string): string =>
+  testEmail(label).replace(/invalid$/, "test");
+
 /** A staff/admin-style user with an email+password credential (public sign-up is disabled). */
 export const createPasswordUser = (
   opts: { email?: string; name?: string; password?: string } = {},

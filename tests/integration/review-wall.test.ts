@@ -15,6 +15,7 @@ import { withScope } from "@/server/repos/_base";
 import { readFeed } from "@/server/repos/offers-feed";
 import { findActiveShopName, readShopLanding } from "@/server/repos/shops";
 import { listedShopCodes } from "@/server/repos/sitemap";
+import { bumpMarketFeed } from "@/server/services/listing-feed-cache";
 import {
   loadListingDetail,
   loadMarketFeed,
@@ -59,6 +60,7 @@ beforeEach(async () => {
       seller_type, expires_at, currency)
     VALUES (${REAL_LISTING}, ${seller.id}, 'active', 'Sample: real lamp', 'A lamp', 100, 'other', 'Testbury', 'private',
       now() + interval '30 days', 'GBP')`);
+  await bumpMarketFeed(); // rows written past the service: a visitor's page is cached for 60 s, across test files too
 });
 
 const marketIds = async (viewer: CustomerScope | null, search: string | null) =>

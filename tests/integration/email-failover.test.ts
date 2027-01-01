@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEmailSender, emailProvider } from "@/server/integrations/email";
-import { testEmail } from "../fixtures/auth";
+import { mailableEmail } from "../fixtures/auth";
 import { latestEmailTo } from "../support/mailpit";
 
 const realFetch = globalThis.fetch;
@@ -27,7 +27,7 @@ function stubProviderApis(status: number, seen: Array<{ url: string; body: unkno
 describe("[P0-19] email failover (ARCHITECTURE §10: Resend → Brevo failover is tested)", () => {
   it("a primary at its quota (429) fails over and the mail is delivered by the secondary", async () => {
     stubProviderApis(429);
-    const to = testEmail("failover");
+    const to = mailableEmail("failover");
     const send = createEmailSender(
       { name: "resend", provider: emailProvider("resend", "re_test") },
       { name: "smtp", provider: emailProvider("smtp") },
