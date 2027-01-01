@@ -662,6 +662,37 @@ describe("[P2-03] directory rows, paging, search", () => {
     expect(await read(reversed)).toEqual([0, true]);
   });
 
+  it("[P5-14] the list says so too: no amount ever recorded is not £0.00 (follow-up 506b)", async () => {
+    const shop = await makeShop({ status: "active" });
+    const team = await teamMember(shop.id, "staff");
+    const [never, blank, some, both, reversed] = [
+      await member(shop.id, "No Visits"),
+      await member(shop.id, "Blank Amounts"),
+      await member(shop.id, "Some Amounts"),
+      await member(shop.id, "One Reversed"),
+      await member(shop.id, "All Reversed"),
+    ];
+    const at = new Date(Date.now() - DAY);
+    await spend(blank, 300, at);
+    await db().execute(
+      sql`UPDATE point_requests SET amount_pence = NULL WHERE membership_id = ${blank.membershipId}`,
+    );
+    await spend(some, 500, at);
+    await spend(both, 400, at);
+    await spend(both, 900, at, true);
+    await spend(reversed, 700, at, true);
+    const rows = await all(team, new Date(), "all");
+    const of = (m: { membershipId: string }) => {
+      const row = rows.find((r) => r.membershipId === m.membershipId);
+      return [row?.totalSpendPence, row?.hasAmounts];
+    };
+    expect(of(never)).toEqual([0, false]);
+    expect(of(blank)).toEqual([0, false]);
+    expect(of(some)).toEqual([500, true]);
+    expect(of(both)).toEqual([400, true]);
+    expect(of(reversed)).toEqual([0, true]);
+  });
+
   it("star rating is never a column of the directory", async () => {
     const [row] = await directory(owner);
     expect(Object.keys(row ?? {}).some((k) => /star|rating|review/i.test(k))).toBe(false);
