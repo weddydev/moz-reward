@@ -3,6 +3,7 @@ import { InstallGuide } from "@/features/install/InstallGuide";
 import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
 import { PortalShell } from "./PortalShell";
 import { CustomerDock } from "./shell/CustomerDock";
+import { CustomerHeader } from "./shell/CustomerHeader";
 import { CustomerRail } from "./shell/CustomerRail";
 import type { PortalRoute } from "./routes";
 import type { ShellProps } from "./shell/types";
@@ -21,6 +22,7 @@ export function CustomerShell({
     <PortalShell
       chrome={chrome}
       side={<CustomerRail items={nav} chrome={chrome} />}
+      header={<CustomerHeader chrome={chrome} />}
       // The card → shop gold wipe's layer (PD-08).
       overlay={<WipeStage />}
       dock={<CustomerDock items={nav} chrome={chrome} />}
