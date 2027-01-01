@@ -1045,6 +1045,130 @@ describe("[P0-15] deploy env files", () => {
     expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
   });
 
+  it("[P5-13] deploy.yml: a commit without a green CI run for its push to main is refused, before anything is built", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { id?: string; run?: string };
+    type Job = { if?: string; needs?: string; steps?: Step[] };
+    const { jobs } = parse(text) as { jobs: Record<string, Job> };
+    const step = jobs["resolve"]?.steps?.find((s) => s.id === "r")?.run ?? "exit 9";
+    type Run = { head_sha: string; event: string; head_branch: string; conclusion: string | null };
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-refuse-"));
+    try {
+      const git = (...args: string[]): string => {
+        const who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+        const r = spawnSync("git", [...who, ...args], { cwd: dir, encoding: "utf8" });
+        expect(r.status, r.stderr).toBe(0);
+        return r.stdout.trim();
+      };
+      const commit = (name: string): string => {
+        git("commit", "-q", "--allow-empty", "--no-verify", "-m", name);
+        return git("rev-parse", "HEAD");
+      };
+      git("init", "-q");
+      const sha = commit("released");
+      git("update-ref", "refs/remotes/origin/main", commit("main's head"));
+      const elsewhere = commit("not on main");
+      // `gh api … --jq <filter>`: counts the runs that pass the filter's own `select(…)`, so a condition dropped from
+      // the workflow lets a refused run through here too. `head_sha=` is GitHub's index, the other call the newest 100.
+      writeFileSync(
+        path.join(dir, "gh.cjs"),
+        `const { byHead, newest } = JSON.parse(process.env.RUNS);
+const args = process.argv.slice(2);
+if (process.env.API_DOWN) process.exit(1);
+const filter = args[args.indexOf("--jq") + 1];
+const inner = /^\\[\\.workflow_runs\\[\\] \\| select\\((.*)\\)\\] \\| length$/.exec(filter);
+if (!inner) throw new Error("unknown filter: " + filter);
+const tests = inner[1].split(" and ").map((c) => {
+  const m = /^\\.(\\w+) == "([^"]*)"$/.exec(c);
+  if (!m) throw new Error("unknown condition: " + c);
+  return m;
+});
+const runs = args.some((a) => a.includes("head_sha=")) ? byHead : newest;
+console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)).length);
+`,
+      );
+      type Case = { byHead?: Run[]; newest?: Run[]; env?: Record<string, string> };
+      const dispatch = (commitSha: string, { byHead = [], newest = [], env = {} }: Case = {}) => {
+        const output = path.join(dir, "output");
+        writeFileSync(output, "");
+        const r = spawnSync(findBash(), ["-c", `gh() { node gh.cjs "$@"; }\n${step}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            ...{ EVENT: "workflow_dispatch", RUN_SHA: "", IN_SHA: commitSha, IN_ACTION: "deploy" },
+            ...{ IN_ENV: "production", REPO: "o/r", GITHUB_OUTPUT: output },
+            RUNS: JSON.stringify({ byHead, newest }),
+            ...env,
+          },
+        });
+        return {
+          status: r.status,
+          said: r.stdout + r.stderr,
+          output: readFileSync(output, "utf8"),
+        };
+      };
+      const green: Run = {
+        head_sha: sha,
+        event: "push",
+        head_branch: "main",
+        conclusion: "success",
+      };
+      const refused = (commitSha: string, why: string, c?: Case): void => {
+        const r = dispatch(commitSha, c);
+        expect(r.status, r.said).toBe(1);
+        expect(r.said).toContain(why);
+        // No output: the jobs after it get no environment, commit or action.
+        expect(r.output).toBe("");
+      };
+
+      // Accepted: its own green run, by GitHub's index or (KI-138) only in the newest list.
+      for (const c of [{ byHead: [green] }, { newest: [green] }]) {
+        const r = dispatch(sha, c);
+        expect(r.status, r.said).toBe(0);
+        expect(r.output).toContain(`env=production\nsuffix=PRODUCTION\nsha=${sha}\naction=deploy`);
+      }
+
+      const noGreen = `${sha} has no successful CI run for its push to main`;
+      refused(sha, noGreen);
+      for (const run of [
+        { ...green, conclusion: null }, // a tag pushed while its CI is still running
+        { ...green, conclusion: "failure" },
+        { ...green, conclusion: "cancelled" },
+        { ...green, head_branch: "wip/task" },
+        { ...green, event: "pull_request" },
+        { ...green, head_sha: elsewhere },
+      ]) {
+        refused(sha, noGreen, { byHead: [run], newest: [run] });
+      }
+      refused(sha, noGreen, {
+        byHead: [{ ...green, conclusion: null }],
+        env: { IN_ENV: "staging" },
+      });
+      // GitHub doesn't answer: nothing is proven, so nothing is deployed.
+      expect(dispatch(sha, { byHead: [green], env: { API_DOWN: "1" } })).toMatchObject({
+        status: 1,
+        output: "",
+      });
+      // Green, but not on main; a tag's name or a short SHA; no commit at all.
+      refused(elsewhere, `${elsewhere} is not on main`, {
+        byHead: [{ ...green, head_sha: elsewhere }],
+      });
+      for (const typed of ["v1.2.3", sha.slice(0, 12), sha.toUpperCase().replace(/^\d*/, "A")]) {
+        refused(typed, "sha must be 40 lower-case hex characters", { byHead: [green] });
+      }
+      refused("", "production needs an explicit commit SHA", { byHead: [green] });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // The only jobs that reach the server wait for this one; without `always()` and the like a refusal skips them.
+    for (const [name, job] of Object.entries(jobs)) {
+      if (name === "resolve") continue;
+      expect(job.needs, name).toBe("resolve");
+      expect(job.if, name).toMatch(/^needs\.resolve\.outputs\.action == '(deploy|rollback)'$/);
+    }
+  }, 60_000);
+
   it("[P5-14] deploy.yml: a rollback is checked afterwards (W6 39)", () => {
     const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
     type Step = { name?: string; run?: string; with?: Record<string, string> };
