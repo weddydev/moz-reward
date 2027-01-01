@@ -8,6 +8,7 @@ import { DeleteStep } from "@/features/me/DeleteAccountForm";
 import { DeletionExplainer } from "@/features/me/DeletionExplainer";
 import { FreshSignIn } from "@/features/me/FreshSignIn";
 import { DELETE_CONFIRM_PATH } from "@/lib/age";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import { type CustomerScope, decideAccountDeletion, requireAccountDeletion } from "@/server/authz";
 import { isSoleOwner } from "@/server/authz/sole-owner";
 import { gateCustomerRoute } from "@/server/portal/gate";
@@ -41,7 +42,14 @@ export default async function DeleteAccountConfirmPage(): Promise<React.JSX.Elem
       </TransitionLink>
       <h1 className="text-h1">Delete my account</h1>
       {allowed ? (
-        <Confirm scope={allowed.scope} fresh={deletionSignInFresh(allowed.sessionCreatedAt)} />
+        <Confirm
+          scope={allowed.scope}
+          // W7: Google Play's review account can't sign in again by email, and its press only ever answers the
+          // test-account note, so it always gets the button.
+          fresh={
+            allowed.scope.userId === REVIEW_USER_ID || deletionSignInFresh(allowed.sessionCreatedAt)
+          }
+        />
       ) : (
         <Card className="flex flex-col gap-3 p-5 sm:p-6" data-testid="delete-team">
           <p className="text-body">
