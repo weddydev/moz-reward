@@ -16,7 +16,6 @@ const { CustomersBoard } = await import("./CustomersBoard");
 
 const row: CustomerRow = {
   membershipId: "01a25e09-43c0-714e-a667-11f7c1a0758b",
-  memberUserId: "01a25e09-43c0-714e-a667-11f7c1a0758c",
   name: "Aisha Khan",
   memberId: "K7Q42M" as MemberId,
   erased: false,

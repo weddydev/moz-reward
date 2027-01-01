@@ -256,6 +256,8 @@ function siteAccessLines(suffix, config, secrets) {
 
 /** Email providers whose keys show whose they are: the name to report and what such a key starts with. */
 const KEY_PREFIXES = { resend: ["Resend", "re_"], brevo: ["Brevo", "xkeysib-"] };
+/** Mailjet's keys have no prefix: two values of 32 hex digits, kept as one secret, `key:secret` (H-153). */
+const MAILJET_PAIR = /^[0-9a-f]{32}:[0-9a-f]{32}$/i;
 
 /**
  * A value pasted wrongly (P5-14): a dashboard's asterisks, a provider's key under another name, a character that
@@ -283,6 +285,10 @@ function refuseWrongPaste(suffix, config, secrets) {
       if (bare.startsWith(prefix) && providerOf[key] !== provider)
         throw new Error(`${key}_${suffix} is a ${label} key, which belongs under another name`);
     refuseUnsafe(`${key}_${suffix}`, value);
+    if (providerOf[key] === "mailjet" && !MAILJET_PAIR.test(value))
+      throw new Error(`${key}_${suffix} is not a Mailjet key and its secret (key:secret)`);
+    if (providerOf[key] !== "mailjet" && MAILJET_PAIR.test(bare.replace(/[\s"'`”’]+$/, "")))
+      throw new Error(`${key}_${suffix} is a Mailjet key, which belongs under another name`);
   }
   const alerts = (secrets.ALERT_EMAILS ?? "").split(",").map((entry) => entry.trim());
   if (!alerts.filter(Boolean).every((entry) => EMAIL.test(entry)))

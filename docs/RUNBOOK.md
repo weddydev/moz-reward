@@ -37,7 +37,7 @@ Alert emails go to every address in `ALERT_EMAILS` (both developers). Subject: `
 | `health.queue_lag` | A queue's oldest waiting job is > 60 s old. Detail names the queue. | §8; System page queue table. |
 | `health.failed_jobs` | Jobs were dead-lettered in the last 10 min. | System page → failed jobs; Sentry (`where: job <queue>:<name>`). |
 | `health.disk` | Disk ≥ 80% on `DISK_PATH`. | §12. |
-| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `dumpFailed` with a fresh dump (`dumpAgeHours` 0–1; System page "Last nightly dump") is a **bucket lock** problem: the dumps are safe, the journal's last line names the folders (§6). `dumpFailed` with yesterday's dump: the dump itself failed. | §6 backups; P0-15 backup scripts. |
+| `health.backup` | (from P0-15) last dump > 26 h, WAL archive > 10 min, or restore drill > 35 days. `dumpFailed` with a fresh dump (`dumpAgeHours` 0–1; System page "Last nightly dump") is a **bucket lock** problem: the dumps are safe, the journal names the folders (its last line, unless the restore drill failed that night too; `dumpAgeHours` is 0–1 only just after the run) (§6). `dumpFailed` with yesterday's dump: the dump itself failed. | §6 backups; P0-15 backup scripts. |
 | `quota.email` | ≥ 70% of today's combined email cap used. | §10. |
 | `quota.sentry` | ≥ 70% of Sentry's monthly error quota used (our own count). | §11. |
 | `quota.email_month` | *(P5-12)* ≥ 70% of Resend's monthly allowance used (`EMAIL_MONTHLY_CAP`, default 3,000; our own count). Detail: `sentThisMonth`, `cap`. | §35 and §11. |
@@ -305,13 +305,15 @@ lever is set, storage reaches 70% of the environment's backup share, or the key 
   - **A lock problem never costs the night's backup.** The dumps are uploaded and checked, both folders, the WAL folder, the
     metrics and the drill are done as on any night, and `backup:dump` is recorded; then `backup:dump-failed` right after it
     (health.backup alerts) and the run fails, with one line per problem and the last line `the dumps of <env> are uploaded and
-    checked, but the bucket lock check failed on: …`. A dump that failed looks different: `FAILED: dump (<env>)`, and
+    checked, but the bucket lock check failed on: …`. When the drill fails the same night, the run stops there and that last line is
+    missing: the lines per problem are further up in the journal. A dump that failed looks different: `FAILED: dump (<env>)`, and
     `backup:dump` stays at the night before.
   - **`bucket lock canaries this host uploaded are gone from <env>/<folder>/: <dates>`** fails the run, every night until
     those dates are 30 days old: someone deleted them (`(uploaded on …)`: and uploaded them again later), so the rule was off or shorter and the dumps or WAL of those days may
     be gone too. Check the rule, then the dumps and WAL, and treat it as a leaked token (§57). Once that is settled, take the dates off the
     record so the nightly run passes again: `sudo sed -i '/^<date>$/d' /var/lib/moz/<env>/lock-canaries-<folder>`.
     The run fails once more when such a date is 29 days old and its dumps are there (the next message): expected.
+    Both (the 30 days and the one more failure) hold for canaries that are really gone, not for a date marked `(uploaded on …)`.
   - **`the bucket lock canary … was already there, uploaded on …`** fails that night's run: the host uploads a canary on its
     own day, so somebody put it there with the host's backup token (§57). It isn't recorded; the next nights pass, and this
     day too fails once more when it is 29 days old.
@@ -1032,6 +1034,19 @@ from the cursor, so nobody gets it twice. Offer notifications (`offer_notices`) 
 - **Failover** (every mail but the password link, §10): Resend first, Brevo second, automatically per mail (`email provider failed; sending through the
   fallback`). Both down → critical mail (sign-in links, security notices, ops alerts) fails visibly and jobs retry with
   backoff, then dead-letter (re-run from the System page once a provider is back).
+- **Mailjet in Brevo's place (H-153, T-35; built, not switched on).** First one test mail, in a terminal in the repo
+  (`<sender>` = `EMAIL_FROM` of `infra/deploy/staging.env`; the key is typed, never shown or stored):
+  `read -rs "K?key:secret "; EMAIL_FALLBACK_PROVIDER=mailjet EMAIL_FALLBACK_API_KEY="$K" EMAIL_FROM='<sender>' LIVE_TEST_EMAIL_TO='<your inbox>' LIVE_LINK_ORIGIN=https://staging.mozrewards.com APP_ENV=test APP_URL=http://localhost:3000 pnpm test:live -t "fallback email"; unset K`
+  (bash: `read -rsp "key:secret " K`). It passes when the link's real target (copy link address) is exactly the address
+  shown, with no Mailjet logo or one talha.syed accepts. Also look up first what Mailjet does past 200 mails a day: it must refuse, not queue (a queued
+  sign-in link arrives expired). Only then, **and only when the environment's previous release already holds the Mailjet
+  sender** (`release-previous`; an older one doesn't know `mailjet`, and a rollback keeps the env file, so it wouldn't
+  start; keep Brevo's key until then), **in one release per environment:** the secret
+  `EMAIL_FALLBACK_API_KEY_<ENV>` (`key:secret`; set just before its deploy: with the other provider configured the
+  deploy refuses it), `EMAIL_FALLBACK_PROVIDER=mailjet`, both daily caps down to 300 together (Resend 100 + Mailjet
+  200), `mailjet` off `TRACKS_LINKS` (this gives the password link its failover back, as T-35 plans; SECURITY's "Resend only"
+  line and §10 here change with it, plus a DECISIONS line), Privacy Policy, register, ROPA, ARCHITECTURE §10, COMPLIANCE's
+  processor table and SECURITY's key list. Then Brevo's key is deleted.
 - **Budget (`EMAIL_DAILY_CAP` a UK day: staging 300 and production 100 until launch, T-27; the same Resend and Brevo accounts, 400 together;
   `infra/deploy/<env>.env`):** near the cap the classes are shed in order: `weekly` owner
   emails wait from **70 %** (and are paced at ≤ 150 a day; a week's mail still unsent at the next Monday batch is
@@ -1870,7 +1885,7 @@ While `infra/deploy/production.env` says `SITE_ACCESS=private`, only a listed ad
 
   Each address exactly as it signs in: `name+test@` is not `name@`; capitals don't matter. Keep the same line in the password manager. Never put an address in the repo, a workflow, a log or a chat. Then **deploy**: the same tag again is enough (§4), the web containers restart with the new list.
 - **The deploy refuses** with `ACCESS_ALLOWLIST_PRODUCTION is not set`, `has a newline or single quote` or `has an entry that is not an email address`: nothing was sent to the server and the running release keeps serving. Set the secret again, with the command above for now: the message always shows the old name. It never says which entry.
-- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key` or `is a Brevo key` (`…, which belongs under another name`), `has a newline or single quote`, `ends in a backslash` (either would break the env file on the server), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again, in the place §58 "Where" names (`scripts/deploy-env.mjs`).
+- **The deploy refuses** with `<NAME>_<ENV> has no letter or digit` or `holds a dashboard's mask` (its asterisks or dots were copied), `is a Resend key`, `is a Brevo key` or `is a Mailjet key` (`…, which belongs under another name`), `is not a Mailjet key and its secret (key:secret)`, `has a newline or single quote`, `ends in a backslash` (either would break the env file on the server), or `ALERT_EMAILS_<ENV> is not a list of email addresses`: a secret was pasted wrongly. Nothing was sent to the server. Copy the value again at its provider and set that one secret again, in the place §58 "Where" names (`scripts/deploy-env.mjs`).
 - **A secret nobody uses any more: delete it** (`gh secret delete <NAME>_<ENV>`; after §67 step 7 `gh secret delete <NAME> --env <env>`; in between both), never fill it with a placeholder. Every secret the job knows is checked, used or not, so one junk value stops every deploy of that environment.
 - **Removing an address** stops a new account only. It ends no account and no session: block the customer in Admin.
 - **Somebody listed gets no email:** compare their address with the line in the password manager, letter by letter, then check that a deploy ran after the last change. `ACCESS_ALLOWLIST is blank or has a bad entry` in the web log means that nobody new gets in: set the secret again and deploy.

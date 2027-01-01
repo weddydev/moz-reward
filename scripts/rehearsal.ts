@@ -51,6 +51,7 @@ import {
   REPLAY_MARGIN_MS,
   report,
   restoreProblems,
+  rpoMs,
   type Snapshot,
   standInTunnel,
   swapConstant,
@@ -652,8 +653,8 @@ async function rehearse(r: Rehearsal): Promise<string[]> {
     const newest = old
       ? (JSON.parse(last.testOutput ?? "{}") as Snapshot).lastTick
       : last.stoppedAt;
-    r.rpo = lostAt.getTime() - new Date(newest ?? 0).getTime();
-    say(`newest commit in the archive: ${newest ?? "none"}; the host was lost at ${lostAt.toISOString()}`); // prettier-ignore
+    r.rpo = rpoMs(newest, lostAt);
+    say(`newest commit in the archive: ${String(newest)}; the host was lost at ${lostAt.toISOString()}`); // prettier-ignore
   });
   if (old) {
     await r.phase("proof: backups on again on the new host", false, () => {

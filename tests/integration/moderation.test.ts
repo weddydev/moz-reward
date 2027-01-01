@@ -41,6 +41,7 @@ import { env } from "@/server/env";
 import { type AppError, isAppError } from "@/server/errors";
 import { sendModerationNotices } from "@/server/jobs/moderation-notice";
 import { transaction } from "@/server/repos/_base";
+import { withScope } from "@/server/repos/_base";
 import { purgeBatch } from "@/server/repos/retention";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { loadSellStanding } from "@/server/services/listing-own";
@@ -1063,6 +1064,21 @@ describe("[P4-04] retention (D9)", () => {
       ]);
 
     const scope = systemScope("test: moderation retention");
+    // [P5-14] The database refuses the worker what the purge skips, should the purge's own rule ever go wrong.
+    for (const [what, kept] of Object.entries({
+      young,
+      open,
+      holding,
+      openAppeal,
+      lateAppeal,
+      laterAction,
+    }))
+      await expect(
+        withScope(scope, (q) =>
+          q.execute(sql`DELETE FROM moderation_items WHERE id = ${kept.id}::uuid`),
+        ),
+        what,
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
     await purgeBatch(scope, "moderationItems", 1_000);
     await purgeBatch(scope, "moderationSnapshots", 1_000);
     const left = new Set(

@@ -1,5 +1,5 @@
 # Scheduled CI (P0-14, TESTING §4): what push CI skips to save Actions minutes.
-#   Tue + Fri: E2E on all 5 Playwright projects (adds WebKit / iPhone) on the production build in 8 shards,
+#   Tue + Fri: E2E on all 5 Playwright projects (adds WebKit / iPhone) on the production build in 12 shards,
 #              + k6 smoke against staging once `vars.STAGING_URL` exists (P0-15).
 #              k6 only while `vars.SCHEDULED_K6` is `on` (P5-07, C-211: its own switch, off by default).
 #   Mon:       ZAP baseline against staging once `vars.STAGING_URL` exists (P0-15), past basic auth (P5-07, C-211).
@@ -97,9 +97,11 @@ jobs:
           exit 1
 
   # The 5-project run is sharded: on one runner it didn't finish in 60 min (48050451415, 48082062138; KI-342).
-  # fullyParallel shards by test, so every shard mixes Chromium and WebKit work.
+  # Playwright cuts shards in project order, so of 8 mixed ones shards 3 and 6 were WebKit only, about half as fast on
+  # Linux: both were cut off at 60 min on 18 Dec and 1 Jan. So each engine has its own shards, 20-35 min each. Near the
+  # limit again: add a shard, never minutes; never drop a project or a spec.
   e2e:
-    name: E2E on the production build (all 5 projects), shard ${{ matrix.shard }}
+    name: E2E on the production build (${{ matrix.projects }}), shard ${{ matrix.shard }}
     needs: budget
     if: >
       needs.budget.outputs.state != 'pause' && (github.event.schedule == '17 3 * * 2,5' ||
@@ -109,7 +111,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+        include:
+          - { projects: chromium pixel7 desktop1440, shard: "1/5" }
+          - { projects: chromium pixel7 desktop1440, shard: "2/5" }
+          - { projects: chromium pixel7 desktop1440, shard: "3/5" }
+          - { projects: chromium pixel7 desktop1440, shard: "4/5" }
+          - { projects: chromium pixel7 desktop1440, shard: "5/5" }
+          - { projects: webkit iphone14, shard: "1/7" }
+          - { projects: webkit iphone14, shard: "2/7" }
+          - { projects: webkit iphone14, shard: "3/7" }
+          - { projects: webkit iphone14, shard: "4/7" }
+          - { projects: webkit iphone14, shard: "5/7" }
+          - { projects: webkit iphone14, shard: "6/7" }
+          - { projects: webkit iphone14, shard: "7/7" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -134,8 +148,14 @@ jobs:
           key: pw-all-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - run: scripts/ci/playwright-install.sh chromium webkit
         timeout-minutes: 15 # browsers, then apt packages in limited attempts; a slow mirror is retried on another (KI-204)
-      - name: E2E, all projects, shard ${{ matrix.shard }} (flaky = failure)
-        run: pnpm e2e --shard ${{ matrix.shard }} --fail-on-flaky-tests
+      - name: E2E, ${{ matrix.projects }}, shard ${{ matrix.shard }} (flaky = failure)
+        env:
+          PROJECTS: ${{ matrix.projects }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          args=()
+          for project in $PROJECTS; do args+=(--project "$project"); done
+          pnpm e2e "${args[@]}" --shard "$SHARD" --fail-on-flaky-tests
       - name: artefacts on failure (small, 7 days)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

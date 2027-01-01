@@ -42,6 +42,8 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - The server's security settings read and logged as evidence: as promised, three small differences noted
 - Staging's and production's secrets kept apart: built and security-checked, lands tonight; then Badshah has 10 minutes (H-149)
 - **The client's acceptance script was walked on a local copy of the app, all four roles: everything works.** Five small faults on the screens were found and are being fixed, the worst a cut-off Approve button
+- **Live on staging since about 02:00: the first half of the secrets split and a release with about 20 fixes** (old plan prices can't be saved, a renewal isn't recorded twice, a re-sent invite keeps its password, no account numbers in the shop's browser, database checks on credit notes and opening balances, the Mailjet sender)
+- Found on the way: the server image used a Node.js version two security releases old; fixed, comes with the next release
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)

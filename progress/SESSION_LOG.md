@@ -1,3 +1,9 @@
+## 2027-01-02 (01:59 IST) — lane A — two releases on staging in the night
+
+- Secrets split, first half: merge `fe89b6ced`, CI 53180098892, main CI 53183998522, Deploy 53184529101 (first one inside a GitHub environment) all green.
+- Release16, about twenty follow-ups: merge `8102c2618`, CI 53183007897, main CI 53193825384, Deploy 53194310808 green; security review without BLOCK or HIGH, its findings fixed in `68c5419ff`.
+- After each: 14 public pages, synthetic check, no error or restart in six containers, no table lower, photos the same. NOT VERIFIED: signed-in pages, Sentry.
+
 ## 2027-01-02 (00:18 IST) — lane A — the client's acceptance script walked on a local production build
 
 - 40 of 41 steps (C13 needs a phone): customer and staff at phone size, owner and admin at 1280 px; all work, 26 steps reworded to match the real screens (`1160b67a8`).

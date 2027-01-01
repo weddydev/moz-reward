@@ -133,7 +133,7 @@ describe("[P3-12] every provider sends the one-click headers (plan weekly-unsubs
     sentMail.length = 0;
     vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
       bodies.push({ url, body: JSON.parse(init.body as string) as Record<string, unknown> });
-      return Promise.resolve(new Response("{}", { status: 200 }));
+      return Promise.resolve(new Response('{"Messages":[{"Status":"success"}]}', { status: 200 }));
     });
   });
   afterEach(() => {
@@ -148,6 +148,11 @@ describe("[P3-12] every provider sends the one-click headers (plan weekly-unsubs
       "https://api.brevo.com/v3/smtp/email",
     ]);
     for (const { body } of bodies) expect(body.headers).toEqual(ONE_CLICK);
+  });
+
+  it("[P5-12] Mailjet gets them in its message's Headers object", async () => {
+    await emailProvider("mailjet", "key:secret").send(message);
+    expect(bodies[0]?.body.Messages).toMatchObject([{ Headers: ONE_CLICK }]);
   });
 
   it("[P3-12] SMTP (nodemailer) gets them as headers", async () => {

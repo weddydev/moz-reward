@@ -96,6 +96,17 @@ describe("[P0-19] email failover: primary, then the secondary (ARCHITECTURE §10
 describe("[P5-14] a mail that must not have its link tracked never goes through Brevo (H-116, T-35)", () => {
   const PRIVATE: EmailMessage = { ...MESSAGE, kind: "password-reset-link", noTrackedLinks: true };
 
+  it("[P5-12] nor through Mailjet, until its test mail shows our own link (H-153)", async () => {
+    const mailjet = fake("ok");
+    const failure = new EmailProviderError("resend", "http-500");
+    const send = createEmailSender(
+      { name: "resend", provider: fake(failure) },
+      { name: "mailjet", provider: mailjet },
+    );
+    await expect(send(PRIVATE)).rejects.toBe(failure);
+    expect(mailjet.sent).toHaveLength(0);
+  });
+
   it.each([
     ["an error", "http-500"],
     ["its daily limit reached", "http-429"],
