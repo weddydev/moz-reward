@@ -106,7 +106,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
-- [ ] "After launch" follow-ups (W9)
+- [ ] "After launch" follow-ups (W9) · B · **in work since 1 Jan**: first the group Database and server, then Code tidiness
 
 ### Before real customers and shops
 - [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · to do, talha.syed gets it done; holds nothing up (asked 25 Dec)
