@@ -277,6 +277,10 @@ jobs:
       vars.STAGING_URL != '' && needs.budget.outputs.state != 'pause' &&
       (github.event.schedule == '41 4 * * 1' ||
       (github.event_name == 'workflow_dispatch' && (inputs.suite == 'zap' || inputs.suite == 'all')))
+    # Staging's own secrets (404); its rule lets only main in, so a run started on another branch stops here.
+    environment:
+      name: staging
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -288,7 +292,7 @@ jobs:
       - name: ZAP baseline past staging basic auth (counts only)
         env:
           STAGING_URL: ${{ vars.STAGING_URL }}
-          BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD_STAGING }}
+          BASIC_AUTH_PASSWORD: ${{ secrets.BASIC_AUTH_PASSWORD || secrets.BASIC_AUTH_PASSWORD_STAGING }}
         run: |
           set -euo pipefail
           [ -n "$BASIC_AUTH_PASSWORD" ] || { echo "::error::BASIC_AUTH_PASSWORD_STAGING is not set"; exit 1; }

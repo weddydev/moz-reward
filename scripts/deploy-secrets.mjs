@@ -2,6 +2,8 @@
 //
 //   node scripts/deploy-secrets.mjs <staging|production>
 //
+// Where: in the GitHub environment (`--env <env>`, plain names) once the deploy secrets were copied there, until then
+// repository-wide as <KEY>_<ENV> (404, docs/plans/secrets-split.md).
 // Creates each generated secret of that environment that GitHub doesn't have yet (`gh secret set <NAME>` with the
 // value on stdin; an existing secret is never overwritten, so rotation is a deliberate `gh secret delete` first,
 // RUNBOOK §9). The values are never printed: they go to GitHub and, once, to a new 0600 file in the home folder
@@ -38,15 +40,22 @@ const ONLY = {
 /** @typedef {{ name: string, make: () => string }} SecretSpec */
 
 /**
- * The generated secrets of one environment: GitHub name + generator.
+ * The generated secrets of one environment: GitHub name (plain once they live in the environment) + generator.
  * @param {string} env
+ * @param {boolean} [inEnvironment]
  * @returns {SecretSpec[]}
  */
-export function specsFor(env) {
+export function specsFor(env, inEnvironment = false) {
   if (!ENVS.includes(env)) throw new Error("unknown environment (staging or production)");
-  const suffix = env.toUpperCase();
-  return [...COMMON, ...ONLY[env]].map((s) => ({ name: `${s.key}_${suffix}`, make: s.make }));
+  const suffix = inEnvironment ? "" : `_${env.toUpperCase()}`;
+  return [...COMMON, ...ONLY[env]].map((s) => ({ name: `${s.key}${suffix}`, make: s.make }));
 }
+
+/**
+ * Were the deploy secrets copied into the environment? The copy brings DEPLOY_SSH_KEY last; no other step sets it there.
+ * @param {readonly string[]} environmentNames
+ */
+export const copiedInto = (environmentNames) => environmentNames.includes("DEPLOY_SSH_KEY");
 
 /** @param {SecretSpec} spec @returns {string} */
 export const generate = (spec) => spec.make();
@@ -55,10 +64,11 @@ export const generate = (spec) => spec.make();
  * Specs whose GitHub secret doesn't exist yet.
  * @param {string} env
  * @param {readonly string[]} existing
+ * @param {boolean} [inEnvironment]
  * @returns {SecretSpec[]}
  */
-export const missingSecrets = (env, existing) =>
-  specsFor(env).filter((s) => !existing.includes(s.name));
+export const missingSecrets = (env, existing, inEnvironment = false) =>
+  specsFor(env, inEnvironment).filter((s) => !existing.includes(s.name));
 
 function gh(args, input) {
   const r = spawnSync("gh", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
@@ -69,8 +79,14 @@ function gh(args, input) {
 
 function main() {
   const env = process.argv[2] ?? "";
-  const existing = JSON.parse(gh(["secret", "list", "--json", "name"])).map((s) => s.name);
-  const todo = missingSecrets(env, existing);
+  if (!ENVS.includes(env)) throw new Error("unknown environment (staging or production)");
+  const names = (/** @type {string[]} */ where) =>
+    JSON.parse(gh(["secret", "list", "--json", "name", ...where])).map((s) => s.name);
+  // Any failure here stops: a guess could make a second key beside the one in use.
+  const inside = names(["--env", env]);
+  const there = copiedInto(inside);
+  const where = there ? ["--env", env] : [];
+  const todo = missingSecrets(env, there ? inside : names([]), there);
   if (todo.length === 0) {
     console.warn(`deploy-secrets: every generated ${env} secret already exists; nothing changed`);
     return;
@@ -83,7 +99,7 @@ function main() {
   const lines = [`# Moz Rewards ${env}: import into the password manager, then delete this file.`];
   for (const spec of todo) {
     const value = generate(spec);
-    gh(["secret", "set", spec.name], value);
+    gh(["secret", "set", spec.name, ...where], value);
     lines.push(`${spec.name}=${value}`);
     console.warn(`deploy-secrets: set ${spec.name}`);
   }

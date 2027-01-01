@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generate, missingSecrets, specsFor } from "./deploy-secrets.mjs";
+import { copiedInto, generate, missingSecrets, specsFor } from "./deploy-secrets.mjs";
 
 /** P0-15 step C: per-environment generated secrets (SECURITY §7 inventory), set in GitHub without display. */
 describe("[P0-15] deploy secrets generator", () => {
@@ -57,5 +57,15 @@ describe("[P0-15] deploy secrets generator", () => {
         specsFor("staging").map((s) => s.name),
       ),
     ).toEqual([]);
+  });
+
+  it("[P5-14] once the copy is complete, secrets live in the environment under plain names (404)", () => {
+    // DEPLOY_SSH_KEY is copied last: a copy that stopped half-way still counts as "not there yet".
+    expect(copiedInto(["AUTH_SECRET"])).toBe(false);
+    expect(copiedInto(["AUTH_SECRET", "DEPLOY_SSH_KEY"])).toBe(true);
+    const names = missingSecrets("production", ["AUTH_SECRET"], true).map((s) => s.name);
+    expect(names).toContain("UMAMI_APP_SECRET");
+    expect(names).not.toContain("AUTH_SECRET");
+    expect(names.filter((n) => /_(STAGING|PRODUCTION)$/.test(n))).toEqual([]);
   });
 });

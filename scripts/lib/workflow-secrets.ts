@@ -1,0 +1,81 @@
+/**
+ * Which GitHub secrets a workflow job may name (404, docs/plans/secrets-split.md): staging's only from the `staging`
+ * environment, production's only from `production`, so neither kind of deploy can read the other's. Used by
+ * `scripts/workflow-secrets.test.ts` over every workflow in the repo.
+ */
+
+export type WorkflowJob = Record<string, unknown> & { environment?: unknown };
+export type WorkflowFile = { jobs: Record<string, WorkflowJob> } & Record<string, unknown>;
+
+/** The one expression that may pick the environment: deploy.yml's checked choice (its `resolve` job). */
+const CHOSEN = "${{ needs.resolve.outputs.env }}";
+
+/** The one-off copy's jobs that read repository-wide secrets; this map goes with secrets-copy.yml (clean-up). */
+const COPY_JOBS: Record<string, string> = {
+  "secrets-copy.yml/copy-staging": "staging",
+  "secrets-copy.yml/copy-production": "production",
+};
+const COPY_NAMES = ["ENV_COPY_TOKEN", "DEPLOY_SSH_KEY"];
+
+/** Until the clean-up: the environment's own secret, else the repository-wide one of the same name and environment. */
+const FALLBACK =
+  /secrets\.([A-Z0-9_]+) \|\| secrets\[format\('([A-Z0-9_]+)_\{0\}', needs\.resolve\.outputs\.suffix\)\]/g;
+
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(strings);
+  if (value !== null && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
+
+/** The expressions in a part of a workflow (`${{ … }}`; a bare `if:` is one too, but GitHub refuses secrets there). */
+const expressions = (value: unknown): string[] =>
+  strings(value).flatMap((s) => [...s.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map((m) => m[1] ?? ""));
+
+/** The environment's name as written; anything that isn't text counts as an unknown one. */
+function environmentOf(job: WorkflowJob): string | undefined {
+  const e = job.environment;
+  const name = e !== null && typeof e === "object" ? (e as { name?: unknown }).name : e;
+  if (e === undefined) return undefined;
+  return typeof name === "string" ? name : "(not a name)";
+}
+
+/** How many secrets still fall back to a repository-wide one. */
+export const fallbacks = (workflow: WorkflowFile): number =>
+  expressions(workflow).reduce((n, e) => n + [...e.matchAll(FALLBACK)].length, 0);
+
+/** What is wrong with the secrets one workflow names (empty = fine). */
+export function secretProblems(file: string, workflow: WorkflowFile): string[] {
+  const problems: string[] = [];
+  const { jobs, ...top } = workflow;
+  if (expressions(top).some((e) => /\bsecrets\b/i.test(e)))
+    problems.push(`${file}: a secret outside a job reaches every job`);
+  for (const [name, job] of Object.entries(jobs)) {
+    const at = `${file}/${name}`;
+    const environment = environmentOf(job);
+    const copies = COPY_JOBS[at];
+    if (job["secrets"] === "inherit") problems.push(`${at}: "secrets: inherit" hands over all`);
+    if (environment !== undefined && !["staging", "production", CHOSEN].includes(environment))
+      problems.push(`${at}: unknown environment ${environment}`);
+    for (const expression of expressions(job)) {
+      const rest = expression.replace(FALLBACK, (whole, own: string, wide: string) =>
+        environment === CHOSEN && own === wide ? "" : whole,
+      );
+      for (const m of rest.matchAll(/\bsecrets\b(?:\.([\w-]+))?/gi)) {
+        const secret = m[1]?.toUpperCase();
+        if (secret === undefined) {
+          problems.push(`${at}: a computed name or the whole set of secrets`);
+          continue;
+        }
+        if (secret === "GITHUB_TOKEN") continue;
+        const suffix = /_(STAGING|PRODUCTION)$/.exec(secret)?.[1]?.toLowerCase();
+        if (suffix !== undefined) {
+          if (suffix !== (copies ?? environment))
+            problems.push(`${at}: ${secret} outside a ${suffix} job`);
+        } else if (environment === undefined && !(copies && COPY_NAMES.includes(secret)))
+          problems.push(`${at}: ${secret} in a job without an environment`);
+      }
+    }
+  }
+  return problems;
+}

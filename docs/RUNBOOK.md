@@ -106,7 +106,7 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 **The release workflow (production; P5-13).** One release = one commit on `main` that went through CLAUDE.md §1 (gate, green CI on that exact commit). The tag names the release; the deploy job takes the tag's commit SHA (`deploy.yml` has no tag input, DECISIONS "P5-13 step B").
 - Tag it: `git tag -a vX.Y.Z <sha> -m "vX.Y.Z" && git push origin vX.Y.Z` (the next number after `git tag --list 'v*' --sort=-v:refname | head -1`).
 - Start it: `gh workflow run deploy.yml -f environment=production -f action=deploy -f sha=$(git rev-list -n 1 vX.Y.Z)`. Production needs the full 40-character SHA; there is no "main's head" default.
-- **Refusals (both GitHub modes, `resolve` job):** a SHA that isn't on `main`, and a SHA without a **successful** CI run for its push to `main` ("has no successful CI run for its push to main"). A tag pushed while its CI is still running is refused the same way: wait for the green run, then start it again. Secrets are repository secrets `<KEY>_<ENV>` in both modes (`deploy.yml` has no `environment:`); moving to Pro environment secrets would be a workflow change of its own.
+- **Refusals (both GitHub modes, `resolve` job):** a SHA that isn't on `main`, and a SHA without a **successful** CI run for its push to `main` ("has no successful CI run for its push to main"). A tag pushed while its CI is still running is refused the same way: wait for the green run, then start it again. Each deploy reads the secrets of its own GitHub environment (`staging` / `production`, started from `main` only), until §67 step 7 with the repository-wide `<KEY>_<ENV>` as the fallback.
 - The tag push itself goes through the pre-push hook like any push (check it in the step C dry run).
 - **What the job does:** builds the image with production build args, scans it again (Trivy + slim runtime) and keeps an SBOM artifact, ships it (`docker save | zstd | ssh deploy@<vps> load`), then `moz-deploy release production <sha>`: the new release's `bootstrap.sql`, migrations as the release step (one-off container, owner URL over the SSH session only), `web-1` → `/api/health/ready` → `web-2`, then the worker (it drains), then the published-port check. Smoke: while `MAINTENANCE=on` (`infra/deploy/production.env`) the public hostname must answer the maintenance page (503, `Retry-After: 3600`, title "Moz Rewards — coming soon"); once it's off, the synthetic checks (§52) run through the public URL.
 - **Dry run behind the maintenance page (P5-13 step C, before launch):** the same two commands with `MAINTENANCE=on`; record the start and end times of the deploy and of the rollback (§5) in SESSION_LOG.
@@ -1647,7 +1647,7 @@ A reboot (the 04:30 window §53, a hand reboot, or Hostinger maintenance) kills 
 **Alert:** none (planned: when a developer leaves, a laptop is lost, a provider asks, or yearly; unplanned: §9 and §57).
 **Owner:** developers (a provider-held key needs that account's holder; the human enters the new value into GitHub secrets and the password manager, Claude never sees it).
 
-*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY` via §62, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): `gh secret delete <KEY>_<ENV>`, then `node scripts/deploy-secrets.mjs <env>` (it makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
+*(P5-13; SECURITY §7 secret inventory)* Every staging and production secret has its own value per environment. **Where it is set changes with §67:** until its copy has run, repository-wide as written here and in §18, §24, §62, §65, §66 (`gh secret set <KEY>_<ENV>`); afterwards in the environment, without the ending (`gh secret set <KEY> --env <env>`, `gh secret delete <KEY> --env <env>`). `scripts/deploy-secrets.mjs` finds the right place by itself. Never between §67 steps 4 and 7. The general steps for a **generated** secret (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY` via §18 only, `BLIND_INDEX_KEY` via §62, `MEMBER_QR_SIGNING_KEY`, `HEALTH_TOKEN`, `DB_OWNER_PASSWORD`): `gh secret delete <KEY>_<ENV>`, then `node scripts/deploy-secrets.mjs <env>` (it makes only the missing secrets, in the right format, never prints them, and writes a one-time 0600 file for the password manager, H-41), then deploy that environment (§4; the deploy job rewrites the host env files). A **provider** key: make the new one in the provider's console, set the GitHub secret, deploy, then revoke the old one. A **host-made** secret (database and Redis passwords, Postgres superuser): see its row; these steps run inside the staging freeze (no Deploy running), with the undo written down first. One secret at a time, one environment at a time (staging first when both need it, at a quiet hour: staging is a live service).
 
 | Secret | Rotate how | What breaks |
 |---|---|---|
@@ -1892,3 +1892,38 @@ One made-up customer account that signs in with a fixed code, so Google's review
 3. A new code as in "Set the code", steps 1 and 2 (it replaces the old one in the Play Console; in the password manager keep the old one, marked "old", until step 5 is done).
 4. Deploy, so that the web server reads the new value, and wait until that deploy is green. Until then the server still takes the old code: leave the switch off.
 5. Only if a Play review is running: switch `review_access` on again, then check at once that the old code is refused at `/review-sign-in` ("That didn't work"). If it still signs in, switch off and look at the deploy. Then delete the old code from the password manager.
+
+## 67. Staging's and production's secrets in their own GitHub environments (404, H-149)
+
+**Alert:** none (a planned, one-off change).
+**Owner:** Claude; Badshah for the one-day token (H-149).
+
+What goes where, what GitHub does and the undo of each step: `docs/plans/secrets-split.md`. No Deploy may be running at steps 4, 6 and 7. Values are never shown, only names.
+
+1. **Before this lands on main,** make both environments, `main` only:
+   ```bash
+   for e in staging production; do
+     echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+       gh api -X PUT "repos/weddydev/moz-reward/environments/$e" --input - --jq .name
+     gh api -X POST "repos/weddydev/moz-reward/environments/$e/deployment-branch-policies" -f name=main -f type=branch --jq .name
+   done
+   ```
+   Check: `gh api repos/weddydev/moz-reward/environments/<env>/deployment-branch-policies --jq '.branch_policies[].name'` says `main` and nothing else, for both.
+2. **Land it.** The next staging deploy is green on the old secrets. "Branch … is not allowed to deploy" means that the rule of step 1 is wrong.
+3. **Names first:** `node scripts/secrets-copy.mjs check`. A name it doesn't know, or one that is gone, is corrected in the script and the workflow before going on. Then Badshah does H-149.
+4. **Copy:** `gh workflow run secrets-copy.yml --ref main`. Worked when all four jobs are green ("every copy equals its original") and `gh secret list --env staging` and `--env production` show the 31 and 33 names of the plan. Red: nothing is broken, read which name; the run can be started again.
+5. **The token goes:** Badshah deletes it on GitHub, Claude runs `gh secret delete ENV_COPY_TOKEN`.
+6. **Clean-up commit:** take the fallback out, delete the one-off files, then drop `COPY_JOBS` and `FALLBACK` from `scripts/lib/workflow-secrets.ts` with their test cases, and close T-37:
+   ```bash
+   perl -pi -e "s/ \|\| secrets\[format\('[A-Z0-9_]+_\{0\}', needs\.resolve\.outputs\.suffix\)\]//" .github/workflows/deploy.yml
+   perl -pi -e 's/ \|\| secrets\.BASIC_AUTH_PASSWORD_STAGING//' .github/workflows/scheduled.yml
+   git rm .github/workflows/secrets-copy.yml scripts/secrets-copy.mjs scripts/secrets-copy.test.ts
+   ```
+   Land it, then one staging and one production deploy (§4), both green with their usual checks. Messages like `AUTH_SECRET_STAGING is not set` now mean `AUTH_SECRET` in the environment `staging`.
+7. **Delete the old ones, only when step 6 is proven on both and talha.syed has answered the GitHub Pro question** (HUMAN_TASKS, question 21; it can't be undone at GitHub): first see that the password manager holds them, then
+   ```bash
+   gh secret list --json name --jq '.[].name' | grep -E '_(STAGING|PRODUCTION)$|^DEPLOY_SSH_KEY$' | while read -r n; do gh secret delete "$n" < /dev/null; done
+   ```
+   `gh secret list` is empty. One more staging deploy is green.
+
+**Before the repository goes private (C-43):** GitHub Pro first. On the Free plan a private repository's environments are ignored, so every deploy would stop with "… is not set" (the running release keeps serving). Public again, or on Pro, they are back.
