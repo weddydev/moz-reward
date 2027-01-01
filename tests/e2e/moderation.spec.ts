@@ -423,7 +423,9 @@ test("[J9] [P4-04] a prohibited keyword is held; a report is acknowledged; a mod
     await openByLink(page, reportedId);
     const itemUrl = page.url();
     await expect(page.getByTestId("item-report")).toContainText("Scam or fraud");
-    await expect(page.getByTestId("item-reporter")).toHaveText(/^\S+ · [2-9A-HJKMNP-TV-Z]{6}$/);
+    await expect(page.getByTestId("item-reporter")).toHaveText(
+      /^\S+ · [2-9A-HJKMNP-TV-Z]{3}-[2-9A-HJKMNP-TV-Z]{3}$/,
+    );
     await expect(page.getByTestId("item-strikes")).toHaveText("1 of 3 active");
     await expect(page.getByTestId("decide-remove")).toBeVisible();
     await shootAdmin(page, shoot, "moderation-item");
