@@ -131,7 +131,8 @@ export function storeSound(on: boolean | null): void {
 let saver: { save: PreferenceSaver; owner: string } | null = null;
 /** Where changes are saved from now on, and whose profile that is (null: this device only). */
 export function setSaver(next: { save: PreferenceSaver; owner: string } | null): void {
-  const stale = next !== null && saver !== null && saver.owner !== next.owner;
+  // Signed out counts too: whoever connects after it is not the person who left.
+  const stale = saver !== null && saver.owner !== next?.owner;
   saver = next;
   // What this page kept to itself (`someoneElsesDevice`) was the last account's: the next one gets none of it.
   if (stale) reread();
