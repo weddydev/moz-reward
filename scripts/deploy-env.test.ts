@@ -866,6 +866,66 @@ describe("[P0-15] deploy env files", () => {
     expect(jobs["rollback"]?.if).toBe("needs.resolve.outputs.action == 'rollback'");
   });
 
+  it("[P5-14] deploy.yml: a rollback is checked afterwards (W6 39)", () => {
+    const text = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    type Step = { name?: string; run?: string; with?: Record<string, string> };
+    const { jobs } = parse(text) as { jobs: Record<string, { steps?: Step[] }> };
+    const steps = jobs["rollback"]?.steps ?? [];
+    expect(steps[0]?.with?.["sparse-checkout"]).toContain("infra/deploy");
+    const run = steps.find((s) => s.name?.startsWith("moz-deploy rollback"))?.run ?? "exit 9";
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-deploy-rollback-"));
+    try {
+      mkdirSync(path.join(dir, "infra", "deploy"), { recursive: true });
+      /** The step, with `ssh` and `curl` answering as given; `calls` is what was asked of the host. */
+      const rollback = (
+        env: string,
+        o: { maintenance?: string; curl?: string; fails?: string },
+      ) => {
+        const settings = `APP_HOST=s.example\nMAINTENANCE=${o.maintenance ?? "off"}\n`;
+        writeFileSync(path.join(dir, "infra", "deploy", `${env}.env`), settings);
+        const fakes = [
+          'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ]; }',
+          "curl() { printf '%s' \"$CURL\"; }",
+          "sleep() { :; }",
+        ].join("\n");
+        const vars = {
+          ...{ ENV: env, RUNNER_TEMP: dir, GITHUB_WORKSPACE: dir, VPS_HOST: "h.example" },
+          ...{ DEPLOY_SSH_KEY: "k", CURL: o.curl ?? "200", FAILS: o.fails ?? "" },
+        };
+        const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...process.env, ...vars },
+        });
+        const calls = [...r.stdout.matchAll(/^host: (.*)$/gm)].map((m) => m[1]);
+        return { status: r.status, out: r.stdout, calls };
+      };
+      for (const env of ["staging", "production"]) {
+        const ok = rollback(env, {});
+        expect(ok.status, ok.out).toBe(0);
+        expect(ok.calls).toEqual([`rollback ${env}`, `synthetic ${env}`]);
+      }
+      // Never ready, or a failed page: red, and it says the rollback itself is done.
+      for (const bad of [{ curl: "502" }, { fails: "synthetic staging" }]) {
+        const r = rollback("staging", bad);
+        expect(r.status).toBe(1);
+        expect(r.out).toContain("::error::the rollback is done, but");
+      }
+      // A rollback that failed is not smoked.
+      const failed = rollback("staging", { fails: "rollback staging" });
+      expect(failed.status).toBe(1);
+      expect(failed.calls).toEqual(["rollback staging"]);
+      expect(failed.out).not.toContain("the rollback is done");
+      // Before launch production shows the maintenance page (503); the host refuses the synthetic checks then.
+      const before = rollback("production", { maintenance: "on", curl: "503" });
+      expect(before.status, before.out).toBe(0);
+      expect(before.calls).toEqual(["rollback production"]);
+      expect(rollback("production", { maintenance: "on", curl: "200" }).status).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("the committed settings files hold no secret key", async () => {
     const { readFileSync } = await import("node:fs");
     const secretNames = new Set(ALL_SECRET_KEYS);

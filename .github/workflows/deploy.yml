@@ -436,9 +436,13 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-          sparse-checkout: infra/host/known_hosts
+          sparse-checkout: |
+            infra/host/known_hosts
+            infra/deploy
           sparse-checkout-cone-mode: false
-      - name: moz-deploy rollback
+      # Then the smoke, as after a deploy: the public hostname answers (before launch production's is the maintenance
+      # page, 503) and the synthetic checks pass. Red there means: rolled back, but still broken.
+      - name: moz-deploy rollback, then its smoke
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
@@ -446,6 +450,26 @@ jobs:
           d="$RUNNER_TEMP/ssh"; install -d -m 700 "$d"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$d/key"; chmod 600 "$d/key"
           trap 'rm -rf "$d"' EXIT
-          ssh -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            -o UserKnownHostsFile="$GITHUB_WORKSPACE/infra/host/known_hosts" -o ConnectTimeout=20 \
-            "deploy@$VPS_HOST" "rollback $ENV" < /dev/null
+          host_run() {
+            ssh -i "$d/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$GITHUB_WORKSPACE/infra/host/known_hosts" -o ConnectTimeout=20 \
+              "deploy@$VPS_HOST" "$1" < /dev/null
+          }
+          host_run "rollback $ENV"
+          echo "::notice::rolled back; a second rollback returns to the release just left (RUNBOOK §5)"
+          broken() { echo "::error::the rollback is done, but $*"; exit 1; }
+          host=$(sed -n 's/^APP_HOST=//p' "infra/deploy/$ENV.env")
+          maintenance=$(sed -n 's/^MAINTENANCE=//p' "infra/deploy/$ENV.env")
+          expected=200
+          if [ "$ENV" = production ] && [ "$maintenance" = on ]; then expected=503; fi
+          code=""
+          for i in $(seq 1 20); do
+            code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "https://$host/api/health/ready") || true
+            [ "$code" = "$expected" ] && break
+            [ "$i" = 20 ] && broken "https://$host/api/health/ready answers ${code:-nothing}, expected $expected"
+            sleep 6
+          done
+          echo "https://$host/api/health/ready: $code"
+          if [ "$expected" = 200 ]; then
+            host_run "synthetic $ENV" || broken "a synthetic check fails (log above)"
+          fi
