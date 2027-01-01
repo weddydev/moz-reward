@@ -206,12 +206,15 @@ base backup and Postgres replays WAL to the target and promotes; then `checks.sq
 Otherwise run `sudo moz-backup wal-on <env>`. That needs the running database. When its host is lost and the other folder
 has no base backup of its own, what it held is lost (the nightly dumps may be newer than the point restored to). When it has
 one (the "goes further" line below names it too), nothing is lost: see there.
-"… holds WAL up to …, further than …" ("goes further"): the newest base backup's folder ends before another folder that
+"… holds WAL up to …, further than …" ("goes further"; "beside" instead of "further than" when both folders end at the
+same WAL segment; read it the same way): the newest base backup's folder ends before (or with) another folder that
 is older or has its own base backup, which `wal-on` alone never causes. First the harmless reasons, each for up to 35 days:
 - the database was restored twice from the same backup (until the second one's WAL has caught up), or went back to its old
   host after a restore on another one;
 - one of the two is `<env>/wal/` itself, whose name doesn't say which database it is from: the database was rebuilt from a
-  dump since, or an older Postgres image runs or ran (it archives there).
+  dump since, or an older Postgres image runs or ran (it archives there);
+- a `wal-on` whose own base backup failed: the database archives into the new folder, and the newest base backup is still
+  in the one before. Harmless and no leaked token (§57): run `wal-on` again, and check that it finishes its base backup.
 
 None of those: the newest base backup is a copy somebody made with the host's backup token: §57, and restore as below. A
 proof fails on the line. When the newest base backup is in `<env>/wal/` itself, it fails once the unpacked files name the
