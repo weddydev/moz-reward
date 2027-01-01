@@ -145,7 +145,7 @@ authzMatrix("saveInvoiceSettingsAction", {
 
 authzMatrix("savePlanPricesAction", {
   allow: ["admin_owner"],
-  run: () => savePlanPricesAction(NO_PLAN_PRICES),
+  run: () => savePlanPricesAction({ ...NO_PLAN_PRICES, expected: NO_PLAN_PRICES }),
 });
 
 authzMatrix("GET /api/admin/invoices/[id]", {

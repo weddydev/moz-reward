@@ -287,6 +287,10 @@ describe("[P2-12] viewAsEntity: what a viewed page shows, for its audit row", ()
     expect(viewAsEntity(`/dashboard/${"a".repeat(41)}`)).toBe("dashboard");
     expect(viewAsEntity("/dashboard/x%27;drop")).toBe("dashboard");
     expect(viewAsEntity("")).toBe("dashboard");
+    // [P5-14] The router decodes an encoded address, so its audit row names the page that was shown.
+    expect(viewAsEntity("/dashboard/%63ustomers/abc-123")).toBe("customers");
+    expect(viewAsEntity("/dashboard/customers%2Fabc")).toBe("dashboard");
+    expect(viewAsEntity("/dashboard/%E0%A4%A")).toBe("dashboard");
   });
 });
 

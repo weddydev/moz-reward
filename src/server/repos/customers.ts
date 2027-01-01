@@ -21,10 +21,12 @@ import { inShop, withScope } from "./_base";
  * reveal (`revealPhoneSealed`), which the reveal service opens.
  */
 
-/** One directory row. An erased member ("Former member") has no name and no member ID. */
+/**
+ * One directory row; it goes to the shop's browser, so the member's account id isn't in it (`CustomerProfileRow`).
+ * An erased member ("Former member") has no name and no member ID.
+ */
 export type CustomerRow = {
   membershipId: string;
-  memberUserId: string;
   name: string | null;
   memberId: MemberId | null;
   erased: boolean;
@@ -46,6 +48,9 @@ export type CustomerRow = {
   hasAmounts?: boolean;
   cursor: CustomerCursor;
 };
+
+/** One member as the profile page and the note service read it: server only, with the account id. */
+export type CustomerProfileRow = CustomerRow & { memberUserId: string };
 
 type DirectoryRecord = {
   membership_id: string;
@@ -71,7 +76,6 @@ const toDate = (v: string | Date): Date => (v instanceof Date ? v : new Date(v))
 function toRow(r: DirectoryRecord): CustomerRow {
   return {
     membershipId: r.membership_id,
-    memberUserId: r.member_user_id,
     name: r.full_name,
     memberId: r.member_id as MemberId | null,
     erased: r.erased,
@@ -146,7 +150,7 @@ export async function readCustomer(
   membershipId: string,
   now: Date,
   tx?: Transaction,
-): Promise<CustomerRow | null> {
+): Promise<CustomerProfileRow | null> {
   return withScope(
     scope,
     async (q) => {
@@ -161,7 +165,11 @@ export async function readCustomer(
                             WHERE r.shop_id = ${scope.shopId} AND r.membership_id = ${row.membership_id}::uuid
                               AND r.status = 'approved' AND r.amount_pence IS NOT NULL) AS any`,
       );
-      return { ...toRow(row), hasAmounts: amounts?.any === true };
+      return {
+        ...toRow(row),
+        memberUserId: row.member_user_id,
+        hasAmounts: amounts?.any === true,
+      };
     },
     tx,
   );

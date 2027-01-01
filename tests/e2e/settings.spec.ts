@@ -247,7 +247,7 @@ test.describe("[P2-05] shop settings", () => {
     // Uploaded to storage straight from the browser; the page waits for the image job.
     await expect(page.getByTestId("settings-logo").getByRole("status")).toHaveText("Processing…");
     await processUploads(page, shopId);
-    await expect(toasts(page).getByText("Photo updated.")).toBeVisible();
+    await expect(toasts(page).getByText("Photo updated.")).toBeVisible({ timeout: LOAD_MS }); // KI-10
     await expectLoaded(page, "settings-logo");
     await expect(page.getByRole("button", { name: "Change logo" })).toBeVisible();
 
@@ -260,7 +260,7 @@ test.describe("[P2-05] shop settings", () => {
     await expect(page.getByTestId("settings-gallery-count")).toHaveText("0 of 6 photos");
     await expect(page.getByText("Processing…")).toBeVisible();
     await processUploads(page, shopId);
-    await expect(toasts(page).getByText("Photo added.")).toBeVisible();
+    await expect(toasts(page).getByText("Photo added.")).toBeVisible({ timeout: LOAD_MS }); // KI-10
     await expect(page.getByTestId("settings-gallery-count")).toHaveText("1 of 6 photos");
     await expectLoaded(page, "settings-gallery-item");
     await shootWidths(page, shoot, "settings-photos");

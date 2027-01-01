@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -35,9 +36,12 @@ export const discardLikeQuestion = (job: string, count: number): string =>
 export function FailedJobsTable({
   rows,
   olderHref,
+  older = false,
 }: {
   rows: ReadonlyArray<FailedJobView>;
   olderHref: string | null;
+  /** This page was opened through "Older failed jobs", so it isn't the newest. */
+  older?: boolean;
 }): React.JSX.Element {
   const router = useRouter();
   const desktop = useMediaQuery(DESKTOP_QUERY);
@@ -178,7 +182,18 @@ export function FailedJobsTable({
   const empty = <p className="text-small text-ink-2 p-4">No failed jobs. Nothing to retry.</p>;
 
   return (
-    <div className="flex flex-col gap-2" data-testid="failed-jobs">
+    <div id="failed-jobs" className="flex scroll-mt-20 flex-col gap-2" data-testid="failed-jobs">
+      {older ? (
+        <p className="text-small text-ink-2">
+          Older failed jobs.{" "}
+          <Link
+            className="pressable hit-44 font-semibold underline underline-offset-2"
+            href="/admin/system#failed-jobs"
+          >
+            Back to the newest
+          </Link>
+        </p>
+      ) : null}
       {desktop ? (
         <Table
           caption="Failed jobs"

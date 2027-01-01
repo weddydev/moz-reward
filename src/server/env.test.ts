@@ -496,6 +496,16 @@ describe("[P0-02] server env", () => {
     expect(parseServerEnv(base).EMAIL_FALLBACK_PROVIDER).toBeUndefined();
   });
 
+  it("[P5-12] Mailjet as the fallback needs its key and secret together (H-153)", () => {
+    const mailjet = { ...prod, EMAIL_FALLBACK_PROVIDER: "mailjet" };
+    const withKey = (key: string) => () =>
+      parseServerEnv({ ...mailjet, EMAIL_FALLBACK_API_KEY: key });
+    expect(withKey("key:secret")().EMAIL_FALLBACK_PROVIDER).toBe("mailjet");
+    expect(withKey("")).toThrow(/EMAIL_FALLBACK_API_KEY: required/);
+    for (const half of ["onlykey", "onlykey:", "a:b:c", "a: b"])
+      expect(withKey(half), half).toThrow(/EMAIL_FALLBACK_API_KEY: Mailjet's is/);
+  });
+
   it("requires provider credentials for the chosen email provider", () => {
     expect(() => parseServerEnv({ ...base, SMTP_HOST: undefined })).toThrow(/SMTP_HOST/);
     expect(() => parseServerEnv({ ...base, EMAIL_PROVIDER: "resend" })).toThrow(/EMAIL_API_KEY/);

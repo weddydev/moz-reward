@@ -87,6 +87,8 @@ function PricesForm({ initial }: { initial: PlanPrices }): React.JSX.Element {
   const router = useRouter();
   const hydrated = useHydrated();
   const [texts, setTexts] = useState(() => textsOf(initial));
+  /** The prices this form was loaded with, or its last save: the server refuses a save over anyone else's change. */
+  const [base, setBase] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
@@ -119,7 +121,7 @@ function PricesForm({ initial }: { initial: PlanPrices }): React.JSX.Element {
     }
     setBusy(true);
     try {
-      const res = await savePlanPricesAction(next);
+      const res = await savePlanPricesAction({ ...next, expected: base });
       if (!res.ok) {
         const known = Object.entries(res.error.fieldErrors ?? {}).filter(([k]) => k in texts);
         refuse(
@@ -131,6 +133,7 @@ function PricesForm({ initial }: { initial: PlanPrices }): React.JSX.Element {
       setErrors({});
       setFormError(null);
       setTexts(textsOf(next));
+      setBase(next);
       toast("Prices saved.", "success");
       router.refresh();
     } catch {

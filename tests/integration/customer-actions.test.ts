@@ -1211,6 +1211,8 @@ describe("[P2-03] phone search (service)", () => {
       ip: nextIp(),
     });
     expect(page.rows.map((r) => r.membershipId)).toEqual([m.membershipId]);
+    // [P5-14] The rows go to the shop's browser: no account id in them.
+    expect(JSON.stringify(page)).not.toContain(m.userId);
     const audits = await db()
       .select()
       .from(auditLogs)

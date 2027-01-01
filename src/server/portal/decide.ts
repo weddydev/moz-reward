@@ -48,9 +48,18 @@ export type RouteGateDecision =
 /** Admin roles that may view a shop as admin (P2-12 plan §1). */
 export const VIEW_AS_ROLES = ["owner", "support"] as const;
 
-/** What a view-as page shows, for its audit row (P2-12 plan §3 [12]): `/dashboard/customers/…` → `customers`. */
+/**
+ * What a view-as page shows, for its audit row (P2-12 plan §3 [12]): `/dashboard/customers/…` → `customers`, also when
+ * the address is percent-encoded (the router decodes it, so `/dashboard/%63ustomers` shows the same page).
+ */
 export function viewAsEntity(path: string): string {
-  const [, , section] = path.split("/");
+  const [, , raw = ""] = path.split("/");
+  let section = raw;
+  try {
+    section = decodeURIComponent(raw);
+  } catch {
+    // Not an encoded text: the name check below decides.
+  }
   return section && /^[a-z-]{1,40}$/.test(section) ? section : "dashboard";
 }
 

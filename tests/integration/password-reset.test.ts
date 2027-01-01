@@ -1141,6 +1141,28 @@ describe("[P5-14] password reset: beside an erasure and the invites' sweep", () 
     expect(await passwordOf(user.id)).toBeUndefined();
   });
 
+  it("[P5-14] an invite re-sent between the sweep's read and its lock keeps its password", async () => {
+    const user = await makeUser();
+    await withTotp(user.id);
+    const inviteId = newId();
+    await db()
+      .insert(staffInvites)
+      .values({
+        id: inviteId,
+        shopId: (await makeShop()).id,
+        email: user.email.toLowerCase(),
+        role: "staff",
+        tokenHash: hash(),
+        expiresAt: new Date(Date.now() + 60_000), // open again: the re-send came first
+        credentialUserId: user.id,
+      });
+    const due = { inviteId, userId: user.id, source: "staff" } as const;
+    expect(await sweepInviteCredential(WORKER, due)).toBe(false);
+    expect(await passwordOf(user.id)).toBeDefined();
+    const [row] = await db().select().from(staffInvites).where(eq(staffInvites.id, inviteId));
+    expect(row?.sweptAt).toBeNull(); // still looked at when it ends
+  });
+
   it("a password that goes at that very moment: refused, and nothing is written", async () => {
     const { user } = await member();
     const l = await link(user.id);

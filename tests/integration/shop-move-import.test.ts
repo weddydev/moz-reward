@@ -280,6 +280,21 @@ describe("[P6-01] import: a whole shop arrives", () => {
     expect(await everything(production.owner)).toEqual(after);
   }, 60_000);
 
+  it("[P5-14] a member who began with an opening balance keeps it: the import role may write that row", async () => {
+    const w = await movable();
+    await force(
+      sql`INSERT INTO ledger_entries (id, membership_id, shop_id, type, points, idempotency_key, ref)
+          VALUES (${newId()}, ${w.membership.id}, ${w.shop.id}, 'adjustment', 500, ${`opening:${newId()}`},
+                  '{"reason": "opening", "ingots": 0}'::jsonb)`,
+      sql`UPDATE memberships SET progress_gold = progress_gold + 500 WHERE id = ${w.membership.id}`,
+    );
+    await moved(await exported([w.shop.shopCode]));
+    expect(
+      await one(sql`SELECT l.points, l.ref, m.progress_gold FROM ledger_entries l JOIN memberships m ON m.id = l.membership_id
+          WHERE l.membership_id = ${w.membership.id} AND l.type = 'adjustment'`),
+    ).toEqual({ points: 500, ref: { reason: "opening", ingots: 0 }, progress_gold: 600 });
+  }, 60_000);
+
   it("the ledger's transaction id is the import's own, so no later action rides on an imported row; guards still hold", async () => {
     const w = await movable();
     await moved(await exported([w.shop.shopCode]));

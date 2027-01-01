@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { vatSplit } from "@/lib/billing";
 import { creditNoteNumber } from "@/lib/credit-notes";
 import { newId } from "@/lib/id";
 import { storeStepUpGrant } from "@/server/auth/step-up";
@@ -422,6 +423,38 @@ describe("[P2-12] credit notes (C-133)", () => {
       // The service's path through the same wall works, so the refusals above are the walls, not the setup.
       await raw(finance, {});
       expect(await notesOf(inv.invoiceId)).toHaveLength(1);
+    });
+
+    it("[P5-14] the VAT amount must be the total's share at the rate, rounded as the app rounds it", async () => {
+      await setSettings({ vatRegistered: true, vatNumber: "GB123456789", vatRateBps: 2000 });
+      const inv = await invoiced(29_900);
+      const write = (total: number, vat: number) =>
+        withScope(finance, async (q) => {
+          const r = await q.execute<{ last: number }>(sql`
+            INSERT INTO credit_note_counter (year, last) VALUES (${year()}, 1)
+            ON CONFLICT (year) DO UPDATE SET last = credit_note_counter.last + 1 RETURNING last`);
+          const rows = (r as unknown as { rows?: { last: number }[] }).rows ?? r;
+          const seq = Number(rows[0]?.last);
+          await q.execute(sql`
+            INSERT INTO credit_notes (id, number, year, seq, invoice_id, shop_id, issued_on, total_pence, net_pence,
+                                      vat_pence, vat_rate_bps, reason, supplier, customer, issued_by)
+            SELECT ${newId()}, ${creditNoteNumber(year(), seq)}, ${year()}, ${seq}, i.id, i.shop_id,
+                   (now() AT TIME ZONE 'Europe/London')::date, ${total}, ${total - vat}, ${vat}, i.vat_rate_bps,
+                   'Charged for the wrong month', i.supplier, i.customer, ${finance.userId}
+              FROM invoices i WHERE i.id = ${inv.invoiceId}`);
+        });
+      for (const [total, vat] of [
+        [1200, 0],
+        [1200, 199],
+        [1200, 201],
+        [1900, 316],
+      ] as const)
+        expect(await pgCode(() => write(total, vat)), `${total}/${vat}`).toBe("23514");
+      expect(await notesOf(inv.invoiceId)).toHaveLength(0);
+      // The app's own split passes for totals that round up, down and to no VAT at all.
+      const totals = [1, 2, 3, 99, 1200, 1900, 4999];
+      for (const total of totals) await write(total, vatSplit(total, 2000).vatPence);
+      expect(await notesOf(inv.invoiceId)).toHaveLength(totals.length);
     });
 
     it("[P2-12] the year's counter moves by one, only with a credit note behind it", async () => {
