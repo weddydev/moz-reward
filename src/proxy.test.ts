@@ -424,3 +424,16 @@ describe("[P5-14] proxy: the forgotten password pages (docs/plans/fu-A-pwreset.m
     }
   });
 });
+
+describe("[P5-13] proxy: the Google reviewers' sign-in page (docs/plans/review-account.md W1)", () => {
+  it("[P5-13] never stored and not indexed, however the path is spelled; its POST keeps an Origin", async () => {
+    for (const path of ["/review-sign-in", "/review-sign-in/", "/review%2Dsign-in"]) {
+      const { res } = await run(path);
+      expect(res.headers.get("cache-control"), path).toBe("private, no-store");
+      expect(res.headers.get("x-robots-tag"), path).toBe("noindex");
+      expect(res.headers.get("referrer-policy"), path).not.toBe("no-referrer");
+    }
+    const { res } = await run("/review-sign-in-other");
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+  });
+});

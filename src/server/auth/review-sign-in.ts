@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { APIError, createAuthEndpoint, formCsrfMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
+import { REVIEW_SIGN_IN_PATH } from "@/lib/review-access";
 import { authScope } from "@/server/authz/scope";
 import { dbAs } from "@/server/db/client";
 import { deleteReviewSessionsUpTo } from "@/server/repos/sessions";
@@ -18,7 +19,7 @@ import type { BetterAuthPlugin } from "better-auth";
  * reviewers. It signs in the one review account and takes no user id. While closed it answers 404; every other refusal
  * is the same 401, so it tells nothing about the code, the email, other accounts or the limit.
  */
-export const REVIEW_SIGN_IN_PATH = "/sign-in/review";
+export { REVIEW_SIGN_IN_PATH };
 export const REVIEW_SIGN_IN_LIMIT = { max: 5, windowSec: 15 * 60 } as const;
 
 const IDENTITY = authScope("identity: the review account's earlier sessions end when it signs in");

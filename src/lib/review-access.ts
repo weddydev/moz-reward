@@ -3,6 +3,10 @@
  * tells it, and the words for why the sign-in is closed. Shared with the action, which refuses with the same words.
  */
 
+/** The reviewers' page (linked from nowhere) and the endpoint it posts to, under `/api/auth`. */
+export const REVIEW_SIGN_IN_PAGE_PATH = "/review-sign-in";
+export const REVIEW_SIGN_IN_PATH = "/sign-in/review";
+
 /** Why this server can't let reviewers in, whatever is stored: turning on or renewing is refused. */
 export type ReviewAccessBlock = "forced_off" | "no_code";
 export type ReviewAccessClosed = ReviewAccessBlock | "no_admin" | "expired";

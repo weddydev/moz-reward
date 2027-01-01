@@ -129,6 +129,7 @@ export const ROUTE_PATTERNS: readonly string[] = [
   "/offline",
   "/portal",
   "/privacy",
+  "/review-sign-in",
   "/robots.txt",
   "/s/[code]",
   "/scan",
