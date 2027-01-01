@@ -1153,6 +1153,23 @@ staging_edge() {
   fi
 }
 
+# The worker has no healthcheck, so `up --wait` is content with a container that has started, also one that stops at once
+# and is restarted for ever (KI-500: a missing setting, a green deploy). Watched for a while: it must run the whole time.
+WORKER_WATCH_SECONDS=20
+worker_stays_up() {
+  local env=$1 sha=$2 id first="" now i
+  id=$(container_of "$env" "$sha" worker)
+  for ((i = 0; i <= WORKER_WATCH_SECONDS; i += 2)); do
+    now=$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$id" 2>/dev/null) || now=""
+    first=${first:-$now}
+    if [[ $now != "true "* || $now != "$first" ]]; then
+      log "release $sha: the worker does not stay up (running, restarts: ${now:-no container}); read: docker logs moz-$env-worker-1"
+      return 1
+    fi
+    sleep 2
+  done
+}
+
 # Worker, then the edge services, on <sha>. ROLLED lists every service it has started to replace, so the EXIT
 # trap armed by cmd_release/cmd_rollback (put_back_on_exit) puts exactly those back, with both web replicas, when
 # any step fails or dies (worker `up --wait`, the origin firewall, Caddy, the mTLS probe).
@@ -1163,6 +1180,7 @@ roll_rest() {
   # The worker drains for 60 s on SIGTERM (stop_grace_period 90 s, C-27).
   ROLLED+=(worker)
   compose "$env" "$sha" up -d --no-deps --wait --wait-timeout "$WAIT_SECONDS" worker || return 1
+  worker_stays_up "$env" "$sha" || return 1
   if [[ $env == production ]]; then
     for svc in umami caddy cloudflared; do
       ROLLED+=("$svc")

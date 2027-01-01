@@ -61,6 +61,7 @@ compose() {
   return 0
 }
 wait_ready() { echo "ready $2 $3" >>"$LOG"; ! has_fail "ready:$3"; }
+worker_stays_up() { echo "stays $2" >>"$LOG"; ! has_fail stays; }
 run_migrations() { echo "migrate $2" >>"$LOG"; ! has_fail migrate; }
 run_bootstrap() { echo bootstrap >>"$LOG"; }
 read_owner_password() { :; }
@@ -317,6 +318,7 @@ describe(
 
     it.each([
       ["the worker's up --wait fails", `up:${SHA}:worker`, ["web-1", "web-2", "worker"]],
+      ["the worker keeps restarting (KI-500)", "stays", ["web-1", "web-2", "worker"]],
       ["the in-release firewall check dies", "firewall2", ["web-1", "web-2", "worker"]],
       ["Caddy fails to start", `up:${SHA}:caddy`, ["web-1", "web-2", "worker", "caddy"]],
       ["the mTLS probe dies", "mtls", ["web-1", "web-2", "worker", "caddy"]],
@@ -1028,6 +1030,39 @@ rm() { echo "rm $*" >>"$LOG"; if [[ $* == *load-test.env* ]]; then command rm "$
         'env_file: [{ path: "${MOZ_ETC:?}/env/load-test.env", required: false }]\n',
       );
       setRelease("staging", SHA);
+    });
+
+    // The real function (the release tests stub it). `answers`: what each `docker inspect` says, the last one repeats.
+    it.each([
+      ["runs without a restart", ["true 0"], 0],
+      ["ran before this release and restarted then", ["true 3"], 0],
+      ["restarts while it is watched (KI-500)", ["true 0", "true 1"], 1],
+      ["is between two restarts", ["true 0", "false 0"], 1],
+      ["is already down at the first look", ["false 1"], 1],
+      ["is gone", [""], 1],
+    ])("[P5-12] worker_stays_up: a worker that %s", (_what, answers, status) => {
+      writeFileSync(path.join(t, "answers"), `${answers.join("\n")}\n`);
+      const r = spawnSync(
+        bash,
+        [
+          "-c",
+          `source "$1"
+          container_of() { echo w1; }
+          sleep() { :; }
+          docker() {
+            [[ $1 == inspect ]] || return 0
+            local first; first=$(head -n 1 "$MOZ_T/answers")
+            if (($(wc -l <"$MOZ_T/answers") > 1)); then tail -n +2 "$MOZ_T/answers" >"$MOZ_T/a2"; mv "$MOZ_T/a2" "$MOZ_T/answers"; fi
+            [[ -n $first ]] && echo "$first"
+          }
+          worker_stays_up production ${SHA}`,
+          "_",
+          helper,
+        ],
+        { encoding: "utf8", env: { ...process.env, MOZ_T: t } },
+      );
+      expect(r.status).toBe(status);
+      if (status) expect(r.stderr).toMatch(/worker does not stay up/);
     });
 
     it("[P2-16] web_load_test_count: 1 or 0 from the container's env; ? when the container is gone or its inspect fails (K4 review LOW 8)", () => {
