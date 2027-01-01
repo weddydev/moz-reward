@@ -1333,6 +1333,13 @@ nobody gets it twice. Read-only SQL below runs in `sudo docker exec -i moz-<env>
   listing) or **Suspend** (a seller) at once, reason in plain words. The listing leaves the Market and search at once;
   the photo job then takes its public copy off `cdn.` (a photo keeps one only while its listing is active,
   `src/server/jobs/images-pipeline.ts`; C-217).
+- **Clear Cloudflare's copy** (developers; always for illegal content): Cloudflare keeps a photo for about 2 hours after
+  its file is gone, for anyone who has its exact address. Wait until the photo job has run (a removed listing: about a
+  minute; a suspended seller's other listings: up to an hour, the uploads sweep), then Cloudflare → the domain →
+  Caching → Configuration → Purge Cache → **Custom Purge** → Purge by **Hostname** → `cdn.mozrewards.com` (staging:
+  `cdn-staging.mozrewards.com`) → **Purge**. It needs no photo address, so nobody opens the picture again; the other
+  photos load afresh by themselves. Too early, and a visitor's request can put the photo back: purge once more. A
+  browser that already showed the photo keeps its own copy; nothing on our side can remove that.
 - **Keep the records:** never delete the listing, its photos or the moderation rows by hand. The removal keeps a
   snapshot of the listing (`moderation_snapshots`) and the decision (`moderation_actions`) for 2 years after the
   removal, the Online Safety Act records (COMPLIANCE §3); a seller's erasure cuts their id from them but keeps them.
