@@ -19,6 +19,7 @@ import { findFlagEnabled, findFlags, lockFlag, upsertFlag } from "@/server/repos
  * Known flags (ARCHITECTURE §3). Env override: FLAG_<KEY>=true|false wins over the DB. `ai_review_help` (review help,
  * P3-02b; the key keeps its first name) is turned on from the admin card, and on staging by the seed while no admin has
  * set it (`seedStagingReviewHelp`, src/server/db/seed.ts); both are audited. The environment can only force it off.
+ * `review_access` also runs out and needs a code: ask `review-access.ts`, never `isEnabled`.
  */
 export const FLAGS = {
   ai_review_help: "Review help: a suggested draft from what the customer chose and wrote",
@@ -28,9 +29,14 @@ export const FLAGS = {
   marketplace: "Marketplace: customers list, browse and contact sellers (the Market tab)",
   broadcasts_paused:
     "Emergency stop for platform broadcasts: nothing is sent while on (a send in progress resumes when it goes off)",
+  review_access:
+    "Google Play reviewers' sign-in (W7): on only around a review; reads as off 14 days after it was set",
 } as const;
 export type FlagKey = keyof typeof FLAGS;
 export const FLAG_KEYS = Object.keys(FLAGS) as [FlagKey, ...FlagKey[]];
+
+/** Flags the environment can only force off, never on; any other value someone set fails safe to off. */
+const ENV_OFF_ONLY: ReadonlySet<FlagKey> = new Set(["ai_review_help", "review_access"]);
 
 export function envOverride(
   key: FlagKey,
@@ -39,10 +45,9 @@ export function envOverride(
   const raw = source[`FLAG_${key.toUpperCase()}`]?.trim().toLowerCase();
   if (!raw) return undefined;
   if (raw === "true" || raw === "1" || raw === "on")
-    return key === "ai_review_help" ? undefined : true;
+    return ENV_OFF_ONLY.has(key) ? undefined : true;
   if (["false", "0", "off", "no", "disabled"].includes(raw)) return false;
-  // Review help can only be forced off, so any other value someone set fails safe to off (FOLLOWUPS P3-A close).
-  return key === "ai_review_help" ? false : undefined;
+  return ENV_OFF_ONLY.has(key) ? false : undefined;
 }
 
 /**

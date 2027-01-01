@@ -146,6 +146,8 @@ export const SWEEP_EXEMPT: Readonly<Record<string, string>> = {
   "/portal": "renders nothing: redirects to the user's home or the sign-in page (both swept)",
   "/not-open":
     "a 404 unless the site is private (open on the sweep's server); axe-checked while private in tests/e2e/private-site.spec.ts (W3)",
+  "/review-sign-in":
+    "a 404 unless the Google reviewers' switch is on; tests/e2e/review-account.spec.ts turns it on and scans the page (W7)",
   "/demo-terms":
     "a 404 unless DEMO_MODE is on (off on the sweep's server); axe-checked with demo mode on in tests/e2e/demo-notice.spec.ts (DI-04)",
   "/dev/ui": DEV_PAGE,

@@ -13,6 +13,9 @@ export type SecurityAlertEvent =
   | "auth.admin_ip_denied"
   | "auth.password_reset_volume"
   | "auth.password_reset_stopped"
+  | "auth.review_access_on"
+  | "auth.review_failures"
+  | "auth.review_stopped"
   | "audit.integrity";
 
 /** `urgent` (P5-07: the audit chain's integrity) is sent past the daily ceilings (alerts.ts). */

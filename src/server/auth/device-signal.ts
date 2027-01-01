@@ -19,6 +19,7 @@ import { reportUnexpected } from "@/server/observability/sentry";
 import { poolFor, transaction, withScope } from "@/server/repos/_base";
 import { purposeKey } from "@/server/security/keys";
 import { clientIp, type TrustedProxy } from "@/server/security/request";
+import { REVIEW_USER_ID } from "./review-account";
 
 /**
  * Device signals for the fraud rules (P1-12; P4-08 C-102, plan §3 "Device signals"; COMPLIANCE §2.8: fraud and
@@ -282,7 +283,8 @@ export function scheduleSignInSignal(
   headers: Headers | null,
   opts: { mfaVerified: boolean },
 ): void {
-  if (!headers) return;
+  // W7 (A7): no fingerprint of a Play reviewer's phone.
+  if (!headers || userId === REVIEW_USER_ID) return;
   const ctx = testContext;
   runAfter(() => {
     schedule(
@@ -324,6 +326,7 @@ export async function scheduleInShopSignal(
   scope: ShopScope | CustomerScope,
   source: "approval" | "request",
 ): Promise<void> {
+  if (scope.userId === REVIEW_USER_ID) return;
   const headers = await currentHeaders();
   if (!headers) return;
   const ctx = testContext;

@@ -4,7 +4,7 @@ import type { ShopId } from "@/lib/brand";
 import type { CustomerScope } from "@/server/authz";
 import { readOwnMemberShop } from "@/server/repos/memberships";
 import { findJoinableShopCode, type ShopLandingData } from "@/server/repos/shops";
-import { loadShopLanding } from "./shop-landing";
+import { loadShopLandingFor } from "./shop-landing";
 
 /**
  * The reads that decide what `/shops/[id]` shows, once per request: the page and its tab title share them (W6).
@@ -19,7 +19,7 @@ export const readJoinableShop = cache(
     shopId: ShopId,
   ): Promise<{ code: string; landing: Extract<ShopLandingData, { kind: "live" }> } | null> => {
     const code = await findJoinableShopCode(scope, shopId);
-    const landing = code ? await loadShopLanding(code) : null;
+    const landing = code ? await loadShopLandingFor(scope, code) : null;
     return code && landing?.kind === "live" ? { code, landing } : null;
   },
 );

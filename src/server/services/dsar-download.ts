@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { DSAR_DOWNLOAD_PATH, dsarFileName } from "@/lib/dsar";
+import { assertReviewMay } from "@/server/auth/review-actions";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
 import { type CustomerScope, publicScope, type PublicScope } from "@/server/authz/scope";
@@ -190,6 +191,7 @@ export async function downloadOwnDsarRoute(request: Request): Promise<Response> 
     ).toLowerCase();
     const principal = await currentPrincipal();
     if (!principal) throw new AppError("UNAUTHENTICATED");
+    assertReviewMay(principal, "me.data.download");
     const scope = await requireCustomer(principal);
     await limitOrThrow({
       key: userKey("dsar-dl", scope.userId),

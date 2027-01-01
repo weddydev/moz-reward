@@ -30,6 +30,7 @@ import {
   shops,
 } from "@/server/db/schema";
 import { type Executor, ownedBy, withScope } from "./_base";
+import { isReviewer, shopOnViewersSide } from "./review-wall";
 
 /**
  * What visitors and customers read of offers (P3-05, plan §1). One rule for every surface, written out here and
@@ -126,6 +127,7 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
   const after = f.after;
   const where = and(
     eq(offers.status, "live"),
+    shopOnViewersSide(offers.shopId, scope),
     sql`${offers.startsAt} <= ${at}::timestamptz`,
     sql`${offers.endsAt} > ${at}::timestamptz`,
     inArray(shops.status, statusesFor("offer-listing")),
@@ -134,7 +136,8 @@ async function select(q: Executor, scope: FeedScope, f: FeedFilter): Promise<Fee
       ? sql`${offers.id} IN (SELECT offer_id FROM public.offer_feed_search(${f.pattern}))`
       : undefined,
     f.category ? categoryRule(f.category) : undefined,
-    f.countries ? inArray(shops.country, [...f.countries]) : undefined,
+    // The reviewer may sit in any country; the one shop they see is in the UK.
+    f.countries && !isReviewer(scope) ? inArray(shops.country, [...f.countries]) : undefined,
     f.kind ? eq(offers.kind, f.kind) : undefined,
     f.shopId ? eq(offers.shopId, f.shopId) : undefined,
     f.offerId ? eq(offers.id, f.offerId) : undefined,

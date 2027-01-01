@@ -206,6 +206,12 @@ test("[P4-09] a moderator edits the content cards and sees Stack the Gold read-o
   );
   await expect(game.getByRole("textbox")).toHaveCount(0);
   await expect(game.getByTestId("content-game-save")).toHaveCount(0);
+  // W7: the reviewers' sign-in is read-only too; its states: src/features/admin/content/review-access-card.test.tsx.
+  const reviewers = page.getByRole("region", { name: "Google Play reviewers" });
+  // One switch for the whole run: review-account.spec.ts turns it on for a while (KI-211), so both states are right here.
+  await expect(reviewers.getByTestId("review-access-state")).toHaveText(/^(Off|Open until .+)$/);
+  await expect(reviewers.getByTestId("review-access-read-only")).toBeVisible();
+  await expect(reviewers.getByRole("switch")).toHaveCount(0);
   await shootSizes(page, shoot, "moderator");
 });
 
@@ -270,6 +276,12 @@ test("[P5-14] an owner switches the Market off and on from the page, and a moder
   if ((await state.textContent()) === "off") await change("on");
   await change("off");
   await change("on");
+
+  // W7: this server holds a review code (server-env.ts), so an owner gets a working switch. review-account.spec.ts turns
+  // it on for a while, so both states are right; off and locked without a code: review-access-card.test.tsx.
+  const reviewers = page.getByTestId("review-access-card");
+  await expect(reviewers.getByRole("switch", { name: "Reviewers can sign in" })).toBeEnabled();
+  await expect(reviewers.getByTestId("review-access-state")).toHaveText(/^(Off|Open until .+)$/);
 
   const card = page.getByTestId("platform-switches");
   for (const [width, height] of SIZES) {

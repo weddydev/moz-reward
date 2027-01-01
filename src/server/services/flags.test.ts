@@ -30,6 +30,13 @@ describe("[P0-14] feature flag env override (FLAG_<KEY> wins over the DB)", () =
     expect(envOverride("ai_review_help", { FLAG_AI_REVIEW_HELP: "  " })).toBeUndefined();
   });
 
+  it("[P5-13] review_access can only be forced off (W7): true is ignored, anything else set is off", () => {
+    for (const raw of ["true", "1", "on", ""])
+      expect(envOverride("review_access", { FLAG_REVIEW_ACCESS: raw })).toBeUndefined();
+    for (const raw of ["false", "off", "maybe"])
+      expect(envOverride("review_access", { FLAG_REVIEW_ACCESS: raw })).toBe(false);
+  });
+
   it("reads only the variable for that key", () => {
     expect(envOverride("ai_review_help", { FLAG_GAME_REWARDS: "true" })).toBeUndefined();
     expect(FLAG_KEYS).toContain("ai_review_help");

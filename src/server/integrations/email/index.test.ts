@@ -129,3 +129,32 @@ describe("[P5-14] a mail that must not have its link tracked never goes through 
     expect(brevo.sent).toHaveLength(0);
   });
 });
+
+describe("[P5-13] W7 (A8): an .invalid address never reaches a real provider", () => {
+  const to = "play-review@mozrewards.invalid";
+
+  it("Resend and Brevo are handed nothing, and it isn't an error a job would retry", async () => {
+    for (const name of ["resend", "brevo"] as const) {
+      const [first, second] = [fake("ok"), fake("ok")];
+      const send = createEmailSender(
+        { name, provider: first },
+        { name: name === "resend" ? "brevo" : "resend", provider: second },
+      );
+      await send({ ...MESSAGE, to });
+      await send({ ...MESSAGE, to: "Someone <x@SHOP.INVALID>" });
+      expect([first.sent, second.sent]).toEqual([[], []]);
+    }
+    expect(JSON.stringify(logged.warn)).not.toContain("play-review");
+  });
+
+  it("local and test mail (smtp) still goes, and so does a real address that only looks like one", async () => {
+    const smtp = fake("ok");
+    await createEmailSender({ name: "smtp", provider: smtp })({ ...MESSAGE, to });
+    const resend = fake("ok");
+    await createEmailSender({ name: "resend", provider: resend })({
+      ...MESSAGE,
+      to: "a@invalid.example.com",
+    });
+    expect([smtp.sent.length, resend.sent.length]).toEqual([1, 1]);
+  });
+});

@@ -1,5 +1,6 @@
 import "server-only";
 import { sendStaffLockoutEmail } from "@/server/auth/lockout-email";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import { systemScope, type TenantScope } from "@/server/authz/scope";
 import { log } from "@/server/log";
 import { sendLoyaltyChangeNotices } from "@/server/notifications/loyalty-notice";
@@ -186,6 +187,9 @@ export async function timedSweep<T extends Record<string, number | boolean>>(
 /** Months of notifications and audit_logs partitions kept ahead (the health monitor alerts below 2). */
 export const PARTITION_MONTHS_AHEAD = 3;
 
+const isReviewPlayer = (scope: TenantScope): boolean =>
+  scope.kind === "customer" && scope.userId === REVIEW_USER_ID;
+
 export const HANDLERS: Handlers = {
   notifications: {
     publish: (payload) => deliverRealtime(payload),
@@ -338,12 +342,19 @@ export const HANDLERS: Handlers = {
       (await import("./fraud-referral")).screenReferralJob(payload, scope),
     "referral-flag": async (payload, _job, { scope }) =>
       (await import("./fraud-referral")).flagReferralJob(payload, scope),
+    // W7 (C-327): Google Play's review account raises no fraud flag or alert. Here, not in the game's own files.
     "game-flag": async (payload, _job, { scope }) =>
-      (await import("./game-flag")).flagGameScoreJob(payload, scope),
+      isReviewPlayer(scope)
+        ? { skipped: "review-account" }
+        : (await import("./game-flag")).flagGameScoreJob(payload, scope),
     "game-score-check": async (payload, _job, { scope }) =>
-      (await import("./fraud-game-score")).checkGameScorePattern(payload, scope),
+      isReviewPlayer(scope)
+        ? { skipped: "review-account" }
+        : (await import("./fraud-game-score")).checkGameScorePattern(payload, scope),
     "request-distance": async (payload, _job, { scope }) =>
-      (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
+      isReviewPlayer(scope)
+        ? { skipped: "review-account" }
+        : (await import("./fraud-request-distance")).flagRequestDistance(payload, scope),
     "flag-reverse": async (payload, job, { scope }) =>
       (await import("./fraud-actions")).runFlagAction("reverse", payload, scope, job),
     "flag-staff-suspend": async (payload, job, { scope }) =>

@@ -108,6 +108,12 @@ export const ALERT_KINDS = [
   "auth.password_reset_volume",
   /** P5-14 (rule 8): the 100th, the last until the oldest are a day old. Its own kind, never folded into the ones above. */
   "auth.password_reset_stopped",
+  // W7 (C-327): Google Play reviewers' sign-in: switched on, 10 failed tries in a day, turned off by 100, and a session
+  // left while it is off.
+  "auth.review_access_on",
+  "auth.review_failures",
+  "auth.review_stopped",
+  "auth.review_session",
   // New kinds go just above this line: tests/integration/alerts.test.ts raises them in list order (CI 47676721065).
   /** Sent once a day at most: the daily alert ceiling was reached; later alerts are in the log only. */
   "alert.ceiling",

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TURNSTILE_BYPASS_TOKEN } from "@/lib/turnstile";
 import { getAuth } from "@/server/auth/auth";
 import { MAGIC_LINK_LIMITS, checkMagicLinkRequest } from "@/server/auth/magic-link";
+import { REVIEW_EMAIL, REVIEW_SELLER_EMAIL } from "@/server/auth/review-account";
 import { SYNTHETIC_EMAIL } from "@/server/auth/synthetic-account";
 import { testOwnerDb as db } from "@/server/db/client";
 import { verifications } from "@/server/db/schema";
@@ -168,6 +169,24 @@ describe("[P0-06] magic-link over HTTP", () => {
     await requestLink(later);
     await latestEmailTo(later); // later mail arrived, so the refused ones would have too
     expect(await countEmailsTo(SYNTHETIC_EMAIL)).toBe(before);
+  });
+
+  it("[P5-13] W7: the review account and its seller get the identical answer and no email", async () => {
+    const other = testEmail("unknown-beside-review");
+    const expected = await (await requestLink(other)).text();
+    for (const email of [REVIEW_EMAIL, REVIEW_SELLER_EMAIL.toUpperCase()]) {
+      // Fixed addresses: earlier runs' requests must not use up their hourly limit, nor their mail count here.
+      const address = email.toLowerCase();
+      await limiterRedis().del(limiterKey(userKey("magic-link", emailKey(address))));
+      const before = await countEmailsTo(address);
+      const res = await requestLink(email);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe(expected);
+      const later = testEmail("after-review");
+      await requestLink(later);
+      await latestEmailTo(later); // later mail arrived, so the refused one would have too
+      expect(await countEmailsTo(address)).toBe(before);
+    }
   });
 
   it("sends a branded HTML + text email; the stored token is hashed, not the one in the link", async () => {

@@ -186,6 +186,8 @@ export function emailProvider(name: EmailProviderName, apiKey?: string): EmailPr
 type Named = { name: EmailProviderName; provider: EmailProvider };
 export type EmailSender = (message: EmailMessage) => Promise<{ via: EmailProviderName }>;
 
+const isUnmailable = (to: string): boolean => /\.invalid\.?>?\s*$/i.test(to);
+
 const reasonOf = (err: unknown): string =>
   err instanceof EmailProviderError ? err.reason : err instanceof Error ? err.name : "error";
 
@@ -198,6 +200,13 @@ const reasonOf = (err: unknown): string =>
  */
 export function createEmailSender(first: Named, second?: Named): EmailSender {
   return async (message) => {
+    // W7 (A8): `.invalid` can never receive mail (RFC 2606); handing one to a real provider only earns a bounce. Decided
+    // by the provider, not a setting: a deployed server can't run on smtp (env.ts), and local and test mail stays in
+    // Mailpit, where the tests' own addresses live. Not an error, so no job retries it.
+    if (first.name !== "smtp" && isUnmailable(message.to)) {
+      log().warn({ kind: message.kind }, "email to an .invalid address not sent");
+      return { via: first.name };
+    }
     const [primary, fallback] = [first, second].filter(
       (p): p is Named => p !== undefined && !(message.noTrackedLinks && TRACKS_LINKS.has(p.name)),
     );

@@ -5,9 +5,11 @@ import type { FeedCursor, NearCursor } from "@/lib/marketplace/cursor";
 import type { ListingStatus, SellerType } from "@/lib/marketplace/listing-fields";
 import type { Currency } from "@/lib/money";
 import type { UploadVariant } from "@/lib/uploads";
+import { REVIEW_USER_IDS } from "@/server/auth/review-account";
 import type { CustomerScope, PublicScope } from "@/server/authz/scope";
 import { listings, userBlocks } from "@/server/db/schema";
 import { type Executor, ownedBy, withScope } from "./_base";
+import { isReviewer, sellerOnViewersSide } from "./review-wall";
 
 /**
  * P4-01 step E: what buyers read of the marketplace, as the web role (moz_app) under a visitor's or a customer's
@@ -34,6 +36,7 @@ function live(scope: MarketReadScope): SQL {
     sql`${listings.expiresAt} > now()`,
     // IC-4: the Market is UK only; a listing in another currency (from before) is shown to nobody but its owner.
     sql`${listings.currency} = 'GBP'`,
+    sellerOnViewersSide(listings.sellerId, scope),
     sql`public.listing_seller_open(${listings.sellerId})`,
     ...(user ? [sql`NOT public.app_blocked_between(${user}::uuid, ${listings.sellerId})`] : []),
   ];
@@ -324,7 +327,10 @@ export async function readListingDetail(
 
 // ── blocks (customers only) ──────────────────────────────────────────────────────────────────────────────
 
-/** The user a block names: a listing's seller or a seller code's; null when unknown or the caller themself. */
+/**
+ * The user a block names: a listing's seller or a seller code's; null when unknown, the caller themself or across the
+ * review account's wall (W7), whose seal would otherwise answer a guessed id with an error.
+ */
 export async function readBlockTarget(
   scope: CustomerScope,
   ref: { listingId: string } | { sellerCode: string },
@@ -335,7 +341,8 @@ export async function readBlockTarget(
       sql`SELECT public.marketplace_block_target(${listingId}::uuid, ${code}::text) AS target`,
     ),
   );
-  return row?.target ?? null;
+  const target = row?.target ?? null;
+  return target && REVIEW_USER_IDS.includes(target) === isReviewer(scope) ? target : null;
 }
 
 /** The caller blocks `blockedId` (again: nothing changes). `user_blocks_limit` refuses a 501st. */

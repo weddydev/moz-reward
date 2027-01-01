@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import type { ShopId } from "@/lib/brand";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
+import { REVIEW_USER_ID } from "@/server/auth/review-account";
 import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
 import { currentPrincipal, loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
@@ -18,6 +19,7 @@ import { testOwnerDb as db } from "@/server/db/client";
 import { adminViewSessions, sessions, shops } from "@/server/db/schema";
 import { type AppErrorCode, isAppError } from "@/server/errors";
 import { openViewSession } from "@/server/repos/view-as";
+import { ensureReviewAccount } from "@/server/testing/review";
 import { makeAdmin, makeShop, makeStaff, makeUser } from "../fixtures/factories";
 
 export const ROLES = [
@@ -38,6 +40,8 @@ export const ROLES = [
   // changes nothing an action or route allows: each expects exactly what its admin role expects without one.
   "admin_owner_viewing",
   "admin_support_viewing",
+  // W7 (C-327): Google Play's review account. Every entry refuses it, whatever its `allow` says, except REVIEW_MAY.
+  "review_account",
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -46,6 +50,48 @@ export const VIEWING_AS: Partial<Record<Role, Role>> = {
   admin_owner_viewing: "admin_owner",
   admin_support_viewing: "admin_support",
 };
+
+/**
+ * W7 (A4): the entries the review account gets through, each on its own rows only. A new action or route is refused for
+ * it without a line here; the allowed actions that name a target aim at another shop in the matrix, so they are refused
+ * too (their own-target side: `tests/integration/review-actions.test.ts`).
+ */
+const REVIEW_MAY: ReadonlySet<string> = new Set([
+  "moreListingsAction",
+  "nearListingsAction",
+  "createListingAction",
+  "editListingAction",
+  "renewListingAction",
+  "markListingSoldAction",
+  "deleteListingAction",
+  "setListingPhoneHiddenAction",
+  "startGameAction",
+  "submitGameScoreAction",
+  "POST /api/market/uploads",
+  "POST /api/market/uploads/submit",
+  "GET /api/market/uploads/state",
+  "GET /api/market/uploads/preview",
+  "moreOffersAction",
+  "nearMeAction",
+  "showClaimCodeAction",
+  "createRedeemCodeAction",
+  "redeemCodeStatusAction",
+  "markNotificationReadAction",
+  "markAllNotificationsReadAction",
+  "subscribePush",
+  "pushRestorable",
+  "unsubscribePush",
+  "GET /api/me/member-qr",
+  "GET /api/me/wallet-snapshot",
+  "POST /api/me/celebration",
+  "GET /api/sse/me",
+  // An emailed link's token is the credential, not the session; no mail goes to the review account.
+  "POST /api/account/recovery/confirm",
+  "POST /api/account/recovery/cancel",
+  "POST /api/data-export",
+  "GET /api/email/weekly-unsubscribe",
+  "POST /api/email/weekly-unsubscribe",
+]);
 
 export type World = {
   /** The shop the action targets ("own shop"). */
@@ -147,6 +193,8 @@ async function buildWorld(): Promise<World> {
     makeShop({ name: "Authz A" }),
     makeShop({ name: "Authz B" }),
   ]);
+  // Every test file starts on emptied tables (`setup.integration.ts`), so the migration's review rows are gone too.
+  await ensureReviewAccount();
   const user = async () => (await makeUser()).id;
 
   const ids = {
@@ -192,6 +240,7 @@ async function buildWorld(): Promise<World> {
       admin_owner_no_mfa: await principalFor(admins.owner!, false),
       admin_owner_viewing: await viewingPrincipal(viewers.owner, "owner", shopA.id),
       admin_support_viewing: await viewingPrincipal(viewers.support, "support", shopA.id),
+      review_account: await principalFor(REVIEW_USER_ID, false),
     },
   };
 }
@@ -224,13 +273,22 @@ export function authzMatrix(
 ) {
   describe(`[P0-07] authz: ${actionName}`, () => {
     for (const role of ROLES) {
-      const expected = spec.allow.includes(VIEWING_AS[role] ?? role) ? "allow" : "deny";
+      const allowed =
+        role === "review_account"
+          ? REVIEW_MAY.has(actionName)
+          : spec.allow.includes(VIEWING_AS[role] ?? role);
+      const expected = allowed ? "allow" : "deny";
       it(`${role} → ${expected}`, async () => {
         const w = await world();
         await ensureViewing(w, role);
         const result = await runAsPrincipal(w.principals[role], () => spec.run(w));
         expect(
-          matrixVerdict(expected, result, allowCodesFor(spec.allowCodes, role)),
+          matrixVerdict(
+            expected,
+            result,
+            // Allowed as a customer is: it may meet what a customer may.
+            allowCodesFor(spec.allowCodes, role === "review_account" ? "customer" : role),
+          ),
           JSON.stringify(result),
         ).toBeNull();
       });

@@ -1,6 +1,7 @@
 import "server-only";
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { WEEKLY_EMAIL_STATES, type WeeklyEmailWeek } from "@/lib/weekly-owner-email";
+import { REVIEW_SHOP_ID } from "@/server/auth/review-account";
 import type { SystemScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { withScope } from "./_base";
@@ -36,7 +37,7 @@ export async function weeklyEmailShopsPage(
   const rows = await withScope(scope, (q) =>
     q.execute<{ id: string }>(sql`
       SELECT s.id FROM shops s
-       WHERE s.status IN (${STATES}) AND s.weekly_email
+       WHERE s.status IN (${STATES}) AND s.weekly_email AND s.id <> ${REVIEW_SHOP_ID}::uuid
          ${page.after ? sql`AND s.id > ${page.after}::uuid` : sql``}
          ${page.shopIds ? sql`AND s.id = ANY (${sql.param(page.shopIds)}::uuid[])` : sql``}
        ORDER BY s.id

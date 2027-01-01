@@ -3,12 +3,14 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { POST as revealRoute } from "@/app/api/market/reveal/route";
 import { newId } from "@/lib/id";
 import type { ActionResult } from "@/server/actionTemplate";
+import { REVIEW_LISTING_IDS } from "@/server/auth/review-account";
 import { loadPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { customerProfiles, listings, userBlocks } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { sealField } from "@/server/security/field-crypto";
 import { fieldKeyring, listingPhoneContext } from "@/server/security/field-keys";
+import { sealSampleNumbers } from "@/server/services/review-numbers";
 import { makeCustomerProfile, makeUser } from "@/server/testing/factories";
 import { authzMatrix, world } from "./harness";
 
@@ -110,6 +112,26 @@ async function customer(adult: boolean) {
   });
   return { id: u.id, run: (req: Request) => runAsPrincipal(principal, () => revealRoute(req)) };
 }
+
+it("[P5-13] W7: a sample listing's number is the review account's alone; a real listing's is refused to it", async () => {
+  const w = await world();
+  await sealSampleNumbers(db());
+  const sample = REVIEW_LISTING_IDS[0] ?? "";
+  const reviewer = (id: string) =>
+    runAsPrincipal(w.principals.review_account ?? null, () => revealRoute(post(id)));
+  expect(await answer(await reviewer(sample))).toMatchObject({
+    ok: true,
+    data: { e164: "+447700900123" },
+  });
+  const buyer = await customer(true);
+  expect(await answer(await buyer.run(post(sample)))).toMatchObject({
+    error: { code: "NOT_FOUND" },
+  });
+  expect(await answer(await reviewer(await liveListing(buyer.id)))).toMatchObject({
+    status: 403,
+    error: { code: "FORBIDDEN" },
+  });
+});
 
 it("[P4-03] visitor → 401 with a sign-in link back to the listing", async () => {
   const id = await liveListing((await customer(true)).id);

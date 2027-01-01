@@ -16,6 +16,7 @@ import { addDays, shopDate } from "@/lib/time";
 import {
   type AdminScope,
   type CustomerScope,
+  type PublicScope,
   publicScope,
   type ShopReadScope,
 } from "@/server/authz/scope";
@@ -211,8 +212,10 @@ export async function readShopLanding(
   today: string,
   /** The moment the reward preview resolves the programme version at (cached with the rest for 60 s). */
   now: Date = new Date(),
+  /** W7: the review account's own scope, whose answer is never cached; everybody else reads as the public. */
+  scope: PublicScope | CustomerScope = PUBLIC_LANDING_READ,
 ): Promise<ShopLandingData> {
-  return withScope(PUBLIC_LANDING_READ, async (q) => {
+  return withScope(scope, async (q) => {
     const [row] = await q
       .select({
         id: shops.id,

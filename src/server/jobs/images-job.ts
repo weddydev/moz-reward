@@ -19,8 +19,8 @@ export function runImageJob(
 }
 
 /** P3-04: `images:offer-banner`, rendered in its own process, then the same image thread. */
-export async function renderBanner(spec: BannerSpec): Promise<Buffer> {
-  const [png] = await renderBannerPngs({ renders: [{ kind: "banner", spec }] });
+export async function renderBanner(spec: BannerSpec, timeoutMs?: number): Promise<Buffer> {
+  const [png] = await renderBannerPngs({ renders: [{ kind: "banner", spec }] }, timeoutMs);
   if (!png) throw new Error("banner render returned nothing");
   return png;
 }

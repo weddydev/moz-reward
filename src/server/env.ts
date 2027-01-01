@@ -366,6 +366,11 @@ export const serverEnvSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
+    /**
+     * W7 (C-327): SHA-256 (hex) of the Google Play reviewers' code. Unset or malformed = their sign-in is off; a bad
+     * value is only logged at boot (`reviewCodeProblem`), never a reason not to start.
+     */
+    REVIEW_CODE_SHA256: optional,
     /** Release tag (git SHA, set by the deploy in P0-15): on every Sentry event. Not SENTRY_*: the browser SDK contains that name. */
     APP_RELEASE: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(64).optional()),
     /** Share of error events sent (0–1). Errors stay under ~4,000/month with this and the per-process cap. */

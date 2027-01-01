@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { isPortalPath } from "@/features/portal/routes";
 import { MAP_PAGE_PATHS, MAP_TILES } from "@/lib/map-tiles";
 import { FORGOT_PASSWORD_PATH, RESET_PASSWORD_PATH } from "@/lib/password-reset";
+import { REVIEW_SIGN_IN_PAGE_PATH } from "@/lib/review-access";
 import { UPLOAD_PAGE_PATHS } from "@/lib/uploads";
 import {
   WEEKLY_UNSUBSCRIBE_API_PATH,
@@ -38,6 +39,7 @@ import { colourTokens } from "@/styles/tokens";
  * - The weekly email unsubscribe page and endpoint (their URL carries a signed token): `Cache-Control: private,
  *   no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex` (plan weekly-unsubscribe §7). The same for
  *   the forgotten password pages (P5-14; their link's token is in the fragment, which never gets here).
+ * - The Google reviewers' sign-in page (W7): `Cache-Control: private, no-store` and `X-Robots-Tag: noindex`.
  */
 export const SIGN_OUT_PATH = "/api/auth/sign-out";
 
@@ -52,6 +54,10 @@ const EMAILED_LINK_PATHS: ReadonlySet<string> = new Set([
 /** The unsubscribe page and endpoint and the password link pages, with or without a trailing slash. */
 const isEmailedLinkPath = (pathname: string): boolean =>
   EMAILED_LINK_PATHS.has(pathname.replace(/\/+$/, ""));
+
+/** The Google reviewers' sign-in page (W7): not indexed, never stored. No `no-referrer`: its POST must carry an Origin. */
+const isReviewSignInPath = (pathname: string): boolean =>
+  pathname.replace(/\/+$/, "") === REVIEW_SIGN_IN_PAGE_PATH;
 
 function requestId(request: NextRequest, trustedProxy: string): string {
   const incoming = request.headers.get("x-request-id");
@@ -175,6 +181,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (isEmailedLinkPath(pathname) || isEmailedLinkPath(routed)) {
     response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Robots-Tag", "noindex");
+  }
+  if (isReviewSignInPath(pathname) || isReviewSignInPath(routed)) {
+    response.headers.set("Cache-Control", "private, no-store");
     response.headers.set("X-Robots-Tag", "noindex");
   }
   if (pathname === SIGN_OUT_PATH && request.method === "POST") {

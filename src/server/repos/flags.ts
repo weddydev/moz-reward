@@ -1,6 +1,6 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
-import type { AdminScope, Scope } from "@/server/authz/scope";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { AdminScope, AuthScope, Scope } from "@/server/authz/scope";
 
 /** Flag reads never need an admin scope (C-34: admin reads go through adminRead). */
 type FlagReadScope = Exclude<Scope, AdminScope>;
@@ -21,6 +21,25 @@ export async function findFlagEnabled(
     q.select({ enabled: featureFlags.enabled }).from(featureFlags).where(eq(featureFlags.key, key)),
   );
   return row?.enabled;
+}
+
+/** One flag's stored value, when it was last set and by whom (the review sign-in's switch runs out, W7). */
+export async function findFlagSetting(
+  scope: FlagReadScope,
+  key: string,
+): Promise<(StoredFlag & { updatedAt: Date; updatedBy: string | null }) | undefined> {
+  const [row] = await withScope(scope, (q) =>
+    q
+      .select({
+        enabled: featureFlags.enabled,
+        updatedAt: featureFlags.updatedAt,
+        updatedBy: featureFlags.updatedBy,
+        version: VERSION,
+      })
+      .from(featureFlags)
+      .where(eq(featureFlags.key, key)),
+  );
+  return row;
 }
 
 /** Some flags' stored values with their versions; a flag with no row is absent. */
@@ -86,4 +105,33 @@ export async function upsertFlag(
     tx,
   );
   return row?.version;
+}
+
+/**
+ * W7 (C-327, A6): the identity layer turns `review_access` off, only as it was set at `setAt` (an admin owner's later
+ * change stays). RLS lets moz_auth write nothing else here: this row, off, in nobody's name (0169).
+ */
+export async function stopReviewAccess(
+  scope: AuthScope,
+  setAt: Date,
+  tx: Transaction,
+): Promise<boolean> {
+  const rows = await withScope(
+    scope,
+    (q) =>
+      q
+        .update(featureFlags)
+        .set({ enabled: false, updatedBy: null })
+        .where(
+          and(
+            eq(featureFlags.key, "review_access"),
+            eq(featureFlags.enabled, true),
+            // The driver's dates hold milliseconds, the column microseconds.
+            sql`date_trunc('milliseconds', ${featureFlags.updatedAt}) = ${setAt.toISOString()}::timestamptz`,
+          ),
+        )
+        .returning({ key: featureFlags.key }),
+    tx,
+  );
+  return rows.length > 0;
 }

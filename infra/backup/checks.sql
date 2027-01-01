@@ -85,7 +85,7 @@ SELECT pg_temp.backup_check('definer-functions',
          -- moz_blocks only the two-way block check and moz_listing only the listing admission and the marketplace's
          -- read definers (P4-01) and the category editor's in-use counts (P4-09); moz_reveal only the number reveal and moz_age only the 18+ confirmation (P4-03);
          -- moz_moderation only moderation's report, decision, appeal and queue definers (P4-04);
-         -- moz_deletion_start only a customer's own deletion start (P5-01); the break-glass seal's
+         -- moz_deletion_start only a customer's own deletion start (P5-01) and the review account's content (W7); the break-glass seal's
          -- is_break_glass_user (moz_admin_team) and break_glass_forget_devices (moz_admin_2fa_reset) (P5-07).
          count(*) > 0 AND count(*) FILTER (WHERE NOT (pg_get_userbyid(proowner) = 'moz_rls'
            OR (pg_get_userbyid(proowner) = 'moz_partitions'
@@ -143,9 +143,11 @@ SELECT pg_temp.backup_check('definer-functions',
            OR (pg_get_userbyid(proowner) = 'moz_moderation'
                AND proname IN ('listings_enqueue', 'private_offer_flags_enqueue', 'moderation_report',
                                'moderation_decide', 'moderation_appeal', 'moderation_appeal_decide',
-                               'moderation_own_actions', 'moderation_open_on_sight'))
+                               'moderation_own_actions', 'moderation_open_on_sight',
+                               'review_report_subject', 'review_photo_enqueue'))
            OR (pg_get_userbyid(proowner) = 'moz_file_state' AND proname = 'file_jobs_failed')
-           OR (pg_get_userbyid(proowner) = 'moz_deletion_start' AND proname = 'customer_deletion_start'))) = 0,
+           OR (pg_get_userbyid(proowner) = 'moz_deletion_start'
+               AND proname IN ('customer_deletion_start', 'review_content_refresh', 'review_content_clean')))) = 0,
          count(*) || ' SECURITY DEFINER functions, owners: ' || string_agg(DISTINCT pg_get_userbyid(proowner), ', '))
   FROM pg_proc
  WHERE pronamespace = 'public'::regnamespace AND prosecdef;

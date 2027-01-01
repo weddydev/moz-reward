@@ -32,7 +32,7 @@ import { readSetting } from "@/server/services/content-settings";
 import { joinAsks } from "@/server/services/join";
 import { loadSavedIds, loadShopOffers } from "@/server/services/offers-feed";
 import { reviewHelpFor } from "@/server/services/review-help";
-import { loadShopLanding } from "@/server/services/shop-landing";
+import { loadShopLandingFor } from "@/server/services/shop-landing";
 import { readJoinableShop, readPageShop, shopPageTitle } from "@/server/services/shop-page";
 import type { Metadata } from "next";
 
@@ -99,7 +99,7 @@ export default async function ShopPage({
   if (shop) {
     if (!member) return <PortalNotFound portal="customer" />;
     const [landing, referralBonus, inviteCode, askOffers] = await Promise.all([
-      loadShopLanding(shop.shopCode),
+      loadShopLandingFor(scope, shop.shopCode),
       readReferralBonus(scope, shopId),
       readOwnReferralCode(scope, shopId),
       listOwnOffersPromptShops(scope, { limit: 1, shopId }),

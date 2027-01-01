@@ -42,6 +42,7 @@ import type * as RateLimit from "@/server/security/rate-limit";
 import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import type * as Turnstile from "@/server/security/turnstile";
 import { TEST_PASSWORD } from "../fixtures/auth";
+import { mailableEmail } from "../fixtures/auth";
 import {
   fakeEmail,
   makeAdmin,
@@ -193,11 +194,11 @@ async function withTotp(userId: string): Promise<void> {
     .values({ userId, secret: "unused-in-these-tests", backupCodes: "unused", verified: true });
   await db().update(users).set({ twoFactorEnabled: true }).where(eq(users.id, userId));
 }
-async function member(role: "owner" | "staff" = "staff", totp = true) {
+async function member(role: "owner" | "staff" = "staff", totp = true, email = fakeEmail("user")) {
   const shop = await makeShop({ name: `Kettle ${newId().slice(-8)}` });
   const owner = role === "staff" ? await makeUser({ name: "Olivia Owner" }) : null;
   if (owner) await makeStaff(shop.id, owner.id, "owner");
-  const user = await makeUser({ name: "Sam Staff" });
+  const user = await makeUser({ name: "Sam Staff", email });
   await makeStaff(shop.id, user.id, role);
   if (totp) await withTotp(user.id);
   return { shop, owner, user };
@@ -592,7 +593,7 @@ describe("[P5-14] the link's mail", () => {
   it.each(["http-500", "http-429"])(
     "Resend fails (%s): nothing goes through Brevo, the asker's answer is the same, and a retry sends a fresh link",
     async (why) => {
-      const { user } = await member();
+      const { user } = await member("staff", true, mailableEmail("resend-fails"));
       const spies = (["info", "warn", "error"] as const).map((level) => vi.spyOn(log(), level));
       hooks.resendFails = why;
       expect(await askAndRespond(user.email)).toEqual(await askAndRespond(fakeEmail("nobody")));

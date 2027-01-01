@@ -184,7 +184,7 @@ export type SeedOffer = {
 };
 
 /** A ready banner with a real file behind it (the feed is shared: any spec may load it). */
-async function storedBanner(shopId: string): Promise<string> {
+export async function storedBanner(shopId: string): Promise<string> {
   const { default: sharp } = await import("sharp");
   const id = await makeOfferBanner(shopId);
   const [row] = await db()

@@ -2,8 +2,12 @@
 
 import { z } from "zod";
 import { FLAG_STOP } from "@/lib/flag-switches";
+import { REVIEW_ACCESS_WHY } from "@/lib/review-access";
 import { defineAction } from "@/server/actionTemplate";
+import { reviewAccessBlock } from "@/server/auth/review-access";
+import { reviewSwitchSet } from "@/server/auth/review-switch";
 import { requireAdminRole } from "@/server/authz";
+import { AppError } from "@/server/errors";
 import { requestLogger } from "@/server/log";
 import { FLAG_KEYS, type FlagChange, setFlag } from "@/server/services/flags";
 
@@ -37,6 +41,9 @@ export const setFeatureFlag = defineAction({
     meta: { from, to: enabled },
   }),
   handler: async ({ key, enabled, base }, scope, { tx, afterCommit, requestId }) => {
+    // W7: a switch stored on where nobody can sign in would open by itself once the code arrives, so it isn't stored.
+    const block = key === "review_access" && enabled ? reviewAccessBlock() : null;
+    if (block) throw new AppError("CONFLICT", `It can't be turned on. ${REVIEW_ACCESS_WHY[block]}`);
     const result = await setFlag(scope, { key, enabled, base }, tx);
     afterCommit(() => {
       requestLogger(requestId, { action: "flags.set" }).info(
@@ -44,6 +51,7 @@ export const setFeatureFlag = defineAction({
         "feature flag changed",
       );
     });
+    if (key === "review_access") afterCommit(() => reviewSwitchSet(enabled, scope.userId));
     return result;
   },
 });

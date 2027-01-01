@@ -7,7 +7,7 @@ import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute } from "@/server/portal/gate";
 import { loadOfferDetail, loadSavedIds } from "@/server/services/offers-feed";
 import { loadClaimPanel, loadOwnPrivateOffer } from "@/server/services/own-offers";
-import { loadShopLanding } from "@/server/services/shop-landing";
+import { loadShopLandingFor } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Offer", robots: { index: false, follow: false } };
@@ -43,7 +43,7 @@ export default async function Offer({
       />
     );
   const [landing, savedIds, claim] = await Promise.all([
-    loadShopLanding(offer.shopCode),
+    loadShopLandingFor(viewer, offer.shopCode),
     loadSavedIds(viewer, [offer, ...offer.more]),
     viewer ? loadClaimPanel(viewer, offer.id) : null,
   ]);

@@ -72,6 +72,7 @@ import { relayShopRealtime } from "@/server/testing/realtime";
 import { seedRecap, userRewards } from "@/server/testing/recaps";
 import { expireLiveRedeemCodes } from "@/server/testing/redemptions";
 import { runReferralScreens, setReferralBonus } from "@/server/testing/referrals";
+import { closeReviewAccess, refreshReviewContentNow } from "@/server/testing/review";
 import { allowReviewHelp } from "@/server/testing/review-help";
 import { seedRouteStats } from "@/server/testing/route-stats";
 import { forgetStaffResets, runStaffResetMail } from "@/server/testing/staff-second-factor";
@@ -1118,6 +1119,13 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
     case "route-stats":
       // P5-12 (C-305): a few access-log lines through the real ingest (the E2E server runs no worker).
       return NextResponse.json(await seedRouteStats());
+    case "review-content":
+      // W7 part 5: the review shop's offers, stamps and Drop, as the health tick keeps them (no worker in E2E).
+      await refreshReviewContentNow();
+      return NextResponse.json({ ok: true });
+    case "review-close":
+      await closeReviewAccess();
+      return NextResponse.json({ ok: true });
     case "reset-fakes":
       fakePushSink.reset();
       return NextResponse.json({ ok: true });

@@ -1,5 +1,7 @@
 import "server-only";
 import { stat, statfs } from "node:fs/promises";
+import { reviewSwitch, reviewSwitchOn } from "@/server/auth/review-access";
+import { REVIEW_SESSION_MAX_MS, REVIEW_USER_ID } from "@/server/auth/review-account";
 import { systemScope } from "@/server/authz/scope";
 import { cacheRedis } from "@/server/cache";
 import { env } from "@/server/env";
@@ -29,8 +31,13 @@ import {
 } from "@/server/repos/ops";
 import { staleOutbox } from "@/server/repos/outbox";
 import { partitionMonthsAhead } from "@/server/repos/partitions";
-import { deleteStaleSyntheticSessions } from "@/server/repos/sessions";
+import {
+  deleteReviewSessionsUpTo,
+  deleteStaleSyntheticSessions,
+  deleteUserSessions,
+} from "@/server/repos/sessions";
 import { limiterRedis } from "@/server/security/rate-limit";
+import { cleanReviewContent, refreshReviewContent } from "@/server/services/review-content";
 import { getQueue } from "./queues";
 import { HEARTBEAT_NAME, QUEUE_NAMES } from "./registry";
 import type { Redis } from "ioredis";
@@ -301,6 +308,40 @@ export async function collectHealth(deps: MonitorDeps = {}): Promise<HealthSnaps
   };
 }
 
+/**
+ * A session found this soon after the switch went off is an ordinary switch-off or expiry that this tick got to first.
+ * Half a minute over the tick's own interval, so a late tick raises nothing either.
+ */
+const REVIEW_JUST_CLOSED_MS = HEALTH_INTERVAL_MS + 30_000;
+
+/** W7 (C-327): switched off or run out → every review session goes; on → those past 2 hours. */
+async function endReviewSessions(
+  now: Date,
+): Promise<{ ended: number; closed: boolean; justClosed: boolean }> {
+  const state = await reviewSwitch(now.getTime());
+  if (state.on) {
+    const before = new Date(now.getTime() - REVIEW_SESSION_MAX_MS);
+    return {
+      ended: await deleteReviewSessionsUpTo(SCOPE, before),
+      closed: false,
+      justClosed: false,
+    };
+  }
+  return {
+    ended: await deleteUserSessions(SCOPE, REVIEW_USER_ID),
+    closed: true,
+    justClosed:
+      state.since !== null && now.getTime() - state.since.getTime() <= REVIEW_JUST_CLOSED_MS,
+  };
+}
+
+/** W7 part 3b (C-327): on → the review account's dated content is kept current; off → what a reviewer left goes. */
+async function keepReviewContent(): Promise<void> {
+  if (await reviewSwitchOn()) return refreshReviewContent(SCOPE);
+  const rows = await cleanReviewContent(SCOPE);
+  if (rows > 0) log().info({ rows }, "what the Play reviewers left deleted");
+}
+
 /** One monitor run. Never throws: a failing step is logged and the rest still runs. */
 export async function healthTick(deps: MonitorDeps = {}): Promise<{
   snapshot: HealthSnapshot;
@@ -334,12 +375,35 @@ export async function healthTick(deps: MonitorDeps = {}): Promise<{
         log().error({ err }, "stale synthetic-check sessions not deleted");
       });
   }
+  // Before the review steps: making their offer banner can take half a minute, and the monitor is alive all the same.
   if (snapshot.redis.ok) {
     await redis()
       .set(monitorKey(), snapshot.takenAt, "PX", MONITOR_STALE_MS)
       .catch((err: unknown) => {
         log().warn({ err }, "health monitor liveness not stored");
       });
+  }
+  if (snapshot.db.ok) {
+    await endReviewSessions(new Date(snapshot.takenAt))
+      .then(async ({ ended, closed, justClosed }) => {
+        if (ended === 0) return;
+        log().warn({ sessions: ended, closed }, "review sessions past their time deleted");
+        // Switching off ends them itself, so one still here later is worth a look. Gone now: one alert, not one a minute.
+        if (!closed || justClosed) return;
+        const kind = "auth.review_session" as const;
+        const result = await alerter.raise({
+          kind,
+          category: "security",
+          detail: { sessions: ended },
+        });
+        raised.push({ kind, result });
+      })
+      .catch((err: unknown) => {
+        log().error({ err }, "review sessions past their time not deleted");
+      });
+    await keepReviewContent().catch((err: unknown) => {
+      log().error({ err }, "review content not kept");
+    });
   }
   return { snapshot, raised };
 }

@@ -15,7 +15,7 @@ import { readEmailCounts } from "@/server/ops/usage";
 import { transaction } from "@/server/repos/_base";
 import { limiterRedis } from "@/server/security/rate-limit";
 import { makeShop, makeStaff, makeUser } from "@/server/testing/factories";
-import { testEmail } from "../fixtures/auth";
+import { mailableEmail, testEmail } from "../fixtures/auth";
 import { countEmailsTo, latestEmailTo } from "../support/mailpit";
 
 const APP = env().APP_URL;
@@ -79,7 +79,7 @@ describe("[P2-11] a registry template through the real budget counter (redis-que
       if (/api\.resend\.com/.test(url)) return new Response("{}", { status: 429 });
       return realFetch(input, init);
     });
-    const to = testEmail("failover-template");
+    const to = mailableEmail("failover-template");
     const deliver = createEmailSender(
       { name: "resend", provider: emailProvider("resend", "re_test") },
       { name: "smtp", provider: emailProvider("smtp") },

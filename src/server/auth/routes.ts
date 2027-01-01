@@ -20,6 +20,11 @@ export const ALLOWED_AUTH_ROUTES: readonly AllowedRoute[] = [
   { method: ["POST"], path: "/sign-out", why: "sign out" },
   { method: ["POST"], path: "/sign-in/email", why: "staff/admin password sign-in" },
   { method: ["POST"], path: "/sign-in/magic-link", why: "customer email link request" },
+  {
+    method: ["POST"],
+    path: "/sign-in/review",
+    why: "Google Play reviewers' sign-in (W7, review-sign-in.ts): 404 unless review_access is on",
+  },
   { method: ["POST"], path: "/sign-in/social", why: "Google sign-in start" },
   { method: ["GET", "POST"], path: "/callback/:id", why: "OAuth callback (Google)" },
   { method: ["POST"], path: "/two-factor/enable", why: "staff TOTP enrolment" },

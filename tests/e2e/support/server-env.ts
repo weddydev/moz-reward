@@ -1,8 +1,16 @@
+import { createHash } from "node:crypto";
+
 /**
  * Loaded by playwright.config (compiled as CommonJS), so it must not import server or migration code.
  * The E2E server runs beside `pnpm dev` (3000) on its own port, build folder and database.
  */
 export const E2E_PORT = 3100;
+
+/**
+ * W7 (C-327): the Google reviewers' code on the E2E server only, in the real one's shape (32 base62 characters). Made
+ * up and public: the server holds its SHA-256, and the sign-in stays closed until a spec turns the switch on.
+ */
+export const E2E_REVIEW_CODE = "E2eReviewSignInCodeForTestsOnly1";
 
 /**
  * The E2E browsers' UI language (KI-361). Chromium formats native date and time inputs (`dd/mm/yyyy`, 24h) by its UI
@@ -70,6 +78,7 @@ export function e2eServerEnv(): Record<string, string> {
     // shell and its visual baselines are the same in every spec; a spec never switches it.
     FLAG_MARKETPLACE: "true",
     REDIS_KEY_PREFIX: "e2e:",
+    REVIEW_CODE_SHA256: createHash("sha256").update(E2E_REVIEW_CODE).digest("hex"),
     // As behind Caddy: the client IP is the right-most X-Forwarded-For hop, which every test sets to its own
     // address (support/test.ts), so per-IP limits run as on staging instead of being skipped for "local".
     TRUSTED_PROXY: "caddy",

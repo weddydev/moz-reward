@@ -105,7 +105,9 @@ const APP_SECRETS = {
 
 /** Secrets per role. `stagingRequired` keys are written on staging only and never on production. */
 const SECRET_KEYS = {
-  web: APP_SECRETS,
+  // W7 (docs/plans/review-account.md A3): the SHA-256 of the Play reviewers' code; the worker reads only the switch. Unset
+  // or malformed = their sign-in is off. A malformed one is sent as it is, so the web's boot log says why; the deploy goes on.
+  web: { ...APP_SECRETS, optional: [...APP_SECRETS.optional, "REVIEW_CODE_SHA256"] },
   // The staging release seeds demo accounts in the worker container (C-38). The VAPID pair (P3-07, SECURITY §7):
   // the worker alone signs Web Push; the web process subscribes with the public key built into the client and its
   // boot refuses the private key (src/server/boot.ts `vapidKeyProblem`).
@@ -168,7 +170,7 @@ export function buildBackup(suffix, secrets) {
   const get = (name) => {
     const value = secrets[name] ?? "";
     if (value === "") throw new Error(`${name}_${suffix} is not set`);
-    if (UNSAFE.test(value)) throw new Error(`${name}_${suffix} has a newline or single quote`);
+    refuseUnsafe(`${name}_${suffix}`, value);
     return value;
   };
   if (R2_BACKUP_SECRETS.some((name) => (secrets[name] ?? "") !== "")) {
@@ -202,7 +204,16 @@ export function parseConfig(text) {
   return out;
 }
 
-const UNSAFE = /[\r\n']/;
+/**
+ * Refuses what would break the host's env file, where each value stands in single quotes: a line break, a quote, or a
+ * backslash at the end (Compose reads 'abc\' as an escaped quote, so the value would swallow the next line).
+ * @param {string} name
+ * @param {string} value
+ */
+function refuseUnsafe(name, value) {
+  if (/[\r\n']/.test(value)) throw new Error(`${name} has a newline or single quote`);
+  if (value.endsWith("\\")) throw new Error(`${name} ends in a backslash`);
+}
 
 /**
  * IC-1: SHOP_COUNTRIES as the app's boot takes it (src/lib/countries.ts `isCountryList`; this file runs without the app's
@@ -237,7 +248,6 @@ function siteAccessLines(suffix, config, secrets) {
     .map((entry) => entry.trim())
     .filter(Boolean);
   if (entries.length === 0) throw new Error(`${name} is not set (SITE_ACCESS is private)`);
-  if (UNSAFE.test(list)) throw new Error(`${name} has a newline or single quote`);
   if (!entries.every((entry) => EMAIL.test(entry)))
     throw new Error(`${name} has an entry that is not an email address (commas between them)`);
   return ["SITE_ACCESS=private", `${ACCESS_LIST}=${list}`];
@@ -247,9 +257,10 @@ function siteAccessLines(suffix, config, secrets) {
 const KEY_PREFIXES = { resend: ["Resend", "re_"], brevo: ["Brevo", "xkeysib-"] };
 
 /**
- * A value pasted wrongly (P5-14): a dashboard's asterisks, a provider's key under another name, or an ALERT_EMAILS the
- * app's boot refuses (src/server/env.ts). Every secret of the job is checked whichever role is built, so the first
- * role already stops the deploy, with nothing sent. Errors name the secret, never its value.
+ * A value pasted wrongly (P5-14): a dashboard's asterisks, a provider's key under another name, a character that
+ * breaks the host's env file (`refuseUnsafe`), or an ALERT_EMAILS the app's boot refuses (src/server/env.ts). Every
+ * secret of the job is checked whichever role is built, so the first role already stops the deploy, with nothing
+ * sent. Errors name the secret, never its value.
  * @param {string} suffix
  * @param {Map<string, string>} config
  * @param {Readonly<Record<string, string | undefined>>} secrets
@@ -270,6 +281,7 @@ function refuseWrongPaste(suffix, config, secrets) {
     for (const [provider, [label, prefix]] of Object.entries(KEY_PREFIXES))
       if (bare.startsWith(prefix) && providerOf[key] !== provider)
         throw new Error(`${key}_${suffix} is a ${label} key, which belongs under another name`);
+    refuseUnsafe(`${key}_${suffix}`, value);
   }
   const alerts = (secrets.ALERT_EMAILS ?? "").split(",").map((entry) => entry.trim());
   if (!alerts.filter(Boolean).every((entry) => EMAIL.test(entry)))
@@ -297,7 +309,7 @@ export function buildEnv(env, role, config, secrets) {
   for (const key of CONFIG_KEYS[role]) {
     const value = config.get(key);
     if (value === undefined) continue;
-    if (UNSAFE.test(value)) throw new Error(`settings: ${key} has a newline or single quote`);
+    refuseUnsafe(`settings: ${key}`, value);
     if (key === "SHOP_COUNTRIES" && !countryListOk(value))
       throw new Error("settings: SHOP_COUNTRIES must be a comma list of SA, IN, PK");
     lines.push(`${key}=${value}`);
@@ -320,7 +332,6 @@ export function buildEnv(env, role, config, secrets) {
       if (required.includes(key)) throw new Error(`${key}_${suffix} is not set`);
       continue;
     }
-    if (UNSAFE.test(value)) throw new Error(`${key}_${suffix} has a newline or single quote`);
     lines.push(`${key}=${value}`);
   }
   return `${lines.join("\n")}\n`;

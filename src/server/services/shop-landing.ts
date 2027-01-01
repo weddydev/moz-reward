@@ -2,8 +2,11 @@ import "server-only";
 import type { ShopCode } from "@/lib/brand";
 import { normaliseShopCode } from "@/lib/codes";
 import { londonDate } from "@/lib/time";
+import { REVIEW_SHOP_CODE } from "@/server/auth/review-account";
+import type { CustomerScope } from "@/server/authz/scope";
 import { cached, cacheKey, cacheRedis } from "@/server/cache";
 import { log } from "@/server/log";
+import { isReviewer } from "@/server/repos/review-wall";
 import { readShopLanding, type ShopLandingData } from "@/server/repos/shops";
 import { bumpOffersFeed } from "./offers-feed-cache";
 import type { Redis } from "ioredis";
@@ -56,6 +59,33 @@ export async function loadShopLanding(
   ).finally(() => inflight.delete(shopCode));
   inflight.set(shopCode, load);
   return load;
+}
+
+/**
+ * The landing data for one viewer (W7 part 4b): everybody gets the shared entry above, except Google Play's review
+ * account, which reads the database under its own scope (its own shop opens, any other code is `none`) and never
+ * writes the cache. A page that hasn't loaded its viewer yet passes the loader: it is asked only for a code that names
+ * a shop, so an unknown code costs a visitor nothing more.
+ */
+export async function loadShopLandingFor(
+  viewer: CustomerScope | null | (() => Promise<CustomerScope | null>),
+  input: string,
+): Promise<ShopLandingData> {
+  const shopCode = normaliseShopCode(input);
+  if (!shopCode) return { kind: "none" };
+  if (typeof viewer !== "function")
+    return viewer && isReviewer(viewer)
+      ? readReviewerLanding(viewer, shopCode)
+      : loadShopLanding(shopCode);
+  const shared = await loadShopLanding(shopCode);
+  if (shared.kind === "none" && shopCode !== REVIEW_SHOP_CODE) return shared;
+  const scope = await viewer();
+  return scope && isReviewer(scope) ? readReviewerLanding(scope, shopCode) : shared;
+}
+
+function readReviewerLanding(scope: CustomerScope, shopCode: ShopCode): Promise<ShopLandingData> {
+  const now = new Date();
+  return readShopLanding(shopCode, londonDate(now), now, scope);
 }
 
 /**

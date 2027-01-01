@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { after, connection } from "next/server";
+import { cache } from "react";
 import {
   GildedGate,
   GildedGateMorph,
@@ -26,17 +27,19 @@ import { gateEntrySource } from "@/lib/motion/gilded-gate";
 import { inviteRef, landingJoinPath } from "@/lib/referral-invite";
 import { requireCustomer } from "@/server/authz";
 import { currentPrincipal } from "@/server/authz/principal";
+import type { CustomerScope } from "@/server/authz/scope";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { env } from "@/server/env";
 import { closeToVisitors, visitorShutOut } from "@/server/portal/closed";
 import { isOwnMember } from "@/server/repos/memberships";
+import { isReviewer } from "@/server/repos/review-wall";
 import type { ShopLandingData } from "@/server/repos/shops";
 import { readSetting } from "@/server/services/content-settings";
 import { isEnabledForRequest } from "@/server/services/flags-request";
 import { joinAsks } from "@/server/services/join";
 import { loadTodaysOffer } from "@/server/services/offers-feed";
 import { noteNfcArrival } from "@/server/services/shop-kit";
-import { loadShopLanding } from "@/server/services/shop-landing";
+import { loadShopLandingFor } from "@/server/services/shop-landing";
 import type { Metadata } from "next";
 
 /**
@@ -50,6 +53,12 @@ import type { Metadata } from "next";
 type Params = Promise<{ code: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+/** Who is looking, read once per request for the tab title and the page; null when signed out. */
+const viewerScope = cache(async (): Promise<CustomerScope | null> => {
+  const principal = await currentPrincipal();
+  return principal ? requireCustomer(principal) : null;
+});
+
 async function landing(raw: string): Promise<{ code: string | null; data: ShopLandingData }> {
   let decoded: string;
   try {
@@ -58,7 +67,7 @@ async function landing(raw: string): Promise<{ code: string | null; data: ShopLa
     return { code: null, data: { kind: "none" } }; // a malformed escape is just an unknown code
   }
   const code = normaliseShopCode(decoded);
-  return { code, data: code ? await loadShopLanding(code) : { kind: "none" } };
+  return { code, data: code ? await loadShopLandingFor(viewerScope, code) : { kind: "none" } };
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -107,9 +116,8 @@ type Visitor =
  * customer (PRODUCT §2), staff and admins included.
  */
 async function visitorState(shop: { id: string; country: string }): Promise<Visitor> {
-  const principal = await currentPrincipal();
-  if (!principal) return { kind: "signed-out" };
-  const scope = await requireCustomer(principal);
+  const scope = await viewerScope();
+  if (!scope) return { kind: "signed-out" };
   if (await isOwnMember(scope, shop.id)) return { kind: "member" };
   return { kind: "joining", asks: await joinAsks(scope, shop) };
 }
@@ -194,7 +202,8 @@ export default async function ShopLandingPage({
       />
     );
   const now = new Date();
-  const offer = await loadTodaysOffer(data.shop.id, now);
+  const scope = await viewerScope();
+  const offer = await loadTodaysOffer(data.shop.id, now, scope && isReviewer(scope) ? scope : null);
   const gate = gateEntrySource(query.src);
   // fix-qa-1212 Visitor 2: the game needs an account (PRODUCT §12): signed out → sign-in, then the game for this
   // shop. Hidden while the game is paused, like the Wallet's card.

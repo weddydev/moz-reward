@@ -424,6 +424,31 @@ describe("[P3-01] COMPLIANCE §1: no review gating", () => {
     expect(seen[0]?.includes("Post on Google")).toBe(placeId !== null);
   });
 
+  it.each([
+    ["a shop on Google", SHOP.placeId, ["Post on Google", "Send to the shop privately"]],
+    ["the Play review shop, not on Google", null, ["Send to the shop privately"]],
+  ])(
+    "[P5-13] W7: the same options in the same order for ratings 1 to 5, after Skip and after Send (%s)",
+    async (_name, placeId, all) => {
+      const buttons = () =>
+        [...(screen.queryByTestId("review-actions")?.querySelectorAll("button") ?? [])].map(
+          (b) => b.textContent,
+        );
+      for (const leave of [skip, send]) {
+        // Sent: the shop has it already, so only Google is left.
+        const left = leave === skip ? all : all.filter((name) => name === "Post on Google");
+        for (const n of [1, 2, 3, 4, 5]) {
+          const { unmount } = sheet(placeId);
+          rate(n);
+          await leave();
+          expect(buttons(), `${String(n)} stars`).toEqual(left);
+          unmount();
+          localStorage.clear();
+        }
+      }
+    },
+  );
+
   it("[P4-09] with an admin's chip list: the actions and the chips are byte-identical for ratings 1 to 5", () => {
     const seen = [1, 2, 3, 4, 5].map((n) => {
       const { unmount } = sheet(SHOP.placeId, false, CUSTOM_CHIPS);
