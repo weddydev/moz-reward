@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 13:29 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 14:20 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,7 +23,7 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | 13:15 |
-| A | **P5-14 a** | Lane A's part: the Appeal button is fixed, all tests run again at GitHub; lane B's part is live since 13:25 | 14:45 on staging |
+| A | **P5-14 b** | Next, in talha.syed's new chat: the full test run in five browsers (45 min), then the final gate | 15:30, gate tonight |
 | B | **P5-12 K** | The rebuild script (H-156) makes its trial run with made-up data | 15:00 |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | 15:30 |
 
@@ -36,8 +36,8 @@ Rules (gates are defined once, in TESTING §4):
 | 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | 🔵 made 12:35, sign-in and invites next | Badshah, B | today |
 | 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
-| 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | 🔵 lane B's release live on staging since 13:25; lane A's in its tests | A, B | today 15:00 |
-| 7 | P5-14 b | Full test run in five browsers (45 min) | ⬜ after 6 | A | today 16:00 |
+| 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
+| 7 | P5-14 b | Full test run in five browsers (45 min) | ⬜ next | A | today 15:30 |
 | 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | ⬜ after 7; mails ⏳ now | A; Badshah | tonight; mails today |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
 | 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⏳ can start now | Badshah, B | today 15:00 |
@@ -49,10 +49,10 @@ Rules (gates are defined once, in TESTING §4):
 
 | Belongs to | What happened | What we did |
 |---|---|---|
-| P5-14 c | A rehearsal of the final gate on 2 Jan showed that it would fail: 16 of 39 pages too big or too slow | being fixed, that is lane A's part of P5-14 a; the start page already shows its text after 1.7 s instead of 3.3 |
-| P5-14 c | 8 old reference pictures, time limits too short, money rules without strong tests | fixed, waits for P5-14 a |
-| P5-14 a | The release's tests found a button that can't be tapped on a phone (Appeal, on "My listings") | in work since 13:10; costs about an hour |
-| P5-14 b | Four browser tests were unreliable; one hid a real Safari fault (a second tab missed an update) | all four fixed, wait for P5-14 a |
+| P5-14 c | A rehearsal of the final gate on 2 Jan showed that it would fail: 16 of 39 pages too big or too slow | fixed, live on staging since 14:19; the start page shows its text after 1.7 s instead of 3.3; the Scan page's limit is 211 KB on talha.syed's yes |
+| P5-14 c | 8 old reference pictures, time limits too short, money rules without strong tests | fixed, live |
+| P5-14 a | The release's tests found a button that can't be tapped on a phone (Appeal, on "My listings") | fixed: the page had lost its style file when the Market's code was split; every page checked for the same, a test guards it |
+| P5-14 b | Four browser tests were unreliable; one hid a real Safari fault (a second tab missed an update) | all four fixed, live |
 | P5-12 G | The server image used an old Node.js | fixed, live on production |
 | P5-12 G | One deploy could read staging's and production's secrets together (404, H-149) | kept apart on both servers since 2 Jan, 11:37; the unused copies go after question 21 |
 | P5-14 a | Lane A: 52 follow-ups of the "before launch" list; lane B: about 85 "after launch" lines | live on staging 2 Jan, 02:05 to 06:39 |

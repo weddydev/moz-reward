@@ -29,7 +29,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 -->
 
 ## Lane A · talha.syed
-Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, until they say stop)
+Run: 2027-01-01 · started 22:55 · ended 2 Jan 14:20 (talha.syed: finish the current step, then stop)
 ### Summary
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
 - **Production runs `v0.1.4` since 11:37** (your click), page still closed; next it can open to the private list, on your yes (`docs/plans/production-open.md`)

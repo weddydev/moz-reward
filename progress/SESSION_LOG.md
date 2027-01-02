@@ -1,3 +1,10 @@
+## 2027-01-02 (14:20 IST) — lane A — P5-12 G and F, P5-14 a done
+
+- P5-12 G 7.7: `v0.1.5` = `d5b9082d5` (CI 53259502685, Deploy 53263004062) opened production to the private list 12:31; 63 checks passed, the Market there is off by default.
+- P5-12 F: two unlisted email addresses and one Google account refused (talha.syed), no account, no session, no mail; server log counts 2 and 1 refusals.
+- P5-14 a: `cbac5b7dc` (CI 53269928075, main CI 53273577576, Deploy 53273943395): 14 public pages, synthetic check, six containers without error or restart, no table lower, photos the same. All 39 pages within their size limits (Scan 211 KB, talha.syed's yes). NOT VERIFIED: signed-in pages on staging, Sentry (H-150).
+- Found by CI before landing: "My listings" without its stylesheet on a phone (KI-509).
+
 ## 2027-01-02 (13:26 IST) — lane B — the last code release is live on staging
 
 - Merge `29cae93b5`, CI 53261595115 (20 jobs) and main's 53268067447 green, Deploy 53268441066 success 13:25; no migration.
