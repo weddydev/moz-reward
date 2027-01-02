@@ -30,6 +30,10 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 
 ## Lane A · talha.syed
 Run: 2027-01-01 · started 22:55 · ended 2 Jan 14:20 (talha.syed: finish the current step, then stop)
+
+**Newest run: 2027-01-02, 18:46 to 21:34, ended by talha.syed.** Summary: the gate failed in one step (the Mac slept), so no release; 20-odd helpers built and checked what the launch still needs (SESSION_LOG, PROGRESS lane A). Questions open for talha.syed: 6 (`docs/plans/p5-close.md` §5, Bot Fight Mode); a yes before `demo:rekey` runs on staging; the second production deploy in the key changeover. Skipped: the two throwaway mail keys; rare LOW findings (FOLLOWUPS).
+
+_The run before:_
 ### Summary
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
 - **Production runs `v0.1.4` since 11:37** (your click), page still closed; next it can open to the private list, on your yes (`docs/plans/production-open.md`)

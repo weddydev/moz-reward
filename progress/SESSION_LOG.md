@@ -1,3 +1,10 @@
+## 2027-01-02 (21:34 IST) — lane A — autopilot 18:46 to 21:34: helpers beside the gate, the gate failed
+
+- Gate, local part, on `cbac5b7dc`: FAIL 21:33. 8205 unit, 9958 integration, perf 51, mutation, Lighthouse 39 of 39 PASS; five browsers 3544 passed, 51 failed, stopped at 240 minutes; the Mac slept 15:49 to 18:44 (43 of the 51), 8 open. `v0.1.6` not released.
+- P5-14 b: `vault.spec.ts:181` was test timing (trace of run 53278573985), KI-510. P5-12: memory read on the server 18:52, 2.7 of 16 GB, no swap; CodeQL 30 alerts decided, 0 open; SBOMs seen; production's audit export verified once (11 of 11 hours), the second look an hour later is still to do.
+- Built, reviewed where named in PROGRESS, unit tests only: seven local branches. Published: handover plan, both guides, launch list, `p5-close.md`.
+- Badshah: emergency admin, admin invites, monitors, two scan reports, Cloudflare (lane B's rows).
+
 ## 2027-01-02 (15:16 IST) — lane A — close of phase 5 planned, Mac restarted
 
 - Full run 53278573985: queued behind 53278438052 (same concurrency group) until 15:13, running since.

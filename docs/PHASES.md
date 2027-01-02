@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 21:10 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 21:34 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,10 +23,10 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin works (signed in 19:07), Badshah is an admin owner on production since 19:11; talha.syed's invite is sent (19:21), to be accepted | when Badshah can |
-| A | **P5-14 c** | The final gate, local part, since 15:19: five browsers, speed and the strength of the tests have run; page quality is at 31 of 39 pages; the verdict comes at the end | 21:35 |
-| A | After `v0.1.6` | The first fix release is **built**, its two reviews are running; the full tests wait for the gate to end: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), nine small fixes | tested tonight |
-| A | Before the launch | In work: the button with which a shop takes back a wrong award (server part was ready, the screen was missing); the launch day's scripts; the switch to Mailjet; the last key change. Built: no gap during an update, one deploy key per environment | tonight |
-| A | **P5-14** | The demo video's script: 8 of 10 scenes written, 2 in work; filming after the gate | tonight |
+| A | **P5-14 c** | The final gate ended 21:33: **failed**, in one step only. The Mac slept for most of three hours, so the five-browser run hit its time limit: 43 of 51 failures are that, 8 are to be looked at. Everything else passed. That one step runs again | next session, 4 hours |
+| A | After `v0.1.6` | The first fix release is **built and reviewed**, its full tests are to come: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small fixes | next session |
+| A | Before the launch | Built, to be tested: the button with which a shop takes back a wrong award, no gap during an update, one deploy key per environment, the switch to Mailjet, the change of a staging key; the sign-in secret's change is at step 1 of 4. Lane A has stopped for today | next sessions |
+| A | **P5-14** | The demo video's script: all ten scenes written, never run; filming when the Mac is free | next session |
 | Badshah, B | **P5-12 K** | The trial run passed (rebuilt in 22 minutes, 31 seconds of data lost); now the real one: 5 minutes of Badshah, then 40 alone (H-156) | today |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | when Badshah can |
 
@@ -41,12 +41,12 @@ Rules (gates are defined once, in TESTING §4):
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ✅ every test passed; one needed a second try: the test machine was slow, no fault of the app found, the test is corrected | A | done |
-| 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | 🔵 since 15:19; mails ⏳ now | A; Badshah | today 21:35 |
+| 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | 🔵 failed 21:33 in the five-browser step (the Mac slept); that step again, the rest passed | A; Badshah | 3 Jan |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
 | 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157 ✅ 19:59: no high, one medium that was accepted before) | ⏳ H-104 and H-78 after lane A's `v0.1.6` window | Badshah, B | today or 3 Jan |
 | 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ trial passed 14:54, the real run can start now | Badshah, B | today |
 | 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | 🔵 what is left, by person: `docs/plans/p5-close.md`; preparation since 15:18 (proof lists, reviews, drafts, production release plan), until about 16:00; the close itself last | A, B | 3 Jan |
-| | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ talha.syed's yes is there; starts when the gate has passed | A | tonight, about 22:30 |
+| | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ talha.syed's yes is there; starts when the gate has passed | A | after that step passes, 3 Jan |
 | | P5-14 | Temporary choices that still block: T-5 (old certificate files, with question 21) | ⏳ T-5 only; T-20 (H-157) and T-36 (Google's three links, H-28b) ✅ 2 Jan | Badshah, A, talha.syed | 3 Jan |
 | | P5-14 c | The gate's staging part: 200 made-up visitors for 5 minutes | ⏳ prepared; talha.syed's yes is there, Badshah's yes in B's chat is missing (asked 15:31) | B, Badshah | 3 Jan, before 14:30 |
 | 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 3 Jan |
