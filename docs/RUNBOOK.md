@@ -945,22 +945,30 @@ View as shop (a banner shows while it lasts). A view lasts 30 minutes, ends on E
 session's 2 h cap, and never allows a write: every write guard refuses under it, and invoices, plans and customer
 exports aren't visible to it.
 
-Every view is on record: `view_as.start` and `view_as.end` (entity `shop`) and one `view_as.page` per page opened
-(which area: customers, offers, settings…). To answer "who looked at shop X, and what did they see?":
+Every view is on record: `view_as.start` (entity `shop`) and one `view_as.page` per page opened (which area:
+customers, offers, settings…). `view_as.end` is written when the view ended on Exit, by a new view, or when its
+30 minutes were found to be over on the admin's next request. A view that ended because the admin's session went has
+**no** `view_as.end` row: Sign out, a revoked session, a lost or changed admin role, or the clean-up of old sessions.
+Its end is in `admin_view_sessions` only (step 2), as `signed_out`. To answer "who looked at shop X, and what did they see?":
 1. `/admin/audit` (admin owner): filter Entity ID = the shop's id (all three actions carry it; pick one under Action to
    narrow) and the dates you need (up to a year in the viewer). Export to CSV (TOTP step-up, up to 92 days and 100,000 rows) to send to the shop or a
    solicitor.
 2. The sessions themselves (start, end and why it ended):
    ```sql
-   SELECT v.started_at, v.ended_at, v.end_reason, u.email
+   SELECT v.started_at, v.ended_at, v.expires_at, v.end_reason, u.email
      FROM admin_view_sessions v JOIN users u ON u.id = v.admin_user_id
     WHERE v.shop_id = '<shop id>' ORDER BY v.started_at DESC LIMIT 50;
    ```
+   Nothing can be read after `expires_at`, so the view was over at the latest at the earlier of `ended_at` and
+   `expires_at` (it also stops when the admin's own session reaches its 2 h limit, which these rows don't show):
+   `signed_out` after `expires_at` is the session clean-up, and an empty `ended_at` after it is a browser that was
+   just closed.
 3. A view with no `view_as.page` rows after its start opened no page. A view by someone who shouldn't have looked: treat
    it as an incident (§9 ground rules: contain first: remove or downgrade the admin on `/admin/team`, which ends their
    sessions and views at once).
 
-**Worked when:** the audit rows and the sessions agree (each view's start and end appear in both).
+**Worked when:** the audit rows and the sessions agree (each view's start appears in both, and its end too unless
+`end_reason` is `signed_out` or still empty).
 
 ## 31. Staging load-test data left behind (P2-16)
 
