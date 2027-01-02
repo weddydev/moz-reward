@@ -212,3 +212,96 @@ describe("[PD-08] the way back keeps its first task small (KI-378)", () => {
     expect(left.content.inert, "the wipe was abandoned before the frame").toBe(false);
   });
 });
+
+describe("[P5-14] back to a card far down: the closing copy covers the header's place once the page scrolls", () => {
+  const box = (top: number, height: number): DOMRect =>
+    ({ top, left: 0, width: 390, height, right: 390, bottom: top + height }) as DOMRect;
+  let scrolled = 0;
+
+  /** A shop page `at` px down, its 56 px header above <main> (none from 768px), the way back pressed. */
+  function press(
+    at = 0,
+    header = '<header id="bar"><a data-testid="bell">Bell</a></header>',
+  ): void {
+    scrolled = at;
+    const top = header ? 56 : 0;
+    document.body.innerHTML =
+      `${header}<main id="main"><div data-route-content><a id="back">Back</a></div></main>` +
+      '<div id="stage" hidden><div class="m-wipe"></div></div>';
+    const stage = document.getElementById("stage")!;
+    const main = document.getElementById("main")!;
+    const content = document.querySelector<HTMLElement>("[data-route-content]")!;
+    for (const el of [stage, content]) Object.assign(el, { getAnimations: () => [] });
+    for (const el of [main, content]) el.getBoundingClientRect = () => box(top - scrolled, 2000);
+    const bar = document.getElementById("bar");
+    if (bar) bar.getBoundingClientRect = () => box(-scrolled, 56);
+    registerWipeStage(stage);
+    expect(wipeBack("/wallet", null, document.getElementById("back")!)).toBe(true);
+  }
+  const scrollPage = (to: number): void => {
+    scrolled = to;
+    window.dispatchEvent(new Event("scroll"));
+  };
+  const stageTop = (): string => document.getElementById("stage")!.style.top;
+  const copy = (): HTMLElement | null => document.querySelector("[data-wipe-clone]");
+  const kept = (): HTMLElement | null | undefined => copy()?.querySelector("header");
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    playing = { onfinish: null, finished: new Promise(() => undefined), cancel: () => undefined };
+  });
+  afterEach(() => {
+    settleWipe();
+    registerWipeStage(null);
+    playing = null;
+    vi.useRealTimers();
+  });
+
+  it("the stage takes the whole screen, the shop's copy stays put, the header's copy joins it in its old place", () => {
+    press();
+    expect([stageTop(), copy()?.style.top]).toEqual(["56px", "0px"]);
+    scrollPage(500);
+    expect([stageTop(), copy()?.style.top]).toEqual(["0px", "56px"]);
+    expect([kept()?.style.top, kept()?.style.minHeight]).toEqual(["-56px", "56px"]);
+    expect(kept()?.textContent).toBe("Bell");
+    scrollPage(600);
+    expect(copy()?.querySelectorAll("header"), "once").toHaveLength(1);
+  });
+
+  it("a header half scrolled away at the press keeps that place", () => {
+    press(30);
+    expect([stageTop(), copy()?.style.top]).toEqual(["26px", "0px"]);
+    scrollPage(500);
+    expect([stageTop(), copy()?.style.top, kept()?.style.top]).toEqual(["0px", "26px", "-56px"]);
+  });
+
+  it("the header's copy is out of reach: no second id or test id, inside the inert, hidden copy", () => {
+    press();
+    scrollPage(500);
+    expect(document.querySelectorAll("#bar")).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="bell"]')).toHaveLength(1);
+    expect(kept()?.closest("[aria-hidden='true']")).toBe(copy());
+    expect(copy()?.inert).toBe(true);
+  });
+
+  it("nothing changes while the page doesn't scroll down, or has no header (from 768px), or it was off the screen", () => {
+    press();
+    scrollPage(0);
+    expect([stageTop(), kept()]).toEqual(["56px", null]);
+    settleWipe();
+    press(0, "");
+    scrollPage(500);
+    expect([stageTop(), kept()]).toEqual(["0px", null]);
+    settleWipe();
+    press(300);
+    scrollPage(500);
+    expect([stageTop(), kept()]).toEqual(["0px", null]);
+  });
+
+  it("the wipe over, a scroll moves nothing any more", () => {
+    press();
+    (playing as { onfinish: () => void }).onfinish(); // the circle has closed
+    scrollPage(500);
+    expect([stageTop(), copy()]).toEqual(["56px", null]);
+  });
+});
