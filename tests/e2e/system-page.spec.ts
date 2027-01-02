@@ -62,7 +62,7 @@ test("[P0-13] AC3: the admin owner sees status, queues, outbox, backups and quot
   ).toBeVisible();
   await expect(page.getByText("Oldest waiting").first()).toBeVisible();
   await expect(page.getByText("Emails sent today")).toBeVisible();
-  await expect(page.getByText(/of 400 \(\d+%\)|Not counted yet/).first()).toBeVisible();
+  await expect(page.getByText(/of [\d,]+ \(\d+%\)|Not counted yet/).first()).toBeVisible();
   await expect(page.getByText("Not set up yet (comes with staging)")).toBeVisible();
   // P2-15 step D: the worker row (the seeded snapshot is fresh), failed jobs and the integrity card.
   await expect(page.getByTestId("worker-row")).toHaveAttribute("data-stale", "false");

@@ -300,6 +300,17 @@ test.describe("[P5-10] key screen visual baselines", { tag: "@visual" }, () => {
     await showSeededOnly(page.getByTestId("offers-featured").getByTestId("feed-offer"), [
       OFFERS.drop,
     ]);
+    // The strip's first card is the big one on desktop, and the oldest booking comes first: in a full run another
+    // spec's, hidden here. Ours takes its place (KI-519).
+    await page
+      .getByTestId("offers-featured")
+      .getByTestId("feed-offer")
+      .filter({ visible: true })
+      .first()
+      .evaluate((el) => {
+        const item = el.closest("li");
+        item?.parentElement?.prepend(item);
+      });
     await showSeededOnly(page.getByTestId("offers-list").getByTestId("feed-offer"), [
       OFFERS.drop,
       OFFERS.plain,

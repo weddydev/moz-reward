@@ -73,6 +73,9 @@ export function e2eServerEnv(): Record<string, string> {
     DATABASE_URL_MIGRATIONS: db,
     EMAIL_PROVIDER: "smtp",
     SMTP_HOST: process.env.SMTP_HOST ?? "localhost",
+    // The day's mail count outlives a run (Redis), and five projects send several hundred: with the real cap (400) every
+    // mail but sign-in and security ones waits for tomorrow from the third project on (KI-519). emails/budget has its tests.
+    EMAIL_DAILY_CAP: "100000",
     // P3-02: AI review help can be on (the fake provider; the flag itself is off until a spec turns it on).
     // P4-01: the Market is on for the whole run (the flag-off 404 and nav: unit + authz tests), so the customer
     // shell and its visual baselines are the same in every spec; a spec never switches it.
