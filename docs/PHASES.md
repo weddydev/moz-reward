@@ -109,7 +109,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Part 5: the sign-in page, with its browser test · on staging 1 Jan
   - [x] Full checks, last security review, release · 1 Jan, 22:16
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account; the sender is **built** (A, 1 Jan), not live; then one test mail, then the switch)
-- [ ] Human tasks that can be done now, at any time · Badshah, 2 left, about 55 min in all: H-150 and the first part of H-153 (done 2 Jan: H-149, T-3, the first part of H-118; done 1 Jan: H-154 up to its last step, H-147, H-148, H-151, H-152, the first parts of H-105, H-108 and H-104): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-154, H-153 part 1, T-3)
+- [ ] Human tasks that can be done now, at any time · Badshah, 2 left, about 55 min in all: H-150 and the first part of H-153 (done 2 Jan: H-149, T-3, the first part of H-118; done 1 Jan: H-154 up to its last step, H-147, H-148, H-151, H-152, the first parts of H-105, H-108 and H-104): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-153 part 1)
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
