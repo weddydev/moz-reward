@@ -180,6 +180,16 @@ async function settled(page: Page): Promise<void> {
 
 const card = (page: Page) => page.getByTestId("wallet-card").first();
 
+/** Opens a page that plays the wipe, its code loaded (P5-14): a tap before that gives the normal slide, by design. */
+async function openPage(
+  page: Page,
+  path: string,
+  options?: Parameters<Page["goto"]>[1],
+): Promise<void> {
+  await page.goto(path, options);
+  await expect(page.getByTestId("wipe-stage")).toHaveAttribute("data-ready", "");
+}
+
 test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -193,7 +203,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await expect(card(page)).toBeVisible();
     await record(page);
     await clearAnimations(page);
@@ -255,7 +265,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await expect(card(page)).toBeVisible();
     // Drawn, frame by frame (Chromium-only evidence): the bar's scaleX.
     await page.evaluate(() => {
@@ -323,7 +333,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
   }) => {
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await card(page).click({ position: { x: 60, y: 24 } });
     // The cover's back button is there as soon as the loading cover commits, while the circle still opens.
     await page.getByTestId("shop-back").click();
@@ -350,7 +360,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await route.continue().catch(() => undefined);
     });
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await expect(card(page)).toBeVisible();
     await clearAnimations(page);
     await card(page).click({ position: { x: 60, y: 24 } });
@@ -387,7 +397,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await expect(card(page)).toBeVisible();
     // Hold the arriving shop's opening at its first frame, whatever the machine's speed: each animation started
     // on its content is paused at the `animate()` call, so the switch lands mid-wipe for sure, and only the
@@ -434,7 +444,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await page.emulateMedia({ reducedMotion });
       const me = await signInAs("customer");
       for (const n of [1, 2, 3, 4, 5]) await seedShop(page, me.userId, `Focus Café ${String(n)}`);
-      await page.goto("/wallet");
+      await openPage(page, "/wallet");
       // On a phone the fifth card starts folded. Waited for, not asked once: a slow page has no button yet (P5-14).
       if ((page.viewportSize()?.width ?? 0) < 768) {
         const more = page.getByTestId("wallet-show-all");
@@ -489,7 +499,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await route.continue();
     });
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await expect(card(page)).toBeVisible();
     await record(page);
     // Every engine: the stage is never hidden while the Wallet is still the page (it holds until the shop
@@ -632,7 +642,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await new Promise((r) => setTimeout(r, 3000));
       await route.continue().catch(() => undefined);
     });
-    await page.goto(`/shops/${shopId}`, { waitUntil: "domcontentloaded" });
+    await openPage(page, `/shops/${shopId}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café");
     tap();
     await page.getByTestId("shop-back").click();
@@ -675,7 +685,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       context.on("page", () => {
         opened++;
       });
-      await page.goto(`/shops/${shopId}`, { waitUntil: "domcontentloaded" });
+      await openPage(page, `/shops/${shopId}`, { waitUntil: "domcontentloaded" });
       await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café");
       const back = page.getByTestId("shop-back");
       const directions = page.getByRole("link", { name: /directions/i }).first();
@@ -798,7 +808,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await new Promise((r) => setTimeout(r, 3000));
       await route.continue().catch(() => undefined);
     });
-    await page.goto(`/shops/${shopId}`, { waitUntil: "domcontentloaded" });
+    await openPage(page, `/shops/${shopId}`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("member-shop-name")).toHaveText("Brew & Bloom Café");
     tap();
     await page.getByTestId("shop-back").click();
@@ -822,6 +832,48 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     ).toBe(false);
   });
 
+  test("[P5-14] a tap before the wipe's code has arrived: the shop opens with the normal slide", async ({
+    page,
+    signInAs,
+  }) => {
+    const me = await signInAs("customer");
+    const shopId = await seedShop(page, me.userId);
+    await recordAnimations(page);
+    // Which script is the wipe's, then the same page with that one still on its way.
+    await page.goto("/me");
+    const own = new Set<string>();
+    page.on("response", (r) => {
+      if (r.url().endsWith(".js")) own.add(r.url());
+    });
+    await openPage(page, "/wallet");
+    const code: string[] = [];
+    for (const url of own) {
+      const body = await (await page.request.get(url)).text();
+      if (body.includes("wipeClone") || body.includes("data-wipe-clone")) code.push(url);
+    }
+    expect(code, "the wipe's own script").toHaveLength(1);
+    let arrive = (): void => {};
+    const held = new Promise<void>((r) => {
+      arrive = r;
+    });
+    await page.route(code[0] ?? "", async (route) => {
+      await held;
+      await route.continue().catch(() => undefined);
+    });
+    await page.reload();
+    await expect(page.getByTestId("wipe-stage")).not.toHaveAttribute("data-ready");
+    await clearAnimations(page);
+    await card(page).click();
+    await expect(page).toHaveURL(`/shops/${shopId}`);
+    await expect(page.getByTestId("member-shop-name")).toBeVisible();
+    await expect(page.getByTestId("wipe-stage")).toBeHidden();
+    await settled(page);
+    await page.getByTestId("shop-back").click();
+    await expect(page).toHaveURL("/wallet");
+    await settled(page);
+    arrive();
+  });
+
   test("[PD-08] reduced motion: no metal, no circle, no sinking; the page simply arrives", async ({
     page,
     signInAs,
@@ -830,7 +882,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const me = await signInAs("customer");
     const shopId = await seedShop(page, me.userId);
     await recordAnimations(page);
-    await page.goto("/wallet");
+    await openPage(page, "/wallet");
     await record(page);
     await clearAnimations(page);
     await card(page).click({ position: { x: 60, y: 24 } });
@@ -877,8 +929,8 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
       // Warm the shop route, so it commits right after the tap and the frames show the reference's +110 ms.
-      await page.goto(`/shops/${shopId}`);
-      await page.goto("/wallet");
+      await openPage(page, `/shops/${shopId}`);
+      await openPage(page, "/wallet");
       await expect(card(page)).toBeVisible();
       // Every animation at a tenth of its speed, so the page commits while the wipe is still early.
       const cdp = await page.context().newCDPSession(page);
@@ -942,11 +994,11 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const shopId = await seedShop(page, me.userId);
     // One whole run of the wipe and its way back; a run in which the runner starved the page is taken again (KI-378).
     const once = async (): Promise<Judged[]> => {
-      await page.goto("/wallet");
+      await openPage(page, "/wallet");
       await expect(card(page)).toBeVisible();
       // Warm the shop route first (its code and data), so the trace measures the wipe, not a first compile.
-      await page.goto(`/shops/${shopId}`);
-      await page.goto("/wallet");
+      await openPage(page, `/shops/${shopId}`);
+      await openPage(page, "/wallet");
       await expect(card(page)).toBeVisible();
       const { cdp } = await throttleCpu(page, test.info());
       const stopTrace = await traceMainThread(page);

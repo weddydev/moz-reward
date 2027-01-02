@@ -28,6 +28,7 @@ export function WipeStage(): React.JSX.Element {
       .then(({ registerWipeStage }) => {
         if (!live) return;
         registerWipeStage(ref.current);
+        ref.current?.setAttribute("data-ready", ""); // for the E2E specs: from here on a tap plays the wipe
         unregister.current = () => {
           registerWipeStage(null);
         };
