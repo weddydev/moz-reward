@@ -201,6 +201,7 @@ describe("[P0-14] gate step watchdog", () => {
     expect(stepTimeoutMs(undefined, {})).toBe(STEP_LIMITS.default * 60_000);
     // Every limit is well above a normal run, so only a hung step reaches one.
     expect(STEP_LIMITS.integration).toBeGreaterThanOrEqual(3 * 6);
-    expect(STEP_LIMITS.e2eFull).toBeGreaterThanOrEqual(STEP_LIMITS.e2eTask);
+    expect(STEP_LIMITS.e2eFull).toBeGreaterThanOrEqual(2 * 110);
+    expect(STEP_LIMITS.lighthouse).toBeGreaterThan(90);
   });
 });

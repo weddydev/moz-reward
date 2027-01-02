@@ -293,7 +293,13 @@ function steps(checkScript: string): PhaseStep[] {
       name: "Lighthouse CI",
       from: 1,
       missing: () => null,
-      run: () => e2eStep("Lighthouse CI", ["--project", "lighthouse"], { LIGHTHOUSE: "1" }),
+      run: () =>
+        e2eStep(
+          "Lighthouse CI",
+          ["--project", "lighthouse"],
+          { LIGHTHOUSE: "1" },
+          STEP_LIMITS.lighthouse,
+        ),
     },
   );
   return list;
