@@ -178,6 +178,8 @@ async function settled(page: Page): Promise<void> {
     .toBe("none|none|1|||||false|0");
 }
 
+const hydrated = (page: Page) =>
+  page.waitForFunction(() => document.documentElement.dataset.hydrated === "true");
 const card = (page: Page) => page.getByTestId("wallet-card").first();
 
 /** Opens a page that plays the wipe, its code loaded (P5-14): a tap before that gives the normal slide, by design. */
@@ -325,6 +327,33 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     await expect(
       page.getByRole("progressbar", { name: /Gold Vault: 720 \/ 1,000/ }),
     ).toHaveAttribute("aria-valuenow", "720");
+  });
+
+  test("[P5-14] the shop's page comes 2 s after the tap (a slow phone): its bar still fills from empty, once (KI-508)", async ({
+    page,
+    signInAs,
+  }) => {
+    const me = await signInAs("customer");
+    const shopId = await seedShop(page, me.userId);
+    await recordAnimations(page);
+    await openPage(page, "/wallet");
+    await expect(card(page)).toBeVisible();
+    await hydrated(page);
+    await page.waitForLoadState("networkidle"); // the card's prefetched loading cover is in
+    await page.route(`**/shops/${shopId}*`, async (route) => {
+      await new Promise((r) => setTimeout(r, 2000));
+      await route.continue().catch(() => undefined);
+    });
+    await clearAnimations(page);
+    await card(page).click({ position: { x: 60, y: 24 } });
+    await expect(page.getByTestId("mini-vault")).toContainText("720 / 1,000");
+    const fills = await started(page, '[data-testid="mini-vault"] [data-wipe-bar]');
+    const log = describeAnimations(fills);
+    expect(fills.length, `the bar filled once:\n${log}`).toBe(1);
+    const [fill] = fills;
+    expect(fill?.timing, log).toMatchObject({ duration: 900, delay: 0, fill: "backwards" });
+    expect(fill ? fromValue(fill, "transform") : null, log).toBe("scaleX(0)");
+    await settled(page);
   });
 
   test("[PD-08] back during the wipe and browser back during the wipe both land on a clean Wallet", async ({
@@ -859,6 +888,9 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await held;
       await route.continue().catch(() => undefined);
     });
+    // KI-52: a reload cancels what the page still fetches, and the `after-hydration` chunk is asked for as it hydrates.
+    await hydrated(page);
+    await page.waitForLoadState("networkidle");
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("wipe-stage")).not.toHaveAttribute("data-ready");
     await clearAnimations(page);

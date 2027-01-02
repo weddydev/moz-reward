@@ -313,6 +313,7 @@ function unsink(content: HTMLElement | null): void {
 }
 
 function abandon(): void {
+  stopLate();
   clearTimeout(abandonTimer);
   clearTimeout(sparksTimer);
   clearWipe();
@@ -391,25 +392,30 @@ const sinkKeyframes = (): Keyframe[] => [
 ];
 
 const LATE_PARTS = "[data-rise], [data-wipe-bar]";
-/** Parts that stream in later than this after the tap simply appear (the bar's own end: 420 + 900 ms). */
+/** A rise part that streams in later than this after the tap simply appears (the bar's own end: 420 + 900 ms). */
 const LATE_WINDOW_MS = WIPE.bar.delayMs + WIPE.bar.ms;
 
 /**
  * The delay for a part that arrived `elapsed` ms after the tap, while the wipe was open (PD-11, C-80), or null
  * to leave it still: a bar fills for what is left of its 420 ms; a rise part rises in its stagger slot unless a
  * part with its index already rose (the page's own header replacing the loading cover's must not rise twice).
- * Nothing moves once the window is over.
+ * Once the window is over no part rises any more, but a bar still fills, at once, for as long as the tap is valid: a
+ * slow phone or network brings the page after the window, and its member sees the gold arrive too (KI-508).
  */
 export function lateDelay(
   part: "bar" | { rise: number },
   elapsed: number,
   risen: ReadonlySet<number>,
 ): number | null {
+  if (part === "bar")
+    return elapsed > WIPE.ttlMs ? null : remainingDelay(WIPE.bar.delayMs, elapsed);
   if (elapsed >= LATE_WINDOW_MS) return null;
-  if (part === "bar") return remainingDelay(WIPE.bar.delayMs, elapsed);
   if (!Number.isFinite(part.rise) || risen.has(part.rise)) return null;
   return remainingDelay(riseDelay(part.rise), elapsed);
 }
+
+/** Ends the watch for the arriving page's late parts: the page has changed again, or its time is up. */
+let stopLate = (): void => undefined;
 
 /**
  * The arriving shop content takes the wipe (`RouteContent`, in the commit). Returns the opening animation (the
@@ -422,6 +428,7 @@ export function openWipe(
 ): Animation | null {
   const w = takeWipe(pathname, now);
   if (!w) return null;
+  stopLate();
   clearTimeout(abandonTimer);
   unsink(el);
   if (reducedMotionNow()) {
@@ -481,15 +488,17 @@ export function openWipe(
     risen.add(k);
     play(part, remainingDelay(riseDelay(k), w.elapsed));
   }
+  let filled = false;
   for (const bar of el.querySelectorAll<HTMLElement>("[data-wipe-bar]")) {
+    filled = true;
     play(bar, remainingDelay(WIPE.bar.delayMs, w.elapsed));
   }
   // The wipe usually opens on the loading cover and the page streams in under it: its new parts take what is
-  // left of their schedule (`lateDelay`), for as long as the bar's window lasts.
+  // left of their schedule (`lateDelay`): until the window is over and the bar has come, or the tap has expired.
   const late = new MutationObserver((records) => {
     const elapsed = w.elapsed + performance.now() - now;
-    if (elapsed >= LATE_WINDOW_MS) {
-      late.disconnect();
+    if (elapsed > WIPE.ttlMs || (filled && elapsed >= LATE_WINDOW_MS) || reducedMotionNow()) {
+      stop();
       return;
     }
     for (const r of records) {
@@ -501,7 +510,8 @@ export function openWipe(
           const k = Number(part.dataset.rise);
           const delay = lateDelay(bar ? "bar" : { rise: k }, elapsed, risen);
           if (delay === null) continue;
-          if (!bar) risen.add(k);
+          if (bar) filled = true;
+          else risen.add(k);
           play(part, delay);
         }
       }
@@ -510,10 +520,15 @@ export function openWipe(
   late.observe(el, { childList: true, subtree: true });
   const lateEnd = setTimeout(
     () => {
-      late.disconnect();
+      stop();
     },
-    remainingDelay(LATE_WINDOW_MS, w.elapsed),
+    remainingDelay(WIPE.ttlMs, w.elapsed),
   );
+  const stop = (): void => {
+    late.disconnect();
+    clearTimeout(lateEnd);
+  };
+  stopLate = stop;
   const reset = (): void => {
     el.style.position = "";
     el.style.zIndex = "";
@@ -522,8 +537,7 @@ export function openWipe(
     hideStage();
   };
   if (!open) {
-    late.disconnect();
-    clearTimeout(lateEnd);
+    stop();
     reset();
     return null;
   }
@@ -539,8 +553,7 @@ export function openWipe(
   };
   // Every part lands with the circle's end or later: if the circle is cancelled (another navigation), they go too.
   open.finished.then(done, () => {
-    late.disconnect();
-    clearTimeout(lateEnd);
+    stop();
     for (const a of parts) a.cancel();
     done();
   });
@@ -562,6 +575,7 @@ export function wipeBack(
   const content = contentEl();
   if (!s || !content || content === covered || reducedMotionNow()) return false;
   clearTimeout(abandonTimer);
+  stopLate();
   // Back during the forward wipe: stop it where it is.
   for (const a of content.getAnimations()) a.cancel();
   content.style.position = "";
