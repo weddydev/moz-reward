@@ -1,8 +1,8 @@
 import { Store } from "lucide-react";
 import { z } from "zod";
 import { ListingDetailPage } from "@/features/marketplace/ListingDetailPage";
+import { MarketUkOnly } from "@/features/marketplace/MarketStates";
 import type { RevealViewer } from "@/features/marketplace/RevealNumber";
-import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { PortalNotFound, StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth } from "@/lib/age";
 import { revealSignInPath } from "@/lib/marketplace/reveal";

@@ -1,5 +1,5 @@
+import { MarketUkOnly } from "@/features/marketplace/MarketStates";
 import { SellerProfilePage } from "@/features/marketplace/SellerProfilePage";
-import { MarketUkOnly } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { requireCustomer } from "@/server/authz";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";

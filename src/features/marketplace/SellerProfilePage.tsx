@@ -3,11 +3,11 @@ import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Icon } from "@/components/ui/Icon";
 import type { SellerProfile } from "@/server/services/listing-reads";
 import { ListingGrid } from "./ListingCard";
-import { SellerCardView } from "./ListingDetailPage";
 import { MarketDraftNotice } from "./MarketDraftNotice";
-import { SafetyBanner } from "./MarketPage";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
+import { SafetyBanner } from "./SafetyBanner";
 import { SellerActions } from "./SellerActions";
+import { SellerCardView } from "./SellerCardView";
 
 /**
  * A seller's profile (PRODUCT §13): first name + initial (or the business name), seller type, member since, live

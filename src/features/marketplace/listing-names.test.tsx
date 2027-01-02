@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { ListingGallery } = await import("./ListingGallery");
-const { SellerCardView } = await import("./ListingDetailPage");
+const { SellerCardView } = await import("./SellerCardView");
 
 const photo = (n: number) => ({ url: `/p${String(n)}.webp`, srcSet: "", width: 1200, height: 900 });
 

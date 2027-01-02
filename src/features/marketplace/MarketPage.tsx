@@ -1,4 +1,4 @@
-import { LayoutGrid, type LucideIcon, Plus, ShieldCheck } from "lucide-react";
+import { LayoutGrid, type LucideIcon, Plus } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { buttonClasses } from "@/components/ui/button-classes";
 import { chipClasses } from "@/components/ui/chip-classes";
@@ -10,28 +10,8 @@ import { MarketBrowser } from "./MarketBrowser";
 import { MarketDraftNotice } from "./MarketDraftNotice";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { MarketSearch } from "./MarketSearch";
+import { SafetyBanner } from "./SafetyBanner";
 import { marketHref, type MarketHrefQuery } from "./view";
-
-/** The safety line every Market screen carries (PRODUCT §13, COMPLIANCE §4). */
-export function SafetyBanner({ compact = false }: { compact?: boolean }): React.JSX.Element {
-  return (
-    <aside
-      className="bg-champagne text-ink flex items-start gap-3 rounded-lg px-4 py-3"
-      data-testid="market-safety"
-      aria-label="Stay safe"
-    >
-      <Icon icon={ShieldCheck} size={24} className="mt-0.5" />
-      <div className="flex flex-col gap-0.5">
-        <p className="text-body font-semibold">Meet in public. Never pay in advance.</p>
-        {compact ? null : (
-          <p className="text-small">
-            Look at the item before you pay, and never share bank or card details.
-          </p>
-        )}
-      </div>
-    </aside>
-  );
-}
 
 /** The Market, screen 9 (DESIGN §15, PRODUCT §13). Search and categories work as links, without scripts. */
 export function MarketPage({
