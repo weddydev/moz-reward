@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 18:37 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 18:48 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,8 +23,10 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | when Badshah can |
-| A | **P5-14 b** | The full test run in five browsers ended 15:57: 12 of 13 parts green; in the last one (iPhone) one test passed only on its second try, so GitHub marks the run red | A decides what follows |
-| A | **P5-14 c** | The final gate, local part, on talha.syed's Mac: from the beginning since 15:19 (the Mac was restarted) | 20:20 |
+| A | **P5-14 b** | The full test run in five browsers ended 15:57: 12 of 13 parts green; in the last one (iPhone) one test passed only on its second try, so GitHub marks the run red; its cause is being looked for since 18:50 | 19:45 |
+| A | **P5-14 c** | The final gate, local part, on talha.syed's Mac, since 15:19: everything up to the build passed, the five browsers are running | 20:20 |
+| A | **P5-12 L, P5-13 E, P5-14** | The closing papers: everything Claude can close without a person | 19:45 |
+| A | After `v0.1.6` | The first fix release is being built, not landed: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small account and mail fixes | built about 20:00 |
 | Badshah, B | **P5-12 K** | The trial run passed (rebuilt in 22 minutes, 31 seconds of data lost); now the real one: 5 minutes of Badshah, then 40 alone (H-156) | today |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | when Badshah can |
 
