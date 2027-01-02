@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-02 — CodeQL: the 30 alerts since 16 December (lane A, autopilot; RUNBOOK §50)
+Decision: all 30 dismissed with a reason, none true: 21 "used in tests"; 8 "false positive" in developer tools on our laptops (`context-size`, `signals-hook`, `twa`, `load-restart`, `load-target`, `rehearsal`); and, looked at on its own, `src/server/ops/route-stats.ts:85` (file race): a fixed log path written by our own Caddy, at worst one statistics reading is off.
+Why: the rule of 16 Dec (KI-270); SECURITY 13.4 wants no unresolved High. Undo: reopen the alert in Security → Code scanning.
+
 ## 2027-01-02 — Five answers by talha.syed (15:26), questions 23 to 26 and the visitors test
 Decision: (1) T-27, T-34 and T-35 join the launch list; T-11 is closed. (2) P5-12 criterion 6: no load on staging beside production; Claude looks at memory and swap with both running normally. (3) P5-12 criterion 3: the automatic warning for a month's error allowance used up too fast may wait 7 days only: built by 9 Jan 2027, read by hand until then (RUNBOOK §59). (4) The gate's staging part: timing left to Claude, "fast". Claude: visitors only (200 made-up visitors, 5 minutes, no second rollback, C-222 showed it last night), by lane B today right after C-327's deploy, before 17:00 IST (late morning in the UK); later than that, on 3 Jan before 14:30 IST. Stop at once if staging slows down or shows errors.
 Why: (1) can't close before the launch or the client; (2) many tests are done, the large load test was dropped on 30 Dec; (4) the shops are quiet then. Undo: a new answer.

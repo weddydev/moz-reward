@@ -242,7 +242,7 @@ One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is pr
 - [ ] All boxes above ticked or explicitly deferred with a DECISIONS.md entry.
 - [x] Authz matrix 100% passing.
 - [x] OWASP ZAP authenticated scan (plus the weekly baseline) against staging: no High/Medium unresolved.
-- [ ] Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical.
+- [x] Semgrep/OSV (and CodeQL where licensed, §10): no unresolved High/Critical.
 - [ ] Secrets rotated from staging values; production keys unique.
 - [ ] Security headers verified (securityheaders.com grade A or better).
 - [x] Full rebuild-and-restore rehearsal done once before launch (fresh VPS from `infra/` scripts, locally or on a temporary hourly-billed VPS; restore; outbox replay; integrity + reconciliation) within RTO ≤ 2 h and RPO ≤ 5 min; the monthly automated restore drill into a scratch database is passing (ARCHITECTURE §9). _Deferred to P5-12 criterion 1, still to do: the run with the real dump and key; the tooling was rehearsed on generated data on 23 Dec 2026._

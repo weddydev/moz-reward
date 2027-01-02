@@ -34,7 +34,7 @@
 | Step | What | Waits for | Command or file |
 |---|---|---|---|
 | P5-12, T-5 | Delete staging's two old certificate files and the secrets `CLOUDFLARE_ORIGIN_CERT_STAGING`, `_KEY_STAGING`; Badshah revokes the certificate last; close T-5 and C-44 | a staging freeze | RUNBOOK §54 steps 10.2, 10.3 |
-| P5-12 | C-229's rest: 29 CodeQL alerts in tests and tools looked at one by one (13.4), securityheaders.com report (13.6). SBOM done (10.6). Row 12.3: an hourly export seen in the bucket | today | `docs/SECURITY_REPORT.md` |
+| P5-12 | C-229's rest: securityheaders.com report (13.6). Done: SBOM (10.6), CodeQL (13.4). Row 12.3: an hourly export seen in the bucket | today | `docs/SECURITY_REPORT.md` |
 | P5-12 I | Criterion 3: raise the other alerts once on production | a freeze | list: `~/moz-night/p5-close-2027-01-02/1-p5-12-p5-11.md` |
 | P5-12 | The warning for a month's error allowance (code) | by 9 Jan | RUNBOOK §59; DECISIONS "Five answers" (3) |
 | P5-12 I | DMARC: `mail.` is at `p=none`, the main domain has no record; the plan wants `p=quarantine` and a record | Badshah for the DNS | `docs/plans/p5-12.md` step I |
