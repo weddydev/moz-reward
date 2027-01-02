@@ -205,6 +205,8 @@ describe("[P5-05] the other drafts say what the product does", () => {
     expect(text("privacy-policy")).toMatch(
       /settings page and on the form to join as a shop come from OpenStreetMap/,
     );
+    // The browser fetches the tiles itself, so OpenStreetMap sees the visitor's IP address (FOLLOWUPS, P2-05 review).
+    expect(text("privacy-policy")).toMatch(/OpenStreetMap, which sees the IP address/);
   });
 
   it("Cookie Notice covers every row of the ROPA's device-storage table", () => {

@@ -18,8 +18,8 @@ export const PRIVACY_POLICY: LegalPage = {
   title: "Privacy Policy",
   summary:
     "What personal information Moz Rewards and the shops you join use, why, who sees it, how long it is kept and your rights.",
-  updated: "1 Jan 2027",
-  version: "2027-01-01",
+  updated: "2 Jan 2027",
+  version: "2027-01-02",
   draft: true,
   sections: [
     {
@@ -157,7 +157,7 @@ export const PRIVACY_POLICY: LegalPage = {
             "Each shop you join, as set out above.",
             "Other members, only where you choose: your leaderboard name and score, and a seller's number when a signed-in adult taps to reveal it on a Market listing.",
             "Service providers who work for us under contract: Hostinger (our servers, in the UK), Cloudflare (network protection, the Turnstile bot check and file storage), Backblaze (our encrypted backups, stored in the EU; we hold the only key), Resend and Brevo (sign-in and service emails), Sentry (error reports, with the personal details we recognise removed first), Google (if you sign in with Google) and your browser's push service (to deliver notifications).",
-            "Map tiles on a shop owner's settings page and on the form to join as a shop come from OpenStreetMap, and postcodes are looked up with postcodes.io; neither receives your account details.",
+            "Map tiles on a shop owner's settings page and on the form to join as a shop come from OpenStreetMap, which sees the IP address of the browser that loads them, and postcodes are looked up with postcodes.io; neither receives your account details.",
           ],
         },
         {
