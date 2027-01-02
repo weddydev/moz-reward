@@ -105,6 +105,7 @@ Two developers work here with Claude Code. Its rules are in [`CLAUDE.md`](CLAUDE
 | Legal rules, and their proof | [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md), [`docs/COMPLIANCE_REPORT.md`](docs/COMPLIANCE_REPORT.md) |
 | How to deploy, roll back, restore, handle an alert | [`docs/RUNBOOK.md`](docs/RUNBOOK.md) |
 | How shop owners and the platform team use it | [`docs/SHOP_GUIDE.md`](docs/SHOP_GUIDE.md), [`docs/ADMIN_GUIDE.md`](docs/ADMIN_GUIDE.md) |
+| How everything passes to the client | [`docs/plans/handover.md`](docs/plans/handover.md) |
 | The tasks and their state | [`docs/PHASES.md`](docs/PHASES.md), details in `docs/phases/` |
 | Why something was decided | [`progress/DECISIONS.md`](progress/DECISIONS.md) |
 | A test or tool fails | [`progress/KNOWN_ISSUES.md`](progress/KNOWN_ISSUES.md) |

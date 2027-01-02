@@ -10,7 +10,7 @@ it where a task crosses over. Product rules: `docs/PRODUCT.md` §16; security ru
 
 - **Where:** https://app.mozrewards.com/staff/sign-in (the same page as shop staff). Email, password, then the 6-digit
   code from your authenticator app. Admin sessions last at most 2 hours.
-- **Admin owners must have a passkey.** Without one, every admin page sends you to **Your security**
+- **Admin owners must have a passkey.** Without one, every admin page sends you to **Two-step verification**
   (`/staff/security`) to add one first. Other admin roles may add a passkey too; it then works for sign-in and for
   the extra check before sensitive actions.
 - **Extra check (step-up):** sensitive actions (activating a shop, credit notes, exports, audit CSV) ask for a fresh
@@ -63,7 +63,7 @@ is never the only protection. Each admin has exactly one role.
   (step-up). Activation creates the shop, its shop code, QR and NFC tag ID, and emails the owner an invite and the
   invoice. Problems: RUNBOOK §25.
 - **Shops** (`/admin/shops`): search and filter; a shop's page shows its profile, plan, payments, staff and stats.
-  - **Suspend / restore** with a reason: a suspended shop's page shows "temporarily unavailable", nobody can join
+  - **Suspend / restore** with a reason: a suspended shop's page says "<shop> is taking a break", nobody can join
     or earn there, and reward validity pauses (PRODUCT §15 matrix). The owner is told by email.
   - **View as shop:** opens the shop's dashboard read-only for 30 minutes, with a banner. It can't change
     anything, can't see invoices, plans or customer exports, and every page you open is recorded (RUNBOOK §30).
@@ -77,11 +77,12 @@ is never the only protection. Each admin has exactly one role.
     **Forgotten your password?** on the sign-in page themselves. The same check of who they are comes first (RUNBOOK
     §64). The link goes to their own email only, works once, for 30 minutes, and never skips two-step.
 - **Plans & payments** (`/admin/plans`, owner and finance): record payments, issue and re-issue invoices, credit
-  notes (step-up). Invoices are kept for 6 years (RUNBOOK §26, §51).
+  notes (step-up). **Prices outside the UK** on the same page are what `/join` shows to shops from those countries; an
+  empty one reads as "agreed before you pay". Invoices are kept for 6 years (RUNBOOK §26, §51).
 - **QR & NFC** (`/admin/qr-nfc`): generate batches of shop codes and tag IDs with printable sheets; mark batches
   shipped; replace a tag (the old link redirects to the new tag).
 - **Featured slots** (`/admin/featured`, owner and finance): paid spots at the top of the Offers feed; up to 3 at a
-  time and one per shop.
+  time in each country and one per shop.
 
 ## 5. Customers
 
