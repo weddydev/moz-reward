@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 13:26 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 13:29 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,7 +23,7 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | 13:15 |
-| A | **P5-14 a** | The joined last release: 19 of 20 test jobs green; one real fault found, the Appeal button can't be tapped on a phone, being fixed | 15:00 on staging |
+| A | **P5-14 a** | Lane A's part: the Appeal button is fixed, all tests run again at GitHub; lane B's part is live since 13:25 | 14:45 on staging |
 | B | **P5-12 K** | The rebuild script (H-156) makes its trial run with made-up data | 15:00 |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | 15:30 |
 
