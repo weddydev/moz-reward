@@ -43,6 +43,35 @@ async function until(page: Page, what: string, test: () => boolean): Promise<voi
 }
 
 /**
+ * Waits until the page has answered its view observers for where it is scrolled now. An IntersectionObserver is
+ * answered only when the page draws a frame, and CI's Linux WebKit can go seconds without one (KI-10), so a time
+ * limit from the scroll measures the runner, not the page (KI-505). An observer added now is answered in the next
+ * drawn frame, after the page's own older ones; no frame at all ends in the test's own time limit.
+ */
+async function viewAnswered(page: Page, ingot: string): Promise<void> {
+  await page.evaluate(
+    (sel) =>
+      new Promise<void>((done, fail) => {
+        const el = document.querySelector(sel);
+        if (!el) {
+          fail(new Error(`no ingot: ${sel}`));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            io.disconnect();
+            if (entries.some((e) => e.isIntersecting)) done();
+            else fail(new Error(`a frame was drawn with the ingot out of view: ${sel}`));
+          },
+          { threshold: 0.45 },
+        );
+        io.observe(el);
+      }),
+    ingot,
+  );
+}
+
+/**
  * Both pages, the same page-clock time. The clock belongs to the browser context, which both pages share: it runs
  * once per context (once per page ran it twice, so "500 ms into the pour" was 1,000 ms on both).
  */
@@ -88,6 +117,12 @@ async function alignGlint(ref: Page, page: Page): Promise<void> {
     if (a && Number.isFinite(a0)) a.currentTime = (a.effect?.getComputedTiming().delay ?? 0) + a0;
   }, age);
 }
+
+/** Probe (scratch branch only): the reference's liquid and the time of its last drawn frame. */
+const seenNow = (): { y: string; frame: number } => ({
+  y: document.querySelector<SVGGElement>("#liquid")?.style.transform ?? "",
+  frame: Math.round(Number(document.timeline.currentTime)),
+});
 
 /** The app's pour has landed and nothing waits (the reference's tween ends on the page clock). */
 const appLanded = (): boolean =>
@@ -150,6 +185,15 @@ test.describe("[PD-10] Gold Vault parity", () => {
 
       // Rest: scrolled into view, the first-view pour (200 ms + 900 ms) and its glint run out.
       for (const p of both) await capture(p, "vault");
+      const before = await ref.evaluate(seenNow);
+      const t0 = Date.now();
+      await viewAnswered(ref, "#ingot");
+      const t1 = Date.now();
+      const after = await ref.evaluate(seenNow);
+      await viewAnswered(page, '[data-parity="vault"] .ingot-pour');
+      console.warn(
+        `PROBE fixed ${String(vp.width)} ref=${String(t1 - t0)}ms app=${String(Date.now() - t1)}ms before=${JSON.stringify(before)} after=${JSON.stringify(after)}`,
+      );
       await until(
         ref,
         "the reference's pour starts empty",
@@ -231,6 +275,39 @@ test.describe("[PD-10] Gold Vault parity", () => {
       for (const p of both) await freezeTimed(p, true);
       await compare(ref, page, "reward", "redeemed", REST_DIFF);
       await compare(ref, page, "vault", "redeemed", REST_DIFF);
+    });
+  }
+
+  // Passive: only looks, as the old check did, so a late answer and its frames are seen as they come.
+  for (const n of [1, 2, 3]) {
+    test(`[PD-10] probe ${String(n)}: when the reference answers its view observer at 1440`, async ({
+      page,
+      context,
+    }) => {
+      const ref = await context.newPage();
+      await openForMotion(ref, referenceUrl, 1440, 900);
+      await openForMotion(page, "/dev/molten", 1440, 900);
+      for (const p of [ref, page]) await holdNew(p, true);
+      await capture(ref, "vault");
+      const shot = await ref.evaluate(seenNow);
+      await capture(page, "vault");
+      const t0 = Date.now();
+      let now = await ref.evaluate(seenNow);
+      const frames = [[0, now.frame]];
+      while (now.y !== "translateY(182px)" && Date.now() - t0 < 30_000) {
+        await new Promise((r) => setTimeout(r, 50));
+        now = await ref.evaluate(seenNow);
+        if (now.frame !== frames.at(-1)?.[1]) frames.push([Date.now() - t0, now.frame]);
+      }
+      const late = Date.now() - t0;
+      let own = "";
+      if (now.y !== "translateY(182px)") {
+        await viewAnswered(ref, "#ingot");
+        own = `own after ${String(Date.now() - t0 - late)}ms ${JSON.stringify(await ref.evaluate(seenNow))}`;
+      }
+      console.warn(
+        `PROBE passive late=${String(late)}ms shot=${JSON.stringify(shot)} y=${now.y} frames=${String(frames.length)} ${JSON.stringify(frames.slice(0, 12))} ${own}`,
+      );
     });
   }
 });
