@@ -11,7 +11,6 @@ import { sendShopActivated } from "@/server/jobs/billing-mail";
 import { transaction } from "@/server/repos/_base";
 import { type Keyring, openField, parseKeyring } from "@/server/security/field-crypto";
 import { profilePhoneContext, setFieldKeyringForTests } from "@/server/security/field-keys";
-import { resendOwnerInvite } from "@/server/services/applications";
 import { phoneBlindIndexWith } from "@/server/services/phone";
 import { type ArchiveHeader } from "@/server/shop-move/archive";
 import { importShops } from "@/server/shop-move/import";
@@ -33,6 +32,7 @@ import {
   makeStaff,
   makeUser,
 } from "../fixtures/factories";
+import { resendInviteAs } from "../support/billing";
 import { latestEmailTo } from "../support/mailpit";
 import {
   DROP_ROLE_SQL,
@@ -373,9 +373,7 @@ describe("[P6-01] import: a whole shop arrives", () => {
       const adminUser = await makeUser({ password: null });
       await makeAdmin(adminUser.id, "support");
       const admin = mintAdminScope({ userId: adminUser.id, role: "support" });
-      expect(
-        await resendOwnerInvite(admin, { applicationId: w.applicationId, ip: "local" }),
-      ).toEqual({ queued: true });
+      expect(await resendInviteAs(admin, w.applicationId)).toEqual({ queued: true });
       expect(await sendShopActivated(admin, String(invite["id"]))).toBe("sent");
       const token =
         /token=([A-Za-z0-9_-]{43})/.exec((await latestEmailTo(older.email)).text)?.[1] ?? "";

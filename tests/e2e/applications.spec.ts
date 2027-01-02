@@ -157,6 +157,11 @@ test.describe("[P2-09] [J10] applications, activation and Plans & payments", () 
     // M5: while the owner hasn't joined, the admin owner can send the invite again (the job below mails it).
     await expect(outcome.getByTestId("outcome-owner-invite")).toContainText(email);
     await outcome.getByTestId("owner-invite-resend").click();
+    // The new link grants the owner role, so it takes a code (P5-14): the next period's, as a used one is refused.
+    await page
+      .getByTestId("owner-invite-step-up-code")
+      .fill(totp.generate({ timestamp: Date.now() + 30_000 }));
+    await page.getByTestId("owner-invite-step-up-confirm").click();
     await expect(toasts(page)).toContainText("A new owner invite is on its way.");
 
     // The shop exists and is public.
