@@ -1,6 +1,6 @@
 import path from "node:path";
 import { watchNetwork } from "./support/quiet";
-import { expect, test, testApiHeaders } from "./support/test";
+import { expect, newClientContext, test, testApiHeaders } from "./support/test";
 import { processUploads } from "./support/uploads";
 import type { Page } from "@playwright/test";
 
@@ -73,6 +73,8 @@ async function expectFills(page: Page, photo: string, box: string): Promise<void
 
 test("[P5-14] an uploaded cover fills the Wallet card and the shop page; a photo that fails leaves the ground (KI-430)", async ({
   page,
+  browser,
+  baseURL,
   signInAs,
   shoot,
 }) => {
@@ -153,26 +155,39 @@ test("[P5-14] an uploaded cover fills the Wallet card and the shop page; a photo
   });
   await shoot("shop-no-photo-1440", { fullPage: false });
 
-  // Files that are no pictures: the photo's `error`, without a failed request.
-  await page.route("**/dev-cdn/public/**", (route) =>
+  // Files that are no pictures: the photo's `error`, without a failed request. In a second browser that has never
+  // seen the photos: WebKit sometimes shows one from its memory, and then nothing is broken (KI-432).
+  const fresh = await newClientContext(browser, baseURL ?? "");
+  await fresh.addCookies(asCustomer);
+  const broken = await fresh.newPage();
+  const errors: string[] = [];
+  broken.on("pageerror", (err) => {
+    // WebKit reports what a page load cancels, prefetches and the live updates (`WEBKIT_CANCELLED_PREFETCH`, support/test.ts).
+    if (!err.message.endsWith(" due to access control checks.")) errors.push(err.message);
+  });
+  const shot = (name: string): Promise<Buffer> =>
+    broken.screenshot({
+      path: `.artifacts/screens/P5-14/${name}--${test.info().project.name}.png`,
+    });
+  await broken.route("**/dev-cdn/public/**", (route) =>
     route.fulfill({ contentType: "image/webp", body: "not a picture" }),
   );
   for (const [width, height] of sizes) {
-    await page.setViewportSize({ width, height });
-    await page.goto("/wallet");
-    await expect(page.locator(".m-wcard .m-photo-fallback")).toHaveCount(2, {
+    await broken.setViewportSize({ width, height });
+    await broken.goto("/wallet");
+    await expect(broken.locator(".m-wcard .m-photo-fallback")).toHaveCount(2, {
       timeout: LOAD_MS,
     });
-    await expect(page.locator("img.m-wc-photo")).toHaveCount(0);
-    await shoot(`broken-wallet-${String(width)}`, { fullPage: false });
-    await openShop(page, shopId, "Uploaded Cover Café");
-    await expect(page.locator("span.m-cover-photo")).toBeAttached({
+    await expect(broken.locator("img.m-wc-photo")).toHaveCount(0);
+    await shot(`broken-wallet-${String(width)}`);
+    await openShop(broken, shopId, "Uploaded Cover Café");
+    await expect(broken.locator("span.m-cover-photo")).toBeAttached({
       timeout: LOAD_MS,
     });
-    await expect(page.locator("img.m-cover-photo")).toHaveCount(0);
-    await shoot(`broken-shop-${String(width)}`, { fullPage: false });
+    await expect(broken.locator("img.m-cover-photo")).toHaveCount(0);
+    await shot(`broken-shop-${String(width)}`);
     // The offer's own photo: the shop's coin in the same box, never the browser's broken-picture icon.
-    const photo = page.locator(".m-feed-card .m-offer-photo").first();
+    const photo = broken.locator(".m-feed-card .m-offer-photo").first();
     await photo.scrollIntoViewIfNeeded(); // a lazy photo is asked for near the screen
     await expect(photo.locator(".m-offer-nophoto")).toBeVisible({ timeout: LOAD_MS });
     await expect(photo.locator("img")).toHaveCount(0);
@@ -182,6 +197,8 @@ test("[P5-14] an uploaded cover fills the Wallet card and the shop page; a photo
       .locator(".m-coin")
       .evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
     expect.soft(coin, "a round coin, not stretched over the box").toEqual([56, 56]);
-    await shoot(`broken-shop-offer-${String(width)}`, { fullPage: false });
+    await shot(`broken-shop-offer-${String(width)}`);
   }
+  expect(errors, "no script error on the broken photos' pages").toEqual([]);
+  await fresh.close();
 });

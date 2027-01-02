@@ -902,3 +902,5 @@ Same day, another order-only failure: a visitor's Market page (`loadMarketFeed(n
 **KI-431 · WebKit only: a test makes an image fail on a second visit (`page.route` → 404) and the picture still shows, no `error` event** — 2 Jan 2027 (`gilded-gate.spec` "the coin").
 - Cause: the page preloads the image (`<link rel="preload" as="image">`, React adds it for the shop's logo). Once shown in that page, WebKit answers the preload from its memory: the route is never asked (0 hits). Chromium asks again. The app is right: the phone has the picture.
 - Fix: in the test, the failing visit comes first, or takes its own page or address.
+
+**KI-432 · WebKit: a test that breaks a photo with `page.route` still sees the real photo (`uploaded-photos.spec.ts`: `.m-offer-nophoto` not found)** — 2 Jan 2027 (CI 53253500951; 1 of 5 locally). The same page had shown the photo before, and WebKit sometimes answers from its memory without asking the route: the `<img>` is `complete` with real pixels, so nothing is broken. Fix: pages with broken photos open in a second browser context that has never seen them.
