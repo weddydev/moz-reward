@@ -300,6 +300,7 @@ test.describe("[P2-05] shop settings", () => {
     page,
     signInAs,
     shoot,
+    isMobile,
   }) => {
     await signInAs("owner");
     await page.goto("/dashboard/settings");
@@ -325,7 +326,8 @@ test.describe("[P2-05] shop settings", () => {
         return fields.flatMap(([name], i) => ((rooms[i] ?? -1) < 0 ? [name] : []));
       };
       await expect.poll(cut, { message: `cut at ${String(width)}` }).toEqual([]);
-      if (width !== 1024) continue;
+      // Pictures at the desktop profiles only: a phone's 3x at 1024 px is drawn too slowly in software to hold still.
+      if (width !== 1024 || isMobile) continue;
       for (const [name, card] of Object.entries({ social, location, business })) {
         await card.scrollIntoViewIfNeeded();
         await shoot(`settings-${name}-1024`, { fullPage: false });
