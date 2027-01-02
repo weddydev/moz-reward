@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 19:16 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 19:19 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -73,7 +73,7 @@ Rules (gates are defined once, in TESTING §4):
 | P5-14 | Google Play: account, test build, at least 14 days of closed testing (H-12, H-125) | talha.syed, then Badshah |
 | P6-01 | Fresh demo shops on production | the client's yes (H-99) |
 | P5-13 D | The repository goes private | the launch, GitHub Pro (question 21) |
-| S-02 to S-05 | Last fixes, launch, two weeks of watching, handover (`progress/LAUNCH.md`) | all of the above |
+| S-02 to S-05 | Last fixes, launch, two weeks of watching, handover (`progress/LAUNCH.md`); **the handover plan is written** (`docs/plans/handover.md`, draft, 2 Jan) | all of the above |
 
 ### 5. Done
 
