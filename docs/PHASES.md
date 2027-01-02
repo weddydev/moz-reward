@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 12:26 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 12:34 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -22,7 +22,7 @@ Rules (gates are defined once, in TESTING §4):
 
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
-| A | **P5-12 G**, 7.7 | Production is being opened (`v0.1.5`, started 12:26), then the proof that strangers stay out | 12:45 |
+| A, talha.syed | **P5-12 F** | Proof that strangers stay out: 63 checks passed, now a person tries with an unlisted address | 12:50 |
 | A | **P5-14 a** | The joined last release of both lanes: reviewed, every page under its size limit, push check then tests | 14:00 on staging |
 | B | **P5-14 a** | Lane B's last code release (lane A's opening commit is in it): being pushed, then CI and the full check | 14:00 on staging |
 | B | **P5-12 K** | A helper prepares the rebuild from the real backup (H-156) | 14:00 |
@@ -32,10 +32,10 @@ Rules (gates are defined once, in TESTING §4):
 
 | # | Code | Step | State | Who | When |
 |---|---|---|---|---|---|
-| 1 | P5-12 G, 7.7 | Production opens to the private list | 🔵 | A | today 13:00 |
-| 2 | P5-12 F | Proof that strangers stay out (needs one person, 5 min) | ⬜ after 1 | A, talha.syed | today 13:15 |
-| 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | ⬜ after 1 | Badshah, B | today |
-| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ made now, switched on after 1 | Badshah, B | today |
+| 1 | P5-12 G, 7.7 | Production opens to the private list | ✅ open since 12:31 (`v0.1.5`) | A | done |
+| 2 | P5-12 F | Proof that strangers stay out (needs one person, 5 min) | 🔵 | A, talha.syed | today 13:15 |
+| 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | ⏳ can start now | Badshah, B | today |
+| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | 🔵 | A, B | today 14:45 |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ⬜ after 6 | A | today 15:45 |
