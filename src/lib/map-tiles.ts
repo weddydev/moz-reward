@@ -4,7 +4,7 @@ import type { LngLat } from "./geo";
  * Map tiles for the pin maps (P2-05 Settings location; P2-08's /join reuses it). OpenStreetMap's standard raster
  * tiles (OSMF, UK): free, no key, attribution required, light use only (a shop places its pin a few times), so no
  * paid tile service (DECISIONS 1 Dec). The browser sends only the page's origin as Referer (Referrer-Policy) and
- * the tile coordinates. CSP `img-src` allows the origin only on MAP_PAGE_PATHS. Client-safe, no imports beyond types.
+ * the tile coordinates. CSP `img-src` allows the origin only on MAP_PAGE_PATHS (map-pages.ts). Client-safe, no imports beyond types.
  */
 export const MAP_TILES = {
   origin: "https://tile.openstreetmap.org",
@@ -14,13 +14,6 @@ export const MAP_TILES = {
   zoom: 17,
   tileSize: 256,
 } as const;
-
-/** Pages that show a pin map: only these get the tile origin in CSP `img-src`. */
-export const MAP_PAGE_PATHS: readonly string[] = ["/dashboard/settings", "/join"];
-
-/** Whether the path is one of them (the CSP in src/proxy.ts; links to them load a new document, own-document.ts). */
-export const isMapPage = (pathname: string): boolean =>
-  MAP_PAGE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 export const tileUrl = (z: number, x: number, y: number): string =>
   `${MAP_TILES.origin}/${String(z)}/${String(x)}/${String(y)}.png`;

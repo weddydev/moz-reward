@@ -6,11 +6,11 @@ import { TransitionLink } from "@/components/motion";
 import { Dock, DOCK_ITEM, DOCK_SCAN, scanPress } from "@/components/ui/Dock";
 import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
-import { activeRoute, type PortalRoute } from "../routes";
 import { dockPlacement, plainClick } from "./dock-placement";
 import { NAV_LABEL } from "./labels";
 import { NavCount } from "./NavCount";
 import { useDockPending } from "./use-dock-pending";
+import type { PortalRoute } from "../routes";
 import type { ShellProps } from "./types";
 import type { LucideIcon } from "lucide-react";
 
@@ -52,11 +52,14 @@ function DockGlyph({ name, iconOf }: { name: string; iconOf: IconOf }): React.JS
 export function BottomNav({
   items,
   chrome,
+  active,
   iconOf,
   more,
 }: {
   items: readonly PortalRoute[];
   chrome: ShellProps;
+  /** The path of the nav item the current page belongs to; null when none does. */
+  active: string | null;
   /** The Lucide icon of a route the dock draws no icon for. */
   iconOf: IconOf;
   more?: DockMore;
@@ -68,7 +71,6 @@ export function BottomNav({
   const setMoreOpen = (open: boolean): void => {
     setMoreOpenOn(open ? pathname : null);
   };
-  const active = activeRoute(pathname)?.path ?? null;
   const bar = items.filter((r) => r.mobile);
   const rest = items.filter((r) => !r.mobile);
   const hasMore = more !== undefined;

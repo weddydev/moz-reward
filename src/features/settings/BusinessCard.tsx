@@ -59,7 +59,8 @@ export function BusinessCard({
         </Button>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* One field a row: half the card cut a Place ID (27 characters). */}
+      <div className="grid gap-4">
         <div className="flex flex-col gap-2">
           <TextField
             label="Google Place ID"

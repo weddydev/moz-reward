@@ -25,8 +25,29 @@ async function noHorizontalScroll(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
+/**
+ * Happy-hour windows end at 23:59 at the latest (`lib/loyalty/happy-hour.ts`), so an "all day" one is off for the
+ * day's last UK minute. In that minute, or within 15 s of it, this waits for midnight, when the next day's begins
+ * (KI-504). The wait is added to the test's own time.
+ */
+async function pastLastMinute(): Promise<void> {
+  const DAY_MS = 86_400_000;
+  const [h = 0, m = 0, s = 0] = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    timeStyle: "medium",
+  })
+    .format()
+    .split(":")
+    .map(Number);
+  const left = DAY_MS - ((h * 60 + m) * 60 + s) * 1000;
+  if (left > 75_000) return;
+  test.setTimeout(test.info().timeout + left + 2_000);
+  await new Promise((done) => setTimeout(done, left + 1_000));
+}
+
 /** The paid label and the happy-hour badge inside `box`: both there, one line high, not cut off, on the screen. */
 async function wholeBadges(box: Locator, page: Page): Promise<void> {
+  await pastLastMinute();
   for (const text of ["Featured · Ad", "Happy hour now"]) {
     const badge = box.getByText(text, { exact: true });
     await expect(badge).toBeVisible();

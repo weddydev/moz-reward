@@ -94,6 +94,23 @@ const appLanded = (): boolean =>
   document.querySelector('[data-parity="vault"] .ingot-pour')?.getAttribute("data-ingot-state") ===
   "done";
 
+/**
+ * Presses `target` on both pages and waits, in real time with the page clock still, until the app's pour has begun.
+ * React renders the press in a later task the page clock doesn't hold: on a slow runner `run` went ahead of it, and
+ * the app's pour was born up to a second late on the page clock (KI-505).
+ */
+async function pressPour(ref: Page, page: Page, target: string): Promise<void> {
+  for (const p of [ref, page]) await fireTimed(p, "vault", target);
+  await until(
+    page,
+    "the app's pour starts after the press",
+    () =>
+      document
+        .querySelector('[data-parity="vault"] .ingot-pour')
+        ?.getAttribute("data-ingot-state") === "run",
+  );
+}
+
 async function compare(
   ref: Page,
   page: Page,
@@ -165,7 +182,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       for (const p of both) await release(p);
       await until(page, "the app's first pour lands", appLanded);
       for (const p of both) await holdNew(p, true);
-      for (const p of both) await fireTimed(p, "vault", ADD);
+      await pressPour(ref, page, ADD);
       await run(both, 500);
       for (const p of both) await freezeTimed(p);
       await compare(ref, page, "vault", "mid-pour", FRAME_DIFF);
@@ -175,7 +192,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       await run(both, 1_500);
       await until(page, "the app's add lands", appLanded);
       for (const p of both) await holdNew(p, true);
-      for (const p of both) await fireTimed(p, "vault", FILL);
+      await pressPour(ref, page, FILL);
       await run(both, 1_600);
       for (const p of both) await freezeTimed(p);
       await alignGlint(ref, page);

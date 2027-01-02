@@ -24,15 +24,29 @@ let tapped: ServiceWorker | null = null;
  * working page for the offline one. Only a tap applies the version, and only the tab that was tapped reloads, once;
  * a hold taken between the tap and the new version's start delays that reload until it is released. The tap counts
  * however late the version starts.
+ *
+ * A version can also introduce itself (sw.js "find-update"): WebKit gives a tab the registration as it was when asked
+ * for, and never says what changed until the tab received it. With the page still starting up that is long enough for a
+ * whole install, and `registration.waiting` then stays empty for as long as the tab lives (KI-502).
  */
 export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   let registration: ServiceWorkerRegistration | undefined;
+  let introduced: ServiceWorker | null = null;
+  let introducedWaits = false;
   let shown: number | null = null;
   let applying = tapped !== null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
   let checkedAt = Date.now();
   const off = new AbortController();
   const on = { signal: off.signal };
+
+  const waitingVersion = (): ServiceWorker | null => {
+    if (registration?.waiting) return registration.waiting;
+    // Only "installing" can be a state this tab never heard the end of; any later one is true.
+    const waits =
+      introduced?.state === "installed" || (introduced?.state === "installing" && introducedWaits);
+    return waits ? introduced : null;
+  };
 
   const hide = (): void => {
     if (shown !== null) dismissToast(shown);
@@ -52,7 +66,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
       updatePage.reload();
       return;
     }
-    const worker = registration?.waiting ?? null;
+    const worker = waitingVersion();
     const offer =
       worker !== null && worker !== declined && !applying && !updatesHeld() && navigator.onLine;
     if (!offer) {
@@ -63,7 +77,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
       label: "Update",
       onPress: apply,
       onDismiss: () => {
-        declined = registration?.waiting ?? null;
+        declined = waitingVersion();
         shown = null;
         forget();
       },
@@ -72,7 +86,7 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
 
   function apply(): void {
     shown = null;
-    const worker = registration?.waiting;
+    const worker = waitingVersion();
     // Another tab applied it a moment ago: this one carries on as it is.
     if (!worker) return;
     tapped = worker;
@@ -104,6 +118,19 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   if (applying) offerAgainLater();
   if (tapped) follow(tapped);
   sw.addEventListener("controllerchange", sync, on);
+  sw.addEventListener(
+    "message",
+    (event) => {
+      const data = event.data as { type?: unknown; waiting?: unknown } | null;
+      if (data?.type !== "new-version") return;
+      introduced = event.source as ServiceWorker | null;
+      // Its `state` here can be as old as the registration ("installing" until the next change, which is heard).
+      introducedWaits = data.waiting === true;
+      follow(introduced);
+      sync();
+    },
+    on,
+  );
   const unsubscribe = subscribeUpdateHold(sync);
   window.addEventListener("online", sync, on);
   window.addEventListener("offline", sync, on);
@@ -136,6 +163,8 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
       follow(reg.installing);
       follow(reg.waiting);
       sync();
+      // From here on the tab hears every change; what it missed before, the running version knows.
+      if (!reg.waiting && !tapped) reg.active?.postMessage({ type: "find-update" });
     })
     .catch(() => undefined);
 

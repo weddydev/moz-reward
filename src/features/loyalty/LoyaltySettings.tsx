@@ -445,7 +445,7 @@ export function LoyaltySettings({
                       goes down.
                     </p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-4 sm:grid-cols-2 lg:max-xl:grid-cols-1">
                     <TextField
                       label="Silver after (ingots)"
                       inputMode="numeric"

@@ -20,6 +20,7 @@ class FakeWorker extends EventTarget {
   postMessage = vi.fn();
 }
 class FakeRegistration extends EventTarget {
+  active = new FakeWorker();
   installing: FakeWorker | null = null;
   waiting: FakeWorker | null = null;
   update = vi.fn(() => Promise.resolve());
@@ -56,6 +57,13 @@ const takeOver = (worker: FakeWorker): void => {
   worker.state = "activated";
   worker.dispatchEvent(new Event("statechange"));
   sw.dispatchEvent(new Event("controllerchange"));
+};
+/** A version introduces itself to this tab (sw.js "find-update"). */
+const introduce = (worker: FakeWorker, waiting: boolean): void => {
+  const data = { type: "new-version", waiting };
+  const event = new MessageEvent("message", { data });
+  Object.defineProperty(event, "source", { value: worker });
+  sw.dispatchEvent(event);
 };
 const offered = (): number => toasts.size;
 /** The toast's own button: it closes the toast, then calls the action. */
@@ -273,6 +281,63 @@ describe("[P5-02] update prompt", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     expect(offered()).toBe(1);
     expect(reg.update).not.toHaveBeenCalled(); // still at most hourly
+  });
+
+  it.each(["installed", "installing"])(
+    "[P5-14] WebKit: a version this tab never heard of (its state here still %s) introduces itself, and a tap applies it (KI-502)",
+    (state) => {
+      expect(reg.active.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "find-update" });
+      const worker = new FakeWorker();
+      worker.state = state;
+      introduce(worker, true);
+      expect(reg.waiting).toBeNull();
+      expect(offered()).toBe(1);
+      press("onPress");
+      expect(worker.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "apply-update" });
+      takeOver(worker);
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(offered()).toBe(0);
+    },
+  );
+
+  it("[P5-14] an introduced version still installing is offered once installed; gone when another tab applies it (KI-502)", () => {
+    const worker = new FakeWorker();
+    worker.state = "installing";
+    introduce(worker, false);
+    expect(offered()).toBe(0);
+    worker.state = "installed";
+    worker.dispatchEvent(new Event("statechange"));
+    expect(offered()).toBe(1);
+    takeOver(worker);
+    expect(offered()).toBe(0);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] an introduced version that started meanwhile is not offered, whatever the message says (KI-502)", () => {
+    const worker = new FakeWorker();
+    worker.state = "activated";
+    introduce(worker, true);
+    expect(offered()).toBe(0);
+  });
+
+  it("[P5-14] an introduced version the person closed the toast for is not offered again (KI-502)", () => {
+    const worker = new FakeWorker();
+    introduce(worker, true);
+    press("onDismiss");
+    introduce(worker, true);
+    expect(offered()).toBe(0);
+  });
+
+  it("[P5-14] with a version already waiting nobody is asked, and other messages are ignored (KI-502)", async () => {
+    sw.dispatchEvent(new MessageEvent("message", { data: null }));
+    sw.dispatchEvent(new MessageEvent("message", { data: { type: "else" } }));
+    expect(offered()).toBe(0);
+    stop();
+    reg.active.postMessage.mockClear();
+    reg.waiting = new FakeWorker();
+    stop = await start();
+    expect(offered()).toBe(1);
+    expect(reg.active.postMessage).not.toHaveBeenCalled();
   });
 
   it("[P5-02] stopped (another portal's shell takes over): the toast goes and nothing is heard", () => {
