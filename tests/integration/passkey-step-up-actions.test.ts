@@ -126,6 +126,7 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
       auditExport: (proof) =>
         audit.stepUpForAuditExportAction({ query: "from=2026-12-01&to=2026-12-14", ...proof }),
       creditNote: (proof) => credit.stepUpForCreditNoteAction({ invoiceId: newId(), ...proof }),
+      jobRetry: (proof) => system.stepUpForJobRetryAction({ failedJobId: newId(), ...proof }),
     };
     // The discard step-up checks the job count first (no failed job here: NOT_FOUND), so its schema took the proof.
     const discard = await runAsPrincipal(p, () =>
@@ -141,6 +142,43 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
       const res = await runAsPrincipal(p, () => call({ passkey: "options" }));
       expect(typeof optionsOf(res)?.challenge, name).toBe("string");
     }
+  });
+
+  it("[P5-14] confirmations are limited to 20 a minute per person and purpose, passkey options included", async () => {
+    const [a, b] = [await adminOwner(), await adminOwner()];
+    const close = (p: Principal): Promise<Result> =>
+      runAsPrincipal(p, () =>
+        shops.stepUpForShopCloseAction({ shopId: newId(), passkey: "options" }),
+      );
+    for (let i = 0; i < 20; i++) expect(optionsOf(await close(a.p)), String(i)).toBeDefined();
+    expect(await close(a.p)).toMatchObject({ ok: false, error: { code: "RATE_LIMITED" } });
+    // Another purpose, and another person, have their own.
+    const credited = await runAsPrincipal(a.p, () =>
+      credit.stepUpForCreditNoteAction({ invoiceId: newId(), passkey: "options" }),
+    );
+    expect(optionsOf(credited)).toBeDefined();
+    expect(optionsOf(await close(b.p))).toBeDefined();
+  });
+
+  it("[P5-14] an admin owner confirms one failed job's retry with a passkey: the grant is that job's", async () => {
+    const { p, auth } = await adminOwner();
+    const failedJobId = newId();
+    const res = await passkeyRound(
+      p,
+      auth,
+      (proof) => system.stepUpForJobRetryAction({ failedJobId, ...proof }),
+      1,
+    );
+    expect(res).toMatchObject({ ok: true, data: { confirmed: true } });
+    const used = (retryJobId: string): Promise<boolean> =>
+      consumeStepUp({
+        sessionId: p.sessionId ?? "",
+        userId: p.userId,
+        retryJobId,
+        purpose: "jobs-retry",
+      });
+    expect(await used(newId())).toBe(false);
+    expect(await used(failedJobId)).toBe(true);
   });
 
   it("an admin owner confirms the audit export with a passkey alone: the grant is the code's grant", async () => {

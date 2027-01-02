@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
-import { failedJobAction } from "@/features/admin/system/actions";
+import { beforeAll, expect, it } from "vitest";
+import { failedJobAction, stepUpForJobRetryAction } from "@/features/admin/system/actions";
 import { newId } from "@/lib/id";
-import { runAsPrincipal } from "@/server/authz/principal";
+import { currentPrincipal, runAsPrincipal } from "@/server/authz/principal";
 import { testOwnerDb as db } from "@/server/db/client";
 import { failedJobs } from "@/server/db/schema";
+import { ipKey, limiterKey, limiterRedis, UNKNOWN_IP } from "@/server/security/rate-limit";
 import { readSystemPage } from "@/server/services/system-page";
-import { adminServiceResult, authzMatrix, world } from "./harness";
+import { adminServiceResult, authzMatrix, ROLES, VIEWING_AS, world } from "./harness";
+import { currentTotp, giveAuthenticators } from "../support/authenticator";
 
 // P2-15 step D (plan §1): retrying or discarding a failed job is the admin owner's (with TOTP) alone. An unknown id
 // still means the policy let the call through (NOT_FOUND from the definer).
@@ -14,6 +16,36 @@ authzMatrix("failedJobAction", {
   allow: ["admin_owner"],
   run: () => failedJobAction({ failedJobId: newId(), action: "discard" }),
   allowCodes: ["NOT_FOUND"],
+});
+
+let secrets = new Map<string, string>();
+
+beforeAll(async () => {
+  const w = await world();
+  // The step-up checks a real code: the owner's authenticator app, and the viewing owner's.
+  const owners = ROLES.filter((r) => (VIEWING_AS[r] ?? r) === "admin_owner");
+  secrets = await giveAuthenticators(
+    owners.map((r) => {
+      const id = w.principals[r]?.userId;
+      if (!id) throw new Error(`no ${r} in the matrix world`);
+      return id;
+    }),
+  );
+});
+
+// The retry's step-up is the owner's alone too. The right code succeeds; a re-run inside the same 30 s step is a
+// replay (VALIDATION), still allowed. The matrix principals carry no session id, and a grant is bound to one.
+authzMatrix("stepUpForJobRetryAction", {
+  allow: ["admin_owner"],
+  allowCodes: ["VALIDATION"],
+  run: async () => {
+    await limiterRedis().del(limiterKey(ipKey("staff-2fa", UNKNOWN_IP)));
+    const p = await currentPrincipal();
+    const code = currentTotp(secrets.get(p?.userId ?? ""));
+    return runAsPrincipal(p ? { ...p, sessionId: newId() } : null, () =>
+      stepUpForJobRetryAction({ failedJobId: newId(), code }),
+    );
+  },
 });
 
 // The System page's read (failed jobs + integrity) is the owner's too (P2-15 security review L-6): the page's admin

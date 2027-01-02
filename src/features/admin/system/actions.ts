@@ -28,14 +28,51 @@ const STEP_UP_NO_AUTHENTICATOR =
  * System page (P2-15 step D, plan §1, §4, §7): an admin owner retries or discards one failed job. Admin gate (MFA
  * session, IP allowlist C-24), then the service and the moz_ops_admin definer (retry only from `failed`, never an
  * erased payload; discard only from `failed`). 30 per 10 minutes per owner, closed when Redis is down. The service
- * writes the audit row (`job.retry` / `job.discard`) and the worker's outbox row in one transaction.
+ * writes the audit row (`job.retry` / `job.discard`) and the worker's outbox row in one transaction. Retrying a mail
+ * job that makes a new account link answers MFA_REQUIRED until `stepUpForJobRetryAction` confirmed it (P5-14).
  */
 export const failedJobAction = defineAction({
   name: "system.failed-job",
   input: z.object({ failedJobId: z.uuid(), action: z.enum(["retry", "discard"]) }).strict(),
-  authorize: (_input, p) => requireAdminRole(["owner"], p),
+  authorize: async (_input: unknown, p: Principal | null) => ({
+    scope: await requireAdminRole(["owner"], p),
+    sessionId: p?.sessionId,
+  }),
   rateLimit: { max: 30, windowSec: 600, failMode: "closed" },
-  handler: (input, scope, { ip }) => requestFailedJobAction(scope, { ...input, ip }),
+  handler: (input, { scope, sessionId }, { ip }) =>
+    requestFailedJobAction(scope, { ...input, ip, sessionId }),
+});
+
+/** The step-up for one failed job's retry, bound to that job (P5-14). */
+export const stepUpForJobRetryAction = defineAction({
+  name: "system.failed-job.step-up",
+  input: z
+    .object({ failedJobId: z.uuid(), ...stepUpProofFields })
+    .strict()
+    .superRefine(refineStepUpProof),
+  authorize: async (_input: unknown, p: Principal | null) => ({
+    scope: await requireAdminRole(["owner"], p),
+    sessionId: p?.sessionId,
+  }),
+  rateLimit: { max: 20, windowSec: 60, failMode: "closed" },
+  handler: (
+    input,
+    { scope, sessionId },
+    { ip },
+  ): Promise<{ confirmed: true } | PasskeyStepUpOptions> => {
+    if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+    return stepUp({
+      target: {
+        sessionId,
+        userId: scope.userId,
+        retryJobId: input.failedJobId,
+        purpose: "jobs-retry",
+      },
+      proof: stepUpProofOf(input),
+      ip,
+      noAuthenticator: STEP_UP_NO_AUTHENTICATOR,
+    });
+  },
 });
 
 const discardLikeInput = z.object({ failedJobId: z.uuid() }).strict();

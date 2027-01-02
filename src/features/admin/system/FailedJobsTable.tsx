@@ -17,6 +17,7 @@ import {
   failedJobAction,
   previewDiscardLikeAction,
   stepUpForDiscardLikeAction,
+  stepUpForJobRetryAction,
 } from "./actions";
 import type { FailedJobView } from "./ops-view";
 
@@ -26,12 +27,17 @@ type LikeTarget = { row: FailedJobView; count: number; shownAt: string };
 export const discardLikeQuestion = (job: string, count: number): string =>
   `Discard ${String(count)} failed ${job} ${count === 1 ? "job" : "jobs"} with this error? This can’t be undone. Enter the code from your authenticator app.`;
 
+/** Retrying a mail that carries an account link (P5-14). */
+export const retryQuestion = (job: string): string =>
+  `Retrying ${job} sends a new link. Enter the code from your authenticator app.`;
+
 /**
  * Failed jobs on the System page (P2-15 step D): every dead letter, newest first, with Retry (only a `failed` row
  * whose data wasn't erased) and Discard (only a `failed` row). The worker does the rest; the row shows "Retrying"
  * until the job reports back. Below lg each job is a card, so Retry and Discard stay on screen at 320 (P2-C close D2).
  * A failed file job also offers "Discard all like this" (fix-qa-1212 M7): the server counts the failed jobs with the
- * same job and error, the owner confirms that number with a code, and at most that many are discarded.
+ * same job and error, the owner confirms that number with a code, and at most that many are discarded. Retrying a mail
+ * that carries an account link asks for a code first (the server answers MFA_REQUIRED, P5-14).
  */
 export function FailedJobsTable({
   rows,
@@ -48,6 +54,7 @@ export function FailedJobsTable({
   const hydrated = useHydrated();
   const [busy, setBusy] = useState<string | null>(null);
   const [like, setLike] = useState<LikeTarget | null>(null);
+  const [retry, setRetry] = useState<FailedJobView | null>(null);
 
   const askLike = async (row: FailedJobView): Promise<void> => {
     setBusy(`${row.id}:like`);
@@ -79,11 +86,19 @@ export function FailedJobsTable({
     router.refresh();
   };
 
-  const act = async (row: FailedJobView, action: "retry" | "discard"): Promise<void> => {
+  const act = async (
+    row: FailedJobView,
+    action: "retry" | "discard",
+    confirmed = false,
+  ): Promise<void> => {
     setBusy(`${row.id}:${action}`);
     try {
       const res = await failedJobAction({ failedJobId: row.id, action });
       if (!res.ok) {
+        if (res.error.code === "MFA_REQUIRED" && !confirmed) {
+          setRetry(row);
+          return;
+        }
         toast(res.error.message, "error");
       } else {
         toast(action === "retry" ? `Retrying ${row.job}.` : `${row.job} discarded.`, "success");
@@ -264,6 +279,25 @@ export function FailedJobsTable({
           setLike(null);
         }}
         onConfirmed={() => (like ? discardLike(like) : Promise.resolve())}
+      />
+      <StepUpDialog
+        open={retry !== null}
+        description={retry ? retryQuestion(retry.job) : ""}
+        confirm="Confirm and retry"
+        testId="job-retry-step-up"
+        verify={(proof) =>
+          retry
+            ? stepUpForJobRetryAction({ failedJobId: retry.id, ...proof })
+            : Promise.resolve({ ok: true, data: null })
+        }
+        onClose={() => {
+          setRetry(null);
+        }}
+        onConfirmed={async () => {
+          if (!retry) return;
+          setRetry(null);
+          await act(retry, "retry", true);
+        }}
       />
       {olderHref ? (
         <a

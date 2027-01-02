@@ -8,6 +8,7 @@ const actions = vi.hoisted(() => ({
   previewDiscardLikeAction: vi.fn(),
   stepUpForDiscardLikeAction: vi.fn(),
   discardLikeAction: vi.fn(),
+  stepUpForJobRetryAction: vi.fn(),
 }));
 vi.mock("./actions", () => actions);
 vi.mock("next/navigation", () => ({
@@ -15,7 +16,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/system",
 }));
 
-const { FailedJobsTable, discardLikeQuestion } = await import("./FailedJobsTable");
+const { FailedJobsTable, discardLikeQuestion, retryQuestion } = await import("./FailedJobsTable");
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -112,5 +113,43 @@ describe("[P2-15] Discard all like this (fix-qa-1212 M7)", () => {
     render(<FailedJobsTable rows={[row()]} olderHref={null} />);
     await press(screen.getByTestId("failed-job-discard-like"));
     expect(screen.queryByText(/with this error\?/)).toBeNull();
+  });
+});
+
+describe("[P5-14] Retry with a step-up", () => {
+  const link = row({ job: "email:shop-activated", canDiscardLike: false });
+  const needsCode = {
+    ok: false,
+    error: { code: "MFA_REQUIRED", message: "Confirm it's you to continue." },
+  };
+
+  it("asks for the code, then retries that job once more", async () => {
+    actions.failedJobAction
+      .mockResolvedValueOnce(needsCode)
+      .mockResolvedValueOnce({ ok: true, data: { status: "retrying" } });
+    actions.stepUpForJobRetryAction.mockResolvedValue({ ok: true, data: { confirmed: true } });
+    render(<FailedJobsTable rows={[link]} olderHref={null} />);
+    await press(screen.getByTestId("failed-job-retry"));
+    expect(screen.getByText(retryQuestion("email:shop-activated"))).toBeTruthy();
+    fireEvent.change(screen.getByTestId("job-retry-step-up-code"), { target: { value: "123456" } });
+    await press(screen.getByTestId("job-retry-step-up-confirm"));
+    expect(actions.stepUpForJobRetryAction).toHaveBeenCalledWith({
+      failedJobId: link.id,
+      code: "123456",
+    });
+    expect(actions.failedJobAction).toHaveBeenCalledTimes(2);
+    expect(actions.failedJobAction).toHaveBeenLastCalledWith({
+      failedJobId: link.id,
+      action: "retry",
+    });
+    expect(screen.queryByText(retryQuestion("email:shop-activated"))).toBeNull();
+  });
+
+  it("a retry that needs no code opens no dialog", async () => {
+    actions.failedJobAction.mockResolvedValue({ ok: true, data: { status: "retrying" } });
+    render(<FailedJobsTable rows={[row()]} olderHref={null} />);
+    await press(screen.getByTestId("failed-job-retry"));
+    expect(screen.queryByTestId("job-retry-step-up-code")).toBeNull();
+    expect(actions.failedJobAction).toHaveBeenCalledTimes(1);
   });
 });

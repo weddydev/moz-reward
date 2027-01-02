@@ -1,8 +1,15 @@
 import "server-only";
 import type { PasskeyStepUpOptions, StepUpProof } from "@/lib/step-up-proof";
 import { AppError, isAppError } from "@/server/errors";
+import { limitOrThrow, userKey } from "@/server/security/rate-limit";
 import { passkeyStepUpOptions, stepUpWithPasskey } from "./passkey-step-up";
 import { NO_AUTHENTICATOR_MESSAGE, type StepUpTarget, stepUpWithTotp } from "./step-up";
+
+/**
+ * SECURITY §6: confirmations per person and purpose, for a code and for both passkey calls. Wrong codes back off well
+ * before this (the shared second-factor guard), so someone who mistypes never meets it.
+ */
+const STEP_UP_LIMIT = { max: 20, windowSec: 60, onError: "closed" } as const;
 
 /**
  * Every step-up action's one call (P5-07 plan row 6: passkey step-up for **every** purpose, design check MED-8).
@@ -21,6 +28,11 @@ export async function stepUp(input: {
 }): Promise<{ confirmed: true } | PasskeyStepUpOptions> {
   const { target, proof, ip, noAuthenticator } = input;
   const now = input.now === undefined ? {} : { now: input.now };
+  await limitOrThrow({
+    key: userKey(`step-up:${target.purpose}`, target.userId),
+    ...STEP_UP_LIMIT,
+    ...now,
+  });
   if ("code" in proof) {
     try {
       await stepUpWithTotp({ target, code: proof.code, ip, ...now });

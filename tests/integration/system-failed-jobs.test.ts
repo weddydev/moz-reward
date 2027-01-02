@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
+import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import { type AdminScope, mintAdminScope, systemScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -75,6 +76,24 @@ async function deadLetter(over: Partial<typeof failedJobs.$inferInsert> = {}): P
 
 const rowOf = async (id: string) =>
   (await db().select().from(failedJobs).where(eq(failedJobs.id, id)))[0];
+
+/** Every mail job whose run makes a new link into a staff or admin account. */
+const ACCOUNT_LINK_JOBS = [
+  "shop-activated",
+  "staff-invite",
+  "admin-invite",
+  "staff-second-factor-link",
+  "password-reset-link",
+  "password-reset-admin-link",
+] as const;
+
+const queuedFor = async (id: string): Promise<number> =>
+  (
+    await db()
+      .select({ id: outbox.id })
+      .from(outbox)
+      .where(sql`${outbox.payload}::text LIKE ${`%${id}%`}`)
+  ).length;
 
 const auditsFor = async (id: string) =>
   (
@@ -222,6 +241,59 @@ describe("[P2-15] failed jobs: the owner's request (definer, audit, outbox)", ()
     expect(await auditsFor(id)).toEqual([]);
     await requestFailedJobAction(owner, { failedJobId: id, action: "discard", ip: "x" });
     expect((await rowOf(id))?.status).toBe("discarded");
+  });
+
+  it.each(ACCOUNT_LINK_JOBS)(
+    "[P5-14] retrying email:%s takes a step-up for that job, used once",
+    async (jobName) => {
+      const owner = await admin("owner");
+      const id = await deadLetter({ queue: "email", jobName });
+      const other = await deadLetter({ queue: "email", jobName });
+      const sessionId = newId();
+      const retry = (failedJobId: string, session: string | undefined = sessionId) =>
+        requestFailedJobAction(owner, {
+          failedJobId,
+          action: "retry",
+          ip: "x",
+          sessionId: session,
+        });
+      const grant = (over: { retryJobId?: string; sessionId?: string } = {}) =>
+        storeStepUpGrant({
+          sessionId,
+          userId: owner.userId,
+          retryJobId: id,
+          purpose: "jobs-retry",
+          ...over,
+        });
+
+      // No grant, another job's, or another session's: nothing moves, nothing is queued or audited.
+      await grant({ retryJobId: other });
+      await grant({ sessionId: newId() });
+      expect(await refusal(() => retry(id))).toMatchObject({ code: "MFA_REQUIRED" });
+      expect(await rowOf(id)).toMatchObject({ status: "failed", retryCount: 0 });
+      expect(await auditsFor(id)).toEqual([]);
+      expect(await queuedFor(id)).toBe(0);
+
+      await grant();
+      expect(await retry(id)).toEqual({ status: "retrying" });
+      expect(await queuedFor(id)).toBe(1);
+      expect((await auditsFor(id)).map((a) => a.action)).toEqual(["job.retry"]);
+
+      // The grant is used up: the same job, failed again, asks again.
+      await db().update(failedJobs).set({ status: "failed" }).where(eq(failedJobs.id, id));
+      expect(await refusal(() => retry(id))).toMatchObject({ code: "MFA_REQUIRED" });
+    },
+  );
+
+  it("[P5-14] discarding such a job, and retrying any other, takes no step-up; a retry with no session asks to sign in again", async () => {
+    const owner = await admin("owner");
+    const act = (failedJobId: string, action: "retry" | "discard", sessionId?: string) =>
+      requestFailedJobAction(owner, { failedJobId, action, ip: "x", sessionId });
+    const link = await deadLetter({ queue: "email", jobName: "admin-invite" });
+    expect(await refusal(() => act(link, "retry"))).toMatchObject({ code: "REAUTH_REQUIRED" });
+    expect(await act(link, "discard", newId())).toEqual({ status: "discarded" });
+    const mail = await deadLetter({ queue: "email", jobName: "invoice-issued" });
+    expect(await act(mail, "retry", newId())).toEqual({ status: "retrying" });
   });
 
   it("owner only: support, moderator and finance are refused by the service and by the definer; moz_app can't read the table", async () => {

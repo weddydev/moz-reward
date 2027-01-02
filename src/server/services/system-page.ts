@@ -36,6 +36,19 @@ function requireOwner(scope: AdminScope): void {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
 }
 
+/**
+ * P5-14: the mail jobs that make a new link into a staff or admin account each time they run. Retrying one is sending
+ * a link again, so it takes a step-up. A new job of this kind goes here.
+ */
+const ACCOUNT_LINK_JOBS: ReadonlySet<string> = new Set([
+  "shop-activated",
+  "staff-invite",
+  "admin-invite",
+  "staff-second-factor-link",
+  "password-reset-link",
+  "password-reset-admin-link",
+]);
+
 export type SystemPageData = {
   failedJobs: FailedJobRow[];
   /** The cursor of the next (older) page, or null on the last page. */
@@ -100,12 +113,19 @@ export async function readSystemRouteStats(scope: AdminScope): Promise<RouteStat
 /**
  * An admin owner's retry or discard of one dead letter: the definer moves the row (retry only from `failed`, never an
  * erased payload; discard only from `failed`), and in the same transaction its audit row and the worker's outbox row
- * (`scheduled:failed-job-action`, carrying the new retry count, so a replay is a no-op).
+ * (`scheduled:failed-job-action`, carrying the new retry count, so a replay is a no-op). Retrying a job that makes a
+ * new account link uses up a step-up bound to this failed job (P5-14), last, so a refusal rolls the rest back and a
+ * job that can't be retried never costs a code.
  */
 // admin-scope: an audited retry / discard of one platform dead letter, owner only (definer)
 export async function requestFailedJobAction(
   scope: AdminScope,
-  input: { failedJobId: string; action: FailedJobAction; ip: string },
+  input: {
+    failedJobId: string;
+    action: FailedJobAction;
+    ip: string;
+    sessionId?: string | undefined;
+  },
 ): Promise<{ status: "retrying" | "discarded" }> {
   requireOwner(scope);
   return transaction(scope, async (tx) => {
@@ -133,6 +153,16 @@ export async function requestFailedJobAction(
       meta: { queue: res.queue, job: res.jobName, retryCount: res.retryCount },
       ip: input.ip,
     });
+    if (input.action === "retry" && res.queue === "email" && ACCOUNT_LINK_JOBS.has(res.jobName)) {
+      if (!input.sessionId) throw new AppError("REAUTH_REQUIRED");
+      const granted = await consumeStepUp({
+        sessionId: input.sessionId,
+        userId: scope.userId,
+        retryJobId: input.failedJobId,
+        purpose: "jobs-retry",
+      });
+      if (!granted) throw new AppError("MFA_REQUIRED");
+    }
     return { status: input.action === "retry" ? "retrying" : "discarded" };
   });
 }

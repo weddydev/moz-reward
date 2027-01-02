@@ -50,6 +50,7 @@ export const STEP_UP_PURPOSES = [
   "fraud-staff-suspend",
   "broadcast",
   "jobs-discard",
+  "jobs-retry",
   "passkey-add",
   "passkey-remove",
 ] as const;
@@ -178,6 +179,13 @@ export type DiscardLikeStepUpTarget = {
   discardTarget: string;
   purpose: "jobs-discard";
 };
+/** P5-14: an admin owner's retry of a failed mail job that makes a new account link, bound to that failed job's id. */
+export type JobRetryStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  retryJobId: string;
+  purpose: "jobs-retry";
+};
 /**
  * P5-07 (plan row 6, design check HIGH-3): adding or removing one's own passkey, bound to `add:<user id>` or
  * `remove:<passkey id>` (TOTP or an existing passkey; an owner's last passkey is never removed).
@@ -211,6 +219,7 @@ export type StepUpTarget =
   | PasskeyStepUpTarget
   | AdminTeamStepUpTarget
   | DiscardLikeStepUpTarget
+  | JobRetryStepUpTarget
   | BroadcastStepUpTarget
   | FraudFlagStepUpTarget
   | AwardCapStepUpTarget
@@ -236,25 +245,27 @@ export const stepUpTargetId = (t: StepUpTarget): string =>
         ? `passkey:${t.passkeyTarget}`
         : "discardTarget" in t
           ? `discard:${t.discardTarget}`
-          : "broadcastHash" in t
-            ? `broadcast:${t.broadcastHash}`
-            : "flagId" in t
-              ? `flag:${t.flagId}`
-              : "teamTarget" in t
-                ? t.teamTarget
-                : "capTarget" in t
-                  ? t.capTarget
-                  : "filtersHash" in t
-                    ? `export:${t.filtersHash}`
-                    : "shopId" in t
-                      ? t.shopId
-                      : "applicationId" in t
-                        ? t.applicationId
-                        : "recoveryId" in t
-                          ? t.recoveryId
-                          : "customerId" in t
-                            ? t.customerId
-                            : t.invoiceId;
+          : "retryJobId" in t
+            ? `retry:${t.retryJobId}`
+            : "broadcastHash" in t
+              ? `broadcast:${t.broadcastHash}`
+              : "flagId" in t
+                ? `flag:${t.flagId}`
+                : "teamTarget" in t
+                  ? t.teamTarget
+                  : "capTarget" in t
+                    ? t.capTarget
+                    : "filtersHash" in t
+                      ? `export:${t.filtersHash}`
+                      : "shopId" in t
+                        ? t.shopId
+                        : "applicationId" in t
+                          ? t.applicationId
+                          : "recoveryId" in t
+                            ? t.recoveryId
+                            : "customerId" in t
+                              ? t.customerId
+                              : t.invoiceId;
 
 const grantKey = (t: StepUpTarget): string =>
   limiterKey(`stepup:${t.sessionId}:${t.userId}:${stepUpTargetId(t)}:${t.purpose}`);
