@@ -70,3 +70,11 @@ describe("[P5-14] W8: the rating choices", () => {
     expect(rule(".m-rate-actions button")).toContain("font-size: 14px;");
   });
 });
+
+describe("[P5-14] the press ripple runs under a button's words (reference `.btn .lbl`)", () => {
+  it.each([".m-btn .m-lbl", ".m-btn .m-txt"])("%s lies above `.m-ripple`", (selector) => {
+    const rule = css.split(`\n${selector} {`)[1]?.split("\n}")[0];
+    expect(rule).toContain("position: relative;");
+    expect(rule).toContain("z-index: 1;");
+  });
+});
