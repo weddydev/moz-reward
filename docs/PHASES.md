@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 19:23 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 19:46 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -36,7 +36,7 @@ Rules (gates are defined once, in TESTING §4):
 | 1 | P5-12 G, 7.7 | Production opens to the private list | ✅ open since 12:31 (`v0.1.5`) | A | done |
 | 2 | P5-12 F | Proof that strangers stay out | ✅ two email addresses and one Google account refused, 13:08 | A, talha.syed | done |
 | 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | 🔵 the emergency admin signed in 19:07 (audit log; its alert mail left at once), Badshah invited 19:09, accepted 19:11, signed in 19:12 and added a passkey 19:13; talha.syed's invite sent 19:21 (valid until 5 Jan, 19:21); left: talha.syed accepts it, then the laptop's copy of the login is deleted | Badshah, B | today |
-| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
+| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | 🔵 production's monitors run since 19:44, all green (`ready`, `worker`, keyword on `live`, and the start page; Badshah's screenshot); left: talha.syed's phone in the UptimeRobot app, and one "down" and "up" seen on both phones | Badshah, talha.syed, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ✅ every test passed; one needed a second try: the test machine was slow, no fault of the app found, the test is corrected | A | done |
