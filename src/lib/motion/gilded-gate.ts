@@ -401,8 +401,26 @@ export function playGateScene(
   o: GateSceneOptions,
   lib: GateSceneLib,
 ): { anims: Animation[]; stop: () => void } {
+  gateLogo(host);
   const stop = lib.runGateCanvas(host, { ...o, t0: performance.now() }, lib);
   return { anims: gateBeats(host, o), stop };
+}
+
+/**
+ * A logo that fails to load gives its place on the coin to the shop's initials (P5-14): marks the host, the styles
+ * swap the two. The image may have failed before this runs, and then no `error` event comes any more; `decode()`
+ * rejects for it all the same, without asking the server again.
+ *
+ * Self-contained on purpose: `gateSceneScript` inlines its source.
+ */
+export function gateLogo(host: HTMLElement): void {
+  const logo = host.querySelector<SVGImageElement & { decode?: () => Promise<void> }>(".gate-logo");
+  if (!logo) return;
+  const failed = (): void => {
+    host.setAttribute("data-logo", "failed");
+  };
+  logo.addEventListener("error", failed, { once: true });
+  logo.decode?.().catch(failed);
 }
 
 /**
@@ -573,10 +591,12 @@ export function startGate(
   t: { staggerMs: number; subDelayMs: number; faceAtMs: number },
   beats: typeof gateBeats,
   lib: GateSceneLib,
+  logo: typeof gateLogo,
 ): void {
   const gate = document.getElementById(id);
   if (!gate || gate.getAttribute("data-state") !== "play") return;
   const alive = (): boolean => gate.getAttribute("data-state") === "play";
+  logo(gate);
   // The display font (PD-09 brief; reference: the letters wait up to 1.2 s for Fraunces, then the fallback face).
   // The gate plays from first paint, so it can't wait; the face is decided once, just before the letters forge
   // (`faceAtMs`, past 1.2 s): Fraunces if it has arrived, else its metric-matched fallback for the rest of the
@@ -644,5 +664,5 @@ export function gateSceneScript(t: GateTimeline): string {
     subDelayMs: t.subDelayMs,
     faceAtMs: GATE.forge.at - GATE.forge.faceLeadMs,
   });
-  return `(${startGate.toString()})(${JSON.stringify(GATE.id)},${timing},(${gateBeats.toString()}),${lib})`;
+  return `(${startGate.toString()})(${JSON.stringify(GATE.id)},${timing},(${gateBeats.toString()}),${lib},(${gateLogo.toString()}))`;
 }
