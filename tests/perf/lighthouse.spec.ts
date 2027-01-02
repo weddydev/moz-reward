@@ -238,6 +238,7 @@ const ROUTES: Route[] = [
     name: "join",
     task: "P2-08",
     budget: CUSTOMER_BUDGET,
+    judgment: { jsGzipBytes: "DECISIONS 2027-01-02 join initial JS" },
     setup: () => Promise.resolve({ path: "/join" }),
   },
   {

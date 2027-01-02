@@ -14,6 +14,8 @@ Equivalent survivors, no test: `billing.ts` 72 (years before 1000), 90 (same day
 ## 2027-01-02 — gate:phase: Lighthouse gets its own limit, the 5-project E2E a longer one
 Decision: `STEP_LIMITS.lighthouse` is 120 min (it shared the task E2E's 45) and `e2eFull` 240 (was 120); mutation stays 90. Why: the suites grew: 39 throttled page runs took 90 min on the Mac (7 runs, 13 min, on 9 Dec), and 5 projects list 4,640 tests (2,670 took 47 min on 10 Dec), so 80 to 110 min is normal. Consequence: a hung E2E step is noticed later; the other limits are unchanged.
 
+## 2027-01-02 — join initial JS: 172.4 KB against 170, in the judgment zone (P5-14)
+Decision: `/join` may stay up to 4% over its budget (176.8 KB at most); every other customer page trimmed in the same round is under its limit, none raised. Why: the sign-up form needs its fields and age check at once, and what is left to move is the shared particle code (`lib/motion/fx.ts`, about 2.4 KB), whose sparks the first press uses. Revisit when: it passes 176.8 KB, or the particle code is split.
 ## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
 Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
 ## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)
