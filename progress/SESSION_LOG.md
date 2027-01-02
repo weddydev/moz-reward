@@ -1,3 +1,9 @@
+## 2027-01-02 (15:16 IST) — lane A — close of phase 5 planned, Mac restarted
+
+- Full run 53278573985: queued behind 53278438052 (same concurrency group) until 15:13, running since.
+- The gate's local part ended by the restart in `test-int`, no verdict; it begins again once the Mac is on its charger (`~/moz-night/gate-when-powered.sh`).
+- Five read-only helpers planned with talha.syed, started twice, stopped for the restart, no result: `~/moz-night/p5-close-2027-01-02/BRIEFS.md`.
+
 ## 2027-01-02 (14:20 IST) — lane A — P5-12 G and F, P5-14 a done
 
 - P5-12 G 7.7: `v0.1.5` = `d5b9082d5` (CI 53259502685, Deploy 53263004062) opened production to the private list 12:31; 63 checks passed, the Market there is off by default.
