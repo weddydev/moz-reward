@@ -3,8 +3,8 @@
 //   node scripts/deploy-env.mjs <env> <role>   → stdout: KEY=value lines for `moz-deploy write-env <env> <role>`
 //
 // Non-secret settings come from the committed infra/deploy/<env>.env; secrets come from this process's
-// environment, where the workflow maps only this role's GitHub secrets (messages call them `<KEY>_<ENV>`, e.g.
-// AUTH_SECRET_STAGING; where they are set: RUNBOOK §58).
+// environment, where the workflow maps the secrets of its GitHub environment (messages say whose, e.g.
+// "staging's AUTH_SECRET"; where they are set: RUNBOOK §58).
 // The root helper appends the host-generated DB/Redis URLs and refuses reserved keys. Errors name keys only,
 // never values; nothing is printed except the body on stdout (piped straight into ssh).
 import { readFileSync } from "node:fs";
@@ -134,15 +134,15 @@ const SECRET_KEYS = {
 
 /**
  * Backups (H-102): the R2 backup bucket's own token (Object Read & Write on that bucket only), from GitHub secrets
- * R2_BACKUP_ACCESS_KEY_ID_<ENV> / R2_BACKUP_SECRET_ACCESS_KEY_<ENV>; the endpoint is the account's, S3_ENDPOINT_<ENV>.
- * Until both are set, the B2 pair (T-1; secrets B2_BACKUP_KEY_ID_<ENV> / B2_BACKUP_KEY_<ENV>).
+ * R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY; the endpoint is the account's, S3_ENDPOINT.
+ * Until both are set, the B2 pair (T-1; secrets B2_BACKUP_KEY_ID / B2_BACKUP_KEY).
  */
 const R2_BACKUP_SECRETS = ["R2_BACKUP_ACCESS_KEY_ID", "R2_BACKUP_SECRET_ACCESS_KEY"];
 const B2_BACKUP_SECRETS = ["B2_KEY_ID", "B2_APP_KEY"];
 /** An R2 S3 endpoint and nothing else (the same shape as R2_ENDPOINT_RE in infra/host/moz-backup). */
 export const R2_ENDPOINT = /^https:\/\/[0-9a-f]{32}(\.eu)?\.r2\.cloudflarestorage\.com$/;
 
-/** The list of addresses that may open an account while production is private (W3), from ACCESS_ALLOWLIST_PRODUCTION. */
+/** The list of addresses that may open an account while production is private (W3), production's secret. */
 const ACCESS_LIST = "ACCESS_ALLOWLIST";
 /** The app's own email rule (zod's, as site-access.ts applies it), copied because this file has no dependencies. */
 export const EMAIL =
@@ -166,16 +166,16 @@ export const ALL_SECRET_KEYS = [
  * The body for `moz-deploy write-env <env> backup`: R2's endpoint and the backup token when either R2 secret is
  * set (both then required, and S3_ENDPOINT must be an R2 endpoint), else the B2 pair. The root helper checks
  * every value's format again. Errors name secrets only.
- * @param {string} suffix
+ * @param {string} env
  * @param {Readonly<Record<string, string | undefined>>} secrets
  * @returns {string}
  */
-export function buildBackup(suffix, secrets) {
+export function buildBackup(env, secrets) {
   /** @param {string} name */
   const get = (name) => {
     const value = secrets[name] ?? "";
-    if (value === "") throw new Error(`${name}_${suffix} is not set`);
-    refuseUnsafe(`${name}_${suffix}`, value);
+    if (value === "") throw new Error(`${env}'s ${name} is not set`);
+    refuseUnsafe(`${env}'s ${name}`, value);
     return value;
   };
   if (R2_BACKUP_SECRETS.some((name) => (secrets[name] ?? "") !== "")) {
@@ -183,7 +183,7 @@ export function buildBackup(suffix, secrets) {
     const endpoint = get("S3_ENDPOINT");
     if (!R2_ENDPOINT.test(endpoint))
       throw new Error(
-        `S3_ENDPOINT_${suffix} is not an R2 S3 endpoint (the backup bucket is in its account)`,
+        `${env}'s S3_ENDPOINT is not an R2 S3 endpoint (the backup bucket is in its account)`,
       );
     return `R2_ENDPOINT=${endpoint}\nR2_ACCESS_KEY_ID=${String(id)}\nR2_SECRET_ACCESS_KEY=${String(secret)}\n`;
   }
@@ -238,15 +238,15 @@ const countryListOk = (list) => {
  * "open", the allow list. As at run time (src/server/security/site-access.ts), a missing or unknown setting is private.
  * At run time one bad entry empties the whole list, so a missing or malformed list is refused here; an open site's
  * list is personal data nobody needs, so it isn't sent. Errors name the secret, never an address or how many.
- * @param {string} suffix
+ * @param {string} env
  * @param {Map<string, string>} config
  * @param {Readonly<Record<string, string | undefined>>} secrets
  * @returns {string[]}
  */
-function siteAccessLines(suffix, config, secrets) {
+function siteAccessLines(env, config, secrets) {
   const access = config.get("SITE_ACCESS");
   if (access === "open") return ["SITE_ACCESS=open"];
-  const name = `${ACCESS_LIST}_${suffix}`;
+  const name = `${env}'s ${ACCESS_LIST}`;
   const list = secrets[ACCESS_LIST] ?? "";
   const entries = list
     .split(",")
@@ -268,11 +268,11 @@ const MAILJET_PAIR = /^[0-9a-f]{32}:[0-9a-f]{32}$/i;
  * breaks the host's env file (`refuseUnsafe`), or an ALERT_EMAILS the app's boot refuses (src/server/env.ts). Every
  * secret of the job is checked whichever role is built, so the first role already stops the deploy, with nothing
  * sent. Errors name the secret, never its value.
- * @param {string} suffix
+ * @param {string} env
  * @param {Map<string, string>} config
  * @param {Readonly<Record<string, string | undefined>>} secrets
  */
-function refuseWrongPaste(suffix, config, secrets) {
+function refuseWrongPaste(env, config, secrets) {
   /** @type {Record<string, string | undefined>} */
   const providerOf = {
     EMAIL_API_KEY: config.get("EMAIL_PROVIDER"),
@@ -281,24 +281,22 @@ function refuseWrongPaste(suffix, config, secrets) {
   for (const key of ALL_SECRET_KEYS) {
     const value = secrets[key] ?? "";
     if (value === "") continue;
-    if (!/[A-Za-z0-9]/.test(value)) throw new Error(`${key}_${suffix} has no letter or digit`);
+    if (!/[A-Za-z0-9]/.test(value)) throw new Error(`${env}'s ${key} has no letter or digit`);
     if (/[*•]{3}/.test(value))
-      throw new Error(`${key}_${suffix} holds a dashboard's mask (*** or •••), not the value`);
+      throw new Error(`${env}'s ${key} holds a dashboard's mask (*** or •••), not the value`);
     const bare = value.replace(/^[\s"'`“‘]+/, "");
     for (const [provider, [label, prefix]] of Object.entries(KEY_PREFIXES))
       if (bare.startsWith(prefix) && providerOf[key] !== provider)
-        throw new Error(`${key}_${suffix} is a ${label} key, which belongs under another name`);
-    refuseUnsafe(`${key}_${suffix}`, value);
+        throw new Error(`${env}'s ${key} is a ${label} key, which belongs under another name`);
+    refuseUnsafe(`${env}'s ${key}`, value);
     if (providerOf[key] === "mailjet" && !MAILJET_PAIR.test(value))
-      throw new Error(`${key}_${suffix} is not a Mailjet key and its secret (key:secret)`);
+      throw new Error(`${env}'s ${key} is not a Mailjet key and its secret (key:secret)`);
     if (providerOf[key] !== "mailjet" && MAILJET_PAIR.test(bare.replace(/[\s"'`”’]+$/, "")))
-      throw new Error(`${key}_${suffix} is a Mailjet key, which belongs under another name`);
+      throw new Error(`${env}'s ${key} is a Mailjet key, which belongs under another name`);
   }
   const alerts = (secrets.ALERT_EMAILS ?? "").split(",").map((entry) => entry.trim());
   if (!alerts.filter(Boolean).every((entry) => EMAIL.test(entry)))
-    throw new Error(
-      `ALERT_EMAILS_${suffix} is not a list of email addresses (commas between them)`,
-    );
+    throw new Error(`${env}'s ALERT_EMAILS is not a list of email addresses (commas between them)`);
 }
 
 /**
@@ -313,9 +311,8 @@ export function buildEnv(env, role, config, secrets) {
   if (!Object.hasOwn(ROLES, env)) throw new Error(`unknown environment (staging or production)`);
   if (!Object.hasOwn(SECRET_KEYS, role)) throw new Error(`unknown role`);
   if (!ROLES[env].includes(role)) throw new Error(`${role} does not run in ${env}`);
-  const suffix = env.toUpperCase();
-  refuseWrongPaste(suffix, config, secrets);
-  if (role === "backup") return buildBackup(suffix, secrets);
+  refuseWrongPaste(env, config, secrets);
+  if (role === "backup") return buildBackup(env, secrets);
   const lines = [];
   for (const key of CONFIG_KEYS[role]) {
     const value = config.get(key);
@@ -325,8 +322,7 @@ export function buildEnv(env, role, config, secrets) {
       throw new Error("settings: SHOP_COUNTRIES must be a comma list of SA, IN, PK");
     lines.push(`${key}=${value}`);
   }
-  if (env === "production" && role === "web")
-    lines.push(...siteAccessLines(suffix, config, secrets));
+  if (env === "production" && role === "web") lines.push(...siteAccessLines(env, config, secrets));
   const spec = SECRET_KEYS[role];
   const required = [...spec.required, ...(env === "staging" ? spec.stagingRequired : [])];
   const buckets = Object.entries(STORAGE[role] ?? {}).filter(([bucket]) => config.has(bucket));
@@ -340,7 +336,7 @@ export function buildEnv(env, role, config, secrets) {
   for (const key of [...required, ...spec.optional]) {
     const value = secrets[key] ?? "";
     if (value === "") {
-      if (required.includes(key)) throw new Error(`${key}_${suffix} is not set`);
+      if (required.includes(key)) throw new Error(`${env}'s ${key} is not set`);
       continue;
     }
     lines.push(`${key}=${value}`);
@@ -365,7 +361,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } catch (err) {
     process.stderr.write(
       `deploy-env: ${err instanceof Error ? err.message : "failed"}\n` +
-        "deploy-env: a secret is named as it was before the GitHub environments; where to set it now: RUNBOOK §58\n",
+        "deploy-env: where a secret is set: RUNBOOK §58\n",
     );
     process.exit(1);
   }
