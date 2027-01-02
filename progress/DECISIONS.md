@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-02 — The Scan page 0.4% over (human talha.syed, 12:22)
+Decision: the size ceiling of the shop's Scan page goes from 209.7 to 211 KB gzip, for this one page. Why: it measures 210.5 on the last release before the phase gate (the other 38 pages are under theirs); trimming it would mean one more code change and another hour of tests. Undo: the plan for the award panel in FOLLOWUPS line 507, then the old number.
+
 ## 2027-01-02 — premium-rate numbers are refused where others call them (listing contact, shop's public phone)
 Decision: UK 09 and 070 (084 and 087 stay), Saudi 925, India 1861/1862 and Pakistan 0900 (libphonenumber's premium ranges) are refused on save with one message; account and application numbers are untouched, and saved rows stay until their number is next saved.
 Why: a caller pays a lot. Undo: `PREMIUM_PHONES` in `src/lib/shop-settings.ts` to `[]`.

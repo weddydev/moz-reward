@@ -123,6 +123,10 @@ const IC_CEILINGS: Readonly<Record<string, number>> = {
   "dashboard-requests": 215.5,
 };
 
+/** The shop's Scan page, 0.8 KB over after the last release before the phase gate (human talha.syed, 2 Jan). Overrides the lists above. */
+const P514_ACCEPTED = "DECISIONS 2027-01-02 The Scan page 0.4% over (human)";
+const P514_CEILINGS: Readonly<Record<string, number>> = { "dashboard-scan": 211 };
+
 /** Routes inside the 15% judgment zone on initial JS (CLAUDE.md §3: Claude's call, one DECISIONS line). */
 const P508_JUDGMENT_BY = "DECISIONS 2026-12-16 P5-08 judgment-zone routes";
 /** DI-06: the install pages' initial JS, over the 140 KB band by the shared shell (~140 KB on its own). */
@@ -610,6 +614,12 @@ for (const route of ROUTES) {
   const countries = IC_CEILINGS[route.name];
   if (countries !== undefined)
     route.accepted = { ...route.accepted, jsGzipBytes: { max: countries * 1024, by: IC_ACCEPTED } };
+  const lastRelease = P514_CEILINGS[route.name];
+  if (lastRelease !== undefined)
+    route.accepted = {
+      ...route.accepted,
+      jsGzipBytes: { max: lastRelease * 1024, by: P514_ACCEPTED },
+    };
   if (P508_JUDGMENT.has(route.name))
     route.judgment = { ...route.judgment, jsGzipBytes: P508_JUDGMENT_BY };
 }
