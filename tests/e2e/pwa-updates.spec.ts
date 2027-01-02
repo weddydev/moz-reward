@@ -158,6 +158,7 @@ test("[P5-14] a tab still starting up while an update installs offers it too, an
   const second = await context.newPage();
   // The prompt's first look at the registration, then a main thread busy for longer than the install takes: WebKit
   // never tells this tab what changed in between. The end of that gap is kept, to prove the install fell inside it.
+  // 10 s, because the install took 4.1 to 4.7 s on a loaded CI runner (KI-502).
   await second.addInitScript(() => {
     const proto = ServiceWorkerContainer.prototype;
     const ready = Object.getOwnPropertyDescriptor(proto, "ready");
@@ -169,7 +170,7 @@ test("[P5-14] a tab still starting up while an update installs offers it too, an
         if (!asked) {
           asked = true;
           localStorage.setItem("test-ready-asked", "1");
-          const until = Date.now() + 4_000;
+          const until = Date.now() + 10_000;
           while (Date.now() < until);
           (window as unknown as { gapEnded: number }).gapEnded = Date.now();
         }
@@ -183,7 +184,9 @@ test("[P5-14] a tab still starting up while an update installs offers it too, an
   await arrive(page);
   const waitedAt = Date.now();
   await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
-  await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached();
+  await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached({
+    timeout: SERVER_MS,
+  });
   const gapEnded = await second.evaluate(
     () => (window as unknown as { gapEnded: number }).gapEnded,
   );
