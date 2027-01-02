@@ -1,3 +1,4 @@
+import { linkTabKey } from "./support/keys";
 import { expect, test, testApiHeaders } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -77,7 +78,7 @@ async function followSkipLink(page: Page): Promise<void> {
     };
     window.addEventListener("hashchange", followed, { once: true });
   });
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(linkTabKey(page));
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-followed", "#main");

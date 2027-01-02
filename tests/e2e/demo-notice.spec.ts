@@ -283,5 +283,7 @@ test.describe("[P5-14] the notice's code can't be fetched", () => {
     await expect(page.getByTestId("demo-badge")).toBeVisible();
     await expect(page.getByTestId("join-submit")).toBeVisible();
     await expect(notice(page)).toHaveCount(0);
+    // A file still on its way when the test ends would fail in the handler above (KI-299).
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

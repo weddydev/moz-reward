@@ -11,3 +11,12 @@
 .m-mc-since {
   visibility: hidden !important;
 }
+
+/*
+ * Review help follows a feature flag the whole database shares: `review-sheet.spec` turns it on and it stays on, so in a
+ * full run the sheet showed its age question and everything in it moved (the gate of 2 Jan, KI-519). Its own spec
+ * covers it.
+ */
+[role="group"][aria-label="Writing help"] {
+  display: none !important;
+}

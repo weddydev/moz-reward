@@ -17,7 +17,10 @@ export async function processUploads(page: Page, shopId: string): Promise<void> 
           data: { shopId },
           headers: testApiHeaders(),
         });
-        expect(res.ok(), "process uploads").toBe(true);
+        expect(
+          res.ok(),
+          `process uploads: ${res.status()} ${res.ok() ? "" : await res.text()}`,
+        ).toBe(true);
         ({ results } = (await res.json()) as { results: typeof results });
         return results.length;
       },

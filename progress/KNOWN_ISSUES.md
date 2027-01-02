@@ -4,6 +4,12 @@ _Human's standing rule (23 Nov 2026): before debugging a failure, search this fi
 
 ## Local gate and containers
 
+**KI-519 · The gate's five-browser step on the Mac: failures that pass alone (`visual-screens` screen 6 "51833 pixels", `portal-shells` customer 390 "1008 pixels", `account-links`/`password-reset` skip link "Received: inactive")** — 2 Jan 2027 (lane A, P5-14 c).
+- Screen 6: `review-sheet.spec` turns the shared flag `ai_review_help` on and nothing turns it off, so in a full run the sheet shows the age question and moves (proved: that spec first, then screen 6 → the same pixel counts). Fix: `visual-rate-sheet.css` leaves the writing help out.
+- Customer shell: the mask over the greeting is as wide as its text ("Good afternoon" is wider; red in the London afternoon only, like KI-383). Fix: the spec writes "Good morning" before the shot.
+- Skip link: KI-258 again; `support/keys.ts` `linkTabKey(page)` is the key to use before a link.
+- `demo-notice:270`: KI-299. Seen once each, 8 of 8 green afterwards, cause not found: `local-time-money:158` webkit "The URL was blocked by a content filter" (the Mac's own filter, 5 min before the lid closed) and `settings:341` webkit "process uploads" not ok (3 min after the wake-up; the message now carries the server's answer).
+
 **KI-295 · A database guard test is red once in CI ("expected undefined to be '23514'") and green in the next run, with no change to the guard (`billing-currency-walls.test.ts` M2)** — 29 Dec 2026 (lane A, countries release 2).
 - Cause: another file replayed an older migration (`featured-slots.test.ts`, 0162) and committed it, so its older function replaced the newer one (0165) in that worker's database. Which files share a worker changes from run to run.
 - Fix: a test that replays a migration compares inside its transaction and rolls it back. To reproduce: both files with `--no-file-parallelism`.

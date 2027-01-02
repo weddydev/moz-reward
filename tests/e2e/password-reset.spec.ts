@@ -1,4 +1,5 @@
 import { TOTP } from "otpauth";
+import { linkTabKey } from "./support/keys";
 import { expect, newClientContext, test, testApiHeaders, uniqueEmail } from "./support/test";
 import type { Page } from "@playwright/test";
 
@@ -373,7 +374,7 @@ test.describe("[P5-14] a forgotten password", () => {
       };
       window.addEventListener("hashchange", followed, { once: true });
     });
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(linkTabKey(page));
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page.locator("html")).toHaveAttribute("data-followed", "#main");

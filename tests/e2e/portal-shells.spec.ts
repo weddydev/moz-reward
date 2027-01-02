@@ -558,6 +558,15 @@ test.describe("[P0-12] portal shell visual snapshots", { tag: "@visual" }, () =>
         }
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
+        // The mask over the greeting is as wide as its text, which follows the time of day: always the baseline's (KI-519).
+        if (role === "customer")
+          await page
+            .getByTestId("wallet-greeting")
+            .locator("p")
+            .first()
+            .evaluate((p) => {
+              p.textContent = "Good morning";
+            });
         await expect(page).toHaveScreenshot(`shell-${role}-${String(width)}.png`, {
           animations: "disabled",
           caret: "hide",
