@@ -56,7 +56,7 @@ Not Badshah's: the client's answers (H-12, H-24, H-59, H-77, H-99, H-101, H-126 
 
 ## Questions for talha.syed (asked 25 Dec 2026 19:05 IST, on Badshah's word)
 
-**Open, 2 Jan 2027 (P5-12 G 7.8):** talha.syed gives Badshah, directly and not in this file, an email address of their own for the Owner invite on production; the one known is the emergency admin's mailbox and can't be used twice.
+**Open, for talha.syed (P5-12 G 7.8):** the Owner invite for production was sent 2 Jan, 19:21, valid until 5 Jan, 19:21: open the mail, set a password, scan the code with an authenticator app, sign in, add a passkey (5 min).
 
 **The five questions of 2 Jan 2027 for the close of phase 5 are answered (DECISIONS "Six answers"); `docs/plans/p5-close.md` §5.**
 
