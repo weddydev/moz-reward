@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { primaryButtonClass } from "@/features/auth/AuthCard";
-import { type LinkFragment, parseLinkFragment, takeLinkFragment } from "@/lib/link-fragment";
-import { useHydrated } from "@/lib/use-hydrated";
+import { parseLinkFragment } from "@/lib/link-fragment";
+import { useLinkFragment } from "@/lib/use-link-fragment";
 
 /** How long the download page waits before a second press may fetch the file again (one press = one download). */
 const AGAIN_MS = 5_000;
@@ -35,33 +35,20 @@ export function FragmentLinkForm({
   repeatable?: boolean;
   missing: React.ReactNode;
 }): React.JSX.Element {
-  // Read on the client, before the effect below drops the fragment; undefined in the server render and the
-  // hydration render (useHydrated), so both agree, then the value read.
-  const hydrated = useHydrated();
-  const [read, setRead] = useState<LinkFragment | null | undefined>(() =>
-    typeof window === "undefined" ? undefined : parseLinkFragment(window.location.hash),
-  );
-  const link = hydrated ? read : undefined;
-  /** Another link was opened over the one the page came with. */
-  const [replaced, setReplaced] = useState(false);
   const message = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
   const sent = useRef(false);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Another link opened in the same tab changes only the fragment, without a load: it takes this one's place, ready
-  // for its own press, or shows `missing` if it can't be used.
-  useEffect(
-    () =>
-      takeLinkFragment((hash) => {
-        setRead(parseLinkFragment(hash));
-        setReplaced(true);
-        clearTimeout(again.current);
-        sent.current = false;
-        setPending(false);
-      }),
-    [],
-  );
+  // Another link opened in the same tab takes this one's place, ready for its own press, or shows `missing` if it
+  // can't be used.
+  const read = useLinkFragment(parseLinkFragment, () => {
+    clearTimeout(again.current);
+    sent.current = false;
+    setPending(false);
+  });
+  /** Undefined until the browser has the page; null: nothing usable. */
+  const link = read?.value;
+  const replaced = read?.replaced ?? false;
 
   // Back after a refused POST restores this page from the back-forward cache: allow a new press.
   useEffect(() => {

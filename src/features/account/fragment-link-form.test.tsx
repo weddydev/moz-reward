@@ -58,11 +58,14 @@ describe("[P5-14] a fragment opened on an emailed link's page", () => {
     },
   );
 
-  it("a page opened without a link shows the message and leaves the focus where it is", () => {
-    open("");
-    expect(screen.getByText("This link does not work")).toBeInTheDocument();
-    expect(document.body).toHaveFocus();
-  });
+  it.each(["", "#main"])(
+    "a page opened with '%s' and no link shows the message and leaves the focus where it is",
+    (hash) => {
+      open(hash);
+      expect(screen.getByText("This link does not work")).toBeInTheDocument();
+      expect(document.body).toHaveFocus();
+    },
+  );
 
   it("the link is the one the event names, even when the address has moved on", () => {
     open(link("A"));
