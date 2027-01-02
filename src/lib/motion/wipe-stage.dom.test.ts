@@ -217,6 +217,7 @@ describe("[P5-14] back to a card far down: the closing copy covers the header's 
   const box = (top: number, height: number): DOMRect =>
     ({ top, left: 0, width: 390, height, right: 390, bottom: top + height }) as DOMRect;
   let scrolled = 0;
+  let badge = 0;
 
   /** A shop page `at` px down, its 56 px header above <main> (none from 768px), the way back pressed. */
   function press(
@@ -224,7 +225,7 @@ describe("[P5-14] back to a card far down: the closing copy covers the header's 
     header = '<header id="bar"><a data-testid="bell">Bell</a></header>',
   ): void {
     scrolled = at;
-    const top = header ? 56 : 0;
+    const top = badge + (header ? 56 : 0);
     document.body.innerHTML =
       `${header}<main id="main"><div data-route-content><a id="back">Back</a></div></main>` +
       '<div id="stage" hidden><div class="m-wipe"></div></div>';
@@ -234,7 +235,7 @@ describe("[P5-14] back to a card far down: the closing copy covers the header's 
     for (const el of [stage, content]) Object.assign(el, { getAnimations: () => [] });
     for (const el of [main, content]) el.getBoundingClientRect = () => box(top - scrolled, 2000);
     const bar = document.getElementById("bar");
-    if (bar) bar.getBoundingClientRect = () => box(-scrolled, 56);
+    if (bar) bar.getBoundingClientRect = () => box(badge - scrolled, 56);
     registerWipeStage(stage);
     expect(wipeBack("/wallet", null, document.getElementById("back")!)).toBe(true);
   }
@@ -254,6 +255,7 @@ describe("[P5-14] back to a card far down: the closing copy covers the header's 
     settleWipe();
     registerWipeStage(null);
     playing = null;
+    badge = 0;
     vi.useRealTimers();
   });
 
@@ -273,6 +275,18 @@ describe("[P5-14] back to a card far down: the closing copy covers the header's 
     expect([stageTop(), copy()?.style.top]).toEqual(["26px", "0px"]);
     scrollPage(500);
     expect([stageTop(), copy()?.style.top, kept()?.style.top]).toEqual(["0px", "26px", "-56px"]);
+  });
+
+  it("the demo badge's row above the header (staging) is covered too, and only when it was on the screen", () => {
+    badge = 40;
+    press();
+    scrollPage(500);
+    expect([stageTop(), kept()?.style.top]).toEqual(["0px", "-56px"]);
+    expect(kept()?.style.boxShadow).toBe("0 -40px 0 var(--pearl)");
+    settleWipe();
+    press(60);
+    scrollPage(500);
+    expect(kept()?.style.boxShadow).toBe("");
   });
 
   it("the header's copy is out of reach: no second id or test id, inside the inert, hidden copy", () => {

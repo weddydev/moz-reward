@@ -203,6 +203,8 @@ function coverHeader(
     width: `${String(at.width)}px`,
     minHeight: `${String(rect.top - at.top)}px`,
     background: "var(--pearl)",
+    // The demo badge has its own row above the header (staging): that strip is covered too.
+    boxShadow: at.top > 0 ? `0 -${String(at.top)}px 0 var(--pearl)` : "",
   });
   const listening = new AbortController();
   stopFollowing = () => {

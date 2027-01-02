@@ -961,7 +961,7 @@ Its end is in `admin_view_sessions` only (step 2), as `signed_out`. To answer "w
    ```
    Nothing can be read after `expires_at`, so the view was over at the latest at the earlier of `ended_at` and
    `expires_at` (it also stops when the admin's own session reaches its 2 h limit, which these rows don't show):
-   `signed_out` after `expires_at` is the session clean-up, and an empty `ended_at` after it is a browser that was
+   `signed_out` after `expires_at` is the session clean-up or a later sign-out, and an empty `ended_at` after it is a browser that was
    just closed.
 3. A view with no `view_as.page` rows after its start opened no page. A view by someone who shouldn't have looked: treat
    it as an incident (§9 ground rules: contain first: remove or downgrade the admin on `/admin/team`, which ends their
