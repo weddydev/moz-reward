@@ -23,7 +23,6 @@
 | P5-12 K | H-156: rebuild from the real backup (criterion 1, row 13.7) | today, no heavy job beside it | `~/moz-rebuild.sh`; B writes both times into RUNBOOK §14 |
 | P5-12 J | H-157: read "high" and "medium" of two scans (T-20, C-211) | today | GitHub runs 50798946754 and 52306797481, job summary |
 | P5-12 J | H-104 key change, then H-78 signed-in scan (C-228; 13.8 needs it) | today; one staging job at a time | `~/moz-h104.sh --check <id>`, then PROGRESS lane B, point 2 |
-| P5-14 c | H-155: two real test mails (C-223) | today | `~/moz-test-mail.sh` |
 | P5-12 G 7.8 | First sign-in of the emergency admin, both admins invited (H-105) | today | `docs/plans/production-open.md` |
 | P5-12 I 7.9 | H-158: production's monitors on, a push on both phones (C-47, criterion 3) | today | UptimeRobot |
 | P5-14 c | Yes to the visitors run on staging, in lane B's chat | 3 Jan before 14:30 | one word; B runs it |
@@ -88,3 +87,4 @@
 2. T-26: which date for the emergency admin's move to the client? **Recommended: the day of the handover (S-05).**
 3. If no iPhone can be had now: do the iPhone checks of P5-11 (C-208, VoiceOver) move to the launch day, whose step 7 needs a real iPhone anyway? **Recommended: yes;** the last iPhone round was 13 and 14 Dec, on older code.
 4. Put `mozrewards.com` on the browsers' fixed HTTPS list (preload, row 7.1)? It covers the website and every other subdomain and is slow to undo. **Recommended: not before the launch;** the app already sends the header.
+5. The gate's live mail test (`test:live --require-all`, C-223): both providers delivered a real mail from production on 1 Jan, but through a script, not through our own mail code. May the phase close with that, and the exact test follow with Mailjet (H-153 part 2), which replaces Brevo anyway? **Recommended: yes;** otherwise Badshah makes two throwaway keys (10 min).
