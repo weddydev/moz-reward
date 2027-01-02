@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 18:52 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 18:57 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -24,7 +24,8 @@ Rules (gates are defined once, in TESTING §4):
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | when Badshah can |
 | A | **P5-14 c** | The final gate, local part, on talha.syed's Mac, since 15:19: everything up to the build passed, the five browsers are running | 20:20 |
-| A | After `v0.1.6` | The first fix release is being built, not landed: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small account and mail fixes | built about 20:00 |
+| A | After `v0.1.6` | The first fix release is **built**, its two reviews are running; the full tests wait for the gate to end: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), nine small fixes | tested tonight |
+| A | **P5-14** | The demo video's script: 8 of 10 scenes written, 2 in work; filming after the gate | tonight |
 | Badshah, B | **P5-12 K** | The trial run passed (rebuilt in 22 minutes, 31 seconds of data lost); now the real one: 5 minutes of Badshah, then 40 alone (H-156) | today |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | when Badshah can |
 
