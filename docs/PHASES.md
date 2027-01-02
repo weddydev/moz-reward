@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 19:19 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 19:23 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -22,7 +22,7 @@ Rules (gates are defined once, in TESTING §4):
 
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
-| Badshah, B | **P5-12 G**, 7.8 | The emergency admin works (signed in 19:07), Badshah is an admin owner on production since 19:11; next talha.syed's invite | when Badshah can |
+| Badshah, B | **P5-12 G**, 7.8 | The emergency admin works (signed in 19:07), Badshah is an admin owner on production since 19:11; talha.syed's invite is sent (19:21), to be accepted | when Badshah can |
 | A | **P5-14 c** | The final gate, local part, on talha.syed's Mac, since 15:19: everything up to the build passed, the five browsers are running | 20:20 |
 | A | After `v0.1.6` | The first fix release is **built**, its two reviews are running; the full tests wait for the gate to end: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), nine small fixes | tested tonight |
 | A | **P5-14** | The demo video's script: 8 of 10 scenes written, 2 in work; filming after the gate | tonight |
@@ -35,7 +35,7 @@ Rules (gates are defined once, in TESTING §4):
 |---|---|---|---|---|---|
 | 1 | P5-12 G, 7.7 | Production opens to the private list | ✅ open since 12:31 (`v0.1.5`) | A | done |
 | 2 | P5-12 F | Proof that strangers stay out | ✅ two email addresses and one Google account refused, 13:08 | A, talha.syed | done |
-| 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | 🔵 the emergency admin signed in 19:07 (audit log; its alert mail left at once), Badshah invited 19:09, accepted 19:11, signed in 19:12 and added a passkey 19:13; left: talha.syed's invite, then the laptop's copy of the login is deleted | Badshah, B | today |
+| 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | 🔵 the emergency admin signed in 19:07 (audit log; its alert mail left at once), Badshah invited 19:09, accepted 19:11, signed in 19:12 and added a passkey 19:13; talha.syed's invite sent 19:21 (valid until 5 Jan, 19:21); left: talha.syed accepts it, then the laptop's copy of the login is deleted | Badshah, B | today |
 | 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
