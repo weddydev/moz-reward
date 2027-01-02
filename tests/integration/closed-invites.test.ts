@@ -255,6 +255,50 @@ describe("[P5-14] addresses of closed invites", () => {
     for (const i of [open, late]) expect((await staffRow(i.id))?.email).toBe(i.email);
   });
 
+  it("[P5-14] on invites the worker holds UPDATE on the clean-up's four columns only, never on a token or an expiry", async () => {
+    const shop = await makeShop();
+    const held = await db().execute<{ name: string; columns: string[] }>(sql`
+      SELECT c.table_name AS name, array_agg(c.column_name::text ORDER BY c.column_name::text) AS columns
+        FROM information_schema.columns c
+       WHERE c.table_schema = 'public' AND c.table_name IN ('staff_invites', 'admin_invites')
+         AND has_column_privilege('moz_worker', format('public.%I', c.table_name), c.column_name, 'UPDATE')
+       GROUP BY 1 ORDER BY 1`);
+    const columns = ["email", "revoked_at", "swept_at", "updated_at"];
+    expect([...held]).toEqual([
+      { name: "admin_invites", columns },
+      { name: "staff_invites", columns },
+    ]);
+
+    const id = newId();
+    const email = fakeEmail().toLowerCase();
+    await db()
+      .insert(staffInvites)
+      .values({
+        ...{ id, shopId: shop.id, email, role: "staff", perAwardLimit: 100 },
+        ...{ tokenHash: hash(), expiresAt: daysAgo(-3) },
+      });
+    const before = await staffRow(id);
+    const write = (set: SQL) => () =>
+      withScope(SWEEP, (q) =>
+        q.execute(sql`UPDATE staff_invites SET ${set} WHERE id = ${id}::uuid`),
+      );
+    for (const set of [
+      sql`token_hash = ${hash()}`,
+      sql`expires_at = now() + interval '7 days'`,
+      sql`role = 'owner', per_award_limit = NULL`,
+      sql`accepted_at = now()`,
+      sql`swept_at = now(), token_hash = ${hash()}`,
+    ])
+      expect(await codeOf(write(set))).toBe(DENIED);
+    expect(await staffRow(id)).toEqual(before);
+    // What the sweep does to an open one: lock it, mark it.
+    await withScope(SWEEP, (q) =>
+      q.execute(sql`SELECT id FROM staff_invites WHERE id = ${id}::uuid FOR UPDATE`),
+    );
+    expect(await codeOf(write(sql`swept_at = now(), updated_at = now()`))).toBeUndefined();
+    expect((await staffRow(id))?.sweptAt).not.toBeNull();
+  });
+
   it("[W6 104] a password given again after a re-send puts a swept invite back in front of the sweep", async () => {
     const shop = await makeShop();
     const user = await makeUser();
