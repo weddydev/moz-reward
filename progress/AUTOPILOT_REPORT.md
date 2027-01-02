@@ -71,6 +71,9 @@ Run: 2027-01-01 · started 22:55 · ended 2 Jan 14:20 (talha.syed: finish the cu
 ## Lane B · Badshah
 Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say stop)
 ### Summary
+- **2 Jan, 14:20: the last code release of both lanes is live on staging; nobody changes app code any more.** Production is open to the private list since 12:31, strangers are refused
+- **Waiting for Badshah:** first sign-in of the emergency admin and two invites, the monitors, the phone checks, both keys (H-104), then H-150, H-155, H-157, H-153
+- In work: the trial of the server rebuild from a backup (H-156)
 - **Google's reviewers' account (W7) is live on staging since 22:16**, switched off. In work: six follow-ups, their last review notes are being fixed
 ### Done
 - Before the run: the reviewers' sign-in page built; H-148 and H-147 part 1 done with Badshah
@@ -93,6 +96,9 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - All "after launch" follow-ups are finished and on staging (06:39). Now every line still open in the follow-up list is checked in the code, so that the list shows only what is really left
 - The shaky design-comparison test: cause found and fixed (the test, not the app)
 - All 218 open follow-ups checked: 89 left, each with a reason. Found on the way: a shop's own cover photo didn't fill its card in the Wallet and on the shop page; fixed, goes live about noon
+- **Our last code release is live on staging since 13:25** (`29cae93b5`): emailed links, welcome coin, Wallet, uploaded and broken photos, a code for re-sending an owner's invite; 26 public pages and the servers checked. CI stopped two faults before it: the background worker would not have started on its own, and a test that depended on Safari's memory
+- Production's emergency admin made (12:35); H-149, H-118 part 1 and T-3 closed with Badshah; the key change and the signed-in scan on staging prepared (H-104, H-78)
+
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
