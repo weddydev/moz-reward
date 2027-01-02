@@ -505,6 +505,8 @@ html:root.rm *::after {
 }
 .m-btn .m-txt {
   display: inline-flex;
+  position: relative; /* above the ripple, as `.m-lbl` */
+  z-index: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
