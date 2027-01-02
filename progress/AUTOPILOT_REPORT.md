@@ -52,6 +52,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - A third release with about 25 more fixes is in its tests, and the "before launch" list is nearly empty
 - **Third release of the night live on staging at 05:01:** about 35 fixes, among them the cut-off Approve button, the blank map in Settings, password mails that survive an outage, one passkey per account, the newer Node.js
 - **The full browser test run passed in substance: about 4,100 tests in five browsers, no real failure**, three passed only on the second try; they are being made reliable, because the final gate allows no second try
+- **The start page shows its large text after 1.7 seconds instead of 3.3, a shop's page after 2.0** (measured 2 Jan, 09:45, goes out with the next release)
 ### Skipped, to be faster
 - A signed-in look at staging: Claude may not sign in there (rule of 17 Dec), so Badshah's H-150 covers it. Everything was walked signed in on a local copy instead
 ### Parked (needs you)
