@@ -1,4 +1,3 @@
-import "./link-fragment-prepaint"; // declares window.__mozLink
 import { namesPagePart } from "./names-page-part";
 
 /**
@@ -27,29 +26,16 @@ export function parseLinkFragment(hash: string): LinkFragment | null {
 }
 
 /**
- * The fragment of the emailed link the page came with, "" without one: the address's, or, when the skip link was used
- * before the page was ready and `#main` took its place, the one the <head> script kept (`EARLY_LINK_SCRIPT`). Changes
- * nothing, so it may run in a render; `takeLinkFragment` then lets go of both. Browser only.
- */
-export function readLinkFragment(): string {
-  const { hash } = window.location;
-  return hash && !namesPagePart(hash) ? hash : (window.__mozLink ?? "");
-}
-
-/**
- * Takes the link's fragment out of the address bar, twice (KI-282): at once, under this entry's own state, which Next's
- * router doesn't notice; then, once the router listens (its effects run after the page's), as a change of address it
- * does notice. It holds its own copy of the address from the load, token included, and would write that back with its
- * next update, such as a refresh. The skip link's `#main` stays. Nothing else holds the link after this.
+ * Takes the fragment out of the address bar, twice (KI-282): at once, under this entry's own state, which Next's router
+ * doesn't notice; then, once the router listens (its effects run after the page's), as a change of address it does
+ * notice. It holds its own copy of the address from the load, token included, and would write that back with its next
+ * update, such as a refresh.
  */
 function dropFragment(): void {
-  delete window.__mozLink;
-  const { pathname, search, hash } = window.location;
-  const clean = `${pathname}${search}${namesPagePart(hash) ? hash : ""}`;
+  const clean = `${window.location.pathname}${window.location.search}`;
   window.history.replaceState(window.history.state, "", clean);
   queueMicrotask(() => {
-    const now = window.location;
-    if (now.pathname + now.search + now.hash !== clean) return;
+    if (window.location.pathname + window.location.search !== clean) return;
     window.history.replaceState(null, "", clean);
   });
 }
@@ -61,7 +47,7 @@ function dropFragment(): void {
  * by the time the event arrives. Returns the clean-up. Browser only.
  */
 export function takeLinkFragment(onAnother: (hash: string) => void): () => void {
-  if (window.location.hash || window.__mozLink) dropFragment();
+  if (window.location.hash) dropFragment();
   const onHash = (e: HashChangeEvent): void => {
     const { hash } = new URL(e.newURL);
     if (!hash || namesPagePart(hash)) return;

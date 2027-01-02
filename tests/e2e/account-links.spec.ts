@@ -270,7 +270,7 @@ test.describe("[P2-13] emailed link pages", () => {
       answer: '[data-testid="password-link-dead"]',
     },
   ])
-    test(`[P5-14] the skip link used before ${path.split("#")[0]} is ready: the token leaves the history at once, and the link still works`, async ({
+    test(`[P5-14] the skip link used before ${path.split("#")[0]} is ready goes to the content and leaves the link alone`, async ({
       page,
     }) => {
       // Every script file held back (slow-network.spec.ts): the page is there, React isn't.
@@ -282,31 +282,51 @@ test.describe("[P2-13] emailed link pages", () => {
         await released;
         await route.continue();
       });
-      await page.goto(path, { waitUntil: "commit" });
       const skip = page.getByRole("link", { name: "Skip to content" });
-      await expect(page.locator("#main button[type=submit]")).toBeVisible();
+      const main = page.locator("#main");
+      const entries = (): Promise<number> => page.evaluate(() => window.history.length);
+      await page.goto(path, { waitUntil: "commit" });
+      await expect(main.locator("button[type=submit]")).toBeVisible();
+      const before = await entries();
+
+      // A press for a new tab is the browser's (stopped here, so that none opens).
       await page.evaluate(() => {
-        // The address of this history entry at the press, before the browser adds the next one.
-        window.addEventListener("click", () => {
-          document.documentElement.dataset.left = location.href;
-        });
+        const look = (e: Event): void => {
+          document.documentElement.dataset.left = String(!e.defaultPrevented);
+          e.preventDefault();
+        };
+        window.addEventListener("click", look, { once: true });
       });
       await skip.focus();
-      await page.keyboard.press("Enter");
-      await expect(page).toHaveURL(/#main$/);
-      expect(await page.locator("html").getAttribute("data-left")).toMatch(
-        /\/(download|reset-password)$/,
-      );
-      await expect(page.locator(ready)).toHaveCount(0);
+      await skip.click({ modifiers: ["ControlOrMeta"] });
+      await expect(page.locator("html")).toHaveAttribute("data-left", "true");
+      await expect(main).not.toBeFocused();
+
+      const pressEarly = async (): Promise<void> => {
+        await skip.focus();
+        await page.keyboard.press("Enter");
+        await expect(main).toBeFocused();
+        // No ring: it isn't a control.
+        await expect(main).toHaveCSS("outline-style", "none");
+        await expect(main).toHaveCSS("box-shadow", "none");
+        expect(page.url()).toContain(path);
+        expect(await entries()).toBe(before);
+        await expect(page.locator(ready)).toHaveCount(0);
+      };
+      await pressEarly();
+      // The link is still in the address, so a reload still works.
+      await page.reload({ waitUntil: "commit" });
+      await expect(main.locator("button[type=submit]")).toBeVisible();
+      await pressEarly();
 
       release();
       await expect(page.locator(ready)).toBeVisible();
-      // The router's own copy of the address has no token either (KI-282).
+      await expect(main).toBeFocused();
+      // The router's own copy of the address has no token either (KI-282), and this is its only history entry.
       await refreshRouter(page);
       await refreshRouter(page);
       expect(page.url()).not.toContain(UNKNOWN_TOKEN);
-      await page.goBack();
-      expect(page.url()).not.toContain(UNKNOWN_TOKEN);
+      expect(await entries()).toBe(before);
       // The server's answer to an unknown token, not the page's own "open the link again".
       await send(page);
       await expect(page.locator(answer)).toBeVisible();

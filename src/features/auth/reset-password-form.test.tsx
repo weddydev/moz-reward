@@ -8,7 +8,6 @@ vi.mock("./password-reset-actions", () => ({ completePasswordResetAction: mocks.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 
 const { ResetPasswordForm } = await import("./ResetPasswordForm");
-const { EARLY_LINK_SCRIPT } = await import("@/lib/link-fragment-prepaint");
 
 const TOKEN = "Ab1_-".repeat(8) + "xyz";
 const GOOD = "a brand new passphrase";
@@ -157,33 +156,6 @@ describe("[P5-14] choosing a new password from the emailed link", () => {
       expect(window.location.hash).toBe("#main");
     } finally {
       main.remove();
-    }
-  });
-
-  it("the skip link used before the page is ready: the token is out of the address, and the form sends it", async () => {
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- our own constant, as the browser runs it
-    (new Function(EARLY_LINK_SCRIPT) as () => void)();
-    window.history.replaceState(null, "", `/staff/reset-password#${TOKEN}`);
-    document.body.innerHTML = '<a href="#main">Skip to content</a><main id="main"></main>';
-    const skip = screen.getByText("Skip to content");
-    // jsdom follows the link a moment later, in another test: `open` puts `#main` there instead.
-    skip.addEventListener("click", (e) => {
-      e.preventDefault();
-    });
-    try {
-      fireEvent.click(skip);
-      open("#main");
-      expect(document.body.innerHTML).not.toContain(TOKEN);
-      save(GOOD);
-      await vi.waitFor(() => {
-        expect(mocks.complete).toHaveBeenCalledExactlyOnceWith({ token: TOKEN, password: GOOD });
-      });
-      // Read once: nothing holds it any more.
-      cleanup();
-      open("#main");
-      expect(screen.getByTestId("password-link-missing")).toBeInTheDocument();
-    } finally {
-      document.body.innerHTML = "";
     }
   });
 

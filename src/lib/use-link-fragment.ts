@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import { readLinkFragment, takeLinkFragment } from "@/lib/link-fragment";
+import { takeLinkFragment } from "@/lib/link-fragment";
 import { useHydrated } from "@/lib/use-hydrated";
 
 /** What an emailed link's fragment says; `replaced`: it was opened over the one the page came with. */
@@ -18,7 +18,7 @@ export function useLinkFragment<T>(
   const hydrated = useHydrated();
   // Read before the effect below drops the fragment.
   const [read, setRead] = useState<LinkRead<T> | null>(() =>
-    typeof window === "undefined" ? null : { value: parse(readLinkFragment()), replaced: false },
+    typeof window === "undefined" ? null : { value: parse(window.location.hash), replaced: false },
   );
   const another = useEffectEvent((hash: string) => {
     setRead({ value: parse(hash), replaced: true });
