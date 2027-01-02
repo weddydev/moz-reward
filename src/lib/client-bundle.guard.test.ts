@@ -71,6 +71,29 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
     expect(reached.filter((f) => kept.includes(f))).toEqual([]);
   });
 
+  // error.tsx and the root layout put both in every page; the customer shell is in every signed-in one.
+  it.each([
+    [
+      "features/consent/CookieNotice.tsx",
+      ["src/components/ui/Button.tsx", "src/lib/motion/press.ts", "src/lib/motion/fx.ts"],
+    ],
+    [
+      "features/portal/RouteError.tsx",
+      ["src/components/ui/Button.tsx", "src/lib/motion/press.ts", "src/lib/motion/fx.ts"],
+    ],
+    [
+      "features/install/InstallGuide.tsx",
+      ["src/features/install/InstallGuideSheet.tsx", "src/components/ui/BottomSheet.tsx"],
+    ],
+    ["features/portal/shell/CustomerDock.tsx", ["src/features/portal/routes.ts"]],
+    ["features/portal/shell/CustomerRail.tsx", ["src/features/portal/routes.ts"]],
+    ["components/motion/WipeStage.tsx", ["src/lib/motion/wipe-stage.ts"]],
+  ])("[P5-14] %s doesn't reach what it loads later, or never needs", (entry, kept) => {
+    const reached = filesReached(ROOT, path.join(SRC, entry));
+    expect(reached.length).toBeGreaterThan(1);
+    expect(reached.filter((f) => kept.includes(f))).toEqual([]);
+  });
+
   // The root layout is in every page: with DEMO_MODE off (production) none of them ships the demo's notice.
   it("[P5-14] the root layout doesn't reach the demo notice, which only DEMO_MODE shows", () => {
     const reached = filesReached(ROOT, path.join(SRC, "app/layout.tsx"));
