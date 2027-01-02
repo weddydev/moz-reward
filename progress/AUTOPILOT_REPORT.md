@@ -95,17 +95,22 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - Going back to the older version was practised on staging, there and back, both fine
 - All "after launch" follow-ups are finished and on staging (06:39). Now every line still open in the follow-up list is checked in the code, so that the list shows only what is really left
 - The shaky design-comparison test: cause found and fixed (the test, not the app)
+- All 218 open follow-ups checked: 89 left, each with a reason. Found on the way: a shop's own cover photo didn't fill its card in the Wallet and on the shop page; fixed, goes live about noon
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
 - **P6-01, fresh demo shops on production:** steps are written (RUNBOOK §68, with the next release). Waits for the client's yes (H-99), invoice details (H-59), production open to the private list, and your plan, dates and amount per shop
 - **Staging's Market shows a "Disposable vape bundle"**, which our rules forbid: please remove it as admin (H-150)
 ### Decisions to review
+- **Re-sending a shop owner's invite asks the admin for a fresh code** (only stricter; was on lane A's list of questions)
+- **Please look through the follow-ups marked "after launch"** in `progress/FOLLOWUPS.md` (about 30, "Checked 2 Jan: still open, after launch") before the launch: say if one should come first
 - All three sample listings show the same made-up number, 07700 900123
 - Each Google review that lists something with a photo leaves one item for a moderator to decide, and the decided list shows it
 - "Market near me" stays a little slower with the reviewers' wall (about a tenth; it was already over its guide value before): the faster way was a second, weaker rule
 - From the run of 31 Dec, not answered yet: the reviewer may play the game without a reward; switching off deletes what a reviewer left, except what a moderator still decides on; the sign-in stays open 14 days from the last switch-on; the test shop is left out of the admin shop list
 ### Questions
+- **Sign out with something unsent on the phone** (a request for gold, a half-written review): today it is deleted without a word. Warn first, with "Sign out anyway"? My suggestion: yes
+- **Old upload records** (ids only, the files are long gone) stay for ever: delete them after 30 days? With talha.syed's question on the same subject (`docs/plans/last-design-lines.md`)
 - **Line 489, needs a yes:** someone taken off every shop or admin team before setting up two-step again can sign in only with their old team password, also to their own customer account. Suggested: let them in by email link or Google once they hold no active team role. Went with: not built until you answer
 ### Awaiting sign-off
 - none
