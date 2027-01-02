@@ -180,4 +180,22 @@ describe("[P1-17] ledger replay (the counters a membership's ledger implies)", (
       shortfall: 0,
     });
   });
+
+  it("[P5-14] two bonuses without a request are two awards: the next ingot starts when the second one came", () => {
+    const versions = [v(1, new Date("2025-01-01T00:00:00Z")), v(2, at(5), { ingotSize: 500 })];
+    const bonus = (points: number, min: number): LedgerRowForReplay => ({
+      type: "bonus_game",
+      points,
+      requestId: null,
+      createdAt: at(min),
+      ref: {},
+    });
+    // 900 + 200 fills ingot 1 (1,000) at minute 10, so ingot 2 is one of 500: 100 + 450 fills it, 50 over.
+    const rows = [bonus(900, 1), bonus(200, 10), earn("r1", 450, 11)];
+    expect(replayLedger({ joinedAt: T0, versions, rows })).toEqual({
+      progress: 50,
+      ingotsCompleted: 2,
+      shortfall: 0,
+    });
+  });
 });

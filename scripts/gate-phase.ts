@@ -270,6 +270,7 @@ function steps(checkScript: string): PhaseStep[] {
       },
     },
     {
+      // Only the modules changed since the last passed phase gate, with the unit tests (`lib/mutation-scope.ts`).
       name: "mutation (rules modules)",
       from: 0,
       missing: always,
