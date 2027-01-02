@@ -27,7 +27,7 @@ This replaces the order in `docs/plans/followups-launch-sort.md` (its "before" p
 
 The client's answers and the solicitor's sign-off (H-101, H-59, H-77, H-99, H-126 (3), H-15, H-23, H-74, H-75), the phone checks (P5-11; its load test is skipped, talha.syed 30 Dec), the final full test run (P5-14), the repo private or its secrets split per environment (T-2, line 404), fresh demo shops (P6-01), the rest of the security, backup, privacy and accessibility lines.
 
-**Condition (29 Dec 2026): release 2 of the countries (IC-4, IC-5) is live before any outside user or shop gets in.** Until then these countries have no 18+ rule, the Market is open there, and an approval would issue an invoice in pounds.
+**Condition (29 Dec 2026): release 2 of the countries (IC-4, IC-5) is live before any outside user or shop gets in. Met 2 Jan 2027: it is in `v0.1.5`, which production ran when it opened to the private list (12:31).** Before that release these countries have no 18+ rule, the Market is open there, and an approval would issue an invoice in pounds.
 
 Saudi Arabia, India and Pakistan are on as well, with no wait for a legal sign-off (talha.syed, 29 Dec; `docs/plans/countries.md`).
 

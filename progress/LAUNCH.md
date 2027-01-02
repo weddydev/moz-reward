@@ -18,11 +18,11 @@ Every box needs its proof beside it. One empty box means no launch.
 | ☐ | The client's company details, contacts and prices outside the UK are in | talha.syed, then Claude | the pages and `/join` | open |
 | ☐ | Penetration test: findings fixed or accepted, or the client's "no" in writing | talha.syed | H-24 | open |
 | ☐ | Backups: last night's copy is there, the restore check is at most a month old | Claude | System page | first restores passed 1 Jan |
-| ☐ | The rebuild on a new server was rehearsed with a real backup | Badshah, Claude | times in the RUNBOOK | open |
+| ☐ | The rebuild on a new server was rehearsed with a real backup | Badshah, Claude | times in the RUNBOOK | open; a trial with made-up data passed 2 Jan (H-156 is the real one) |
 | ☐ | Every alert arrived: both inboxes, both phones | Badshah | H-118 | open |
 | ☐ | Free plans under 70% of their limits | Claude | System page | open |
 | ☐ | The server answers only through Cloudflare | Claude | check from outside | staging and production seen closed 1 Jan; look again |
-| ☐ | Rollback was rehearsed | Claude | SESSION_LOG 1 Jan, 23:18 | done, behind the maintenance page |
+| ☐ | Rollback was rehearsed | Claude | SESSION_LOG 1 Jan, 23:18; C-222 | done: production 1 Jan, behind the maintenance page; staging 2 Jan, while open (runs 53213006220, 53214571917) |
 | ☐ | Production gets nearly all of the daily emails (T-27) | Claude | a staging mail leaves through the backup provider | open |
 | ☐ | Support hours are known to the client | talha.syed | RUNBOOK §57 | wording agreed between the developers 23 Dec |
 | ☐ | Google Play: 14 days of testing done, or the launch is web only | Badshah | Play Console | open |
