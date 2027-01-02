@@ -1,6 +1,6 @@
 # Release candidate (P5-14)
 
-**State: draft, 2 Jan 2027, 19:00 IST. The candidate is chosen, but not approved.** The final gate is still running; the full test run ended with one test that passed only on its second try. Production is open to our private list only, and still runs the version before this one. Nothing below is called done unless its proof is named; everything else says **open**, with who does it.
+**State: draft, 2 Jan 2027, 18:50 IST. The candidate is chosen, but not approved.** The final gate is still running; the full test run ended with one test that passed only on its second try. Production is open to our private list only, and still runs the version before this one. Nothing below is called done unless its proof is named; everything else says **open**, with who does it.
 
 The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are now". The launch steps are in [`LAUNCH.md`](LAUNCH.md), the client's test in [`UAT.md`](UAT.md). "Claude A" works with talha.syed, "Claude B" with Badshah.
 

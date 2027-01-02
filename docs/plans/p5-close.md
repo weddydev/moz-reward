@@ -1,6 +1,6 @@
 # What still keeps phase 5 from closing
 
-**State: 2 Jan 2027, about 19:00 IST.** The next session follows this page to the close. It replaces the audit of 1 to 2 Jan (git history has it). Times and progress: `docs/PHASES.md` "Where we are now" wins. Sources: two criteria walks of 2 Jan, checked again against main. "Today" means: waits for nobody else.
+**State: 2 Jan 2027, 18:50 IST.** The next session follows this page to the close. It replaces the audit of 1 to 2 Jan (git history has it). Times and progress: `docs/PHASES.md` "Where we are now" wins. Sources: two criteria walks of 2 Jan, checked again against main. "Today" means: waits for nobody else.
 
 ## 1. Decisions, all answered 2 Jan (DECISIONS "Four answers", "Five answers")
 
