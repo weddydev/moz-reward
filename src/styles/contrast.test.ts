@@ -7,6 +7,7 @@ import {
   contrast,
   CONTRAST_PAIRS,
   contrastResults,
+  LARGE_OR_UI,
   parseHex,
   resolveColour,
 } from "./contrast";
@@ -94,6 +95,33 @@ describe("[P5-09] text on gradients and moving light (C-319)", () => {
     // `.m-total::before`: rgba(255, 206, 74, .35) = --gold-bright at 35% over --obsidian.
     const lit = resolveColour({ mix: ["gold-bright", 35, "obsidian"] }, token);
     expect(contrast(parseHex(token("on-obsidian-3")), lit)).toBeGreaterThanOrEqual(BODY);
+  });
+
+  it("[P5-14] the Wallet's gold total rests on the light part of its metal under reduced motion", () => {
+    const rest = /html:root\.rm \.m-t-num \{([^}]*)\}/.exec(molten)?.[1] ?? "";
+    const size = Number(/background-size: ([\d.]+)% 100%/.exec(rest)?.[1] ?? 200) / 100;
+    const place = Number(/background-position: ([\d.]+)% 0/.exec(rest)?.[1] ?? 0) / 100;
+    const metal = [
+      ...(css.split("--metal-text: ")[1]?.split(";")[0] ?? "").matchAll(/(#[0-9a-f]{6}) (\d+)%/gi),
+    ].map(([, hex = "", at = ""]) => ({ rgb: parseHex(hex), at: Number(at) / 100 }));
+    expect(metal).toHaveLength(6);
+    const colourAt = (x: number): [number, number, number] => {
+      const i = Math.max(
+        1,
+        metal.findIndex((s) => s.at >= x),
+      );
+      const [a, b] = [metal[i - 1], metal[i]];
+      if (!a || !b) throw new Error("outside the gradient");
+      const t = (x - a.at) / (b.at - a.at);
+      const mix = (k: 0 | 1 | 2): number => a.rgb[k] * (1 - t) + b.rgb[k] * t;
+      return [mix(0), mix(1), mix(2)];
+    };
+    // The box shows 1/size of the gradient, from place × (1 - 1/size) on. The moving light is the brightest ground.
+    const lit = resolveColour({ mix: ["gold-bright", 35, "obsidian"] }, token);
+    for (let k = 0; k <= 20; k++) {
+      const x = place * (1 - 1 / size) + k / 20 / size;
+      expect(contrast(colourAt(x), lit), x.toFixed(2)).toBeGreaterThanOrEqual(LARGE_OR_UI);
+    }
   });
 });
 

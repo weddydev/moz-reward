@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { OfferCard } from "./OfferCard";
 
@@ -40,5 +40,16 @@ describe("[PD-08] offer card", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector(".m-offer-photo")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector(".m-offer-detail")).toBeNull();
+  });
+
+  it("[P5-14] a photo that can't load gives way to the dark ground, not the browser's broken icon", () => {
+    const { container } = render(
+      <OfferCard imageUrl="/demo/shops/brew-offer1.jpg" title="2-for-1" detail="" />,
+    );
+    const img = container.querySelector("img");
+    if (!img) throw new Error("no photo");
+    fireEvent.error(img);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector(".m-offer-photo")).not.toBeNull();
   });
 });

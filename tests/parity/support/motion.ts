@@ -1,5 +1,5 @@
 import { type Locator, type Page } from "@playwright/test";
-import { instantScroll, REFERENCE_PATH, seedRandom, serveReference } from "./reference";
+import { edgesDrawn, instantScroll, REFERENCE_PATH, seedRandom, serveReference } from "./reference";
 
 /**
  * Deterministic motion capture for the frame and curve specs (PD-01). The page clock is installed before load
@@ -197,6 +197,7 @@ export async function openForMotion(
   );
   await instantScroll(page);
   await page.evaluate(() => document.fonts.ready);
+  await edgesDrawn(page);
 }
 
 export const referenceUrl = REFERENCE_PATH;
