@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MarketDraftNotice } from "@/features/marketplace/MarketDraftNotice";
-import { NotASellerAccount } from "@/features/marketplace/SellPage";
+import { NotASellerAccount } from "@/features/marketplace/MarketStates";
 import { AppealPage } from "@/features/moderation/AppealPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";

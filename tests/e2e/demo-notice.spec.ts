@@ -106,6 +106,21 @@ test.describe("[DI-04] demo notice", () => {
     expect(res.status()).toBe(404);
   });
 
+  test("[P5-14] on: the badge is in the first HTML, in its place above the page, before any script", async ({
+    request,
+  }) => {
+    for (const path of ["/", "/join"]) {
+      const res = await request.get(path, {
+        headers: { ...testApiHeaders(), "x-test-flags": "demo-mode" },
+      });
+      const html = await res.text();
+      const badge = html.indexOf('data-demo-badge=""');
+      expect(badge, path).toBeGreaterThan(html.indexOf("<body"));
+      // In the page's own flow: not streamed in later (a hidden block a script moves), and above the content.
+      expect(html.slice(0, badge), path).not.toMatch(/<div hidden="" id="S:|<main/);
+    }
+  });
+
   test("on: the notice shows once, Continue and Esc close it without a network call, focus goes in and back", async ({
     page,
     shoot,
@@ -241,5 +256,32 @@ test.describe("[DI-04] demo badge screens", () => {
     await shootBadge(page, shoot, "member-card", "/me");
     await signInAs("owner");
     await shootBadge(page, shoot, "dashboard", "/dashboard");
+  });
+});
+
+test.describe("[P5-14] the notice's code can't be fetched", () => {
+  // The blocked file is the test, not a problem.
+  test.use({
+    guardAllow: [
+      /^(requestfailed: GET \S+\.js\S* (net::ERR_FAILED|Blocked by Web Inspector)|console: Failed to load resource: net::ERR_FAILED)/,
+    ],
+  });
+
+  test("[P5-14] the page works and the server's badge stays", async ({ page }) => {
+    let blocked = 0;
+    await page.route(/\/_next\/static\/.+\.js/, async (route) => {
+      const res = await route.fetch();
+      if (!(await res.text()).includes("demo-notice-continue"))
+        return route.fulfill({ response: res });
+      blocked++;
+      return route.abort();
+    });
+    await demoOn(page);
+    await page.goto("/join");
+    await hydrated(page);
+    expect(blocked).toBeGreaterThan(0);
+    await expect(page.getByTestId("demo-badge")).toBeVisible();
+    await expect(page.getByTestId("join-submit")).toBeVisible();
+    await expect(notice(page)).toHaveCount(0);
   });
 });

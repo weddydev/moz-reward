@@ -146,6 +146,8 @@ describe("[P6-01] the app's own rules on imported rows", () => {
         quickPicks: "[]",
       }),
     ).toBe("");
+    // [P5-14] A premium-rate phone saved before the rule moves along: only the next edit refuses it.
+    expect(said("shops", { ...shop, phone: "+449098790000" })).toBe("");
     expect(
       said("loyaltyPrograms", programme, { ...programme, streak: null, expiryMonths: "12" }),
     ).toBe("");

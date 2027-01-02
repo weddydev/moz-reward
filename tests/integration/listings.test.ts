@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { londonDay } from "@/lib/format-date";
 import { newId } from "@/lib/id";
 import { type ListingInput, listingEditInput, listingInput } from "@/lib/marketplace/listing";
+import { PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import { mintCustomerScope, type CustomerScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
 import { listingPhotos, listings, outbox, uploads, users } from "@/server/db/schema";
@@ -283,6 +284,24 @@ describe("[P4-01] create a listing", () => {
     expect(err.fieldErrors?.category).toEqual([LISTING_ERRORS.category]);
     expect(await countListings(s.id)).toBe(0);
     expect(await dayCount(s.id)).toBe(0);
+  });
+
+  it("[P5-14] a premium-rate contact number is refused by the service too, on create and on edit", async () => {
+    const s = await seller();
+    const made = await createListing(s.scope, form());
+    const day = await dayCount(s.id);
+    for (const phone of ["+449098790000", "+447012345678"]) {
+      const created = await refusal(() => createListing(s.scope, { ...form(), phone }));
+      const edited = await refusal(() =>
+        editListing(s.scope, { ...editForm(made.listingId, made.version), phone }),
+      );
+      for (const err of [created, edited]) {
+        expect(err.code).toBe("VALIDATION");
+        expect(err.fieldErrors?.phone).toEqual([PREMIUM_PHONE_MESSAGE]);
+      }
+    }
+    expect(await countListings(s.id)).toBe(1);
+    expect(await dayCount(s.id)).toBe(day);
   });
 
   it("an unknown district is refused; the postcode provider down refuses too (near me stays truthful)", async () => {

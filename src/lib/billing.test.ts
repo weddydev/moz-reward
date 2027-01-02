@@ -4,6 +4,7 @@ import {
   TAX_NUMBER,
   activationDatesProblem,
   addMonthsClamped,
+  formatDay,
   INVOICE_SETTINGS_INPUT,
   invoiceNumber,
   paidOnProblem,
@@ -33,7 +34,15 @@ describe("[P2-09] billing rules", () => {
     expect(invoiceNumber(1)).toBe("MOZ-000001");
     expect(invoiceNumber(999_999)).toBe("MOZ-999999");
     expect(invoiceNumber(1_000_000)).toBe("MOZ-1000000");
-    expect(() => invoiceNumber(0)).toThrow();
+    expect(() => invoiceNumber(0)).toThrow("bad sequence 0");
+    expect(() => invoiceNumber(1.5)).toThrow("bad sequence 1.5");
+  });
+
+  it("[P5-14] an incomplete or impossible day is refused by name, never printed or counted from", () => {
+    for (const bad of ["2026-12", "2026-00-10", "2026-12-00", "0000-12-10", "soon"]) {
+      expect(() => formatDay(bad), bad).toThrow(`not a date ${bad}`);
+      expect(() => addMonthsClamped(bad, 1), bad).toThrow(`not a date ${bad}`);
+    }
   });
 
   it("[P2-09] renewal: calendar months from the later of today and the old expiry, day clamped", () => {
@@ -79,11 +88,15 @@ describe("[P2-09] billing rules", () => {
     expect(planDescription("lifetime", "2026-12-03", null)).toBe(
       "Moz Rewards lifetime plan, from 3 Dec 2026",
     );
+    // A lifetime plan has no end, so its invoice never names one.
+    expect(planDescription("lifetime", "2026-12-03", "2027-12-03")).toBe(
+      "Moz Rewards lifetime plan, from 3 Dec 2026",
+    );
   });
 });
 
 describe("[P5-14] invoice settings VAT number (C-231)", () => {
-  const save = (vatNumber: string) =>
+  const save = (vatNumber: string | null, over: Record<string, unknown> = {}) =>
     INVOICE_SETTINGS_INPUT.safeParse({
       supplierName: "Moz Ltd",
       supplierAddress: "1 High Street",
@@ -91,13 +104,47 @@ describe("[P5-14] invoice settings VAT number (C-231)", () => {
       vatRegistered: true,
       vatNumber,
       vatRateBps: 2000,
+      ...over,
     });
+  const problems = (r: ReturnType<typeof save>) =>
+    r.error?.issues.map((i) => [i.path.join("."), i.message]);
+  const NUMBER_PROBLEM = ["vatNumber", "Enter a UK VAT number, like GB123456789."];
 
   it("[P5-14] takes a spaced, lower-case number; an outsized one gets the usual message", () => {
     expect(save(" gb 123 4567 89 012 ").data?.vatNumber).toBe("GB123456789012");
     expect(save("GB1".repeat(2000)).error?.issues.map((i) => i.message)).toEqual([
       "Enter a UK VAT number, like GB123456789.",
     ]);
+  });
+
+  it("[P5-14] is GB and 9 or 12 digits, nothing before or after", () => {
+    expect(save("GB123456789").data?.vatNumber).toBe("GB123456789");
+    for (const bad of ["XGB123456789", "GB1234567890", "GB12345678", "GB123456789X", "123456789"])
+      expect(problems(save(bad)), bad).toEqual([NUMBER_PROBLEM]);
+  });
+
+  it("[P5-14] registered for VAT: the number and the rate are both needed, each named at its field", () => {
+    expect(problems(save(null))).toEqual([NUMBER_PROBLEM]);
+    expect(problems(save("GB123456789", { vatRateBps: null }))).toEqual([
+      ["vatRateBps", "Enter the VAT rate."],
+    ]);
+    expect(problems(save("", { vatRateBps: null }))).toEqual([
+      NUMBER_PROBLEM,
+      ["vatRateBps", "Enter the VAT rate."],
+    ]);
+  });
+
+  it("[P5-14] not registered: a number or rate left in the form is dropped, so no invoice charges VAT", () => {
+    for (const left of ["GB123456789", "half a num", null]) {
+      expect(save(left, { vatRegistered: false }).data).toEqual({
+        supplierName: "Moz Ltd",
+        supplierAddress: "1 High Street",
+        companyNumber: "12345678",
+        vatRegistered: false,
+        vatNumber: null,
+        vatRateBps: null,
+      });
+    }
   });
 });
 
@@ -109,6 +156,8 @@ describe("[P2-09] new shop slug", () => {
     const long = shopSlug("a".repeat(30) + " " + "b".repeat(30), "AB12CD");
     expect(long.length).toBeLessThanOrEqual(48 + 7);
     expect(long).not.toMatch(/--|^-/);
+    // Cut right after a word: no hyphen is left before the code's own.
+    expect(shopSlug(`${"a".repeat(47)} bakery`, "AB12CD")).toBe(`${"a".repeat(47)}-ab12cd`);
   });
 });
 
@@ -167,6 +216,15 @@ describe("[IC-5] a payment in the shop's currency", () => {
     expect(pay({ currency: "SAR" }).success).toBe(false);
   });
 
+  it("[P5-14] the reference is trimmed, an empty one is none, and it has at most 80 characters", () => {
+    expect(pay({ reference: " INV 42 " }).data?.reference).toBe("INV 42");
+    expect(pay({ reference: "   " }).data?.reference).toBeNull();
+    expect(pay({ reference: "x".repeat(80) }).success).toBe(true);
+    expect(pay({ reference: "x".repeat(81) }).error?.issues.map((i) => i.message)).toEqual([
+      "Use 80 characters or fewer.",
+    ]);
+  });
+
   it("[IC-5] the limit is the shown currency's own", () => {
     for (const c of CURRENCIES) {
       expect(pay({ shownCurrency: c, amountPence: LISTING_PRICE_MAX[c] }).success).toBe(true);
@@ -175,8 +233,11 @@ describe("[IC-5] a payment in the shop's currency", () => {
     expect(pay({ amountPence: 10_000_001 }).success).toBe(false);
     expect(pay({ shownCurrency: "INR", amountPence: 0 }).success).toBe(false);
     expect(
-      pay({ shownCurrency: "SAR", amountPence: 50_000_001 }).error?.issues.map((i) => i.message),
-    ).toEqual(["Enter an amount up to SAR\u00a0500,000.00."]);
+      pay({ shownCurrency: "SAR", amountPence: 50_000_001 }).error?.issues.map((i) => [
+        i.path.join("."),
+        i.message,
+      ]),
+    ).toEqual([["amountPence", "Enter an amount up to SAR\u00a0500,000.00."]]);
   });
 
   it("[IC-5] M1: a form that showed another currency is refused", () => {

@@ -64,7 +64,7 @@ pnpm clear:check       # safe to /clear? clean tree, branch + main pushed, hando
 pnpm parallel [status|next|claim|done|release|slot|main|staging|lock|unlock|mode]   # parallel mode: Merge Steward check, next item, claims and marks on main (§1)
 pnpm parallel signals [--wait]   # open SIGNALS rows for my lane; --wait (in the background) ends when a new one lands
 pnpm parallel:migrations   # parallel mode: renumber this branch's migrations after origin/main (after a rebase; KI-144)
-pnpm test:mutation     # stryker on rules modules (phase gate, changed modules)
+pnpm test:mutation     # stryker on rules modules changed since the last phase gate, unit tests only (--all: every one)
 pnpm test:parity       # Molten parity: reference vs /dev/molten (static, frames, curves, spec table)  [built in PD-01]
 pnpm test:load:smoke   # k6 smoke (BASE_URL/VUS/DURATION)
 pnpm test:load:launch  # launch-tier k6 profile on staging (ARCHITECTURE §12.1; indicative, DECISIONS 8 Dec); runs via scripts/gate-staging-run.sh --launch

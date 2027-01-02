@@ -1,14 +1,14 @@
-// @ts-check
 /**
  * Mutation testing (TESTING §2) for money/rules modules. Add each rules module here as it is built:
  * loyalty engine, plan state machine, offers/Daily Drop limits, announcement caps, referral rules,
  * fraud rules, game score validation. Target ≥ 80%; surviving mutants get a test or a written reason.
- * Run: `pnpm test:mutation` (phase end, for modules touched in the phase).
- * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
+ * Run: `pnpm test:mutation`: only the modules changed since the last passed phase gate (`scripts/lib/mutation-scope.ts`,
+ * P5-14); `pnpm test:mutation --all` runs the whole list.
  */
 const config = {
   testRunner: "vitest",
-  vitest: { configFile: "vitest.config.mts", related: true },
+  // Unit tests only (P5-14): integration tests can only raise a score, and with them the run passes the gate's limit.
+  vitest: { configFile: "vitest.unit.config.mts", related: true },
   plugins: ["@stryker-mutator/vitest-runner"],
   mutate: [
     "src/server/authz/policies.ts",
@@ -53,12 +53,9 @@ const config = {
     "src/lib/marketplace/reveal.ts",
   ],
   coverageAnalysis: "perTest",
-  // The first (dry) run executes every related test once, integration suites included (they need services up and
-  // the .env.local values, e.g. S3_PRIVATE_BUCKET, KI-98): the P3 rules modules' related tests took longer than
-  // Stryker's 5-minute default (P3-14 step G, 8 Dec). Set explicitly.
+  // The first (dry) run executes every related test once. Set explicitly: Stryker's default is 5 minutes.
   dryRunTimeoutMinutes: 30,
-  // Static mutants (module-level constants: message tables, limits) re-run every related test, integration
-  // included: 185 of 637 took 96% of a ~16 h run (P1-18, DECISIONS 27 Nov). They are reported as ignored, not
+  // Static mutants (module-level constants: message tables, limits) re-run every related test: 185 of 637 took 96% of a ~16 h run (P1-18, DECISIONS 27 Nov). They are reported as ignored, not
   // dropped; the constants they touch are pinned by the rules' unit tests.
   ignoreStatic: true,
   thresholds: { high: 90, low: 80, break: 80 },

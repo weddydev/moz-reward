@@ -1,5 +1,5 @@
 import { MarketPage } from "@/features/marketplace/MarketPage";
-import { MarketUkOnly } from "@/features/marketplace/SellPage";
+import { MarketUkOnly } from "@/features/marketplace/MarketStates";
 import { marketQueryOf } from "@/features/marketplace/view";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { requireCustomer } from "@/server/authz";

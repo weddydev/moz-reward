@@ -35,6 +35,8 @@ export type GuardProblem = {
   text: string;
   /** When and on which page it came, plus what preceded a bare WebKit "Load failed" (KI-52); shown, never matched. */
   where?: string;
+  /** The page was left right after it: a fetch the navigation cut off (KI-52, WebKit). */
+  leftBehind?: boolean;
 };
 
 /** The accessibility bar every page meets (DESIGN/ENGINEERING §1): WCAG 2.2 AA, serious + critical. */
@@ -317,6 +319,13 @@ const RESOURCE_ECHO = /^Failed to load resource: the server responded with a sta
 const WEBKIT_CANCELLED_PREFETCH =
   /^pageerror: .*(?:[?&]_rsc=\S*|\/api\/sse\/(?:me|shop\/[0-9a-f-]{36})|\/api\/me\/(?:member-qr|celebration)|\/dashboard\/kit) due to access control checks\.$/;
 
+/**
+ * WebKit only (KI-52): a `goto` also cancels a module the page fetches on its own after it is up (`loadWithOneRetry`),
+ * which the app then reports as a first failed attempt. Harmless only when the page was left right after it: the same
+ * message on a page that stays (a chunk that is really gone) still fails the test, and so does a second attempt.
+ */
+const LATE_MODULE_CUT_OFF = /^[\w-]+ failed to load \(attempt 1\)$/;
+
 /** How far back the page's navigations and cancelled loads are listed under a bare "Load failed" (KI-52). */
 const LOAD_FAILED_LOOKBACK_MS = 3000;
 const LOAD_FAILED = /^(?:TypeError: )?Load failed$/;
@@ -339,12 +348,22 @@ function watch(page: Page, problems: GuardProblem[]): void {
     const before = recent.filter((r) => now - r.t <= LOAD_FAILED_LOOKBACK_MS);
     return [at, ...before.map((r) => `${secs(r.t)} ${r.line}`)].join("\n      ");
   };
+  const cutOff: { t: number; problem: GuardProblem }[] = [];
   page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame()) note(`navigated to ${path(frame.url())}`);
+    if (frame !== page.mainFrame()) return;
+    note(`navigated to ${path(frame.url())}`);
+    for (const { t, problem } of cutOff.splice(0))
+      if (Date.now() - t <= LOAD_FAILED_LOOKBACK_MS) problem.leftBehind = true;
   });
-  page.on("pageerror", (err) =>
-    problems.push({ kind: "pageerror", text: err.message, where: where(err.message) }),
-  );
+  page.on("pageerror", (err) => {
+    const problem: GuardProblem = {
+      kind: "pageerror",
+      text: err.message,
+      where: where(err.message),
+    };
+    problems.push(problem);
+    if (LATE_MODULE_CUT_OFF.test(err.message)) cutOff.push({ t: Date.now(), problem });
+  });
   page.on("console", (msg) => {
     const text = msg.text();
     if (RESOURCE_ECHO.test(text)) return;
@@ -424,7 +443,9 @@ export const test = base.extend<Fixtures & Options>({
       const allowed =
         browserName === "webkit" ? [...guardAllow, WEBKIT_CANCELLED_PREFETCH] : guardAllow;
       const unexpected = problems.filter(
-        (p) => !allowed.some((re) => re.test(`${p.kind}: ${p.text}`)),
+        (p) =>
+          !(browserName === "webkit" && p.leftBehind) &&
+          !allowed.some((re) => re.test(`${p.kind}: ${p.text}`)),
       );
       if (unexpected.length > 0) {
         await testInfo.attach("console-network-guard", {

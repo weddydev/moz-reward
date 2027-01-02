@@ -7,7 +7,9 @@ import type { QuickPick } from "@/lib/requests";
 import {
   type ClosureInput,
   type HoursInput,
+  isPremiumPhone,
   normaliseVatNumber,
+  PREMIUM_PHONE_MESSAGE,
   type ProfileInput,
   validateClosures,
   validateHours,
@@ -182,6 +184,8 @@ export async function saveProfile(
         : SETTINGS_MESSAGES[checked.field],
     );
   }
+  if (checked.value.phone !== null && isPremiumPhone(checked.value.phone))
+    throw invalid("phone", PREMIUM_PHONE_MESSAGE);
   const expected = input.expected;
   return write(scope, async (tx) => {
     if (expected) {

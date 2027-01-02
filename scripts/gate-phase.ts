@@ -270,6 +270,7 @@ function steps(checkScript: string): PhaseStep[] {
       },
     },
     {
+      // Only the modules changed since the last passed phase gate, with the unit tests (`lib/mutation-scope.ts`).
       name: "mutation (rules modules)",
       from: 0,
       missing: always,
@@ -293,7 +294,13 @@ function steps(checkScript: string): PhaseStep[] {
       name: "Lighthouse CI",
       from: 1,
       missing: () => null,
-      run: () => e2eStep("Lighthouse CI", ["--project", "lighthouse"], { LIGHTHOUSE: "1" }),
+      run: () =>
+        e2eStep(
+          "Lighthouse CI",
+          ["--project", "lighthouse"],
+          { LIGHTHOUSE: "1" },
+          STEP_LIMITS.lighthouse,
+        ),
     },
   );
   return list;

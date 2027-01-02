@@ -24,6 +24,7 @@ describe("[P2-12] credit note rules (C-133)", () => {
 
   it("[P2-12] a reason is 10–500 characters as the database counts them (code points)", () => {
     expect(creditReasonProblem("Wrong amount")).toBeNull();
+    expect(creditReasonProblem("x".repeat(10))).toBeNull();
     expect(creditReasonProblem("  short   ")).toBe(CREDIT_NOTE_MESSAGES.reasonShort);
     // 5 emoji are 10 UTF-16 units but 5 characters to Postgres's char_length: too short.
     expect(creditReasonProblem("😀😀😀😀😀")).toBe(CREDIT_NOTE_MESSAGES.reasonShort);
@@ -90,7 +91,10 @@ describe("[P2-12] credit note rules (C-133)", () => {
         ...(shownCurrency ? { shownCurrency } : {}),
       });
     expect(amount(20_000_000, "INR").success).toBe(true); // ₹200,000
+    expect(amount(1_000_000_000, "INR").success).toBe(true); // the currency's own limit
     expect(amount(1_000_000_001, "INR").success).toBe(false);
+    expect(amount(10_000_000).success).toBe(true);
+    expect(amount(10_000_001).error?.issues[0]?.path).toEqual(["amountPence"]);
     expect(amount(10_000_001).error?.issues.map((i) => i.message)).toEqual([
       "Enter an amount between £0.01 and the invoice's total.",
     ]);

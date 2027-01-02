@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { MarketUkOnly, NotASellerAccount } from "@/features/marketplace/MarketStates";
 import { priceInputOf } from "@/features/marketplace/sell-model";
-import { MarketUkOnly } from "@/features/marketplace/SellPage";
-import { NotASellerAccount, SellPage } from "@/features/marketplace/SellPage";
+import { SellPage } from "@/features/marketplace/SellPage";
 import { PortalNotFound } from "@/features/portal/StatePage";
 import { gateCustomerRoute, marketplaceOn } from "@/server/portal/gate";
 import { readSetting } from "@/server/services/content-settings";

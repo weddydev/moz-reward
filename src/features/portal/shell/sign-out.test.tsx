@@ -69,7 +69,7 @@ describe("[P5-14] sign out from the shop and admin menus (H-142)", () => {
   }
 
   it("[P5-14] the customer's dock has no staff Sign out", () => {
-    render(<CustomerDock items={[]} chrome={chrome("customer", null)} />);
+    render(<CustomerDock items={[]} navChildren={[]} chrome={chrome("customer", null)} />);
     expect(screen.queryByRole("button", { name: /More|Sign out/ })).toBeNull();
   });
 

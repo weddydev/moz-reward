@@ -25,6 +25,7 @@ import {
   setListingPhoneHiddenAction,
 } from "./actions";
 import { type MyListingView, myListingView } from "./sell-model";
+import "./market.css";
 
 /** One of the seller's listings as the page hands it over (the service's `OwnListing`). */
 export type MyListingItem = {

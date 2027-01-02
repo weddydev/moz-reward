@@ -11,14 +11,14 @@ export const GATE = {
   igniteAt: 1250,
   /** The ignite burst is skipped when its timer fires later than this past `igniteAt` (a busy main thread). */
   igniteLateMs: 80,
+  /** The display face is decided here, once for the coin and the name (the reference's 1.2 s wait), before the coin shows. */
+  faceAtMs: 1200,
   orbitAt: 1420,
   shineAt: 2350,
   /** The canvas stops drawing here (it has faded out by 1810 ms). */
   canvasUntilMs: 1900,
   forge: {
     at: 1480,
-    /** The display face is decided this long before the forge beat (1,400 ms: past the reference's 1.2 s wait). */
-    faceLeadMs: 80,
     /** Each letter starts 120 ms + i × stagger after the beat and forges for 760 ms. */
     leadMs: 120,
     staggerMs: 40,

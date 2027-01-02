@@ -253,6 +253,9 @@ test("[P4-01] the sell page: a visitor signs in first; an under-18 customer is t
   await page.goto("/market/sell");
   await expect(page.getByTestId("sell-adult")).toContainText("18 or over");
   await expect(page.getByTestId("sell-form")).toHaveCount(0);
+  // KI-52: a goto cancels what the page still fetches, and the `after-hydration` chunk is asked for as it hydrates.
+  await hydrated(page);
+  await page.waitForLoadState("networkidle");
   await page.goto(`/market/sell/${ids[0] ?? ""}`);
   await expect(
     page.getByRole("heading", { level: 1, name: "We can't find that page" }),

@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/Button";
+import { usePressDown } from "@/components/motion/press-down";
+import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
+import { buttonClasses } from "@/components/ui/button-classes";
 import {
   COOKIE_SETTINGS_EVENT,
   type ConsentChoice,
@@ -47,6 +49,32 @@ function loadUmami(path: string, websiteId: string): void {
     script.setAttribute(k, v);
   script.setAttribute("data-moz-analytics", "");
   document.head.appendChild(script);
+}
+
+/**
+ * `Button`'s orbit look and press in a plain `<button>`: the notice is in every page's first load, which can't afford
+ * the ripple, sparks and lean an orbit button never uses (P5-14).
+ */
+function ChoiceButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const ref = useRef<HTMLButtonElement>(null);
+  usePressDown(ref);
+  usePauseOffscreen(ref);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={buttonClasses({ variant: "orbit", size: 46 })}
+      onClick={onClick}
+    >
+      <span className="m-txt">{children}</span>
+    </button>
+  );
 }
 
 /**
@@ -227,26 +255,20 @@ export function CookieNotice({
             className={cx("flex flex-wrap gap-2", !hydrated && "invisible")}
             data-consent-actions=""
           >
-            <Button
-              variant="orbit"
-              size={46}
-              celebrate={false}
+            <ChoiceButton
               onClick={() => {
                 decide("granted");
               }}
             >
               Allow analytics
-            </Button>
-            <Button
-              variant="orbit"
-              size={46}
-              celebrate={false}
+            </ChoiceButton>
+            <ChoiceButton
               onClick={() => {
                 decide("denied");
               }}
             >
               No thanks
-            </Button>
+            </ChoiceButton>
           </div>
         </div>
       </section>

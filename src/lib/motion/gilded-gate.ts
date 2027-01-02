@@ -598,9 +598,10 @@ export function startGate(
   const alive = (): boolean => gate.getAttribute("data-state") === "play";
   logo(gate);
   // The display font (PD-09 brief; reference: the letters wait up to 1.2 s for Fraunces, then the fallback face).
-  // The gate plays from first paint, so it can't wait; the face is decided once, just before the letters forge
-  // (`faceAtMs`, past 1.2 s): Fraunces if it has arrived, else its metric-matched fallback for the rest of the
-  // gate, so a late font never swaps faces under the animating letters (code review MED-2, P1-B close).
+  // The gate plays from first paint, so it can't wait; the face is decided once, just before the coin shows
+  // (`faceAtMs`, 1.2 s): Fraunces if it has arrived, else its metric-matched fallback for the rest of the
+  // gate, so a late font never swaps faces under the animating letters (code review MED-2, P1-B close) or the
+  // coin's initials (P5-14: that redraw was the landing's LCP, 3.26 s on slow 4G).
   const lockFace = (): void => {
     const title = gate.querySelector<HTMLElement>(".gate-title");
     if (!title || !alive()) return;
@@ -613,7 +614,10 @@ export function startGate(
     const faces = [...document.fonts].filter((f) => unquote(f.family) === name);
     if (families.length < 2 || faces.length === 0 || faces.some((f) => f.status === "loaded"))
       return;
-    title.style.fontFamily = families.slice(1).join(",");
+    const fallback = families.slice(1).join(",");
+    title.style.fontFamily = fallback;
+    const initials = gate.querySelector<SVGTextElement>(".gate-initials");
+    if (initials) initials.style.fontFamily = fallback;
     gate.setAttribute("data-face", "fallback");
   };
   // In the second frame, not during parse or the first frame's callback: a callback in the first frame runs
@@ -662,7 +666,7 @@ export function gateSceneScript(t: GateTimeline): string {
   const timing = JSON.stringify({
     staggerMs: t.staggerMs,
     subDelayMs: t.subDelayMs,
-    faceAtMs: GATE.forge.at - GATE.forge.faceLeadMs,
+    faceAtMs: GATE.faceAtMs,
   });
   return `(${startGate.toString()})(${JSON.stringify(GATE.id)},${timing},(${gateBeats.toString()}),${lib},(${gateLogo.toString()}))`;
 }

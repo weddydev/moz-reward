@@ -1,7 +1,9 @@
+import { parsePhoneNumberFromString } from "libphonenumber-js/max";
 import { describe, expect, it } from "vitest";
 import { QUICK_PICKS } from "./requests";
 import {
   distanceMetres,
+  isPremiumPhone,
   MAX_CLOSURES,
   MAX_WINDOWS_PER_DAY,
   normaliseVatNumber,
@@ -385,6 +387,66 @@ describe("[DI-01] a business phone in the shop's country", () => {
     for (const code of ["SA", "IN", "PK"] as const) {
       expect(phoneE164("12", code)).toBeNull();
       expect(phoneE164("call me", code)).toBeNull();
+    }
+  });
+});
+
+describe("[P5-14] premium-rate numbers, never shown for others to call", () => {
+  const premium = (typed: string, country: "GB" | "SA" | "IN" | "PK" = "GB"): boolean => {
+    const e164 = phoneE164(typed, country);
+    if (e164 === null) throw new Error(`${typed} is no phone number`);
+    return isPremiumPhone(e164);
+  };
+
+  it.each([
+    "0909 879 0000",
+    "0900 123 4567",
+    "0911 123 4567",
+    "0982 123 4567",
+    "+44 909 879 0000",
+    "+44 (0)909 879 0000",
+    "0044 909 879 0000",
+    "070 1234 5678",
+    "+44 70 1234 5678",
+  ])("UK 09 and 070 are premium, however they are typed: %s", (typed) => {
+    expect(premium(typed)).toBe(true);
+  });
+
+  it.each([
+    "07911 123456",
+    "07400 123456",
+    "07100 123456",
+    "+44 7911 123456",
+    "020 7946 0018",
+    "01909 500000",
+    "01481 712345",
+    "0300 123 4567",
+    "0800 123 4567",
+    "0808 157 0000",
+    "0845 123 4567",
+    "0871 200 0000",
+  ])("mobiles, landlines, 080, 084 and 087 are not: %s", (typed) => {
+    expect(premium(typed)).toBe(false);
+  });
+
+  it("outside the UK: exactly the numbers the full phone metadata calls premium", () => {
+    for (const [typed, country, expected] of [
+      ["925 123 456", "SA", true],
+      ["920 012 345", "SA", false],
+      ["050 123 4567", "SA", false],
+      ["1861 123 456 789", "IN", true],
+      ["1862 123 456 789", "IN", true],
+      // A landline of area code 1862 starts the same and is shorter.
+      ["01862 234567", "IN", false],
+      ["1860 123 4567", "IN", false],
+      ["98765 43210", "IN", false],
+      ["0900 12345", "PK", true],
+      ["0800 12345", "PK", false],
+      ["0301 2345678", "PK", false],
+    ] as const) {
+      expect(premium(typed, country), typed).toBe(expected);
+      const type = parsePhoneNumberFromString(typed, country)?.getType();
+      expect(type === "PREMIUM_RATE", `${typed}: ${String(type)}`).toBe(expected);
     }
   });
 });

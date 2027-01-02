@@ -10,6 +10,23 @@ Template:
 Decision: (1) lines that only the launch or the client can close (T-1's last step, T-2, T-24, T-26, T-28, T-29) move to `progress/LAUNCH.md` §3 and no longer block P5-14; the launch can't be signed off while one is open. (2) Staging stays as it is, as the client's demo: no reset, nothing deleted, `DEMO_MODE` stays there; T-23, T-32 and T-33 are closed. (3) Shops abroad keep UK midnight for daily limits, streaks and expiry; T-31 is closed. (4) Production opens to the private list today (step 7.7).
 Why: the phase couldn't close before the launch and the launch not before the phase; the 28 Dec rule on staging already said so; changing 69 files for (3) brings more risk than use. Undo: (4) `docs/plans/production-open.md` "Undo"; the others by a new answer.
 
+## 2027-01-02 — The Scan page 0.4% over (human talha.syed, 12:22)
+Decision: the size ceiling of the shop's Scan page goes from 209.7 to 211 KB gzip, for this one page. Why: it measures 210.5 on the last release before the phase gate (the other 38 pages are under theirs); trimming it would mean one more code change and another hour of tests. Undo: the plan for the award panel in FOLLOWUPS line 507, then the old number.
+
+## 2027-01-02 — premium-rate numbers are refused where others call them (listing contact, shop's public phone)
+Decision: UK 09 and 070 (084 and 087 stay), Saudi 925, India 1861/1862 and Pakistan 0900 (libphonenumber's premium ranges) are refused on save with one message; account and application numbers are untouched, and saved rows stay until their number is next saved.
+Why: a caller pays a lot. Undo: `PREMIUM_PHONES` in `src/lib/shop-settings.ts` to `[]`.
+
+## 2027-01-02 — gate:phase mutates only the modules changed since the last passed phase gate, unit tests only
+Decision: `pnpm test:mutation` takes from git the modules of `stryker.config.mjs` whose code or unit test changed since `LAST_PHASE_GATE` (P4-10, `scripts/lib/mutation-scope.ts`): 17 of 30 now, all at 82% or more in 9 min 34 s on the Mac. A listed module that is missing or has no score fails the step; each module still needs 80%.
+Why: all 30 with the integration tests pass the step's 90 minutes, and integration tests can only raise a score. Undo: `--all` runs the whole list; `vitest.config.mts` in `stryker.config.mjs` brings the integration tests back.
+Equivalent survivors, no test: `billing.ts` 72 (years before 1000), 90 (same day, same result), 134 (a monthly plan always has an end), 147/149 (hyphens are already single), 194/246 (spaces go one by one or together); `replay.ts` 49 to 61 (rows of one request have one time, so one award or two add up the same); zod's `"custom"` codes, which nobody sees.
+
+## 2027-01-02 — gate:phase: Lighthouse gets its own limit, the 5-project E2E a longer one
+Decision: `STEP_LIMITS.lighthouse` is 120 min (it shared the task E2E's 45) and `e2eFull` 240 (was 120); mutation stays 90. Why: the suites grew: 39 throttled page runs took 90 min on the Mac (7 runs, 13 min, on 9 Dec), and 5 projects list 4,640 tests (2,670 took 47 min on 10 Dec), so 80 to 110 min is normal. Consequence: a hung E2E step is noticed later; the other limits are unchanged.
+
+## 2027-01-02 — join initial JS: 172.4 KB against 170, in the judgment zone (P5-14)
+Decision: `/join` may stay up to 4% over its budget (176.8 KB at most); every other customer page trimmed in the same round is under its limit, none raised. Why: the sign-up form needs its fields and age check at once, and what is left to move is the shared particle code (`lib/motion/fx.ts`, about 2.4 KB), whose sparks the first press uses. Revisit when: it passes 176.8 KB, or the particle code is split.
 ## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
 Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
 ## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)

@@ -9,9 +9,17 @@ vi.mock("./fx", () => ({
 }));
 // The way back's copy stays on the stage only while its animation runs: `playing` hands it one that never ends.
 let playing: object | null = null;
-vi.mock("./anim", () => ({ anim: () => playing, reducedMotionNow: () => false }));
+const animated = vi.fn<(el: unknown) => void>();
+let reduced = false;
+vi.mock("./anim", () => ({
+  anim: (el: unknown) => {
+    animated(el);
+    return playing;
+  },
+  reducedMotionNow: () => reduced,
+}));
 
-const { registerWipeStage, returnWipe, settleWipe, startWipe, wipeBack } =
+const { openWipe, registerWipeStage, returnWipe, settleWipe, startWipe, wipeBack } =
   await import("./wipe-stage");
 const { WIPE } = await import("./wipe");
 
@@ -210,6 +218,66 @@ describe("[PD-08] the way back keeps its first task small (KI-378)", () => {
     settleWipe();
     vi.advanceTimersByTime(50);
     expect(left.content.inert, "the wipe was abandoned before the frame").toBe(false);
+  });
+});
+
+describe("[P5-14] the shop's page arrives after the wipe's window (KI-508, a slow phone)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    playing = { onfinish: null, finished: new Promise(() => undefined), cancel: () => undefined };
+    animated.mockClear();
+  });
+  afterEach(() => {
+    reduced = false;
+    settleWipe();
+    registerWipeStage(null);
+    playing = null;
+    vi.useRealTimers();
+  });
+
+  /** The tap, the loading cover's commit, then `ms` later a bar streams in. Returns how often that bar was filled. */
+  async function barAfter(ms: number, before?: (content: HTMLElement) => void): Promise<number> {
+    const card = mount();
+    const content = document.querySelector<HTMLElement>("[data-route-content]")!;
+    Object.assign(content, { getAnimations: () => [] });
+    expect(startWipe("/shops/1", { clientX: 10, clientY: 10 }, card)).toBe(true);
+    expect(openWipe(content, "/shops/1")).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(ms);
+    before?.(content);
+    const row = document.createElement("div");
+    row.innerHTML = '<i data-wipe-bar style="transform: scaleX(0.72)"></i>';
+    content.append(row);
+    await vi.advanceTimersByTimeAsync(0);
+    return animated.mock.calls.filter(([el]) => el === row.firstChild).length;
+  }
+
+  it("[P5-14] its bar still fills, once, whether it comes inside the window or after it", async () => {
+    expect(await barAfter(300)).toBe(1);
+    expect(await barAfter(2_500)).toBe(1);
+  });
+
+  it("[P5-14] nothing fills once the tap has expired, another page came, or reduced motion is on", async () => {
+    expect(await barAfter(WIPE.ttlMs + 1)).toBe(0);
+    expect(await barAfter(2_500, settleWipe)).toBe(0);
+    expect(
+      await barAfter(2_500, () => {
+        reduced = true;
+      }),
+    ).toBe(0);
+  });
+
+  it("[P5-14] a bar that comes after the first one has filled, and the window is over, is left still", async () => {
+    expect(
+      await barAfter(300, (content) => {
+        content.insertAdjacentHTML("beforeend", "<i data-wipe-bar></i>");
+      }),
+    ).toBe(1);
+    const content = document.querySelector<HTMLElement>("[data-route-content]")!;
+    await vi.advanceTimersByTimeAsync(1_500);
+    animated.mockClear();
+    content.insertAdjacentHTML("beforeend", "<i data-wipe-bar></i>");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(animated).not.toHaveBeenCalled();
   });
 });
 

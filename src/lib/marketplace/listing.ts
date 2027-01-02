@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { COUNTRIES, COUNTRY_CODES, type CountryCode, countryOfCurrency } from "@/lib/countries";
 import { type Currency, CURRENCY_INFO, formatMoneyShort, LISTING_PRICE_MAX } from "@/lib/money";
-import { phoneE164 } from "@/lib/shop-settings";
+import { isPremiumPhone, phoneE164, PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import { AREA_MAX, areaMessages, parseArea } from "./area";
 import {
   BUSINESS_ADDRESS_MAX,
@@ -114,8 +114,8 @@ const phoneIn = (currency: Currency) => {
     .max(PHONE_INPUT_MAX, { error })
     .transform((value, ctx) => {
       const e164 = contactPhone(value, home);
-      if (e164) return e164;
-      ctx.addIssue({ code: "custom", message: error });
+      if (e164 && !isPremiumPhone(e164)) return e164;
+      ctx.addIssue({ code: "custom", message: e164 ? PREMIUM_PHONE_MESSAGE : error });
       return z.NEVER;
     });
 };

@@ -5,7 +5,7 @@ import { FxCanvas } from "@/components/motion/FxCanvas";
 import { GooFilter } from "@/components/motion/GooFilter";
 import { LivingBackground } from "@/components/motion/LivingBackground";
 import { CookieNotice } from "@/features/consent/CookieNotice";
-import { DemoNotice } from "@/features/demo/DemoNotice";
+import { DemoNoticeLoader } from "@/features/demo/DemoNoticeLoader";
 import { CardOwnerGuard } from "@/features/member-card/card-owner";
 import { ApplyPreferences } from "@/features/preferences/ApplyPreferences";
 import { loadAccountPreferences } from "@/features/preferences/load";
@@ -78,7 +78,7 @@ export default async function RootLayout({
           <CardOwnerGuard />
         </Suspense>
         {/* The international demo's badge and notice, only while DEMO_MODE is on (DI-04): a row above the page. */}
-        {demo ? <DemoNotice /> : null}
+        {demo ? <DemoNoticeLoader /> : null}
         {children}
         {/* The shared particle canvas, outside every route transition (DESIGN §7; PD-03). */}
         <FxCanvas />

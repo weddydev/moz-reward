@@ -9,13 +9,14 @@ import { DOCK_ICONS } from "@/components/ui/dock-icons";
 import { Icon } from "@/components/ui/Icon";
 import { InstallChip } from "@/features/install/InstallChip";
 import { cx } from "@/lib/cx";
+import { activeItem } from "../active-item";
 import { customerNavIcon } from "../customer-nav-icons";
-import { activeRoute, type PortalRoute } from "../routes";
 import { plainClick } from "./dock-placement";
 import { NAV_LABEL } from "./labels";
 import { NavCount } from "./NavCount";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { Wordmark } from "./Wordmark";
+import type { NavChild, PortalRoute } from "../routes";
 import type { ShellProps } from "./types";
 
 const itemClass = (active: boolean): string =>
@@ -38,14 +39,16 @@ const itemClass = (active: boolean): string =>
  */
 export function CustomerRail({
   items,
+  navChildren,
   chrome,
 }: {
   items: readonly PortalRoute[];
+  navChildren: readonly NavChild[];
   chrome: ShellProps;
 }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
-  const active = activeRoute(pathname)?.path ?? null;
+  const active = activeItem(items, pathname, navChildren)?.path ?? null;
   const shown = items.filter((r) => r.nav !== "mobile-only");
   // A tap pours the gold at once; the committed route takes over when the URL changes (as the dock).
   const [pending, setPending] = useState<{ from: string; index: number } | null>(null);

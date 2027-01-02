@@ -2,6 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { ShopCode } from "@/lib/brand";
 import { newId } from "@/lib/id";
+import { PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import { londonDate } from "@/lib/time";
 import { mintShopScope, type ShopScope } from "@/server/authz/scope";
 import { cacheKey, cacheRedis } from "@/server/cache";
@@ -292,6 +293,27 @@ describe("[P2-05] settings: profile, business details, quick picks, notification
       category: before.category,
       phone: before.phone,
     });
+  });
+
+  it("[P5-14] a premium-rate phone is refused in its own words and saves nothing; one saved earlier stays until an edit", async () => {
+    const t = await team();
+    const stored = { ...profile, phone: "+449098790000" };
+    await db()
+      .update(shops)
+      .set({ phone: stored.phone })
+      .where(eq(shops.id, t.shopId as never));
+    const before = await shopRow(t.shopId);
+    for (const phone of ["0909 879 0000", "+44 70 1234 5678", stored.phone]) {
+      const f = await failure(() => saveProfile(t.owner, { ...stored, phone, ip: IP }));
+      expect(f, phone).toEqual({
+        code: "VALIDATION",
+        fields: ["phone"],
+        message: PREMIUM_PHONE_MESSAGE,
+      });
+    }
+    expect(await shopRow(t.shopId)).toEqual(before);
+    await saveProfile(t.owner, { ...stored, phone: "0871 200 0000", ip: IP });
+    expect((await shopRow(t.shopId)).phone).toBe("+448712000000");
   });
 
   it("Place ID and VAT: valid ones are stored (VAT compact), an invalid one saves neither", async () => {

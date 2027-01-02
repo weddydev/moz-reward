@@ -83,6 +83,26 @@ describe("prohibited-keyword matcher (P4-04)", () => {
     expect(lastTokenForms("key")).not.toContain("kies");
   });
 
+  it("[P5-14] the last word's forms: plural, -ing without a silent e, -ies only after a consonant", () => {
+    expect(lastTokenForms("vape")).toEqual(["vape", "vapes", "vapees", "vapeing", "vaping"]);
+    expect(lastTokenForms("gun")).toEqual(["gun", "guns", "gunes", "guning"]);
+    expect(lastTokenForms("puppy")).toContain("puppies");
+    expect(lastTokenForms("toy")).not.toContain("toies");
+    expect(lastTokenForms("toys")).not.toContain("toyies");
+    // Two letters are too short for a silent e: "me" isn't "ming".
+    expect(lastTokenForms("me")).not.toContain("ming");
+  });
+
+  it("[P5-14] terms that start with the same word are each found, and every word has to fit", () => {
+    const m = only(["air rifle", "air gun pellets", "air pistol"]);
+    expect(m.match("Air rifle")).toEqual(["air rifle"]);
+    expect(m.match("Air pistols")).toEqual(["air pistol"]);
+    expect(m.match("Air gun pellets")).toEqual(["air gun pellets"]);
+    expect(m.match("Air bed pellets")).toEqual([]);
+    expect(m.match("Old air gun")).toEqual([]);
+    expect(m.match("A pistol for the air")).toEqual([]);
+  });
+
   it("[P4-04] has no obvious false positives: the documented allowed phrases don't hold a listing", () => {
     for (const text of [
       "Vapour barrier membrane, 25 m roll",
@@ -451,6 +471,8 @@ describe("matcher speed and compilation (P4-04 criterion: < 5 ms p95)", () => {
     const b = matcherFor(["knife"], []);
     expect(b).not.toBe(a);
     expect(b.match("vape knife")).toEqual(["knife"]);
+    // A changed list of allowed phrases counts at once, with the same terms.
+    expect(matcherFor(["knife"], ["butter knife"]).match("butter knife")).toEqual([]);
   });
 });
 

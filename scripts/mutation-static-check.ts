@@ -7,7 +7,8 @@
  * mutant counts as killed only when at least one test failed (`killedByRun`, P3 close review M1). Non-static verdicts are kept as
  * Stryker gave them (they run with per-test coverage and are reliable).
  *
- * `pnpm test:mutation` runs it as `--stryker`: Stryker first, then the check (KI-228). Alone, after a Stryker run:
+ * `pnpm test:mutation` runs it as `--stryker`: Stryker first, then the check (KI-228), on the modules changed since
+ * the last passed phase gate; `--all` takes every listed module (P5-14). Alone, after a Stryker run:
  * `pnpm exec tsx scripts/mutation-static-check.ts [report.html] [--min 80]`. Exit 1 when a module is under `--min`.
  * Never run it while something else edits the mutated files.
  */
@@ -17,6 +18,15 @@ import { createRequire } from "node:module";
 import os, { constants as osConstants } from "node:os";
 import path from "node:path";
 import { isDirectRun } from "../src/lib/is-direct-run";
+import strykerConfig from "../stryker.config.mjs";
+import {
+  changedSince,
+  LAST_PHASE_GATE,
+  listedAt,
+  modulesToMutate,
+  skippedNote,
+  unscored,
+} from "./lib/mutation-scope";
 
 type Position = { line: number; column: number };
 export type Mutant = {
@@ -207,11 +217,13 @@ export function strykerOutcome(
   return { proceed: false, exitCode: exitCode === null || exitCode === 0 ? 1 : exitCode };
 }
 
-/** `--stryker`: remove the last report (a stale one is never re-scored), run `stryker run`, and say whether the
- * static check may go on. */
-function runStryker(reportPath: string): boolean {
+/** `--stryker`: remove the last report (a stale one is never re-scored), run `stryker run` on these modules, and say
+ * whether the static check may go on. */
+function runStryker(reportPath: string, modules: readonly string[]): boolean {
   rmSync(reportPath, { force: true });
-  const r = spawnSync("pnpm", ["exec", "stryker", "run"], { stdio: "inherit" });
+  const r = spawnSync("pnpm", ["exec", "stryker", "run", "--mutate", modules.join(",")], {
+    stdio: "inherit",
+  });
   const outcome = strykerOutcome(r.status, existsSync(reportPath));
   if (outcome.proceed) return true;
   console.error(
@@ -227,8 +239,24 @@ async function main(): Promise<void> {
   const min = minAt >= 0 ? Number(args[minAt + 1]) : 80;
   const reportPath =
     args.find((a, i) => !a.startsWith("--") && i !== minAt + 1) ?? ".artifacts/mutation/index.html";
-  if (args.includes("--stryker") && !runStryker(reportPath)) return;
+  let asked: string[] = [];
+  if (args.includes("--stryker")) {
+    const listed = strykerConfig.mutate;
+    const all = args.includes("--all");
+    const gate = LAST_PHASE_GATE.commit;
+    asked = all
+      ? modulesToMutate(listed, listed, listed)
+      : modulesToMutate(listed, changedSince(gate), listedAt(gate));
+    console.warn(
+      `[mutation] ${String(asked.length)} of ${String(listed.length)} rules modules${all ? "" : ` changed since ${LAST_PHASE_GATE.task} (${LAST_PHASE_GATE.commit.slice(0, 9)})`}: ${asked.join(", ") || "nothing to run"}`,
+    );
+    const skipped = skippedNote(listed, asked);
+    if (skipped !== null) console.warn(skipped);
+    if (asked.length === 0 || !runStryker(reportPath, asked)) return;
+  }
   const report = extractReport(readFileSync(reportPath, "utf8"));
+  const missing = unscored(asked, report.files);
+  if (missing.length > 0) throw new Error(`[mutation] no mutants for: ${missing.join(", ")}`);
   const vitestReport = path.join(os.tmpdir(), `mutation-static-check-${String(process.pid)}.json`);
   const guard = restorer();
   for (const signal of ["SIGINT", "SIGTERM"] as const)

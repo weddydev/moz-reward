@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import {
+  BUSINESS_ADDRESS_MAX,
+  BUSINESS_NAME_MAX,
+  contactPhoneAllowed,
   DESCRIPTION_MAX,
   LISTING_MESSAGES,
   LISTING_PHOTOS_MAX,
@@ -51,6 +55,17 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     expect(fieldOf({ title: "x".repeat(TITLE_MAX + 1) })).toBe("title");
     expect(fieldOf({ title: "🚲".repeat(TITLE_MAX) })).toBeUndefined();
     expect(fieldOf({ title: "   " })).toBe("title");
+    expect(fieldOf({ title: "x" })).toBeUndefined();
+  });
+
+  it("[P5-14] a description keeps its line breaks, at most one empty line, and no stray spaces", () => {
+    const saved = (description: string) => parse({ description }).data?.description;
+    expect(saved("One\r\ntwo\rthree\nfour")).toBe("One\ntwo\nthree\nfour");
+    expect(saved("  One \t  two  \n  three  ")).toBe("One two\nthree");
+    expect(saved("One\n\n\n \n\ntwo")).toBe("One\n\ntwo");
+    expect(saved("\n\n One \n\n")).toBe("One");
+    // An accent typed as its own character is stored as one letter, so search finds the word.
+    expect(saved("Cafe\u0301 table")).toBe("Caf\u00e9 table");
   });
 
   it("[P4-01] description is 1–1,000 characters", () => {
@@ -93,6 +108,10 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     expect(fieldOf({ photoIds: ids })).toBe("photoIds");
     expect(fieldOf({ photoIds: [UUID(1), UUID(1)] })).toBe("photoIds");
     expect(fieldOf({ photoIds: ["not-a-uuid"] })).toBe("photoIds");
+    // The same photo in upper and lower case is one photo, kept as the database has it.
+    const id = "0193a5c0-abcd-7000-8000-00000000000f";
+    expect(parse({ photoIds: [id.toUpperCase()] }).data?.photoIds).toEqual([id]);
+    expect(fieldOf({ photoIds: [id, id.toUpperCase()] })).toBe("photoIds");
   });
 
   it("[P4-01] the Marketplace Rules box must be ticked", () => {
@@ -121,6 +140,48 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     expect(fieldOf({ phone: "+1 202 555 0143" })).toBe("phone");
   });
 
+  it("[P5-14] a number from another of our countries needs its code; a local one reads as the listing's", () => {
+    const phone = (typed: string, over: Record<string, unknown> = {}) =>
+      parse({ phone: typed, ...over }).data?.phone;
+    for (const typed of ["+91 62000 12345", " +91 62000 12345", "0091 62000 12345"])
+      expect(phone(typed), typed).toBe("+916200012345");
+    // The same Indian number without its code is no UK number, and isn't guessed to be Indian.
+    for (const typed of ["62000 12345", "6200012345"]) expect(phone(typed), typed).toBeUndefined();
+    const inRupees = { currency: "INR", area: "Andheri West" };
+    expect(phone("62000 12345", inRupees)).toBe("+916200012345");
+    expect(phone("+44 7911 123456", inRupees)).toBe("+447911123456");
+  });
+
+  it("[P5-14] a premium-rate number is refused in its own words, on a new listing and on an edit", () => {
+    const said = (r: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
+      r.error?.issues.map((i) => [i.path[0], i.message]);
+    const refused = [["phone", PREMIUM_PHONE_MESSAGE]];
+    for (const phone of [
+      "0909 879 0000",
+      "+44 909 879 0000",
+      "070 1234 5678",
+      "+44 70 1234 5678",
+    ]) {
+      expect(said(parse({ phone })), phone).toEqual(refused);
+      const edit = { ...base, phone, listingId: UUID(7), version: 1 };
+      expect(said(listingEditInput.safeParse(edit)), phone).toEqual(refused);
+    }
+    // Typed with its code on a listing in another currency, and another country's own.
+    const inRupees = { currency: "INR", area: "Andheri West" };
+    for (const phone of ["+44 909 879 0000", "1861 123 456 789"])
+      expect(said(parse({ ...inRupees, phone })), phone).toEqual(refused);
+    for (const phone of ["0800 123 4567", "0845 123 4567", "0871 200 0000"])
+      expect(said(parse({ phone })), phone).toBeUndefined();
+  });
+
+  it("[P5-14] a contact number is allowed when any country that is on has it", () => {
+    expect(contactPhoneAllowed("+916200012345", ["GB"])).toBe(false);
+    expect(contactPhoneAllowed("+916200012345", ["GB", "IN"])).toBe(true);
+    expect(contactPhoneAllowed("+447911123456", ["GB", "IN"])).toBe(true);
+    expect(contactPhoneAllowed("+447911123456", ["SA", "IN"])).toBe(false);
+    expect(contactPhoneAllowed("+447911123456", [])).toBe(false);
+  });
+
   it("[P4-01] a Business seller needs a business name and address; a private seller sends neither", () => {
     expect(fieldOf({ sellerType: "business" })).toBe("businessName");
     expect(fieldOf({ sellerType: "business", businessName: "Bike Hub" })).toBe("businessAddress");
@@ -135,6 +196,18 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     });
     expect(fieldOf({ businessName: "Sneaky Ltd" })).toBe("businessName");
     expect(fieldOf({ sellerType: "trader" })).toBe("sellerType");
+  });
+
+  it("[P5-14] a business name has at most 80 characters and its address 200", () => {
+    const business = (name: number, address: number) =>
+      fieldOf({
+        sellerType: "business",
+        businessName: "n".repeat(name),
+        businessAddress: "a".repeat(address),
+      });
+    expect(business(BUSINESS_NAME_MAX, BUSINESS_ADDRESS_MAX)).toBeUndefined();
+    expect(business(BUSINESS_NAME_MAX + 1, BUSINESS_ADDRESS_MAX)).toBe("businessName");
+    expect(business(BUSINESS_NAME_MAX, BUSINESS_ADDRESS_MAX + 1)).toBe("businessAddress");
   });
 
   it("[P4-01] refuses unknown fields", () => {

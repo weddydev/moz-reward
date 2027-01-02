@@ -30,12 +30,15 @@ describe("[PD-08] gold wipe stage (app)", () => {
     expect(sinkOrigin({ left: 88, top: -300 }, { width: 1440, height: 900 })).toBe("632px 570px");
   });
 
-  it("[PD-11] parts that stream in after the wipe opened: a bar fills for what is left of its 420 ms; a rise only for a new index; nothing once the window (1,320 ms) is over", () => {
+  it("[PD-11] parts that stream in after the wipe opened: a bar fills for what is left of its 420 ms; at once after it; a rise only for a new index, and none once the window (1,320 ms) is over", () => {
     const risen = new Set([0, 1, 2]); // the loading cover's header
     expect(lateDelay("bar", 300, risen)).toBe(120);
     expect(lateDelay("bar", 600, risen)).toBe(0);
     expect(lateDelay("bar", 1_319, risen)).toBe(0);
-    expect(lateDelay("bar", 1_320, risen)).toBeNull();
+    // KI-508: a page that comes after the window (a slow phone) still fills its bar, at once, while the tap is valid.
+    expect(lateDelay("bar", 1_320, risen)).toBe(0);
+    expect(lateDelay("bar", 5_000, risen)).toBe(0);
+    expect(lateDelay("bar", 5_001, risen)).toBeNull();
     // The page's own header replaces the cover's: it has already risen, so it doesn't rise twice.
     expect(lateDelay({ rise: 1 }, 400, risen)).toBeNull();
     // Content below it rises in its place in the stagger (300 + 60 × k from the tap), or at once if late.

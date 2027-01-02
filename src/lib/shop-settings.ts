@@ -199,6 +199,23 @@ export function phoneE164(input: string, country: CountryCode): string | null {
 /** A UK (or Crown Dependency) phone number, landline or mobile, as E.164; null when it isn't one. */
 export const ukPhoneE164 = (input: string): string | null => phoneE164(input, "GB");
 
+/** The one wording wherever a number others call is typed: a shop's public phone, a listing's contact number. */
+export const PREMIUM_PHONE_MESSAGE =
+  "Please use a normal phone number. Premium-rate numbers can't be shown.";
+
+/**
+ * Numbers that cost the caller a lot (P5-14). UK by prefix: 09 and 070 (personal numbers, charged alike); 084 and 087
+ * stay, which libphonenumber also calls premium. The others are its full metadata's premium ranges, whole numbers only
+ * (an Indian landline of code 1862 starts alike); that metadata is too big to import here, so the test compares.
+ */
+const PREMIUM_PHONES = [/^\+44(9|70)/, /^\+966925\d{6}$/, /^\+91186[12]\d{9}$/, /^\+92900\d{5}$/];
+
+/**
+ * Whether an E.164 number may not be shown for others to call. Not part of `phoneE164` or `validateProfile`: an
+ * application's own number isn't shown, and a shop saved with one earlier still moves (`shop-move/app-rules.ts`).
+ */
+export const isPremiumPhone = (e164: string): boolean => PREMIUM_PHONES.some((r) => r.test(e164));
+
 /** The profile card. Empty optional fields are stored as null; the field that failed is named for the form. */
 export function validateProfile(
   input: ProfileInput,

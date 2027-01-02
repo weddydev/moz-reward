@@ -1,22 +1,22 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, MapPin, ShieldCheck } from "lucide-react";
+import { ChevronLeft, Clock, MapPin, ShieldCheck } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { Badge } from "@/components/ui/Badge";
 import { cardClasses } from "@/components/ui/card-classes";
 import { Icon } from "@/components/ui/Icon";
-import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import type { MarketplaceCategory } from "@/lib/content-settings";
-import { formatMonthYear } from "@/lib/format-date";
 import type { ListingCard as ListingCardData } from "@/lib/marketplace/feed";
 import type { ListingStatus } from "@/lib/marketplace/listing-fields";
 import { priceLabel } from "@/lib/marketplace/listing-fields";
 import type { ListingDetail, SellerCard } from "@/server/services/listing-reads";
-import { ListingGrid, ListingImage, SellerTypeBadge } from "./ListingCard";
+import { ListingGrid, ListingImage } from "./ListingCard";
 import { ListingGallery } from "./ListingGallery";
 import { MarketDraftNotice } from "./MarketDraftNotice";
 import { MarketPolicyLinks } from "./MarketPolicyLinks";
 import { RevealNumber, type RevealViewer } from "./RevealNumber";
 import { SellerActions } from "./SellerActions";
+import { SellerCardView } from "./SellerCardView";
 import { categoryLabel, postedLabel } from "./view";
+import "./market.css";
 
 const OWN_STATUS: Record<ListingStatus, string> = {
   pending_review: "Under review. Buyers can't see it yet.",
@@ -25,52 +25,6 @@ const OWN_STATUS: Record<ListingStatus, string> = {
   ended: "Ended. Buyers can't see it any more.",
   removed: "Removed by our moderators. Buyers can't see it.",
 };
-
-/** The seller's card on a listing (screen 10): name, type and member since, opening their profile. */
-export function SellerCardView({
-  seller,
-  link = true,
-}: {
-  seller: SellerCard;
-  link?: boolean;
-}): React.JSX.Element {
-  const body = (
-    <>
-      <InitialsAvatar name={seller.name} size={56} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-h3 [overflow-wrap:anywhere]" data-testid="seller-name">
-          {seller.name}
-        </span>
-        <span>
-          <SellerTypeBadge type={seller.sellerType} />
-        </span>
-        <span className="text-small text-ink-2 inline-flex items-center gap-1">
-          <Icon icon={CalendarDays} size={14} /> Member since{" "}
-          {formatMonthYear(new Date(seller.memberSince))}
-        </span>
-      </span>
-    </>
-  );
-  return (
-    <div className={cardClasses("placed", "p-4")} data-testid="seller-card">
-      {link ? (
-        <TransitionLink
-          href={`/market/sellers/${seller.code}`}
-          prefetch={false}
-          direction="forward"
-          className="flex items-center gap-4"
-        >
-          {/* Named by what it shows, then where it goes: a label in its place would hide the rest (WCAG 2.5.3). */}
-          {body}
-          <span className="sr-only">View profile</span>
-          <Icon icon={ChevronRight} size={20} />
-        </TransitionLink>
-      ) : (
-        <div className="flex items-center gap-4">{body}</div>
-      )}
-    </div>
-  );
-}
 
 /** The listing page's safety tips (PRODUCT §13: safety tips on every listing). */
 function SafetyTips(): React.JSX.Element {

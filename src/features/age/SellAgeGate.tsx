@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Card } from "@/components/ui/Card";
 import type { YearMonth } from "@/lib/age";
+import { useHydrated } from "@/lib/use-hydrated";
 import { AgeCheckForm, AgeRefused, type AgeRefusal } from "./AgeCheck";
 
 /**
@@ -19,6 +20,8 @@ export function SellAgeGate({
   refusal: AgeRefusal | null;
 }): React.JSX.Element {
   const router = useRouter();
+  // KI-137: an answer picked or sent before hydration would be lost.
+  const hydrated = useHydrated();
   const [refused, setRefused] = useState(refusal);
   return (
     <Card className="flex flex-col gap-3 p-5 sm:p-6" data-testid="sell-adult">
@@ -30,13 +33,19 @@ export function SellAgeGate({
           <p className="text-body text-ink-2">
             Before your first listing, please confirm you&apos;re 18 or over. We ask once.
           </p>
-          <AgeCheckForm
-            today={today}
-            onConfirmed={() => {
-              router.refresh();
-            }}
-            onRefused={setRefused}
-          />
+          <fieldset
+            disabled={!hydrated}
+            data-hydrating={hydrated ? undefined : ""}
+            className="contents"
+          >
+            <AgeCheckForm
+              today={today}
+              onConfirmed={() => {
+                router.refresh();
+              }}
+              onRefused={setRefused}
+            />
+          </fieldset>
         </>
       )}
     </Card>

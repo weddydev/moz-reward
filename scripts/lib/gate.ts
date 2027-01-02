@@ -64,7 +64,10 @@ export const STEP_LIMITS = {
   e2eTask: 45,
   coverage: 30,
   mutation: 90,
-  e2eFull: 120,
+  /** 4,640 specs on 5 projects at 3 workers: ~80–110 min (47 min for 2,670 on 10 Dec, 1.74× the specs now). */
+  e2eFull: 240,
+  /** 39 throttled page runs, one worker: 90 min measured on the Mac (Jan 2027; 7 runs, 13 min, on 9 Dec). */
+  lighthouse: 120,
 } as const;
 export const DEFAULT_STEP_TIMEOUT_MIN = STEP_LIMITS.default;
 export const TIMED_OUT = "[gate] TIMED OUT";
