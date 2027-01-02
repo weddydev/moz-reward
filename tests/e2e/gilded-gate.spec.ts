@@ -779,12 +779,24 @@ test("[P5-14] the coin: a logo that fails gives way to the initials; a working o
     mkdirSync(dir, { recursive: true });
     await page.screenshot({ path: path.join(dir, `coin-${name}-${testInfo.project.name}.png`) });
   };
+  const logoPath = "**/e2e-fixtures/shop-logo.jpg";
   const visit = async (): Promise<void> => {
     await page.goto(`/s/${shopCode}?src=qr`);
     expect(await gateState(page)).toBe("play");
   };
 
-  const logoPath = "**/e2e-fixtures/shop-logo.jpg";
+  // Missing first, then there: the page preloads the logo, and WebKit answers a preload from its memory, without
+  // asking the server, once it has shown the picture. The other way round, an iPhone rightly still shows the logo.
+  await page.route(logoPath, (route) => route.fulfill({ status: 404, body: "" }));
+  await visit();
+  await expect.poll(coin).toEqual({ failed: true, logo: false, initials: true });
+  await shot("failed");
+
+  // The gate plays once a session, so its key goes first.
+  await page.evaluate(() => {
+    sessionStorage.clear();
+  });
+  await page.unroute(logoPath);
   await page.route(logoPath, (route) =>
     route.fulfill({ path: path.join("public", "demo", "shops", "brew-logo.jpg") }),
   );
@@ -794,16 +806,6 @@ test("[P5-14] the coin: a logo that fails gives way to the initials; a working o
     .evaluate((i) => (i as SVGImageElement & { decode: () => Promise<void> }).decode());
   expect(await coin()).toEqual({ failed: false, logo: true, initials: false });
   await shot("logo");
-
-  // Gone from the server; the gate plays once a session, so its key goes first.
-  await page.evaluate(() => {
-    sessionStorage.clear();
-  });
-  await page.unroute(logoPath);
-  await page.route(logoPath, (route) => route.fulfill({ status: 404, body: "" }));
-  await visit();
-  await expect.poll(coin).toEqual({ failed: true, logo: false, initials: true });
-  await shot("failed");
 });
 
 test.describe("[PD-09] font blocked", () => {

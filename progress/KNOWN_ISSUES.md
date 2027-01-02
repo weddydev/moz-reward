@@ -893,3 +893,7 @@ Same day, another order-only failure: a visitor's Market page (`loadMarketFeed(n
 **KI-430 · An uploaded shop photo sits beside or under the card's text instead of filling it, while demo photos look right** — 2 Jan 2027 (`fu-B-open3`).
 - Cause: `ShopImage` wraps an uploaded photo (sized variants) in a `<picture class="contents">`; a child selector (`.m-wcard > .m-wc-photo`, `.m-cover > .m-cover-photo`) then never matches the image. Demo photos are a bare `<img>`, so pictures and parity stayed green.
 - Fix: descendant selectors, held by `src/components/ui/cover-styles.test.tsx`. A new photo style: no `>` before the image's class.
+
+**KI-431 · WebKit only: a test makes an image fail on a second visit (`page.route` → 404) and the picture still shows, no `error` event** — 2 Jan 2027 (`gilded-gate.spec` "the coin").
+- Cause: the page preloads the image (`<link rel="preload" as="image">`, React adds it for the shop's logo). Once shown in that page, WebKit answers the preload from its memory: the route is never asked (0 hits). Chromium asks again. The app is right: the phone has the picture.
+- Fix: in the test, the failing visit comes first, or takes its own page or address.
