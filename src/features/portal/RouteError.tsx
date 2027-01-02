@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePressDown } from "@/components/motion/press-down";
 import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
 import { buttonClasses } from "@/components/ui/button-classes";
-import { reportUnlessChunkLoad } from "@/lib/chunk-load";
+import { isChunkLoadError, reportUnlessChunkLoad } from "@/lib/chunk-load";
 import { useHydrated } from "@/lib/use-hydrated";
 import { StateMark } from "./StateMark";
 
@@ -37,6 +37,11 @@ export function RouteError({
   useEffect(() => {
     if (digest === null && typeof reportError === "function") reportError(error);
   }, [error, digest]);
+  // React.lazy keeps a failed import for good, so trying again in place would fail every time: fetch the page afresh.
+  const tryAgain = (): void => {
+    if (isChunkLoadError(error)) window.location.reload();
+    else retry();
+  };
   const button = useRef<HTMLButtonElement>(null);
   usePressDown(button);
   usePauseOffscreen(button);
@@ -73,7 +78,7 @@ export function RouteError({
         type="button"
         className={buttonClasses({ className: "mt-2" })}
         disabled={!hydrated}
-        onClick={retry}
+        onClick={tryAgain}
       >
         <span className="m-txt">Try again</span>
       </button>

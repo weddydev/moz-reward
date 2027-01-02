@@ -68,6 +68,17 @@ describe("[P5-14] the error page's button: Button's look and motion, its effects
     expect(press.celebrate).toHaveBeenCalledTimes(1);
   });
 
+  it("loads the page afresh when a piece of it couldn't be fetched: React keeps a failed lazy import for good", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { href: window.location.href, reload });
+    vi.stubGlobal("reportError", vi.fn());
+    const retry = vi.fn();
+    const gone = Object.assign(new Error("Loading chunk 7 failed."), { name: "ChunkLoadError" });
+    render(<RouteError error={gone} retry={retry} />);
+    fireEvent.click(button());
+    expect([reload.mock.calls.length, retry.mock.calls.length]).toEqual([1, 0]);
+  });
+
   it("still tries again when the effects can't be fetched, and reports nothing", async () => {
     chunk.fails = true;
     const report = vi.fn();
