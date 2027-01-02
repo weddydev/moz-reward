@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 13:09 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 13:26 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -24,9 +24,8 @@ Rules (gates are defined once, in TESTING §4):
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | 13:15 |
 | A | **P5-14 a** | The joined last release: 19 of 20 test jobs green; one real fault found, the Appeal button can't be tapped on a phone, being fixed | 15:00 on staging |
-| B | **P5-14 a** | Lane B's last code release (lane A's opening commit is in it): being pushed, then CI and the full check | 14:00 on staging |
-| B | **P5-12 K** | A helper prepares the rebuild from the real backup (H-156) | 14:00 |
-| B | **P5-12 J** | Prepared: staging scan and key change (H-78, H-104), runs after P5-14 a | 15:00 |
+| B | **P5-12 K** | The rebuild script (H-156) makes its trial run with made-up data | 15:00 |
+| B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | 15:30 |
 
 ### 2. What is left to close phase 5, in order
 
@@ -37,11 +36,11 @@ Rules (gates are defined once, in TESTING §4):
 | 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | 🔵 made 12:35, sign-in and invites next | Badshah, B | today |
 | 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
-| 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | 🔵 | A, B | today 15:00 |
+| 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | 🔵 lane B's release live on staging since 13:25; lane A's in its tests | A, B | today 15:00 |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ⬜ after 6 | A | today 16:00 |
 | 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | ⬜ after 7; mails ⏳ now | A; Badshah | tonight; mails today |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
-| 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⬜ after 6; reports ⏳ now | Badshah, B | today 15:00 |
+| 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⏳ can start now | Badshah, B | today 15:00 |
 | 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ can start now | Badshah, B | today |
 | 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | ⬜ last | A, B | 3 Jan |
 | 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 3 Jan |

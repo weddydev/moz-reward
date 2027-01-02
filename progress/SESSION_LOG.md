@@ -1,3 +1,10 @@
+## 2027-01-02 (13:26 IST) — lane B — the last code release is live on staging
+
+- Merge `29cae93b5`, CI 53261595115 (20 jobs) and main's 53268067447 green, Deploy 53268441066 success 13:25; no migration.
+- `gate:task P5-14` in two parts: 8138 unit, 9955 integration (one timed out on the loaded laptop, alone 22 of 22, green in CI), then release check, build, sast and 236 browser tests PASS.
+- CI found two faults before landing: argon2 in the worker's bundle (KI-352), a photo test that met WebKit's memory (KI-432).
+- Staging: 26 public pages, 0 errors, 0 restarts, integrity 0 issues. NOT VERIFIED: signed-in pages (H-150), Sentry.
+
 ## 2027-01-02 (11:39 IST) — lane A — production v0.1.4
 
 - Deploy 53257683957 of `44c7ee069` (tag `v0.1.4`, talha.syed's click) success 11:37: nine containers, 0 errors, 0 restarts, no published port, app 503 with Retry-After, `stats.` at Access, website 200; first production deploy with the environment's secrets only.

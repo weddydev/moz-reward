@@ -35,4 +35,3 @@ _Files in `LOCK_REQUIRED` (scripts/lib/parallel.ts): package.json, pnpm-lock.yam
 | .github/workflows/ | A | P5-12 | 2027-01-01 22:55 |
 | package.json | A | P5-12 | 2027-01-02 00:39 |
 | pnpm-lock.yaml | A | P5-12 | 2027-01-02 00:40 |
-| src/styles/molten.css | B | — | 2027-01-02 06:45 |
