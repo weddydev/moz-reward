@@ -19,7 +19,7 @@
 | 3 | Badshah | H-149: `ENV_COPY_TOKEN`, one day | unchanged | delete the token |
 | 4 | Claude | Start `secrets-copy.yml` (both values are compared, names only) | on the copies, secret by secret; the old ones are the fallback | delete the copies in the environments |
 | 5 | Badshah | Delete the token on GitHub; Claude deletes `ENV_COPY_TOKEN` | on the copies | not needed |
-| 6 | Claude | Land the clean-up: no fallback, no copy workflow. One staging deploy, one production deploy | on the copies only; a missing one stops the deploy with nothing sent | revert the commit: the old secrets still exist |
+| 6 | Claude | Land the clean-up: no fallback, no copy workflow. One staging deploy, one production deploy | on the copies only; a required one that is missing stops the deploy before a release starts (env files or the image may already be on the server) | revert the commit: the old secrets still exist |
 | 7 | Claude | After talha.syed's answer on GitHub Pro: delete the old repository-wide secrets | on the copies only | none at GitHub; the values are in the password manager |
 
 Staging goes on deploying from main by itself and production by hand in every row. **No secret is changed between 4 and 7** (a change in one place only would be lost or hide behind the other); if one must be, set it in both.

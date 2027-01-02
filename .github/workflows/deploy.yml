@@ -171,6 +171,13 @@ jobs:
       # Same daily Debian refresh as CI's image job (KI-90).
       - name: apt refresh day
         run: echo "APT_DAY=$(date -u +%F)" >> "$GITHUB_ENV"
+      # Without it the image has no Turnstile widget, the server refuses what the page sends instead, and nobody signs in.
+      - name: the build's Turnstile site key is set
+        env:
+          SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          [[ $SITE_KEY =~ [^[:space:]] ]] || { echo "::error::$ENV's NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set (where to set it: RUNBOOK §58): nothing was built or sent"; exit 1; }
       - name: build the ${{ needs.resolve.outputs.env }} image (environment build args)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -749,6 +749,32 @@ describe("[P0-15] deploy env files", () => {
     expect(workflow.slice(b2, b2 + 400)).toMatch(/::warning::.*Backblaze B2/);
   });
 
+  it("[P5-14] deploy.yml: without the Turnstile site key nothing is built, in either environment (sign-in would fail)", () => {
+    const workflow = readFileSync(path.join(root, ".github", "workflows", "deploy.yml"), "utf8");
+    const step =
+      /^ {6}- name: the build's Turnstile site key is set\n[\s\S]*?(?=^ {6}- )/m.exec(
+        workflow,
+      )?.[0] ?? "";
+    expect(step).toContain("SITE_KEY: ${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}");
+    expect(step, "for both environments").not.toMatch(/^ {8}if:/m);
+    expect(workflow.indexOf(step)).toBeLessThan(workflow.indexOf("docker/build-push-action@"));
+    const script = /^ {8}run: \|\n([\s\S]*)/m.exec(step)?.[1] ?? "exit 9";
+    const run = (ENV: string, SITE_KEY: string) =>
+      spawnSync(findBash(), ["-c", script], {
+        encoding: "utf8",
+        env: { ...process.env, ENV, SITE_KEY },
+      });
+    for (const env of ["staging", "production"]) {
+      for (const blank of ["", " \n"]) {
+        const r = run(env, blank);
+        expect(r.status).toBe(1);
+        expect(r.stdout).toContain(`::error::${env}'s NEXT_PUBLIC_TURNSTILE_SITE_KEY is not set`);
+      }
+      const set = run(env, "0xSITE");
+      expect([set.status, set.stdout]).toEqual([0, ""]);
+    }
+  });
+
   it("[P5-12] the origin certificate is retired: no role, no secret, not in the workflow (T-5, R18)", () => {
     expect(ROLES.staging).toEqual(["cloudflared", "web", "worker", "caddy", "backup"]);
     for (const env of ["staging", "production"] as const)

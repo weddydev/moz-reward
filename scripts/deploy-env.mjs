@@ -361,7 +361,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } catch (err) {
     process.stderr.write(
       `deploy-env: ${err instanceof Error ? err.message : "failed"}\n` +
-        "deploy-env: a secret is named as it was before the GitHub environments; where to set it now: RUNBOOK §58\n",
+        "deploy-env: where a secret is set: RUNBOOK §58\n",
     );
     process.exit(1);
   }
