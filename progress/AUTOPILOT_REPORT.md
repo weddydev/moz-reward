@@ -33,7 +33,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 ### Summary
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
 - **Needs you first: one click for production's `v0.1.4`** (lane B's important security fix and the whole night; page stays closed). Then Badshah's 10-minute GitHub key (H-149), then the page opens to the private list; the order is in `docs/plans/production-open.md`
-- **Live on staging since last night: four releases of ours and lane B's**, about 60 fixes; the "before launch" list is down to your decisions, Badshah's tasks and lane B's last sweep
+- **Live on staging since last night: six releases, three of each lane**; the "before launch" list is down to your decisions, Badshah's tasks and lane B's last sweep
 - **The full browser test run has no real failure** (about 4,100 tests, five browsers). Plan: both lanes stop changing code about 13:00, then the final gate
 - Still running: our next release (`wip/fu-A-release21`), it lands by itself
 ### Done
