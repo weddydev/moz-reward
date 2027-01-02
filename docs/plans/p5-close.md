@@ -86,4 +86,4 @@
 
 **New, 2 Jan, 20:03, open:** 6. Cloudflare's Bot Fight Mode is off (the managed rules are on), and our security list asks for both (row 11.13). On the free plan it covers the whole domain without exceptions and could block our own checks. Leave it off until the launch and decide then? **Recommended: yes;** the managed rules and our own limits stay on.
 
-**New, 2 Jan, 20:25, open:** 7. Whenever a release changes the server's own set-up, one of the two developers says yes first (about 2 minutes; normal app releases and rollbacks don't need it). Build it before the first real customers? **Recommended: yes.** Details are kept out of this public file.
+**Answered 2 Jan, 20:23: not now, later; it stays on the tracker (PHASES §4, FOLLOWUPS "The set-up lock").** 7. Whenever a release changes the server's own set-up, one of the two developers says yes first (about 2 minutes; normal app releases and rollbacks don't need it). Build it before the first real customers? **Recommended: yes.** Details are kept out of this public file.

@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-02 — The set-up lock comes later (talha.syed, 20:23)
+Decision: a developer's yes before a release that changes the server's own set-up is not built now; it stays on the tracker and is asked again when S-02 starts, before the first real customers. Until then the risk stays as it has been; the new deploy keys (`wip/fu-A-deployhost`) make it smaller, not gone.
+
 ## 2027-01-02 — Six answers by talha.syed (19:12): the close of phase 5, and `v0.1.6`
 Decision: (1) three criteria that only the launch can meet move to the launch list (S-03) and no longer hold P5-12, P5-13 and P5-14: Backblaze out of our records (C-41, 21 Jan), the private repository (C-43), Google Play (C-317). (2) The emergency admin moves to the client on the day of the handover (S-05, T-26, C-234). (3) No iPhone now: the iPhone checks of P5-11 (C-208, VoiceOver, C-114's scan) move to the launch day's real iPhone step. (4) HSTS preload for `mozrewards.com`: not before the launch; talha.syed left it to us (row 7.1 stays deferred). (5) The gate's live mail step counts as met in part: both providers delivered a real mail from production on 1 Jan, through a script; the exact `test:live` runs with Mailjet (H-153 part 2), and the phase may close before it. (6) **Yes to `v0.1.6` (`cbac5b7dc`) on production tonight, if the gate's local part passes, without waiting for the visitors run on staging** (that run stays due, 3 Jan before 14:30).
 Why: the phase couldn't close before the launch; the release has run on staging since 14:19. Limits: (6) holds for this commit only; a failed gate or a fix means a new question. Undo: a new answer.
