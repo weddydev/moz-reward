@@ -1,6 +1,6 @@
 # Release candidate (P5-14)
 
-**State: draft, 2 Jan 2027, 15:25 IST. The candidate is chosen, but not approved.** Its final tests are running and none of them has finished. Production is open to our private list only, and still runs the version before this one. Nothing below is called done unless its proof is named; everything else says **open**, with who does it.
+**State: draft, 2 Jan 2027, 19:00 IST. The candidate is chosen, but not approved.** The final gate is still running; the full test run ended with one test that passed only on its second try. Production is open to our private list only, and still runs the version before this one. Nothing below is called done unless its proof is named; everything else says **open**, with who does it.
 
 The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are now". The launch steps are in [`LAUNCH.md`](LAUNCH.md), the client's test in [`UAT.md`](UAT.md). "Claude A" works with talha.syed, "Claude B" with Badshah.
 
@@ -19,12 +19,12 @@ The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are n
 | Gate | Result | Proof, or what is missing | Who |
 |---|---|---|---|
 | Final gate, `pnpm gate:phase`, local part | **Running** since 2 Jan, 15:19 | No verdict yet; it takes 4 to 5 hours. A rehearsal that morning, on older code, showed 16 of 39 pages too big or too slow; they were changed before the candidate | Claude A |
-| Final gate, staging part (short load check, outside scan, points and ledger add up) | **Open** | talha.syed's yes is there (2 Jan): 200 made-up visitors for 5 minutes, today; the rollback was shown in the night to 2 Jan | Claude B, Badshah |
-| Full test run in five browsers | **Running** since 2 Jan, 15:13 | Run 53278573985, no result yet. The last full run (53217024922, older code) had no failed test, but 3 that passed only on a second try, so it counted as failed; those were fixed since | Claude A |
+| Final gate, staging part (short load check, outside scan, points and ledger add up) | **Open** | talha.syed's yes is there (2 Jan): 200 made-up visitors for 5 minutes. Prepared, not started: it needs Badshah's own yes, next window 3 Jan before 14:30; the rollback was shown in the night to 2 Jan | Claude B, Badshah |
+| Full test run in five browsers | **Open**: ended 2 Jan, 15:57, marked as failed | Run 53278573985: 12 of 13 parts green, no test failed for good, one passed only on its second try (`vault.spec.ts:181`, iPhone); its cause is being looked at. The full run before it (53217024922, older code) had no failed test, but 3 that passed only on a second try, so it counted as failed; those were fixed since | Claude A |
 | CI on the candidate | Passed | Branch run 53269928075 and main run 53273577576, both green | – |
-| Code review | **Partly open** | The last release (`d5b9082d5` to `cbac5b7dc`): no serious finding, 4 small ones. Older code since 21 Dec has no recorded code review for most parts; it is being read now and is not finished | Claude A |
+| Code review | Read, 2 Jan | The last release (`d5b9082d5` to `cbac5b7dc`): no serious finding, 4 small ones. Older code since 21 Dec: one medium finding (the camera scanner, §4), the rest small (FOLLOWUPS). Left unread on purpose: the shop-move tool (T-34) and a few small files | Claude A |
 | Security review | Passed for the last release | No serious finding, 2 small ones. Earlier sensitive changes had their reviews at their own releases (SESSION_LOG) | – |
-| Security checklist (P5-07) | **Partly open** | 117 items: 98 with evidence, 9 deferred, 10 open ([`SECURITY_REPORT.md`](../docs/SECURITY_REPORT.md)). See §3 | Claude A and B, Badshah |
+| Security checklist (P5-07) | **Partly open** | 117 items: 99 with evidence, 8 deferred, 10 open ([`SECURITY_REPORT.md`](../docs/SECURITY_REPORT.md)). See §3 | Claude A and B, Badshah |
 | Compliance rules (P5-06) | **Partly open** | 125 rules: 116 met, 6 deferred to the client or solicitor, 3 open ([`COMPLIANCE_REPORT.md`](../docs/COMPLIANCE_REPORT.md)) | talha.syed brings the answers; Claude A |
 | Performance (P5-08) | **To be measured again** in the final gate | Dec 2026, 13 routes: largest paint at most 2.06 s, layout shift 0.000. On the candidate all 39 pages are within their size limits (SESSION_LOG 2 Jan, 14:20); some of those limits are above the first budget, with the human's yes | Claude A |
 | Accessibility (P5-09) | Passed in Dec 2026, **partly open** | Automated checks on every route; TalkBack on Android heard by a person, 25 Dec (H-127). **Open:** VoiceOver on an iPhone | Badshah, if an iPhone can be had |
@@ -72,7 +72,6 @@ We recommend the Cyber Essentials certificate to the client.
 |---|---|---|---|
 | One server runs everything | If it fails, the app is down until it is rebuilt. Target: about 2 hours, at most 5 minutes of data lost. An aim, not a promise | The client accepted this in writing, 10 Nov 2026 (H-21). The rebuild with the real backup is open, §2 | Badshah, Claude B |
 | The backup email provider tracks links (T-35) | Some sign-in links may pass through that provider's server | A new provider is built in, not switched on; it is still checking our account (H-153) | Badshah, then Claude A |
-| Google's sign-in page links to staging (T-36) | A customer who taps "privacy" there lands on the demo | Can be changed since production opened (H-28b) | Badshah |
 | Shops outside the UK | Daily limits, streaks and expiry change day at midnight UK time | Accepted by talha.syed, 2 Jan. Nothing is lost or counted twice | – |
 | Premium-rate phone numbers | Refused since this release, but only when a number is saved; one saved earlier stays until it is edited | Count them, then ask those shops. Not counted yet | Claude A |
 | The camera scanner on a weak connection | If a part of the scanner can't be loaded, the page shows no error and reads no code. Typing the code still works | Found by the code review on 2 Jan by reading, not reproduced. Recommended: in the next fix release, before the launch (FOLLOWUPS); talha.syed may want it earlier | talha.syed, Claude A |
@@ -80,7 +79,7 @@ We recommend the Cyber Essentials certificate to the client.
 
 ## 5. Deferred
 
-**Temporary choices still open** in [`TEMPORARY.md`](TEMPORARY.md): 12.
+**Temporary choices still open** in [`TEMPORARY.md`](TEMPORARY.md): 11.
 
 On the launch list ([`LAUNCH.md`](LAUNCH.md) §3, talha.syed's yes of 2 Jan). They don't block P5-14, but the launch can't be signed off while one is open:
 
@@ -102,7 +101,6 @@ On the launch list ([`LAUNCH.md`](LAUNCH.md) §3, talha.syed's yes of 2 Jan). Th
 |---|---|---|
 | T-5 | Old certificate files and their two stored copies, no longer used, are deleted | Claude A, then Badshah |
 | T-20 | The two weekly scan results are read (H-157) | Badshah |
-| T-36 | Google's three links (H-28b) | Badshah |
 
 **After launch:** the "after launch" lines of [`FOLLOWUPS.md`](FOLLOWUPS.md) (Claude A and B).
 
