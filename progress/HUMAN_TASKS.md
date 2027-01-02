@@ -31,6 +31,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | 4 | **H-156** | Rebuild a server from production's real backup; your Claude prepares it, you type the passphrase | 10 min of yours | P5-12 K |
 | 5 | **H-157** | Read two numbers ("high" and "medium") in two scan reports on GitHub | 3 min | P5-12 J |
 | 6 | **H-104**, the part before 15:00 | Look at both of staging's data keys in the password manager with Claude's script (`~/moz-h104.sh --check`, it sets nothing) | 5 min | P5-12 J |
+| 7 | **H-28b**, Google's three links | Google console, project of the production sign-in, Branding: home page `https://app.mozrewards.com`, privacy `https://app.mozrewards.com/privacy`, terms `https://app.mozrewards.com/terms`, then Save; a screenshot to your Claude. Free since production opened (2 Jan, 12:31) | 5 min | P5-14 (T-36) |
 
 **Today, the minute its step is done** (everything is prepared; your Claude says "now")
 
@@ -39,6 +40,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | **Emergency admin** (H-105), then both real admins invited | production is open (P5-12 G) | 13:00 | 10 min |
 | **H-158**, second half: switch the three monitors on | production is open | 13:00 | 2 min |
 | **The phone sitting** on production, and H-154 (old Google secret off) | the emergency admin | 13:15 | 45 min |
+| Also in the phone sitting (found by the proof list, 2 Jan) | After the next production release (`v0.1.6`), so that the final code is tested. Added: one marketing mail opened in Gmail shows "Unsubscribe" beside the sender and it works (C-210); as admin, production's System page shows the restore drill (C-46) | | 5 min |
 | **H-78 and H-104**, security scan and key change on staging | the last code release is on staging (P5-14 a) | 15:00 | 40 min |
 
 **Later: what each one waits for** (Claude moves it up and tells you)
@@ -80,6 +82,10 @@ _talha.syed's Claude: show these at the next `/resume`, before other work, and w
 | 20 | Client | Phase IC: plan prices and Featured prices in each currency | The client's answer; Claude doesn't guess it |  |
 | 21 | Decision | Once staging's and production's secrets are kept apart (H-149), a **private** repository needs GitHub Pro (about $4 a month on the owner's account): on the Free plan GitHub ignores those separate stores in a private repository, and no deploy would work. Pro when the repository goes private, or does it stay public? | Pro, bought just before the switch. Needed before Claude deletes the old copies of the secrets (RUNBOOK §67 step 7) |  |
 | 22 | Decision | Branch protection on `main` at GitHub: nobody can force-push or delete it, and GitHub itself enforces that. Today only our own hook does, and the production secrets' "main only" rule (H-149) is as strong as `main` is: anyone who can write to the repository can push there. Switch it on? | Yes, it is free while the repository is public. Claude sets it up so that our way of landing goes on working |  |
+| 23 | Decision | T-27 (email split between staging and production), T-34 (the tool that would move demo shops) and T-35 (Mailjet instead of Brevo) can only be finished at the launch or after the client's or Mailjet's answer. May they go onto the launch list, as the six others did on 2 Jan? Without it P5-14 can't close | Yes. They stay open there, and the launch can't be signed off without them |  |
+| 24 | Decision | T-11: staging's old weak login password. Staging has no login any more. Close the line, with the rule that staging gets a new password if it ever gets a login again? | Yes, as you said for H-53 on 29 Dec |  |
+| 25 | Decision | P5-12 criterion 6 asks for a load on staging while production runs beside it. Your "no load test" of 30 Dec doesn't name it. Skip it too? | Yes; Claude looks at memory and swap with both running normally |  |
+| 26 | Decision | P5-12 criterion 3 asks for an automatic warning when the month's error allowance is used up too fast. Today we read it by hand once a month (RUNBOOK §59); alerts for outages, errors and backups exist. Accept that until after the launch? | Yes; the automatic warning becomes a follow-up after the launch |  |
 
 ## Open
 
