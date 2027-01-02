@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 21:37 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 21:44 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,7 +23,8 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin works (signed in 19:07), Badshah is an admin owner on production since 19:11; talha.syed's invite is sent (19:21), to be accepted | when Badshah can |
-| A | **P5-14 c** | The final gate ended 21:33: **failed**, in one step only. The Mac slept for most of three hours, so the five-browser run hit its time limit: 43 of 51 failures are that, 8 are to be looked at. Everything else passed. That one step runs again | next session, 4 hours |
+| A | **P5-14 c** | The final gate failed 21:33 in one step: the Mac slept, 43 of 51 failures are that. **The next session does only this:** the other 8, then the five-browser run again over the night, then it stops | the night, 4 hours |
+| Badshah, B | Human tasks only, until Tue 5 Jan (talha.syed) | H-104, H-78, H-156, H-150, the visitors run, the phone sitting when it is free; all other work of lane B rests | 5 Jan |
 | A | After `v0.1.6` | The first fix release is **built and reviewed**, its full tests are to come: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small fixes | next session |
 | A | Before the launch | Built, to be tested: the button with which a shop takes back a wrong award, no gap during an update, one deploy key per environment, the switch to Mailjet, the change of a staging key; the sign-in secret's change is at step 1 of 4. Lane A has stopped for today | next sessions |
 | A | **P5-14** | The demo video's script: all ten scenes written, never run; filming when the Mac is free | next session |

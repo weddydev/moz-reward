@@ -6,6 +6,9 @@ Template:
 
 ```
 
+## 2027-01-02 — Few tokens left: who does what until Tuesday, 5 Jan (talha.syed, 21:44)
+Decision: (1) lane A's next session only clears the 8 unexplained failures and repeats the gate's five-browser step over the night, then stops. (2) Until Tuesday, 5 Jan, Badshah and lane B's Claude do only human tasks and what those need (testing, questions); every other piece of lane B's work rests. Why: both limits are nearly used up, and these two things decide the close of phase 5. Ends: Tuesday, 5 Jan, or a new word.
+
 ## 2027-01-02 — The set-up lock comes later (talha.syed, 20:23)
 Decision: a developer's yes before a release that changes the server's own set-up is not built now; it stays on the tracker and is asked again when S-02 starts, before the first real customers. Until then the risk stays as it has been; the new deploy keys (`wip/fu-A-deployhost`) make it smaller, not gone.
 
