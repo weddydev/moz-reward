@@ -41,7 +41,7 @@ describe("[P5-07] weekly ZAP with staging basic auth (C-211, MED-5)", () => {
   it("[P5-07] the Authorization header is built from the existing staging secret, masked before use and scoped to the staging host", () => {
     expect(zap).toBeDefined();
     const all = JSON.stringify(zap);
-    expect(all).toContain("secrets.BASIC_AUTH_PASSWORD_STAGING");
+    expect(all).toContain("${{ secrets.BASIC_AUTH_PASSWORD }}");
     const script = runs(zap as Job);
     const mask = script.indexOf("::add-mask::");
     expect(mask, "the header is masked").toBeGreaterThanOrEqual(0);

@@ -1,8 +1,8 @@
 # Staging's and production's secrets kept apart (404, H-149)
 
-**Today** every deploy job can read both environments' secrets: they are repository-wide, `<KEY>_STAGING` and `<KEY>_PRODUCTION`. **Goal:** two GitHub environments, so a staging job can't read a production secret at all. The commands are in RUNBOOK §67.
+**Before** (until 2 Jan 2027) every deploy job could read both environments' secrets: they were repository-wide, `<KEY>_STAGING` and `<KEY>_PRODUCTION`. **Goal:** two GitHub environments, so a staging job can't read a production secret at all. The commands are in RUNBOOK §67.
 
-**Where each goes** (the list: `scripts/secrets-copy.mjs`; the environment says which one it is, so names lose their ending)
+**Where each goes** (the list: what `deploy.yml` reads, plus `BASIC_AUTH_PASSWORD` for the weekly ZAP; the environment says which one it is, so names lose their ending)
 - `staging` (31): the 28 both have, `BASIC_AUTH_PASSWORD`, `DEMO_EMAIL_BASE`, `DEPLOY_SSH_KEY`. `production` (33): the same 28, `ACCESS_ALLOWLIST`, `CLOUDFLARE_ANALYTICS_TOKEN`, `UMAMI_APP_SECRET`, `UPTIMEROBOT_READONLY_KEY`, `DEPLOY_SSH_KEY`.
 - `DATA_ENCRYPTION_OLD_KEYS` and `REVIEW_CODE_SHA256` are copied when they are set. `CLOUDFLARE_ORIGIN_CERT_STAGING` and `_KEY_STAGING` have had no use since the Tunnel (RUNBOOK §54): deleted, not copied.
 

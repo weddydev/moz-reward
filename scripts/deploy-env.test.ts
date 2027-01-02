@@ -151,7 +151,7 @@ describe("[P0-15] deploy env files", () => {
       expect(web).not.toContain(k);
     const { VAPID_PRIVATE_KEY: _drop, ...without } = fullSecrets();
     expect(() => buildEnv("production", "worker", withSubject, without)).toThrow(
-      "VAPID_PRIVATE_KEY_PRODUCTION is not set",
+      "production's VAPID_PRIVATE_KEY is not set",
     );
   });
 
@@ -446,7 +446,7 @@ describe("[P0-15] deploy env files", () => {
       "private with a list that is %s: refused, naming the secret and no part of it",
       (_w, list) => {
         const message = error(() => web("private", list));
-        expect(message).toMatch(/^ACCESS_ALLOWLIST_PRODUCTION /);
+        expect(message).toMatch(/^production's ACCESS_ALLOWLIST /);
         expect(message).not.toMatch(/@|ana|ben|not-an-address|test\.moz/i);
       },
     );
@@ -455,7 +455,7 @@ describe("[P0-15] deploy env files", () => {
       "production with SITE_ACCESS=%s is private, as at run time, so the list is required",
       (access) => {
         expect(error(() => web(access, undefined))).toBe(
-          "ACCESS_ALLOWLIST_PRODUCTION is not set (SITE_ACCESS is private)",
+          "production's ACCESS_ALLOWLIST is not set (SITE_ACCESS is private)",
         );
         expect(web(access, LIST)).toContain(`ACCESS_ALLOWLIST=${LIST}\n`);
         expect(siteIsPrivate({ APP_ENV: "production", SITE_ACCESS: access })).toBe(true);
@@ -550,14 +550,14 @@ describe("[P0-15] deploy env files", () => {
         const s = fullSecrets();
         s[missing] = "";
         expect(() => buildEnv("staging", "web", STORAGE, s)).toThrow(
-          `${missing}_STAGING is not set`,
+          `staging's ${missing} is not set`,
         );
       }
       for (const missing of UPLOADS_PAIR) {
         const s = fullSecrets();
         s[missing] = "";
         expect(() => buildEnv("staging", "worker", STORAGE, s)).toThrow(
-          `${missing}_STAGING is not set`,
+          `staging's ${missing} is not set`,
         );
         // The web process never needs the uploads pair, so its absence is fine there.
         expect(() => buildEnv("staging", "web", STORAGE, s)).not.toThrow();
@@ -576,7 +576,7 @@ describe("[P0-15] deploy env files", () => {
         const s = fullSecrets();
         s[missing] = "";
         expect(() => buildEnv("staging", "worker", cfg, s)).toThrow(
-          `${missing}_STAGING is not set`,
+          `staging's ${missing} is not set`,
         );
         expect(() => buildEnv("staging", "web", cfg, s)).not.toThrow();
       }
@@ -707,10 +707,10 @@ describe("[P0-15] deploy env files", () => {
   });
 
   it.each([
-    [{ R2_BACKUP_SECRET_ACCESS_KEY: "" }, "R2_BACKUP_SECRET_ACCESS_KEY_STAGING is not set"],
-    [{ R2_BACKUP_ACCESS_KEY_ID: "" }, "R2_BACKUP_ACCESS_KEY_ID_STAGING is not set"],
-    [{ S3_ENDPOINT: "" }, "S3_ENDPOINT_STAGING is not set"],
-    [{ S3_ENDPOINT: "http://127.0.0.1:9000" }, "S3_ENDPOINT_STAGING is not an R2 S3 endpoint"],
+    [{ R2_BACKUP_SECRET_ACCESS_KEY: "" }, "staging's R2_BACKUP_SECRET_ACCESS_KEY is not set"],
+    [{ R2_BACKUP_ACCESS_KEY_ID: "" }, "staging's R2_BACKUP_ACCESS_KEY_ID is not set"],
+    [{ S3_ENDPOINT: "" }, "staging's S3_ENDPOINT is not set"],
+    [{ S3_ENDPOINT: "http://127.0.0.1:9000" }, "staging's S3_ENDPOINT is not an R2 S3 endpoint"],
     [{ S3_ENDPOINT: `${R2_ENDPOINT_URL}.evil.example` }, "is not an R2 S3 endpoint"],
   ])(
     "[P5-12] backup with R2 refuses %j (a half-set token fails the deploy, not B2)",
@@ -732,7 +732,7 @@ describe("[P0-15] deploy env files", () => {
       "B2_APP_KEY",
     ]);
     expect(() => buildEnv("staging", "backup", CONFIG, { ...b2Only, B2_APP_KEY: "" })).toThrow(
-      "B2_APP_KEY_STAGING is not set",
+      "staging's B2_APP_KEY is not set",
     );
   });
 
@@ -761,7 +761,7 @@ describe("[P0-15] deploy env files", () => {
   it("a missing or blank required secret fails, naming the key and not any value", () => {
     const s = fullSecrets();
     s.AUTH_SECRET = "";
-    expect(() => buildEnv("staging", "web", CONFIG, s)).toThrow(/AUTH_SECRET_STAGING is not set/);
+    expect(() => buildEnv("staging", "web", CONFIG, s)).toThrow(/staging's AUTH_SECRET is not set/);
     delete s.AUTH_SECRET;
     const err = (() => {
       try {
@@ -771,7 +771,7 @@ describe("[P0-15] deploy env files", () => {
       }
       return "";
     })();
-    expect(err).toMatch(/AUTH_SECRET_STAGING/);
+    expect(err).toMatch(/staging's AUTH_SECRET/);
     expect(err).not.toMatch(/value-of/);
   });
 
@@ -784,7 +784,7 @@ describe("[P0-15] deploy env files", () => {
   it("refuses values the root helper would refuse (newline, carriage return, single quote)", () => {
     for (const bad of ["a\nb", "a\rb", "it's"]) {
       const s = { ...fullSecrets(), AUTH_SECRET: bad };
-      expect(() => buildEnv("staging", "web", CONFIG, s)).toThrow(/AUTH_SECRET_STAGING/);
+      expect(() => buildEnv("staging", "web", CONFIG, s)).toThrow(/staging's AUTH_SECRET/);
     }
   });
 
@@ -835,7 +835,7 @@ describe("[P0-15] deploy env files", () => {
       ["ALERT_EMAILS", "ops@test.moz.invalid,not-an-address", "is not a list of email"],
     ])("%s = %s", (name, value, why) => {
       for (const message of answers({ ...fullSecrets(), [name]: value })) {
-        const said = message.replace(/^(\w+)_(STAGING|PRODUCTION) /, "$1 ");
+        const said = message.replace(/^(?:staging|production)'s (\w+) /, "$1 ");
         expect(said.startsWith(`${name} ${why}`), said).toBe(true);
         if (value.trim() !== "") expect(message).not.toContain(value.trim());
       }
@@ -851,7 +851,7 @@ describe("[P0-15] deploy env files", () => {
       const s = { ...fullSecrets(), EMAIL_API_KEY: "re_1a", EMAIL_FALLBACK_API_KEY: "xkeysib-1a" };
       expect(new Set(answers(s))).toEqual(new Set(["built"]));
       const swapped = parseConfig("EMAIL_PROVIDER=brevo\nEMAIL_FALLBACK_PROVIDER=resend");
-      expect(answers(s, swapped)[0]).toMatch(/^EMAIL_API_KEY_STAGING is a Resend key/);
+      expect(answers(s, swapped)[0]).toMatch(/^staging's EMAIL_API_KEY is a Resend key/);
       const t = { ...s, EMAIL_API_KEY: "xkeysib-1a", EMAIL_FALLBACK_API_KEY: "re_1a" };
       expect(new Set(answers(t, swapped))).toEqual(new Set(["built"]));
     });
@@ -864,12 +864,12 @@ describe("[P0-15] deploy env files", () => {
       for (const half of ["0a".repeat(16), `${"0a".repeat(16)}:`, `"${pair}"`, `${pair}:x`]) {
         const said = answers({ ...s, EMAIL_FALLBACK_API_KEY: half }, mailjet)[0];
         expect(said).toBe(
-          "EMAIL_FALLBACK_API_KEY_STAGING is not a Mailjet key and its secret (key:secret)",
+          "staging's EMAIL_FALLBACK_API_KEY is not a Mailjet key and its secret (key:secret)",
         );
       }
-      expect(answers(s)[0]).toMatch(/^EMAIL_FALLBACK_API_KEY_STAGING is a Mailjet key/);
+      expect(answers(s)[0]).toMatch(/^staging's EMAIL_FALLBACK_API_KEY is a Mailjet key/);
       expect(answers({ ...s, AUTH_SECRET: ` "${pair}"` }, mailjet)[0]).toMatch(
-        /^AUTH_SECRET_STAGING is a Mailjet key/,
+        /^staging's AUTH_SECRET is a Mailjet key/,
       );
     });
 
@@ -901,7 +901,7 @@ describe("[P0-15] deploy env files", () => {
     ]);
     expect(() =>
       buildEnv("staging", "cloudflared", CONFIG, { ...fullSecrets(), TUNNEL_TOKEN: "" }),
-    ).toThrow("TUNNEL_TOKEN_STAGING is not set");
+    ).toThrow("staging's TUNNEL_TOKEN is not set");
   });
 
   /** The workflow's own role choice, run by bash in a checkout whose staging.yml is `compose`. */
@@ -929,7 +929,7 @@ describe("[P0-15] deploy env files", () => {
     expect(staging(now, "x")).toEqual({ status: 0, out: "cloudflared web worker caddy" });
     const missing = staging(now, "");
     expect(missing.status).toBe(1);
-    expect(missing.out).toContain("::error::CLOUDFLARE_TUNNEL_TOKEN_STAGING is not set");
+    expect(missing.out).toContain("::error::staging's CLOUDFLARE_TUNNEL_TOKEN is not set");
     // An older commit, deployed by hand: no Tunnel, no token asked for.
     const before = now.replace("\n  cloudflared:\n", "\n  other:\n");
     expect(before).not.toBe(now);
@@ -1214,7 +1214,7 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
       for (const c of [{ byHead: [green] }, { newest: [green] }]) {
         const r = dispatch(sha, c);
         expect(r.status, r.said).toBe(0);
-        expect(r.output).toContain(`env=production\nsuffix=PRODUCTION\nsha=${sha}\naction=deploy`);
+        expect(r.output).toContain(`env=production\nsha=${sha}\naction=deploy`);
       }
 
       const noGreen = `${sha} has no successful CI run for its push to main`;
