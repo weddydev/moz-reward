@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 06:40 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 07:34 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -114,7 +114,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [x] "After launch" follow-ups (W9) · B · all four groups on staging 2 Jan (`3ae666c6` 04:28, `0045e002` 06:39), public pages checked; a few lines left open with a reason
-- [ ] Every line still open in the follow-up list (218) checked in the code: finished ones crossed off, real faults fixed, the rest marked for a person or after the launch · B · **in work** since 2 Jan, 06:32 (the middle third is done: 69 of 83 were finished long ago); our last release with app changes, about noon
+- [ ] Every line still open in the follow-up list (218) checked in the code · B · checked 2 Jan, 89 left with a reason; the faults found are **built** or in work (a shop's own cover photo didn't fill its card, an emailed link with "Skip to content", invites with a fresh code) and go to staging in two steps, this morning and about noon: the last app changes before the final run
 
 ### Before real customers and shops
 - [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · to do, talha.syed gets it done; holds nothing up (asked 25 Dec)
