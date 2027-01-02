@@ -16,7 +16,8 @@
  *     ever taken from a message. A click opens the message's path only when it resolves to this origin
  *     (`clickTarget`), else the inbox. "signed-out" also ends this browser's push subscription, and
  *     notifications still showing are closed whenever a person is forgotten (P5-14).
- *  6. Updates: a new version waits until the customer taps "Update available" ("apply-update"; PRODUCT §18).
+ *  6. Updates: a new version waits until the customer taps "Update available" ("apply-update"; PRODUCT §18). A tab that
+ *     may have missed its arrival asks the running version ("find-update"), and the new one introduces itself (KI-502).
  * Nothing else is cached or intercepted: only same-origin GETs are looked at, never a POST (server actions, forms).
  *
  * Kill switch and urgent releases: RUNBOOK §19.
@@ -117,6 +118,18 @@ sw.addEventListener("message", (/** @type {ExtendableMessageEvent} */ event) => 
     answer(setOwner(data.owner));
   } else if (type === "apply-update") {
     void sw.skipWaiting();
+  } else if (type === "find-update") {
+    // A tab that may have missed the new version's arrival (WebKit, KI-502): the new version introduces itself to it.
+    const { waiting, installing } = sw.registration;
+    const next = waiting || installing;
+    const tab = /** @type {Client | null} */ (event.source);
+    if (next && tab) next.postMessage({ type: "introduce", to: tab.id, waiting: waiting !== null });
+  } else if (type === "introduce") {
+    event.waitUntil(
+      sw.clients
+        .get(data.to)
+        .then((tab) => tab && tab.postMessage({ type: "new-version", waiting: data.waiting })),
+    );
   } else if (type === "refresh-shell") {
     if (Date.now() - shellFetchedAt > SHELL_REFRESH_MS) {
       event.waitUntil(buildShell(SHELL_CACHE).catch(() => undefined));

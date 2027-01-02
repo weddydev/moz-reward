@@ -113,11 +113,21 @@ function worker(
     navigator: { onLine: true },
     registration: {
       active: opts.active ? {} : null,
+      waiting: null as { postMessage: (data: unknown) => void } | null,
+      installing: null as { postMessage: (data: unknown) => void } | null,
       pushManager: { getSubscription: () => Promise.resolve({ unsubscribe }) },
       ...(opts.oldBrowser ? {} : { getNotifications: () => shown.read() }),
     },
-    clients: { claim: () => Promise.resolve() },
+    clients: {
+      claim: () => Promise.resolve(),
+      get: (id: string) =>
+        Promise.resolve(
+          id === "tab" ? { postMessage: (data: unknown) => void told.push(data) } : undefined,
+        ),
+    },
   };
+  /** What the tab with the id "tab" was told. */
+  const told: unknown[] = [];
   runInNewContext(SOURCE, {
     self,
     caches,
@@ -177,6 +187,8 @@ function worker(
     stuck,
     showing,
     shown,
+    told,
+    registration: self.registration,
   };
 }
 
@@ -315,6 +327,31 @@ describe("[P5-02] updates wait for the customer's tap", () => {
     expect(w.skipWaiting).not.toHaveBeenCalled();
     await w.post({ type: "apply-update" });
     expect(w.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it("[P5-14] a tab that missed the arrival asks the running version, and the new one introduces itself (KI-502)", async () => {
+    const running = worker({ active: true });
+    const next = worker({ active: true });
+    const sent: Promise<unknown>[] = [];
+    const handle = {
+      postMessage: (data: unknown) => void sent.push(next.dispatch("message", { data, ports: [] })),
+    };
+    const ask = async () => {
+      const source = { id: "tab" };
+      await running.dispatch("message", { data: { type: "find-update" }, source, ports: [] });
+      await Promise.all(sent);
+      return next.told.splice(0).map((m) => ({ ...(m as object) }));
+    };
+    expect(await ask()).toEqual([]);
+    running.registration.installing = handle;
+    expect(await ask()).toEqual([{ type: "new-version", waiting: false }]);
+    running.registration.installing = null;
+    running.registration.waiting = handle;
+    expect(await ask()).toEqual([{ type: "new-version", waiting: true }]);
+    expect(next.skipWaiting).not.toHaveBeenCalled();
+    // The tab was closed meanwhile.
+    await next.post({ type: "introduce", to: "gone", waiting: true });
+    expect(next.told).toEqual([]);
   });
 });
 
