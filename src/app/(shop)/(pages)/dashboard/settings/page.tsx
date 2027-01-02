@@ -60,8 +60,8 @@ export default async function ShopSettingsPage(): Promise<React.JSX.Element> {
         <p className="text-body text-ink-2">Your shop’s details, opening hours and photos.</p>
       </div>
       <PlanLockNotice reason={editLock} link={false} />
-      {/* The dashboard's one content width (DESIGN §5); two columns of cards from 1024 px, in reading order. */}
-      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      {/* The dashboard's one content width (DESIGN §5); two columns of cards from 1280 px, in reading order (at 1024 px half the page cut a web address). */}
+      <div className="grid gap-6 xl:grid-cols-2 xl:items-start">
         <PlanLock reason={editLock}>
           <ProfileCard
             shopId={shopId}

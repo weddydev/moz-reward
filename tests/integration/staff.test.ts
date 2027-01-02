@@ -6,7 +6,7 @@ import { getAuth } from "@/server/auth/auth";
 import { privilegedKind } from "@/server/auth/privileged";
 import type { AuthSession } from "@/server/auth/session";
 import { acceptStaffInvite, readInvitePage, startInviteAccount } from "@/server/auth/staff-invite";
-import { storeStepUpGrant } from "@/server/auth/step-up";
+import { consumeStepUp, hasStepUp, storeStepUpGrant } from "@/server/auth/step-up";
 import { loadPrincipal } from "@/server/authz/principal";
 import { mintShopScope, systemScope, type ShopScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
@@ -27,10 +27,13 @@ import { isAppError } from "@/server/errors";
 import { sweepStaffInvites } from "@/server/jobs/staff-invites-sweep";
 import { withScope } from "@/server/repos/_base";
 import { clearClosedInviteAddresses } from "@/server/repos/staff";
+import { emailKey } from "@/server/security/email-key";
 import { inviteTokenHash } from "@/server/security/invite-token";
+import { limiterKey, limiterRedis } from "@/server/security/rate-limit";
 import {
   changeStaffRole,
   deactivateStaffMember,
+  INVITE_LIMITS,
   inviteStaff,
   readStaffPage,
   resendInvite,
@@ -463,7 +466,6 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
   it("[P5-14] an invite that lets staff see phone numbers needs the step-up, sent and sent again", async () => {
     const shop = await makeShop();
     const owner = await ownerOf(shop.id);
-    // A refused try counts towards the address's daily invites, so the refused one goes to another address.
     const send = (email: string) =>
       inviteStaff(owner, {
         email,
@@ -548,6 +550,194 @@ describe("[P2-04] owner: invite, re-send, revoke", () => {
     const after = await inviteRow(inviteId);
     expect(after.sendCount).toBe(2);
     expect(after.expiresAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  /** How many of today's invites the shop and the address have used. */
+  const counted = async (shopId: string, email: string) => ({
+    shop: await limiterRedis().zcard(limiterKey(`staff-invite:shop:${shopId}`)),
+    address: await limiterRedis().zcard(
+      limiterKey(`staff-invite:address:${shopId}:${emailKey(email)}`),
+    ),
+  });
+  const NONE = { shop: 0, address: 0 };
+
+  it.each([
+    ["an owner", "owner", false, "staff-role"],
+    ["staff who see phone numbers", "staff", true, "staff-reveal"],
+  ] as const)(
+    "[P5-14] inviting %s: a try without a fresh code uses up none of today's invites; one with a code counts",
+    async (_who, role, canRevealPhone, purpose) => {
+      const shop = await makeShop();
+      const owner = await ownerOf(shop.id);
+      const email = fakeEmail("invite-count");
+      const send = () =>
+        inviteStaff(owner, {
+          email,
+          role,
+          perAwardLimit: role === "staff" ? 150 : null,
+          canRevealPhone,
+          sessionId: sid(owner),
+          ip: IP,
+        });
+      for (let i = 0; i <= INVITE_LIMITS.perAddress.max; i++) {
+        expect(await codeOf(send)).toBe("MFA_REQUIRED");
+      }
+      const noSession = { email, role, perAwardLimit: null, canRevealPhone, ip: IP };
+      expect(await codeOf(() => inviteStaff(owner, { ...noSession, sessionId: undefined }))).toBe(
+        "REAUTH_REQUIRED",
+      );
+      // A code for the other purpose, another session, another shop or another owner is no code here.
+      const other = await ownerOf(shop.id);
+      const target = { sessionId: sid(owner), userId: owner.userId, shopId: shop.id, purpose };
+      await grant(owner, purpose === "staff-role" ? "staff-reveal" : "staff-role");
+      await storeStepUpGrant({ ...target, sessionId: newId() });
+      await storeStepUpGrant({ ...target, shopId: (await makeShop()).id });
+      await storeStepUpGrant({ ...target, userId: other.userId });
+      expect(await codeOf(send)).toBe("MFA_REQUIRED");
+      expect(await counted(shop.id, email)).toEqual(NONE);
+      expect((await readStaffPage(owner)).invites).toEqual([]);
+
+      await grant(owner, purpose);
+      const { inviteId, emailSent } = await send();
+      expect(emailSent).toBe(true);
+      expect(await counted(shop.id, email)).toEqual({ shop: 1, address: 1 });
+
+      // Sending it again: the same.
+      const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+      for (let i = 0; i <= INVITE_LIMITS.perAddress.max; i++) {
+        expect(await codeOf(resend)).toBe("MFA_REQUIRED");
+      }
+      expect(
+        await codeOf(() => resendInvite(owner, { inviteId, sessionId: undefined, ip: IP })),
+      ).toBe("REAUTH_REQUIRED");
+      expect(await counted(shop.id, email)).toEqual({ shop: 1, address: 1 });
+      await grant(owner, purpose);
+      expect((await resend()).emailSent).toBe(true);
+      expect(await counted(shop.id, email)).toEqual({ shop: 2, address: 2 });
+    },
+  );
+
+  it("[P5-14] with a fresh code every time, the address's and the shop's limits still refuse at their number, and the code stays", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const email = fakeEmail("invite-limit");
+    const send = (to: string) =>
+      inviteStaff(owner, {
+        email: to,
+        role: "owner",
+        perAwardLimit: null,
+        canRevealPhone: false,
+        sessionId: sid(owner),
+        ip: IP,
+      });
+    await grant(owner);
+    const { inviteId } = await send(email);
+    const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+    for (let i = 1; i < INVITE_LIMITS.perAddress.max; i++) {
+      await grant(owner);
+      await resend();
+    }
+    const before = await inviteRow(inviteId);
+    expect(before.sendCount).toBe(INVITE_LIMITS.perAddress.max);
+    await grant(owner);
+    expect(await codeOf(resend)).toBe("RATE_LIMITED");
+    expect(await inviteRow(inviteId)).toEqual(before);
+    // The refused one left the code unused. The shop's own limit, with all but one of today's invites gone:
+    const key = limiterKey(`staff-invite:shop:${shop.id}`);
+    const now = Date.now();
+    for (let n = await limiterRedis().zcard(key); n < INVITE_LIMITS.perShop.max - 1; n++) {
+      await limiterRedis().zadd(key, now, newId());
+    }
+    expect((await send(fakeEmail("last-today"))).emailSent).toBe(true);
+    await grant(owner);
+    expect(await codeOf(() => send(fakeEmail("one-too-many")))).toBe("RATE_LIMITED");
+  });
+
+  it("[P5-14] a look at the code leaves it as it was; a plain staff invite never looks", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const target = { sessionId: sid(owner), userId: owner.userId, shopId: shop.id };
+    const key = limiterKey(
+      `stepup:${target.sessionId}:${target.userId}:${target.shopId}:staff-role`,
+    );
+    expect(await hasStepUp({ ...target, purpose: "staff-role" })).toBe(false);
+    await grant(owner);
+    await limiterRedis().expire(key, 60);
+    expect(await hasStepUp({ ...target, purpose: "staff-role" })).toBe(true);
+    expect(await hasStepUp({ ...target, purpose: "staff-reveal" })).toBe(false);
+    expect(await limiterRedis().ttl(key)).toBeLessThanOrEqual(60);
+    expect(await consumeStepUp({ ...target, purpose: "staff-role" })).toBe(true);
+    expect(await hasStepUp({ ...target, purpose: "staff-role" })).toBe(false);
+
+    const look = vi.spyOn(limiterRedis(), "exists");
+    onTestFinished(() => {
+      look.mockRestore();
+    });
+    const { inviteId } = await invite(owner, fakeEmail("plain-staff"), { sessionId: undefined });
+    await resendInvite(owner, { inviteId, sessionId: undefined, ip: IP });
+    expect(look).not.toHaveBeenCalled();
+  });
+
+  it("[P5-14] two re-sends at once on one code: both count, one goes out", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const email = fakeEmail("invite-twice");
+    await grant(owner);
+    const { inviteId } = await invite(owner, email, { role: "owner", perAwardLimit: null });
+    await grant(owner);
+    const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+    // Both have looked at the code before either uses it up.
+    const redis = limiterRedis();
+    const exists = redis.exists.bind(redis) as (key: string) => Promise<number>;
+    let looked = 0;
+    let bothLooked = (): void => undefined;
+    const both = new Promise<void>((resolve) => (bothLooked = resolve));
+    const spy = vi.spyOn(redis, "exists").mockImplementation((async (key: string) => {
+      const n = await exists(key);
+      if (++looked === 2) bothLooked();
+      await both;
+      return n;
+    }) as unknown as typeof redis.exists);
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    const codes = await Promise.all([codeOf(resend), codeOf(resend)]);
+    expect(codes.filter((c) => c === undefined)).toHaveLength(1);
+    expect(codes).toContain("MFA_REQUIRED");
+    expect((await inviteRow(inviteId)).sendCount).toBe(2);
+    expect(await counted(shop.id, email)).toEqual({ shop: 3, address: 3 });
+  });
+
+  it("[P5-14] Redis down while looking at the code: refused, nothing counted, kept or used up", async () => {
+    const shop = await makeShop();
+    const owner = await ownerOf(shop.id);
+    const email = fakeEmail("invite-redis-down");
+    const send = () =>
+      inviteStaff(owner, {
+        email,
+        role: "owner",
+        perAwardLimit: null,
+        canRevealPhone: false,
+        sessionId: sid(owner),
+        ip: IP,
+      });
+    await grant(owner);
+    const spy = vi.spyOn(limiterRedis(), "exists").mockRejectedValue(new Error("redis down"));
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
+    expect(await codeOf(send)).toBe("UNAVAILABLE");
+    expect(await counted(shop.id, email)).toEqual(NONE);
+    expect((await readStaffPage(owner)).invites).toEqual([]);
+    spy.mockRestore();
+    const { inviteId } = await send();
+    await grant(owner);
+    const before = await inviteRow(inviteId);
+    vi.spyOn(limiterRedis(), "exists").mockRejectedValueOnce(new Error("redis down"));
+    const resend = () => resendInvite(owner, { inviteId, sessionId: sid(owner), ip: IP });
+    expect(await codeOf(resend)).toBe("UNAVAILABLE");
+    expect(await inviteRow(inviteId)).toEqual(before);
+    expect(await counted(shop.id, email)).toEqual({ shop: 1, address: 1 });
   });
 
   it("an owner can't touch another shop's invites or team", async () => {

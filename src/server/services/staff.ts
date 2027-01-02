@@ -1,7 +1,7 @@
 import "server-only";
 import { newId } from "@/lib/id";
 import { inviteUrl } from "@/lib/staff-invite";
-import { consumeStepUp } from "@/server/auth/step-up";
+import { consumeStepUp, hasStepUp, type ShopStepUpTarget } from "@/server/auth/step-up";
 import { readsAsOwner, type ShopReadScope, type ShopScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -83,19 +83,24 @@ function teamWriteError(err: unknown): never {
   throw err;
 }
 
+type TeamStepUpPurpose = Extract<ShopStepUpTarget["purpose"], "staff-role" | "staff-reveal">;
+
+function stepUpTarget(
+  scope: ShopScope,
+  sessionId: string | undefined,
+  purpose: TeamStepUpPurpose,
+): ShopStepUpTarget {
+  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+  return { sessionId, userId: scope.userId, shopId: scope.shopId, purpose };
+}
+
 /** Uses up the step-up grant for `purpose`. Callers run it last inside their transaction: no grant, nothing kept. */
 async function requireStepUp(
   scope: ShopScope,
   sessionId: string | undefined,
-  purpose: "staff-role" | "staff-reveal",
+  purpose: TeamStepUpPurpose,
 ): Promise<void> {
-  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
-  const granted = await consumeStepUp({
-    sessionId,
-    userId: scope.userId,
-    shopId: scope.shopId,
-    purpose,
-  });
+  const granted = await consumeStepUp(stepUpTarget(scope, sessionId, purpose));
   if (!granted) throw new AppError("MFA_REQUIRED", STAFF_MESSAGES.stepUp);
 }
 
@@ -116,14 +121,35 @@ async function checkStaffLimit(
   return limit;
 }
 
+type InviteGrants = { role: ShopRole; canRevealPhone: boolean };
+
 /** An invite's step-up: the owner role takes the owner's own code; a staff invite only when it shows phone numbers. */
+function inviteStepUpPurpose(invite: InviteGrants): TeamStepUpPurpose | null {
+  if (invite.role === "owner") return "staff-role";
+  return invite.canRevealPhone ? "staff-reveal" : null;
+}
+
+/**
+ * Before the invite limits are counted: a try without a fresh code is refused here, so it uses up none of them
+ * (P5-14). Only a look: `requireInviteStepUp` still uses the code up, last in the transaction.
+ */
+async function refuseInviteWithoutStepUp(
+  scope: ShopScope,
+  sessionId: string | undefined,
+  invite: InviteGrants,
+): Promise<void> {
+  const purpose = inviteStepUpPurpose(invite);
+  if (purpose && !(await hasStepUp(stepUpTarget(scope, sessionId, purpose))))
+    throw new AppError("MFA_REQUIRED", STAFF_MESSAGES.stepUp);
+}
+
 async function requireInviteStepUp(
   scope: ShopScope,
   sessionId: string | undefined,
-  invite: { role: ShopRole; canRevealPhone: boolean },
+  invite: InviteGrants,
 ): Promise<void> {
-  if (invite.role === "owner") await requireStepUp(scope, sessionId, "staff-role");
-  else if (invite.canRevealPhone) await requireStepUp(scope, sessionId, "staff-reveal");
+  const purpose = inviteStepUpPurpose(invite);
+  if (purpose) await requireStepUp(scope, sessionId, purpose);
 }
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -229,6 +255,7 @@ export async function inviteStaff(
 ): Promise<InviteResult> {
   if (scope.role !== "owner") throw new AppError("FORBIDDEN");
   const email = input.email.trim().toLowerCase();
+  await refuseInviteWithoutStepUp(scope, input.sessionId, input);
   await inviteLimits(scope, email);
   const { token, hash } = newInviteToken();
   let invite: InviteRecord;
@@ -302,6 +329,7 @@ export async function resendInvite(
   // A two-step set-up link is only ever sent by the admin owner who reset them (P5-14).
   if (!existing || existing.kind !== "join" || existing.acceptedAt || existing.revokedAt)
     throw new AppError("NOT_FOUND");
+  await refuseInviteWithoutStepUp(scope, input.sessionId, existing);
   await inviteLimits(scope, existing.email);
   const { token, hash } = newInviteToken();
   const invite = await transaction(scope, async (tx) => {

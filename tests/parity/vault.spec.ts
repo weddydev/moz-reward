@@ -43,6 +43,35 @@ async function until(page: Page, what: string, test: () => boolean): Promise<voi
 }
 
 /**
+ * Waits until the page has answered its view observers for where it is scrolled now. An IntersectionObserver is
+ * answered only when the page draws a frame, and CI's Linux WebKit can go seconds without one (KI-10), so a time
+ * limit from the scroll measures the runner, not the page (KI-505). An observer added now is answered in the next
+ * drawn frame, after the page's own older ones; no frame at all ends in the test's own time limit.
+ */
+async function viewAnswered(page: Page, ingot: string): Promise<void> {
+  await page.evaluate(
+    (sel) =>
+      new Promise<void>((done, fail) => {
+        const el = document.querySelector(sel);
+        if (!el) {
+          fail(new Error(`no ingot: ${sel}`));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            io.disconnect();
+            if (entries.some((e) => e.isIntersecting)) done();
+            else fail(new Error(`a frame was drawn with the ingot out of view: ${sel}`));
+          },
+          { threshold: 0.45 },
+        );
+        io.observe(el);
+      }),
+    ingot,
+  );
+}
+
+/**
  * Both pages, the same page-clock time. The clock belongs to the browser context, which both pages share: it runs
  * once per context (once per page ran it twice, so "500 ms into the pour" was 1,000 ms on both).
  */
@@ -94,6 +123,23 @@ const appLanded = (): boolean =>
   document.querySelector('[data-parity="vault"] .ingot-pour')?.getAttribute("data-ingot-state") ===
   "done";
 
+/**
+ * Presses `target` on both pages and waits, in real time with the page clock still, until the app's pour has begun.
+ * React renders the press in a later task the page clock doesn't hold: on a slow runner `run` went ahead of it, and
+ * the app's pour was born up to a second late on the page clock (KI-505).
+ */
+async function pressPour(ref: Page, page: Page, target: string): Promise<void> {
+  for (const p of [ref, page]) await fireTimed(p, "vault", target);
+  await until(
+    page,
+    "the app's pour starts after the press",
+    () =>
+      document
+        .querySelector('[data-parity="vault"] .ingot-pour')
+        ?.getAttribute("data-ingot-state") === "run",
+  );
+}
+
 async function compare(
   ref: Page,
   page: Page,
@@ -133,6 +179,8 @@ test.describe("[PD-10] Gold Vault parity", () => {
 
       // Rest: scrolled into view, the first-view pour (200 ms + 900 ms) and its glint run out.
       for (const p of both) await capture(p, "vault");
+      await viewAnswered(ref, "#ingot");
+      await viewAnswered(page, '[data-parity="vault"] .ingot-pour');
       await until(
         ref,
         "the reference's pour starts empty",
@@ -165,7 +213,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       for (const p of both) await release(p);
       await until(page, "the app's first pour lands", appLanded);
       for (const p of both) await holdNew(p, true);
-      for (const p of both) await fireTimed(p, "vault", ADD);
+      await pressPour(ref, page, ADD);
       await run(both, 500);
       for (const p of both) await freezeTimed(p);
       await compare(ref, page, "vault", "mid-pour", FRAME_DIFF);
@@ -175,7 +223,7 @@ test.describe("[PD-10] Gold Vault parity", () => {
       await run(both, 1_500);
       await until(page, "the app's add lands", appLanded);
       for (const p of both) await holdNew(p, true);
-      for (const p of both) await fireTimed(p, "vault", FILL);
+      await pressPour(ref, page, FILL);
       await run(both, 1_600);
       for (const p of both) await freezeTimed(p);
       await alignGlint(ref, page);

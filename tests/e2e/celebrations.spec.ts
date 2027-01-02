@@ -18,6 +18,8 @@ test.use({ realtime: true });
 const SHOP = "Brew & Bloom Café";
 /** An approval under parallel workers can take seconds on a laptop. */
 const SERVER_MS = 15_000;
+/** A live resize across the desktop width, until the sheet and the dialog have swapped (Linux WebKit, KI-104). */
+const SWAP_MS = 20_000;
 /** The end-state limit for a played animation: Linux WebKit can draw ~1 frame a second after a load (KI-10). */
 const END_MS = 15_000;
 
@@ -856,6 +858,8 @@ test("[P5-14] View receipt on the gold moment: the receipt takes the focus, with
  * The ink comes from the font itself (canvas metrics), so nothing has to be drawn.
  */
 const inkBelowBox = (el: HTMLElement): number => {
+  // A removed element has no box and no font: the numbers below would be the canvas default's (KI-503).
+  if (!el.isConnected) throw new Error("the gold line was drawn again while it was measured");
   const mark = document.createElement("span");
   mark.style.cssText = "display:inline-block;width:0;height:0";
   el.append(mark);
@@ -889,7 +893,13 @@ test('[P5-14] the gold line is painted whole: the tail of the "g" in "+100 gold"
     [1440, 900],
   ] as const) {
     await page.setViewportSize({ width, height });
-    await expect(line).toBeVisible();
+    // Crossing the desktop width swaps the sheet for the dialog, which draws the line again (KI-503): measure the new one.
+    await expect(page.locator("dialog", { has: line })).toHaveAttribute(
+      "data-kind",
+      width >= 1024 ? "modal" : "sheet",
+      { timeout: SWAP_MS },
+    );
+    await expect(line).toBeVisible({ timeout: SERVER_MS });
     // The shine is the only thing that paints the text through its background; without it nothing could be cut.
     await expect(line).toHaveCSS("background-clip", "text");
     expect(await line.evaluate(inkBelowBox), `${String(width)} px`).toBeLessThanOrEqual(0);

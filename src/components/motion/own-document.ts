@@ -1,5 +1,5 @@
 import { leaveSheets } from "@/components/ui/sheet-history";
-import { isMapPage } from "@/lib/map-tiles";
+import { isMapPage } from "@/lib/map-pages";
 import type { MouseEvent } from "react";
 
 /**

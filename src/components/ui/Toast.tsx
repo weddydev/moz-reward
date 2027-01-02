@@ -305,6 +305,26 @@ function ToastView({ item, giveFocusBack }: { item: ToastItem; giveFocusBack: ()
 }
 
 /**
+ * An error sits at the top of the screen (globals.css), where a full-height sheet or panel has its heading and Close:
+ * there it goes just under them. Left at the top when it covers neither, or wouldn't fit below.
+ */
+function keepHeadingInSight(stack: HTMLElement): void {
+  stack.style.removeProperty("--toast-top");
+  const list = stack.firstElementChild?.getBoundingClientRect();
+  const head = [...document.querySelectorAll('dialog[open] [data-part="grip"]')]
+    .at(-1)
+    ?.getBoundingClientRect();
+  if (!list || !head) return;
+  const covers =
+    list.top < head.bottom &&
+    list.bottom > head.top &&
+    list.left < head.right &&
+    list.right > head.left;
+  if (covers && head.bottom + 8 + list.height <= window.innerHeight)
+    stack.style.setProperty("--toast-top", `${String(head.bottom + 8)}px`);
+}
+
+/**
  * An open dialog is in the browser's top layer, above any z-index, so a toast raised from it was drawn behind it
  * (P5-14). A toast that arrives while one is open puts the stack in the top layer too, as a manual popover: it takes no
  * focus, and clicks still reach the dialog (the stack is inert under it). The section itself is empty (its list is
@@ -331,6 +351,7 @@ function useAboveDialogs(
     if (lifted) el.hidePopover();
     else el.setAttribute("popover", "manual");
     el.showPopover();
+    keepHeadingInSight(el);
   }, [stack, newest]);
 }
 

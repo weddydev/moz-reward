@@ -1,7 +1,7 @@
 import { ChevronLeft } from "lucide-react";
 import { TransitionLink } from "@/components/motion/TransitionLink";
 import { CoverPhoto } from "@/components/ui/CoverPhoto";
-import { ShopCoin, ShopImage } from "@/components/ui/ShopImage";
+import { ShopCoin } from "@/components/ui/ShopImage";
 import { longestWord } from "@/lib/longest-word";
 
 /** The customer shop page's column; its loading state uses the same one, so nothing moves when it arrives. */
@@ -56,9 +56,10 @@ export function ShopPageHeader({
   return (
     <header className="m-cover" data-testid={loading ? undefined : "shop-cover"}>
       {coverUrl && !loading ? (
-        <ShopImage
+        <CoverPhoto
           src={coverUrl}
           className="m-cover-photo"
+          fallback={<span className="m-cover-photo" aria-hidden="true" />}
           sizes={COVER_SIZES}
           eager
           unoptimized={unoptimized}

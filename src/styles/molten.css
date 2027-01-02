@@ -505,6 +505,8 @@ html:root.rm *::after {
 }
 .m-btn .m-txt {
   display: inline-flex;
+  position: relative; /* above the ripple, as `.m-lbl` */
+  z-index: 1;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -2419,15 +2421,16 @@ html:root.rm .rail .m-blob {
     inset 0 1px 0 rgba(255, 240, 200, 0.45);
   pointer-events: none;
 }
-/* The photo, then the reference's shade over it (its background layers, as elements: the photo is an <img>). */
-.m-wcard > .m-wc-photo,
+/* The photo, then the reference's shade over it (its background layers, as elements: the photo is an <img>). Not a
+   child selector: an uploaded photo sits in a <picture>, and `CoverPhoto` adds a box of its own (both `contents`). */
+.m-wcard .m-wc-photo,
 .m-wcard > .m-wc-shade {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-.m-wcard > .m-wc-photo {
+.m-wcard .m-wc-photo {
   object-fit: cover;
   object-position: center;
 }
@@ -2567,7 +2570,7 @@ html:root.rm .rail .m-blob {
   text-overflow: ellipsis;
 }
 /* A suspended or closed shop: the photo and logo grey out; its badge says which. */
-.m-wcard[data-dimmed] > .m-wc-photo,
+.m-wcard[data-dimmed] .m-wc-photo,
 .m-wcard[data-dimmed] .m-wc-logo,
 .m-wcard[data-dimmed] .m-wc-bar {
   filter: grayscale(1);
@@ -2653,7 +2656,8 @@ html:root.rm .m-wcard {
   background: var(--photo-ground);
   isolation: isolate;
 }
-.m-cover > .m-cover-photo {
+/* Not a child selector: see `.m-wc-photo`. */
+.m-cover .m-cover-photo {
   position: absolute;
   /* Under the shade and the glow (::before, ::after come first in tree order, so at the same level the photo
      would cover them); the cover is its own stacking context (isolation), so -1 stays inside it. */
@@ -2860,6 +2864,8 @@ html:root.rm .m-cover > .m-cover-back {
   background: var(--photo-ground);
 }
 .m-offer-photo img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 .m-offer-body {
@@ -3390,6 +3396,12 @@ html:root.rm .m-cover > .m-cover-back {
   background-clip: text;
   color: transparent;
   animation: m-textshine 4s var(--ease-io) infinite;
+}
+/* Held still, the light would rest on its dark end (2.4:1 on obsidian): show only the metal's light part, 42-52%. */
+html:root.rm .m-t-num {
+  background-size: 1000% 100%;
+  background-position: 46.7% 0;
+  animation: none;
 }
 .m-t-lbl {
   font-size: 13px;

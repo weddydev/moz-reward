@@ -22,11 +22,7 @@ import {
   readApplication,
   rejectPendingApplication,
 } from "@/server/repos/application-reviews";
-import {
-  type OpenOwnerInvite,
-  OWNER_INVITE_SENDS_MAX,
-  readOpenOwnerInvite,
-} from "@/server/repos/owner-invites";
+import { type OpenOwnerInvite, readOpenOwnerInvite } from "@/server/repos/owner-invites";
 import { audit } from "./audit";
 
 /**
@@ -64,8 +60,6 @@ export const APPLICATION_MESSAGES = {
 
 const READERS: readonly AdminRole[] = ["owner", "support", "finance"];
 const REJECTORS: readonly AdminRole[] = ["owner", "support"];
-/** M5: the admin owner/support re-send an activated shop's owner invite while it has no active owner. */
-const INVITE_RESENDERS: readonly AdminRole[] = ["owner", "support"];
 
 export function requireRole(scope: AdminScope, roles: readonly AdminRole[]): void {
   if (!roles.includes(scope.role)) throw new AppError("FORBIDDEN");
@@ -207,40 +201,4 @@ export async function rejectApplication(
     });
   });
   return { rejected: true };
-}
-
-// ── Re-send the owner invite (M5) ──────────────────────────────────────────────────────────────────────────────
-
-/**
- * Queues the activation mail again for an activated shop whose owner hasn't joined yet (M5): the
- * `email:shop-activated` job runs as this admin and mints a fresh token under `staff_invites_admin_reissue` (the
- * old link stops working, the 7 days start again). Nothing to re-send (accepted, revoked, or the shop already has
- * an active owner) is a CONFLICT with a plain message.
- */
-// admin-scope: an audited re-send of the one owner invite of the shop this application became.
-export async function resendOwnerInvite(
-  scope: AdminScope,
-  input: { applicationId: string; ip: string },
-): Promise<{ queued: true }> {
-  requireRole(scope, INVITE_RESENDERS);
-  await transaction(scope, async (tx) => {
-    const application = await readApplication(scope, tx, input.applicationId);
-    if (!application) throw new AppError("NOT_FOUND");
-    const shopId = application.status === "approved" ? application.shopId : null;
-    const invite = shopId ? await readOpenOwnerInvite(scope, tx, shopId) : null;
-    if (!shopId || !invite) throw new AppError("CONFLICT", APPLICATION_MESSAGES.noOpenInvite);
-    if (invite.sendCount >= OWNER_INVITE_SENDS_MAX) {
-      throw new AppError("CONFLICT", APPLICATION_MESSAGES.inviteSendsUsed);
-    }
-    await writeOutbox(scope, tx, "email", "shop-activated", { inviteId: invite.id });
-    await audit(tx, {
-      actor: scope,
-      action: "shop.owner_invite_resend",
-      entity: "staff_invite",
-      entityId: invite.id,
-      meta: { applicationId: input.applicationId, shopId },
-      ip: input.ip,
-    });
-  });
-  return { queued: true };
 }

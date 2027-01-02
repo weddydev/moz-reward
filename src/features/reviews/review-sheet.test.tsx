@@ -1,12 +1,24 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import ts from "typescript";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { activeChips, type FeedbackChip, FEEDBACK_CHIPS, type ReviewChip } from "@/lib/feedback";
 import { FEEDBACK_QUEUE_KEY } from "./feedback-queue";
 import { FeedbackSender } from "./FeedbackSender";
 import ReviewSheet from "./ReviewSheet";
+
+// Whole sheets for every rating: slow on a loaded laptop (KI-395). No test here judges the time.
+vi.setConfig({ testTimeout: 30_000 });
+configure({ asyncUtilTimeout: 5000 });
 
 const action = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ sendFeedbackAction: action }));

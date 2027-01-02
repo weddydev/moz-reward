@@ -113,9 +113,10 @@ const seek = (page: Page, ms: number): Promise<void> =>
 async function seedShop(
   request: APIRequestContext,
   name = "Brew & Bloom Café",
+  logo = false,
 ): Promise<{ shopCode: string }> {
   const res = await request.post("/api/test/shop", {
-    data: { status: "active", name, details: true },
+    data: { status: "active", name, details: true, logo },
     headers: testApiHeaders(),
   });
   expect(res.ok()).toBe(true);
@@ -747,6 +748,64 @@ test("[PD-09] long names wrap by word and fit at 320; no logo: the coin carries 
   expect(layout.initials).toMatch(/^[A-Z]{1,2}$/);
   expect(layout.image).toBe(0);
   await expect(page.locator("#gilded-gate")).toHaveCSS("--gate-handoff", "3200ms");
+});
+
+test("[P5-14] the coin: a logo that fails gives way to the initials; a working one never has them behind it", async ({
+  page,
+  request,
+}, testInfo) => {
+  const { shopCode } = await seedShop(request, "Brew & Bloom Café", true);
+  await watchGate(page, true);
+  const coin = (): Promise<{ failed: boolean; logo: boolean; initials: boolean }> =>
+    page.locator("#gilded-gate").evaluate((gate) => {
+      const shown = (sel: string): boolean => {
+        const el = gate.querySelector(sel);
+        if (!el) throw new Error(`no ${sel} on the coin`);
+        return getComputedStyle(el).display !== "none";
+      };
+      return {
+        failed: gate.getAttribute("data-logo") === "failed",
+        logo: shown(".gate-logo"),
+        initials: shown(".gate-initials"),
+      };
+    });
+  /** The coin at rest (2.3 s), for inspection. */
+  const shot = async (name: string): Promise<void> => {
+    await expect
+      .poll(() => page.locator("#gilded-gate .gate-coin").evaluate((c) => c.getAnimations().length))
+      .toBeGreaterThan(0);
+    await seek(page, 2300);
+    const dir = path.join(".artifacts", "screens", "P5-14");
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: path.join(dir, `coin-${name}-${testInfo.project.name}.png`) });
+  };
+  const logoPath = "**/e2e-fixtures/shop-logo.jpg";
+  const visit = async (): Promise<void> => {
+    await page.goto(`/s/${shopCode}?src=qr`);
+    expect(await gateState(page)).toBe("play");
+  };
+
+  // Missing first, then there: the page preloads the logo, and WebKit answers a preload from its memory, without
+  // asking the server, once it has shown the picture. The other way round, an iPhone rightly still shows the logo.
+  await page.route(logoPath, (route) => route.fulfill({ status: 404, body: "" }));
+  await visit();
+  await expect.poll(coin).toEqual({ failed: true, logo: false, initials: true });
+  await shot("failed");
+
+  // The gate plays once a session, so its key goes first.
+  await page.evaluate(() => {
+    sessionStorage.clear();
+  });
+  await page.unroute(logoPath);
+  await page.route(logoPath, (route) =>
+    route.fulfill({ path: path.join("public", "demo", "shops", "brew-logo.jpg") }),
+  );
+  await visit();
+  await page
+    .locator("#gilded-gate .gate-logo")
+    .evaluate((i) => (i as SVGImageElement & { decode: () => Promise<void> }).decode());
+  expect(await coin()).toEqual({ failed: false, logo: true, initials: false });
+  await shot("logo");
 });
 
 test.describe("[PD-09] font blocked", () => {

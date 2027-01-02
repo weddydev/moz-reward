@@ -1,4 +1,4 @@
-import { ShopImage } from "./ShopImage";
+import { CoverPhoto } from "./CoverPhoto";
 
 /**
  * An offer, as the shop page shows it (PD-08; reference `.offer`): the offer's photo on top, its title in gold
@@ -24,7 +24,7 @@ export function OfferCard({
     <div className="m-offer" data-testid="offer-card">
       {imageUrl ? (
         <span className="m-offer-photo">
-          <ShopImage
+          <CoverPhoto
             src={imageUrl}
             sizes="(min-width: 592px) 270px, 50vw"
             unoptimized={unoptimized}

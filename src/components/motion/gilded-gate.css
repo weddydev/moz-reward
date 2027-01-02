@@ -227,6 +227,11 @@
     serif;
   fill: var(--gate-ink);
 }
+/* One or the other, never the initials behind a logo (`gateLogo` marks the host when the logo fails to load). */
+[data-gate-host]:not([data-logo="failed"]) .gate-logo + .gate-initials,
+[data-gate-host][data-logo="failed"] .gate-logo {
+  display: none;
+}
 .gate-welcome {
   position: absolute;
   left: 0;

@@ -129,7 +129,7 @@ jobs:
     needs: reuse
     if: ${{ !cancelled() && needs.reuse.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35 # 16 to 25 min on 1 and 2 Jan, by the runner; 25 cut a passing run off (KI-506)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

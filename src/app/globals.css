@@ -273,7 +273,7 @@ main:has([data-state-body]) > [data-route-content] {
  * dialog mostly closes with them.
  */
 [popover]:has([data-tone="error"]) > .m-toasts {
-  top: calc(20px + env(safe-area-inset-top, 0px));
+  top: var(--toast-top, calc(20px + env(safe-area-inset-top, 0px)));
   bottom: auto;
 }
 

@@ -33,6 +33,7 @@ export const STEP_UP_PURPOSES = [
   "staff-role",
   "staff-reveal",
   "shop-activate",
+  "owner-invite",
   "shop-close",
   "credit-note",
   "customer-recovery",
@@ -78,6 +79,13 @@ export type ActivationStepUpTarget = {
   userId: string;
   applicationId: string;
   purpose: "shop-activate";
+};
+/** P5-14: an admin owner/support's re-send of the owner invite of the shop one application became (it grants that role). */
+export type OwnerInviteStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  applicationId: string;
+  purpose: "owner-invite";
 };
 /** P2-12 [19]: an admin owner's closure of one shop (terminal), bound to that shop's id. */
 export type ShopCloseStepUpTarget = {
@@ -209,6 +217,7 @@ export type StepUpTarget =
   | AuditExportStepUpTarget
   | ShopStepUpTarget
   | ActivationStepUpTarget
+  | OwnerInviteStepUpTarget
   | ShopCloseStepUpTarget
   | CreditNoteStepUpTarget
   | RecoveryStepUpTarget
@@ -272,7 +281,7 @@ async function verifiedTotpSecret(userId: string): Promise<string | null> {
 }
 
 export const NO_AUTHENTICATOR_MESSAGE =
-  "Exporting needs an authenticator app on your account. Add one in Security settings, then try again.";
+  "This needs an authenticator app on your account. Add one in Security settings, then try again.";
 export const WRONG_CODE_MESSAGE =
   "That code didn't work. Please check your authenticator app and try again.";
 
@@ -354,6 +363,20 @@ export async function storeStepUpGrant(target: StepUpTarget): Promise<void> {
     await limiterRedis().set(grantKey(target), "1", "EX", STEP_UP_GRANT_SEC);
   } catch (err) {
     log().warn({ err }, "step-up grant not stored: redis unavailable");
+    throw new AppError("UNAVAILABLE");
+  }
+}
+
+/**
+ * Whether a grant for `target` is waiting, without using it up or changing how long it lasts (P5-14). It never
+ * authorises anything: another call may use the grant up a moment later. It only lets a caller refuse a try without a
+ * code before counting a limit; the action itself still needs `consumeStepUp`. Redis unavailable → UNAVAILABLE.
+ */
+export async function hasStepUp(target: StepUpTarget): Promise<boolean> {
+  try {
+    return (await limiterRedis().exists(grantKey(target))) === 1;
+  } catch (err) {
+    log().warn({ err }, "step-up grant look failed: redis unavailable");
     throw new AppError("UNAVAILABLE");
   }
 }

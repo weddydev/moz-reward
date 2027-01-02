@@ -116,7 +116,7 @@ On staging these three URLs (exactly these paths) skip the basic-auth password, 
 - **Launch:** a commit that sets `MAINTENANCE=off` and `SYNTHETIC_ENABLED=true` together (§52), released as above.
 
 1. Check CI is green on the commit for its push to main (`gh run list --commit <sha> --workflow ci.yml --branch main --event push --limit 1`) and the System page shows no open alerts.
-2. Production: the two commands above. Staging: nothing to do (automatic); a redeploy of an older main commit is `gh workflow run deploy.yml -f environment=staging -f sha=<sha>` (mind §5 step 2's warning). By itself staging never goes back: when the CI run of an older commit is re-run or finishes late, its Deploy is skipped as soon as a newer main commit has a green CI run (the log says which; if that one's Deploy failed, re-run that Deploy). Re-running a Deploy: "Re-run all jobs" or only the failed ones; both look for a newer green commit again. With "Re-run failed jobs" the deploy job does it in its first step and stops red ("is not deployed, nothing was changed"). Every staging deploy is skipped while the repo variable `STAGING_DEPLOY_PAUSED` is `true` (demo freeze).
+2. Production: the two commands above. Staging: nothing to do (automatic); a redeploy of an older main commit is `gh workflow run deploy.yml -f environment=staging -f sha=<sha>` (mind §5 step 2's warning). By itself staging never goes back: when the CI run of an older commit is re-run or finishes late, its Deploy is skipped as soon as a newer main commit has a green CI run (the log says which; if that one's Deploy failed, re-run that Deploy). Re-running a Deploy: "Re-run all jobs" or only the failed ones; an automatic deploy looks for a newer green commit again either way; one started by hand (`gh workflow run`) deploys the commit it was given. With "Re-run failed jobs" the deploy job does it in its first step and stops red ("is not deployed, nothing was changed"). Every staging deploy is skipped while the repo variable `STAGING_DEPLOY_PAUSED` is `true` (demo freeze).
 - *(P1-10)* Migration 0027 needs the NOLOGIN role `moz_partitions`, which only the bootstrap can create on the VPS (moz_owner has no CREATEROLE). Nothing to do by hand: every deploy runs the **new** release's `bootstrap.sql` before its migrations. If the migration ever reports `role "moz_partitions" does not exist`, the bootstrap step didn't run: the deploy stops before switching replicas.
 - *(P1-18)* A migration that runs `VALIDATE CONSTRAINT` (0037 validates every CHECK added `NOT VALID` so far) fails if an old row breaks the check, and the deploy then stops before switching replicas. Before such a deploy, count the failing rows on the target (`sudo docker exec -i moz-<env>-postgres-1 psql -U postgres -d moz -X -q`, paste the block), and fix the data first if any count is above 0:
   ```sql
@@ -945,22 +945,30 @@ View as shop (a banner shows while it lasts). A view lasts 30 minutes, ends on E
 session's 2 h cap, and never allows a write: every write guard refuses under it, and invoices, plans and customer
 exports aren't visible to it.
 
-Every view is on record: `view_as.start` and `view_as.end` (entity `shop`) and one `view_as.page` per page opened
-(which area: customers, offers, settings…). To answer "who looked at shop X, and what did they see?":
+Every view is on record: `view_as.start` (entity `shop`) and one `view_as.page` per page opened (which area:
+customers, offers, settings…). `view_as.end` is written when the view ended on Exit, by a new view, or when its
+30 minutes were found to be over on the admin's next request. A view that ended because the admin's session went has
+**no** `view_as.end` row: Sign out, a revoked session, a lost or changed admin role, or the clean-up of old sessions.
+Its end is in `admin_view_sessions` only (step 2), as `signed_out`. To answer "who looked at shop X, and what did they see?":
 1. `/admin/audit` (admin owner): filter Entity ID = the shop's id (all three actions carry it; pick one under Action to
    narrow) and the dates you need (up to a year in the viewer). Export to CSV (TOTP step-up, up to 92 days and 100,000 rows) to send to the shop or a
    solicitor.
 2. The sessions themselves (start, end and why it ended):
    ```sql
-   SELECT v.started_at, v.ended_at, v.end_reason, u.email
+   SELECT v.started_at, v.ended_at, v.expires_at, v.end_reason, u.email
      FROM admin_view_sessions v JOIN users u ON u.id = v.admin_user_id
     WHERE v.shop_id = '<shop id>' ORDER BY v.started_at DESC LIMIT 50;
    ```
+   Nothing can be read after `expires_at`, so the view was over at the latest at the earlier of `ended_at` and
+   `expires_at` (it also stops when the admin's own session reaches its 2 h limit, which these rows don't show):
+   `signed_out` after `expires_at` is the session clean-up or a later sign-out, and an empty `ended_at` after it is a browser that was
+   just closed.
 3. A view with no `view_as.page` rows after its start opened no page. A view by someone who shouldn't have looked: treat
    it as an incident (§9 ground rules: contain first: remove or downgrade the admin on `/admin/team`, which ends their
    sessions and views at once).
 
-**Worked when:** the audit rows and the sessions agree (each view's start and end appear in both).
+**Worked when:** the audit rows and the sessions agree (each view's start appears in both, and its end too unless
+`end_reason` is `signed_out` or still empty).
 
 ## 31. Staging load-test data left behind (P2-16)
 
@@ -1994,7 +2002,7 @@ The UK demo shops start again on production as new shops; nothing is copied from
 **For each shop:**
 1. The owner opens `https://app.mozrewards.com/sign-in`, signs in with the listed address, then opens `/join` and sends the form. They tick the Shop Terms themselves; nobody does it for them. Check: the page says it has arrived and a confirmation email comes.
 2. The admin opens **Applications**, compares the details with the shop, sets plan, dates, payment and tag, and presses **Activate shop** (authenticator code). Set the Expires box by hand: it starts one month ahead. Refused: §25; nothing was written.
-3. The owner opens "Set up your account" in the "approved" email (7 days; after that an admin owner or support presses **Re-send owner invite**). They already have an account without a password from step 1, so if that sign-in is more than 15 minutes old the invite first asks them to confirm their email. Then the owner sets a password and two-step sign-in, and lands on the dashboard.
+3. The owner opens "Set up your account" in the "approved" email (7 days; after that an admin owner or support presses **Re-send owner invite** and confirms with a code from their authenticator app). They already have an account without a password from step 1, so if that sign-in is more than 15 minutes old the invite first asks them to confirm their email. Then the owner sets a password and two-step sign-in, and lands on the dashboard.
 4. The owner sets hours, photos and rewards, and prints the new QR code. **The demo's QR code and its NFC sticker both lead to staging: take both down at the till** and put up the new ones.
 5. Checks: the shop is active on `/admin/shops`, the plan ends on the chosen date, the invoice downloads, `/s/<code>` shows the shop signed in and the closed page signed out, the new NFC sticker (tap it) opens production, and one listed customer joins and gets gold for one approved request.
 6. The System page has no failed job and Sentry nothing new.

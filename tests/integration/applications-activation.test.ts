@@ -22,14 +22,13 @@ import {
 import { type AppError, isAppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { reissueOwnerInvite } from "@/server/repos/owner-invites";
-import { activateApplication } from "@/server/services/application-activation";
+import { activateApplication, resendOwnerInvite } from "@/server/services/application-activation";
 import {
   addApplicationNote,
   APPLICATION_MESSAGES,
   listApplicationsPage,
   readApplicationDetail,
   rejectApplication,
-  resendOwnerInvite,
 } from "@/server/services/applications";
 import {
   BILLING_MESSAGES,
@@ -45,6 +44,7 @@ import {
   admin,
   IP,
   makeApplication,
+  resendInviteAs,
   SETTINGS,
   setSettings,
   tagUid,
@@ -635,7 +635,7 @@ describe("[P2-09] the admin pages' reads", () => {
     expect(await queued()).toEqual([finance.userId]);
 
     for (const who of [support, owner]) {
-      expect(await resendOwnerInvite(who, { applicationId: app.id, ip: IP })).toEqual({
+      expect(await resendInviteAs(who, app.id)).toEqual({
         queued: true,
       });
     }
@@ -652,9 +652,10 @@ describe("[P2-09] the admin pages' reads", () => {
     // [P5-14] At the most sends one invite may have, the admin hears it, nothing is queued and a job sends nothing.
     await db().execute(sql`UPDATE staff_invites SET send_count = 50 WHERE id = ${done.inviteId}`);
     const before = (await queued()).length;
-    expect(
-      await errorOf(() => resendOwnerInvite(owner, { applicationId: app.id, ip: IP })),
-    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.inviteSendsUsed });
+    expect(await errorOf(() => resendInviteAs(owner, app.id))).toEqual({
+      code: "CONFLICT",
+      message: APPLICATION_MESSAGES.inviteSendsUsed,
+    });
     expect(await queued()).toHaveLength(before);
     expect(
       await transaction(owner, (tx) =>
@@ -664,28 +665,67 @@ describe("[P2-09] the admin pages' reads", () => {
     await db().execute(sql`UPDATE staff_invites SET send_count = 3 WHERE id = ${done.inviteId}`);
 
     // Finance and moderators never re-send from the page; nothing is queued for them.
-    expect(await codeOf(() => resendOwnerInvite(finance, { applicationId: app.id, ip: IP }))).toBe(
-      "FORBIDDEN",
-    );
-    expect(
-      await codeOf(() => resendOwnerInvite(moderator, { applicationId: app.id, ip: IP })),
-    ).toBe("FORBIDDEN");
+    expect(await codeOf(() => resendInviteAs(finance, app.id))).toBe("FORBIDDEN");
+    expect(await codeOf(() => resendInviteAs(moderator, app.id))).toBe("FORBIDDEN");
     // An unknown application, a pending one and a rejected one: nothing to re-send.
-    expect(await codeOf(() => resendOwnerInvite(owner, { applicationId: newId(), ip: IP }))).toBe(
-      "NOT_FOUND",
-    );
+    expect(await codeOf(() => resendInviteAs(owner, newId()))).toBe("NOT_FOUND");
     const pending = await makeApplication();
-    expect(
-      await errorOf(() => resendOwnerInvite(owner, { applicationId: pending.id, ip: IP })),
-    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.noOpenInvite });
+    expect(await errorOf(() => resendInviteAs(owner, pending.id))).toEqual({
+      code: "CONFLICT",
+      message: APPLICATION_MESSAGES.noOpenInvite,
+    });
     // Once the owner has joined, the invite is no longer re-sendable, and the page offers nothing.
     const ownerUser = await makeUser();
     await makeStaff(done.shopId, ownerUser.id, "owner");
     expect((await readApplicationDetail(owner, app.id)).ownerInvite).toBeNull();
-    expect(
-      await errorOf(() => resendOwnerInvite(support, { applicationId: app.id, ip: IP })),
-    ).toEqual({ code: "CONFLICT", message: APPLICATION_MESSAGES.noOpenInvite });
+    expect(await errorOf(() => resendInviteAs(support, app.id))).toEqual({
+      code: "CONFLICT",
+      message: APPLICATION_MESSAGES.noOpenInvite,
+    });
     expect(await queued()).toHaveLength(3);
+  });
+
+  it("[P5-14] M5: no fresh code of this admin, session and application, no re-send: nothing queued or audited", async () => {
+    const app = await makeApplication();
+    const other = await makeApplication();
+    const done = await activate(finance, activation(app.id));
+    const sessionId = `sess-${newId()}`;
+    const mine = { sessionId, userId: support.userId, applicationId: app.id };
+    const send = (over: { sessionId?: string | undefined } = {}) =>
+      resendOwnerInvite(support, { applicationId: app.id, sessionId, ip: IP, ...over });
+    const kept = async () => ({
+      queued: (
+        await db()
+          .select({ id: outbox.id })
+          .from(outbox)
+          .where(sql`${outbox.payload} -> 'data' ->> 'inviteId' = ${done.inviteId}`)
+      ).length,
+      audited: (
+        await db()
+          .select({ id: auditLogs.id })
+          .from(auditLogs)
+          .where(
+            sql`${auditLogs.action} = 'shop.owner_invite_resend' AND ${auditLogs.entityId} = ${done.inviteId}`,
+          )
+      ).length,
+    });
+    const refused = { code: "MFA_REQUIRED", message: APPLICATION_MESSAGES.stepUp };
+
+    expect(await errorOf(() => send())).toEqual(refused);
+    expect(await codeOf(() => send({ sessionId: undefined }))).toBe("REAUTH_REQUIRED");
+    // A grant for another application, another admin, another session or the activation is not this one.
+    await storeStepUpGrant({ ...mine, applicationId: other.id, purpose: "owner-invite" });
+    await storeStepUpGrant({ ...mine, userId: owner.userId, purpose: "owner-invite" });
+    await storeStepUpGrant({ ...mine, sessionId: `sess-${newId()}`, purpose: "owner-invite" });
+    await storeStepUpGrant({ ...mine, purpose: "shop-activate" });
+    expect(await errorOf(() => send())).toEqual(refused);
+    expect(await kept()).toEqual({ queued: 1, audited: 0 });
+
+    // One code, one re-send.
+    await storeStepUpGrant({ ...mine, purpose: "owner-invite" });
+    expect(await send()).toEqual({ queued: true });
+    expect(await errorOf(() => send())).toEqual(refused);
+    expect(await kept()).toEqual({ queued: 2, audited: 1 });
   });
 });
 

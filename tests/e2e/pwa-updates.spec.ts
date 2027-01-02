@@ -146,6 +146,58 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await expect(updateToast(page)).toHaveCount(0);
 });
 
+test("[P5-14] a tab still starting up while an update installs offers it too, and its tap applies it (KI-502)", async ({
+  page,
+  context,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  await signInAs("staff");
+  await page.goto("/dashboard");
+  await install(page);
+  const second = await context.newPage();
+  // The prompt's first look at the registration, then a main thread busy for longer than the install takes: WebKit
+  // never tells this tab what changed in between. The end of that gap is kept, to prove the install fell inside it.
+  // 10 s, because the install took 4.1 to 4.7 s on a loaded CI runner (KI-502).
+  await second.addInitScript(() => {
+    const proto = ServiceWorkerContainer.prototype;
+    const ready = Object.getOwnPropertyDescriptor(proto, "ready");
+    let asked = false;
+    Object.defineProperty(proto, "ready", {
+      configurable: true,
+      get(this: ServiceWorkerContainer) {
+        const answer = ready?.get?.call(this) as Promise<ServiceWorkerRegistration>;
+        if (!asked) {
+          asked = true;
+          localStorage.setItem("test-ready-asked", "1");
+          const until = Date.now() + 10_000;
+          while (Date.now() < until);
+          (window as unknown as { gapEnded: number }).gapEnded = Date.now();
+        }
+        return answer;
+      },
+    });
+  });
+  // Not until "load": the gap can begin before it, and would be over before the update arrives.
+  await second.goto("/dashboard", { waitUntil: "commit" });
+  await page.waitForFunction(() => localStorage.getItem("test-ready-asked") === "1");
+  await arrive(page);
+  const waitedAt = Date.now();
+  await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
+  await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached({
+    timeout: SERVER_MS,
+  });
+  const gapEnded = await second.evaluate(
+    () => (window as unknown as { gapEnded: number }).gapEnded,
+  );
+  expect(waitedAt, "the update waited before the busy moment ended").toBeLessThan(gapEnded);
+  await mark(page);
+  await mark(second);
+  await offeredThenApplied(second);
+  await expect(updateToast(page)).toHaveCount(0);
+  expect(await stayed(page)).toBe(true);
+});
+
 test.describe("offline", () => {
   // WebKit starts the menu's prefetches about 1.5 s after the load, when networkidle has already settled, so they can
   // meet the cut (harmless: a tap then loads the page). Any other failed request still fails the guard (KI-129).

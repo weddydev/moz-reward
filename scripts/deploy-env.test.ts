@@ -1313,6 +1313,7 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
           maintenance?: string;
           hostMaintenance?: boolean;
           curl?: string;
+          retryAfter?: string;
           page?: string;
           fails?: string;
           code?: number;
@@ -1324,7 +1325,7 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
           'ssh() { cat >/dev/null; echo "host: ${!#}"; [ "${!#}" != "$FAILS" ] || return "$CODE"',
           '  case "${!#}" in synthetic*) [ "$HOST_MAINTENANCE" != on ] || { echo "$REFUSAL" >&2; return 1; } ;; esac; }',
           'curl() { while [ $# -gt 0 ]; do [ "$1" != -o ] || printf \'%s\' "$PAGE" > "$2"; shift; done',
-          "  printf 'HTTP/2 %s\\r\\nretry-after: 3600\\r\\n\\r\\n' \"$CURL\"; }",
+          '  printf \'HTTP/2 %s\\r\\nretry-after: %s\\r\\n\\r\\n\' "$CURL" "$RETRY_AFTER"; }',
           "sleep() { :; }",
         ].join("\n");
         const vars = {
@@ -1334,6 +1335,7 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
           HOST_MAINTENANCE: o.hostMaintenance ? "on" : "off",
           REFUSAL: `moz-deploy: ${refusal.replace("$env", env)}`,
           PAGE: o.page ?? "",
+          RETRY_AFTER: o.retryAfter ?? "3600",
         };
         const r = spawnSync(findBash(), ["-c", `${fakes}\n${run}`], {
           cwd: dir,
@@ -1385,14 +1387,20 @@ console.log(runs.filter((r) => tests.every(([, key, value]) => r[key] === value)
       const notYetClosed = rollback("production", { maintenance: "on" });
       expect(notYetClosed.status, notYetClosed.out).toBe(0);
       // 549: another 503 is not the maintenance page; nor do the page and the host contradict each other.
-      for (const bad of [
-        { ...closed, page: "<h1>503 Service Unavailable</h1>" },
-        { ...closed, curl: "200" },
-        { ...closed, hostMaintenance: false },
-      ]) {
+      const neither = "answers 503: not ready, and not the maintenance page";
+      for (const [bad, said] of [
+        [{ ...closed, page: "<h1>503 Service Unavailable</h1>" }, neither],
+        [{ ...closed, retryAfter: "120" }, neither],
+        [{ ...closed, curl: "200" }, "the host has the maintenance page on, yet"],
+        [
+          { ...closed, hostMaintenance: false },
+          "shows the maintenance page, yet the host has it off",
+        ],
+      ] as const) {
         const r = rollback("production", bad);
         expect(r.status, r.out).toBe(1);
-        expect(r.out).toContain("::error::the rollback is done, but");
+        expect(r.out).toMatch(/::error::the rollback is done, but .*/);
+        expect(r.out).toContain(said);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

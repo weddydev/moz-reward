@@ -14,6 +14,7 @@ import {
   wipePoint,
   wipeRadius,
 } from "./wipe";
+import { setWipePlayer } from "./wipe-player";
 
 /**
  * The app's card → shop gold wipe (PD-08, DESIGN §7.3), the reference's phone script spread over a real
@@ -39,6 +40,7 @@ let sparksTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function registerWipeStage(el: HTMLElement | null): void {
   stage = el;
+  setWipePlayer({ liftCover, openWipe, returnWipe, settleWipe, startWipe, wipeBack });
 }
 
 /** A plain left click (a modified one opens a new tab and plays nothing). */
@@ -87,6 +89,16 @@ export function walletCopyAt(elapsed: number): number | null {
  */
 const COPY_REACH = 1.1;
 
+/** Takes out of a copy what may be in the page only once, or would play again: ids, test ids and wipe parts. */
+function bare(copy: HTMLElement): void {
+  for (const n of [copy, ...copy.querySelectorAll("*")]) {
+    n.removeAttribute("id");
+    n.removeAttribute("data-testid");
+    n.removeAttribute("data-rise");
+    n.removeAttribute("data-wipe-bar");
+  }
+}
+
 /**
  * A stage copy of the page content (`wipeBack`'s shop, `startWipe`'s Wallet): no ids, test ids or wipe parts,
  * inert and hidden from assistive tech, placed over the content's box on the stage.
@@ -99,12 +111,7 @@ function stageCopy(
   const copy = content.cloneNode(true) as HTMLElement;
   dropBelow(content, copy, window.innerHeight * COPY_REACH);
   copy.removeAttribute("data-route-content");
-  for (const n of [copy, ...copy.querySelectorAll("*")]) {
-    n.removeAttribute("id");
-    n.removeAttribute("data-testid");
-    n.removeAttribute("data-rise");
-    n.removeAttribute("data-wipe-bar");
-  }
+  bare(copy);
   copy.setAttribute("data-wipe-clone", "");
   copy.setAttribute("aria-hidden", "true");
   copy.inert = true;
@@ -166,7 +173,55 @@ function placeStage(s: HTMLElement): { top: number; left: number } {
   return box;
 }
 
+/** Ends `coverHeader`'s wait for a scroll. */
+let stopFollowing = (): void => undefined;
+
+/**
+ * The Wallet can scroll while the shop's copy still closes over it (back to a card far down: `focusNewPage`). On a
+ * phone the header scrolls away with it, and the strip the stage had left for it showed the Wallet above the copy
+ * (P5-14). So on such a scroll the stage takes the whole screen, the shop's copy stays where it is, and a copy of the
+ * header as it was at the press joins it, closing in the same circle. A page that doesn't scroll changes nothing; from
+ * 768px there is no header. Call it before the page is written to (it measures).
+ */
+function coverHeader(
+  s: HTMLElement,
+  copy: HTMLElement,
+  rect: DOMRect,
+  box: { top: number; left: number },
+): void {
+  const main = document.getElementById("main");
+  const header = main?.previousElementSibling;
+  if (!main || box.top === 0 || !(header instanceof HTMLElement) || !header.matches("header"))
+    return;
+  const at = header.getBoundingClientRect();
+  const kept = header.cloneNode(true) as HTMLElement;
+  bare(kept);
+  Object.assign(kept.style, {
+    position: "absolute",
+    left: `${String(at.left - rect.left)}px`,
+    top: `${String(at.top - rect.top)}px`,
+    width: `${String(at.width)}px`,
+    minHeight: `${String(rect.top - at.top)}px`,
+    background: "var(--pearl)",
+    // The demo badge has its own row above the header (staging): that strip is covered too.
+    boxShadow: at.top > 0 ? `0 -${String(at.top)}px 0 var(--pearl)` : "",
+  });
+  const listening = new AbortController();
+  stopFollowing = () => {
+    listening.abort();
+  };
+  const onScroll = (): void => {
+    if (main.getBoundingClientRect().top >= box.top) return;
+    stopFollowing();
+    s.style.top = "0px";
+    copy.style.top = `${String(rect.top)}px`;
+    copy.append(kept);
+  };
+  window.addEventListener("scroll", onScroll, { passive: true, signal: listening.signal });
+}
+
 function hideStage(): void {
+  stopFollowing();
   if (!stage) return;
   for (const a of stage.getAnimations({ subtree: true })) a.cancel();
   stage.hidden = true;
@@ -521,6 +576,7 @@ export function wipeBack(
   const p = wipePoint(event, button.getBoundingClientRect(), rect);
   const clone = stageCopy(content, rect, box);
   clone.style.background = "var(--pearl)";
+  coverHeader(s, clone, rect, box);
   const metal = metalEl();
   if (metal) metal.hidden = true;
   s.append(clone);

@@ -32,7 +32,10 @@ vi.mock("@/server/repos/_base", () => ({
 vi.mock("@/server/repos/approvals", () => ({ readAwardCap: () => Promise.resolve({ gold: 500 }) }));
 vi.mock("@/server/security/email-key", () => ({ emailKey: (email: string) => email }));
 vi.mock("@/server/security/rate-limit", () => ({ limitOrThrow: () => Promise.resolve() }));
-vi.mock("@/server/auth/step-up", () => ({ consumeStepUp: () => Promise.resolve(true) }));
+vi.mock("@/server/auth/step-up", () => ({
+  consumeStepUp: () => Promise.resolve(true),
+  hasStepUp: () => Promise.resolve(true),
+}));
 vi.mock("@/server/emails/send", () => ({ sendTemplate, sendTemplateFromJob }));
 vi.mock("@/server/jobs/outbox", () => ({ writeOutbox }));
 vi.mock("@/server/env", () => ({ env: () => ({ APP_URL: "https://moz.test" }) }));

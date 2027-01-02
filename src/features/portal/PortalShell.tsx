@@ -3,7 +3,6 @@ import { NoPrefetchScope } from "@/components/ui/read-only";
 import { Toaster } from "@/components/ui/Toast";
 import { UpdateHost } from "@/features/pwa/UpdateHost";
 import { cx } from "@/lib/cx";
-import { PortalHeader } from "./shell/PortalHeader";
 import { VIEW_AS_REASON_ID } from "./shell/view-as-reason";
 import type { ShellProps } from "./shell/types";
 
@@ -28,6 +27,7 @@ export function PortalShell({
   chrome,
   side,
   banner,
+  header,
   overlay,
   dock,
   extras,
@@ -38,6 +38,8 @@ export function PortalShell({
   side: React.ReactNode;
   /** Above the header. */
   banner?: React.ReactNode;
+  /** The bar above the page content: `CustomerHeader` or `StaffHeader`. */
+  header: React.ReactNode;
   /** Over the content, under the dock and the rail. */
   overlay?: React.ReactNode;
   dock: React.ReactNode;
@@ -55,7 +57,7 @@ export function PortalShell({
       {side}
       <div className="relative flex min-w-0 flex-1 flex-col">
         {banner}
-        <PortalHeader chrome={chrome} />
+        {header}
         {/* Bottom padding below the dock's breakpoint: its gap, height and Scan coin (`--dock-top`), so nothing hides under it. */}
         <main
           id="main"

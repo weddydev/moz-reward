@@ -223,16 +223,42 @@ export async function capture(page: Page, part: string): Promise<Buffer> {
   return page.screenshot({ clip: box, caret: "hide" });
 }
 
-/** Gilded edges draw after hydration on the app (React); waits until every one on the page has its paths. */
+/**
+ * Gilded edges not drawn for their card's size now: no paths yet, or paths from an older size. Both pages end the
+ * echo lines 1.2 px inside the card's bottom right corner, so the drawn size is read from the geometry.
+ */
+export async function staleEdges(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      [...document.querySelectorAll<SVGSVGElement>("svg.m-seam, svg.seam")].filter((svg) => {
+        const paths = [...svg.querySelectorAll("path")];
+        if (paths.length === 0) return true;
+        const card = svg.parentElement;
+        if (!card?.clientWidth || !card.clientHeight) return false;
+        const boxes = paths.map((p) => p.getBBox());
+        const right = Math.max(...boxes.map((r) => r.x + r.width));
+        const bottom = Math.max(...boxes.map((r) => r.y + r.height));
+        return (
+          Math.abs(right + 1.2 - card.clientWidth) > 0.5 ||
+          Math.abs(bottom + 1.2 - card.clientHeight) > 0.5
+        );
+      }).length,
+  );
+}
+
+/**
+ * Waits until every gilded edge is drawn for its card's size. They draw after hydration on the app (React), and
+ * again from a ResizeObserver when the fonts change a card's height. A capture before that redraw shows the
+ * reference's edge scaled to the old size, its line off the card's side (KI-136).
+ */
 export async function edgesDrawn(page: Page): Promise<void> {
   // Polled from the test, not with waitForFunction: under a paused page clock its in-page polling never runs.
   const deadline = Date.now() + 10_000;
   for (;;) {
-    const ok = await page.evaluate(() =>
-      [...document.querySelectorAll("svg.m-seam, svg.seam")].every((s) => s.querySelector("path")),
-    );
-    if (ok) return;
-    if (Date.now() > deadline) throw new Error("gilded edges never drew");
+    const stale = await staleEdges(page);
+    if (stale === 0) return;
+    if (Date.now() > deadline)
+      throw new Error(`${String(stale)} gilded edges never drew for their card's size`);
     await new Promise((r) => setTimeout(r, 100));
   }
 }

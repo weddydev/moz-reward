@@ -280,6 +280,37 @@ test.describe("[P0-09] overlays", () => {
     }
   });
 
+  test("[P5-14] on a phone an error above a full-height sheet or panel leaves its heading and Close in sight", async ({
+    page,
+  }) => {
+    // Short enough that the demo sheet fills its full height, as a long form does on a real phone.
+    await page.setViewportSize({ width: 390, height: 480 });
+    for (const demo of ["sheet", "panel"] as const) {
+      await open(page, demo);
+      await page.evaluate(() => {
+        [...document.querySelectorAll("button")]
+          .find((b) => b.textContent.trim() === "Error toast")
+          ?.click();
+      });
+      const toast = page.locator('section[aria-label="Notifications"] .m-toast');
+      await expect(toast).toHaveCount(1);
+      const covered = await topDialog(page).evaluate((dialog) => {
+        const t = document.querySelector(".m-toasts")?.getBoundingClientRect();
+        if (!t) throw new Error("no toast");
+        return ["h2", 'button[aria-label="Close"]'].filter((part) => {
+          const b = dialog.querySelector(part)?.getBoundingClientRect();
+          if (!b) throw new Error(`no ${part}`);
+          return t.top < b.bottom && t.bottom > b.top && t.left < b.right && t.right > b.left;
+        });
+      });
+      expect(covered, `${demo}: covered by the toast`).toEqual([]);
+      await expect(toast).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(toast).toHaveCount(0, { timeout: 10_000 });
+    }
+  });
+
   test("[P0-09] motion: transform + opacity only, ≤ 300ms; reduced motion only fades", async ({
     page,
   }) => {

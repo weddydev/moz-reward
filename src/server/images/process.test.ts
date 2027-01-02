@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import sharp, { type Sharp } from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   encoderOptions,
   ImageRejected,
@@ -10,6 +10,9 @@ import {
   sniffImageType,
   type ProcessedVariant,
 } from "./process";
+
+// Real encodes: seconds each on a loaded laptop (KI-395). No test here judges the time.
+vi.setConfig({ testTimeout: 30_000 });
 
 const HEIC = readFileSync("tests/fixtures/images/sample.heic");
 

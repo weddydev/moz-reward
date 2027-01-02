@@ -236,6 +236,7 @@ const ageInput = z
 
 /** Never served by the app: the landing spec fulfils it from a fixture (`page.route`). */
 const E2E_COVER_PATH = "/e2e-fixtures/shop-cover.jpg";
+const E2E_LOGO_PATH = "/e2e-fixtures/shop-logo.jpg";
 
 /** P1-02: a shop in a given state for the landing page specs, optionally with full details and a member. */
 const shopInput = z
@@ -261,6 +262,8 @@ const shopInput = z
     closureInDays: z.number().int().min(0).max(6).optional(),
     /** A cover at a same-origin path the spec serves with `page.route` (tests/e2e/fixtures/shop-cover.jpg). */
     cover: z.boolean().default(false),
+    /** A logo at such a path: unless the spec serves it, it fails to load (P5-14, the Gilded Gate's coin). */
+    logo: z.boolean().default(false),
     memberUserId: z.uuid().optional(),
     /** P1-07: the member's counters (Wallet sort order and progress). */
     member: z
@@ -985,6 +988,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         details,
         hours,
         cover,
+        logo,
         memberUserId,
         member,
         programme,
@@ -1008,6 +1012,7 @@ export async function POST(req: Request, ctx: Ctx): Promise<Response> {
         ...(name ? { name } : {}),
         ...(country ? { country } : {}),
         ...(cover ? { coverUrl: E2E_COVER_PATH } : {}),
+        ...(logo ? { logoUrl: E2E_LOGO_PATH } : {}),
         ...(quickPicks ? { quickPicks } : {}),
         ...(details && country && country !== "GB"
           ? // DI-03: a shop outside the UK gets an address there (a Riyadh one for every demo country is enough).

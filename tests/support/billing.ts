@@ -12,7 +12,7 @@ import { storeStepUpGrant } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import { type AdminScope, mintAdminScope } from "@/server/authz/scope";
 import { testOwnerDb as db } from "@/server/db/client";
-import { activateApplication } from "@/server/services/application-activation";
+import { activateApplication, resendOwnerInvite } from "@/server/services/application-activation";
 import { saveInvoiceSettings } from "@/server/services/billing";
 import { makeAdmin, makeUser } from "../fixtures/factories";
 
@@ -108,6 +108,18 @@ export async function activate(
     });
   }
   return activateApplication(scope, { ...input, sessionId, ip: IP }, opts.now);
+}
+
+/** Re-sends an owner invite as `scope`, with the step-up it needs already given (P5-14). */
+export async function resendInviteAs(scope: AdminScope, applicationId: string) {
+  const sessionId = `sess-${newId()}`;
+  await storeStepUpGrant({
+    sessionId,
+    userId: scope.userId,
+    applicationId,
+    purpose: "owner-invite",
+  });
+  return resendOwnerInvite(scope, { applicationId, sessionId, ip: IP });
 }
 
 export const SETTINGS = {
