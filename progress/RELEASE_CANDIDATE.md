@@ -24,7 +24,7 @@ The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are n
 | CI on the candidate | Passed | Branch run 53269928075 and main run 53273577576, both green | – |
 | Code review | Read, 2 Jan | The last release (`d5b9082d5` to `cbac5b7dc`): no serious finding, 4 small ones. Older code since 21 Dec: one medium finding (the camera scanner, §4), the rest small (FOLLOWUPS). Left unread on purpose: the shop-move tool (T-34) and a few small files | Claude A |
 | Security review | Passed for the last release | No serious finding, 2 small ones. Earlier sensitive changes had their reviews at their own releases (SESSION_LOG) | – |
-| Security checklist (P5-07) | **Partly open** | 117 items: 99 with evidence, 8 deferred, 10 open ([`SECURITY_REPORT.md`](../docs/SECURITY_REPORT.md)). See §3 | Claude A and B, Badshah |
+| Security checklist (P5-07) | **Partly open** | 117 items: 100 with evidence, 8 deferred, 9 open ([`SECURITY_REPORT.md`](../docs/SECURITY_REPORT.md)). See §3 | Claude A and B, Badshah |
 | Compliance rules (P5-06) | **Partly open** | 125 rules: 116 met, 6 deferred to the client or solicitor, 3 open ([`COMPLIANCE_REPORT.md`](../docs/COMPLIANCE_REPORT.md)) | talha.syed brings the answers; Claude A |
 | Performance (P5-08) | **To be measured again** in the final gate | Dec 2026, 13 routes: largest paint at most 2.06 s, layout shift 0.000. On the candidate all 39 pages are within their size limits (SESSION_LOG 2 Jan, 14:20); some of those limits are above the first budget, with the human's yes | Claude A |
 | Accessibility (P5-09) | Passed in Dec 2026, **partly open** | Automated checks on every route; TalkBack on Android heard by a person, 25 Dec (H-127). **Open:** VoiceOver on an iPhone | Badshah, if an iPhone can be had |

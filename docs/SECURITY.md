@@ -207,7 +207,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 - [x] Static analysis: Semgrep (OWASP + secrets rules) on every push. CodeQL only where it is licensed: GitHub code scanning on a private repo needs GitHub Code Security (paid add-on), so on Free/Pro CodeQL runs only if the repo is public or the client licenses it (DECISIONS).
 - [x] Secret scanning: gitleaks pre-commit hook + CI.
 - [ ] Renovate/Dependabot weekly, grouped minor/patch.
-- [ ] SBOM generated per release (CycloneDX).
+- [x] SBOM generated per release (CycloneDX).
 - [x] Prefer well-maintained packages; justify each new runtime dependency in DECISIONS.md (one line).
 - [x] Security-relevant dependencies are configured explicitly per §14; adding or upgrading one without its inventory fails review.
 
