@@ -10,6 +10,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 
 | ID | Task | Done | Leftover (open in HUMAN_TASKS.md) |
 |---|---|---|---|
+| H-157 | Two scan reports read (weekly ZAP) | 2 Jan 2027 | — |
 | H-147 | Production's first checks: Tunnel ID, statistics password, two restores of its first backup | 1 Jan 2027 | — |
 | H-151 | Three look-ups: Hostinger, Google, Resend | 1 Jan 2027 | H-154 (new Google secret) |
 | H-149 | One-day GitHub key to keep staging's and production's secrets apart | 2 Jan 2027 | the clean-up is Claude's (T-40); the old copies wait for question 21 |
@@ -147,6 +148,7 @@ Finished human tasks, moved out of `progress/HUMAN_TASKS.md` on 23 Nov 2026 so t
 ## Log
 
 | ID | Task | Done by | Date |
+| H-157 | Two weekly ZAP reports read: runs 50798946754 (21 Dec) and 52306797481 (28 Dec), read by Badshah (screenshots, 2 Jan): high 0, medium 1, low 5 in both (informational 6 and 5). The one medium must be the accepted CSP `style-src 'unsafe-inline'` (DECISIONS "P5-07 landing decisions" 2): staging still sends it, it raises exactly one medium, and there is no second; the runs don't print names | Badshah | 2 Jan 2027 |
 | H-28b (three links) | Google Auth Platform, project Moz Rewards, Branding → App domain: staging's addresses replaced by `https://app.mozrewards.com`, `/privacy`, `/terms`, Save. Home page seen saved on Badshah's screenshot; privacy and terms on Badshah's word "done", 2 Jan 18:37 (that saved page not seen). Logo, support email and brand verification stay open | Badshah | 2 Jan 2027 |
 | H-141 | Badshah's part 28 Dec (steps 1–9, checked by Claude: `cdn.mozrewards.com` headers, private bucket CORS PUT from `https://app.mozrewards.com` only, five secret names in `gh secret list`, both expiry rules on `incoming/` and `exports/`). Claude's part: bucket names, region and `cdn.` address in `infra/deploy/production.env` (`42caf9a5`), on main 30 Dec in `705e2e37`. Original row: **2026-12-28 12:21 IST, Badshah did steps 1 to 3 and 5 to 9; checked by Claude:** `cdn.mozrewards.com` sends all six headers, the private bucket's CORS allows PUT from `https://app.mozrewards.com` only, all five secret names are in `gh secret list` (28 Dec). **Step 4 done, seen 28 Dec about 19:15 IST** (Badshah's screenshot: `incoming-expiry` on `incoming/` and `exports-expiry` on `exports/`, both enabled, both delete 2 days after upload). **Badshah's part is finished. Left:** Claude's part: bucket names, region and `cdn.` address in `infra/deploy/production.env`. The keys and the DSN themselv | Badshah, Claude | 30 Dec 2026 |
 | H-142 | Customer part and admin System page 28 Dec; shop staff, owner, a real "Forgotten password" and the rest of admin 29 Dec. Badshah's word: "all parts completed", no new fault named. One fault from 28 Dec: no visible sign-out in the portals (fix built). Sentry screenshot 29 Dec 23:18 IST: project mozrewards, staging, last 24 h, no unresolved issue. | Badshah (human) | 29 Dec 2026 |
