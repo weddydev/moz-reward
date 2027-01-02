@@ -1,3 +1,8 @@
+## 2027-01-02 (11:39 IST) — lane A — production v0.1.4
+
+- Deploy 53257683957 of `44c7ee069` (tag `v0.1.4`, talha.syed's click) success 11:37: nine containers, 0 errors, 0 restarts, no published port, app 503 with Retry-After, `stats.` at Access, website 200; first production deploy with the environment's secrets only.
+- Staging beside it: synthetic check passed, photos the same.
+
 ## 2027-01-02 (09:30 IST) — lane A — secrets split live on staging; the gate's rehearsal
 
 - H-149: copy run 53234908583 (07:48), 31 and 33 names, each compared; clean-up merge `44c7ee069`, CI 53241598117, main CI 53244335917, Deploy 53244782193 green; security review without BLOCK or HIGH, its MEDIUM fixed (a blank Turnstile key now stops a deploy).

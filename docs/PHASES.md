@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 11:35 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 11:39 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -55,7 +55,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Two restores on a laptop · Badshah, H-147, both passed 1 Jan
   - [x] One email through each provider · sent 1 Jan, 22:36; both, and the test alert, arrived in both inboxes (Badshah, 2 Jan)
   - [x] Rollback proof and one test alert · 1 Jan, 23:20: back to the older version and forward again, both healthy; the alert fired and a real backup cleared it (its mail is part of Badshah's look in the inboxes)
-  - [ ] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · **in work**: `v0.1.4` is being deployed since 2 Jan, 11:33
+  - [x] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · `v0.1.4`, live since 2 Jan, 11:37, checked
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone · **prepared** 2 Jan (order, checks and undo in [`production-open.md`](plans/production-open.md)); opens last, in the morning
   - [ ] Emergency admin, uptime monitors
 - [ ] **8 · Production closed to strangers** · A
@@ -84,7 +84,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Staging's old certificate retired (last part of the server work) · code on staging 1 Jan (`e18589b1a`); **open**: deleting the old files and keys
 - [x] A deploy fails when the background worker doesn't stay up · on staging since 1 Jan, 21:30, on production since 22:58
 - [x] Follow-ups (W6), fourteenth batch, 20 items in one release: the Mailjet sender, plan prices and renewals that can't be saved twice or from an old page, invites, consents, three database checks · on staging 2 Jan, 02:05 (`8102c2618`), public pages checked
-- [ ] Staging's and production's secrets kept apart (404, H-149) · staging deploys with its own secrets only since 2 Jan, 09:28; left: the same proof on production (`v0.1.4`), then the old copies go, after question 21
+- [x] Staging's and production's secrets kept apart (404, H-149) · both deploy with their own secrets only since 2 Jan, 11:37; the unused old copies go after your answer to question 21
 - [x] Follow-ups (W6), fifteenth batch, about 25 items in one release: a cut-off Approve button and four more screen faults, password mails that wait out an outage, reports and erasures, one passkey per account, a newer Node.js on the server · on staging 2 Jan, 05:01 (`141348314`), public pages checked
 - [ ] Follow-ups (W6), sixteenth batch, the last "before launch" lines, every shop page under its size limit, Safari's missed update message · **built** 2 Jan, reviewed; goes live inside lane B's release, about 13:00
 - [ ] Ready for the final gate: customer pages under their size limits, the start page's large text after 1.7 s instead of 3.3, the gate's own pictures, time limits and money tests, premium-rate phone numbers refused · **in work** (A) since 2 Jan, 09:15 (`wip/fu-A-gaterelease`), last parts and review

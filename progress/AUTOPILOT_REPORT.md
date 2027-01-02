@@ -32,7 +32,7 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, until they say stop)
 ### Summary
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
-- **Needs you first: one click for production's `v0.1.4`** (lane B's important security fix and the whole night; page stays closed). Badshah's GitHub key is done (H-149) and staging already deploys with its own secrets only; after the click the page can open to the private list; the order is in `docs/plans/production-open.md`
+- **Production runs `v0.1.4` since 11:37** (your click), page still closed; next it can open to the private list, on your yes (`docs/plans/production-open.md`)
 - **Live on staging since last night: six releases, three of each lane**; the "before launch" list is down to your decisions, Badshah's tasks and lane B's last sweep
 - **The full browser test run has no real failure** (about 4,100 tests, five browsers). **But a rehearsal of the final gate this morning showed that it would still fail:** customer pages have grown over their size limits and the start page's large text comes late (3.3 s, limit 2.5). Nothing is broken; both are being fixed, then comes the gate (5 to 7 hours), so this evening or tomorrow
 - Our next release goes live inside lane B's (it holds ours unchanged); nothing else of ours is in work
@@ -56,7 +56,6 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 ### Skipped, to be faster
 - A signed-in look at staging: Claude may not sign in there (rule of 17 Dec), so Badshah's H-150 covers it. Everything was walked signed in on a local copy instead
 ### Parked (needs you)
-- **Production's next release `v0.1.4` needs one click from you** (the protection refused it at 05:04). It brings lane B's important security fix and everything of the night; the page stays closed. Ready: server scripts, a fresh backup, the checks. Say "deploy v0.1.4" in the chat
 - For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
 - An admin needs a fresh security code to re-send a shop owner's invite (lane B builds it, noon release): only stricter, so not asked first. Undo: take the check out
