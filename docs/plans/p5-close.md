@@ -83,3 +83,5 @@
 ## 5. Questions for talha.syed: all answered 2 Jan 2027, 19:12 (DECISIONS "Six answers")
 
 1. Backblaze, the private repository and Google Play go to the launch list: **yes**. 2. T-26's date: **the day of the handover**. 3. The iPhone checks move to the launch day: **yes**. 4. HSTS preload: **not before the launch**. 5. The live mail test counts as met in part, the exact one follows with Mailjet: **yes**. And `v0.1.6` on production tonight if the gate's local part passes: **yes**, without waiting for the visitors run.
+
+**New, 2 Jan, 20:03, open:** 6. Cloudflare's Bot Fight Mode is off (the managed rules are on), and our security list asks for both (row 11.13). On the free plan it covers the whole domain without exceptions and could block our own checks. Leave it off until the launch and decide then? **Recommended: yes;** the managed rules and our own limits stay on.
