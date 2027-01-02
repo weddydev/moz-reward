@@ -840,7 +840,6 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     const shopId = await seedShop(page, me.userId);
     await recordAnimations(page);
     // Which script is the wipe's, then the same page with that one still on its way.
-    await page.goto("/me");
     const own = new Set<string>();
     page.on("response", (r) => {
       if (r.url().endsWith(".js")) own.add(r.url());
@@ -860,7 +859,7 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
       await held;
       await route.continue().catch(() => undefined);
     });
-    await page.reload();
+    await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("wipe-stage")).not.toHaveAttribute("data-ready");
     await clearAnimations(page);
     await card(page).click();
