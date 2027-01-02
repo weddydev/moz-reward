@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
-import { Button } from "@/components/ui/Button";
+import { useEffect, useRef } from "react";
+import { usePressDown } from "@/components/motion/press-down";
+import { usePauseOffscreen } from "@/components/motion/usePauseOffscreen";
+import { buttonClasses } from "@/components/ui/button-classes";
+import { reportUnlessChunkLoad } from "@/lib/chunk-load";
 import { useHydrated } from "@/lib/use-hydrated";
 import { StateMark } from "./StateMark";
 
@@ -15,6 +18,10 @@ function digestOf(error: unknown): string | null {
  * The page an `error.tsx` shows (P0-12, C-04): a generic line and the error's reference, never the error's
  * own text (it can carry internals). A server error is already logged and sent to Sentry under its digest;
  * one thrown in the browser is handed to `reportError`, which the browser Sentry handler picks up.
+ *
+ * Every page carries this component (the root `error.tsx`), so its button is a plain one in the molten classes with
+ * the press alone, and the ripple, lean and sparks are attached once their code has loaded (P5-14). Without that code
+ * (offline is a likely reason to be here) the button still presses and tries again.
  */
 export function RouteError({
   error,
@@ -30,6 +37,22 @@ export function RouteError({
   useEffect(() => {
     if (digest === null && typeof reportError === "function") reportError(error);
   }, [error, digest]);
+  const button = useRef<HTMLButtonElement>(null);
+  usePressDown(button);
+  usePauseOffscreen(button);
+  useEffect(() => {
+    let stop: (() => void) | null = null;
+    let live = true;
+    import("@/components/motion/molten-press")
+      .then(({ moltenPress }) => {
+        if (live && button.current) stop = moltenPress(button.current);
+      })
+      .catch(reportUnlessChunkLoad);
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
   return (
     <Tag
       {...(Tag === "main" ? { id: "main" } : {})}
@@ -45,9 +68,15 @@ export function RouteError({
         </p>
       </div>
       {/* A client handler: disabled until hydrated so an early press isn't lost (C-20). */}
-      <Button className="mt-2" disabled={!hydrated} onClick={retry}>
-        Try again
-      </Button>
+      <button
+        ref={button}
+        type="button"
+        className={buttonClasses({ className: "mt-2" })}
+        disabled={!hydrated}
+        onClick={retry}
+      >
+        <span className="m-txt">Try again</span>
+      </button>
       {digest ? (
         <p className="text-small text-ink-2 [overflow-wrap:anywhere]">
           Reference: <span data-error-digest>{digest}</span>
