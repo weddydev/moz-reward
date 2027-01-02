@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 12:08 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 12:26 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -22,8 +22,8 @@ Rules (gates are defined once, in TESTING §4):
 
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
-| A | **P5-12 G**, 7.7 | Production opens to the private list: security check passed, tests running | 13:00 |
-| A | **P5-14 a** | Lane A's last code release: **built**, last review running; its tests start with lane B's new commit, both land as one | 14:30 on staging |
+| A | **P5-12 G**, 7.7 | Production is being opened (`v0.1.5`, started 12:26), then the proof that strangers stay out | 12:45 |
+| A | **P5-14 a** | The joined last release of both lanes: reviewed, every page under its size limit, push check then tests | 14:00 on staging |
 | B | **P5-14 a** | Lane B's last code release (lane A's opening commit is in it): being pushed, then CI and the full check | 14:00 on staging |
 | B | **P5-12 K** | A helper prepares the rebuild from the real backup (H-156) | 14:00 |
 | B | **P5-12 J** | Prepared: staging scan and key change (H-78, H-104), runs after P5-14 a | 15:00 |
