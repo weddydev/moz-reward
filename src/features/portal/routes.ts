@@ -619,6 +619,15 @@ export const isAppealPath = (pathname: string): boolean =>
 export const customerNav = (marketOn: boolean): readonly CustomerRoute[] =>
   navFor("customer", null).filter((r) => marketOn || !isMarketPath(r.path));
 
+/** A page outside its nav item's own path, and that item (`navParent`). */
+export type NavChild = { path: string; navParent: string };
+
+/** The customer pages `activeItem` can't place by their path alone (a shop, its vault, the game → Wallet). */
+export const CUSTOMER_NAV_CHILDREN: readonly NavChild[] = PORTAL_ROUTES.flatMap(
+  ({ path, navParent }) =>
+    navParent && !path.startsWith(`${navParent}/`) ? [{ path, navParent }] : [],
+);
+
 /**
  * The route a pathname belongs to, for the active nav state: the longest route path that equals it or is a
  * parent segment of it. A portal root (`/dashboard`, `/admin`) matches only itself, or every page under it
