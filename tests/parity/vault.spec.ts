@@ -43,6 +43,35 @@ async function until(page: Page, what: string, test: () => boolean): Promise<voi
 }
 
 /**
+ * Waits until the page has answered its view observers for where it is scrolled now. An IntersectionObserver is
+ * answered only when the page draws a frame, and CI's Linux WebKit can go seconds without one (KI-10), so a time
+ * limit from the scroll measures the runner, not the page (KI-505). An observer added now is answered in the next
+ * drawn frame, after the page's own older ones; no frame at all ends in the test's own time limit.
+ */
+async function viewAnswered(page: Page, ingot: string): Promise<void> {
+  await page.evaluate(
+    (sel) =>
+      new Promise<void>((done, fail) => {
+        const el = document.querySelector(sel);
+        if (!el) {
+          fail(new Error(`no ingot: ${sel}`));
+          return;
+        }
+        const io = new IntersectionObserver(
+          (entries) => {
+            io.disconnect();
+            if (entries.some((e) => e.isIntersecting)) done();
+            else fail(new Error(`a frame was drawn with the ingot out of view: ${sel}`));
+          },
+          { threshold: 0.45 },
+        );
+        io.observe(el);
+      }),
+    ingot,
+  );
+}
+
+/**
  * Both pages, the same page-clock time. The clock belongs to the browser context, which both pages share: it runs
  * once per context (once per page ran it twice, so "500 ms into the pour" was 1,000 ms on both).
  */
@@ -150,6 +179,8 @@ test.describe("[PD-10] Gold Vault parity", () => {
 
       // Rest: scrolled into view, the first-view pour (200 ms + 900 ms) and its glint run out.
       for (const p of both) await capture(p, "vault");
+      await viewAnswered(ref, "#ingot");
+      await viewAnswered(page, '[data-parity="vault"] .ingot-pour');
       await until(
         ref,
         "the reference's pour starts empty",
