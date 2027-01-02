@@ -386,7 +386,7 @@ describe("[P0-15] deploy env files", () => {
     expect(production.get("BACKUPS_ENABLED")).toBe("true");
   });
 
-  it("[P5-12] SYNTHETIC_ENABLED reaches the worker only; staging sets it, production leaves it off", () => {
+  it("[P5-12] SYNTHETIC_ENABLED reaches the worker only; both files set it", () => {
     const withFlag = parseConfig("APP_URL=https://staging.example.com\nSYNTHETIC_ENABLED=true");
     expect(buildEnv("staging", "worker", withFlag, fullSecrets())).toMatch(
       /^SYNTHETIC_ENABLED=true$/m,
@@ -398,7 +398,10 @@ describe("[P0-15] deploy env files", () => {
     const read = (env: string) =>
       parseConfig(readFileSync(path.join(root, "infra", "deploy", `${env}.env`), "utf8"));
     expect(read("staging").get("SYNTHETIC_ENABLED")).toBe("true");
-    expect(read("production").get("SYNTHETIC_ENABLED")).not.toBe("true");
+    // 7.7: without the checks an open production would go unwatched; behind the maintenance page they skip by themselves.
+    expect(read("production").get("SYNTHETIC_ENABLED")).toBe("true");
+    // Caddy shows the page for exactly "on": any other spelling would open the app.
+    expect(read("production").get("MAINTENANCE")).toMatch(/^(on|off)$/);
   });
 
   describe("[P5-14] W3: the lock on production (docs/plans/private-production.md §4)", () => {
