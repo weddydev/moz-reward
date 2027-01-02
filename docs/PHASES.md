@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 11:55 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 11:58 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -24,7 +24,8 @@ Rules (gates are defined once, in TESTING §4):
 |---|---|---|---|
 | A | **P5-12 G**, 7.7 | Production opens to the private list: security check passed, tests running | 13:00 |
 | A | **P5-14 a** | Lane A's last code release: page sizes, loading time, the gate's own settings | 14:45 |
-| B | **P5-14 a** | Lane B's last code release, one release with everything in it: both faults are fixed, last test repeat, then push, CI and the full check | 14:00 on staging |
+| B | **P5-14 a** | Lane B's last code release (lane A's opening commit is in it): being pushed, then CI and the full check | 14:00 on staging |
+| B | **P5-12 K**, **P5-12 J** | Two helpers prepare the rebuild from the real backup (H-156) and the staging scan with the key change (H-78, H-104) | 15:00 |
 
 ### 2. What is left to close phase 5, in order
 
