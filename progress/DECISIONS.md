@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-02 — Six answers by talha.syed (19:12): the close of phase 5, and `v0.1.6`
+Decision: (1) three criteria that only the launch can meet move to the launch list (S-03) and no longer hold P5-12, P5-13 and P5-14: Backblaze out of our records (C-41, 21 Jan), the private repository (C-43), Google Play (C-317). (2) The emergency admin moves to the client on the day of the handover (S-05, T-26, C-234). (3) No iPhone now: the iPhone checks of P5-11 (C-208, VoiceOver, C-114's scan) move to the launch day's real iPhone step. (4) HSTS preload for `mozrewards.com`: not before the launch; talha.syed left it to us (row 7.1 stays deferred). (5) The gate's live mail step counts as met in part: both providers delivered a real mail from production on 1 Jan, through a script; the exact `test:live` runs with Mailjet (H-153 part 2), and the phase may close before it. (6) **Yes to `v0.1.6` (`cbac5b7dc`) on production tonight, if the gate's local part passes, without waiting for the visitors run on staging** (that run stays due, 3 Jan before 14:30).
+Why: the phase couldn't close before the launch; the release has run on staging since 14:19. Limits: (6) holds for this commit only; a failed gate or a fix means a new question. Undo: a new answer.
+
 ## 2027-01-02 — CodeQL: the 30 alerts since 16 December (lane A, autopilot; RUNBOOK §50)
 Decision: all 30 dismissed with a reason, none true: 21 "used in tests"; 8 "false positive" in developer tools on our laptops (`context-size`, `signals-hook`, `twa`, `load-restart`, `load-target`, `rehearsal`); and, looked at on its own, `src/server/ops/route-stats.ts:85` (file race): a fixed log path written by our own Caddy, at worst one statistics reading is off.
 Why: the rule of 16 Dec (KI-270); SECURITY 13.4 wants no unresolved High. Undo: reopen the alert in Security → Code scanning.

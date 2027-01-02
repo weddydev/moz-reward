@@ -40,7 +40,7 @@
 | P5-12 I | DMARC: `mail.` is at `p=none`, the main domain has no record; the plan wants `p=quarantine` and a record | Badshah for the DNS | `docs/plans/p5-12.md` step I |
 | IC-5 | Is a UK invoice PDF the same as before the change? Only same-code runs are compared | today | `invoice-pdf.test.ts:140` |
 | P5-14 c | Final gate, local part | running since 15:19 | `tail ~/moz-night/gate-phase.log` |
-| P5-14 | `v0.1.6` on production | gate green, talha.syed's yes | `~/moz-night/p5-close-2027-01-02/6-production-release.md` |
+| P5-14 | `v0.1.6` on production | the gate's local part green; talha.syed's yes is there (2 Jan) | `~/moz-night/p5-close-2027-01-02/6-production-release.md` |
 | P5-14 | Demo video, release note, RELEASE_CANDIDATE finished | the gate | drafts 5a, 5b in the same folder |
 | P5-D | `ci:usage`, `docker:tidy`, causes of the red scheduled runs | the gate (Docker) | `10-scheduled-runs.md` there |
 
@@ -55,8 +55,7 @@
 
 | Step | What | Waits for |
 |---|---|---|
-| all | The questions in §5; question 21 (GitHub Pro; C-238, C-43) | today |
-| P5-14 | Yes to `v0.1.6` on production | the gate |
+| all | Question 21 (GitHub Pro; C-238) | today |
 | P5-14 | Assurance statement signed (C-231, RELEASE_CANDIDATE §3) | H-78 |
 | P5 | Sign-off of the phase | everything above |
 
@@ -81,10 +80,6 @@
 | Criterion 6 (P5-12) | 2 Jan, 18:52 IST, production, staging and the website running: 2.7 of 16 GB used, 13.3 GB available, swap 0 used and never touched since the start 33 hours before; every container below 52% of its limit; 20 containers, 0 restarts, none killed for memory |
 | P5-14 b, the one flaky test | `vault.spec.ts:181`: test timing, no product fault found. The runner's WebKit drew no frames for seconds after each resize, and three scrolls waited 20 of 38 s for them (trace of run 53278573985). Fixed in the spec, KI-510, on `wip/fu-A-fix1-small` `df3eb911f`; tests only, so the candidate stays. Not measured on a real iPhone |
 
-## 5. Questions for talha.syed (not answered anywhere yet)
+## 5. Questions for talha.syed: all answered 2 Jan 2027, 19:12 (DECISIONS "Six answers")
 
-1. Three criteria can only be met at the launch: Backblaze out of our records (P5-12, 21 Jan), the private repository (P5-13), Google Play (P5-14). May these tasks be ticked with the three on the launch list (C-41, C-43, C-317 to S-03)? **Recommended: yes.** Your answers so far name the temporary lines, not these criteria.
-2. T-26: which date for the emergency admin's move to the client? **Recommended: the day of the handover (S-05).**
-3. If no iPhone can be had now: do the iPhone checks of P5-11 (C-208, VoiceOver) move to the launch day, whose step 7 needs a real iPhone anyway? **Recommended: yes;** the last iPhone round was 13 and 14 Dec, on older code.
-4. Put `mozrewards.com` on the browsers' fixed HTTPS list (preload, row 7.1)? It covers the website and every other subdomain and is slow to undo. **Recommended: not before the launch;** the app already sends the header.
-5. The gate's live mail test (`test:live --require-all`, C-223): both providers delivered a real mail from production on 1 Jan, but through a script, not through our own mail code. May the phase close with that, and the exact test follow with Mailjet (H-153 part 2), which replaces Brevo anyway? **Recommended: yes;** otherwise Badshah makes two throwaway keys (10 min).
+1. Backblaze, the private repository and Google Play go to the launch list: **yes**. 2. T-26's date: **the day of the handover**. 3. The iPhone checks move to the launch day: **yes**. 4. HSTS preload: **not before the launch**. 5. The live mail test counts as met in part, the exact one follows with Mailjet: **yes**. And `v0.1.6` on production tonight if the gate's local part passes: **yes**, without waiting for the visitors run.

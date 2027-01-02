@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 18:57 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 19:12 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -45,7 +45,7 @@ Rules (gates are defined once, in TESTING §4):
 | 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⏳ can start now | Badshah, B | today 15:00 |
 | 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ trial passed 14:54, the real run can start now | Badshah, B | today |
 | 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | 🔵 what is left, by person: `docs/plans/p5-close.md`; preparation since 15:18 (proof lists, reviews, drafts, production release plan), until about 16:00; the close itself last | A, B | 3 Jan |
-| | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ plan ready; after the gate and talha.syed's yes | A | today or 3 Jan |
+| | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ talha.syed's yes is there; starts when the gate has passed | A | tonight, about 20:45 |
 | | P5-14 | Temporary choices that still block: T-5 (old certificate files, with question 21), T-20 (H-157) | ⏳ T-20 can be done now; T-36 (Google's three links, H-28b) ✅ 2 Jan | Badshah, A, talha.syed | 3 Jan |
 | | P5-14 c | The gate's staging part: 200 made-up visitors for 5 minutes | ⏳ prepared; talha.syed's yes is there, Badshah's yes in B's chat is missing (asked 15:31) | B, Badshah | 3 Jan, before 14:30 |
 | 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 3 Jan |

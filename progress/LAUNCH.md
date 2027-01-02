@@ -73,11 +73,13 @@ From `docs/plans/p5-close.md` §1, row 1. They can only close at the launch or t
 | T-1, last step | The old backup provider | its account is closed on 21 Jan, and the records and privacy policy no longer name it | on this list since 2 Jan |
 | T-2 | The repository is public | step 4 | on this list since 2 Jan |
 | T-24 | The Market runs with draft rules | the solicitor's approval (H-74) | on this list since 2 Jan |
-| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (§5, question 2 of the same plan) | on this list since 2 Jan |
+| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, its date is agreed: the day of the handover (talha.syed, 2 Jan) | on this list since 2 Jan |
 | T-28 | Production is closed to strangers | steps 5 and 14 | on this list since 2 Jan |
 | T-29 | Our own prices outside the UK, and the privacy contact | the client's written answer | on this list since 2 Jan |
 | T-27 | Staging has most of the daily emails | the launch values in both environment files are switched on, after T-35 | on this list since 2 Jan (question 23) |
 | T-34 | The one-off tool that would move demo shops | the client's yes to fresh demo shops (H-99, P6-01), then the tool is removed | on this list since 2 Jan (question 23) |
 | T-35 | The backup email provider tracks links | Mailjet has approved our account, its test mail arrived and it has replaced Brevo | on this list since 2 Jan (question 23) |
+
+**Criteria of phase 5 that close here too (talha.syed, 2 Jan 2027, DECISIONS "Six answers" (1), (3)):** C-41, Backblaze out of our records (with T-1) · C-43, the private repository (with T-2) · C-317, the Google Play part (H-12, H-125) · the iPhone checks: push on an installed iPhone, the guide before "Add to Home Screen", VoiceOver, a scan with the camera (C-208, C-114). The launch can't be signed off while one is open.
 
 **For the sign-off:** T-26 closes after the launch and T-28 on the day after it, so T-26 needs its agreed date (the handover, S-05) and T-28 its steps in §2.
