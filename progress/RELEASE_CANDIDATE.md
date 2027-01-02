@@ -19,7 +19,7 @@ The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are n
 | Gate | Result | Proof, or what is missing | Who |
 |---|---|---|---|
 | Final gate, `pnpm gate:phase`, local part | **Running** since 2 Jan, 15:19 | No verdict yet; it takes 4 to 5 hours. A rehearsal that morning, on older code, showed 16 of 39 pages too big or too slow; they were changed before the candidate | Claude A |
-| Final gate, staging part (short load check, outside scan, points and ledger add up) | **Open** | Not started; needs a yes for the time on staging | talha.syed, then Claude A and Badshah |
+| Final gate, staging part (short load check, outside scan, points and ledger add up) | **Open** | talha.syed's yes is there (2 Jan): 200 made-up visitors for 5 minutes, today; the rollback was shown in the night to 2 Jan | Claude B, Badshah |
 | Full test run in five browsers | **Running** since 2 Jan, 15:13 | Run 53278573985, no result yet. The last full run (53217024922, older code) had no failed test, but 3 that passed only on a second try, so it counted as failed; those were fixed since | Claude A |
 | CI on the candidate | Passed | Branch run 53269928075 and main run 53273577576, both green | – |
 | Code review | **Partly open** | The last release (`d5b9082d5` to `cbac5b7dc`): no serious finding, 4 small ones. Older code since 21 Dec has no recorded code review for most parts; it is being read now and is not finished | Claude A |
@@ -28,12 +28,12 @@ The day-by-day state is in [`docs/PHASES.md`](../docs/PHASES.md) "Where we are n
 | Compliance rules (P5-06) | **Partly open** | 125 rules: 116 met, 6 deferred to the client or solicitor, 3 open ([`COMPLIANCE_REPORT.md`](../docs/COMPLIANCE_REPORT.md)) | talha.syed brings the answers; Claude A |
 | Performance (P5-08) | **To be measured again** in the final gate | Dec 2026, 13 routes: largest paint at most 2.06 s, layout shift 0.000. On the candidate all 39 pages are within their size limits (SESSION_LOG 2 Jan, 14:20); some of those limits are above the first budget, with the human's yes | Claude A |
 | Accessibility (P5-09) | Passed in Dec 2026, **partly open** | Automated checks on every route; TalkBack on Android heard by a person, 25 Dec (H-127). **Open:** VoiceOver on an iPhone | Badshah, if an iPhone can be had |
-| Load (P5-11) | **Not done, by decision** | talha.syed, 30 Dec 2026: no large load test before launch. The last short load run, on staging on 8 Dec, missed its targets on an overloaded server. Load numbers are a guide, not a gate (human, 8 Dec). **So nobody has measured the launch size of 200 shops and 50,000 members on production.** Open: whether the smaller check, a load on staging beside production, is skipped too (question 25) | talha.syed |
+| Load (P5-11) | **Not done, by decision** | talha.syed, 30 Dec 2026: no large load test before launch. The last short load run, on staging on 8 Dec, missed its targets on an overloaded server. Load numbers are a guide, not a gate (human, 8 Dec). **So nobody has measured the launch size of 200 shops and 50,000 members on production.** The smaller check, a load on staging beside production, is skipped too (talha.syed, 2 Jan) | – |
 | Phones (P5-11) | **Partly open** | Android walked on staging, 29 Dec; iPhone last on 13 and 14 Dec, before this code. **Open:** one sitting on production, with notifications, once it runs the candidate | Badshah |
 | Countries (IC-5, IC-7) | **Partly open** | One journey per country (Saudi Arabia, India, Pakistan) is in the green CI. **Open:** a signed-in look on staging and a walk on a real phone (H-150) | Badshah |
 | Backups (P5-12) | Restore proven | Production's first backup restored twice on a laptop, the newest copy and a chosen point in time, every check passed (H-147, 1 Jan). **Open:** the restore check seen on production's System page | Badshah |
 | Full rebuild on a new server (P5-12) | **Open** | A trial with made-up data passed on 2 Jan: rebuilt in 22 min 20 s, 31 seconds of data lost. The run with the real backup can start now (H-156). **Until then the targets "back within 2 hours, at most 5 minutes of data lost" are not proven** | Badshah, Claude B |
-| Alerts (P5-12) | **Partly open** | One test alert from production arrived in both inboxes (1 Jan, seen 2 Jan). **Open:** the other alerts seen once; the uptime monitors on both phones (H-158); whether the monthly look at the error allowance is enough for now (question 26) | Badshah, Claude B; talha.syed for question 26 |
+| Alerts (P5-12) | **Partly open** | One test alert from production arrived in both inboxes (1 Jan, seen 2 Jan). **Open:** the other alerts seen once; the uptime monitors on both phones (H-158); an automatic warning for the error allowance, by 9 Jan; until then it is read by hand | Badshah, Claude B; Claude A for the warning |
 | Admins on production (P5-12) | **Partly open** | The emergency admin was made on 2 Jan, 12:35. **Open:** its first sign-in, and the two real admins' invites (H-105) | Badshah, Claude B |
 | Rollback (P5-13) | Proven behind the maintenance page | Release to production 3 min 36 s, back to the older version 41 s, forward again 42 s, 1 Jan (runs 53172513097, 53173773734, 53174381054) | – |
 | A release without green CI is refused (P5-13) | Proven on staging and by a test | GitHub refused one on 15 Nov 2026 (run 43735061182); a test runs today's check. Never tried on production itself | – |
@@ -80,7 +80,7 @@ We recommend the Cyber Essentials certificate to the client.
 
 ## 5. Deferred
 
-**Temporary choices still open** in [`TEMPORARY.md`](TEMPORARY.md): 13.
+**Temporary choices still open** in [`TEMPORARY.md`](TEMPORARY.md): 12.
 
 On the launch list ([`LAUNCH.md`](LAUNCH.md) §3, talha.syed's yes of 2 Jan). They don't block P5-14, but the launch can't be signed off while one is open:
 
@@ -92,17 +92,16 @@ On the launch list ([`LAUNCH.md`](LAUNCH.md) §3, talha.syed's yes of 2 Jan). Th
 | T-26 | The emergency admin moves to the client at the handover; **the date isn't written down yet** | talha.syed |
 | T-28 | Production opens to everybody | talha.syed |
 | T-29 | Prices outside the UK and the privacy contact | the client, through talha.syed |
+| T-27 | How the daily emails are split between staging and production; waits for the new provider | talha.syed |
+| T-34 | The tool that would move demo shops; waits for the client (H-99) | talha.syed |
+| T-35 | The new backup email provider | talha.syed; Badshah for the account |
 
 **These still block P5-14:**
 
 | Line | What is left | Who |
 |---|---|---|
 | T-5 | Old certificate files and their two stored copies, no longer used, are deleted | Claude A, then Badshah |
-| T-11 | Staging's old site login, no longer in use: close the line, or renew it (question 24) | talha.syed |
 | T-20 | The two weekly scan results are read (H-157) | Badshah |
-| T-27 | How the daily emails are split between staging and production; waits for the new provider. Onto the launch list? (question 23) | talha.syed |
-| T-34 | The tool that would move demo shops; waits for the client (H-99). Onto the launch list? (question 23) | talha.syed |
-| T-35 | The new backup email provider. Onto the launch list? (question 23) | talha.syed; Badshah for the account |
 | T-36 | Google's three links (H-28b) | Badshah |
 
 **After launch:** the "after launch" lines of [`FOLLOWUPS.md`](FOLLOWUPS.md) (Claude A and B).

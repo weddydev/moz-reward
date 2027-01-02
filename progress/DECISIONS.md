@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-02 — Five answers by talha.syed (15:26), questions 23 to 26 and the visitors test
+Decision: (1) T-27, T-34 and T-35 join the launch list; T-11 is closed. (2) P5-12 criterion 6: no load on staging beside production; Claude looks at memory and swap with both running normally. (3) P5-12 criterion 3: the automatic warning for a month's error allowance used up too fast may wait 7 days only: built by 9 Jan 2027, read by hand until then (RUNBOOK §59). (4) The gate's staging part: timing left to Claude, "fast". Claude: visitors only (200 made-up visitors, 5 minutes, no second rollback, C-222 showed it last night), by lane B today right after C-327's deploy, before 17:00 IST (late morning in the UK); later than that, on 3 Jan before 14:30 IST. Stop at once if staging slows down or shows errors.
+Why: (1) can't close before the launch or the client; (2) many tests are done, the large load test was dropped on 30 Dec; (4) the shops are quiet then. Undo: a new answer.
+
 ## 2027-01-02 — Four answers by talha.syed (11:41): launch list, staging stays, UK midnight abroad, production opens
 Decision: (1) lines that only the launch or the client can close (T-1's last step, T-2, T-24, T-26, T-28, T-29) move to `progress/LAUNCH.md` §3 and no longer block P5-14; the launch can't be signed off while one is open. (2) Staging stays as it is, as the client's demo: no reset, nothing deleted, `DEMO_MODE` stays there; T-23, T-32 and T-33 are closed. (3) Shops abroad keep UK midnight for daily limits, streaks and expiry; T-31 is closed. (4) Production opens to the private list today (step 7.7).
 Why: the phase couldn't close before the launch and the launch not before the phase; the 28 Dec rule on staging already said so; changing 69 files for (3) brings more risk than use. Undo: (4) `docs/plans/production-open.md` "Undo"; the others by a new answer.

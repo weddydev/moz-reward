@@ -76,5 +76,8 @@ From `docs/plans/p5-close.md` §1, row 1. They can only close at the launch or t
 | T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (row 5 of the same plan) | on this list since 2 Jan |
 | T-28 | Production is closed to strangers | steps 5 and 14 | on this list since 2 Jan |
 | T-29 | Our own prices outside the UK, and the privacy contact | the client's written answer | on this list since 2 Jan |
+| T-27 | Staging has most of the daily emails | the launch values in both environment files are switched on, after T-35 | on this list since 2 Jan (question 23) |
+| T-34 | The one-off tool that would move demo shops | the client's yes to fresh demo shops (H-99, P6-01), then the tool is removed | on this list since 2 Jan (question 23) |
+| T-35 | The backup email provider tracks links | Mailjet has approved our account, its test mail arrived and it has replaced Brevo | on this list since 2 Jan (question 23) |
 
 **For the sign-off:** T-26 closes after the launch and T-28 on the day after it, so T-26 needs its agreed date (the handover, S-05) and T-28 its steps in §2.

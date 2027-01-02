@@ -4,6 +4,13 @@
 - The gate's local part ended by the restart in `test-int`, no verdict; it begins again once the Mac is on its charger (`~/moz-night/gate-when-powered.sh`).
 - Five read-only helpers planned with talha.syed, started twice, stopped for the restart, no result: `~/moz-night/p5-close-2027-01-02/BRIEFS.md`.
 
+## 2027-01-02 (15:26 IST) — lane A — preparation of the P5 close, by helpers, reading only
+
+- Proof lists P5-11 to P5-14, IC-5, IC-7 and the closes: 24 of 66 items proven in the second, 6 criteria of P5-12 missing; open items in PHASES, HUMAN_TASKS and RELEASE_CANDIDATE.
+- `d5b9082d5..cbac5b7dc`: security and code review without BLOCK, HIGH or MEDIUM. `4cb3fc212..d5b9082d5`: code review of most of it, 0 BLOCK, 0 HIGH, 1 MEDIUM (scanner), rest LOW; unread files named in PROGRESS.
+- `UAT.md` (13 steps) and `RELEASE_CANDIDATE.md` rewritten; production release plan, release note and demo script as drafts in `~/moz-night/p5-close-2027-01-02/`.
+- talha.syed's five answers: DECISIONS 2 Jan "Five answers". Gate's local part running since 15:19.
+
 ## 2027-01-02 (14:20 IST) — lane A — P5-12 G and F, P5-14 a done
 
 - P5-12 G 7.7: `v0.1.5` = `d5b9082d5` (CI 53259502685, Deploy 53263004062) opened production to the private list 12:31; 63 checks passed, the Market there is off by default.
