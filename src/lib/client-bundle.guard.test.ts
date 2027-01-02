@@ -70,4 +70,15 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
     ];
     expect(reached.filter((f) => kept.includes(f))).toEqual([]);
   });
+
+  // The root layout is in every page: with DEMO_MODE off (production) none of them ships the demo's notice.
+  it("[P5-14] the root layout doesn't reach the demo notice, which only DEMO_MODE shows", () => {
+    const reached = filesReached(ROOT, path.join(SRC, "app/layout.tsx"));
+    expect(reached).toContain("src/features/demo/DemoNoticeLoader.tsx");
+    expect(
+      reached.filter((f) =>
+        ["src/features/demo/DemoNotice.tsx", "src/lib/demo-notice.ts"].includes(f),
+      ),
+    ).toEqual([]);
+  });
 });
