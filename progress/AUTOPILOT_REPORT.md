@@ -34,7 +34,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
 - **Needs you first: one click for production's `v0.1.4`** (lane B's important security fix and the whole night; page stays closed). Then Badshah's 10-minute GitHub key (H-149), then the page opens to the private list; the order is in `docs/plans/production-open.md`
 - **Live on staging since last night: six releases, three of each lane**; the "before launch" list is down to your decisions, Badshah's tasks and lane B's last sweep
-- **The full browser test run has no real failure** (about 4,100 tests, five browsers). Plan: both lanes stop changing code about 13:00, then the final gate
+- **The full browser test run has no real failure** (about 4,100 tests, five browsers). **But a rehearsal of the final gate this morning showed that it would still fail:** customer pages have grown over their size limits and the start page's large text comes late (3.3 s, limit 2.5). Nothing is broken; both are being fixed, then comes the gate (5 to 7 hours), so this evening or tomorrow
 - Our next release goes live inside lane B's (it holds ours unchanged); nothing else of ours is in work
 ### Done
 - Before the run, same evening: the server's deploy and backup scripts updated and checked; two test mails sent from production, one per provider, both accepted
