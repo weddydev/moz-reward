@@ -1,5 +1,5 @@
 import { WipeStage } from "@/components/motion/WipeStage";
-import { InstallGuide } from "@/features/install/InstallGuide";
+import { ShellInstallGuide } from "@/features/install/ShellInstallGuide";
 import { OfflineWarmup } from "@/features/pwa/OfflineWarmup";
 import { PortalShell } from "./PortalShell";
 import { CUSTOMER_NAV_CHILDREN, type PortalRoute } from "./routes";
@@ -29,7 +29,7 @@ export function CustomerShell({
       extras={
         <>
           {chrome.signedIn ? <OfflineWarmup /> : null}
-          <InstallGuide />
+          <ShellInstallGuide />
         </>
       }
     >
