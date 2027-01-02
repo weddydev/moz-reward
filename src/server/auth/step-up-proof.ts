@@ -10,7 +10,7 @@ import { NO_AUTHENTICATOR_MESSAGE, type StepUpTarget, stepUpWithTotp } from "./s
  * - `{ passkey: "options" }` → `{ passkeyOptions }`: a challenge bound to this session, purpose and exact target.
  * - `{ passkey: assertion }` → the assertion is checked against that challenge; `{ confirmed: true }`.
  * Errors are the verifiers' own (VALIDATION, FORBIDDEN, RATE_LIMITED, UNAVAILABLE). `noAuthenticator` replaces the
- * TOTP verifier's "no authenticator" message (which names exports) with the page's own wording, still FORBIDDEN.
+ * TOTP verifier's "no authenticator" message (which names no task) with the page's own wording, still FORBIDDEN.
  */
 export async function stepUp(input: {
   target: StepUpTarget;

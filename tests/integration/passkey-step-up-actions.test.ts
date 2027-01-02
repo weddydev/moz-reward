@@ -225,6 +225,25 @@ describe("[P5-07] every step-up action takes a passkey (plan row 6, MED-8)", () 
     expect(await consumeStepUp({ ...target, purpose: "staff-reveal" })).toBe(true);
   });
 
+  it("[P5-14] a code from an owner with no authenticator app: the message names no other task (an export)", async () => {
+    const { p, shopId } = await shopOwner();
+    const security = await import("@/features/auth/passkey-actions");
+    const answers: Result[] = await runAsPrincipal(p, async () => [
+      await staff.stepUpForTeamAction({ shopId, purpose: "staff-role", code: "123456" }),
+      await security.stepUpForPasskeyAddAction({ code: "123456" }),
+    ]);
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        ok: false,
+        error: {
+          code: "FORBIDDEN",
+          message:
+            "This needs an authenticator app on your account. Add one in Security settings, then try again.",
+        },
+      });
+    }
+  });
+
   it("exactly one proof: a code and a passkey together, or neither, is VALIDATION on the code field", async () => {
     const { p } = await adminOwner();
     for (const proof of [{ code: "123456", passkey: "options" }, {}]) {
