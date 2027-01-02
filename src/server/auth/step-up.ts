@@ -368,6 +368,20 @@ export async function storeStepUpGrant(target: StepUpTarget): Promise<void> {
 }
 
 /**
+ * Whether a grant for `target` is waiting, without using it up or changing how long it lasts (P5-14). It never
+ * authorises anything: another call may use the grant up a moment later. It only lets a caller refuse a try without a
+ * code before counting a limit; the action itself still needs `consumeStepUp`. Redis unavailable → UNAVAILABLE.
+ */
+export async function hasStepUp(target: StepUpTarget): Promise<boolean> {
+  try {
+    return (await limiterRedis().exists(grantKey(target))) === 1;
+  } catch (err) {
+    log().warn({ err }, "step-up grant look failed: redis unavailable");
+    throw new AppError("UNAVAILABLE");
+  }
+}
+
+/**
  * Uses up the grant for `target` (GETDEL: a second use finds none). False = no grant (never given, expired,
  * used, or another session's). Redis unavailable → UNAVAILABLE (never treated as granted).
  */

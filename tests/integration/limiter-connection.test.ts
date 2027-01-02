@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newId } from "@/lib/id";
 import { AttemptGuardUnavailable, reserveAttempt } from "@/server/auth/attempt-guard";
-import { consumeStepUp, storeStepUpGrant } from "@/server/auth/step-up";
+import { consumeStepUp, hasStepUp, storeStepUpGrant } from "@/server/auth/step-up";
 import { env } from "@/server/env";
 import {
   COMMAND_BACKSTOP_MS,
@@ -251,9 +251,11 @@ describe("[P5-07] every limiter caller: stalled loop → normal answer; Redis er
     const conn = limiterRedis();
     vi.spyOn(conn, "set").mockImplementation(timedOut);
     vi.spyOn(conn, "getdel").mockImplementation(timedOut);
+    vi.spyOn(conn, "exists").mockImplementation(timedOut);
     vi.spyOn(conn, "eval").mockImplementation(timedOut);
     await expect(storeStepUpGrant(grant())).rejects.toMatchObject({ code: "UNAVAILABLE" });
     await expect(consumeStepUp(grant())).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(hasStepUp(grant())).rejects.toMatchObject({ code: "UNAVAILABLE" });
     await expect(takeDailyDraft(newId(), 5)).rejects.toMatchObject({ code: "UNAVAILABLE" });
     await expect(claimFileRetry(customer(newId()), "pdf/receipt", newId())).rejects.toMatchObject({
       code: "UNAVAILABLE",

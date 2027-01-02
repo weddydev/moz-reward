@@ -29,7 +29,7 @@ export function ResendOwnerInvite({ applicationId }: { applicationId: string }):
       // Offline or a server error (CR-M1): say so instead of an unhandled rejection.
       toast(networkErrorMessage(), "error");
     } finally {
-      // The code is used up either way: a retry starts with a new one.
+      // A retry always asks for a code again, though after a refusal the last one may still count for this shop (5 min).
       setConfirming(false);
     }
   };
