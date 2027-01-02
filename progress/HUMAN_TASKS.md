@@ -25,7 +25,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 
 | # | Task | What | Time | Step it closes |
 |---|---|---|---|---|
-| 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one; remove the "Disposable vape bundle" from staging's Market as admin | 45 min | IC-5, IC-7 |
+| 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one; remove the "Disposable vape bundle" from staging's Market as admin. **Also (C-327, 2 min):** as admin owner on staging, `/admin/content` → "Google Play reviewers" → turn on "Reviewers can sign in", tell your Claude "on"; it signs in once as the reviewer, then you turn it off again | 45 min | IC-5, IC-7 |
 | 2 | **H-158** | UptimeRobot: make production's three monitors now and leave them **paused** | 10 min | P5-12 I |
 | 3 | **H-155** | Two real test mails (Resend and today's backup provider); your Claude gives the command | 10 min | P5-14 c |
 | 4 | **H-156** | Rebuild a server from production's real backup; your Claude prepares it, you type the passphrase | 10 min of yours | P5-12 K |
