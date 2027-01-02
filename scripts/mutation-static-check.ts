@@ -19,7 +19,14 @@ import os, { constants as osConstants } from "node:os";
 import path from "node:path";
 import { isDirectRun } from "../src/lib/is-direct-run";
 import strykerConfig from "../stryker.config.mjs";
-import { changedSince, LAST_PHASE_GATE, modulesToMutate, unscored } from "./lib/mutation-scope";
+import {
+  changedSince,
+  LAST_PHASE_GATE,
+  listedAt,
+  modulesToMutate,
+  skippedNote,
+  unscored,
+} from "./lib/mutation-scope";
 
 type Position = { line: number; column: number };
 export type Mutant = {
@@ -236,10 +243,15 @@ async function main(): Promise<void> {
   if (args.includes("--stryker")) {
     const listed = strykerConfig.mutate;
     const all = args.includes("--all");
-    asked = modulesToMutate(listed, all ? listed : changedSince(LAST_PHASE_GATE.commit));
+    const gate = LAST_PHASE_GATE.commit;
+    asked = all
+      ? modulesToMutate(listed, listed, listed)
+      : modulesToMutate(listed, changedSince(gate), listedAt(gate));
     console.warn(
       `[mutation] ${String(asked.length)} of ${String(listed.length)} rules modules${all ? "" : ` changed since ${LAST_PHASE_GATE.task} (${LAST_PHASE_GATE.commit.slice(0, 9)})`}: ${asked.join(", ") || "nothing to run"}`,
     );
+    const skipped = skippedNote(listed, asked);
+    if (skipped !== null) console.warn(skipped);
     if (asked.length === 0 || !runStryker(reportPath, asked)) return;
   }
   const report = extractReport(readFileSync(reportPath, "utf8"));

@@ -427,6 +427,53 @@ describe("[PD-09] gateSceneScript (inlined after the gate markup)", () => {
     expect(readCalls).toBe(1);
   });
 
+  it("[P5-14] the face is decided 1,200 ms into the gate's own time, never before (before the coin shows)", () => {
+    // The gate's second frame comes 35 ms in: the timer must take that off, not count 1,200 ms from the script.
+    let now = 0;
+    const timers: Array<{ at: number; run: () => void }> = [];
+    const frames: Array<() => void> = [];
+    const marks: Array<{ at: number; face: string }> = [];
+    const title = { style: { fontFamily: "" } };
+    const initials = { style: { fontFamily: "" } };
+    const gate = {
+      getAttribute: () => "play",
+      setAttribute: (name: string, face: string) => {
+        if (name === "data-face") marks.push({ at: now, face });
+      },
+      querySelector: (sel: string) =>
+        sel === ".gate-title" ? title : sel === ".gate-initials" ? initials : null,
+      getAnimations: () => [
+        { animationName: "gate-life", startTime: 0, currentTime: now, playState: "running" },
+      ],
+    };
+    runInNewContext(gateSceneScript(gateTimeline(10)), {
+      document: {
+        getElementById: () => gate,
+        documentElement: { classList: { contains: () => false } },
+        fonts: [{ family: "Fraunces", status: "loading" }],
+      },
+      getComputedStyle: () => ({ fontFamily: '"Fraunces", "Fraunces Fallback", serif' }),
+      performance: { now: () => now },
+      requestAnimationFrame: (f: () => void) => {
+        frames.push(f);
+      },
+      setTimeout: (run: () => void, ms: number) => {
+        timers.push({ at: now + ms, run });
+      },
+    });
+    frames.shift()?.();
+    now = 35;
+    frames.shift()?.();
+    expect(timers.map((t) => t.at)).toEqual([1200]);
+    expect([marks, title.style.fontFamily]).toEqual([[], ""]);
+
+    now = timers[0]?.at ?? 0;
+    timers[0]?.run();
+    expect(marks).toEqual([{ at: 1200, face: "fallback" }]);
+    expect(title.style.fontFamily.trim()).toBe('"Fraunces Fallback", serif');
+    expect(initials.style.fontFamily).toBe(title.style.fontFamily);
+  });
+
   describe("[P5-14] a logo that fails to load: the coin shows the initials instead", () => {
     /** The scene script on a gate whose coin has a logo; `decode` is what the browser says about the image. */
     const playWithLogo = (

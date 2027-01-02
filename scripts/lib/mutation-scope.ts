@@ -23,10 +23,33 @@ export function changedSince(commit: string, cwd: string = process.cwd()): strin
   return r.stdout.split("\n").filter(Boolean);
 }
 
-/** The listed modules whose code, or whose own unit test, is among the changed files (DECISIONS 16 Dec (4)). */
+/** The modules `stryker.config.mjs` lists, read from its text: one quoted path a line, commented-out lines left out. */
+export function listedModules(config: string): string[] {
+  const listed = [...config.matchAll(/^\s*"(src\/[^"]+\.ts)",?\s*$/gm)].map((m) => m[1] ?? "");
+  if (listed.length === 0) throw new Error("[mutation] no rules modules in stryker.config.mjs");
+  return listed;
+}
+
+/** The modules that were on the list at `commit`: one that joined later was never mutated at that gate. */
+export function listedAt(commit: string, cwd: string = process.cwd()): string[] {
+  const r = spawnSync("git", ["show", `${commit}:./stryker.config.mjs`], { cwd, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`[mutation] git show failed: ${r.stderr.trim()}`);
+  return listedModules(r.stdout);
+}
+
+/** Modules whose unit tests are in another module's file (the others' are in their own `.test.ts`). */
+export const OTHER_TESTS: Readonly<Record<string, readonly string[]>> = {
+  "src/lib/moderation/normalise.ts": ["src/lib/moderation/matcher.test.ts"],
+};
+
+/**
+ * The listed modules to run (DECISIONS 16 Dec (4)): their code or their unit test is among the changed files, or they
+ * weren't on the list yet at the last gate (`listedThen`).
+ */
 export function modulesToMutate(
   listed: readonly string[],
   changed: readonly string[],
+  listedThen: readonly string[],
   exists: (file: string) => boolean = existsSync,
 ): string[] {
   if (listed.length === 0) throw new Error("[mutation] no rules modules in stryker.config.mjs");
@@ -34,7 +57,18 @@ export function modulesToMutate(
   if (gone.length > 0)
     throw new Error(`[mutation] listed in stryker.config.mjs but not there: ${gone.join(", ")}`);
   const files = new Set(changed);
-  return listed.filter((f) => files.has(f) || files.has(f.replace(/\.ts$/, ".test.ts")));
+  const then = new Set(listedThen);
+  return listed.filter(
+    (f) =>
+      [f, f.replace(/\.ts$/, ".test.ts"), ...(OTHER_TESTS[f] ?? [])].some((x) => files.has(x)) ||
+      !then.has(f),
+  );
+}
+
+/** The line that names the listed modules a run leaves out; null when it leaves out none. */
+export function skippedNote(listed: readonly string[], asked: readonly string[]): string | null {
+  const skipped = listed.filter((f) => !asked.includes(f));
+  return skipped.length === 0 ? null : `[mutation] skipped, unchanged: ${skipped.join(", ")}`;
 }
 
 /** Modules that were asked for but have no mutant in the report: they have no score, so the step can't pass. */

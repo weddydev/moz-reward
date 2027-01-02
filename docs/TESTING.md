@@ -28,7 +28,7 @@ Sections: [1 Layers and tools](#1-layers-and-tools) · [2 Coverage and test stre
 ## 2. Coverage and test strength
 
 - `server/services/**`: ≥ 90% lines and branches; loyalty engine ≥ 95%. Overall ≥ 70%. Enforced by CI.
-- **Mutation testing** (Stryker) on: loyalty engine, plan state machine, offers/Daily Drop limits, announcement caps, referral rules, fraud rules, game score validation. Target ≥ 80%. Runs at the phase gate **only for rules modules changed since the last passed phase gate** (the module or its unit test, found with git: `LAST_PHASE_GATE` in `scripts/lib/mutation-scope.ts`, set to the new merge at every phase close) and **with the unit tests only** (`pnpm test:mutation`; `--all` for the whole list); surviving mutants get a test or a written reason.
+- **Mutation testing** (Stryker) on: loyalty engine, plan state machine, offers/Daily Drop limits, announcement caps, referral rules, fraud rules, game score validation. Target ≥ 80%. Runs at the phase gate **only for rules modules changed since the last passed phase gate** (the module or its unit test, or a module that joined the list since; found with git, the skipped ones are printed: `LAST_PHASE_GATE` in `scripts/lib/mutation-scope.ts`, set to the new merge at every phase close) and **with the unit tests only** (`pnpm test:mutation`; `--all` for the whole list); surviving mutants get a test or a written reason.
 - Coverage and mutation scores are signals; a test that cannot fail is worse than no test.
 
 ## 3. Critical E2E journeys
