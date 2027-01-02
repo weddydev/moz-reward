@@ -13,7 +13,9 @@ describe("[P0-18] web database sessions carry the statement limits (ENGINEERING 
 
   it("a query running past the limit is cancelled instead of holding the request", async () => {
     const err = await db()
-      .execute(sql`SELECT pg_sleep(6)`)
+      // Far past the 5 s limit: on a loaded laptop Postgres can be held up for over a second between the limit and the
+      // sleep's end, and a 6 s sleep then simply finished (KI "Same family" notes, 11 to 13 Dec).
+      .execute(sql`SELECT pg_sleep(15)`)
       .then(
         () => null,
         (e: unknown) => e,
@@ -24,5 +26,5 @@ describe("[P0-18] web database sessions carry the statement limits (ENGINEERING 
       String((err as { cause?: unknown } | null)?.cause),
       `the query ${err === null ? "finished without an error" : `failed with: ${err instanceof Error ? `${err.name}: ${err.message}` : typeof err}`}`,
     ).toMatch(/statement timeout/);
-  }, 15_000);
+  }, 20_000);
 });

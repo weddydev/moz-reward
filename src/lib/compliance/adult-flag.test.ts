@@ -42,6 +42,34 @@ export function sqlUses(files: [string, string][]): { functions: string[]; state
   return { functions: [...functions].sort(), statements };
 }
 
+/**
+ * "file: how" for each read of whole `customer_profiles` rows, which takes the flag along without naming it: drizzle's
+ * bare `select()` / `returning()` / `query.customerProfiles`, and `p.*`, `SELECT *` or `to_jsonb(p)` in SQL.
+ */
+export function wholeRowReads(files: [string, string][]): string[] {
+  const out: string[] = [];
+  const DRIZZLE_ROW =
+    /\.(select)\(\s*\)[^;]*?\bcustomerProfiles\b|\.(?:insert|update|delete)\(\s*(?:\w+\.)*customerProfiles\s*\)[^;]*?\.(returning)\(\s*\)|\b(query)\.customerProfiles\b/g;
+  const TABLE =
+    /\b(?:from|join|update|into)\s+(?:public\.)?"?customer_profiles"?(?:\s+(?:as\s+)?(?!(?:on|where|set|for|using|order|limit|group|left|join|inner|cross|returning|values)\b)(\w+))?/gi;
+  for (const [file, code] of files) {
+    for (const m of code.matchAll(DRIZZLE_ROW)) out.push(`${file}: ${m[1] ?? m[2] ?? m[3] ?? ""}`);
+    for (const m of code.matchAll(TABLE)) {
+      const start =
+        Math.max(code.lastIndexOf(";", m.index), code.lastIndexOf("`", m.index - 1)) + 1;
+      const rest = code.slice(m.index);
+      const end = rest.search(/[;`]/);
+      const statement = code.slice(start, end < 0 ? code.length : m.index + end);
+      const row = new RegExp(
+        String.raw`\b${m[1] ?? "customer_profiles"}\.\*|\b(?:to_jsonb?|row_to_json|jsonb?_agg)\(\s*${m[1] ?? "customer_profiles"}\s*\)|\bselect\s+\*[^()]*\bcustomer_profiles\b|\bcustomer_profiles\b[^;]*\breturning\s+\*`,
+        "i",
+      ).exec(statement)?.[0];
+      if (row) out.push(`${file}: ${row.replace(/\s+/g, " ")}`);
+    }
+  }
+  return out;
+}
+
 describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
   const tree = sources();
   const readers = tree.filter(([, s]) => FLAG.test(s)).map(([f]) => f);
@@ -57,6 +85,28 @@ describe("[P5-06] the 18+ flag's readers (COMPLIANCE §7, row 7-02)", () => {
     expect(uses.functions).toEqual(["shop_adults"]);
     expect(uses.statements).toEqual([
       "0999_seeded.sql: GRANT SELECT (is_adult_confirmed) ON customer_profiles TO moz_shop",
+    ]);
+  });
+
+  it("[P5-06] no code reads whole profile rows, which would carry the flag unnamed (red first)", () => {
+    for (const [code, how] of [
+      ["await db.select().from(customerProfiles).where(x)", "select"],
+      ["await db.select().from(users).innerJoin(customerProfiles, eq(a, b))", "select"],
+      ["await db.update(schema.customerProfiles).set(v).returning()", "returning"],
+      ["await db.query.customerProfiles.findFirst()", "query"],
+      ["sql`SELECT p.* FROM memberships m JOIN customer_profiles p ON true`", "p.*"],
+      ["SELECT to_jsonb(p) FROM public.customer_profiles AS p;", "to_jsonb(p)"],
+      ["SELECT * FROM customer_profiles WHERE user_id = 1;", "SELECT * FROM customer_profiles"],
+    ] as const)
+      expect(wholeRowReads([["x", code]]), code).toEqual([`x: ${how}`]);
+    expect(
+      wholeRowReads([
+        ["x", "await db.select({ name: customerProfiles.fullName }).from(customerProfiles);"],
+        ["y", "sql`SELECT count(*) FROM customer_profiles p`"],
+      ]),
+    ).toEqual([]);
+    expect(wholeRowReads([...tree, ...migrations()])).toEqual([
+      "server/testing/factories.ts: returning", // test fixtures only: the row they have just made
     ]);
   });
 

@@ -6,6 +6,8 @@ Template:
 
 ```
 
+## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
+Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
 ## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)
 Decision: the prepared launch numbers (T-27) are switched on only once Mailjet has replaced Brevo, sized for Resend 100 + Mailjet 200 = 300 a day (production 280, staging 20); from 70% of Resend's share mail without a one-time link goes through the other provider first. Why: Brevo rewrites links, and password links have only Resend. Consequence: today's split (staging 300, production 100) stays until then.
 

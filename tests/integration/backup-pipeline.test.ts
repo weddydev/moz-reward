@@ -30,7 +30,10 @@ const SECRET = "5ec2e7".repeat(10) + "0001";
 const SRC_DB = `moz_backup_src_${String(process.pid)}`;
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const bash = findBash();
-const T = mkdtempSync(path.join(tmpdir(), "moz-backup-e2e-"));
+// Git for Windows' gpg reads `C:\…` home directories as relative paths: this suite runs in CI (Linux) and on macOS.
+const ON_WINDOWS = process.platform === "win32";
+// No folder on Windows: the suite skips there, and Vitest then runs no clean-up hook either.
+const T = ON_WINDOWS ? tmpdir() : mkdtempSync(path.join(tmpdir(), "moz-backup-e2e-"));
 const GNUPG = path.join(T, "gnupg");
 let FPR = "";
 
@@ -119,9 +122,6 @@ const canaries = (folder: "dumps" | "wal" = "dumps"): string[] =>
     .split("\n")
     .map((l) => l.trim().split(/\s+/).pop() ?? "")
     .filter((k) => k.startsWith(".lock-canary-"));
-
-// Git for Windows' gpg reads `C:\…` home directories as relative paths: this suite runs in CI (Linux) and on macOS.
-const ON_WINDOWS = process.platform === "win32";
 
 beforeAll(async () => {
   if (ON_WINDOWS) return;

@@ -53,8 +53,62 @@ function resolveImport(tree: Tree, from: string, spec: string): string | null {
   );
 }
 
-/** The value imports of `file` (not `import type`), resolved, with the names they bring in. */
+/** A source's `export … from "…"` lines, read once per source: the seeded trees share nearly all of them. */
+const reexportsOf = new Map<string, RegExpMatchArray[]>();
+function reexports(source: string): RegExpMatchArray[] {
+  let found = reexportsOf.get(source);
+  if (!found) {
+    found = [
+      ...uncommented(source).matchAll(
+        /^export\s+(?:\*(?:\s+as\s+\w+)?|\{([^}]*)\})\s*from\s*"([^"]+)"/gm,
+      ),
+    ];
+    reexportsOf.set(source, found);
+  }
+  return found;
+}
+
+/**
+ * The value imports of `file` with the modules they really come from: a name taken through a file that only passes it
+ * on (`export { x } from "…"`, `export * from "…"`) is listed at its source too, so a barrel can't hide a crossing.
+ */
 function imports(tree: Tree, file: string): { target: string; names: string[] }[] {
+  const out = directImports(tree, file);
+  const seen = new Set(out.map((i) => `${i.target}|${i.names.join()}`));
+  for (const { target, names } of out) {
+    for (const [, list, spec = ""] of reexports(tree.get(target) ?? "")) {
+      const source = resolveImport(tree, target, spec);
+      if (!source) continue;
+      const whole = names.some((n) => n === "import()" || n.startsWith("* as "));
+      const passed = (list ?? "")
+        .split(",")
+        .map((n) => n.trim())
+        .filter((n) => n && !n.startsWith("type "))
+        .map((n) => n.split(/\s+as\s+/));
+      const code = tree.get(source) ?? "";
+      // Every word between an `export` and the next `;`, `=` or `(`: the names a declaration or a list gives away.
+      const exported = new Set(
+        [...code.matchAll(/\bexport\b[^;=(]*/g)].flatMap(([words]) => words.split(/\W+/)),
+      );
+      const through =
+        list === undefined
+          ? names.filter(
+              (n) => whole || exported.has(n.replace(/\W/g, "")) || /^export\s+\*/m.test(code),
+            )
+          : passed
+              .filter(([from = "", as]) => whole || names.includes(as ?? from))
+              .map(([from = ""]) => from);
+      const key = `${source}|${through.join()}`;
+      if (through.length === 0 || seen.has(key) || source.startsWith("server/db/schema")) continue;
+      seen.add(key);
+      out.push({ target: source, names: through }); // followed in turn by this same loop
+    }
+  }
+  return out;
+}
+
+/** The value imports `file` itself writes (not `import type`), and what it re-exports, resolved, with their names. */
+function directImports(tree: Tree, file: string): { target: string; names: string[] }[] {
   const code = tree.get(file) ?? "";
   const out: { target: string; names: string[] }[] = [];
   for (const [, clause = "", spec = ""] of code.matchAll(
@@ -71,6 +125,15 @@ function imports(tree: Tree, file: string): { target: string; names: string[] }[
       .replace(/,/g, "")
       .trim();
     out.push({ target, names: bare ? [bare, ...names] : names });
+  }
+  for (const [, list, spec = ""] of reexports(code)) {
+    const target = resolveImport(tree, file, spec);
+    const names = (list ?? "* as all")
+      .split(",")
+      .map((n) => n.trim())
+      .filter((n) => n && !n.startsWith("type "))
+      .map((n) => (list === undefined ? n : (n.split(/\s+as\s+/)[0] ?? n)));
+    if (target && names.length > 0) out.push({ target, names });
   }
   for (const [, spec = ""] of code.matchAll(/import\(\s*"([^"]+)"\s*\)/g)) {
     const target = resolveImport(tree, file, spec);
@@ -177,6 +240,31 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       "server/services/offers.ts → server/repos/feedback.ts: readOwnFeedback",
     );
 
+    // The same reader passed on by a neutral file, by name, renamed and as a whole; and by the reward file itself.
+    for (const [barrel, name] of [
+      ['export { readOwnFeedback } from "@/server/repos/feedback";', "readOwnFeedback"],
+      ['export { readOwnFeedback as mine } from "@/server/repos/feedback";', "mine"],
+      ['export * from "@/server/repos/feedback";', "readOwnFeedback"],
+    ] as const) {
+      const passed = new Map(tree);
+      passed.set("lib/neutral.ts", barrel);
+      passed.set(
+        "server/services/offers.ts",
+        `${tree.get("server/services/offers.ts") ?? ""}\nimport { ${name} } from "@/lib/neutral";`,
+      );
+      expect(crossings(passed), barrel).toContain(
+        "server/services/offers.ts → server/repos/feedback.ts: readOwnFeedback",
+      );
+    }
+    const own = new Map(tree);
+    own.set(
+      "server/services/offers.ts",
+      `${tree.get("server/services/offers.ts") ?? ""}\nexport { readOwnFeedback } from "@/server/repos/feedback";`,
+    );
+    expect(crossings(own)).toContain(
+      "server/services/offers.ts → server/repos/feedback.ts: readOwnFeedback",
+    );
+
     const reverse = new Map(tree);
     reverse.set(
       "features/reviews/actions.ts",
@@ -249,7 +337,7 @@ describe("[P5-06] review-incentive static test (COMPLIANCE §1)", () => {
       ],
     ]);
     expect(sqlCrossings(sql)).toEqual(["9999_seeded.sql: reward_five_stars"]);
-  });
+  }, 30_000); // several passes over the whole source tree: 8 s on a loaded laptop (KI-407)
 
   it("[P5-06] the module groups match real files (a rename can't empty a check)", () => {
     const files = [...tree.keys()];

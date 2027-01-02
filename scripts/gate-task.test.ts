@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   CI_WEBKIT_PROJECTS,
@@ -10,6 +13,7 @@ import {
   grepFor,
   linuxArgs,
   taskE2eArgs,
+  unpushedCommitMessages,
 } from "./gate-task";
 
 const projectsIn = (args: string[]): string[] =>
@@ -118,5 +122,27 @@ describe("[P0-14] the gate's Linux browsers fit in Docker's memory (KI-244, KI-2
     expect(linuxArgs(["--grep", "x"])).toEqual(["--grep", "x", "--workers", "3"]);
     const perf = ["--grep", "@perf", "--workers", "1"];
     expect(linuxArgs(perf)).toEqual(perf);
+  });
+});
+
+describe("[P0-14] gate:task takes the task IDs from commit subjects, not bodies", () => {
+  it("[P0-14] a body that names the tasks it hands work to doesn't change what the gate runs", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "moz-gate-ids-"));
+    try {
+      const git = (...args: string[]): void => {
+        const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", ...args], {
+          cwd: dir,
+          encoding: "utf8",
+        });
+        expect(r.status, r.stderr).toBe(0);
+      };
+      git("init", "-q", "-b", "main");
+      git("commit", "-q", "--allow-empty", "-m", "chore: base");
+      git("checkout", "-q", "-b", "wip/x", "--track", "main");
+      git("commit", "-q", "--allow-empty", "-m", "feat(join): P1-05 form", "-m", "CARRIED: P1-10");
+      expect(resolveTaskIds([], unpushedCommitMessages(dir), "").ids).toEqual(["P1-05"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

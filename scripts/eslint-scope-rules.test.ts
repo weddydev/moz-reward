@@ -94,6 +94,22 @@ describe(
       expect(await restricted("src/server/emails/render.tsx", PROVIDER)).toHaveLength(1);
       expect(await restricted("src/server/emails/send.ts", PROVIDER)).toEqual([]);
     });
+
+    it("refuses another @react-email package or path, and another spelling of the provider module", async () => {
+      for (const spec of ["@react-email/button", "@react-email/render/node"]) {
+        const code = `import { x } from "${spec}";\nexport const r = x;\n`;
+        for (const file of ["src/server/services/staff.ts", "src/server/emails/render.tsx"])
+          expect(await restricted(file, code), `${file} ← ${spec}`).toEqual([
+            expect.stringMatching(/Only @react-email\/components/),
+          ]);
+      }
+      for (const spec of ["../integrations/email", "@/server/integrations/email/index"]) {
+        const code = `import { sendEmail } from "${spec}";\nexport const s = sendEmail;\n`;
+        expect(await restricted("src/server/services/staff.ts", code), spec).toEqual([
+          expect.stringMatching(/not a relative path/),
+        ]);
+      }
+    });
   },
 );
 
@@ -221,6 +237,21 @@ describe(
     it("keeps the authz layer's own ./scope imports", async () => {
       const code = `import { mintAdminScope } from "./scope";\nexport const m = mintAdminScope;\n`;
       expect(await restricted("src/server/authz/view-as.ts", code)).toEqual([]);
+    });
+
+    it("refuses a dynamic import whose module is not a plain string", async () => {
+      for (const [file, arg] of [
+        ["src/server/services/flags.ts", "`@/server/authz/scope`"],
+        ["src/server/services/flags.ts", '"@/server/authz/" + "scope"'],
+        ["scripts/lib/load-offers.ts", "`../../src/server/db/demo-market`"],
+        ["src/server/services/flags.ts", 'Date.now() ? "@/server/authz/scope" : "node:fs"'],
+        ["src/server/services/flags.ts", '"@/server/authz/scope" as string'],
+      ] as const) {
+        const code = `export async function f(): Promise<unknown> {\n  return import(${arg});\n}\n`;
+        expect(await restrictedAny(file, code), `${file} ← ${arg}`).toEqual([
+          expect.stringMatching(/plain string/),
+        ]);
+      }
     });
 
     it("refuses a dynamic import of the scope module", async () => {

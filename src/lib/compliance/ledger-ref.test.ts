@@ -22,14 +22,34 @@ export function refKeys(migrations: [string, string][]): string[] {
   return [...(adds.at(-1) ?? "").matchAll(/'(\w+)'/g)].map((m) => m[1] ?? "").sort();
 }
 
-/** Each `reason` written into a ledger `ref`, as "file: value". */
+/**
+ * Each `reason` written into a ledger `ref`, as "file: value": inside `ref: {…}` or `ref = {…}` (a bare `reason` too),
+ * or as any key of a `jsonb_build_object(…)`.
+ */
 export function refReasons(files: [string, string][]): string[] {
   return files.flatMap(([f, code]) => [
-    ...[...code.matchAll(/ref:\s*\{[^}]*\breason:\s*([^,}\s]+)/g)].map((m) => `${f}: ${m[1]}`),
-    ...[...code.matchAll(/jsonb_build_object\(\s*'reason',\s*([^,)]+)/g)].map(
-      (m) => `${f}: ${(m[1] ?? "").trim()}`,
-    ),
+    ...[
+      ...code.matchAll(
+        /\bref\b(?::|\s*(?::[^={]+)?=)\s*\{[^}]*(?<!\.)\breason\b(?:\s*:\s*([^,}\s]+)|(?=\s*[,}]))/g,
+      ),
+    ].map((m) => `${f}: ${m[1] ?? "reason"}`),
+    ...[
+      ...code.matchAll(/jsonb_build_object\((?:[^()';]|'[^']*'|\([^()]*\))*?'reason',\s*([^,)]+)/g),
+    ].map((m) => `${f}: ${(m[1] ?? "").trim()}`),
   ]);
+}
+
+/** Ledger code whose `ref` is not a plain `{…}` that the check above can read, or spreads another object into it. */
+export function unreadRefs(files: [string, string][]): string[] {
+  return files.flatMap(([f, code]) =>
+    /ledgerEntr|LedgerType|insertLedger|ledger_entries/i.test(code)
+      ? [
+          ...code.matchAll(
+            /(?<=[{,(]\s*)\bref:\s*(?![\s{])[^\n]+|^\s*ref,$|\bref:\s*\{[^}]*\.\.\.[^\n]*/gm,
+          ),
+        ].map((m) => `${f}: ${m[0].trim()}`)
+      : [],
+  );
 }
 
 const tree = (dir: string, ext: RegExp): [string, string][] =>
@@ -46,6 +66,16 @@ describe("[P5-06] the ledger's ref holds ids, numbers and codes only (COMPLIANCE
     expect(refReasons([["x.ts", "ref: { receiptId: r.id, reason: input.note }"]])).toEqual([
       "x.ts: input.note",
     ]);
+    for (const [code, found] of [
+      ["const ref = { receiptId: r.id, reason: input.note };", "input.note"],
+      ["ref: { receiptId: r.id, reason }", "reason"],
+      ["jsonb_build_object('receiptId', r.id, 'reason', p_note)", "p_note"],
+    ] as const)
+      expect(refReasons([["x.ts", code]]), code).toEqual([`x.ts: ${found}`]);
+    for (const ref of ["ref: refFor(input),", "ref: { ...extra, requestId },"])
+      expect(unreadRefs([["x.ts", `tx.insert(ledgerEntries).values({ ${ref}\n})`]])).toEqual([
+        `x.ts: ${ref}`,
+      ]);
     expect(
       refKeys([
         ["a.sql", `ADD CONSTRAINT "ledger_entries_ref_shape" CHECK (ref - ARRAY['reason'] = '{}')`],
@@ -75,10 +105,20 @@ describe("[P5-06] the ledger's ref holds ids, numbers and codes only (COMPLIANCE
     const reasons = refReasons([...tree("src", /\.tsx?$/), ...migrations]).sort();
     expect(reasons).toEqual([
       "drizzle/0031_points_expiry.sql: 'left'", // expiry when the member leaves
+      "drizzle/0141_p5_07_audit_export.sql: 'count_mismatch'", // not the ledger: why an audit month isn't dropped
+      "drizzle/0141_p5_07_audit_export.sql: 'not_exported'", // the same answer, its other code
       'src/server/db/demo-engagement.ts: "opening"', // demo seed's opening balance
       'src/server/db/demo-seed.ts: "opening"',
       "src/server/db/load-seed.ts: 'opening'", // load-test seed (SQL text)
       "src/server/services/approvals.ts: input.reason", // a reversal: typed ReversalReason
+    ]);
+    // Read by hand: none of them carries a reason.
+    expect(unreadRefs(tree("src", /\.tsx?$/)).sort()).toEqual([
+      "src/server/db/schema/ledger.ts: ref: jsonb().$type<Record<string, string | number | boolean>>().notNull().default({}),", // the column
+      "src/server/repos/integrity.ts: ref: ledgerEntries.ref,", // the integrity check reads it
+      "src/server/repos/integrity.ts: ref: r.ref,", // the same read
+      "src/server/repos/points-expiry.ts: ref: input.programVersion === null ? {} : { version: input.programVersion },",
+      "src/server/services/approvals.ts: ref,", // the `const ref = {…}` above it, which refReasons reads
     ]);
     // The reversal's input is the ReversalReason code, and both ways in check it against the list.
     expect(read("src/server/services/approvals.ts")).toMatch(
