@@ -34,8 +34,6 @@
 
 | Step | What | Waits for | Command or file |
 |---|---|---|---|
-| P5-14 b | Explain or fix `vault.spec.ts:181` (only flake of run 53278573985) | a helper is on it | a code fix means a new candidate: gate and full run again |
-| P5-12 | Criterion 6: memory and swap with both running | today | `ssh talha@<VPS_HOST> 'free -m; swapon --show; sudo docker stats --no-stream'` |
 | P5-12, T-5 | Delete staging's two old certificate files and the secrets `CLOUDFLARE_ORIGIN_CERT_STAGING`, `_KEY_STAGING`; Badshah revokes the certificate last; close T-5 and C-44 | a staging freeze | RUNBOOK §54 steps 10.2, 10.3 |
 | P5-12 | C-229's rest: CodeQL's first run read, securityheaders.com report, SBOM of the first production deploy. Row 12.3: an hourly export seen in the bucket | today | `docs/SECURITY_REPORT.md` |
 | P5-12 I | Criterion 3: raise the other alerts once on production | a freeze | list: `~/moz-night/p5-close-2027-01-02/1-p5-12-p5-11.md` |
@@ -81,6 +79,8 @@
 | T-4 | The 04:30 UK restart stays (DECISIONS 16 Dec "P5-12 start"), RUNBOOK §53 |
 | C-315, criterion 12 | Log limits of 180 days read on the server, nothing older there (SESSION_LOG 1 Jan, 23:30); COMPLIANCE_REPORT 2.6-22 |
 | T-3, T-11, T-23, T-31, T-32, T-33, T-36 | TEMPORARY "Resolved", 2 Jan |
+| Criterion 6 (P5-12) | 2 Jan, 18:52 IST, production, staging and the website running: 2.7 of 16 GB used, 13.3 GB available, swap 0 used and never touched since the start 33 hours before; every container below 52% of its limit; 20 containers, 0 restarts, none killed for memory |
+| P5-14 b, the one flaky test | `vault.spec.ts:181`: test timing, no product fault found. The runner's WebKit drew no frames for seconds after each resize, and three scrolls waited 20 of 38 s for them (trace of run 53278573985). Fixed in the spec, KI-510, on `wip/fu-A-fix1-small` `df3eb911f`; tests only, so the candidate stays. Not measured on a real iPhone |
 
 ## 5. Questions for talha.syed (not answered anywhere yet)
 

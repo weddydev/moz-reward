@@ -31,6 +31,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | 4 | **H-156** | Rebuild a server from production's real backup; your Claude prepares it, you type the passphrase | 10 min of yours | P5-12 K |
 | 5 | **H-157** | Read two numbers ("high" and "medium") in two scan reports on GitHub | 3 min | P5-12 J |
 | 6 | **H-104**, the part before 15:00 | Look at both of staging's data keys in the password manager with Claude's script (`~/moz-h104.sh --check`, it sets nothing) | 5 min | P5-12 J |
+| 7 | **Cloudflare on production** (P5-12, C-229) | Cloudflare → `mozrewards.com` → Security: one screenshot that shows the managed WAF rules and Bot Fight Mode; change nothing, show it to your Claude | 5 min | P5-12 |
 
 **Today, the minute its step is done** (everything is prepared; your Claude says "now")
 
@@ -54,6 +55,8 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 Not Badshah's: the client's answers (H-12, H-24, H-59, H-77, H-99, H-101, H-126 (3)) and the solicitor (H-15, H-23, H-74, H-75) are brought by talha.syed; H-30 and H-140 need talha.syed's Mac (3 min together).
 
 ## Questions for talha.syed (asked 25 Dec 2026 19:05 IST, on Badshah's word)
+
+**New 2 Jan 2027, four questions for the close of phase 5, each with our recommendation: `docs/plans/p5-close.md` §5.**
 
 _talha.syed's Claude: show these at the next `/resume`, before other work, and write each answer into the last column with the time; then post one SIGNALS row to lane B. An empty answer stays open and nothing is assumed. **This repo is public:** no passwords, keys, codes, testers' names or emails, or private mailbox addresses here; give those to Badshah directly. For a "Client" question, say whether the answer is the client's own._
 

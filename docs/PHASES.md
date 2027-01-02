@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 18:48 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 18:52 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,9 +23,7 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin exists since 12:35; next its first sign-in and the two real admins' invites | when Badshah can |
-| A | **P5-14 b** | The full test run in five browsers ended 15:57: 12 of 13 parts green; in the last one (iPhone) one test passed only on its second try, so GitHub marks the run red; its cause is being looked for since 18:50 | 19:45 |
 | A | **P5-14 c** | The final gate, local part, on talha.syed's Mac, since 15:19: everything up to the build passed, the five browsers are running | 20:20 |
-| A | **P5-12 L, P5-13 E, P5-14** | The closing papers: everything Claude can close without a person | 19:45 |
 | A | After `v0.1.6` | The first fix release is being built, not landed: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small account and mail fixes | built about 20:00 |
 | Badshah, B | **P5-12 K** | The trial run passed (rebuilt in 22 minutes, 31 seconds of data lost); now the real one: 5 minutes of Badshah, then 40 alone (H-156) | today |
 | B, Badshah | **P5-12 J** | Can start: our release is on staging. First Badshah's look at both keys (H-104), then key change and scan (H-78) | when Badshah can |
@@ -40,12 +38,12 @@ Rules (gates are defined once, in TESTING §4):
 | 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ can start now | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
-| 7 | P5-14 b | Full test run in five browsers (45 min) | 🔵 ended 15:57, all tests passed, one only on its second try (`vault.spec.ts:181`, iPhone); A decides what follows | A | today |
+| 7 | P5-14 b | Full test run in five browsers (45 min) | ✅ every test passed; one needed a second try: the test machine was slow, no fault of the app found, the test is corrected | A | done |
 | 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | 🔵 since 15:19; mails ⏳ now | A; Badshah | today 20:20 |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
 | 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⏳ can start now | Badshah, B | today 15:00 |
 | 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ trial passed 14:54, the real run can start now | Badshah, B | today |
-| 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | 🔵 preparation since 15:18 (proof lists, reviews, drafts, production release plan), until about 16:00; the close itself last | A, B | 3 Jan |
+| 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | 🔵 what is left, by person: `docs/plans/p5-close.md`; preparation since 15:18 (proof lists, reviews, drafts, production release plan), until about 16:00; the close itself last | A, B | 3 Jan |
 | | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ plan ready; after the gate and talha.syed's yes | A | today or 3 Jan |
 | | P5-14 | Temporary choices that still block: T-5 (old certificate files, with question 21), T-20 (H-157) | ⏳ T-20 can be done now; T-36 (Google's three links, H-28b) ✅ 2 Jan | Badshah, A, talha.syed | 3 Jan |
 | | P5-14 c | The gate's staging part: 200 made-up visitors for 5 minutes | ⏳ prepared; talha.syed's yes is there, Badshah's yes in B's chat is missing (asked 15:31) | B, Badshah | 3 Jan, before 14:30 |
