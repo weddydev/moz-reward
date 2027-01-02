@@ -62,7 +62,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
 - **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
 - **Private repository on GitHub's free plan: its protected secret areas stop working there, so every deploy would stop.** GitHub Pro (about 4 dollars a month) just before the repository goes private? Suggested: yes (question 21 in HUMAN_TASKS once the branch lands)
-- Resending an admin invite without a fresh code (line 514), deleting finished upload records after 30 days (112), a one-day limit for removed photos on the image network (117): suggested yes to all three, nothing built
+- **Four small yes-or-no questions** (details and how they'd be built: `docs/plans/last-design-lines.md`): (1) a fresh security code before an admin re-sends a shop owner's invite, suggested yes, the only one needed before real customers; (2) delete finished upload records after 30 days, except those still in use, yes; (3) let the owner of a closed shop delete their own account once the shop is archived, yes; (4) take one unneeded database right away from the background worker, at a moment when the database restarts anyway, yes. Two more are settled: 147 is dropped, 117 was solved by lane B
 ### Awaiting sign-off
 - none
 
