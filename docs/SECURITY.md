@@ -206,7 +206,7 @@ Redis sliding-window limits (per IP + per user where signed in). Defaults:
 - [x] Dependency audit (`pnpm audit --prod` + OSV-Scanner) — block on high/critical with a fix available.
 - [x] Static analysis: Semgrep (OWASP + secrets rules) on every push. CodeQL only where it is licensed: GitHub code scanning on a private repo needs GitHub Code Security (paid add-on), so on Free/Pro CodeQL runs only if the repo is public or the client licenses it (DECISIONS).
 - [x] Secret scanning: gitleaks pre-commit hook + CI.
-- [ ] Renovate/Dependabot weekly, grouped minor/patch.
+- [x] Renovate/Dependabot weekly, grouped minor/patch.
 - [x] SBOM generated per release (CycloneDX).
 - [x] Prefer well-maintained packages; justify each new runtime dependency in DECISIONS.md (one line).
 - [x] Security-relevant dependencies are configured explicitly per §14; adding or upgrading one without its inventory fails review.
@@ -227,7 +227,7 @@ One Hostinger VPS runs production and staging (ARCHITECTURE §9). The host is pr
 - [x] Separate DB roles: owner/migrations, `moz_app` (web, no `BYPASSRLS`), `moz_auth` (identity layer, no `BYPASSRLS`), `moz_worker` (cross-shop sweeps; its URL only in the worker/CLI containers). From the next `harden.sh` and the Deploy after it, the worker container doesn't hold the `moz_auth` URL (`worker-daemon.env`); only the web process and the one-off synthetic checks do. Enforced at boot: the app refuses to start if connected as the owner role or a superuser, or if `moz_app` has `BYPASSRLS`. The owner connection string is used only by the deploy job's migration step (ARCHITECTURE §9).
 - [x] TLS terminates at Cloudflare (Always Use HTTPS, HSTS); `cloudflared` → Caddy over the internal network. Caddy trusts no proxy headers: `X-Forwarded-Host` is always the host it matched (Next's Server Action origin check reads it before `Host`), and the visitor's IP is `CF-Connecting-IP`. `cloudflared` logs at `fatal` only, because at error level it writes a failed request's whole URL. (Staging's own Tunnel: see "Origin lock".)
 - [x] Backup bucket: its own R2 token scoped to that bucket only (separate from the uploads token); the host holds only the public encryption key. From the next `harden.sh` and the Deploy after it, the R2 endpoint is pinned on the host (`/etc/moz/<env>/backup-endpoint`): `write-env` refuses another endpoint; a developer changes the pin with `moz-deploy pin-backup` (RUNBOOK §6).
-- [x] Cloudflare free WAF managed rules, Bot Fight Mode and the free rate-limit rule on, as a backstop; our Redis limits are the real control (§6).
+- [ ] Cloudflare free WAF managed rules, Bot Fight Mode and the free rate-limit rule on, as a backstop; our Redis limits are the real control (§6).
 
 ## 12. Logging, audit and incidents
 
