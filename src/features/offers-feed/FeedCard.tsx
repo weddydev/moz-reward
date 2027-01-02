@@ -17,7 +17,8 @@ export const FIRST_SCREEN_CARDS = 4;
 
 /**
  * One offer in the feed, a strip or a shop's carousel. The whole card opens the offer; the heart saves it. No
- * "use client": the strips render on the server and send no script for the card itself.
+ * "use client": the strips render on the server and send no script for the card itself
+ * (only the heart, the clock and the photo's check, `PhotoGuard`, run in the browser).
  */
 export function FeedCard({
   offer,

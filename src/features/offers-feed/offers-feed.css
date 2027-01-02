@@ -37,6 +37,11 @@
   display: grid;
   place-items: center;
 }
+/* A coin fills its parent by default: here it keeps its own size, round in a wide box. */
+.m-offer-nophoto .m-coin {
+  width: var(--coin-size);
+  height: var(--coin-size);
+}
 .m-feed-card .m-offer-title {
   font-size: 18px;
   overflow-wrap: anywhere;
