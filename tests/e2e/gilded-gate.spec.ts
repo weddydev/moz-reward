@@ -845,8 +845,8 @@ test.describe("[PD-09] font blocked", () => {
     );
     expect(forge.length).toBe(14);
     expect(new Set(forge)).toEqual(new Set([1480])); // each letter's beat; its own lead is held inside it
-    // The face is decided at 1,400 ms (past the reference's 1.2 s wait): the fallback, for the whole gate, so a
-    // font arriving later can't swap under the letters (code review MED-2).
+    // The face is decided at 1,200 ms (the reference's wait), before the coin shows: the fallback, for the whole
+    // gate, so a font arriving later can't swap under the letters (code review MED-2) or the coin's initials (P5-14).
     await expect(page.locator("#gilded-gate")).toHaveAttribute("data-face", "fallback", {
       timeout: 4000,
     });
@@ -856,6 +856,8 @@ test.describe("[PD-09] font blocked", () => {
     expect(face.inline).not.toBe("");
     expect(face.computed).toBe(face.inline);
     expect(face.computed).not.toMatch(/^['"]?__Fraunces_[^F]/);
+    const initials = page.locator("#gilded-gate .gate-initials");
+    expect(await initials.evaluate((t) => getComputedStyle(t).fontFamily)).toBe(face.computed);
     await expect.poll(() => gateState(page), { timeout: END_STATE_MS }).toBe("done");
 
     // A second shop: the tab goes to the background mid-play, and the gate finishes at its end state.
