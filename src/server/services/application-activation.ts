@@ -31,7 +31,11 @@ import { insertPayment, insertPlan } from "@/server/repos/billing";
 import { invoicePdfJob } from "@/server/repos/invoices";
 import { insertFirstProgramme } from "@/server/repos/loyalty";
 import { normaliseTagUid, registerNfcTag } from "@/server/repos/nfc-tags";
-import { insertOwnerInvite } from "@/server/repos/owner-invites";
+import {
+  insertOwnerInvite,
+  OWNER_INVITE_SENDS_MAX,
+  readOpenOwnerInvite,
+} from "@/server/repos/owner-invites";
 import { setShopTaxNumber } from "@/server/repos/shop-tax-numbers";
 import { createShop } from "@/server/repos/shops";
 import { newInviteToken } from "@/server/security/invite-token";
@@ -44,9 +48,13 @@ import { assertTaxNumberAllowed, auditTaxNumber } from "./shop-tax-number";
 /**
  * Activating a shop application (P2-09, PRODUCT §15–16): one transaction under the admin scope, in the design's
  * order (see `applications.ts` for the roles and the whole flow). Admin owner/finance only: it records a payment.
+ * What needs a step-up lives here, never in `applications.ts`: the worker loads that one, and `auth/step-up` would
+ * bring argon2 into its bundle (KI-352).
  */
 
 const ACTIVATORS: readonly AdminRole[] = ["owner", "finance"];
+/** M5: the admin owner/support re-send an activated shop's owner invite while it has no active owner. */
+const INVITE_RESENDERS: readonly AdminRole[] = ["owner", "support"];
 
 export type ActivationResult = {
   shopId: ShopId;
@@ -278,4 +286,51 @@ export async function activateApplication(
   // The new shop's landing page: a lookup of its code before now may be cached as "not found" (60 s TTL).
   await invalidateShopLanding(result.shopCode);
   return result;
+}
+
+// ── Re-send the owner invite (M5) ──────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Queues the activation mail again for an activated shop whose owner hasn't joined yet (M5): the
+ * `email:shop-activated` job runs as this admin and mints a fresh token under `staff_invites_admin_reissue` (the
+ * old link stops working, the 7 days start again). Nothing to re-send (accepted, revoked, or the shop already has
+ * an active owner) is a CONFLICT with a plain message. The fresh link grants the owner role again, so it needs the
+ * admin's step-up (P5-14), as the activation and the shop's own re-send do.
+ */
+// admin-scope: an audited re-send of the one owner invite of the shop this application became.
+export async function resendOwnerInvite(
+  scope: AdminScope,
+  input: { applicationId: string; sessionId: string | undefined; ip: string },
+): Promise<{ queued: true }> {
+  requireRole(scope, INVITE_RESENDERS);
+  const { sessionId } = input;
+  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
+  await transaction(scope, async (tx) => {
+    const application = await readApplication(scope, tx, input.applicationId);
+    if (!application) throw new AppError("NOT_FOUND");
+    const shopId = application.status === "approved" ? application.shopId : null;
+    const invite = shopId ? await readOpenOwnerInvite(scope, tx, shopId) : null;
+    if (!shopId || !invite) throw new AppError("CONFLICT", APPLICATION_MESSAGES.noOpenInvite);
+    if (invite.sendCount >= OWNER_INVITE_SENDS_MAX) {
+      throw new AppError("CONFLICT", APPLICATION_MESSAGES.inviteSendsUsed);
+    }
+    await writeOutbox(scope, tx, "email", "shop-activated", { inviteId: invite.id });
+    await audit(tx, {
+      actor: scope,
+      action: "shop.owner_invite_resend",
+      entity: "staff_invite",
+      entityId: invite.id,
+      meta: { applicationId: input.applicationId, shopId },
+      ip: input.ip,
+    });
+    // Used up last: no grant, nothing kept.
+    const granted = await consumeStepUp({
+      sessionId,
+      userId: scope.userId,
+      applicationId: input.applicationId,
+      purpose: "owner-invite",
+    });
+    if (!granted) throw new AppError("MFA_REQUIRED", APPLICATION_MESSAGES.stepUp);
+  });
+  return { queued: true };
 }

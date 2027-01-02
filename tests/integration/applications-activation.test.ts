@@ -22,14 +22,13 @@ import {
 import { type AppError, isAppError } from "@/server/errors";
 import { transaction } from "@/server/repos/_base";
 import { reissueOwnerInvite } from "@/server/repos/owner-invites";
-import { activateApplication } from "@/server/services/application-activation";
+import { activateApplication, resendOwnerInvite } from "@/server/services/application-activation";
 import {
   addApplicationNote,
   APPLICATION_MESSAGES,
   listApplicationsPage,
   readApplicationDetail,
   rejectApplication,
-  resendOwnerInvite,
 } from "@/server/services/applications";
 import {
   BILLING_MESSAGES,

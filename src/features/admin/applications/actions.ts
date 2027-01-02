@@ -14,12 +14,8 @@ import { requireAdminRole } from "@/server/authz";
 import type { AdminRole, Principal } from "@/server/authz/policies";
 import { shopCountriesForRequest } from "@/server/demo-mode";
 import { AppError } from "@/server/errors";
-import { activateApplication } from "@/server/services/application-activation";
-import {
-  addApplicationNote,
-  rejectApplication,
-  resendOwnerInvite,
-} from "@/server/services/applications";
+import { activateApplication, resendOwnerInvite } from "@/server/services/application-activation";
+import { addApplicationNote, rejectApplication } from "@/server/services/applications";
 
 /**
  * Applications (P2-09, PRODUCT §15–16; design docs/phases/P2-09-design.md "Roles" and "Limits"). The admin gate

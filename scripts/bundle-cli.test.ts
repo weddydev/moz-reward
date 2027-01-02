@@ -151,6 +151,8 @@ describe("[P2-05] bundle-cli: only the image thread loads sharp", () => {
       await bundleOne(CLI_ENTRIES["banner-render"], banner);
       const workerSource = await readFile(worker, "utf8");
       expect(importsSharp.test(workerSource)).toBe(false);
+      // KI-352: nothing the worker loads may reach `auth/step-up` (argon2): it would not start without that package.
+      expect(workerSource).not.toMatch(/^import [^\n]*"@node-rs\/argon2"/m);
       expect(importsSharp.test(await readFile(thread, "utf8"))).toBe(true);
       // P3-04: the banner renderer is its own process (its SVG loader never opens in the worker's process).
       expect(importsSharp.test(await readFile(banner, "utf8"))).toBe(true);
