@@ -28,7 +28,6 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one; remove the "Disposable vape bundle" from staging's Market as admin. **Also (C-327, 2 min):** as admin owner on staging, `/admin/content` → "Google Play reviewers" → turn on "Reviewers can sign in", tell your Claude "on"; it signs in once as the reviewer, then you turn it off again | 45 min | IC-5, IC-7 |
 | 3 | **H-156** | Rebuild a server from production's real backup; your Claude prepares it, you type the passphrase | 10 min of yours | P5-12 K |
 | 5 | **H-104**, the part before 15:00 | Look at both of staging's data keys in the password manager with Claude's script (`~/moz-h104.sh --check`, it sets nothing) | 5 min | P5-12 J |
-| 6 | **Cloudflare on production** (P5-12, C-229) | Cloudflare → `mozrewards.com` → Security: one screenshot that shows the managed WAF rules and Bot Fight Mode; change nothing, show it to your Claude | 5 min | P5-12 |
 | 7 | **H-159**, last, in no hurry | Who owns and pays each of our accounts, for the handover; into the password manager | 30 min | S-05 |
 
 **Today, the minute its step is done** (everything is prepared; your Claude says "now")
