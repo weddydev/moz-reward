@@ -1,57 +1,71 @@
-# What still keeps the project from closing (audit, night of 1 to 2 Jan 2027, lane A)
+# What still keeps phase 5 from closing
 
-Read from main, the logs and CI. It covers P5-11 to P5-14, the P5-D and P5 closes, IC-5, IC-7, P6-01 and S-01 to S-05. The state moves quickly: `docs/PHASES.md` "Where we are now" wins over this page.
+**State: 2 Jan 2027, about 19:00 IST.** The next session follows this page to the close. It replaces the audit of 1 to 2 Jan (git history has it). Times and progress: `docs/PHASES.md` "Where we are now" wins. Sources: two criteria walks of 2 Jan, checked again against main. "Today" means: waits for nobody else.
 
-**In short:** P5-14, P5-D and P5 can't be ticked before production is open to the private list (step 7.7). One rule is nearly a circle: P5-14 wants no open line in `progress/TEMPORARY.md`, T-28 closes only when production opens to real users, and the launch (S-03) wants P5-14 first.
+## 1. Decisions, all answered 2 Jan (DECISIONS "Four answers", "Five answers")
 
-## 1. Decisions for talha.syed
-
-| # | Question | Suggested answer |
+| # | Question | Answer |
 |---|---|---|
-| 1 | May lines that can only close at the launch or by the client (T-2, T-24, T-26, T-28, T-29, and T-1's last step on 21 Jan) move to a launch list, so that P5-14 can close before them? | **Yes.** They stay open and tracked in `progress/LAUNCH.md`; the launch can't be signed off while one is open |
-| 2 | T-23, T-32 and T-33 expect staging to be reset, its demo shops outside the UK deleted and the demo mode switched off. Your rule of 28 Dec says staging stays as it is. Which one holds? | **Your rule.** The three lines are closed as "staging stays the demo"; nothing is deleted. A new login password is made only if staging ever gets a login again (T-11) |
-| 3 | T-31: daily limits, streaks and expiry change day at midnight UK time in Saudi Arabia, India and Pakistan too. Accept it, or change about 69 files? | **Accept.** Checked 30 Dec: nothing is lost or counted twice (`countries.md` "Left as it is, on purpose") |
-| 4 | P5-12 criterion 6 also asks for staging under a k6 load while production runs. Your "no large load test" of 30 Dec doesn't name it. Skip it too? | **Yes,** and look at memory and swap with both running normally |
-| 5 | T-26: when does the emergency admin move to a mailbox of the client's? P5-14 needs the agreed date only | On the day of the handover (S-05) |
+| 1 | Launch list instead of blocking P5-14? | Yes: T-1's last step, T-2, T-24, T-26 to T-29, T-34, T-35 (`progress/LAUNCH.md` §3) |
+| 2 | Staging reset? | No, it stays the demo. T-23, T-32, T-33 closed |
+| 3 | UK midnight for shops abroad? | Accepted, T-31 closed |
+| 4 | P5-12 criterion 6, staging under k6? | Skipped; Claude looks at memory and swap with both running |
+| 5 | When does the emergency admin move to the client (T-26)? | On the launch list, but **no date is written down**: §5, question 2 |
 
-## 2. Item by item
+## 2. Still open, by person
 
-| Item | Open | Waits for |
+### Badshah (Claude B helps and records each result)
+
+| Step | What | Waits for | Command or click |
+|---|---|---|---|
+| IC-5, IC-7, P5-14 | H-150: signed-in look at staging, an old invoice's download, three countries on a real phone, Sentry, demo 5 pictures (C-224), the "Disposable vape bundle" removed, VoiceOver if an iPhone is there | today | HUMAN_TASKS H-150 |
+| P5-14, C-327 | Reviewers' sign-in: the code is on staging, the sign-in itself not seen yet | today, in H-150 | `/admin/content` → "Google Play reviewers" → on; B runs `node ~/moz-review-check.mjs`; off; B deletes the secret `REVIEW_CODE_SHA256` (`staging`) |
+| P5-12 K | H-156: rebuild from the real backup (criterion 1, row 13.7) | today, no heavy job beside it | `~/moz-rebuild.sh`; B writes both times into RUNBOOK §14 |
+| P5-12 J | H-157: read "high" and "medium" of two scans (T-20, C-211) | today | GitHub runs 50798946754 and 52306797481, job summary |
+| P5-12 J | H-104 key change, then H-78 signed-in scan (C-228; 13.8 needs it) | today; one staging job at a time | `~/moz-h104.sh --check <id>`, then PROGRESS lane B, point 2 |
+| P5-14 c | H-155: two real test mails (C-223) | today | `~/moz-test-mail.sh` |
+| P5-12 G 7.8 | First sign-in of the emergency admin, both admins invited (H-105) | today | `docs/plans/production-open.md` |
+| P5-12 I 7.9 | H-158: production's monitors on, a push on both phones (C-47, criterion 3) | today | UptimeRobot |
+| P5-14 c | Yes to the visitors run on staging, in lane B's chat | 3 Jan before 14:30 | one word; B runs it |
+| P5-12 | Cloudflare on production: managed WAF rules and Bot Fight Mode seen on (C-229, row 11.13) | today | Cloudflare dashboard, a screenshot |
+| P5-11, P5-12 | Phone sitting on production: C-208, Gmail's unsubscribe (C-210), the restore check on the System page (C-46) | `v0.1.6` on production | HUMAN_TASKS "phone sitting" |
+
+### Claude A
+
+| Step | What | Waits for | Command or file |
+|---|---|---|---|
+| P5-14 b | Explain or fix `vault.spec.ts:181` (only flake of run 53278573985) | a helper is on it | a code fix means a new candidate: gate and full run again |
+| P5-12 | Criterion 6: memory and swap with both running | today | `ssh talha@<VPS_HOST> 'free -m; swapon --show; sudo docker stats --no-stream'` |
+| P5-12, T-5 | Delete staging's two old certificate files and the secrets `CLOUDFLARE_ORIGIN_CERT_STAGING`, `_KEY_STAGING`; Badshah revokes the certificate last; close T-5 and C-44 | a staging freeze | RUNBOOK §54 steps 10.2, 10.3 |
+| P5-12 | C-229's rest: CodeQL's first run read, securityheaders.com report, SBOM of the first production deploy. Row 12.3: an hourly export seen in the bucket | today | `docs/SECURITY_REPORT.md` |
+| P5-12 I | Criterion 3: raise the other alerts once on production | a freeze | list: `~/moz-night/p5-close-2027-01-02/1-p5-12-p5-11.md` |
+| P5-12 | The warning for a month's error allowance (code) | by 9 Jan | RUNBOOK §59; DECISIONS "Five answers" (3) |
+| P5-12 I | DMARC: `mail.` is at `p=none`, the main domain has no record; the plan wants `p=quarantine` and a record | Badshah for the DNS | `docs/plans/p5-12.md` step I |
+| IC-5 | Is a UK invoice PDF the same as before the change? Only same-code runs are compared | today | `invoice-pdf.test.ts:140` |
+| P5-14 c | Final gate, local part | running since 15:19 | `tail ~/moz-night/gate-phase.log` |
+| P5-14 | `v0.1.6` on production | gate green, talha.syed's yes | `~/moz-night/p5-close-2027-01-02/6-production-release.md` |
+| P5-14 | Demo video, release note, RELEASE_CANDIDATE finished | the gate | drafts 5a, 5b in the same folder |
+| P5-D | `ci:usage`, `docker:tidy`, causes of the red scheduled runs | the gate (Docker) | `10-scheduled-runs.md` there |
+
+### Claude B
+
+| Step | What | Waits for |
 |---|---|---|
-| P5-12 | Real rebuild from the real backup (1) | Badshah: key, passphrase |
-| | Drill result seen on production's System page (2) | production open |
-| | Every alert fired once and received (3) | Claude, then Badshah's inboxes and phones |
-| | Production's origin closed, statistics behind Access, pages never cached (4) | Claude |
-| | Containers within their limits, no swap (6) | Claude; decision 4 |
-| | One-click unsubscribe in Gmail (7) | production open, Badshah |
-| | Backblaze out of our records and the policy (8, T-1) | the account's closing on 21 Jan |
-| | Log listing (12), host and edge rows of the security report (C-229) | Claude |
-| | The spare backup key off the Windows laptop (11, T-3) | done 2 Jan |
-| | Signed-in ZAP, key rotation on staging (C-228) | H-78, H-104 |
-| P5-11 | Notifications, iPhone, VoiceOver (C-208) | production open, Badshah. No iPhone tested yet |
-| P5-13 | Practice rollback on production; a commit without green CI is refused | Claude |
-| | The repo private | the launch, talha.syed |
-| P5-14 | The full test run and its video | code that has stopped changing |
-| | `test:live` with email (C-223) | the email keys, which no laptop has |
-| | Demo 5 pictures (C-224), email split (C-235) | Claude |
-| | Backup email provider without tracking (C-326) | Badshah's Mailjet account (H-153) |
-| | Google's three links (C-328) | production open, Badshah |
-| | Google Play (C-317) | the client's account, then at least 14 days |
-| IC-5, IC-7 | A signed-in look on staging, a real phone | Badshah (H-150) |
-| P6-01 | Fresh demo shops on production; the shop-move tool removed (T-34) | production open; the client's yes (H-99) |
-| S-01 to S-05 | Client's test, launch, two weeks of care, handover | client, launch |
+| P5-12 | C-217: a listing's expiry and an admin's block seen on staging | H-150's sitting |
+| P5-14 c | Visitors run on staging (C-223) | Badshah's yes |
 
-## 3. What Claude can do without anyone, in this order
+### talha.syed
 
-1. Production: test alert, rollback, limits, outside check.
-2. H-149, Claude's part: the secrets kept apart. It must be finished before step 7.7.
-3. Host evidence for C-229 and C-315.
-4. Staging's old certificate deleted (RUNBOOK §54 step 10.2), then T-5 and C-44 with point 1.
-5. Both waiting batches landed.
-6. The failing nightly tests (issue `scheduled-ci`): `gate:phase` fails on any flake.
-7. Drafts: release candidate, UAT, launch list, README.
-8. Demo 5 pictures; the email split.
-9. `gate:phase`, once, after 5 and 6.
+| Step | What | Waits for |
+|---|---|---|
+| all | The questions in §5; question 21 (GitHub Pro; C-238, C-43) | today |
+| P5-14 | Yes to `v0.1.6` on production | the gate |
+| P5-14 | Assurance statement signed (C-231, RELEASE_CANDIDATE §3) | H-78 |
+| P5 | Sign-off of the phase | everything above |
+
+## 3. The close, in order
+
+1. Gate green, full run explained. 2. `v0.1.6` on production. 3. Phone sitting. 4. Criteria walk, tick P5-12, P5-11, P5-13, P5-14, IC-5, IC-7. 5. `/subphase-complete` for P5-D. 6. `/phase-complete` without a second gate. 7. talha.syed's sign-off.
 
 ## 4. Closed with this audit
 
@@ -65,10 +79,12 @@ Read from main, the logs and CI. It covers P5-11 to P5-14, the P5-D and P5 close
 | C-230 | RUNBOOK §57 is the one incident section; SECURITY_REPORT 12.5 |
 | C-232, T-22 | Staging's own nightly check, 31 Dec and 1 Jan: deletes refused in both folders (HTTP 409); production 1 Jan, 18:57 |
 | T-4 | The 04:30 UK restart stays (DECISIONS 16 Dec "P5-12 start"), RUNBOOK §53 |
+| C-315, criterion 12 | Log limits of 180 days read on the server, nothing older there (SESSION_LOG 1 Jan, 23:30); COMPLIANCE_REPORT 2.6-22 |
+| T-3, T-11, T-23, T-31, T-32, T-33, T-36 | TEMPORARY "Resolved", 2 Jan |
 
-**Looked at and left open**
-- **C-211, T-20 (weekly ZAP):** the job ran and passed on 21 and 28 Dec (runs 50798946754 and 52306797481). It passes even when it finds something; the counts stand only in the job summary, which needs a signed-in browser. Someone opens both pages and reads "high" and "medium".
-- **C-217 (listing photos):** no location data in the picture; the address of a removed photo still answered on 17 Dec and was gone on 21 Dec. Not seen: the cache time itself, and removal after expiry or an admin's block.
-- **C-46 (production backups):** first dump, both restores and the switch are done; its last proof, production's own health page, hasn't been looked at.
-- **C-41, T-1:** both environments back up to R2, but the processor register, ROPA and privacy policy still name Backblaze, rightly until its copies are gone on 21 Jan.
-- **C-222 (rollback):** only rehearsals from 8 and 9 Dec were found, none of the P4 release.
+## 5. Questions for talha.syed (not answered anywhere yet)
+
+1. Three criteria can only be met at the launch: Backblaze out of our records (P5-12, 21 Jan), the private repository (P5-13), Google Play (P5-14). May these tasks be ticked with the three on the launch list (C-41, C-43, C-317 to S-03)? **Recommended: yes.** Your answers so far name the temporary lines, not these criteria.
+2. T-26: which date for the emergency admin's move to the client? **Recommended: the day of the handover (S-05).**
+3. If no iPhone can be had now: do the iPhone checks of P5-11 (C-208, VoiceOver) move to the launch day, whose step 7 needs a real iPhone anyway? **Recommended: yes;** the last iPhone round was 13 and 14 Dec, on older code.
+4. Put `mozrewards.com` on the browsers' fixed HTTPS list (preload, row 7.1)? It covers the website and every other subdomain and is slow to undo. **Recommended: not before the launch;** the app already sends the header.

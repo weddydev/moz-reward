@@ -73,7 +73,7 @@ From `docs/plans/p5-close.md` §1, row 1. They can only close at the launch or t
 | T-1, last step | The old backup provider | its account is closed on 21 Jan, and the records and privacy policy no longer name it | on this list since 2 Jan |
 | T-2 | The repository is public | step 4 | on this list since 2 Jan |
 | T-24 | The Market runs with draft rules | the solicitor's approval (H-74) | on this list since 2 Jan |
-| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (row 5 of the same plan) | on this list since 2 Jan |
+| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (§5, question 2 of the same plan) | on this list since 2 Jan |
 | T-28 | Production is closed to strangers | steps 5 and 14 | on this list since 2 Jan |
 | T-29 | Our own prices outside the UK, and the privacy contact | the client's written answer | on this list since 2 Jan |
 | T-27 | Staging has most of the daily emails | the launch values in both environment files are switched on, after T-35 | on this list since 2 Jan (question 23) |
