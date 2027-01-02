@@ -27,7 +27,8 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 |---|---|---|---|---|
 | 1 | **H-150** | A signed-in look on staging at what went live since your walk of 29 Dec; on an iPhone too if you can get one; remove the "Disposable vape bundle" from staging's Market as admin. **Also (C-327, 2 min):** as admin owner on staging, `/admin/content` → "Google Play reviewers" → turn on "Reviewers can sign in", tell your Claude "on"; it signs in once as the reviewer, then you turn it off again | 45 min | IC-5, IC-7 |
 | 3 | **H-156** | Rebuild a server from production's real backup; your Claude prepares it, you type the passphrase | 10 min of yours | P5-12 K |
-| 5 | **H-104**, the part before 15:00 | Look at both of staging's data keys in the password manager with Claude's script (`~/moz-h104.sh --check`, it sets nothing) | 5 min | P5-12 J |
+| 4 | **H-78** | Signed-in scan of staging, `bash ~/moz-h78-zap.sh customer`, then `owner`; your Claude gives the clicks | 2 × 5 min, plus 10 min waiting each | P5-12 J |
+| 5 | **H-153**, last click | Mailjet: the right-hand "Validate my domain" once more; still Pending → a line in the support ticket | 1 min | P5-12 |
 | 7 | **H-159**, last, in no hurry | Who owns and pays each of our accounts, for the handover; into the password manager | 30 min | S-05 |
 
 **Today, the minute its step is done** (everything is prepared; your Claude says "now")
@@ -38,7 +39,7 @@ _Checked task by task 1 Jan 2027, 12:32 IST (talha.syed's word: everything that 
 | **H-158**, second half: switch the three monitors on | production is open | 13:00 | 2 min |
 | **The phone sitting** on production, and H-154 (old Google secret off) | the emergency admin | 13:15 | 45 min |
 | Also in the phone sitting (found by the proof list, 2 Jan) | After the next production release (`v0.1.6`), so that the final code is tested. Added: one marketing mail opened in Gmail shows "Unsubscribe" beside the sender and it works (C-210); as admin, production's System page shows the restore drill (C-46) | | 5 min |
-| **H-78 and H-104**, security scan and key change on staging | the last code release is on staging (P5-14 a) | 15:00 | 40 min |
+| **H-104**, key change on staging | staging's old key, shared by talha.syed in the password manager (entry "Moz Rewards staging secrets") | 3 Jan | 15 min |
 
 **Later: what each one waits for** (Claude moves it up and tells you)
 
