@@ -146,6 +146,48 @@ test("[P5-02] an update waits for a tap: two tabs, one tap, one reload of the ta
   await expect(updateToast(page)).toHaveCount(0);
 });
 
+test("[P5-14] a tab still starting up while an update installs offers it too, and its tap applies it (KI-502)", async ({
+  page,
+  context,
+  signInAs,
+}) => {
+  test.setTimeout(90_000);
+  await signInAs("staff");
+  await page.goto("/dashboard");
+  await install(page);
+  const second = await context.newPage();
+  // The prompt's first look at the registration, then a main thread busy for longer than the install takes: WebKit
+  // never tells this tab what changed in between.
+  await second.addInitScript(() => {
+    const proto = ServiceWorkerContainer.prototype;
+    const ready = Object.getOwnPropertyDescriptor(proto, "ready");
+    let asked = false;
+    Object.defineProperty(proto, "ready", {
+      configurable: true,
+      get(this: ServiceWorkerContainer) {
+        const answer = ready?.get?.call(this) as Promise<ServiceWorkerRegistration>;
+        if (!asked) {
+          asked = true;
+          localStorage.setItem("test-ready-asked", "1");
+          const until = Date.now() + 4_000;
+          while (Date.now() < until);
+        }
+        return answer;
+      },
+    });
+  });
+  await second.goto("/dashboard");
+  await page.waitForFunction(() => localStorage.getItem("test-ready-asked") === "1");
+  await arrive(page);
+  await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
+  await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached();
+  await mark(page);
+  await mark(second);
+  await offeredThenApplied(second);
+  await expect(updateToast(page)).toHaveCount(0);
+  expect(await stayed(page)).toBe(true);
+});
+
 test.describe("offline", () => {
   // WebKit starts the menu's prefetches about 1.5 s after the load, when networkidle has already settled, so they can
   // meet the cut (harmless: a tap then loads the page). Any other failed request still fails the guard (KI-129).
