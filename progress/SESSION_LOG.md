@@ -2,6 +2,13 @@
 
 - Run 53217024922 on `e266bda23` (code of `141348314`), suite e2e, 05:04 to 05:48: 5 Chromium and 7 WebKit shards, parity, @perf and @fps; about 4,100 passed, 0 failed, 3 flaky (names in SIGNALS). The new shards took 17 to 39 minutes, none cut off (KI-342 proven).
 
+## 2027-01-02 (06:40 IST) — lane B — W9 finished: our own tests and developer tools on staging
+
+- Merge `0045e002`, CI 53220581027 and main's 53226467186 green, `gate:task P5-14` PASS at the first try (unit 8091, integration 9932, browser 212), Deploy 53226915419 success 06:39.
+- One code review: no BLOCK or HIGH, two MEDIUM fixed (runbook: a suspended seller's photos go in a minute, not an hour; a slow compliance test), LOWs fixed or worded exactly.
+- RUNBOOK §42 now says how to clear Cloudflare's copy of an illegal photo (kept about 2 h; seen on staging).
+- 27 addresses answer as before. NOT VERIFIED: signed-in pages, Sentry.
+
 ## 2027-01-02 (05:03 IST) — lane A — release18 on staging, server script updated, production waits for a click
 
 - Merge `141348314`, CI 53204050202, main CI 53215102460, Deploy 53215731805 green; migrations 0176 to 0181. Four security reviews without BLOCK or HIGH, findings fixed. After it: 14 public pages, synthetic check, six containers without error or restart, no table lower, photos the same. NOT VERIFIED: signed-in pages, Sentry.

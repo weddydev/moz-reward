@@ -92,6 +92,8 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - The Market on staging looked at, signed out: fine, photos carry no location data
 - **That release is live on staging since 04:28**, checked signed out (signed-in pages and Sentry not checked)
 - Going back to the older version was practised on staging, there and back, both fine
+- All "after launch" follow-ups are finished and on staging (06:39). Now every line still open in the follow-up list is checked in the code, so that the list shows only what is really left
+- The shaky design-comparison test: cause found and fixed (the test, not the app)
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
