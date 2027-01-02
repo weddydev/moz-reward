@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import {
   BUSINESS_ADDRESS_MAX,
   BUSINESS_NAME_MAX,
@@ -149,6 +150,28 @@ describe("listing fields (P4-01, PRODUCT §13)", () => {
     const inRupees = { currency: "INR", area: "Andheri West" };
     expect(phone("62000 12345", inRupees)).toBe("+916200012345");
     expect(phone("+44 7911 123456", inRupees)).toBe("+447911123456");
+  });
+
+  it("[P5-14] a premium-rate number is refused in its own words, on a new listing and on an edit", () => {
+    const said = (r: { error?: { issues: { path: PropertyKey[]; message: string }[] } }) =>
+      r.error?.issues.map((i) => [i.path[0], i.message]);
+    const refused = [["phone", PREMIUM_PHONE_MESSAGE]];
+    for (const phone of [
+      "0909 879 0000",
+      "+44 909 879 0000",
+      "070 1234 5678",
+      "+44 70 1234 5678",
+    ]) {
+      expect(said(parse({ phone })), phone).toEqual(refused);
+      const edit = { ...base, phone, listingId: UUID(7), version: 1 };
+      expect(said(listingEditInput.safeParse(edit)), phone).toEqual(refused);
+    }
+    // Typed with its code on a listing in another currency, and another country's own.
+    const inRupees = { currency: "INR", area: "Andheri West" };
+    for (const phone of ["+44 909 879 0000", "1861 123 456 789"])
+      expect(said(parse({ ...inRupees, phone })), phone).toEqual(refused);
+    for (const phone of ["0800 123 4567", "0845 123 4567", "0871 200 0000"])
+      expect(said(parse({ phone })), phone).toBeUndefined();
   });
 
   it("[P5-14] a contact number is allowed when any country that is on has it", () => {

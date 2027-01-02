@@ -13,6 +13,7 @@ import {
   type ListingStatus,
 } from "@/lib/marketplace/listing";
 import { listingText, matcherFor } from "@/lib/moderation/matcher";
+import { isPremiumPhone, PREMIUM_PHONE_MESSAGE } from "@/lib/shop-settings";
 import type { CustomerScope } from "@/server/authz/scope";
 import type { Transaction } from "@/server/db/client";
 import { PG, pgError } from "@/server/db/pg-error";
@@ -124,8 +125,9 @@ const inPounds = (l: { currency?: ListingInput["currency"] }): boolean =>
   (l.currency ?? "GBP") === "GBP";
 
 function checkUkPhone(phone: string | undefined): void {
-  if (phone !== undefined && !contactPhoneAllowed(phone, UK_ONLY))
-    throw fieldError("phone", LISTING_MESSAGES.phone);
+  if (phone === undefined) return;
+  if (!contactPhoneAllowed(phone, UK_ONLY)) throw fieldError("phone", LISTING_MESSAGES.phone);
+  if (isPremiumPhone(phone)) throw fieldError("phone", PREMIUM_PHONE_MESSAGE);
 }
 
 /**

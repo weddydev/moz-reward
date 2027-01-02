@@ -177,7 +177,7 @@ Our app does not display public star ratings for shops at launch (avoids publish
 
 ## 13. Marketplace
 
-- **UK only (IC-4)**: pounds and a UK contact number; closed to a customer whose shops are all outside the UK.
+- **UK only (IC-4)**: pounds and a UK contact number (never premium-rate: 09 or 070); closed to a customer whose shops are all outside the UK.
 - **Create listing**: up to 5 photos, title (≤ 70), description (≤ 1,000), price (£, 0 allowed = "Free"), category, contact number, area (town or postcode district — not full address), seller type (Private / Business; Business requires business name and address shown on listing), rules checkbox.
 - Max 3 active listings per user; expiry 30 days; renew one tap.
 - Categories (10): Electronics, Mobiles and tablets, Home and furniture, Fashion, Kids and baby, Sports and outdoors, Books and hobbies, Vehicles and parts, Collectibles, Other.
@@ -205,7 +205,7 @@ Navigation: Overview, Requests, Customers, Suggestions, Offers, Announcements, L
 - **Analytics**: visits/day, repeat rate, gold issued vs redeemed, offer claims, member growth; date range 7/30/90 days.
 - **QR & NFC kit**: download A5 poster and table tent PDFs (gold design), shop code, NFC tag status (tag ID, date of the last visit that arrived with `src=nfc`, replacement requested / sent); request replacement.
 - **Staff**: invite by email, role, per-award limit, deactivate.
-- **Settings**: profile, photos (logo, cover, up to 6 gallery), category, hours, special closures, location pin, Google Place ID (with helper link), VAT details (optional), notification preferences, weekly email toggle, plan status (read-only).
+- **Settings**: profile (its public phone is never premium-rate), photos (logo, cover, up to 6 gallery), category, hours, special closures, location pin, Google Place ID (with helper link), VAT details (optional), notification preferences, weekly email toggle, plan status (read-only).
 
 ## 15. Shop registration and plans
 

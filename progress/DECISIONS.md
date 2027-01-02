@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-02 — premium-rate numbers are refused where others call them (listing contact, shop's public phone)
+Decision: UK 09 and 070 (084 and 087 stay), Saudi 925, India 1861/1862 and Pakistan 0900 (libphonenumber's premium ranges) are refused on save with one message; account and application numbers are untouched, and saved rows stay until their number is next saved.
+Why: a caller pays a lot. Undo: `PREMIUM_PHONES` in `src/lib/shop-settings.ts` to `[]`.
+
 ## 2027-01-02 — gate:phase mutates only the modules changed since the last passed phase gate, unit tests only
 Decision: `pnpm test:mutation` takes from git the modules of `stryker.config.mjs` whose code or unit test changed since `LAST_PHASE_GATE` (P4-10, `scripts/lib/mutation-scope.ts`): 17 of 30 now, all at 82% or more in 9 min 34 s on the Mac. A listed module that is missing or has no score fails the step; each module still needs 80%.
 Why: all 30 with the integration tests pass the step's 90 minutes, and integration tests can only raise a score. Undo: `--all` runs the whole list; `vitest.config.mts` in `stryker.config.mjs` brings the integration tests back.
