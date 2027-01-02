@@ -170,7 +170,7 @@ Some RUNBOOK sections need somebody who can work on a server. If the operator ca
 |---|---|---|---|
 | 1 | Operator named, and a second person for admin and alerts | talha.syed asks the client | yes, now |
 | 2 | Real owner, payer and renewal date of every account in part A, written into the private checklist | Badshah | yes, now |
-| 3 | Registrar and holder of the domain; who hosts the marketing website | Badshah looks it up, talha.syed asks the client | yes, now |
+| 3 | Registrar and holder of the domain; who edits the marketing website | Badshah looks it up, talha.syed asks the client | yes, now |
 | 4 | The client opens: password manager, mailbox for alerts, GitHub (Pro), and accounts at Hostinger and Cloudflare if those are moved | talha.syed asks the client | yes, now |
 | 5 | How a server moves at Hostinger; how ownership changes at Resend, Sentry, UptimeRobot and the backup email provider | Badshah, in each account's help pages | yes, now |
 | 6 | Do GitHub's `staging` and `production` secrets survive a transfer? | Claude, in GitHub's documentation or with a throwaway repository | yes |
