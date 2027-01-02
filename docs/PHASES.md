@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 06:40 IST, lane B.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
+**Updated: 2 Jan 2027, 09:30 IST, lane A.** This part is the one place to see what is done, what is in work and who does it. It is updated in the same commit whenever a step starts, is built, goes live or is blocked (CLAUDE.md §1 "PHASES.md is the tracker").
 
 **How to read it:** `[x]` = finished: on main, and checked on staging where it can be seen there. `[ ]` = not finished, with its state in bold: **built** (finished and tested on a branch, not live yet) · **in work** · **waits for …** · **open** (nobody has started). **A** = talha.syed's Claude, **B** = Badshah and Badshah's Claude.
 
@@ -53,7 +53,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] A deploy that notices a worker that doesn't stay up · on staging, on the server and, since 1 Jan 22:58, on production (`v0.1.3`)
   - [x] Backups on · 1 Jan, 18:56: first dump and base backup uploaded, the server's own test restore passed
   - [x] Two restores on a laptop · Badshah, H-147, both passed 1 Jan
-  - [ ] One email through each provider · sent 1 Jan, 22:36, both accepted; **waits for** Badshah's look in both inboxes
+  - [x] One email through each provider · sent 1 Jan, 22:36; both, and the test alert, arrived in both inboxes (Badshah, 2 Jan)
   - [x] Rollback proof and one test alert · 1 Jan, 23:20: back to the older version and forward again, both healthy; the alert fired and a real backup cleared it (its mail is part of Badshah's look in the inboxes)
   - [ ] One more release with the page still closed: tonight's fixes, the newer Node.js, lane B's security fix · ready since 2 Jan, 05:04 (`v0.1.4`), **waits for** talha.syed's click
   - [ ] Page open to the list; Google sign-in, an upload, a notification on a phone · **prepared** 2 Jan (order, checks and undo in [`production-open.md`](plans/production-open.md)); opens last, in the morning
@@ -84,7 +84,7 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
 - [ ] Staging's old certificate retired (last part of the server work) · code on staging 1 Jan (`e18589b1a`); **open**: deleting the old files and keys
 - [x] A deploy fails when the background worker doesn't stay up · on staging since 1 Jan, 21:30, on production since 22:58
 - [x] Follow-ups (W6), fourteenth batch, 20 items in one release: the Mailjet sender, plan prices and renewals that can't be saved twice or from an old page, invites, consents, three database checks · on staging 2 Jan, 02:05 (`8102c2618`), public pages checked
-- [ ] Staging's and production's secrets kept apart (404, H-149) · our part is live since 2 Jan, 00:45; **waits for** Badshah's 10 minutes (H-149), before production opens to the list
+- [ ] Staging's and production's secrets kept apart (404, H-149) · staging deploys with its own secrets only since 2 Jan, 09:28; left: the same proof on production (`v0.1.4`), then the old copies go, after question 21
 - [x] Follow-ups (W6), fifteenth batch, about 25 items in one release: a cut-off Approve button and four more screen faults, password mails that wait out an outage, reports and erasures, one passkey per account, a newer Node.js on the server · on staging 2 Jan, 05:01 (`141348314`), public pages checked
 - [ ] Follow-ups (W6), sixteenth batch, the last "before launch" lines · **built** 2 Jan, reviewed, in CI (`wip/fu-A-release20`), with every shop page under its size limit
 - [ ] Release paper, client's acceptance script, launch list (`progress/RELEASE_CANDIDATE.md`, `UAT.md`, `LAUNCH.md`) · drafts on main 1 Jan; the script was walked step by step on a local build 2 Jan and corrected (left: the home-screen step on a real phone, one walk on staging)
@@ -109,12 +109,12 @@ Details: [`docs/plans/go-live.md`](plans/go-live.md) list 1; steps of points 5 a
   - [x] Part 5: the sign-in page, with its browser test · on staging 1 Jan
   - [x] Full checks, last security review, release · 1 Jan, 22:16
 - [ ] Human tasks: H-143, H-144, H-142 and the Sentry look are done (29 Dec); H-116 done 30 Dec (Brevo can't switch tracking off; the backup provider for link mail is to be replaced before launch, C-326: **Mailjet**, talha.syed's yes 1 Jan; Badshah makes the account; the sender is **built** (A, 1 Jan), not live; then one test mail, then the switch)
-- [ ] Human tasks that can be done now, at any time · Badshah, 3 small ones, about 57 min in all (done 1 Jan: H-154 up to its last step, H-147, H-148, H-151, H-152, the first parts of H-105, H-108 and H-104): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-154, H-153 part 1, T-3)
+- [ ] Human tasks that can be done now, at any time · Badshah, 2 left, about 55 min in all: H-150 and the first part of H-153 (done 2 Jan: H-149, T-3, the first part of H-118; done 1 Jan: H-154 up to its last step, H-147, H-148, H-151, H-152, the first parts of H-105, H-108 and H-104): the "Do now" table at the top of `progress/HUMAN_TASKS.md` (H-150, H-153 part 1)
 
 **Free, nobody has started**
 - [ ] Follow-ups from the bottom of the list (W6) · B, after the above
 - [x] "After launch" follow-ups (W9) · B · all four groups on staging 2 Jan (`3ae666c6` 04:28, `0045e002` 06:39), public pages checked; a few lines left open with a reason
-- [ ] Every line still open in the follow-up list (218) checked in the code: finished ones crossed off, real faults fixed, the rest marked for a person or after the launch · B · **in work** since 2 Jan, 06:32 (the middle third is done: 69 of 83 were finished long ago); our last release with app changes, about noon
+- [ ] Every line still open in the follow-up list (218) checked in the code · B · checked 2 Jan, 89 left with a reason; the faults found are **built** or in work (a shop's own cover photo didn't fill its card, an emailed link with "Skip to content", invites with a fresh code) and go to staging in two steps, this morning and about noon: the last app changes before the final run
 
 ### Before real customers and shops
 - [ ] The client's answers (H-12, H-59, H-77, H-99, H-101, H-126) · to do, talha.syed gets it done; holds nothing up (asked 25 Dec)

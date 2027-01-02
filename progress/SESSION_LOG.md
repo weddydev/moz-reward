@@ -1,3 +1,9 @@
+## 2027-01-02 (09:30 IST) — lane A — secrets split live on staging; the gate's rehearsal
+
+- H-149: copy run 53234908583 (07:48), 31 and 33 names, each compared; clean-up merge `44c7ee069`, CI 53241598117, main CI 53244335917, Deploy 53244782193 green; security review without BLOCK or HIGH, its MEDIUM fixed (a blank Turnstile key now stops a deploy).
+- Step 7.6 complete: both test mails and the alert arrived in both inboxes (Badshah).
+- Rehearsal of `gate:phase` (07:20 to 09:10, `b63fc5050` and `c58d5895`): Lighthouse 23 of 39 pages pass, 16 over a size limit or too slow; Mac pictures 65 pass, 8 outdated; mutation NOT VERIFIED. Fixes in work.
+
 ## 2027-01-02 (05:49 IST) — lane A — full every-spec run on main
 
 - Run 53217024922 on `e266bda23` (code of `141348314`), suite e2e, 05:04 to 05:48: 5 Chromium and 7 WebKit shards, parity, @perf and @fps; about 4,100 passed, 0 failed, 3 flaky (names in SIGNALS). The new shards took 17 to 39 minutes, none cut off (KI-342 proven).

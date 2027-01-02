@@ -32,10 +32,10 @@ Run: <YYYY-MM-DD> · started <HH:MM> · ended <HH:MM> (<soft stop | usage limit 
 Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, until they say stop)
 ### Summary
 - **Go-live: 6 of 8 points, and point 7 is nearly through.** Production runs `v0.1.3` behind the closed page; alert, backups and rollback are proven there
-- **Needs you first: one click for production's `v0.1.4`** (lane B's important security fix and the whole night; page stays closed). Then Badshah's 10-minute GitHub key (H-149), then the page opens to the private list; the order is in `docs/plans/production-open.md`
+- **Needs you first: one click for production's `v0.1.4`** (lane B's important security fix and the whole night; page stays closed). Badshah's GitHub key is done (H-149) and staging already deploys with its own secrets only; after the click the page can open to the private list; the order is in `docs/plans/production-open.md`
 - **Live on staging since last night: six releases, three of each lane**; the "before launch" list is down to your decisions, Badshah's tasks and lane B's last sweep
-- **The full browser test run has no real failure** (about 4,100 tests, five browsers). Plan: both lanes stop changing code about 13:00, then the final gate
-- Still running: our next release (`wip/fu-A-release21`), it lands by itself
+- **The full browser test run has no real failure** (about 4,100 tests, five browsers). **But a rehearsal of the final gate this morning showed that it would still fail:** customer pages have grown over their size limits and the start page's large text comes late (3.3 s, limit 2.5). Nothing is broken; both are being fixed, then comes the gate (5 to 7 hours), so this evening or tomorrow
+- Our next release goes live inside lane B's (it holds ours unchanged); nothing else of ours is in work
 ### Done
 - Before the run, same evening: the server's deploy and backup scripts updated and checked; two test mails sent from production, one per provider, both accepted
 - **Production runs `v0.1.3` since 22:58**, still behind the maintenance page: backups now raise alerts, and a deploy notices a worker that doesn't stay up. Every check passed, staging untouched
@@ -58,6 +58,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **Production's next release `v0.1.4` needs one click from you** (the protection refused it at 05:04). It brings lane B's important security fix and everything of the night; the page stays closed. Ready: server scripts, a fresh backup, the checks. Say "deploy v0.1.4" in the chat
 - For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
+- An admin needs a fresh security code to re-send a shop owner's invite (lane B builds it, noon release): only stricter, so not asked first. Undo: take the check out
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
 - **Opening production to the private list: if Badshah's GitHub key (H-149) isn't there by midday, open without it?** Technically possible; the key makes the secrets safer, it doesn't block the opening. Suggested: yes
@@ -66,7 +67,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
 - **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
 - **Private repository on GitHub's free plan: its protected secret areas stop working there, so every deploy would stop.** GitHub Pro (about 4 dollars a month) just before the repository goes private? Suggested: yes (question 21 in HUMAN_TASKS once the branch lands)
-- **Four small yes-or-no questions** (details and how they'd be built: `docs/plans/last-design-lines.md`): (1) a fresh security code before an admin re-sends a shop owner's invite, suggested yes, the only one needed before real customers; (2) delete finished upload records after 30 days, except those still in use, yes; (3) let the owner of a closed shop delete their own account once the shop is archived, yes; (4) take one unneeded database right away from the background worker, at a moment when the database restarts anyway, yes. Two more are settled: 147 is dropped, 117 was solved by lane B
+- **Three small yes-or-no questions** (details and how they'd be built: `docs/plans/last-design-lines.md`): (1) delete finished upload records after 30 days, except those still in use, yes; (2) let the owner of a closed shop delete their own account once the shop is archived, yes; (3) take one unneeded database right away from the background worker, at a moment when the database restarts anyway, yes. Two more are settled: 147 is dropped, 117 was solved by lane B
 ### Awaiting sign-off
 - none
 
@@ -94,17 +95,22 @@ Run: 2027-01-01 · started 11:48 · no soft stop (Badshah, 23:22: until they say
 - Going back to the older version was practised on staging, there and back, both fine
 - All "after launch" follow-ups are finished and on staging (06:39). Now every line still open in the follow-up list is checked in the code, so that the list shows only what is really left
 - The shaky design-comparison test: cause found and fixed (the test, not the app)
+- All 218 open follow-ups checked: 89 left, each with a reason. Found on the way: a shop's own cover photo didn't fill its card in the Wallet and on the shop page; fixed, goes live about noon
 ### Skipped, to be faster
 - nothing yet
 ### Parked (needs you)
 - **P6-01, fresh demo shops on production:** steps are written (RUNBOOK §68, with the next release). Waits for the client's yes (H-99), invoice details (H-59), production open to the private list, and your plan, dates and amount per shop
 - **Staging's Market shows a "Disposable vape bundle"**, which our rules forbid: please remove it as admin (H-150)
 ### Decisions to review
+- **Re-sending a shop owner's invite asks the admin for a fresh code** (only stricter; was on lane A's list of questions)
+- **Please look through the follow-ups marked "after launch"** in `progress/FOLLOWUPS.md` (about 30, "Checked 2 Jan: still open, after launch") before the launch: say if one should come first
 - All three sample listings show the same made-up number, 07700 900123
 - Each Google review that lists something with a photo leaves one item for a moderator to decide, and the decided list shows it
 - "Market near me" stays a little slower with the reviewers' wall (about a tenth; it was already over its guide value before): the faster way was a second, weaker rule
 - From the run of 31 Dec, not answered yet: the reviewer may play the game without a reward; switching off deletes what a reviewer left, except what a moderator still decides on; the sign-in stays open 14 days from the last switch-on; the test shop is left out of the admin shop list
 ### Questions
+- **Sign out with something unsent on the phone** (a request for gold, a half-written review): today it is deleted without a word. Warn first, with "Sign out anyway"? My suggestion: yes
+- **Old upload records** (ids only, the files are long gone) stay for ever: delete them after 30 days? With talha.syed's question on the same subject (`docs/plans/last-design-lines.md`)
 - **Line 489, needs a yes:** someone taken off every shop or admin team before setting up two-step again can sign in only with their old team password, also to their own customer account. Suggested: let them in by email link or Google once they hold no active team role. Went with: not built until you answer
 ### Awaiting sign-off
 - none
