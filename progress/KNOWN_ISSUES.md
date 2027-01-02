@@ -891,4 +891,5 @@ Same day, another order-only failure: a visitor's Market page (`loadMarketFeed(n
 
 **KI-430 · An uploaded shop photo sits beside or under the card's text instead of filling it, while demo photos look right** — 2 Jan 2027 (`fu-B-open3`).
 - Cause: `ShopImage` wraps an uploaded photo (sized variants) in a `<picture class="contents">`; a child selector (`.m-wcard > .m-wc-photo`, `.m-cover > .m-cover-photo`) then never matches the image. Demo photos are a bare `<img>`, so pictures and parity stayed green.
+- Second half: the `<source>` inside that `<picture>` is a box too, so in a flex card (`justify-content: space-between`) it became the first item and pushed the shop's name down by about 22 px: `className="hidden"` on it.
 - Fix: descendant selectors, held by `src/components/ui/cover-styles.test.tsx`. A new photo style: no `>` before the image's class.

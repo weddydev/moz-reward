@@ -49,7 +49,11 @@ describe("[P5-14] a shop's cover fills its place, uploaded or not", () => {
       const { container, unmount } = render(draw(url));
       const img = container.querySelector(`img${cls}`);
       expect(img, url).not.toBeNull();
-      if (url === UPLOADED) expect(img?.closest("picture")).not.toBeNull();
+      if (url === UPLOADED) {
+        // Both would be flex items of the card otherwise, and push its first line down.
+        expect(img?.closest("picture")).toHaveClass("contents");
+        expect(img?.closest("picture")?.querySelector("source")).toHaveClass("hidden");
+      }
       expect(
         selectors.some((s) => img?.matches(s)),
         url,

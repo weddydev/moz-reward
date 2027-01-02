@@ -92,11 +92,14 @@ export function ShopImage({
     );
   }
   // Uploaded photos are sized AVIF/WebP variants on the CDN (ARCHITECTURE §8): the browser picks the width shown
-  // (a cover's `sizes`, a logo's box), AVIF where it decodes it. `contents`: the <picture> adds no box of its own.
+  // (a cover's `sizes`, a logo's box), AVIF where it decodes it. `contents`: the <picture> adds no box of its own;
+  // `hidden`: nor does the <source>, which would be one more flex item of the card (KI-430).
   const shown = sizes ?? `${String(size)}px`;
   return (
     <picture className="contents">
-      {sets.avif ? <source type="image/avif" srcSet={sets.avif} sizes={shown} /> : null}
+      {sets.avif ? (
+        <source className="hidden" type="image/avif" srcSet={sets.avif} sizes={shown} />
+      ) : null}
       <img
         src={src}
         srcSet={sets.webp ?? undefined}
