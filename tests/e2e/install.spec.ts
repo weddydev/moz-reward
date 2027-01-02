@@ -122,12 +122,19 @@ test("[J13][P5-03] a dismissal lasts 14 days on this device: day 13 hidden, day 
   await offersInstall(page);
   await signInAs("customer");
   await page.goto("/me");
+  // KI-52: a goto cancels what the page still fetches, and the `after-hydration` chunk is asked for as it hydrates.
+  const settled = async (): Promise<void> => {
+    await hydrated(page);
+    await page.waitForLoadState("networkidle");
+  };
+  await settled();
   const declined = (daysAgo: number): Promise<void> =>
     page.evaluate((ms) => {
       localStorage.setItem("moz:install", `dismissed:${String(Date.now() - ms)}`);
     }, daysAgo * DAY);
   await declined(13);
   await dismissedButOffered(page);
+  await settled();
   await declined(14);
   await page.goto("/me");
   await expect(chip(page)).toBeVisible();
