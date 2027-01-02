@@ -57,6 +57,8 @@ Not Badshah's: the client's answers (H-12, H-24, H-59, H-77, H-99, H-101, H-126 
 
 **Open, for talha.syed (P5-12 G 7.8):** the Owner invite for production was sent 2 Jan, 19:21, valid until 5 Jan, 19:21: open the mail, set a password, scan the code with an authenticator app, sign in, add a passkey (5 min).
 
+**Open, for talha.syed (P5-12 I, H-158), 3 min:** install the UptimeRobot app, sign in with the shared account, allow notifications; until then only Badshah's phone hears an alarm.
+
 **The five questions of 2 Jan 2027 for the close of phase 5 are answered (DECISIONS "Six answers"); `docs/plans/p5-close.md` §5.**
 
 _talha.syed's Claude: show these at the next `/resume`, before other work, and write each answer into the last column with the time; then post one SIGNALS row to lane B. An empty answer stays open and nothing is assumed. **This repo is public:** no passwords, keys, codes, testers' names or emails, or private mailbox addresses here; give those to Badshah directly. For a "Client" question, say whether the answer is the client's own._
