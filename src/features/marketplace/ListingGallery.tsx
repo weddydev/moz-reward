@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { cx } from "@/lib/cx";
 import type { ListingPhoto } from "@/lib/marketplace/feed";
 import { ListingPhotoImage } from "./ListingPhotoImage";
+import "./market.css";
 
 /**
  * A listing's photos (screen 10): one at a time, swiped (scroll snap, the browser's own gesture) with "1 / 5"; from

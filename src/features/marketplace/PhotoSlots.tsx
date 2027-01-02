@@ -10,6 +10,7 @@ import { LISTING_PHOTOS_MAX } from "@/lib/marketplace/listing-fields";
 import { reducedMotionNow } from "@/lib/motion/anim";
 import { UPLOAD_CONTENT_TYPES } from "@/lib/uploads";
 import type { SellPhoto } from "./sell-model";
+import "./market.css";
 
 const ACCEPT = [...UPLOAD_CONTENT_TYPES, ".heic", ".heif"].join(",");
 const PHASE_WORDS: Readonly<Record<UploadPhase, string>> = {

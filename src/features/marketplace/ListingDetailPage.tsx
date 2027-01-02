@@ -16,6 +16,7 @@ import { RevealNumber, type RevealViewer } from "./RevealNumber";
 import { SellerActions } from "./SellerActions";
 import { SellerCardView } from "./SellerCardView";
 import { categoryLabel, postedLabel } from "./view";
+import "./market.css";
 
 const OWN_STATUS: Record<ListingStatus, string> = {
   pending_review: "Under review. Buyers can't see it yet.",
