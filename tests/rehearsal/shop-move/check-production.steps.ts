@@ -20,7 +20,6 @@ import { renderReceiptJob } from "@/server/jobs/receipt-pdf-job";
 import { openField, parseKeyring } from "@/server/security/field-crypto";
 import { fieldKeyring, profilePhoneContext } from "@/server/security/field-keys";
 import { purposeKey } from "@/server/security/keys";
-import { resendOwnerInvite } from "@/server/services/applications";
 import { runIntegrityCheck } from "@/server/services/integrity-job";
 import { phoneBlindIndexWith } from "@/server/services/phone";
 import { runPlanStates } from "@/server/services/plan-states-job";
@@ -28,6 +27,7 @@ import { runPointsExpiry } from "@/server/services/points-expiry-job";
 import { approvedVisit } from "@/server/testing/visits";
 import { openDatabase, readFacts } from "./facts";
 import { makeAdmin, makeUser } from "../../fixtures/factories";
+import { resendInviteAs } from "../../support/billing";
 import { latestEmailTo } from "../../support/mailpit";
 import { everything } from "../../support/shop-move";
 
@@ -121,9 +121,7 @@ describe("[P6-01] rehearsal: production after the import", () => {
     const support = await makeUser({ password: null });
     await makeAdmin(support.id, "support");
     const admin = mintAdminScope({ userId: support.id, role: "support" });
-    expect(
-      await resendOwnerInvite(admin, { applicationId: owner.applicationId, ip: "local" }),
-    ).toEqual({ queued: true });
+    expect(await resendInviteAs(admin, owner.applicationId)).toEqual({ queued: true });
     expect(await sendShopActivated(admin, String(invite["id"]))).toBe("sent");
     const mail = await latestEmailTo(owner.email);
     await db()

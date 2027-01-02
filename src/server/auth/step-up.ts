@@ -33,6 +33,7 @@ export const STEP_UP_PURPOSES = [
   "staff-role",
   "staff-reveal",
   "shop-activate",
+  "owner-invite",
   "shop-close",
   "credit-note",
   "customer-recovery",
@@ -78,6 +79,13 @@ export type ActivationStepUpTarget = {
   userId: string;
   applicationId: string;
   purpose: "shop-activate";
+};
+/** P5-14: an admin owner/support's re-send of the owner invite of the shop one application became (it grants that role). */
+export type OwnerInviteStepUpTarget = {
+  sessionId: string;
+  userId: string;
+  applicationId: string;
+  purpose: "owner-invite";
 };
 /** P2-12 [19]: an admin owner's closure of one shop (terminal), bound to that shop's id. */
 export type ShopCloseStepUpTarget = {
@@ -209,6 +217,7 @@ export type StepUpTarget =
   | AuditExportStepUpTarget
   | ShopStepUpTarget
   | ActivationStepUpTarget
+  | OwnerInviteStepUpTarget
   | ShopCloseStepUpTarget
   | CreditNoteStepUpTarget
   | RecoveryStepUpTarget

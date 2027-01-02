@@ -27,6 +27,7 @@ const {
   rejectApplicationAction,
   resendOwnerInviteAction,
   stepUpForActivationAction,
+  stepUpForOwnerInviteAction,
 } = await import("@/features/admin/applications/actions");
 const { recordRenewalAction, saveInvoiceSettingsAction, savePlanPricesAction } =
   await import("@/features/admin/plans/actions");
@@ -36,7 +37,7 @@ const { GET: shopInvoice } = await import("@/app/api/shops/[shopId]/invoices/[id
 /**
  * P2-09 (design docs/phases/P2-09-design.md "Roles", as amended by DECISIONS 2 Dec "P2-09 design"): applications are
  * read and noted by admin owner/support/finance (never moderators: they hold PII); rejected, and an activated shop's
- * owner invite re-sent (M5), by owner/support; activated (with a TOTP step-up) and renewed by owner/finance, who also
+ * owner invite re-sent (M5, with a step-up), by owner/support; activated (with a TOTP step-up) and renewed by owner/finance, who also
  * read Plans & payments and download any invoice; the supplier's invoice details are the admin owner's alone (H2). A shop's owner downloads only their own
  * shop's invoices. Shop teams, customers and anonymous callers never reach any of it; an admin without an MFA
  * session is refused. A random application, shop or invoice id takes an allowed admin to the scoped lookup
@@ -45,6 +46,9 @@ const { GET: shopInvoice } = await import("@/app/api/shops/[shopId]/invoices/[id
 
 const SESSION_ID = "authz-matrix-session";
 const ACTIVATORS = ["admin_owner", "admin_finance"] as const;
+const INVITE_RESENDERS = ["admin_owner", "admin_support"] as const;
+/** Who confirms with a code somewhere in this file: each has an authenticator in `beforeAll`. */
+const STEPS_UP: readonly Role[] = [...ACTIVATORS, ...INVITE_RESENDERS];
 const READERS = ["admin_owner", "admin_support", "admin_finance"] as const;
 
 async function withSession<T>(fn: () => Promise<T>): Promise<T> {
@@ -56,8 +60,8 @@ const secrets = new Map<string, string>();
 
 beforeAll(async () => {
   const w = await world();
-  // The activators' authenticator apps (the step-up checks a real code), the viewing admin's too (P2-12).
-  const viewing = ROLES.filter((r) => (ACTIVATORS as readonly Role[]).includes(VIEWING_AS[r] ?? r));
+  // The activators' and invite re-senders' authenticator apps (the step-up checks a real code), the viewing admin's too (P2-12).
+  const viewing = ROLES.filter((r) => STEPS_UP.includes(VIEWING_AS[r] ?? r));
   for (const role of viewing) {
     const userId = w.principals[role]?.userId;
     if (!userId) throw new Error(`no ${role} in the matrix world`);
@@ -86,17 +90,19 @@ async function asResult(res: Response): Promise<ActionResult<unknown>> {
   return { ok: false, error: { code, message: body.error.message } };
 }
 
+/** The caller's right code now, with the shared per-IP second-factor count cleared. */
+async function codeNow(): Promise<string> {
+  await limiterRedis().del(limiterKey(ipKey("staff-2fa", UNKNOWN_IP)));
+  const userId = (await currentPrincipal())?.userId ?? "";
+  return hotp(Buffer.from(secrets.get(userId) ?? "none", "utf8"), Math.floor(Date.now() / 30_000));
+}
+
 authzMatrix("stepUpForActivationAction", {
   // The admin's right code succeeds; a re-run inside the same 30 s step is a replay (VALIDATION), still allowed.
   allow: ACTIVATORS,
   allowCodes: ["VALIDATION"],
   run: async () => {
-    await limiterRedis().del(limiterKey(ipKey("staff-2fa", UNKNOWN_IP)));
-    const userId = (await currentPrincipal())?.userId ?? "";
-    const code = hotp(
-      Buffer.from(secrets.get(userId) ?? "none", "utf8"),
-      Math.floor(Date.now() / 30_000),
-    );
+    const code = await codeNow();
     return withSession(() => stepUpForActivationAction({ applicationId: newId(), code }));
   },
 });
@@ -114,10 +120,20 @@ authzMatrix("rejectApplicationAction", {
     rejectApplicationAction({ applicationId: newId(), reason: "We couldn't verify the address." }),
 });
 
+authzMatrix("stepUpForOwnerInviteAction", {
+  // As above: the same code again inside its 30 s step is a replay (VALIDATION), still allowed.
+  allow: INVITE_RESENDERS,
+  allowCodes: ["VALIDATION"],
+  run: async () => {
+    const code = await codeNow();
+    return withSession(() => stepUpForOwnerInviteAction({ applicationId: newId(), code }));
+  },
+});
+
 authzMatrix("resendOwnerInviteAction", {
   allow: ["admin_owner", "admin_support"],
   allowCodes: ["NOT_FOUND"],
-  run: () => resendOwnerInviteAction({ applicationId: newId() }),
+  run: () => withSession(() => resendOwnerInviteAction({ applicationId: newId() })),
 });
 
 authzMatrix("addApplicationNoteAction", {

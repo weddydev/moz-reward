@@ -87,6 +87,7 @@ vi.mock("./applications/actions", () => ({
   rejectApplicationAction: vi.fn(),
   stepUpForActivationAction: vi.fn(),
   resendOwnerInviteAction: vi.fn(),
+  stepUpForOwnerInviteAction: vi.fn(),
 }));
 
 const UNREACHABLE = "We couldn't reach Moz Rewards. Please try again.";
@@ -133,6 +134,7 @@ beforeEach(() => {
   vi.mocked(applications.rejectApplicationAction).mockImplementation(lost);
   vi.mocked(applications.stepUpForActivationAction).mockImplementation(lost);
   vi.mocked(applications.resendOwnerInviteAction).mockImplementation(lost);
+  vi.mocked(applications.stepUpForOwnerInviteAction).mockImplementation(lost);
   vi.mocked(plans.saveInvoiceSettingsAction).mockImplementation(lost);
   for (const mod of [audit, content, customers, offers, creditNotes, shops, viewAs, team]) {
     for (const fn of Object.values(mod))
@@ -193,12 +195,31 @@ describe("[P2-09] admin forms say so when the server can't be reached (CR-M1)", 
     expect(screen.getByTestId("application-note-input")).toHaveValue("Called the owner");
   });
 
-  it("[P2-09] owner invite re-send: an error toast, not a silent button", async () => {
+  it("[P5-14] owner invite re-send: asks for a code first; a lost step-up says so and sends nothing", async () => {
     render(<ResendOwnerInvite applicationId="a1" />);
     fireEvent.click(screen.getByTestId("owner-invite-resend"));
+    await stepUp("owner-invite-step-up");
+    expect(await screen.findByText(UNREACHABLE)).toBeInTheDocument();
+    expect(applications.stepUpForOwnerInviteAction).toHaveBeenCalledWith({
+      applicationId: "a1",
+      code: "123456",
+    });
+    expect(applications.resendOwnerInviteAction).not.toHaveBeenCalled();
+  });
+
+  it("[P2-09] owner invite re-send: after the code an error toast, not a silent button", async () => {
+    vi.mocked(applications.stepUpForOwnerInviteAction).mockResolvedValue({
+      ok: true,
+      data: { confirmed: true },
+    });
+    render(<ResendOwnerInvite applicationId="a1" />);
+    fireEvent.click(screen.getByTestId("owner-invite-resend"));
+    await stepUp("owner-invite-step-up");
     await waitFor(() => {
       expect(toastMock).toHaveBeenCalledWith(UNREACHABLE, "error");
     });
+    expect(applications.resendOwnerInviteAction).toHaveBeenCalledWith({ applicationId: "a1" });
+    expect(screen.queryByTestId("owner-invite-step-up-code")).toBeNull();
     expect(screen.getByTestId("owner-invite-resend")).toBeEnabled();
   });
 

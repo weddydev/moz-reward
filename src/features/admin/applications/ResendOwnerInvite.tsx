@@ -5,44 +5,58 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toast";
 import { networkErrorMessage } from "@/features/auth/network";
-import { resendOwnerInviteAction } from "./actions";
+import { StepUpDialog } from "../StepUpDialog";
+import { resendOwnerInviteAction, stepUpForOwnerInviteAction } from "./actions";
 
 /**
  * M5 (P2-09): the admin owner/support re-send an activated shop's owner invite while nobody has joined as its owner.
- * The activation mail goes again with a fresh link (the old one stops working) and 7 more days.
+ * The activation mail goes again with a fresh link (the old one stops working) and 7 more days. The link grants the
+ * owner role, so the admin confirms it's them first (P5-14).
  */
 export function ResendOwnerInvite({ applicationId }: { applicationId: string }): React.JSX.Element {
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const resend = async (): Promise<void> => {
-    setBusy(true);
     try {
       const res = await resendOwnerInviteAction({ applicationId });
-      if (!res.ok) {
-        toast(res.error.message, "error");
-        router.refresh();
-        return;
-      }
-      toast("A new owner invite is on its way.", "success");
+      toast(
+        res.ok ? "A new owner invite is on its way." : res.error.message,
+        res.ok ? "success" : "error",
+      );
       router.refresh();
     } catch {
       // Offline or a server error (CR-M1): say so instead of an unhandled rejection.
       toast(networkErrorMessage(), "error");
     } finally {
-      setBusy(false);
+      // The code is used up either way: a retry starts with a new one.
+      setConfirming(false);
     }
   };
 
   return (
-    <Button
-      variant="ghost"
-      size={46}
-      loading={busy}
-      onClick={() => void resend()}
-      data-testid="owner-invite-resend"
-    >
-      Re-send owner invite
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size={46}
+        onClick={() => {
+          setConfirming(true);
+        }}
+        data-testid="owner-invite-resend"
+      >
+        Re-send owner invite
+      </Button>
+      <StepUpDialog
+        open={confirming}
+        description="The new link gives the owner role for this shop. Enter the code from your own authenticator app."
+        confirm="Confirm and re-send"
+        testId="owner-invite-step-up"
+        verify={(proof) => stepUpForOwnerInviteAction({ applicationId, ...proof })}
+        onClose={() => {
+          setConfirming(false);
+        }}
+        onConfirmed={resend}
+      />
+    </>
   );
 }

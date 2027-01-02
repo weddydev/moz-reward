@@ -2,6 +2,7 @@ import "server-only";
 import { NOTE_MAX, REJECTION_REASON } from "@/lib/billing";
 import { type CountryCode, countryInText } from "@/lib/countries";
 import { newId } from "@/lib/id";
+import { consumeStepUp } from "@/server/auth/step-up";
 import type { AdminRole } from "@/server/authz/policies";
 import type { AdminScope } from "@/server/authz/scope";
 import { AppError } from "@/server/errors";
@@ -215,14 +216,17 @@ export async function rejectApplication(
  * Queues the activation mail again for an activated shop whose owner hasn't joined yet (M5): the
  * `email:shop-activated` job runs as this admin and mints a fresh token under `staff_invites_admin_reissue` (the
  * old link stops working, the 7 days start again). Nothing to re-send (accepted, revoked, or the shop already has
- * an active owner) is a CONFLICT with a plain message.
+ * an active owner) is a CONFLICT with a plain message. The fresh link grants the owner role again, so it needs the
+ * admin's step-up (P5-14), as the activation and the shop's own re-send do.
  */
 // admin-scope: an audited re-send of the one owner invite of the shop this application became.
 export async function resendOwnerInvite(
   scope: AdminScope,
-  input: { applicationId: string; ip: string },
+  input: { applicationId: string; sessionId: string | undefined; ip: string },
 ): Promise<{ queued: true }> {
   requireRole(scope, INVITE_RESENDERS);
+  const { sessionId } = input;
+  if (!sessionId) throw new AppError("REAUTH_REQUIRED");
   await transaction(scope, async (tx) => {
     const application = await readApplication(scope, tx, input.applicationId);
     if (!application) throw new AppError("NOT_FOUND");
@@ -241,6 +245,14 @@ export async function resendOwnerInvite(
       meta: { applicationId: input.applicationId, shopId },
       ip: input.ip,
     });
+    // Used up last: no grant, nothing kept.
+    const granted = await consumeStepUp({
+      sessionId,
+      userId: scope.userId,
+      applicationId: input.applicationId,
+      purpose: "owner-invite",
+    });
+    if (!granted) throw new AppError("MFA_REQUIRED", APPLICATION_MESSAGES.stepUp);
   });
   return { queued: true };
 }
