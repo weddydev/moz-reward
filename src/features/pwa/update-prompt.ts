@@ -40,9 +40,13 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
   const off = new AbortController();
   const on = { signal: off.signal };
 
-  const waitingVersion = (): ServiceWorker | null =>
-    registration?.waiting ??
-    (introduced && (introduced.state === "installed" || introducedWaits) ? introduced : null);
+  const waitingVersion = (): ServiceWorker | null => {
+    if (registration?.waiting) return registration.waiting;
+    // Only "installing" can be a state this tab never heard the end of; any later one is true.
+    const waits =
+      introduced?.state === "installed" || (introduced?.state === "installing" && introducedWaits);
+    return waits ? introduced : null;
+  };
 
   const hide = (): void => {
     if (shown !== null) dismissToast(shown);
@@ -120,9 +124,8 @@ export function startUpdatePrompt(sw: ServiceWorkerContainer): () => void {
       const data = event.data as { type?: unknown; waiting?: unknown } | null;
       if (data?.type !== "new-version") return;
       introduced = event.source as ServiceWorker | null;
-      // Its `state` here can be as old as the registration ("installing" for good); any change from now on is heard.
+      // Its `state` here can be as old as the registration ("installing" until the next change, which is heard).
       introducedWaits = data.waiting === true;
-      introduced?.addEventListener("statechange", () => (introducedWaits = false), on);
       follow(introduced);
       sync();
     },

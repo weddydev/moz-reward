@@ -313,6 +313,13 @@ describe("[P5-02] update prompt", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("[P5-14] an introduced version that started meanwhile is not offered, whatever the message says (KI-502)", () => {
+    const worker = new FakeWorker();
+    worker.state = "activated";
+    introduce(worker, true);
+    expect(offered()).toBe(0);
+  });
+
   it("[P5-14] an introduced version the person closed the toast for is not offered again (KI-502)", () => {
     const worker = new FakeWorker();
     introduce(worker, true);

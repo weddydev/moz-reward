@@ -157,7 +157,7 @@ test("[P5-14] a tab still starting up while an update installs offers it too, an
   await install(page);
   const second = await context.newPage();
   // The prompt's first look at the registration, then a main thread busy for longer than the install takes: WebKit
-  // never tells this tab what changed in between.
+  // never tells this tab what changed in between. The end of that gap is kept, to prove the install fell inside it.
   await second.addInitScript(() => {
     const proto = ServiceWorkerContainer.prototype;
     const ready = Object.getOwnPropertyDescriptor(proto, "ready");
@@ -171,16 +171,23 @@ test("[P5-14] a tab still starting up while an update installs offers it too, an
           localStorage.setItem("test-ready-asked", "1");
           const until = Date.now() + 4_000;
           while (Date.now() < until);
+          (window as unknown as { gapEnded: number }).gapEnded = Date.now();
         }
         return answer;
       },
     });
   });
-  await second.goto("/dashboard");
+  // Not until "load": the gap can begin before it, and would be over before the update arrives.
+  await second.goto("/dashboard", { waitUntil: "commit" });
   await page.waitForFunction(() => localStorage.getItem("test-ready-asked") === "1");
   await arrive(page);
+  const waitedAt = Date.now();
   await expect(updateToast(page)).toBeVisible({ timeout: SERVER_MS });
   await expect(second.getByRole("heading", { level: 1 }).first()).toBeAttached();
+  const gapEnded = await second.evaluate(
+    () => (window as unknown as { gapEnded: number }).gapEnded,
+  );
+  expect(waitedAt, "the update waited before the busy moment ended").toBeLessThan(gapEnded);
   await mark(page);
   await mark(second);
   await offeredThenApplied(second);
