@@ -326,6 +326,7 @@ describe("[P1-03] gateMorphScript (inlined, so its functions must stand alone)",
     const frames: Array<() => void> = [];
     const gate = {
       getAttribute: () => "play",
+      querySelector: () => null,
       getAnimations: () => {
         reads++;
         return [];
@@ -373,6 +374,7 @@ describe("[PD-09] gateSceneScript (inlined after the gate markup)", () => {
     const frames: Array<() => void> = [];
     const gate = {
       getAttribute: () => "play",
+      querySelector: () => null,
       getAnimations: () => {
         reads++;
         return [{ animationName: "gate-fade" }];
@@ -407,6 +409,7 @@ describe("[PD-09] gateSceneScript (inlined after the gate markup)", () => {
     let readCalls = 0;
     const gate = {
       getAttribute: () => "play",
+      querySelector: () => null,
       getAnimations: () => {
         readCalls++;
         return [{ animationName: "gate-fade" }];
@@ -422,5 +425,48 @@ describe("[PD-09] gateSceneScript (inlined after the gate markup)", () => {
       });
     }).not.toThrow();
     expect(readCalls).toBe(1);
+  });
+
+  describe("[P5-14] a logo that fails to load: the coin shows the initials instead", () => {
+    /** The scene script on a gate whose coin has a logo; `decode` is what the browser says about the image. */
+    const playWithLogo = (
+      decode: (() => Promise<void>) | undefined,
+    ): { mark: () => string | null; fire: (type: string) => void } => {
+      const attrs = new Map<string, string>([["data-state", "play"]]);
+      const on = new Map<string, () => void>();
+      const logo = { addEventListener: (t: string, f: () => void) => on.set(t, f), decode };
+      const gate = {
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        setAttribute: (k: string, v: string) => attrs.set(k, v),
+        querySelector: (sel: string) => (sel === ".gate-logo" ? logo : null),
+      };
+      runInNewContext(gateSceneScript(gateTimeline(10)), {
+        document: { getElementById: () => gate },
+        Math,
+        requestAnimationFrame: () => 0,
+      });
+      return { mark: () => attrs.get("data-logo") ?? null, fire: (type) => on.get(type)?.() };
+    };
+    const settled = (): Promise<void> => new Promise((r) => setTimeout(r));
+
+    it("fails while the gate plays: its error event marks the gate", () => {
+      const g = playWithLogo(undefined); // a browser without decode() still has the event
+      expect(g.mark()).toBeNull();
+      g.fire("error");
+      expect(g.mark()).toBe("failed");
+    });
+
+    it("had failed before the script ran (no event will come): decode() says so", async () => {
+      const g = playWithLogo(() => Promise.reject(new Error("EncodingError")));
+      await settled();
+      expect(g.mark()).toBe("failed");
+    });
+
+    it("a logo that loads, or is still on its way, is left alone", async () => {
+      const loaded = playWithLogo(() => Promise.resolve());
+      const waiting = playWithLogo(() => new Promise<void>(() => undefined));
+      await settled();
+      expect([loaded.mark(), waiting.mark()]).toEqual([null, null]);
+    });
   });
 });

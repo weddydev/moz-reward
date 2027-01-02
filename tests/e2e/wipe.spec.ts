@@ -1,4 +1,7 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import { type Locator, type Page } from "@playwright/test";
+import { WIPE } from "@/lib/motion/wipe";
 import {
   clearAnimations,
   describeAnimations,
@@ -536,6 +539,78 @@ test.describe("[PD-08] gold wipe: Wallet card → shop and back", () => {
     ).toBe(1);
     if (browserName === "chromium")
       expect((await seen(page)).clip, "frames drawn with the shop in a circle").toBeGreaterThan(0);
+  });
+
+  test("[P5-14] back to a card far down: the page scrolls to it under the closing copy, which covers the header's place too", async ({
+    page,
+    signInAs,
+  }, testInfo) => {
+    const me = await signInAs("customer");
+    for (let i = 1; i <= 7; i++) await seedShop(page, me.userId, `Shop number ${String(i)}`);
+    // The close is held below to look at it: its safety net (`wipeBack`'s guard) would end it after a second.
+    await page.addInitScript((guardMs: number) => {
+      const real = window.setTimeout.bind(window);
+      window.setTimeout = ((f: TimerHandler, ms?: number, ...a: unknown[]) =>
+        ms === guardMs ? 0 : real(f, ms, ...a)) as typeof window.setTimeout;
+    }, WIPE.back.ms + 500);
+    await recordAnimations(page);
+    await page.goto("/wallet");
+    // On a phone the cards after the fourth start folded.
+    const more = page.getByTestId("wallet-show-all");
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    const cards = page.getByTestId("wallet-card");
+    await expect(cards).toHaveCount(7);
+    const far = cards.last();
+    const shop = (await far.getAttribute("href")) ?? "";
+    await far.click({ position: { x: 60, y: 24 } });
+    await expect(page).toHaveURL(shop);
+    await expect(page.getByTestId("shop-back")).toBeVisible();
+    await settled(page);
+
+    /** Where things are on the screen: the page's own header before the press, the stage and its copies after. */
+    const places = (): Promise<
+      Record<"header" | "stage" | "copy" | "copiedHeader", number[] | null>
+    > =>
+      page.evaluate(() => {
+        const box = (el: Element | null | undefined): number[] | null => {
+          const r = el?.getBoundingClientRect();
+          return r ? [r.left, r.top, r.width, r.height].map(Math.round) : null;
+        };
+        return {
+          header: box(document.getElementById("main")?.previousElementSibling),
+          stage: box(document.querySelector(".m-wipe-stage")),
+          copy: box(document.querySelector("[data-wipe-clone]")),
+          copiedHeader: box(document.querySelector("[data-wipe-clone] > header")),
+        };
+      });
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
+    const before = await places();
+    expect(before.header?.[1], "the header is on the screen at the press").toBe(0);
+    await holdAnimations(page, ".m-wipe-stage", shop);
+    await page.getByTestId("shop-back").click();
+    await expect(page).toHaveURL("/wallet");
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+    const dir = path.join(".artifacts", "screens", "P5-14");
+    mkdirSync(dir, { recursive: true });
+    for (const at of [0, 200, 300]) {
+      await page.evaluate((t) => {
+        for (const a of document.querySelector("[data-wipe-clone]")?.getAnimations() ?? [])
+          a.currentTime = t;
+      }, at);
+      await page.screenshot({
+        path: path.join(dir, `back-far-${String(at)}-${testInfo.project.name}.png`),
+      });
+    }
+    // The screen from its very top, the shop's header where it was, the shop itself not moved by the scroll.
+    const after = await places();
+    expect(after.stage?.[1]).toBe(0);
+    expect(after.copiedHeader).toEqual(before.header);
+    expect(after.copy?.[1]).toBe(before.header?.[3]);
+    await releaseHeld(page);
+    await settled(page);
   });
 
   test("[PD-08] slow way back: the hidden shop can't be tapped while the Wallet is on its way", async ({

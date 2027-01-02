@@ -9,7 +9,9 @@ import { gateTitle } from "@/lib/motion/gilded-gate";
  * here moves on its own: `playGateScene` plays it, and the CSS (`gilded-gate.css`) holds the hidden and rest
  * states. Decorative: the host is `aria-hidden` (the page has its own h1 with the shop's name).
  *
- * The coin frames the shop's logo photo in the metal rim; without a logo it carries the shop's initials.
+ * The coin frames the shop's logo photo in the metal rim; without a logo it carries the shop's initials. They are
+ * there behind a logo too, not displayed, and take its place if it fails to load (`gateLogo`; React's `onError`
+ * would come too late, the gate plays before hydration).
  */
 export function GateScene({
   name,
@@ -87,6 +89,7 @@ export function GateScene({
         />
         {logoUrl ? (
           <image
+            className="gate-logo"
             href={logoUrl}
             x="22"
             y="22"
@@ -95,17 +98,16 @@ export function GateScene({
             preserveAspectRatio="xMidYMid slice"
             clipPath="url(#gate-inner-clip)"
           />
-        ) : (
-          <text
-            className="gate-initials"
-            x="100"
-            y="100"
-            textAnchor="middle"
-            dominantBaseline="central"
-          >
-            {initialsOf(name)}
-          </text>
-        )}
+        ) : null}
+        <text
+          className="gate-initials"
+          x="100"
+          y="100"
+          textAnchor="middle"
+          dominantBaseline="central"
+        >
+          {initialsOf(name)}
+        </text>
         <circle
           cx="100"
           cy="100"

@@ -896,3 +896,7 @@ Same day, another order-only failure: a visitor's Market page (`loadMarketFeed(n
 - Fix: descendant selectors, held by `src/components/ui/cover-styles.test.tsx`. A new photo style: no `>` before the image's class.
 
 **KI-506 · CI job "migrations, unit + integration + authz (coverage)" ends `cancelled` at 25 min with no failed test** — 2 Jan 2027 (lane A, CI 53225902796). The job's own time limit ("has exceeded the maximum execution time"). It has grown to 16 to 25 min, depending on the runner GitHub gives. Limit now 35 min. Cut-off run: `gh run rerun <id> --failed` once the run has ended. Over 30 min regularly → split the integration tests into two shards and merge the coverage.
+
+**KI-431 · WebKit only: a test makes an image fail on a second visit (`page.route` → 404) and the picture still shows, no `error` event** — 2 Jan 2027 (`gilded-gate.spec` "the coin").
+- Cause: the page preloads the image (`<link rel="preload" as="image">`, React adds it for the shop's logo). Once shown in that page, WebKit answers the preload from its memory: the route is never asked (0 hits). Chromium asks again. The app is right: the phone has the picture.
+- Fix: in the test, the failing visit comes first, or takes its own page or address.
