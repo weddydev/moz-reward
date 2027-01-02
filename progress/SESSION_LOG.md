@@ -1,3 +1,10 @@
+## 2027-01-03 (01:45 IST) — lane A — P5-14 c, the 8 failures and the five-browser step
+
+- Five browsers, alone, Mac awake: 22:17 run 3971 passed, 18 failed (17 the daily mail cap used up by the tests, 1 picture); 23:58 run on `b776f64e9` 3988 passed, 1 failed, 0 flaky, 691 skipped, 5400 s.
+- The 1: `moderation.spec.ts:337` webkit, text typed into "Open by link" before hydration is wiped; temporary spec with held scripts: lost 4 of 4 (chromium, webkit). A fault of the app, not fixed (talha.syed's order), in FOLLOWUPS.
+- First 8: 6 explained and fixed in the tests (KI-519), 2 not proved (`local-time-money:158`, `settings:341`), green in both runs since.
+- `wip/fu-A-gate8` `b776f64e9`: CI 53339292058 green, not landed. `v0.1.6` not released.
+
 ## 2027-01-02 (23:33 IST) — lane B — Badshah's evening of human tasks
 
 - Done: 7.8 (own account), H-157, H-158 (own half), H-28b's links, H-153's three DNS records (Mailjet still "Pending").

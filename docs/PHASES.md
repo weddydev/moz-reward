@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 23:33 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 3 Jan 2027, 01:45 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -23,7 +23,7 @@ Rules (gates are defined once, in TESTING §4):
 | Who | Step | What exactly | Done about |
 |---|---|---|---|
 | Badshah, B | **P5-12 G**, 7.8 | The emergency admin works (signed in 19:07), Badshah is an admin owner on production since 19:11; talha.syed's invite is sent (19:21), to be accepted | when Badshah can |
-| A | **P5-14 c** | The final gate failed 21:33 in one step: the Mac slept, 43 of 51 failures are that. **The next session does only this:** the other 8, then the five-browser run again over the night, then it stops | the night, 4 hours |
+| talha.syed, A | **P5-14 c** | The five-browser run ended 01:28: 3988 tests passed, 1 failed. It is a small fault of the app: a link pasted on the admin's Moderation page before the page is ready is lost. **talha.syed decides: fix it before `v0.1.6` (advised) or accept it.** Lane A has stopped until then | fix and a new run: 2 to 3 hours after the yes |
 | Badshah, B | Human tasks only, until Tue 5 Jan (talha.syed) | H-104, H-78, H-156, H-150, the visitors run, the phone sitting when it is free; all other work of lane B rests | 5 Jan |
 | A | After `v0.1.6` | The first fix release is **built and reviewed**, its full tests are to come: scanner error, browser icon, start page with links, the error-allowance warning (due 9 Jan), small fixes | next session |
 | A | Before the launch | Built, to be tested: the button with which a shop takes back a wrong award, no gap during an update, one deploy key per environment, the switch to Mailjet, the change of a staging key; the sign-in secret's change is at step 1 of 4. Lane A has stopped for today | next sessions |
@@ -42,7 +42,7 @@ Rules (gates are defined once, in TESTING §4):
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | ✅ live on staging 13:25 (B) and 14:19 (A) | A, B | done |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ✅ every test passed; one needed a second try: the test machine was slow, no fault of the app found, the test is corrected | A | done |
-| 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | 🔵 failed 21:33 in the five-browser step (the Mac slept); that step again, the rest passed | A; Badshah | 3 Jan |
+| 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | 🔵 everything passed except 1 of 3989 browser tests (3 Jan, 01:28): a small fault on the admin's Moderation page, talha.syed decides | A; Badshah | 3 Jan |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
 | 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157 ✅ 19:59: no high, one medium that was accepted before) | ⏳ H-78 first, on 3 Jan; H-104 waits for staging's old key, which talha.syed shares in the password manager | Badshah, B | today or 3 Jan |
 | 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ trial passed 14:54, the real run can start now | Badshah, B | today |
@@ -58,6 +58,7 @@ Rules (gates are defined once, in TESTING §4):
 |---|---|---|
 | P5-14 c | A rehearsal of the final gate on 2 Jan showed that it would fail: 16 of 39 pages too big or too slow | fixed, live on staging since 14:19; the start page shows its text after 1.7 s instead of 3.3; the Scan page's limit is 211 KB on talha.syed's yes |
 | P5-14 c | 8 old reference pictures, time limits too short, money rules without strong tests | fixed, live |
+| P5-14 c | The gate's browser tests failed on things of their own: the tests used up the app's daily mail limit, Safari's Tab key on a Mac, pictures changed by other tests | corrected in the tests, green on `wip/fu-A-gate8`, still to land |
 | P5-14 a | The release's tests found a button that can't be tapped on a phone (Appeal, on "My listings") | fixed: the page had lost its style file when the Market's code was split; every page checked for the same, a test guards it |
 | P5-14 b | Four browser tests were unreliable; one hid a real Safari fault (a second tab missed an update) | all four fixed, live |
 | P5-12 G | The server image used an old Node.js | fixed, live on production |
