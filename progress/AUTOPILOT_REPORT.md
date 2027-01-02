@@ -58,6 +58,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **Production's next release `v0.1.4` needs one click from you** (the protection refused it at 05:04). It brings lane B's important security fix and everything of the night; the page stays closed. Ready: server scripts, a fresh backup, the checks. Say "deploy v0.1.4" in the chat
 - For your information: a helper tried once to load `.env.local` for a test list; the protection refused it, nothing was read, and it went on without the file
 ### Decisions to review
+- An admin needs a fresh security code to re-send a shop owner's invite (lane B builds it, noon release): only stricter, so not asked first. Undo: take the check out
 - Several helpers build at the same time, each in its own folder, one heavy job at a time on the Mac (talha.syed's word tonight; the usual rule is one)
 ### Questions
 - **Opening production to the private list: if Badshah's GitHub key (H-149) isn't there by midday, open without it?** Technically possible; the key makes the secrets safer, it doesn't block the opening. Suggested: yes
@@ -66,7 +67,7 @@ Run: 2027-01-01 · started 22:55 · no soft stop (talha.syed: the whole night, u
 - **T-31, counting for shops abroad: accept the finding of 30 Dec (nothing lost, nothing counted twice) instead of changing about 69 files?** Suggested: accept
 - **The smoothness check of animations is red on GitHub's faster machines, because our artificial slow-down is too hard there (56 of 65 runs; on the slower machines 24 of 327). May we set the slow-down so that both kinds measure the same?** The 58 frames per second stay the limit. Suggested: yes. Until then such a run is started once more
 - **Private repository on GitHub's free plan: its protected secret areas stop working there, so every deploy would stop.** GitHub Pro (about 4 dollars a month) just before the repository goes private? Suggested: yes (question 21 in HUMAN_TASKS once the branch lands)
-- **Four small yes-or-no questions** (details and how they'd be built: `docs/plans/last-design-lines.md`): (1) a fresh security code before an admin re-sends a shop owner's invite, suggested yes, the only one needed before real customers; (2) delete finished upload records after 30 days, except those still in use, yes; (3) let the owner of a closed shop delete their own account once the shop is archived, yes; (4) take one unneeded database right away from the background worker, at a moment when the database restarts anyway, yes. Two more are settled: 147 is dropped, 117 was solved by lane B
+- **Three small yes-or-no questions** (details and how they'd be built: `docs/plans/last-design-lines.md`): (1) delete finished upload records after 30 days, except those still in use, yes; (2) let the owner of a closed shop delete their own account once the shop is archived, yes; (3) take one unneeded database right away from the background worker, at a moment when the database restarts anyway, yes. Two more are settled: 147 is dropped, 117 was solved by lane B
 ### Awaiting sign-off
 - none
 
