@@ -255,6 +255,7 @@ test.describe("[P2-05] shop settings", () => {
     page,
     signInAs,
     shoot,
+    isMobile,
   }) => {
     // The S-01 walk: at 1280 px "E1 6AN" read "E1 6A" and its label "Post…" (the card's half column, minus Find).
     await signInAs("owner");
@@ -264,7 +265,9 @@ test.describe("[P2-05] shop settings", () => {
     for (const width of [640, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 });
       await expect.poll(() => spareRoom(box), { message: String(width) }).toBeGreaterThanOrEqual(4);
-      if (width !== 640) await shoot(`settings-postcode-${String(width)}`, { fullPage: false });
+      // Pictures at the desktop profiles only (see the links' test below).
+      if (width !== 640 && !isMobile)
+        await shoot(`settings-postcode-${String(width)}`, { fullPage: false });
     }
   });
 
