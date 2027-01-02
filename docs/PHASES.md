@@ -49,7 +49,7 @@ Rules (gates are defined once, in TESTING §4):
 | | P5-14 | The same release on production (`v0.1.6`), before the phone checks of row 5, so that they test the final code | ⏳ talha.syed's yes is there; starts when the gate has passed | A | after that step passes, 3 Jan |
 | | P5-14 | Temporary choices that still block: T-5 (old certificate files, with question 21) | ⏳ T-5 only; T-20 (H-157) and T-36 (Google's three links, H-28b) ✅ 2 Jan | Badshah, A, talha.syed | 3 Jan |
 | | P5-14 c | The gate's staging part: 200 made-up visitors for 5 minutes | ⏳ prepared; talha.syed's yes is there, Badshah's yes in B's chat is missing (asked 15:31) | B, Badshah | 3 Jan, before 14:30 |
-| 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 3 Jan |
+| 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 4 or 5 Jan (estimate) |
 
 ### 3. Extra work that came in between
 
