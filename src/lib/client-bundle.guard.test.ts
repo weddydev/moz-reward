@@ -104,4 +104,24 @@ describe("[P5-08] client bundles: no server-only weight in customer and dashboar
       ),
     ).toEqual([]);
   });
+
+  // Turbopack merges what one Market page imports into chunks they all load, so the sell pages fetch theirs on demand.
+  it("[P5-14] the sell pages' own code is no part of what the Market pages load at once", () => {
+    const pages = ["page", "[id]/page", "mine/page", "sellers/[code]/page", "sell/page"].map((p) =>
+      path.join(SRC, `app/(customer)/(pages)/market/${p}.tsx`),
+    );
+    const reached = new Set(pages.flatMap((p) => filesReached(ROOT, p)));
+    expect(reached).toContain("src/features/marketplace/SellLazy.tsx");
+    const kept = [
+      "src/features/marketplace/SellForm.tsx",
+      "src/features/marketplace/PhotoSlots.tsx",
+      "src/features/uploads/upload-client.ts",
+      "src/features/age/SellAgeGate.tsx",
+      "src/features/age/AgeCheck.tsx",
+      "src/components/ui/Radio.tsx",
+      "src/components/ui/Checkbox.tsx",
+      "src/components/ui/Select.tsx",
+    ];
+    expect([...reached].filter((f) => kept.includes(f))).toEqual([]);
+  });
 });

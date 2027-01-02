@@ -4,7 +4,6 @@ import { buttonClasses } from "@/components/ui/button-classes";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import type { AgeRefusal } from "@/features/age/AgeCheck";
-import { SellAgeGate } from "@/features/age/SellAgeGate";
 import { StatePage } from "@/features/portal/StatePage";
 import { londonYearMonth, type YearMonth } from "@/lib/age";
 import type { MarketplaceCategory } from "@/lib/content-settings";
@@ -12,7 +11,7 @@ import { MARKET_UK_ONLY } from "@/lib/marketplace/listing-fields";
 import { appealPath } from "@/lib/moderation/notices";
 import { MarketDraftNotice } from "./MarketDraftNotice";
 import { SafetyBanner } from "./MarketPage";
-import { SellForm } from "./SellForm";
+import { SellAgeGate, SellForm } from "./SellLazy";
 import type { SellDraft } from "./sell-model";
 
 export type SellStandingView = {
