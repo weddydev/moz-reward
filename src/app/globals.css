@@ -6,6 +6,9 @@
 @import "../styles/tokens.css";
 @import "../styles/molten.css";
 @import "../styles/font-fallbacks.css";
+/* On every page while DEMO_MODE is on. Here, not in its component: a stylesheet of its own blocks each page's first
+   paint for one more request (P5-14: the shop page's LCP). */
+@import "../features/demo/demo-notice.css";
 
 /* Expose tokens to Tailwind (runtime CSS variables, so reduced motion can retune durations). */
 @theme inline {

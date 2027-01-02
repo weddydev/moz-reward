@@ -15,7 +15,6 @@ import {
   rememberSeen,
   shouldAutoOpen,
 } from "@/lib/demo-notice";
-import "./demo-notice.css";
 
 /** Shown by itself once this page load (storage blocked: the root layout never remounts, so this holds per load). */
 let shownThisLoad = false;
