@@ -47,7 +47,7 @@ Do this once per machine, from a fresh clone. Every step was followed literally 
    cd moz-reward
    pnpm install
    ```
-2. Create your local environment file. This copies `.env.example` to `.env.local` and generates fresh local secrets (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `MEMBER_QR_SIGNING_KEY`). It never overwrites an existing `.env.local` and never prints values:
+2. Create your local environment file. This copies `.env.example` to `.env.local` and generates fresh local secrets (`AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `MEMBER_QR_SIGNING_KEY`) and a key pair for push notifications (`VAPID_…`). It never overwrites an existing `.env.local` and never prints values:
    ```
    pnpm setup:env
    ```
@@ -57,7 +57,7 @@ Do this once per machine, from a fresh clone. Every step was followed literally 
    pnpm services:up
    ```
    This checks Docker and the ports first, then runs `docker compose -f infra/docker-compose.dev.yml up -d --wait`.
-4. Create the database tables: `pnpm db:migrate`
+4. Create the database tables: `pnpm db:migrate`. For demo shops and accounts to try, also run `pnpm db:seed`.
 5. Start the app: `pnpm dev`, then open http://localhost:3000.
 6. Check everything works: `pnpm check` (no Docker needed), `pnpm check:full` (adds integration tests). For browser tests, run `pnpm exec playwright install` once, then `pnpm e2e`.
 
@@ -66,7 +66,7 @@ Do this once per machine, from a fresh clone. Every step was followed literally 
 | Service | Port | Use |
 |---|---|---|
 | Postgres | 5432 | app DB `moz`, test DB `moz_test` (user/password `moz`/`moz`) |
-| Redis | 6379 | password `moz` |
+| Redis | 6379 (queue), 6380 (cache) | password `moz` |
 | Mailpit | 1025 (SMTP), 8025 (web) | every email the app sends locally: http://localhost:8025 |
 | MinIO | 9000 (S3 API), 9001 (console) | file storage: http://localhost:9001 (`moz` / `moz-minio-local`) |
 
