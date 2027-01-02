@@ -250,6 +250,68 @@ test.describe("[P2-13] emailed link pages", () => {
     }
   });
 
+  for (const { path, ready, send, answer } of [
+    {
+      path: `/my-data/download#${ID}.${UNKNOWN_TOKEN}`,
+      ready: '[data-testid="link-form"][data-ready]',
+      send: async (page: Page) => {
+        await page.getByTestId("link-submit").click();
+      },
+      answer: '[data-testid="link-result"][data-result="expired"]',
+    },
+    {
+      path: `/staff/reset-password#${UNKNOWN_TOKEN}`,
+      ready: 'button[type="submit"]:enabled',
+      send: async (page: Page) => {
+        await page.getByLabel("New password").fill("quiet-harbour-lantern-58");
+        await page.getByLabel("Type it again").fill("quiet-harbour-lantern-58");
+        await page.getByRole("button", { name: "Save new password" }).click();
+      },
+      answer: '[data-testid="password-link-dead"]',
+    },
+  ])
+    test(`[P5-14] the skip link used before ${path.split("#")[0]} is ready: the token leaves the history at once, and the link still works`, async ({
+      page,
+    }) => {
+      // Every script file held back (slow-network.spec.ts): the page is there, React isn't.
+      let release!: () => void;
+      const released = new Promise<void>((r) => {
+        release = r;
+      });
+      await page.route(/\/_next\/static\/chunks\/.*\.js(\?.*)?$/, async (route) => {
+        await released;
+        await route.continue();
+      });
+      await page.goto(path, { waitUntil: "commit" });
+      const skip = page.getByRole("link", { name: "Skip to content" });
+      await expect(page.locator("#main button[type=submit]")).toBeVisible();
+      await page.evaluate(() => {
+        // The address of this history entry at the press, before the browser adds the next one.
+        window.addEventListener("click", () => {
+          document.documentElement.dataset.left = location.href;
+        });
+      });
+      await skip.focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/#main$/);
+      expect(await page.locator("html").getAttribute("data-left")).toMatch(
+        /\/(download|reset-password)$/,
+      );
+      await expect(page.locator(ready)).toHaveCount(0);
+
+      release();
+      await expect(page.locator(ready)).toBeVisible();
+      // The router's own copy of the address has no token either (KI-282).
+      await refreshRouter(page);
+      await refreshRouter(page);
+      expect(page.url()).not.toContain(UNKNOWN_TOKEN);
+      await page.goBack();
+      expect(page.url()).not.toContain(UNKNOWN_TOKEN);
+      // The server's answer to an unknown token, not the page's own "open the link again".
+      await send(page);
+      await expect(page.locator(answer)).toBeVisible();
+    });
+
   test("[P5-14] a second link in the same tab can be pressed at once, even while the first one's press is on its way", async ({
     page,
   }) => {
