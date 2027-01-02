@@ -1,5 +1,5 @@
 import { CoverPhoto } from "./CoverPhoto";
-import { ShopCoin, ShopImage } from "./ShopImage";
+import { ShopCoin } from "./ShopImage";
 import type { ReactNode } from "react";
 
 /** Widths a wallet card is shown at: full width on phones, two columns from 768px, three from 1280px. */
@@ -80,12 +80,13 @@ export function ShopCard({
     children: (
       <>
         {coverUrl ? (
-          <ShopImage
+          <CoverPhoto
             src={coverUrl}
             sizes={WALLET_CARD_SIZES}
             unoptimized={unoptimized}
             eager={eager}
             className="m-wc-photo"
+            fallback={<span className="m-photo-fallback" aria-hidden="true" />}
           />
         ) : (
           <span className="m-photo-fallback" aria-hidden="true" />
