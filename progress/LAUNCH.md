@@ -64,17 +64,17 @@ If the fault is the opening itself (strangers see what they shouldn't), use step
 
 The launch is done when the 24 hours are over with no trigger hit. Then the two weeks of S-04 begin.
 
-## 3. Lines proposed for this list
+## 3. Temporary lines that close at the launch
 
-From `docs/plans/p5-close.md` §1, row 1. They can only close at the launch or through the client. **All of them: waits for talha.syed's yes.** Until then they still block P5-14. With a yes they stay open in [`TEMPORARY.md`](TEMPORARY.md), and the launch can't be signed off while one is open.
+From `docs/plans/p5-close.md` §1, row 1. They can only close at the launch or through the client. **Decided: yes (talha.syed, 2 Jan 2027).** They no longer block P5-14; they stay open in [`TEMPORARY.md`](TEMPORARY.md), and the launch can't be signed off while one is open.
 
 | Line | What | Closes when | State |
 |---|---|---|---|
-| T-1, last step | The old backup provider | its account is closed on 21 Jan, and the records and privacy policy no longer name it | waits for talha.syed's yes |
-| T-2 | The repository is public | step 4 | waits for talha.syed's yes |
-| T-24 | The Market runs with draft rules | the solicitor's approval (H-74) | waits for talha.syed's yes |
-| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (row 5 of the same plan) | waits for talha.syed's yes |
-| T-28 | Production is closed to strangers | steps 5 and 14 | waits for talha.syed's yes |
-| T-29 | Our own prices outside the UK, and the privacy contact | the client's written answer | waits for talha.syed's yes |
+| T-1, last step | The old backup provider | its account is closed on 21 Jan, and the records and privacy policy no longer name it | on this list since 2 Jan |
+| T-2 | The repository is public | step 4 | on this list since 2 Jan |
+| T-24 | The Market runs with draft rules | the solicitor's approval (H-74) | on this list since 2 Jan |
+| T-26 | The emergency admin belongs to us | the handover to the client, S-05. This is after the launch, so its date must be agreed before (row 5 of the same plan) | on this list since 2 Jan |
+| T-28 | Production is closed to strangers | steps 5 and 14 | on this list since 2 Jan |
+| T-29 | Our own prices outside the UK, and the privacy contact | the client's written answer | on this list since 2 Jan |
 
-**To settle with that yes:** T-26 closes after the launch and T-28 on the day after it, so "no open line" can't be meant word for word for these two. Suggested: for the sign-off, T-26 needs an agreed date and T-28 needs its steps in §2.
+**For the sign-off:** T-26 closes after the launch and T-28 on the day after it, so T-26 needs its agreed date (the handover, S-05) and T-28 its steps in §2.

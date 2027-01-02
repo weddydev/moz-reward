@@ -6,6 +6,10 @@ Template:
 
 ```
 
+## 2027-01-02 — Four answers by talha.syed (11:41): launch list, staging stays, UK midnight abroad, production opens
+Decision: (1) lines that only the launch or the client can close (T-1's last step, T-2, T-24, T-26, T-28, T-29) move to `progress/LAUNCH.md` §3 and no longer block P5-14; the launch can't be signed off while one is open. (2) Staging stays as it is, as the client's demo: no reset, nothing deleted, `DEMO_MODE` stays there; T-23, T-32 and T-33 are closed. (3) Shops abroad keep UK midnight for daily limits, streaks and expiry; T-31 is closed. (4) Production opens to the private list today (step 7.7).
+Why: the phase couldn't close before the launch and the launch not before the phase; the 28 Dec rule on staging already said so; changing 69 files for (3) brings more risk than use. Undo: (4) `docs/plans/production-open.md` "Undo"; the others by a new answer.
+
 ## 2027-01-02 — matcher speed check: the fastest of five batches counts (limit stays 6 ms, budget 5 ms p95)
 Decision: `matcher.test.ts` "< 5 ms p95" judges the fastest of five batches, no longer the median of three. Why: a loaded laptop gave 5.53, 6.42 and 8.93 ms in a `gate:task` whose diff doesn't touch the matcher, and GitHub passed the same commit. Load only adds time, so the fastest batch is the closest to the matcher's own speed. Consequence: a matcher that is slow only now and then no longer fails here; one that is always too slow still does.
 ## 2027-01-02 — The launch email split waits for Mailjet; Resend's last 30% is for links (security review of 496 to 499)
