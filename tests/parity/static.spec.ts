@@ -12,6 +12,7 @@ import {
   seedRandom,
   offline,
   serveReference,
+  staleEdges,
 } from "./support/reference";
 import { PARITY_PARTS, parityLimit, parityWhy } from "../../src/features/dev/molten/parity-parts";
 
@@ -58,6 +59,52 @@ test.describe("[PD-01] static parity", () => {
     expect(required.length + pending.length).toBe(PARITY_PARTS.length);
   });
 
+  test("[PD-01] self-test: a gilded edge drawn for an older card size is waited for (KI-136)", async ({
+    page,
+  }) => {
+    await open(page, REFERENCE_PATH, 1440, 900);
+    const before = await shot(page, "molten-button");
+    // The fonts' late reflow, held still: the edge of a card 21 px taller, and nothing left to redraw it (the
+    // page's own first ResizeObserver delivery, late in WebKit, has come by the time this one does).
+    await page.evaluate(
+      () =>
+        new Promise<void>((done, fail) => {
+          const card = document.querySelector('[data-parity="molten-button"]')?.closest(".tile");
+          const svg = card?.querySelector("svg.seam");
+          if (!card || !svg) {
+            fail(new Error("no card edge"));
+            return;
+          }
+          const ro = new ResizeObserver(() => {
+            ro.disconnect();
+            const [w, h] = [card.clientWidth, card.clientHeight + 21];
+            svg.setAttribute("viewBox", `0 0 ${String(w)} ${String(h)}`);
+            for (const p of svg.querySelectorAll(":scope > path:nth-of-type(n+5)"))
+              p.setAttribute("d", `M${String(w - 20)} ${String(h - 1.2)} H${String(w - 1.2)}`);
+            done();
+          });
+          ro.observe(card);
+        }),
+    );
+    expect(await staleEdges(page)).toBe(1);
+    expect(diffRatio(before, await shot(page, "molten-button")).ratio).toBeGreaterThan(0);
+    // A real resize: the page's own ResizeObserver redraws, and the harness waits for it.
+    // `min-height`: the card beside it sets the row's height, so more content alone would not resize this one.
+    const minHeight = (taller: number) =>
+      page.evaluate((px) => {
+        const card = document
+          .querySelector('[data-parity="molten-button"]')
+          ?.closest<HTMLElement>(".tile");
+        if (card) card.style.minHeight = px ? `${String(card.offsetHeight + px)}px` : "";
+      }, taller);
+    await minHeight(40);
+    await edgesDrawn(page);
+    await minHeight(0);
+    await edgesDrawn(page);
+    expect(await staleEdges(page)).toBe(0);
+    expect(diffRatio(before, await shot(page, "molten-button")).ratio).toBe(0);
+  });
+
   for (const vp of VIEWPORTS) {
     test(`[PD-01] self-test at ${String(vp.width)}: the reference against itself is 0, a 3 px offset fails`, async ({
       page,
@@ -71,7 +118,11 @@ test.describe("[PD-01] static parity", () => {
       expect(offline.get(page)).toEqual([]);
       expect(offline.get(other)).toEqual([]);
       for (const part of ["heart-toggle", "molten-button", "tabs"]) {
-        const same = diffRatio(await shot(page, part), await shot(other, part));
+        const a = await shot(page, part);
+        const b = await shot(other, part);
+        const same = diffRatio(a, b);
+        // Both pictures go into the report (KI-136): a difference here is the harness's own, and gone on a retry.
+        if (same.ratio > 0) await attachPair(`self-${part}-${String(vp.width)}`, a, b);
         expect(same.ratio, `${part}: ${same.why ?? ""}`).toBe(0);
       }
       await other.addStyleTag({ content: '[data-parity="heart-toggle"] > *{translate:3px 0}' });
