@@ -23,7 +23,11 @@ describe("[P5-14] the Market's stylesheet comes with every component that needs 
     expect(OWN.length).toBeGreaterThan(5);
     const without = readdirSync(DIR)
       .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
-      .filter((f) => OWN.some((c) => new RegExp(`["'\`\\s]${c}["'\`\\s]`).test(read(f))))
+      .filter((f) =>
+        read(f)
+          .split(/["'`\s]/)
+          .some((word) => OWN.includes(word)),
+      )
       .filter((f) => !read(f).includes('import "./market.css"'));
     expect(without).toEqual([]);
   });
