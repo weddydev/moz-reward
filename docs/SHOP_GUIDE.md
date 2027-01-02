@@ -40,17 +40,17 @@ Open **QR & NFC kit** in your dashboard menu.
 - Download the **poster** or the **table tent** (print-ready PDFs) and put one at the till, or show the QR on a
   tablet. Each shop has its own code: customers scan it to join your shop.
 - Your **shop code** is printed under the QR, so a customer can also type it in.
-- If your shop has an **NFC tag**, the page shows its status. A lost or broken tag? The owner taps **request
-  replacement**: we
-  send a new one, and the old link carries on working by sending customers to the new tag.
+- If your shop has an **NFC tag**, the page shows its status. A lost or broken tag? The owner taps **Request a replacement**:
+  we send a new one, and the old link carries on working by sending customers to the new tag.
 
 ## 3. How customers join
 
 Customers don't download anything.
 1. They point their phone camera at your QR and tap the link. Your shop page opens.
 2. They tap **Collect points**, type their email and tap the sign-in link we send them (or use Google).
-3. The first time, they enter their name and UK mobile number and confirm they are 13 or over. They are now a
-   member, with a **Member ID** such as `K7Q-42M`.
+3. The first time, they enter their name and mobile number and confirm they are 13 or over. (With a number from
+   outside the UK, and at shops in some other countries, they give their birth date instead and must be 18 or over.)
+   They are now a member, with a **Member ID** such as `K7Q-42M`.
 4. They can add Moz Rewards to their home screen so it opens like an app (and, once it is listed, install
    the Android app from Google Play).
 
@@ -58,7 +58,7 @@ Customers don't download anything.
 
 1. After paying, the customer taps **Request points** on your shop page.
 2. The request appears straight away in **Requests** under **Pending**, with the customer's name and Member ID.
-3. Tap **Approve**, type the **amount spent (£)** (and any items, or a receipt photo, if you like) and confirm. The
+3. Tap **Approve**, type the **amount spent** in your shop's currency (and any items, or a receipt photo, if you like) and confirm. The
    points, shown as gold, arrive on the customer's phone at once.
 4. Not a real purchase? **Reject** it and pick a reason.
 
@@ -76,7 +76,7 @@ Good to know:
 1. When a customer has enough gold, the reward shows as ready on their phone. They tap **Redeem** and get a
    6-character code that works for **15 minutes**.
 2. In **Requests**, use the confirm box: choose **Reward**, type the code on the customer's screen and tap
-   **Confirm**. You'll see **"Redeemed"**. Each code works once. (For an **Offer** the customer claimed, choose
+   **Confirm**. You'll see **"Redeemed"** with the reward's name. Each code works once. (For an **Offer** the customer claimed, choose
    **Offer** and also type their **Member ID**.)
 
 ## 6. Your dashboard, page by page
@@ -101,6 +101,8 @@ actions are the owner's only; the table says which.
 | **Settings** *(owner)* | Your shop's name, photos (logo, cover and up to 6 more), category, opening hours and special closures, map pin, Google Place ID, VAT details, social links, which notifications you get, the weekly summary email, and your plan (view only). |
 
 ## 7. Your plan
+
+A **lifetime** plan doesn't end, so this section is only for monthly plans.
 
 - You'll get reminders **14, 7 and 1 days** before your plan ends, by email and on your dashboard.
 - After the end date there are **7 days of grace** (everything works, with a banner). After that your dashboard
@@ -127,7 +129,7 @@ actions are the owner's only; the table says which.
 | A request didn't appear | Ask the customer to refresh their shop page; check **Requests → Pending**. A request older than 24 hours has expired. |
 | The customer didn't get their gold | Check the request says **Approved**. Their phone shows it once it's online. |
 | A reward code is refused | Codes work once and only for 15 minutes: ask the customer to tap **Redeem** again for a new one. |
-| Lost or broken NFC tag | **QR & NFC kit → request replacement**. |
-| A staff member left | **Staff → deactivate** them straight away. |
+| Lost or broken NFC tag | **QR & NFC kit → Request a replacement**. |
+| A staff member left | **Staff → Deactivate** them straight away. |
 
 For anything else, email us with what you were doing, roughly when, and a screenshot if you can.
