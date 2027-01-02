@@ -14,7 +14,7 @@ Rules (gates are defined once, in TESTING §4):
 
 ## Where we are now
 
-**Updated: 2 Jan 2027, 11:50 IST, lane B.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
+**Updated: 2 Jan 2027, 11:55 IST, lane A.** One list, in order. Both Claudes name the code of the step they work on, here and in every message. Extra work is written under the step it belongs to. (Form: talha.syed, 2 Jan 2027. The long version until today: `progress/archive/PHASES_tracker_to_2027-01-02.md`.)
 
 ✅ done · 🔵 in work now · ⏳ waits for somebody · ⬜ next. **A** = talha.syed's Claude, **B** = Badshah's Claude. Times are our estimate for today, if nothing turns red.
 
@@ -33,14 +33,14 @@ Rules (gates are defined once, in TESTING §4):
 | 1 | P5-12 G, 7.7 | Production opens to the private list | 🔵 | A | today 13:00 |
 | 2 | P5-12 F | Proof that strangers stay out (needs one person, 5 min) | ⬜ after 1 | A, talha.syed | today 13:15 |
 | 3 | P5-12 G, 7.8 | Emergency admin, and both real admins invited | ⬜ after 1 | Badshah, B | today |
-| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once | ⬜ after 1 | Badshah, B | today |
+| 4 | P5-12 I, 7.9 | Uptime monitors on both phones, every alert seen once (H-158) | ⏳ made now, switched on after 1 | Badshah, B | today |
 | 5 | P5-11 | Phone checks on production, one sitting of 45 min; iPhone if possible | ⬜ after 3 | Badshah | today |
 | 6 | P5-14 a | Last code release of both lanes, **then no more code changes** | 🔵 | A, B | today 14:45 |
 | 7 | P5-14 b | Full test run in five browsers (45 min) | ⬜ after 6 | A | today 15:45 |
-| 8 | P5-14 c | The final gate (4 to 5 hours), with two real test mails (H-155, 10 min) | ⬜ after 7 | A, Badshah | tonight |
+| 8 | P5-14 c | The final gate (4 to 5 hours); its two real test mails are done ahead (H-155) | ⬜ after 7; mails ⏳ now | A; Badshah | tonight; mails today |
 | 9 | IC-5, IC-7 | Signed-in look at staging and the countries (H-150, 45 min) | ⏳ can start now | Badshah | today |
-| 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min) | ⬜ after 8 | Badshah, A | 3 Jan |
-| 11 | P5-12 K | Rebuild a server from the real backup (10 min of a person) | ⬜ after 8 | Badshah, A | 3 Jan |
+| 10 | P5-12 J | Signed-in security scan and a key change on staging (H-78, H-104, 40 min); two scan reports read (H-157) | ⬜ after 6; reports ⏳ now | Badshah, B | today 15:00 |
+| 11 | P5-12 K | Rebuild a server from the real backup (H-156) | ⏳ can start now | Badshah, B | today |
 | 12 | P5-12 L, P5-13 E, P5-14 | Every requirement ticked off, demo video, release note | ⬜ last | A, B | 3 Jan |
 | 13 | **Phase 5 closed** | Your sign-off | ⬜ | talha.syed | 3 Jan |
 

@@ -24,7 +24,7 @@ Resume Moz Rewards. Two developers take turns; the repo files are the only share
    Read the **Handoff note**, the last SESSION_LOG.md entry, `docs/PHASES.md` to find the next unticked task, and that task's section in `docs/phases/<phase>.md` (plus the phase's "How to work this phase" header).
 7. Bring the local environment in line: `pnpm install --frozen-lockfile`, start Docker services, `pnpm db:migrate`, `pnpm db:seed` if the note says so. If `.env.example` gained variables, list them for the human.
 8. Run `pnpm check` (fast; no full suites) and any tests named under "Not yet tested" in the handoff note. Check the last CI run (`gh run list --limit 1`, once CI exists): red CI is fixed first. If anything fails, fix it at the root cause and record it. If the next task is the first of a phase, do the phase's brief review first (CLAUDE.md §1).
-9. State in 3–5 lines: phase, what the other developer finished, what you will do next, and any 🔴 human tasks.
+9. Give the status in the standing form (CLAUDE.md §1 "PHASES.md is the tracker", simple form; talha.syed, 2 Jan 2027), from `docs/PHASES.md` "Where we are now": right now (who, code, what, done about when), what is left in order (code, step, who, when), extra work under its step, what decides the date. Then name the code of the step you start.
 10. Continue with the next task following CLAUDE.md §1, without asking for an order: the lane block's "Next (exact)", then the **Work pool** in `docs/plans/go-live.md`. If the arguments say `autopilot`, continue under `.claude/commands/autopilot.md` instead (CLAUDE.md §1 "Autopilot mode"); otherwise autopilot is off.
 
 $ARGUMENTS
