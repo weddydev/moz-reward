@@ -26,7 +26,7 @@ Read from main, the logs and CI. It covers P5-11 to P5-14, the P5-D and P5 close
 | | One-click unsubscribe in Gmail (7) | production open, Badshah |
 | | Backblaze out of our records and the policy (8, T-1) | the account's closing on 21 Jan |
 | | Log listing (12), host and edge rows of the security report (C-229) | Claude |
-| | The spare backup key off the Windows laptop (11, T-3) | Badshah, 2 min |
+| | The spare backup key off the Windows laptop (11, T-3) | done 2 Jan |
 | | Signed-in ZAP, key rotation on staging (C-228) | H-78, H-104 |
 | P5-11 | Notifications, iPhone, VoiceOver (C-208) | production open, Badshah. No iPhone tested yet |
 | P5-13 | Practice rollback on production; a commit without green CI is refused | Claude |
