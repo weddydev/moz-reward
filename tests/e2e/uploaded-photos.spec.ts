@@ -6,7 +6,8 @@ import type { Page } from "@playwright/test";
 
 /**
  * KI-430: a cover the shop really uploaded (sized variants, so a `<picture>`) fills the Wallet card and the shop page's
- * header, as a demo photo does; the offer's own photo fills its card; a photo that can't load leaves the dark ground.
+ * header, as a demo photo does; the offer's own photo fills its card; a cover that can't load leaves the dark ground, an offer's photo
+ * the shop's coin.
  */
 
 const PHOTO = path.join(__dirname, "fixtures", "shop-cover.jpg");
@@ -170,5 +171,17 @@ test("[P5-14] an uploaded cover fills the Wallet card and the shop page; a photo
     });
     await expect(page.locator("img.m-cover-photo")).toHaveCount(0);
     await shoot(`broken-shop-${String(width)}`, { fullPage: false });
+    // The offer's own photo: the shop's coin in the same box, never the browser's broken-picture icon.
+    const photo = page.locator(".m-feed-card .m-offer-photo").first();
+    await photo.scrollIntoViewIfNeeded(); // a lazy photo is asked for near the screen
+    await expect(photo.locator(".m-offer-nophoto")).toBeVisible({ timeout: LOAD_MS });
+    await expect(photo.locator("img")).toHaveCount(0);
+    const ratio = await photo.evaluate((el: HTMLElement) => el.offsetWidth / el.offsetHeight);
+    expect.soft(ratio, "the photo's box is still 16:9").toBeCloseTo(16 / 9, 1);
+    const coin = await photo
+      .locator(".m-coin")
+      .evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight]);
+    expect.soft(coin, "a round coin, not stretched over the box").toEqual([56, 56]);
+    await shoot(`broken-shop-offer-${String(width)}`, { fullPage: false });
   }
 });

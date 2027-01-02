@@ -78,6 +78,8 @@ export const NOT_A_GALLERY_PART: Readonly<Record<string, string>> = {
     "a context with no look of its own (an admin's view as shop turns link prefetch off)",
   CoverArt:
     "the shop landing cover's picture inside the page and the Gilded Gate (shown with CoverPhoto)",
+  PhotoGuard:
+    "the failed-photo check inside CoverPhoto and an offer's photo (shown with CoverPhoto)",
   FieldMessage: "the error/hint line inside TextField, Select and TextArea (shown there)",
   MemberCardQrPlaceholder: "the back face of MemberCard (shown by flipping it)",
   CodeDigits: "the code's characters inside RedeemCode and the claim card (shown with RedeemCode)",

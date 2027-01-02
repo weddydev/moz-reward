@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ShopPageHeader } from "@/features/shop/ShopPageHeader";
+import { OfferCard } from "./OfferCard";
 import { ShopCard } from "./ShopCard";
 
 const molten = readFileSync(join(process.cwd(), "src/styles/molten.css"), "utf8");
@@ -41,6 +42,17 @@ const SCREENS = [
   ],
 ] as const;
 
+/** The declarations of every rule that reaches `el`. */
+const styling = (el: Element): string =>
+  [...molten.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+    .filter(([, sel = ""]) =>
+      (sel.split("*/").pop() ?? "")
+        .split(",")
+        .some((s) => /\.m-offer-photo/.test(s) && el.matches(s.trim())),
+    )
+    .map(([, , body = ""]) => body)
+    .join("");
+
 describe("[P5-14] a shop's cover fills its place, uploaded or not", () => {
   it.each(SCREENS)("%s: the styles reach the photo, also inside a <picture>", (_n, cls, draw) => {
     const selectors = placing(cls);
@@ -71,5 +83,18 @@ describe("[P5-14] a shop's cover fills its place, uploaded or not", () => {
     expect(
       container.querySelector(cls === ".m-wc-photo" ? ".m-photo-fallback" : `span${cls}`),
     ).not.toBeNull();
+  });
+
+  it("offer card: the photo is as large as its box, uploaded or not", () => {
+    for (const url of [DEMO, UPLOADED]) {
+      const { container, unmount } = render(
+        <OfferCard imageUrl={url} title="20% off pastries" detail="" />,
+      );
+      const img = container.querySelector(".m-offer-photo img");
+      if (!img) throw new Error("no photo");
+      expect(styling(img), url).toContain("width: 100%");
+      expect(styling(img), url).toContain("height: 100%");
+      unmount();
+    }
   });
 });
