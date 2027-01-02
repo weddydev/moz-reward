@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -51,27 +50,19 @@ describe("[P5-12] synthetic check CLI (step D)", () => {
   });
 
   it("[P5-12] only this CLI (and tests) selects the synthetic process kind", () => {
-    const calls = execFileSync(
-      "git",
-      [
-        "grep",
-        "--untracked",
-        "-hoE",
-        "--heading",
-        "--full-name",
-        "setDbProcess\\([^)]*\\)",
-        "--",
-        "src",
-        "scripts",
-      ],
-      { encoding: "utf8" },
-    );
-    // `--heading` prints a file name, then its matches.
+    // Read from disk, not `git grep`: Stryker runs this in `.stryker-tmp`, which git ignores, so git found nothing
+    // there and the mutation step's first run failed.
     const byFile = new Map<string, string[]>();
-    let file = "";
-    for (const line of calls.split("\n").filter(Boolean)) {
-      if (!line.startsWith("setDbProcess(")) byFile.set((file = line), []);
-      else byFile.get(file)?.push(line.slice("setDbProcess(".length, -1).trim());
+    const files = ["src", "scripts"]
+      .flatMap((dir) => readdirSync(dir, { recursive: true, withFileTypes: true }))
+      .filter((f) => f.isFile() && /\.(?:[cm]?[jt]sx?|sh|json)$/.test(f.name))
+      .map((f) => join(f.parentPath, f.name).replaceAll("\\", "/"))
+      .sort();
+    for (const file of files) {
+      const args = [...readFileSync(file, "utf8").matchAll(/setDbProcess\(([^)\n]*)\)/g)].map((m) =>
+        (m[1] ?? "").trim(),
+      );
+      if (args.length > 0) byFile.set(file, args);
     }
     const picks = (want: (arg: string) => boolean): string[] =>
       [...byFile].filter(([f, args]) => !f.endsWith(".test.ts") && args.some(want)).map(([f]) => f);
