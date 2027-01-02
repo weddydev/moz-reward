@@ -272,7 +272,7 @@ async function verifiedTotpSecret(userId: string): Promise<string | null> {
 }
 
 export const NO_AUTHENTICATOR_MESSAGE =
-  "Exporting needs an authenticator app on your account. Add one in Security settings, then try again.";
+  "This needs an authenticator app on your account. Add one in Security settings, then try again.";
 export const WRONG_CODE_MESSAGE =
   "That code didn't work. Please check your authenticator app and try again.";
 
